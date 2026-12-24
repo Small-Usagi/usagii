@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import {
+  DEVICE_STATE_CHANGED_EVENT,
+  deviceSnapshotSchema,
+  deviceStateChangedSchema,
+} from '../src/browser-device';
+import {
   decodeMessage,
   encodeMessage,
   MESSAGE_TYPES,
@@ -65,10 +70,17 @@ const EXPECTED_BROKER_TYPES = [
   'broker.cdp.result',
   'broker.cdp.event',
   'broker.error',
+  'broker.control.set',
+  'broker.control.ack',
+  'broker.credential.prompt',
+  'broker.credential.result',
+  'broker.device.get',
+  'broker.device.set',
+  'broker.device.state',
 ] as const;
 
 describe('preview broker protocol v1 & M5 domain schemas', () => {
-  test('fixture declares all 7 broker v1 message types and valid/negative cases', () => {
+  test('fixture declares all 14 broker v1 message types and valid/negative cases', () => {
     expect(brokerFixture.protocolVersion).toBe(1);
     expect([...brokerFixture.messageTypes].sort()).toEqual([...EXPECTED_BROKER_TYPES].sort());
     expect(brokerFixture.cases.length).toBeGreaterThanOrEqual(16);
@@ -668,7 +680,8 @@ const RESPONSE_SCHEMAS: Record<string, z.ZodType> = {
   tab_clear_data: unit,
   tab_find: z.string(),
   tab_set_color_scheme: unit,
-  tab_set_device_metrics: unit,
+  tab_set_device: deviceSnapshotSchema,
+  tab_get_device: deviceSnapshotSchema,
   open_external: unit,
   tab_capture_preview: z.string(),
   tab_runtime_capabilities: capabilitiesSchema,
@@ -677,6 +690,7 @@ const RESPONSE_SCHEMAS: Record<string, z.ZodType> = {
 const EVENT_SCHEMAS: Record<string, z.ZodType> = {
   'preview-tab-event': PreviewTabEventSchema,
   'preview-key-relay': keyRelaySchema,
+  [DEVICE_STATE_CHANGED_EVENT]: deviceStateChangedSchema,
 };
 
 interface Recorder {

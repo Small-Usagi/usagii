@@ -5,6 +5,7 @@ import type { CatalogKey, CatalogParams } from '../i18n/types';
 import type { SlashCommandRegistry } from '../registries/slashCommandRegistry';
 import type { DailyDriverIpc } from './engine-ipc';
 import { createSyncedSignal } from './sync-signal';
+import { usagiiSlashGroup } from './usagii-commands';
 
 export interface ChecklistSyncStore {
   readonly proposal: Accessor<ChecklistSyncProposal | null>;
@@ -103,7 +104,7 @@ export function createChecklistSync(options: {
       target.register({
         id: 'sync-checklist',
         command: 'sync-checklist',
-        group: { id: 'commands', label: () => t('slash.group.commands'), order: 0 },
+        group: usagiiSlashGroup(t),
         glyph: '✓',
         description: () => t('slash.syncChecklist.description'),
         run: () => propose(),

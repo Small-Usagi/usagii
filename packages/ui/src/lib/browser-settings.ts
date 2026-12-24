@@ -53,5 +53,16 @@ export function createBrowserSettings(storage: BrowserSettingsStorage) {
       setPlaywrightEnabled(parsed.playwrightEnabled);
       return 'saved';
     },
+    /** Back to the defaults, after "Reset all settings". */
+    reset(): void {
+      const defaults = browserSettingsSchema.parse({});
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(defaults));
+      } catch {
+        return;
+      }
+      setHomepage(defaults.homepage);
+      setPlaywrightEnabled(defaults.playwrightEnabled);
+    },
   };
 }

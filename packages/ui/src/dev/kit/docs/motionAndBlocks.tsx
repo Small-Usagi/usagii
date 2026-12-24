@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { MarkdownReplyBody } from '../../../components/chat/timeline/MarkdownReplyBody';
 import {
   ApprovalGateBlock,
+  type ApprovalGateDecision,
   AutoVerifyReceiptBlock,
   GitGraphBlock,
   InlineDiffBlock,
@@ -173,7 +174,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions plus recorded decision state.',
+      "Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions; the answer then shows on the tool's own row.",
     guidelines: {
       doUse: [
         'Let the engine raise it before a sensitive tool runs.',
@@ -189,14 +190,9 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     keywords: ['approval', 'gate', 'permission', 'security', 'confirm'],
     props: [
       {
-        name: 'mode',
-        type: '"pending" | "recorded"',
-        description: 'Pending interactive prompt vs immutable recorded decision.',
-      },
-      {
         name: 'items',
         type: 'readonly PendingApprovalItem[]',
-        description: 'Pending approval requests (when mode === "pending").',
+        description: 'Pending approval requests.',
       },
       {
         name: 'onRespond',
@@ -205,36 +201,52 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => {
-      const [decision, setDecision] = createSignal<string | null>(null);
+      const [decision, setDecision] = createSignal<ApprovalGateDecision | null>(null);
       return (
         <div class="flex flex-col gap-3">
           <ApprovalGateBlock
             id="kit-approval-demo"
             kind="approval-gate"
-            payload={
-              decision()
-                ? {
-                    mode: 'recorded',
-                    requestId: 'req-kit',
-                    title: 'Run bun run verify',
-                    toolKey: 'shell.exec',
-                    decision: decision() ?? undefined,
-                  }
-                : {
-                    mode: 'pending',
-                    items: [
-                      {
-                        requestId: 'req-kit',
-                        turnId: 'turn-kit',
-                        toolCallId: 'call-kit',
-                        title: 'Run bun run verify',
-                        toolKey: 'shell.exec',
-                        toolKind: 'execute',
+            payload={{
+              items: decision()
+                ? []
+                : [
+                    {
+                      requestId: 'req-kit',
+                      turnId: 'turn-kit',
+                      toolCallId: 'call-kit',
+                      title: 'Run bun run verify',
+                      toolKey: 'shell.exec',
+                      toolKind: 'execute',
+                    },
+                    {
+                      requestId: 'req-kit-settings',
+                      turnId: 'turn-kit',
+                      toolCallId: 'call-kit-settings',
+                      title: 'Change Usagii settings: Reviewer',
+                      toolKey: 'mcp__usagii-settings__change',
+                      toolKind: 'other',
+                      change: {
+                        area: 'agents',
+                        action: 'set',
+                        item: 'Reviewer',
+                        project: false,
+                        rows: [
+                          { field: 'note', before: null, after: 'Audit', access: false },
+                          { field: 'readOnly', before: true, after: false, access: true },
+                          {
+                            field: 'instructions',
+                            before: 'Review for defects and risks.',
+                            after:
+                              'Review for defects and risks.\nAlways check that new code has tests.',
+                            access: false,
+                          },
+                        ],
                       },
-                    ],
-                    onRespond: (_id, d) => setDecision(d),
-                  }
-            }
+                    },
+                  ],
+              onRespond: (_id, d) => setDecision(d),
+            }}
           />
           {decision() && (
             <div>

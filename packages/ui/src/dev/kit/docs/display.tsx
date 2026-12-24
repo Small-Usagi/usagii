@@ -9,6 +9,7 @@ import {
   type BadgeTone,
   type BadgeVariant,
   Button,
+  ChangeList,
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
@@ -16,6 +17,7 @@ import {
   type DeviceViewportMode,
   EmptyState,
   MiddleTruncate,
+  MoonProgress,
   ProgressBar,
   type ProgressBarTone,
   RangeSlider,
@@ -496,6 +498,50 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     ),
   },
   {
+    id: 'change-list',
+    name: 'ChangeList',
+    section: 'display',
+    status: 'canonical',
+    summary: 'Named values before and after; long text is compared line by line.',
+    guidelines: {
+      doUse: [
+        'Use it where someone has to agree to a change and must see all of it.',
+        'Give it values that are ready to read, such as On instead of true.',
+      ],
+      avoid: ['Using it for code; use InlineDiffBlock.', 'Leaving out values to save space.'],
+    },
+    importStatement: "import { ChangeList } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/ChangeList.tsx',
+    props: [
+      {
+        name: 'items',
+        type: 'readonly ChangeListItem[]',
+        description: 'Label, old value and new value; null shows the empty label.',
+      },
+      { name: 'ariaLabel', type: 'string', description: 'Names the list for screen readers.' },
+      { name: 'emptyLabel', type: 'string', description: 'Shown for a side without a value.' },
+      { name: 'beforeLabel', type: 'string', description: 'Read out before an old value.' },
+      { name: 'afterLabel', type: 'string', description: 'Read out before a new value.' },
+    ],
+    playground: () => (
+      <ChangeList
+        ariaLabel="Change Reviewer"
+        emptyLabel="Not set"
+        beforeLabel="Before:"
+        afterLabel="After:"
+        items={[
+          { label: 'Sound', before: 'chime', after: 'none' },
+          { label: 'Menu note', before: null, after: 'Audit' },
+          {
+            label: 'Instructions',
+            before: 'Review for defects and risks.\nBe brief.',
+            after: 'Review for defects and risks.\nCheck that new code has tests.',
+          },
+        ]}
+      />
+    ),
+  },
+  {
     id: 'progress-bar',
     name: 'ProgressBar',
     section: 'display',
@@ -549,6 +595,50 @@ export const displayDocs: readonly ComponentDocEntry[] = [
               { value: 'warning', label: 'warning' },
               { value: 'error', label: 'error' },
             ]}
+          />
+        </div>
+      );
+    },
+  },
+  {
+    id: 'moon-progress',
+    name: 'MoonProgress',
+    section: 'display',
+    status: 'canonical',
+    summary: 'The rabbit from the logo before a moon that waxes with the progress.',
+    guidelines: {
+      doUse: [
+        'Use it for the one big thing on a page about Usagii itself, such as an update.',
+        'Say the same in text beside it; the moon is the picture, not the message.',
+      ],
+      avoid: ['Using it for everyday progress; use ProgressBar.', 'More than one on a page.'],
+    },
+    importStatement: "import { MoonProgress } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/shell/MoonProgress.tsx',
+    props: [
+      { name: 'value', type: 'number', description: 'How much of the moon is lit, 0 to 1.' },
+      { name: 'label', type: 'string', description: 'Accessible name.' },
+      {
+        name: 'progress',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Announces the value as a progress bar.',
+      },
+      { name: 'class', type: 'string', description: 'Sets the width.' },
+    ],
+    playground: () => {
+      const [value, setValue] = createSignal(12);
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="max-w-xs">
+            <MoonProgress value={value() / 100} label="Demo moon" progress />
+          </div>
+          <RangeSlider
+            ariaLabel="Lit part"
+            label="Lit"
+            value={value()}
+            valueText={`${value()}%`}
+            onChange={setValue}
           />
         </div>
       );

@@ -4,7 +4,7 @@ import { z } from 'zod';
  * @primitive OptionalToolSpec & optionalToolSpecSchema
  * @invariants
  * - Gates LLM tool schemas and JIT installation cards by explicit lifecycle status (`not_installed | installing | ready | error`).
- * - Strict schema rejecting arbitrary unverified fields; defines canonical built-in optional tool specs (`playwright-core`, `sizeEstimateMb: 13`, pinned version `1.63.0`) and BrowserAutomationDriver contracts without leaking runtime library types.
+ * - Strict schema rejecting arbitrary unverified fields; defines canonical built-in optional tool specs (`playwright-core` pinned to `1.63.0`, `agent-browser` pinned to `0.45.1`) and BrowserAutomationDriver contracts without leaking runtime library types.
  * @consumers ToolManager, JitInstallCard, BrowserCdpClient, PlaywrightCdpDriver, AgentBrowserDriver, schema-gating
  */
 
@@ -40,6 +40,16 @@ export const BUILTIN_OPTIONAL_TOOLS = {
     version: '1.63.0',
     sizeEstimateMb: 13,
     capabilities: ['browser.playwright.run_test_suite', 'browser.playwright.mock_route'],
+  }),
+  'agent-browser': optionalToolSpecSchema.parse({
+    id: 'agent-browser',
+    displayName: 'Agent Browser',
+    description:
+      'Optional headless fallback browser for agents. Runs apart from the browser pane, with a throwaway profile and an installed Chrome or Edge (0 MB browser binaries downloaded).',
+    status: 'not_installed',
+    version: '0.45.1',
+    sizeEstimateMb: 26,
+    capabilities: ['browser.fallback.headless'],
   }),
 } as const satisfies Record<string, OptionalToolSpec>;
 

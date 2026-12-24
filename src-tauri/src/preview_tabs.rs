@@ -639,6 +639,8 @@ impl TabWindowManager {
         let _ = crate::webview2_bridge::apply_default_background_color(&webview, r, g, b);
         // Fail soft: a tab without live COM events still navigates safely.
         let _ = crate::preview_com::install_com_handlers(&webview);
+        // Fail soft as well: without its broker the tab is only out of reach for agents.
+        let _ = crate::preview_agent::tab_opened(&webview, url, &main_dir, &preview_dir);
         Ok(())
     }
 
@@ -680,6 +682,7 @@ impl TabWindowManager {
         use tauri::Manager;
         let released = registry.close(label)?;
         crate::preview_events::forget_relay_token(&released);
+        crate::preview_agent::tab_closed(&self.app, &released);
         if let Some(webview) = self.app.get_webview(&released) {
             webview
                 .close()

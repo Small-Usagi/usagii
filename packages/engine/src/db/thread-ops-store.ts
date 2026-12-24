@@ -31,7 +31,7 @@ interface RawEventRow {
   event_id: string;
   turn_id: string | null;
   kind: string;
-  preset_id: 'builder' | 'reviewer';
+  preset_id: string;
   preset_version: number;
   created_at: number;
   payload_json: string;
@@ -206,7 +206,7 @@ export interface ThreadOpsStore {
       readonly eventId: string;
       readonly turnId: string | null;
       readonly kind: string;
-      readonly presetId: 'builder' | 'reviewer';
+      readonly presetId: string;
       readonly presetVersion: number;
       readonly createdAt: number;
       readonly payloadJson: string;
@@ -276,7 +276,7 @@ export interface ThreadOpsStore {
   };
   getTurnPromptMeta(input: { principalId: string; threadId: string; turnId: string }): {
     readonly prompt: string;
-    readonly presetId: 'builder' | 'reviewer';
+    readonly presetId: string;
     readonly route: 'fake' | 'openrouter' | 'acp';
     readonly harnessId: string | null;
     readonly modelId: string | null;
@@ -287,6 +287,8 @@ export interface ThreadOpsStore {
     readonly status: 'open' | 'completed' | 'stopped';
   };
   getLatestTurnId(input: { principalId: string; threadId: string }): string | null;
+  /** 1-based position of a turn in its thread; `null` for an unknown turn. */
+  getTurnOrdinal(input: { principalId: string; threadId: string; turnId: string }): number | null;
   getTurnContextMessages(input: {
     principalId: string;
     threadId: string;
@@ -1330,7 +1332,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             targetTurnId: string | null,
             kind: string,
             payload: unknown,
-            presetId: 'builder' | 'reviewer',
+            presetId: string,
             presetVersion: number,
             createdAt: number,
           ) => {
@@ -1412,7 +1414,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
               );
             }
 
-            let startedPreset: 'builder' | 'reviewer' = 'builder';
+            let startedPreset: string = 'builder';
             let startedCreated = ts;
 
             for (const ev of turnEvents) {
@@ -1520,7 +1522,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         )
         .get(threadId, turnId);
       const startEv = db
-        .query<{ preset_id: 'builder' | 'reviewer'; payload_json: string }, [string, string]>(
+        .query<{ preset_id: string; payload_json: string }, [string, string]>(
           `SELECT preset_id, payload_json
            FROM event_log
            WHERE thread_id = ?1 AND turn_id = ?2 AND kind = 'turn.started'
@@ -1573,6 +1575,17 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         permission: permission.success ? permission.data : null,
         status: turnRow.status,
       };
+    },
+
+    getTurnOrdinal({ principalId, threadId, turnId }) {
+      assertOwnedThread(principalId, threadId);
+      return (
+        db
+          .query<{ ordinal: number }, [string, string]>(
+            'SELECT ordinal FROM turn WHERE thread_id = ?1 AND turn_id = ?2',
+          )
+          .get(threadId, turnId)?.ordinal ?? null
+      );
     },
 
     getLatestTurnId({ principalId, threadId }) {

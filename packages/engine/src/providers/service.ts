@@ -14,6 +14,7 @@ import {
   type ProviderRecord,
   type ProviderTestResult,
 } from '@usagii/shared';
+import type { HarnessModels } from '../acp/harness-models';
 import {
   type ProbeHarnessesOptions,
   type ProbeOutcome,
@@ -41,6 +42,7 @@ import {
   validateEndpointUrl,
 } from './endpoint';
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
+import { PlanAccessService } from './plan-access';
 
 export type ProviderInboundMessage = Extract<
   Message,
@@ -49,7 +51,10 @@ export type ProviderInboundMessage = Extract<
       | 'provider.roster.get'
       | 'provider.upsert'
       | 'provider.enable'
+      | 'provider.rename'
       | 'provider.bindings.set'
+      | 'provider.plan.access.get'
+      | 'provider.plan.signin.start'
       | 'provider.delete'
       | 'provider.models.fetch'
       | 'provider.models.probe'
@@ -65,7 +70,10 @@ export const PROVIDER_INBOUND_TYPES = new Set<string>([
   'provider.roster.get',
   'provider.upsert',
   'provider.enable',
+  'provider.rename',
   'provider.bindings.set',
+  'provider.plan.access.get',
+  'provider.plan.signin.start',
   'provider.delete',
   'provider.models.fetch',
   'provider.models.probe',
@@ -213,6 +221,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
  * model discovery, and 29-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
+ * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
  * `provider.upsert` ignores `enabled` for built-ins and never changes their identity or base URL.
  * A failed write leaves the stored record untouched.
  *
@@ -231,6 +240,8 @@ export class ProviderRegistryService {
   private readonly binaryPaths = new Map<string, string | null>();
   private readonly now: () => number;
   private readonly localCache?: LocalCache;
+  private readonly planAccess: PlanAccessService;
+  private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -244,6 +255,9 @@ export class ProviderRegistryService {
     readonly probeOptions?: ProbeHarnessesOptions;
     readonly now?: () => number;
     readonly localCache?: LocalCache;
+    /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
+    readonly planAccess?: PlanAccessService;
+    readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -256,6 +270,8 @@ export class ProviderRegistryService {
     this.probeOptions = options.probeOptions;
     this.now = options.now ?? Date.now;
     this.localCache = options.localCache;
+    this.harnessModels = options.harnessModels;
+    this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
   }
 
   async probeAndPersist(): Promise<HarnessRosterEntry[]> {
@@ -279,6 +295,8 @@ export class ProviderRegistryService {
         updatedAt: this.now(),
       });
     }
+    // Not awaited: new models arrive as an event.
+    this.harnessModels?.refresh();
     return this.buildHarnessRoster(outcomes.map((o) => o.harnessId));
   }
 
@@ -296,6 +314,7 @@ export class ProviderRegistryService {
   }
 
   private async buildHarnessRoster(orderedIds?: readonly string[]): Promise<HarnessRosterEntry[]> {
+    await this.registry.checked();
     const stored = await this.worker.providerOp<StoredHarnessCertificationRow[]>(
       'listHarnessCertifications',
     );
@@ -434,7 +453,11 @@ export class ProviderRegistryService {
     }
 
     // Built-in API-key & local providers validate credentials + reachability via a zero-token GET to their real vendor models endpoint.
-    if (target.kind === 'builtin' && !isOpenRouter) {
+    // A custom endpoint without a model yet has nothing to send a prompt to, so its model list is asked instead.
+    if (
+      (target.kind === 'builtin' && !isOpenRouter) ||
+      (target.kind === 'custom' && !requestedModel && target.models.length === 0)
+    ) {
       const endpointErr = validateProviderEndpoint(target);
       if (endpointErr) return testFailure(id, 'invalid_endpoint', null);
       const key = this.keyStore?.get(id);
@@ -536,6 +559,12 @@ export class ProviderRegistryService {
     }
   }
 
+  private async planAccessReply(id: string, refresh: boolean): Promise<Message> {
+    await this.registry.checked();
+    const access = await this.planAccess.list(await this.listProviders(), { refresh });
+    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access } };
+  }
+
   private async dispatch(msg: ProviderInboundMessage): Promise<Message> {
     switch (msg.type) {
       case 'provider.roster.get': {
@@ -577,6 +606,20 @@ export class ProviderRegistryService {
         };
       }
 
+      case 'provider.rename': {
+        const saved = await this.worker.providerOp<ProviderRecord | null>('renameProvider', {
+          providerId: msg.payload.providerId,
+          displayName: msg.payload.displayName,
+        });
+        if (!saved) throw new ProviderServiceError('unknown_provider');
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'provider.rename.result',
+          payload: { provider: this.withHasKey(saved) },
+        };
+      }
+
       case 'provider.bindings.set': {
         const providers = await this.listProviders();
         const target = providers.find((p) => p.providerId === msg.payload.providerId);
@@ -591,7 +634,7 @@ export class ProviderRegistryService {
         for (const binding of deduped) {
           if (target.accessMode === 'subscription') {
             const allowed = allowedHarnessesForSubscription(target.providerId);
-            if (!manifestIds.has(binding) || (allowed.length > 0 && !allowed.includes(binding))) {
+            if (!manifestIds.has(binding) || !allowed.includes(binding)) {
               throw new ProviderServiceError('unsupported_binding');
             }
             continue;
@@ -611,6 +654,17 @@ export class ProviderRegistryService {
           type: 'provider.bindings.set.result',
           payload: { provider: this.withHasKey(saved) },
         };
+      }
+
+      case 'provider.plan.access.get':
+        return this.planAccessReply(msg.id, msg.payload.refresh === true);
+
+      case 'provider.plan.signin.start': {
+        const { providerId, harnessId } = msg.payload;
+        if (!this.planAccess.startSignIn(providerId, harnessId)) {
+          throw new ProviderServiceError('unsupported_binding');
+        }
+        return this.planAccessReply(msg.id, false);
       }
 
       case 'provider.models.probe': {
@@ -746,7 +800,7 @@ export class ProviderRegistryService {
         if (!target) {
           throw new ProviderServiceError('unknown_provider');
         }
-        const cacheKey = `models:${target.providerId}:${target.baseUrl}`;
+        const cacheKey = `models:${target.providerId}:${target.baseUrl}:${target.modelsEndpoint}`;
         const computeFetch = () =>
           fetchProviderModels(target, {
             fetchFn: this.fetchFn,
@@ -761,6 +815,8 @@ export class ProviderRegistryService {
                 namespace: 'models_catalog',
                 ttlMs: 15 * 60 * 1000,
                 estimateTokensSaved: (res) => (res.diff.ok ? res.models.length * 18 : 0),
+                // A rejected key or a stopped server must be asked again, not remembered.
+                shouldCache: (res) => res.diff.ok,
                 compute: computeFetch,
               })
             ).value

@@ -88,7 +88,8 @@ export function Textarea(props: TextareaProps): JSX.Element {
         aria-describedby={describedBy()}
         class={cn(
           'ura-textarea-field ura-autogrow scrollbar-ura w-full rounded-control bg-bg-canvas border border-solid text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
-          props.mono === true && 'font-code',
+          // Form fields don't inherit the page font, so name it either way.
+          props.mono === true ? 'font-code' : 'font-ui',
           hasError() ? 'border-safety-error-border' : 'border-border-subtle',
         )}
         onInput={(event) => props.onInput(event.currentTarget.value)}

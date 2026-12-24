@@ -27,7 +27,11 @@ import {
   StepTracker,
   type StepTrackerTimers,
 } from './step-tracker';
-import { isGenUiOrUserPromptTool, isSubagentSpawningTool } from './tool-aliases';
+import {
+  isGenUiOrUserPromptTool,
+  isParentOnlyBrowserTool,
+  isSubagentSpawningTool,
+} from './tool-aliases';
 
 export const SUBAGENT_MAX_DEPTH = 1;
 export const SUBAGENT_MAX_PARALLEL = 4;
@@ -43,9 +47,9 @@ export const SUBAGENT_WORKTREE_CLEANUP_TIMEOUT_MS = 15_000;
 export const SUBAGENT_NO_GENUI_GUARDRAIL =
   'Subagent rule: Never emit Generative UI blocks (```openui or ```spec) or prompt the user directly. If you need user input, clarification, or a decision to proceed, return the question clearly to the parent agent so it can ask the user.';
 
-/** Tool names a child may never get: spawning tools (`maxDepth = 1`) and GenUI / user-prompt tools. */
+/** Tool names a child may never get: spawning, GenUI / user-prompt and acting browser tools. */
 const isBlockedChildTool = (name: string): boolean =>
-  isSubagentSpawningTool(name) || isGenUiOrUserPromptTool(name);
+  isSubagentSpawningTool(name) || isGenUiOrUserPromptTool(name) || isParentOnlyBrowserTool(name);
 
 /**
  * Strips any ` ```openui `, ` ```openui-lang `, or ` ```spec ` fenced blocks (backtick or tilde
@@ -341,6 +345,11 @@ export interface SubagentWorkerContext {
   ) => Promise<{ readonly ok: boolean; readonly failures: readonly string[] }>;
 }
 
+export interface SubagentProjectLimit {
+  readonly project: string;
+  readonly max: number;
+}
+
 export interface ExecuteSubagentInput {
   readonly runId?: string;
   readonly profile: SubagentProfile;
@@ -350,6 +359,8 @@ export interface ExecuteSubagentInput {
   readonly parentThreadId: string;
   readonly parentTurnId: string;
   readonly depth?: number;
+  /** A project's own limit: counts only the runs of the same `project` instead of all. */
+  readonly projectLimit?: SubagentProjectLimit;
   readonly routing?: SubagentRoutingOptions;
   /** A slot already reserved with `planRun`; when set, `executeRun` uses it instead of reserving another. */
   readonly reservationId?: string;
@@ -483,6 +494,8 @@ export class SubagentOrchestrator {
   private maxConcurrency: number;
   /** Settings saved without a store (in-memory only); `undefined` until the first save. */
   private memorySettings: SubagentOrchestrationSettings | undefined;
+  /** The project of each run and reservation that counts against its project's own limit. */
+  private readonly runProjects = new Map<string, string>();
   /** Serializes settings writes (`saveSettings` / `updateSettings`) in call order. */
   private settingsWriteChain: Promise<unknown> = Promise.resolve();
 
@@ -563,7 +576,7 @@ export class SubagentOrchestrator {
   private pruneReservations(): void {
     const t = this.now();
     for (const [id, expiry] of this.reservations) {
-      if (expiry <= t) this.reservations.delete(id);
+      if (expiry <= t) this.releaseReservation(id);
     }
   }
 
@@ -577,7 +590,7 @@ export class SubagentOrchestrator {
    * Validates depth (`<= 1`) and the `maxConcurrency` parallelism cap before spawning a subagent run.
    * Planned-but-untracked runs (reservations) count toward the parallel limit.
    */
-  assertSpawnAllowed(depth: number): void {
+  assertSpawnAllowed(depth: number, own?: SubagentProjectLimit): void {
     if (depth > SUBAGENT_MAX_DEPTH) {
       throw new SubagentOrchestratorError(
         'max_depth_exceeded',
@@ -585,8 +598,13 @@ export class SubagentOrchestrator {
       );
     }
     this.pruneReservations();
-    const limit = this.getEffectiveMaxParallel();
-    const running = this.activeCount() + this.reservations.size;
+    const limit = own ? clampConcurrency(own.max) : this.getEffectiveMaxParallel();
+    const inProject = (id: string): boolean => this.runProjects.get(id) === own?.project;
+    const running = own
+      ? [...this.activeRuns.values()].filter(
+          (run) => isActiveStatus(run.status) && inProject(run.runId),
+        ).length + [...this.reservations.keys()].filter(inProject).length
+      : this.activeCount() + this.reservations.size;
     if (running >= limit) {
       throw new SubagentOrchestratorError(
         'max_parallel_exceeded',
@@ -603,18 +621,21 @@ export class SubagentOrchestrator {
     readonly profile: SubagentProfile;
     readonly staticInstructions: string;
     readonly depth?: number;
+    readonly projectLimit?: SubagentProjectLimit;
     readonly routing?: SubagentRoutingOptions;
   }): ResolvedSubagentRoute & { readonly reservationId: string } {
-    this.assertSpawnAllowed(input.depth ?? 1);
+    this.assertSpawnAllowed(input.depth ?? 1, input.projectLimit);
     const route = resolveSubagentRoute(input.profile, input.staticInstructions, input.routing);
     const reservationId = `res-${String(this.nextReservation++)}`;
     this.reservations.set(reservationId, this.now() + SUBAGENT_RESERVATION_TTL_MS);
+    if (input.projectLimit) this.runProjects.set(reservationId, input.projectLimit.project);
     return { ...route, reservationId };
   }
 
   /** Frees a slot reserved by `planRun` when the run is abandoned before spawning. */
   releaseReservation(reservationId: string): void {
     this.reservations.delete(reservationId);
+    this.runProjects.delete(reservationId);
   }
 
   /**
@@ -661,6 +682,7 @@ export class SubagentOrchestrator {
             profile: input.profile,
             staticInstructions: input.staticInstructions,
             depth: input.depth ?? 1,
+            ...(input.projectLimit ? { projectLimit: input.projectLimit } : {}),
             routing: input.routing,
           });
     const runId = input.runId ?? `sub-${randomUUID()}`;
@@ -776,6 +798,7 @@ export class SubagentOrchestrator {
       cleanupWorktree: input.cleanupWorktree,
     };
     this.executions.set(runId, handle);
+    if (input.projectLimit) this.runProjects.set(runId, input.projectLimit.project);
     const initialSnap = tracker.snapshot();
     this.trackRun(initialSnap);
     try {
@@ -877,6 +900,7 @@ export class SubagentOrchestrator {
       };
     } finally {
       this.executions.delete(runId);
+      this.runProjects.delete(runId);
       if (pendingPersist) {
         await pendingPersist;
       }

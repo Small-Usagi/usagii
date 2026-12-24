@@ -34,6 +34,7 @@ import type { HandoffSourceRow } from '../acp/handoff';
 import type { AstWorkingSetLedger } from '../context/ast-ledger';
 import type { HandoffCompiler } from '../context/handoff-compiler';
 import { TokenCounter } from '../context/tokenizer';
+import { defaultGitExec } from '../git/service';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { AggregatedSkill } from '../skills/skill-aggregator';
 
@@ -131,6 +132,23 @@ export function rankByQuery<T>(
     .slice(0, limit)
     .map((e) => e.item);
 }
+
+/**
+ * Ranks paths by their last part first, so `composer` finds `Composer.tsx` before `composer/x.ts`.
+ * Elsewhere in the path the query must appear as typed, or nearly every long path would match.
+ */
+function rankPaths(paths: readonly string[], query: string): string[] {
+  const typed = query.toLowerCase();
+  const named = rankByQuery(paths, query, (path) => path.slice(path.lastIndexOf('/') + 1));
+  const seen = new Set(named);
+  return [
+    ...named,
+    ...paths.filter((path) => !seen.has(path) && path.toLowerCase().includes(typed)),
+  ].slice(0, SEARCH_LIMIT);
+}
+
+/** What a `$skill` needs to be listed and expanded. */
+export type ComposerSkill = Pick<AggregatedSkill, 'name' | 'description' | 'content'>;
 
 /**
  * @primitive ComposerMentionResolver
@@ -520,7 +538,7 @@ export interface CheckpointProvider {
 // ---------------------------------------------------------------------------------------------
 
 /** `$skill-name` from `SkillAggregator` (`~/.usagii/skills` + repo skill dirs). */
-export function createSkillSource(skills: () => readonly AggregatedSkill[]): ComposerContextSource {
+export function createSkillSource(skills: () => readonly ComposerSkill[]): ComposerContextSource {
   return {
     prefix: '$',
     kind: 'skill',
@@ -629,8 +647,21 @@ function containedPath(root: string, rel: string): string | null {
 
 const DEFAULT_FILE_MAX_BYTES = 256 * 1024;
 
-/** Lists repo files with ripgrep (`rg --files`, honours `.gitignore`); falls back to a bounded walk. */
-export async function listWorkspaceFiles(root: string, limit = 5_000): Promise<string[]> {
+/**
+ * Lists a project's files with `/` separators, leaving out what `.gitignore` names: git's own list,
+ * else ripgrep. Neither works (no repo, no ripgrep): a bounded walk.
+ */
+export async function listWorkspaceFiles(root: string, limit = 20_000): Promise<string[]> {
+  const git = process.platform === 'win32' ? 'git.exe' : 'git';
+  try {
+    const args = ['ls-files', '--cached', '--others', '--exclude-standard', '-z'];
+    const listed = await defaultGitExec([git, '-C', root, ...args]);
+    if (listed.exitCode === 0) {
+      return [...new Set(listed.stdout.split('\0'))].filter(Boolean).slice(0, limit);
+    }
+  } catch {
+    // No git, or it was too slow: try the next way.
+  }
   const rg = Bun.which('rg');
   if (rg) {
     try {
@@ -641,7 +672,12 @@ export async function listWorkspaceFiles(root: string, limit = 5_000): Promise<s
       });
       const text = await new Response(proc.stdout).text();
       await proc.exited;
-      return text.split('\n').filter(Boolean).slice(0, limit);
+      // ripgrep prints `\\` on Windows; every ref and folder split uses `/`.
+      return text
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .slice(0, limit)
+        .map((path) => path.split(sep).join('/'));
     } catch {
       // fall through to the walk
     }
@@ -727,7 +763,7 @@ export function createFileSource(input: {
     label: 'Files',
     maskSecrets: true,
     search: async (query) =>
-      rankByQuery(await files(), query, (f) => f).map((f) => ({
+      rankPaths(await files(), query).map((f) => ({
         prefix: '!',
         kind: 'file',
         ref: `!file:${encodeComposerRefArg(f)}`,
@@ -773,7 +809,7 @@ export function createFolderSource(input: {
     mode: 'scoped',
     label: 'Folders',
     search: async (query) =>
-      rankByQuery(await folders(), query, (f) => f).map((f) => ({
+      rankPaths(await folders(), query).map((f) => ({
         prefix: '!',
         kind: 'folder',
         ref: `!folder:${encodeComposerRefArg(f)}`,

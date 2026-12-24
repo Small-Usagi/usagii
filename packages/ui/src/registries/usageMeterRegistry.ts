@@ -28,6 +28,10 @@ export interface ProviderUsageMeterEntry {
   readonly creditBalance?: UsageMeterWindowSpec;
   /** Optional monthly quota window rendered as a concentric outer ring. */
   readonly monthlyLimit?: UsageMeterWindowSpec;
+  /** Limits of single models, listed below the others. Not part of the ring. */
+  readonly modelLimits?: readonly UsageMeterWindowSpec[];
+  /** Money left when the vendor names no total: written out, with no bar. */
+  readonly balance?: string;
   /** When enabled, depleting the outer monthly limit (or weekly/credit cap) morphs the outer ring to blue dashed overflow. */
   readonly overflowEnabled?: boolean;
   readonly overflowSpend?: string;
@@ -119,7 +123,7 @@ export function createUsageMeterRegistry(
 /**
  * @primitive usageMeterRegistry
  * @invariants
- * - Default singleton; ships with zero registrations because no real provider quota source exists yet.
- * @consumers `AppShell.tsx` (rail + Settings › Usage), future provider usage adapters
+ * - Default singleton; ships empty; `connectAccountUsage` registers the accounts the engine reads usage of.
+ * @consumers `AppShell.tsx` (rail + Settings › Usage), `lib/account-usage.ts`
  */
 export const usageMeterRegistry: UsageMeterRegistry = createUsageMeterRegistry();

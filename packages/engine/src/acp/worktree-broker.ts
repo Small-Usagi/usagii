@@ -20,9 +20,11 @@ import type {
 } from '../db/ephemeral-artifact-store';
 import { applyLineEnding, preferredLineEnding } from '../git/line-endings';
 import { buildWslAutoVerifyKillScript } from '../orchestrator/auto-verify';
+import { addProjectEnv } from '../process/project-env';
+import { windowsPowerShellExe } from '../process/windows-cmd';
+import { defaultShellProbe, findGitBash } from '../pty/profiles';
 import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
-import type { SessionReadHashTracker } from '../tools/read-hashes';
 import { classifyPath } from '../wsl/paths';
 import {
   attachProcessTreeGuard,
@@ -357,6 +359,43 @@ export function isAmbiguousTerminalArgv(
   return false;
 }
 
+/** A command a shell reads as itself: no operators, expansions, globs or quotes. */
+const PLAIN_WORD_RE = /^[\w.\\/:+@-]+$/;
+/** Carries a line to the shell unchanged, since Windows re-quotes arguments on the way to bash. */
+const SHELL_LINE_ENV = 'USAGII_COMMAND_LINE';
+
+/**
+ * True when `terminal/create` got a line for a shell (`printf 'hi' > a.txt && ls`, or a builtin such as `echo`)
+ * instead of a program: no `args`, and nothing startable by that name.
+ */
+function isShellLine(command: string, args: readonly string[], nativeWindows: boolean): boolean {
+  if (args.length > 0) return false;
+  if (!nativeWindows) return !PLAIN_WORD_RE.test(command);
+  return !existsSync(command) && !/\.exe$/i.test(Bun.which(command) ?? '');
+}
+
+/** Harnesses write lines for bash, so Git Bash runs them on Windows, or PowerShell when Git isn't there. */
+function shellLine(
+  line: string,
+  nativeWindows: boolean,
+  env: Record<string, string>,
+): { readonly command: string; readonly args: readonly string[] } {
+  if (!nativeWindows) return { command: 'sh', args: ['-c', line] };
+  env[SHELL_LINE_ENV] = line;
+  const bash = findGitBash(defaultShellProbe(process.env));
+  return bash
+    ? { command: bash, args: ['-c', `eval "$${SHELL_LINE_ENV}"`] }
+    : {
+        command: windowsPowerShellExe(),
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Invoke-Expression $env:${SHELL_LINE_ENV}`,
+        ],
+      };
+}
+
 export type MutationKind = 'fs.write' | 'terminal.exec';
 
 /**
@@ -415,10 +454,11 @@ export interface WorktreeBrokerOptions {
   readonly spawnImpl?: typeof spawn;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly envAllowlist?: readonly string[];
+  /** The project's own environment variables, for every command. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
   readonly maxFileBytes?: number;
   readonly maxTerminalOutputBytes?: number;
   readonly maxActiveTerminals?: number;
-  readonly readHashTracker?: SessionReadHashTracker;
   readonly sessionKey?: string;
   /**
    * Collapse passing (`exitCode === 0`) check runs to a 1-line receipt. A function is read on every
@@ -484,6 +524,8 @@ const DEFAULT_MAX_ACTIVE_TERMINALS = 4;
  * - Every path is contained in `worktreeRoot` (`resolveContainedPath`); `.git` writes are denied.
  * - Every mutation passes `authorizeMutation`; `onBeforeWrite(safePath)` runs after approval and
  *   before the write, `onBeforeTerminal(commandLine)` after approval and before the spawn.
+ * - `readTextFile` always returns the file's real text, never a receipt, delta or masked text: the
+ *   harness may edit it and send it back through `writeTextFile`.
  * - `writeTextFile` keeps the file's dominant CRLF/LF style, else `.editorconfig` `end_of_line`,
  *   else writes the content as sent (`preserveLineEndings`, default true).
  * - `maxFileBytes` bounds the UTF-8 bytes actually written (after line-ending conversion); an
@@ -521,10 +563,10 @@ export class WorktreeBroker {
   private readonly spawnImpl: typeof spawn;
   private readonly baseEnv: Readonly<Record<string, string | undefined>>;
   private readonly envAllowlist: readonly string[];
+  private readonly projectEnv: Readonly<Record<string, string>> | undefined;
   private readonly maxFileBytes: number;
   private readonly maxTerminalOutputBytes: number;
   private readonly maxActiveTerminals: number;
-  private readonly readHashTracker?: SessionReadHashTracker;
   private readonly sessionKey: string;
   private readonly collapsePassingChecks: () => boolean;
   private readonly artifactStore?: EphemeralArtifactStore;
@@ -567,11 +609,11 @@ export class WorktreeBroker {
     this.spawnImpl = options.spawnImpl ?? spawn;
     this.baseEnv = options.baseEnv ?? {};
     this.envAllowlist = options.envAllowlist ?? [];
+    this.projectEnv = options.projectEnv;
     this.maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
     this.maxTerminalOutputBytes =
       options.maxTerminalOutputBytes ?? DEFAULT_MAX_TERMINAL_OUTPUT_BYTES;
     this.maxActiveTerminals = options.maxActiveTerminals ?? DEFAULT_MAX_ACTIVE_TERMINALS;
-    this.readHashTracker = options.readHashTracker;
     this.sessionKey = options.sessionKey ?? options.worktreeRoot;
     const collapse = options.collapsePassingChecks ?? false;
     this.collapsePassingChecks = typeof collapse === 'function' ? collapse : () => collapse;
@@ -661,18 +703,6 @@ export class WorktreeBroker {
       throw new WorktreeBrokerError('size_limit');
     }
     if (input.line === undefined && input.limit === undefined) {
-      if (this.readHashTracker) {
-        const { rootReal, isWinStyle } = this.rootInfo();
-        const relPath = isWinStyle
-          ? win32.relative(rootReal, safePath)
-          : relative(rootReal, safePath);
-        const tracked = this.readHashTracker.processRead({
-          sessionKey: this.sessionKey,
-          filePath: relPath || input.path,
-          content: raw,
-        });
-        return { content: tracked.content };
-      }
       return { content: raw };
     }
     const lines = raw.split(/\r?\n/);
@@ -842,6 +872,7 @@ export class WorktreeBroker {
       } catch {
         nativeWindows = true;
       }
+      const isLine = isShellLine(input.command, input.args ?? [], nativeWindows);
       const allowed = await this.authorizeMutation(
         'terminal.exec',
         'terminal/create',
@@ -849,7 +880,8 @@ export class WorktreeBroker {
         commandLine,
         {
           ...(options?.signal ? { signal: options.signal } : {}),
-          ...(isAmbiguousTerminalArgv(input.command, input.args ?? [], { nativeWindows })
+          ...(isAmbiguousTerminalArgv(input.command, input.args ?? [], { nativeWindows }) ||
+          (isLine && !PLAIN_WORD_RE.test(input.command))
             ? { opaqueSubject: true }
             : {}),
         },
@@ -863,12 +895,12 @@ export class WorktreeBroker {
       let childEnv: Record<string, string>;
       try {
         assertNotStopped();
-        spec = buildWorktreeSpawnSpec({
-          worktreeRoot: targetCwd,
-          command: input.command,
-          args: input.args ?? [],
-        });
         childEnv = buildSafeChildEnv(this.baseEnv, this.envAllowlist);
+        addProjectEnv(childEnv, this.projectEnv, targetCwd);
+        const program = isLine
+          ? shellLine(input.command, nativeWindows, childEnv)
+          : { command: input.command, args: input.args ?? [] };
+        spec = buildWorktreeSpawnSpec({ worktreeRoot: targetCwd, ...program });
         if (spec.kind === 'wsl') {
           // Tag every Linux descendant (the Windows Job Object cannot see them) so teardown can
           // sweep them with the auto-verify kill script, which matches this variable.

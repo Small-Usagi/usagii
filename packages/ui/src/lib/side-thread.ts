@@ -1,6 +1,7 @@
 import {
   type ApprovalDecision,
   type CommittedRow,
+  type HydratedMessagePart,
   type MessagePartDescriptor,
   type PendingApprovalItem,
   type PermissionLevel,
@@ -9,7 +10,12 @@ import {
   THREAD_OPEN_MAX_LIMIT,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
-import { fitSessionContext, type HydratedTurn, parseRowsIntoTurns } from './chat-session';
+import {
+  fitSessionContext,
+  type HydratedTurn,
+  parseRowsIntoTurns,
+  sessionContextHeader,
+} from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
@@ -22,7 +28,7 @@ export interface SideThreadAttachedSession {
 
 /** The send-side fields a side pane passes to `thread.send`. */
 export interface SideThreadSendSelection {
-  readonly presetId?: 'builder' | 'reviewer';
+  readonly presetId?: string;
   readonly route?: 'fake' | 'openrouter' | 'acp';
   readonly harnessId?: string | null;
   readonly modelId?: string;
@@ -50,7 +56,7 @@ export interface SideModelSelection {
   readonly setEffort: (effort: ReasoningEffort) => void;
   readonly setPermission: (permission: PermissionLevel) => void;
   readonly toSendSelection: (defaults?: {
-    readonly presetId?: 'builder' | 'reviewer';
+    readonly presetId?: string;
     readonly permission?: PermissionLevel | null;
     readonly parts?: readonly MessagePartDescriptor[];
     readonly attachedSessions?: readonly SideThreadAttachedSession[];
@@ -280,7 +286,7 @@ async function expandAttachedSessions(
         .join('\n\n');
       if (!transcript) continue;
       found.push({
-        header: `Context from the attached session "${title || ref.label}" (${ref.refId}):\n\n`,
+        header: sessionContextHeader(title || ref.label, ref.refId),
         transcript,
       });
     } catch {
@@ -302,6 +308,26 @@ export function createSideThreadStore(
   // the thread it owns when it resets (Clear chat, Promote) or is disposed (its tab closed). An
   // adopted thread belongs to someone else and is never deleted here.
   let ownedThreadId: string | null = null;
+  /** What each sent message was made of (its pictures); it never changes, so it is read once. */
+  const partsByTurn = new Map<string, readonly HydratedMessagePart[]>();
+  const messageParts = async (
+    tid: string,
+    rows: readonly { readonly turnId?: string | null }[],
+  ): Promise<ReadonlyMap<string, readonly HydratedMessagePart[]>> => {
+    const missing = [...new Set(rows.map((row) => row.turnId))].filter(
+      (turnId): turnId is string => Boolean(turnId) && !partsByTurn.has(turnId ?? ''),
+    );
+    await Promise.all(
+      missing.map(async (turnId) => {
+        try {
+          partsByTurn.set(turnId, await ipc.getMessageParts(tid, turnId, 0));
+        } catch {
+          // The words still show; the next read tries again.
+        }
+      }),
+    );
+    return partsByTurn;
+  };
   const discardRetryMs = options.discardRetryMs ?? 400;
   const discardThread = async (tid: string, openTurnId: string | null): Promise<void> => {
     if (openTurnId) await ipc.stopTurn(tid, openTurnId).catch(() => undefined);
@@ -376,7 +402,9 @@ export function createSideThreadStore(
     const { title: nextTitle, rows } = await fetchAllRows(ipc, tid);
     if (!isCurrent(gen) || threadId() !== tid) return;
     setTitle(nextTitle);
-    const parsed = parseRowsIntoTurns(rows, new Map(), tid);
+    const parts = await messageParts(tid, rows);
+    if (!isCurrent(gen) || threadId() !== tid) return;
+    const parsed = parseRowsIntoTurns(rows, parts, tid);
     if (parsed.length > lastTurnCount && queuedFollowUps > 0) {
       queuedFollowUps = Math.max(0, queuedFollowUps - (parsed.length - lastTurnCount));
     }

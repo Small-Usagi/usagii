@@ -5,6 +5,7 @@ import {
   harnessBlockerCodeSchema,
   providerApiStyleSchema,
 } from './acp-manifest';
+import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
 import { ProtocolError } from './errors';
@@ -19,8 +20,10 @@ import {
 } from './generative-ui';
 import { hotkeySettingsSchema } from './hotkeys';
 import {
+  agentIdSchema,
   approvalModeSchema,
   harnessModelSchema,
+  MAX_HARNESS_MODELS,
   modelIdSchema,
   permissionLevelSchema,
   reasoningEffortSchema,
@@ -28,6 +31,7 @@ import {
   sendQueueModeSchema,
 } from './model-controls';
 import { AutoVerifyConfigSchema } from './permissions';
+import { USER_TURN_PROMPT_MAX_BYTES } from './shell';
 import {
   ChecklistSyncProposalSchema,
   CLIPBOARD_MAX_BYTES,
@@ -84,7 +88,7 @@ const turnId = z.string().regex(UUID_RE);
 const itemId = z.string().regex(IDENT_RE);
 const safeNonnegative = z.int().nonnegative();
 const checked = z.boolean();
-const presetId = z.enum(['builder', 'reviewer']);
+const presetId = agentIdSchema;
 const route = z.enum(['fake', 'openrouter', 'acp']);
 const harnessIdOpt = z.string().regex(IDENT_RE).nullable().optional();
 const providerIdOpt = z.string().regex(IDENT_RE).optional();
@@ -127,7 +131,7 @@ export type ThreadFilter = z.infer<typeof threadFilterSchema>;
 export const messagePartDescriptorSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('text'),
-    text: utf8Bytes(1, 16_384),
+    text: utf8Bytes(1, USER_TURN_PROMPT_MAX_BYTES),
   }),
   z.strictObject({
     kind: z.literal('image'),
@@ -199,7 +203,7 @@ const threadSend = durableEnvelope(
   'thread.send',
   z.strictObject({
     threadId,
-    prompt: utf8Bytes(1, 16_384).refine(nonWhitespace, REFINE_MSG),
+    prompt: utf8Bytes(1, USER_TURN_PROMPT_MAX_BYTES).refine(nonWhitespace, REFINE_MSG),
     presetId,
     route,
     harnessId: harnessIdOpt,
@@ -237,7 +241,22 @@ const threadSend = durableEnvelope(
   }),
 );
 const turnStop = durableEnvelope('turn.stop', z.strictObject({ threadId, turnId }));
-const turnRetry = durableEnvelope('turn.retry', z.strictObject({ threadId, turnId }));
+/** `controls` replaces the settings the turn was sent with; without it the retry repeats them. */
+const turnRetry = durableEnvelope(
+  'turn.retry',
+  z.strictObject({
+    threadId,
+    turnId,
+    controls: z
+      .strictObject({
+        modelId: modelIdSchema.optional(),
+        providerId: providerIdOpt,
+        effort: reasoningEffortSchema.optional(),
+        permission: permissionLevelSchema.optional(),
+      })
+      .optional(),
+  }),
+);
 const checklistToggle = durableEnvelope(
   'checklist.toggle',
   z.strictObject({ threadId, turnId, itemId, expectedRevision: safeNonnegative, checked }),
@@ -564,17 +583,22 @@ export const harnessSummarySchema = z.strictObject({
   supportsEffort: z.boolean(),
   /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
   customEndpointStyles: z.array(providerApiStyleSchema).max(2).default([]),
-  models: z.array(harnessModelSchema).max(64).optional(),
+  models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
+
+/** Long enough for real commands: the user has to see all of what they approve. */
+export const APPROVAL_TITLE_MAX_BYTES = 8_192;
 
 export const pendingApprovalItemSchema = z.strictObject({
   requestId: itemId,
   turnId,
   toolCallId: z.string().min(1).max(128),
   toolKey: z.string().min(1).max(128),
-  title: utf8Bytes(1, 256),
+  title: utf8Bytes(1, APPROVAL_TITLE_MAX_BYTES),
   toolKind: z.string().min(1).max(64),
+  /** Set when an agent asks to change Usagii's own settings. Always asked for one at a time. */
+  change: settingsChangeSchema.optional(),
 });
 export type PendingApprovalItem = z.infer<typeof pendingApprovalItemSchema>;
 
@@ -588,6 +612,12 @@ const harnessListResult = durableEnvelope(
 );
 
 const harnessCustomUpsert = durableEnvelope('harness.custom.upsert', customAcpHarnessSchema);
+
+/** Forgets a harness the user added; replies with the harnesses that are left. */
+const harnessCustomRemove = durableEnvelope(
+  'harness.custom.remove',
+  customAcpHarnessSchema.pick({ harnessId: true }),
+);
 
 const harnessSwitch = durableEnvelope(
   'harness.switch',
@@ -1384,6 +1414,7 @@ export const DURABLE_MESSAGE_TYPES = [
   'harness.list',
   'harness.list.result',
   'harness.custom.upsert',
+  'harness.custom.remove',
   'harness.switch',
   'harness.switched',
   'thread.worktree.set',
@@ -1471,6 +1502,8 @@ export const ERROR_CODES = [
   'worker_failed',
   'draining',
   'harness_unavailable',
+  /** The harness runs on a plan that is switched off in Settings → Model providers. */
+  'plan_disabled',
   'read_only_unenforceable',
   'invalid_worktree',
   /** An extension `input.receive` hook blocked the prompt; no turn was started. */
@@ -1529,6 +1562,7 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   harnessList,
   harnessListResult,
   harnessCustomUpsert,
+  harnessCustomRemove,
   harnessSwitch,
   harnessSwitched,
   threadWorktreeSet,

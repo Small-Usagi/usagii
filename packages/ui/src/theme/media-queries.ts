@@ -31,6 +31,13 @@ export interface MediaPreferences {
   readonly forcedColors: boolean;
 }
 
+/** The theme of code surfaces, when it is not the app's own. `activeTheme` is null for a built-in one. */
+export interface CodeAppearance {
+  readonly mode: 'light' | 'dark';
+  readonly underlyingPolarity: 'light' | 'dark';
+  readonly activeTheme: ThemeSnapshot | null;
+}
+
 /** Resolved effective mode, accessibility flags, and optional imported theme snapshot. */
 export interface ResolvedAppearance {
   readonly mode: 'light' | 'dark' | 'hc';
@@ -39,6 +46,8 @@ export interface ResolvedAppearance {
   readonly reducedTransparency: boolean;
   readonly forcedColors: boolean;
   readonly activeTheme: ThemeSnapshot | null;
+  /** Left out while code looks like the rest of the app. */
+  readonly code?: CodeAppearance;
 }
 
 /** Live media-query subscription handle exposing current preferences and teardown. */
@@ -153,6 +162,17 @@ export function resolveEffectiveAppearance(
     }
   }
 
+  const codeSlot = underlyingPolarity === 'dark' ? settings.codeDarkSlot : settings.codeLightSlot;
+  let code: CodeAppearance | undefined;
+  if (!highContrast && codeSlot !== null) {
+    const snapshot =
+      themes.find((theme) => theme.themeId === codeSlot && theme.slotKind === underlyingPolarity) ??
+      null;
+    if (snapshot?.themeId !== activeTheme?.themeId) {
+      code = { mode: underlyingPolarity, underlyingPolarity, activeTheme: snapshot };
+    }
+  }
+
   return {
     mode,
     underlyingPolarity,
@@ -160,5 +180,6 @@ export function resolveEffectiveAppearance(
     reducedTransparency,
     forcedColors,
     activeTheme,
+    ...(code ? { code } : {}),
   };
 }

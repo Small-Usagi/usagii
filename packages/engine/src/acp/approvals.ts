@@ -1,11 +1,67 @@
-import { randomUUID } from 'node:crypto';
-import type { ApprovalDecision, ToolPermissionRule } from '@usagii/shared';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  APPROVAL_TITLE_MAX_BYTES,
+  type ApprovalDecision,
+  type PendingApprovalItem,
+  type SettingsChange,
+  type SubagentToolPolicy,
+  type ToolPermissionRule,
+} from '@usagii/shared';
 import {
   evaluatePermissionRules,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
   type PermissionToolCall,
 } from '../security/permission-rules';
+
+const TOOL_KEY_TITLE_CHARS = 48;
+
+/**
+ * What a thread grant covers. The readable title is shortened and has local paths removed, so a command also carries
+ * a digest of its exact text: allowing one command never allows another that merely starts the same.
+ */
+export function approvalToolKey(
+  toolCall: { readonly title?: string; readonly rawInput?: unknown } | undefined,
+  toolKind: string,
+  title: string,
+): string {
+  const key = `${toolKind}:${title.slice(0, TOOL_KEY_TITLE_CHARS)}`;
+  if (toolKind !== 'execute') return key;
+  const input = toolCall?.rawInput;
+  const command =
+    typeof input === 'object' && input !== null && 'command' in input ? input.command : undefined;
+  const exact =
+    typeof command === 'string'
+      ? command
+      : command !== undefined
+        ? JSON.stringify(command)
+        : (toolCall?.title ?? title);
+  if (exact === title && title.length <= TOOL_KEY_TITLE_CHARS) return key;
+  return `${key}#${createHash('sha256').update(exact).digest('hex').slice(0, 16)}`;
+}
+
+/** Fits one request into the `approval.list.result` limits: a single oversized item would void the whole list. */
+export function toPendingApprovalItem(record: PendingApprovalRecord): PendingApprovalItem {
+  return {
+    requestId: record.requestId,
+    turnId: record.turnId,
+    toolCallId: record.toolCallId.slice(0, 128),
+    toolKey: record.toolKey.slice(0, 128),
+    title: fitTitle(record.title || record.toolKey),
+    toolKind: record.toolKind.slice(0, 64),
+    ...(record.change ? { change: record.change } : {}),
+  };
+}
+
+function fitTitle(title: string): string {
+  const bytes = Buffer.from(title);
+  if (bytes.length <= APPROVAL_TITLE_MAX_BYTES) return title;
+  // The replacement character of a cut code point and the mark both take three bytes.
+  return `${bytes
+    .subarray(0, APPROVAL_TITLE_MAX_BYTES - 6)
+    .toString('utf8')
+    .replace(/\uFFFD$/, '')}…`;
+}
 
 export type ApprovalMode = 'deny' | 'ask' | 'allow';
 
@@ -18,6 +74,8 @@ export interface PendingApprovalRecord {
   readonly toolKey: string;
   readonly title: string;
   readonly toolKind: string;
+  /** What would change in Usagii's settings. */
+  readonly change?: SettingsChange;
 }
 
 /**
@@ -33,6 +91,8 @@ export type ApprovalRequestInput = Omit<PendingApprovalRecord, 'requestId'> & {
    * policies). Never overrides `deny` rules or a `read_only` (`defaultMode: 'deny'`) ceiling.
    */
   readonly forceAsk?: boolean;
+  /** The call is known to change nothing, whatever its name: a forced ask may open a card in a read-only turn. */
+  readonly reads?: boolean;
 };
 
 export interface ApprovalResolution {
@@ -61,6 +121,8 @@ export interface ApprovalPolicyOptions {
   readonly observer?: ApprovalObserver;
   /** Declarative user/project tool rules evaluated ahead of the mode/grant policy. */
   readonly rules?: readonly ToolPermissionRule[];
+  /** What the chat's agent says about a tool. The stricter of it and `rules` counts. */
+  readonly toolPolicy?: (call: PermissionToolCall) => SubagentToolPolicy;
 }
 
 /**
@@ -91,10 +153,12 @@ export class ApprovalPolicyEngine {
   private readonly retiredIds = new Set<string>();
   private readonly observer: ApprovalObserver | undefined;
   private readonly rules: readonly ToolPermissionRule[];
+  private readonly toolPolicy: ApprovalPolicyOptions['toolPolicy'];
 
   constructor(options: ApprovalPolicyOptions = {}) {
     this.observer = options.observer;
     this.rules = options.rules ?? [];
+    this.toolPolicy = options.toolPolicy;
     this.defaultMode = options.defaultMode ?? 'ask';
     this.timeoutMs = options.timeoutMs ?? 120_000;
     this.threadToolGrants = new Set(options.initialThreadGrants ?? []);
@@ -117,7 +181,13 @@ export class ApprovalPolicyEngine {
 
   /** Evaluates the declarative rules only (no mode/grant policy). */
   evaluateRules(call: PermissionToolCall): PermissionRuleVerdict {
-    return evaluatePermissionRules(this.rules, call);
+    const verdict = evaluatePermissionRules(this.rules, call);
+    const policy = this.toolPolicy?.(call) ?? 'inherit';
+    if (policy === 'inherit' || verdict.decision === policy) return verdict;
+    const stricter = (['deny', 'ask', 'allow'] as const).find(
+      (decision) => decision === policy || decision === verdict.decision,
+    );
+    return stricter === policy ? { decision: policy, rule: null } : verdict;
   }
 
   listPending(threadId?: string): PendingApprovalRecord[] {
@@ -154,7 +224,7 @@ export class ApprovalPolicyEngine {
     };
     const call = input.permissionCall;
     const verdict = call ? this.evaluateRules(call) : null;
-    const mutating = call ? isMutatingPermissionTool(call.toolName) : true;
+    const mutating = !input.reads && (call ? isMutatingPermissionTool(call.toolName) : true);
 
     if (verdict?.decision === 'deny') {
       return autoResolve({ decision: 'reject_once', optionId: null, reason: 'rule_deny' });
@@ -191,6 +261,7 @@ export class ApprovalPolicyEngine {
       toolKey: input.toolKey,
       title: input.title,
       toolKind: input.toolKind,
+      ...(input.change ? { change: input.change } : {}),
     };
 
     return new Promise<ApprovalResolution>((resolve) => {

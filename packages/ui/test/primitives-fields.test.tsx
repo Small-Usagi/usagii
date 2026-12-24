@@ -3,7 +3,11 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { Badge, type BadgeTone } from '../src/components/primitives/Badge';
 import { Input } from '../src/components/primitives/Input';
-import { Select, type SelectOption } from '../src/components/primitives/Select';
+import {
+  SELECT_SEARCH_MIN_OPTIONS,
+  Select,
+  type SelectOption,
+} from '../src/components/primitives/Select';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
@@ -251,6 +255,114 @@ describe('Select primitive', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(queryByRole('listbox')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  test('search filters options by label and group, commits the first match on Enter, and resets on close', () => {
+    const fonts: readonly SelectOption<string>[] = [
+      { value: 'inter', label: 'Inter', group: 'Installed' },
+      { value: 'segoe', label: 'Segoe UI Variable', group: 'Installed' },
+      { value: 'aptos', label: 'Aptos', group: 'On this device' },
+      { value: 'georgia', label: 'Georgia', group: 'On this device' },
+    ];
+    const changes: string[] = [];
+    const [value, setValue] = createSignal('inter');
+
+    const { getByRole, getByLabelText, queryByRole } = render(() => (
+      <Select
+        label="Interface font"
+        value={value()}
+        options={fonts}
+        search={{ placeholder: 'Search fonts', emptyLabel: 'No matching fonts' }}
+        locale="en"
+        onChange={(next) => {
+          changes.push(next);
+          setValue(next);
+        }}
+      />
+    ));
+
+    const trigger = getByRole('combobox');
+    fireEvent.click(trigger);
+    const listbox = getByRole('listbox');
+    expect(trigger.getAttribute('aria-controls')).toBe(listbox.id);
+    const field = getByLabelText('Search fonts') as HTMLInputElement;
+    // The field is not inside the listbox: only options are.
+    expect(listbox.contains(field)).toBe(false);
+    expect(field.getAttribute('aria-controls')).toBe(listbox.id);
+    expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(4);
+
+    fireEvent.input(field, { target: { value: 'IA' } });
+    flush();
+    // "Variable" and "Georgia" match by label, case-insensitively.
+    expect(
+      Array.from(listbox.querySelectorAll('[role="option"]')).map((o) => o.textContent),
+    ).toEqual([expect.stringContaining('Segoe UI Variable'), expect.stringContaining('Georgia')]);
+
+    fireEvent.input(field, { target: { value: 'device' } });
+    flush();
+    // Matching the group keeps its options.
+    expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    fireEvent.input(field, { target: { value: 'zzz' } });
+    flush();
+    expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(0);
+    expect(listbox.textContent).toContain('No matching fonts');
+
+    fireEvent.input(field, { target: { value: 'apt' } });
+    flush();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(changes).toEqual(['aptos']);
+    expect(queryByRole('listbox')).toBeNull();
+
+    // Reopening starts from the full list again.
+    fireEvent.click(trigger);
+    expect(getByRole('listbox').querySelectorAll('[role="option"]')).toHaveLength(4);
+    expect((getByLabelText('Search fonts') as HTMLInputElement).value).toBe('');
+  });
+
+  test('long lists get the search field by default; search={false} opts out', () => {
+    const many: SelectOption<string>[] = Array.from(
+      { length: SELECT_SEARCH_MIN_OPTIONS },
+      (_, i) => ({
+        value: `v${i}`,
+        label: `Option ${i}`,
+      }),
+    );
+    const auto = render(() => (
+      <Select label="Many" value="v0" options={many} locale="en" onChange={() => {}} />
+    ));
+    fireEvent.click(auto.getByRole('combobox'));
+    expect(auto.getByLabelText(CATALOGS.en['primitive.search'])).toBeTruthy();
+    auto.unmount();
+
+    const off = render(() => (
+      <Select label="Many" value="v0" options={many} search={false} onChange={() => {}} />
+    ));
+    fireEvent.click(off.getByRole('combobox'));
+    expect(off.getByRole('listbox').querySelector('input')).toBeNull();
+    off.unmount();
+
+    const few = render(() => (
+      <Select
+        label="Few"
+        value="v0"
+        options={many.slice(0, SELECT_SEARCH_MIN_OPTIONS - 1)}
+        onChange={() => {}}
+      />
+    ));
+    fireEvent.click(few.getByRole('combobox'));
+    expect(few.getByRole('listbox').querySelector('input')).toBeNull();
+    few.unmount();
+  });
+
+  test('without search keeps the listbox as the surface itself', () => {
+    const { getByRole } = render(() => (
+      <Select label="Plain" value="a" options={[{ value: 'a', label: 'A' }]} onChange={() => {}} />
+    ));
+    fireEvent.click(getByRole('combobox'));
+    const listbox = getByRole('listbox');
+    expect(listbox.querySelector('input')).toBeNull();
+    expect(listbox.getAttribute('data-searchable')).toBeNull();
   });
 
   test('navigates non-disabled options with keyboard, outside pointerdown, and window blur', () => {

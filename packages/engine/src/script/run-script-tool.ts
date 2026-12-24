@@ -4,13 +4,14 @@ import type { EphemeralArtifactStore } from '../db/ephemeral-artifact-store';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
 import type { ProcessRunner } from '../process/process-runner';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
+import type { SessionReadHashTracker, StagedRead } from '../tools/read-hashes';
 import { createScriptHostBindings } from './host-bindings';
 import { createPsychoscriptVm, type PsychoscriptVm, type ScriptExecuteResult } from './vm';
 
 export const RUN_SCRIPT_TOOL_NAME = 'run_script' as const;
 
 /**
- * Compact (~120-token) Swamp-style `.d.ts`-documented frozen tool definition for 1-turn
+ * Compact Swamp-style `.d.ts`-documented frozen tool definition for 1-turn
  * multi-step local chaining inside `PsychoscriptVm`.
  */
 export const RUN_SCRIPT_TOOL_SCHEMA: SemanticUiTool = Object.freeze({
@@ -25,7 +26,12 @@ export const RUN_SCRIPT_TOOL_SCHEMA: SemanticUiTool = Object.freeze({
       'declare function rg(tpl: TemplateStringsArray, ...v: unknown[]): Promise<{ file: string; line: number; text: string }[]>;\n' +
       'declare namespace rg { function search(pattern: string, opts?: { path?: string; glob?: string; maxResults?: number; ignoreCase?: boolean }): Promise<{ file: string; line: number; text: string }[]>; }\n' +
       'declare const git: { status(): Promise<string>; diff(opts?: { statOnly?: boolean; path?: string }): Promise<string> };\n' +
-      'declare const fs: { read(path: string, opts?: { startLine?: number; endLine?: number }): Promise<string> };',
+      'declare const fs: {\n' +
+      '  /** Exact file text. Use when the script parses or processes it. */\n' +
+      '  read(path: string, opts?: { startLine?: number; endLine?: number }): Promise<string>;\n' +
+      '  /** For text you return to yourself: a file you already saw comes back as an "[Unchanged ...]" receipt or a unified diff. Never parse it; forceFull returns the text. */\n' +
+      '  readDelta(path: string, opts?: { startLine?: number; endLine?: number; forceFull?: boolean }): Promise<string>;\n' +
+      '};',
     parameters: Object.freeze({
       type: 'object' as const,
       required: Object.freeze(['code', 'description']),
@@ -62,15 +68,24 @@ export interface RunScriptToolContext {
   readonly artifactStore?: EphemeralArtifactStore;
   readonly prepareShellContext?: (threadId: string) => Promise<void>;
   readonly homeDir?: string;
+  /** Enables `fs.readDelta` deduplication (with a `turnNumber` on `execute`). */
+  readonly readHashTracker?: SessionReadHashTracker;
+}
+
+/** True when the script's own output carries `text` verbatim, as is or inside a JSON string. */
+function outputCarries(output: string, text: string): boolean {
+  return output.includes(text) || output.includes(JSON.stringify(text).slice(1, -1));
 }
 
 /**
  * @primitive createRunScriptTool
  * @invariants
- * - Registers the compact (~120-token) `.d.ts`-documented `run_script({ code, description })`
+ * - Registers the compact `.d.ts`-documented `run_script({ code, description })`
  *   tool for 1-turn multi-step agent chaining inside `PsychoscriptVm`.
  * - Enforces the exact same 4 jailed host bindings (`sh`/`shell.run`, `rg`, `git`, `fs.read`),
  *   secret masking, `Host.observe` telemetry, and `>2,500`-token FTS5 spilling as `/macro:<name>`.
+ * - Commits an `fs.readDelta` baseline only when the script completed and its complete, unspilled
+ *   output carries that text: a discarded, truncated or FTS5-spilled read never counts as in context.
  * @consumers Dormant (not yet wired into the `DurableChatService` tool catalog), `packages/engine/test/psychoscript-vm.integration.test.ts`
  */
 export function createRunScriptTool(ctx: RunScriptToolContext): {
@@ -81,12 +96,21 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
     readonly args: unknown;
     readonly signal?: AbortSignal;
     readonly runId?: string;
+    /** 1-based number of the calling turn; without it `fs.readDelta` returns the file text. */
+    readonly turnNumber?: number;
   }): Promise<ScriptExecuteResult>;
 } {
   const vm = ctx.vm ?? createPsychoscriptVm();
   return {
     schema: RUN_SCRIPT_TOOL_SCHEMA,
-    async execute({ threadId, worktreePath, args, signal, runId }): Promise<ScriptExecuteResult> {
+    async execute({
+      threadId,
+      worktreePath,
+      args,
+      signal,
+      runId,
+      turnNumber,
+    }): Promise<ScriptExecuteResult> {
       const parsed = runScriptToolArgsSchema.safeParse(args);
       if (!parsed.success) {
         const msg = `Invalid run_script arguments: ${parsed.error.issues.map((i) => i.message).join('; ')}`;
@@ -107,6 +131,7 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
           cacheHit: false,
         };
       }
+      const stagedReads: StagedRead[] = [];
       const bindings = createScriptHostBindings({
         threadId,
         worktreePath,
@@ -114,8 +139,17 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
         processRunner: ctx.processRunner,
         prepareShellContext: ctx.prepareShellContext,
         homeDir: ctx.homeDir,
+        ...(ctx.readHashTracker && turnNumber !== undefined
+          ? {
+              readDelta: {
+                tracker: ctx.readHashTracker,
+                turnNumber,
+                onStaged: (read: StagedRead) => stagedReads.push(read),
+              },
+            }
+          : {}),
       });
-      return vm.execute({
+      const result = await vm.execute({
         code: parsed.data.code,
         threadId,
         runId,
@@ -125,6 +159,17 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
         artifactDb: ctx.artifactDb,
         artifactStore: ctx.artifactStore,
       });
+      const deliveredWhole =
+        result.ok &&
+        !result.outputTruncated &&
+        result.llmExcerpt === undefined &&
+        result.telemetry.spilledArtifactId === null;
+      if (deliveredWhole) {
+        for (const read of stagedReads) {
+          if (outputCarries(result.output, read.text)) read.commit();
+        }
+      }
+      return result;
     },
   };
 }

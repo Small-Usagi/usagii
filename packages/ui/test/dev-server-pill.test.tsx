@@ -176,4 +176,83 @@ describe('DevServerPill & useDevServerStore', () => {
 
     store.dispose();
   });
+
+  test('forwards WSL distro, invokes onOpenExternalUrl instead of window.open, focuses exact launched PTY tab via terminalSessions.attach, and uses createCopyFeedback', async () => {
+    const listCalls: Array<{ worktreePath: string; distro?: string }> = [];
+    const launchCalls: Array<{ worktreePath: string; targetId: string; distro?: string }> = [];
+    const externalUrls: string[] = [];
+    const attachedPtys: Array<{ ptyId: string; label?: string; select?: boolean }> = [];
+
+    const webTarget: DevTarget = {
+      id: 'web',
+      label: 'Vite Dev',
+      kind: 'web',
+      command: 'bun run dev',
+      cwd: '/home/dev/repo',
+      packageManager: 'bun',
+      autoOpenPreview: true,
+      status: 'running',
+      detectedPort: 5173,
+      url: 'http://127.0.0.1:5173',
+      ptyId: 'pty-dev-99',
+    };
+
+    const store = useDevServerStore({
+      ipc: {
+        listDevServers: async (input) => {
+          listCalls.push({ worktreePath: input.worktreePath, distro: input.distro });
+          return { worktreePath: input.worktreePath, targets: [webTarget] };
+        },
+        launchDevServer: async (input) => {
+          launchCalls.push({
+            worktreePath: input.worktreePath,
+            targetId: input.targetId,
+            distro: input.distro,
+          });
+          return { worktreePath: input.worktreePath, target: webTarget };
+        },
+      },
+      getActiveWorktreePath: () => '/home/dev/repo',
+      getActiveThreadId: () => 'thread-wsl',
+      getActiveDistro: () => 'Ubuntu',
+      onOpenBrowserPreview: () => {},
+      onPtyLaunched: (ptyId, target) => {
+        attachedPtys.push({ ptyId, label: target.label, select: false });
+      },
+      onFocusTerminal: (ptyId, target) => {
+        attachedPtys.push({ ptyId, label: target?.label, select: true });
+      },
+      onOpenExternalUrl: (url) => {
+        externalUrls.push(url);
+      },
+    });
+
+    await store.refresh();
+    await store.launch('web');
+    flush();
+
+    expect(listCalls).toEqual([{ worktreePath: '/home/dev/repo', distro: 'Ubuntu' }]);
+    expect(launchCalls).toEqual([
+      { worktreePath: '/home/dev/repo', targetId: 'web', distro: 'Ubuntu' },
+    ]);
+    expect(attachedPtys).toEqual([{ ptyId: 'pty-dev-99', label: 'Vite Dev', select: false }]);
+
+    const { getByLabelText, getByText } = render(() => <DevServerPill store={store} />);
+    flush();
+
+    fireEvent.click(getByLabelText('Dev server targets'));
+    flush();
+
+    // Open External uses onOpenExternalUrl bridge callback.
+    fireEvent.click(getByText('Open External'));
+    expect(externalUrls).toEqual(['http://127.0.0.1:5173']);
+
+    // Focusing Terminal targets the exact launched PTY ID with its label.
+    fireEvent.click(getByLabelText('Dev server targets'));
+    flush();
+    fireEvent.click(getByText('Terminal'));
+    expect(attachedPtys[1]).toEqual({ ptyId: 'pty-dev-99', label: 'Vite Dev', select: true });
+
+    store.dispose();
+  });
 });

@@ -1041,9 +1041,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       done={isDone(item)}
       onDoneToggle={() => toggleDone(item.threadId)}
       onAttach={
-        props.session.activeThreadId() !== null && props.session.activeThreadId() !== item.threadId
-          ? () => attachThread(item)
-          : undefined
+        props.session.activeThreadId() !== item.threadId ? () => attachThread(item) : undefined
       }
       // A running session can't be deleted; the person stops it first.
       onDelete={

@@ -60,15 +60,32 @@ test('the compact settings menu names both groups and keeps their choices keyboa
   }
 });
 
-test('the no-harness notice docks above the composer shell, never inside the input', () => {
-  const chat = createChatSession(
-    createEngineIpc(async () => {
-      throw new Error('Unexpected engine request');
-    }),
-  );
-  chat.setRoute('acp');
+test('the no-harness notice docks above the composer shell, never inside the input', async () => {
+  const ipc = createEngineIpc(async () => {
+    throw new Error('Unexpected engine request');
+  });
+  const chat = createChatSession({
+    ...ipc,
+    listHarnesses: async () => [
+      {
+        harnessId: 'codex',
+        displayName: 'OpenAI Codex',
+        availability: 'unavailable',
+        blocker: 'binary_not_found',
+        verifiedVersion: null,
+        enforceableReadOnly: true,
+        isCustom: false,
+        supportsModel: true,
+        supportsEffort: true,
+        customEndpointStyles: [],
+      },
+    ],
+  });
   const view = render(() => <Composer session={chat} />);
   try {
+    // Until the engine has answered, nobody knows yet.
+    expect(view.queryByRole('alert')).toBeNull();
+    await chat.refreshHarnesses();
     const alert = view.getByRole('alert');
     expect(alert.textContent).toContain('No harness enabled');
     expect(alert.getAttribute('data-variant')).toBe('docked');

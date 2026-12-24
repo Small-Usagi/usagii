@@ -343,6 +343,11 @@ impl WindowStateManager {
         }
     }
 
+    /// Whether the app is already on its way out (the close flush has started).
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::SeqCst)
+    }
+
     /// Acknowledges UI/engine flush completion during `CloseRequested`.
     pub fn notify_close_flush_ack(&self) {
         self.close_flush_notify.notify_one();

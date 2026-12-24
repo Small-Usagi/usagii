@@ -1,6 +1,5 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,11 +14,6 @@ import {
   segmentCjkForFts,
 } from '../src/m10/benchmark';
 import { QualificationService } from '../src/m10/service';
-import {
-  buildUpdateManifestPayload,
-  negotiateProtocolVersion,
-  UpdateStager,
-} from '../src/m10/updates';
 import { EnginePipeServer } from '../src/pipe-server';
 
 const temps: string[] = [];
@@ -152,127 +146,6 @@ describe('M10 Qualification: backup/restore, signed updates, CJK/stream benchmar
     expect(missing.blocker).toBe('backup_not_found');
   });
 
-  test('verifies Ed25519 signed updates, protocol pairing, older client rejection, and active-job drain', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ura-m10-upd-'));
-    temps.push(dir);
-    const stager = new UpdateStager({ stageDir: join(dir, 'updates'), now: () => 5_000 });
-    expect(stager.getState()).toBeNull();
-
-    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-    const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
-    const artifact = Buffer.from('usagii-signed-desktop-package-v0.2.0', 'utf8');
-    const artifactSha256 = createHash('sha256').update(artifact).digest('hex');
-    const manifest = buildUpdateManifestPayload(
-      'upd-200',
-      '0.2.0',
-      PROTOCOL_VERSION,
-      artifactSha256,
-    );
-    const sig = sign(null, manifest, privateKey).toString('base64');
-
-    // Digest mismatch rejects cleanly.
-    expect(
-      stager.stage({
-        updateId: 'upd-200',
-        targetVersion: '0.2.0',
-        protocolVersion: PROTOCOL_VERSION,
-        artifactBytesBase64: artifact.toString('base64'),
-        artifactSha256: '0'.repeat(64),
-        signatureBase64: sig,
-        publicKeyPem,
-        activeJobCount: 0,
-        deferUntilDrain: false,
-      }).blocker,
-    ).toBe('digest_mismatch');
-
-    // Older client / mismatched protocol rejects explicitly.
-    expect(negotiateProtocolVersion(0)).toEqual({
-      compatible: false,
-      blocker: 'client_protocol_too_old',
-      serverProtocolVersion: 1,
-    });
-    expect(negotiateProtocolVersion(99)).toEqual({
-      compatible: false,
-      blocker: 'client_protocol_unsupported',
-      serverProtocolVersion: 1,
-    });
-    expect(negotiateProtocolVersion(PROTOCOL_VERSION).compatible).toBe(true);
-    expect(
-      stager.stage({
-        updateId: 'upd-200',
-        targetVersion: '0.2.0',
-        protocolVersion: 2,
-        artifactBytesBase64: artifact.toString('base64'),
-        artifactSha256,
-        signatureBase64: sig,
-        publicKeyPem,
-        activeJobCount: 0,
-        deferUntilDrain: false,
-      }).blocker,
-    ).toBe('protocol_version_mismatch');
-
-    // Tampered signature rejects cleanly.
-    expect(
-      stager.stage({
-        updateId: 'upd-200',
-        targetVersion: '0.2.0',
-        protocolVersion: PROTOCOL_VERSION,
-        artifactBytesBase64: artifact.toString('base64'),
-        artifactSha256,
-        signatureBase64: Buffer.from('bad-signature').toString('base64'),
-        publicKeyPem,
-        activeJobCount: 0,
-        deferUntilDrain: false,
-      }).blocker,
-    ).toBe('invalid_signature');
-
-    // Active job blocks immediate stage when deferUntilDrain=false.
-    expect(
-      stager.stage({
-        updateId: 'upd-200',
-        targetVersion: '0.2.0',
-        protocolVersion: PROTOCOL_VERSION,
-        artifactBytesBase64: artifact.toString('base64'),
-        artifactSha256,
-        signatureBase64: sig,
-        publicKeyPem,
-        activeJobCount: 2,
-        deferUntilDrain: false,
-      }).blocker,
-    ).toBe('active_jobs_running');
-
-    // Active job defers cleanly when deferUntilDrain=true.
-    const deferred = stager.stage({
-      updateId: 'upd-200',
-      targetVersion: '0.2.0',
-      protocolVersion: PROTOCOL_VERSION,
-      artifactBytesBase64: artifact.toString('base64'),
-      artifactSha256,
-      signatureBase64: sig,
-      publicKeyPem,
-      activeJobCount: 2,
-      deferUntilDrain: true,
-    });
-    expect(deferred.allowed).toBe(true);
-    expect(deferred.updateState.status).toBe('deferred_until_drain');
-
-    // Once drained (activeJobCount=0), update stages cleanly.
-    const staged = stager.stage({
-      updateId: 'upd-200',
-      targetVersion: '0.2.0',
-      protocolVersion: PROTOCOL_VERSION,
-      artifactBytesBase64: artifact.toString('base64'),
-      artifactSha256,
-      signatureBase64: sig,
-      publicKeyPem,
-      activeJobCount: 0,
-      deferUntilDrain: false,
-    });
-    expect(staged.allowed).toBe(true);
-    expect(staged.updateState.status).toBe('staged');
-    expect(staged.updateState.stagedPath).toContain('upd-200-0.2.0.bin');
-  });
-
   test('runs reproducible FTS5/CJK/6-stream benchmarks and routes M10 over EnginePipeServer', async () => {
     expect(segmentCjkForFts('plain')).toBe('plain');
     expect(buildCjkFtsQuery('')).toBe('""');
@@ -301,7 +174,6 @@ describe('M10 Qualification: backup/restore, signed updates, CJK/stream benchmar
     const qualification = new QualificationService({
       dbPath,
       schemaVersion: 11,
-      stageDir: join(dir, 'updates'),
       now: () => 9_000,
     });
     const pipeName = `\\\\.\\pipe\\usagii-m10-test-${process.pid}-${Date.now()}`;

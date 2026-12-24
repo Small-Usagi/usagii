@@ -1,8 +1,19 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { resolve } from 'node:path';
 import { z } from 'zod';
-import type { ApprovalPolicyEngine } from '../../acp/approvals';
+import {
+  type ApprovalPolicyEngine,
+  type ApprovalResolution,
+  approvalToolKey,
+} from '../../acp/approvals';
 import type { AcpDialect } from '../../acp/dialects';
-import { extractUsageReport, normalizeSessionUpdate, sanitizeToolText } from '../../acp/normalize';
+import {
+  extractUsageReport,
+  MAX_TOOL_SUMMARY_BYTES,
+  normalizeSessionUpdate,
+  sanitizeToolText,
+  toolTitle,
+} from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
 import { AcpAgentError, AcpAuthRequiredError, AcpRpcError } from '../../acp/transport/errors';
 import { AcpJsonRpcPeer } from '../../acp/transport/json-rpc-peer';
@@ -13,6 +24,7 @@ import {
   type ProcessTreeGuard,
 } from '../../acp/transport/process-tree';
 import {
+  type MutationKind,
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
@@ -20,12 +32,12 @@ import {
 } from '../../acp/worktree-broker';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
+import { addProjectEnv } from '../../process/project-env';
 import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
 } from '../../security/permission-rules';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
-import type { SessionReadHashTracker } from '../../tools/read-hashes';
 import type {
   AdapterCapabilities,
   AdapterContract,
@@ -58,6 +70,8 @@ import {
 /**
  * @primitive AcpAdapter
  * @invariants
+ * - `preparePrompt` may rewrite only the turn's own prompt, after the receiving session is known;
+ *   its `onDelivered` runs only when that prompt completed.
  * - Locks `initialize` strictly to ACP v1 (`protocolVersion: 1`) and rejects non-v1 server
  *   handshakes (`-32002`) before starting any session.
  * - Opts into stabilized v1 extensions (`systemPrompt` injection on `session/new`/`session/resume`/
@@ -129,14 +143,15 @@ const elicitationRequestSchema = z.looseObject({
   _meta: z.record(z.string(), z.unknown()).optional(),
 });
 
-const fsReadSchema = z.strictObject({
+// Extra fields are dropped, not refused: ACP lets an agent add `_meta` to any request, and CodeBuddy does.
+const fsReadSchema = z.object({
   sessionId: z.string().optional(),
   path: z.string().min(1),
   line: z.number().int().positive().optional(),
   limit: z.number().int().positive().optional(),
 });
 
-const fsWriteSchema = z.strictObject({
+const fsWriteSchema = z.object({
   sessionId: z.string().optional(),
   path: z.string().min(1),
   content: z.string(),
@@ -150,7 +165,7 @@ const termCreateSchema = z.looseObject({
   outputByteLimit: z.number().int().positive().optional(),
 });
 
-const termIdSchema = z.strictObject({
+const termIdSchema = z.object({
   sessionId: z.string().optional(),
   terminalId: z.string().min(1),
 });
@@ -188,6 +203,8 @@ export interface AcpAdapterOptions {
    * inherited environment, and the worktree broker's tool processes never receive it.
    */
   readonly endpointEnv?: Readonly<Record<string, string>>;
+  /** The project's own environment variables, for the harness and every command it runs. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
   readonly profileIsolation?: ProfileCliHomeOptions;
   readonly systemPrompt?: string;
   readonly distro?: string;
@@ -205,6 +222,8 @@ export interface AcpAdapterOptions {
     commandLine: string,
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
+  /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
+  readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
     readonly callId: string;
     readonly name: string;
@@ -232,8 +251,20 @@ export interface AcpAdapterOptions {
     readonly args: readonly string[];
     readonly env?: Readonly<Record<string, string>>;
   }>;
+  /** Vendor extras for the session (`_meta` of `session/new`, `load` and `resume`). */
+  readonly sessionMeta?: Readonly<Record<string, unknown>>;
   readonly onResumeFallback?: () => Promise<string | null>;
-  readonly readHashTracker?: SessionReadHashTracker;
+  /**
+   * Last rewrite of the turn's prompt, once the session that receives it is known. `resumed` is
+   * true only when that session still holds this thread's earlier prompts. `onDelivered` runs after
+   * the agent finished the prompt (never on stop, refusal or error). A throw sends the prompt as is.
+   */
+  readonly preparePrompt?: (input: {
+    readonly prompt: string;
+    readonly turnId: string;
+    readonly sessionId: string;
+    readonly resumed: boolean;
+  }) => { readonly prompt: string; readonly onDelivered?: () => void };
   /** See `WorktreeBrokerOptions.collapsePassingChecks`; a function is re-read per output. */
   readonly collapsePassingChecks?: boolean | (() => boolean);
   /** Optional async spill interceptor for oversized (`>3,000` token) `terminal/output` results. */
@@ -390,6 +421,18 @@ function supportsSessionTitle(initResult: unknown): boolean {
   return title === true || (typeof title === 'object' && title !== null);
 }
 
+function supportsImages(initResult: unknown): boolean {
+  if (typeof initResult !== 'object' || initResult === null) return false;
+  const caps = (initResult as Record<string, unknown>).agentCapabilities;
+  if (typeof caps !== 'object' || caps === null) return false;
+  const prompt = (caps as Record<string, unknown>).promptCapabilities;
+  return (
+    typeof prompt === 'object' &&
+    prompt !== null &&
+    (prompt as Record<string, unknown>).image === true
+  );
+}
+
 function supportsSystemPrompt(initResult: unknown): boolean {
   if (typeof initResult !== 'object' || initResult === null) return false;
   const caps = (initResult as Record<string, unknown>).agentCapabilities;
@@ -427,6 +470,42 @@ function hasRequestedElicitationFields(
   return Object.keys(schema).length > 0;
 }
 
+/** `levels`: lowest first. Without a list from the agent, the wanted level is sent as it is. */
+export function supportedEffort(
+  wanted: string,
+  levels: readonly (string | undefined)[],
+  offered: unknown,
+  configId: string,
+): string | null {
+  if (!Array.isArray(offered)) return wanted;
+  const option = (offered as { id?: unknown; options?: unknown }[]).find(
+    (entry) => entry?.id === configId,
+  );
+  if (!option) return null;
+  if (!Array.isArray(option.options)) return wanted;
+  const values = new Set((option.options as { value?: unknown }[]).map((entry) => entry?.value));
+  return (
+    levels
+      .slice(0, levels.indexOf(wanted) + 1)
+      .reverse()
+      .find((level) => level !== undefined && values.has(level)) ?? null
+  );
+}
+
+/** Names one command or one file, however its path is written. */
+function callKey(kind: MutationKind, worktreeRoot: string, subject: string): string {
+  return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
+}
+
+/** CodeBuddy reports a failed request (such as an unavailable model) as a refusal with the error in `_meta`. */
+function refusalError(result: unknown): AcpAgentError | null {
+  const reply = result as { stopReason?: unknown; _meta?: Record<string, unknown> } | null;
+  const message = reply?._meta?.['codebuddy.ai/errorMessage'];
+  return reply?.stopReason === 'refusal' && typeof message === 'string'
+    ? new AcpAgentError(-32603, message)
+    : null;
+}
+
 export class AcpAdapter implements AdapterContract {
   private readonly spawnImpl: typeof spawn;
   private readonly broker: WorktreeBroker;
@@ -437,6 +516,8 @@ export class AcpAdapter implements AdapterContract {
   private activeSessionId: string | undefined;
   private sessionTitleSupported = false;
   private activeTurnId = '';
+  /** Whether the harness takes image blocks in a prompt (`promptCapabilities.image`). */
+  private imagesSupported = false;
   private stopRequested = false;
   private settled = false;
   private signInBlocked = false;
@@ -450,6 +531,12 @@ export class AcpAdapter implements AdapterContract {
   private contextInjectedForSession = false;
   private systemPromptInjectedOnSession = false;
   private resumeFallbackPrefix: string | null = null;
+  /** Session this process already completed a prompt on (it stays live between `start()` calls). */
+  private promptedSessionId: string | null = null;
+  /** Commands and writes allowed through `session/request_permission` that haven't run here yet. */
+  private readonly approvedCalls = new Set<string>();
+  /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
+  private readonly announcedTools = new Map<string, { title: string; kind: string }>();
   private turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
@@ -460,8 +547,8 @@ export class AcpAdapter implements AdapterContract {
       worktreeRoot: options.worktreeRoot,
       baseEnv: options.baseEnv,
       envAllowlist: options.launch.envAllowlist,
+      ...(options.projectEnv ? { projectEnv: options.projectEnv } : {}),
       maxFileBytes: options.maxFileBytes,
-      readHashTracker: options.readHashTracker,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
       ...(options.onBeforeWrite
@@ -489,6 +576,10 @@ export class AcpAdapter implements AdapterContract {
           if (gate.blocked) return false;
         }
         if (signal?.aborted) return false;
+        // The harness already asked about this very command or file (CodeBuddy does); one yes covers it once.
+        if (subject && this.approvedCalls.delete(callKey(kind, options.worktreeRoot, subject))) {
+          return true;
+        }
         // A harness cancel (the RPC signal) dismisses this request's own card at once, so it never
         // waits for the user or the timeout while holding a terminal slot.
         let pendingRequestId: string | null = null;
@@ -643,6 +734,8 @@ export class AcpAdapter implements AdapterContract {
     this.stopRequested = false;
     this.settled = false;
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
+    this.announcedTools.clear();
+    this.approvedCalls.clear();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -716,7 +809,25 @@ export class AcpAdapter implements AdapterContract {
         if (policy.uiAnswerDelta?.length) {
           promptParts.push(`<ui_responses>\n${policy.uiAnswerDelta.join('\n')}\n</ui_responses>`);
         }
-        promptParts.push(turnInput.prompt);
+        const resumed = this.sessionLoaded || this.promptedSessionId === this.activeSessionId;
+        let prepared: ReturnType<NonNullable<AcpAdapterOptions['preparePrompt']>> | undefined;
+        try {
+          prepared = this.options.preparePrompt?.({
+            prompt: turnInput.prompt,
+            turnId: turnInput.turnId,
+            sessionId: this.activeSessionId,
+            resumed,
+          });
+        } catch {
+          // Best effort: the original prompt is always complete.
+        }
+        promptParts.push(prepared?.prompt ?? turnInput.prompt);
+        const images = turnInput.images ?? [];
+        if (images.length > 0 && !this.imagesSupported) {
+          promptParts.push(
+            '(The attached images could not be delivered: this agent does not accept images. Tell the user.)',
+          );
+        }
         const combinedPrompt = promptParts.join('\n\n');
 
         const promptTimeoutOptions =
@@ -727,11 +838,20 @@ export class AcpAdapter implements AdapterContract {
           'session/prompt',
           {
             sessionId: this.activeSessionId,
-            prompt: [{ type: 'text', text: combinedPrompt }],
+            prompt: [
+              { type: 'text', text: combinedPrompt },
+              ...(this.imagesSupported ? images : []).map((image) => ({
+                type: 'image',
+                mimeType: image.mediaType,
+                data: image.dataBase64,
+              })),
+            ],
           },
           promptTimeoutOptions,
         );
 
+        const refusal = refusalError(promptResult);
+        if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
         let stopReason =
           typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
@@ -795,6 +915,10 @@ export class AcpAdapter implements AdapterContract {
           this.stopRequested || stopReason === 'cancelled' || stopReason === 'refusal'
             ? 'stopped'
             : 'completed';
+        if (outcome === 'completed') {
+          this.promptedSessionId = this.activeSessionId ?? null;
+          prepared?.onDelivered?.();
+        }
         queue.push({ kind: 'done', reason: outcome, usage: this.usageReport });
         return {
           outcome,
@@ -910,6 +1034,7 @@ export class AcpAdapter implements AdapterContract {
     // instead of issuing requests on a closed peer.
     this.peer?.close();
     this.peer = undefined;
+    this.promptedSessionId = null;
     this.activeSessionId = undefined;
     this.sessionLoaded = false;
     this.loadingSession = false;
@@ -961,25 +1086,34 @@ export class AcpAdapter implements AdapterContract {
   /**
    * Sends the turn's composer controls as ACP session config options (`launch.sessionConfig`) on a
    * new, loaded or resumed session. A refused option fails the turn: running on the agent's default
-   * model while the turn records the chosen one would misreport what ran.
+   * model while the turn records the chosen one would misreport what ran. Effort alone follows what the chosen
+   * model offers: the closest lower level, or nothing when the model has no effort setting.
    */
   private async applySessionConfig(sessionId: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    const effort = this.options.launch.manifest.sessionConfig?.effort;
+    // What the agent last said it offers; every change answers with the whole list.
+    let offered: unknown;
     for (const entry of this.options.launch.sessionConfig ?? []) {
       if (this.stopRequested) return;
+      const value =
+        entry.configId === effort?.configId
+          ? supportedEffort(entry.value, Object.values(effort.values), offered, entry.configId)
+          : entry.value;
+      if (value === null) continue;
       try {
-        await peer.request('session/set_config_option', {
-          sessionId,
-          configId: entry.configId,
-          value: entry.value,
-        });
+        const reply = await peer.request<{ configOptions?: unknown } | null>(
+          'session/set_config_option',
+          { sessionId, configId: entry.configId, value },
+        );
+        offered = reply?.configOptions ?? offered;
       } catch (err) {
         const code = err instanceof AcpRpcError ? err.code : -32603;
         const reason = err instanceof Error ? err.message : String(err);
         throw new AcpRpcError(
           code,
-          `ACP agent refused session config ${entry.configId}=${entry.value}: ${reason}`,
+          `ACP agent refused session config ${entry.configId}=${value}: ${reason}`,
         );
       }
     }
@@ -990,14 +1124,29 @@ export class AcpAdapter implements AdapterContract {
     queue: AsyncEventQueue<AdapterEvent>,
     systemPrompt?: string,
   ): Promise<void> {
+    const defaultEnv = this.options.launch.manifest.defaultEnv ?? {};
     const env = sanitizeChildEnv({
       route: 'OfficialBinaryRoute',
-      baseEnv: this.options.baseEnv ?? {},
-      allowlist: this.options.launch.envAllowlist,
+      baseEnv: { ...defaultEnv, ...this.options.baseEnv },
+      allowlist: [...this.options.launch.envAllowlist, ...Object.keys(defaultEnv)],
       endpointEnv: this.options.endpointEnv,
       allowEndpointOverlay: Boolean(this.options.endpointEnv),
       profileIsolation: this.options.profileIsolation,
     });
+    // An endpoint picked for this chat wins over a variable of the same name.
+    const endpointNames = new Set(
+      Object.keys(this.options.endpointEnv ?? {}).map((name) => name.toUpperCase()),
+    );
+    addProjectEnv(
+      env,
+      Object.fromEntries(
+        Object.entries(this.options.projectEnv ?? {}).filter(
+          ([name]) => !endpointNames.has(name.toUpperCase()),
+        ),
+      ),
+      this.options.worktreeRoot,
+      this.options.distro,
+    );
 
     let proc: ChildProcess;
     const spec = buildWorktreeSpawnSpec({
@@ -1054,6 +1203,7 @@ export class AcpAdapter implements AdapterContract {
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
           if (ev.kind === 'tool_call') {
+            this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
             this.turnActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
           } else if (ev.kind === 'thought') {
@@ -1106,14 +1256,22 @@ export class AcpAdapter implements AdapterContract {
     }
 
     this.sessionTitleSupported = supportsSessionTitle(initRes);
-
+    this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
-    const mcpServers = this.options.mcpServers ?? [];
+    // ACP wants env as a list of names and values, always present; strict harnesses refuse the session otherwise.
+    const mcpServers = (this.options.mcpServers ?? []).map((server) => ({
+      ...server,
+      env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
+    }));
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt
         ? { systemPrompt: formatSystemPromptParam(systemPrompt) }
         : {};
+    const sessionExtras = {
+      ...promptPatch,
+      ...(this.options.sessionMeta ? { _meta: this.options.sessionMeta } : {}),
+    };
 
     if (this.options.resumeSessionId && supportsSessionResume(initRes)) {
       this.loadingSession = true;
@@ -1122,7 +1280,7 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...promptPatch,
+          ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.sessionLoaded = true;
@@ -1142,7 +1300,7 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...promptPatch,
+          ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.sessionLoaded = true;
@@ -1158,7 +1316,7 @@ export class AcpAdapter implements AdapterContract {
     const created = await this.peer.request<{ sessionId?: string }>('session/new', {
       cwd: sessionCwd,
       mcpServers,
-      ...promptPatch,
+      ...sessionExtras,
     });
     if (!created || typeof created.sessionId !== 'string' || created.sessionId.length === 0) {
       throw new AcpRpcError(-32603, 'ACP session/new returned invalid sessionId');
@@ -1261,7 +1419,7 @@ export class AcpAdapter implements AdapterContract {
       const request = parseCursorAskQuestion(params);
       if (!request) throw new AcpRpcError(-32602, 'Invalid cursor/ask_question parameters');
       const answers = await this.askNativeQuestions(
-        sanitizeToolText(request.title),
+        toolTitle(request.title),
         request.questions,
         params,
         signal,
@@ -1357,9 +1515,12 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const title = sanitizeToolText(parsed.data.toolCall?.title ?? toolCallId);
-      const toolKind = parsed.data.toolCall?.kind ?? 'other';
-      const toolKey = `${toolKind}:${title.slice(0, 48)}`;
+      const announced = this.announcedTools.get(toolCallId);
+      const text = toolTitle(parsed.data.toolCall?.title ?? announced?.title ?? toolCallId);
+      // Say so when the command was cut: the user decides on what they can see.
+      const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
+      const toolKind = parsed.data.toolCall?.kind ?? announced?.kind ?? 'other';
+      const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
       // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; pi-acp
@@ -1402,42 +1563,56 @@ export class AcpAdapter implements AdapterContract {
         }
       }
 
-      const resolution = await this.options.approvals.requestApproval(
-        {
-          threadId: this.options.threadId,
-          turnId: this.activeTurnId || 'turn-init',
-          sessionId: parsed.data.sessionId ?? this.activeSessionId ?? 'acp-session',
-          toolCallId,
-          toolKey,
-          title,
-          toolKind,
-          permissionCall: permissionCallFromAcpToolCall(
-            parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
-            this.options.worktreeRoot,
-          ),
-        },
-        {
-          onRequested: (rec) => {
-            this.eventQueue?.push({
-              kind: 'approval_requested',
-              requestId: rec.requestId,
-              sessionId: rec.sessionId,
-              toolCallId: rec.toolCallId,
-              toolKey: rec.toolKey,
-              title: rec.title,
-              toolKind: rec.toolKind,
-            });
-          },
-          onResolved: (requestId, res) => {
-            this.eventQueue?.push({
-              kind: 'approval_resolved',
-              requestId,
-              decision: res.decision,
-              reason: res.reason,
-            });
-          },
-        },
-      );
+      const asksItself =
+        toolKind !== 'execute' &&
+        toolKind !== 'edit' &&
+        toolKind !== 'delete' &&
+        toolKind !== 'move' &&
+        this.options.asksItself?.(title) === true;
+      const asked = asksItself
+        ? undefined
+        : this.options.approvals.requestApproval(
+            {
+              threadId: this.options.threadId,
+              turnId: this.activeTurnId || 'turn-init',
+              sessionId: parsed.data.sessionId ?? this.activeSessionId ?? 'acp-session',
+              toolCallId,
+              toolKey,
+              title,
+              toolKind,
+              permissionCall: permissionCallFromAcpToolCall(
+                parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
+                this.options.worktreeRoot,
+              ),
+            },
+            {
+              onRequested: (rec) => {
+                this.eventQueue?.push({
+                  kind: 'approval_requested',
+                  requestId: rec.requestId,
+                  sessionId: rec.sessionId,
+                  toolCallId: rec.toolCallId,
+                  toolKey: rec.toolKey,
+                  title: rec.title,
+                  toolKind: rec.toolKind,
+                });
+              },
+              onResolved: (requestId, res) => {
+                this.eventQueue?.push({
+                  kind: 'approval_resolved',
+                  requestId,
+                  decision: res.decision,
+                  reason: res.reason,
+                });
+              },
+            },
+          );
+
+      const resolution: ApprovalResolution = (await asked) ?? {
+        decision: 'allow_once',
+        optionId: 'allow_once',
+        reason: 'asks_itself',
+      };
 
       if (resolution.decision === 'reject_once') {
         const rejectOpt = parsed.data.options?.find((o) => o.kind === 'reject_once');
@@ -1500,7 +1675,20 @@ export class AcpAdapter implements AdapterContract {
         }
         return { outcome: { outcome: 'cancelled' } };
       }
-      this.commitApprovedPermission(approvedCall);
+      if (!asksItself) {
+        this.commitApprovedPermission(approvedCall);
+        const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
+          ?.command;
+        if (typeof command === 'string') {
+          this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
+        } else if (
+          (toolKind === 'edit' || toolKind === 'other') &&
+          affectedPaths.length === 1 &&
+          affectedPaths[0]
+        ) {
+          this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+        }
+      }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
     }
 

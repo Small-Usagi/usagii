@@ -6,7 +6,7 @@ import { z } from 'zod';
  * - All UIA bounding coordinates are normalized to `[0, 1]` relative to the target window or desktop bounds.
  * - Snapshot node counts are bounded (`<= 500`) and tree depth is capped (`<= 25`).
  * - Element invocations carry an explicit `generation` and `refId` so stale refs fail cleanly.
- * @consumers `UiaComputerUseDriver`, `src-tauri/src/platform/*`
+ * @consumers `ComputerUseService`, `src-tauri/src/platform/*`
  */
 
 export const uiaNormalizedRectSchema = z.strictObject({
@@ -22,7 +22,9 @@ export const uiaNodeSchema = z.strictObject({
   name: z.string().max(512),
   controlType: z.string().min(1).max(64),
   automationId: z.string().max(256).optional(),
-  value: z.string().max(1024).optional(),
+  value: z.string().max(8192).optional(),
+  /** A password field: its value is never read. */
+  password: z.boolean().optional(),
   depth: z.number().int().min(0).max(25),
   interactive: z.boolean(),
   bounds: uiaNormalizedRectSchema,

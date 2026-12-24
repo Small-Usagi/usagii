@@ -8,6 +8,7 @@ import { AcpAdapter } from '../src/acp/adapter';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { OPENCODE_ACP_DIALECT } from '../src/acp/dialects';
 import type { LaunchResolution } from '../src/acp/registry';
+import { supportedEffort } from '../src/adapters/acp/acp-adapter';
 import { makeRecorderLaunch } from './helpers/launch';
 import { cleanupTempDirs } from './helpers/temp-dir';
 
@@ -132,5 +133,20 @@ describe('AcpAdapter session config options (model / effort / read-only)', () =>
     } finally {
       await adapter.dispose();
     }
+  });
+
+  test('effort follows what the chosen model offers', () => {
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+    const offers = (...values: string[]) => [
+      { id: 'model', options: [] },
+      { id: 'effort', options: ['default', ...values].map((value) => ({ value })) },
+    ];
+    expect(supportedEffort('max', levels, offers(...levels), 'effort')).toBe('max');
+    // Opus 4.6 has no xhigh; Haiku 4.5 has no effort at all.
+    expect(supportedEffort('xhigh', levels, offers('low', 'medium', 'high', 'max'), 'effort')).toBe(
+      'high',
+    );
+    expect(supportedEffort('high', levels, [{ id: 'model' }], 'effort')).toBeNull();
+    expect(supportedEffort('high', levels, undefined, 'effort')).toBe('high');
   });
 });

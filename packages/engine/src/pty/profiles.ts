@@ -48,7 +48,8 @@ function findPwsh(probe: ShellProbe): string | null {
   return null;
 }
 
-function findGitBash(probe: ShellProbe): string | null {
+/** Git for Windows' bash, never the WSL launcher of the same name. */
+export function findGitBash(probe: ShellProbe): string | null {
   for (const dir of programFiles(probe)) {
     const candidate = join(dir, 'Git', 'bin', 'bash.exe');
     if (probe.exists(candidate)) return candidate;

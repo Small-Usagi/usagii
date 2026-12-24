@@ -17,6 +17,8 @@ export interface SettingsSearchEntry {
   readonly id: string;
   readonly label: string;
   readonly keywords?: readonly string[];
+  /** Opens the setting itself (e.g. a sub-page) when no row on the section's main page stands for it. */
+  readonly onPick?: () => void;
 }
 
 /** Registration for one Settings section (one navigation row + its page). */
@@ -40,6 +42,7 @@ export interface SettingsSearchHit<TId extends string = string> {
   /** Absent when the section itself matched. */
   readonly entryId?: string;
   readonly label: string;
+  readonly onPick?: () => void;
 }
 
 /** Reactive registry API for Settings sections. */
@@ -119,6 +122,7 @@ export function createSettingsRegistry<TId extends string = string>(
               sectionLabel: section.label,
               entryId: entry.id,
               label: entry.label,
+              ...(entry.onPick ? { onPick: entry.onPick } : {}),
             });
           }
         }

@@ -16,7 +16,7 @@ export interface ThreadTitleSettingsStore {
  * @invariants
  * - `autoGenerateThreadTitles` lives in the engine (`titles.settings.*`); nothing is kept locally.
  * - A failed save puts the switch back to the engine's value and sets `saveFailed`.
- * @consumers `AppShell.tsx` (Settings › Appearance)
+ * @consumers `AppShell.tsx` (Settings › General)
  */
 export function createThreadTitleSettings(ipc: ThreadTitleSettingsIpc): ThreadTitleSettingsStore {
   const [autoGenerate, setLocal] = createSyncedSignal(true);

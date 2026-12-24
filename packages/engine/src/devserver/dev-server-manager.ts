@@ -97,6 +97,8 @@ interface ManagedPtyRef {
 
 export interface DevServerManagerOptions {
   readonly pty: PtyTerminalManager;
+  /** The environment variables of the project a server starts in. */
+  readonly projectEnv?: (root: string) => Promise<Readonly<Record<string, string>>>;
   readonly detector?: ProjectDetector;
   readonly probeReady?: (port: number, signal?: AbortSignal) => Promise<boolean>;
   readonly excludedPorts?: Iterable<number>;
@@ -106,6 +108,7 @@ export interface DevServerManagerOptions {
 
 export class DevServerManager {
   private readonly pty: PtyTerminalManager;
+  private readonly projectEnv: DevServerManagerOptions['projectEnv'];
   private readonly detector: ProjectDetector;
   private readonly probeReady: (port: number, signal?: AbortSignal) => Promise<boolean>;
   private readonly excludedPorts: Set<number>;
@@ -120,6 +123,8 @@ export class DevServerManager {
   private readonly activeProbes = new Map<string, { port: number; controller: AbortController }>();
   /** Pending 16ms-batched `dev_server_detected` worktrees. */
   private readonly pendingDetected = new Map<string, string | undefined>();
+  /** Last known WSL distro per worktreePath so background taps/stops resolve manifests cleanly. */
+  private readonly distroByWorktree = new Map<string, string>();
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly unsubData: () => void;
@@ -127,6 +132,7 @@ export class DevServerManager {
 
   constructor(options: DevServerManagerOptions) {
     this.pty = options.pty;
+    this.projectEnv = options.projectEnv;
     this.detector = options.detector ?? new ProjectDetector();
     this.probeReady = options.probeReady ?? ((port, signal) => probeLoopbackReady(port, signal));
     this.excludedPorts = new Set(options.excludedPorts ?? []);
@@ -215,8 +221,12 @@ export class DevServerManager {
   }
 
   /** Lists all detected/configured dev targets for `worktreePath` merged with live runtime state. */
-  list(worktreePath: string, _threadId?: string): readonly DevTarget[] {
-    const detected = this.detector.detect(worktreePath);
+  list(worktreePath: string, _threadId?: string, distro?: string): readonly DevTarget[] {
+    if (distro) {
+      this.distroByWorktree.set(worktreePath, distro);
+    }
+    const effectiveDistro = distro ?? this.distroByWorktree.get(worktreePath);
+    const detected = this.detector.detect(worktreePath, effectiveDistro);
     return detected.map((target) => this.mergeTargetState(worktreePath, target));
   }
 
@@ -227,7 +237,13 @@ export class DevServerManager {
     threadId?: string,
     distro?: string,
   ): Promise<DevTarget> {
-    const targets = this.list(worktreePath, threadId);
+    // Read first: nothing may wait between finding no running server and starting one.
+    const projectEnv = await this.projectEnv?.(worktreePath);
+    if (distro) {
+      this.distroByWorktree.set(worktreePath, distro);
+    }
+    const effectiveDistro = distro ?? this.distroByWorktree.get(worktreePath);
+    const targets = this.list(worktreePath, threadId, effectiveDistro);
     const target = targets.find((t) => t.id === targetId);
     if (!target) {
       throw new Error(`devserver_target_not_found:${targetId}`);
@@ -246,9 +262,10 @@ export class DevServerManager {
     const opened = this.pty.open({
       worktreeRoot: target.cwd,
       ...(threadId ? { threadId } : {}),
-      ...(distro ? { distro } : {}),
+      ...(effectiveDistro ? { distro: effectiveDistro } : {}),
       cols: 120,
       rows: 36,
+      ...(projectEnv ? { projectEnv } : {}),
     });
 
     const rt: TargetRuntimeState = {
@@ -273,7 +290,10 @@ export class DevServerManager {
 
   /** Cleanly stops a managed target's PTY/process tree and resets its status to `idle`. */
   async stop(worktreePath: string, targetId: string): Promise<DevTarget> {
-    const baseTarget = this.detector.detect(worktreePath).find((t) => t.id === targetId);
+    const effectiveDistro = this.distroByWorktree.get(worktreePath);
+    const baseTarget = this.detector
+      .detect(worktreePath, effectiveDistro)
+      .find((t) => t.id === targetId);
     if (!baseTarget) {
       throw new Error(`devserver_target_not_found:${targetId}`);
     }
@@ -482,7 +502,11 @@ export class DevServerManager {
   async handleCommand(msg: DevServerInboundMessage): Promise<Message> {
     switch (msg.type) {
       case 'devserver:list': {
-        const targets = this.list(msg.payload.worktreePath, msg.payload.threadId);
+        const targets = this.list(
+          msg.payload.worktreePath,
+          msg.payload.threadId,
+          msg.payload.distro,
+        );
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
@@ -498,6 +522,7 @@ export class DevServerManager {
           msg.payload.worktreePath,
           msg.payload.targetId,
           msg.payload.threadId,
+          msg.payload.distro,
         );
         return {
           v: PROTOCOL_VERSION,

@@ -90,6 +90,7 @@ export interface AcpStore {
   getLatestPendingHandoff(input: { readonly threadId: string }): StoredHandoffPacket | null;
   markHandoffConsumed(input: { readonly packetId: string; readonly turnId: string }): void;
   upsertCustomHarness(input: CustomAcpHarness): CustomAcpHarness;
+  removeCustomHarness(harnessId: string): void;
   listCustomHarnesses(): CustomAcpHarness[];
 }
 
@@ -370,6 +371,10 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
         ],
       );
       return parsed;
+    },
+
+    removeCustomHarness(harnessId) {
+      db.run('DELETE FROM custom_harness WHERE harness_id = ?1', [harnessId]);
     },
 
     listCustomHarnesses() {

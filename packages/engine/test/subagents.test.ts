@@ -975,7 +975,7 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
       todayIso: () => '2026-12-05',
     });
     const launch = registry.resolveLaunchable('antigravity');
-    expect(launch.args).toEqual(['--acp']);
+    expect(launch.args).toEqual(['acp']);
     // Headless `agy -p` never runs through a .cmd shim (cmd.exe would parse the prompt).
     await expect(
       runHeadlessPrompt({ launch, prompt: 'x & del *', cwd: '.' }),

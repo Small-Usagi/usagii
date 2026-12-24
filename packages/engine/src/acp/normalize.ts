@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AdapterEvent, UsageReport } from '../adapters/contract';
 
-const MAX_TOOL_SUMMARY_BYTES = 4096;
+export const MAX_TOOL_SUMMARY_BYTES = 4096;
 /** Cap for the full tool output carried next to the compact summary (head + tail kept beyond it). */
 export const MAX_TOOL_OUTPUT_BYTES = 256 * 1024;
 
@@ -44,6 +44,24 @@ export function redactLocalPaths(raw: string): string {
     /\/(?:Users|home|mnt|tmp|var|etc|opt|usr|Volumes|private)\/[^\s"'`<>|)\]]+/g,
     '[path]',
   );
+}
+
+/** "Read C:\\work\\notes.txt" and the like: one plain verb, then one absolute path to the end. */
+const FILE_TITLE =
+  /^(Read|Write|Edit|Create|Delete|List|View|Open) `?(?:[A-Za-z]:[\\/]|\\\\|\/)([^`"'<>|;&]+)`?$/;
+
+/**
+ * A tool title for people: a file action keeps the file's name (never its folder), so the person knows what
+ * they approve. Anything else, commands included, is redacted like all tool text.
+ */
+export function toolTitle(raw: string): string {
+  const match = FILE_TITLE.exec(raw.trim());
+  const rest = match?.[2];
+  if (match && rest && !/\s(?:[A-Za-z]:)?[\\/]/.test(rest)) {
+    const name = rest.split(/[\\/]/).findLast((part) => part.trim() !== '');
+    if (name) return sanitizeToolText(`${match[1]} ${name}`);
+  }
+  return sanitizeToolText(raw);
 }
 
 /** Strips local filesystem paths so tool summaries never leak OS paths to UI/FTS (R9). */
@@ -310,7 +328,7 @@ export function normalizeSessionUpdate(
       sessionId,
       toolCallId: parsed.data.toolCallId,
       ordinal,
-      title: sanitizeToolText(parsed.data.title ?? parsed.data.toolCallId),
+      title: toolTitle(parsed.data.title ?? parsed.data.toolCallId),
       toolKind: parsed.data.kind ?? 'other',
       status: parsed.data.status ?? 'in_progress',
       ...meta,
@@ -326,7 +344,7 @@ export function normalizeSessionUpdate(
     const meta = extractToolMetadata(parsed.data.locations, parsed.data.rawInput);
     const title =
       typeof parsed.data.title === 'string' && parsed.data.title.trim().length > 0
-        ? sanitizeToolText(parsed.data.title)
+        ? toolTitle(parsed.data.title)
         : undefined;
     return {
       kind: 'tool_call_update',

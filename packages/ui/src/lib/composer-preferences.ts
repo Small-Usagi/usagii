@@ -8,8 +8,8 @@ import {
 
 /**
  * Routes the composer can target. The former direct `openrouter` route is gone: every turn runs
- * through a real harness (`acp`), or the local `fake` route. Historical turns may still carry
- * `openrouter`, but it is never a live composer target.
+ * through a real harness (`acp`). `fake` is the engine's test adapter: tests set it, the app never
+ * offers it, and a saved one is dropped like `openrouter`. Historical turns may still carry both.
  */
 export type ComposerRoute = 'fake' | 'acp';
 
@@ -19,8 +19,8 @@ export interface ComposerTarget {
 }
 
 const PROVIDER_ID_RE = /^[A-Za-z0-9._:+-]{1,64}$/;
-/** Per-target keys for saved models/providers; legacy `openrouter` keys are dropped. */
-const TARGET_KEY_RE = /^(fake|acp:.*)$/;
+/** Per-target keys for saved models/providers; keys of removed routes are dropped. */
+const TARGET_KEY_RE = /^acp:/;
 
 export function composerTargetKey({ route, harnessId }: ComposerTarget): string {
   return route === 'acp' ? `acp:${harnessId ?? ''}` : route;
@@ -50,6 +50,8 @@ export interface ComposerPreferences {
   readonly harnessPicker: HarnessPickerPreferences;
   /** Last active route + harness so reopening Usagii resumes where you left off. */
   readonly lastTarget?: ComposerTarget;
+  /** The session last on screen; Usagii opens on it again. */
+  readonly lastThreadId?: string;
   /** Optional explicit default route/harness/model for newly created sessions. */
   readonly defaultNewSession?: SavedSessionModel;
 }
@@ -71,15 +73,15 @@ function harnessIds(value: unknown): string[] {
 function parseTarget(value: unknown): ComposerTarget | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const obj = value as Record<string, unknown>;
-  // The removed direct `openrouter` route is rejected here (see LEGACY_DIRECT_FALLBACK).
-  if (obj.route !== 'fake' && obj.route !== 'acp') return undefined;
+  // The removed `openrouter` and `fake` routes are rejected here (see LEGACY_DIRECT_FALLBACK).
+  if (obj.route !== 'acp') return undefined;
   const harnessId =
     typeof obj.harnessId === 'string' && PROVIDER_ID_RE.test(obj.harnessId)
       ? obj.harnessId
       : obj.harnessId === null
         ? null
         : undefined;
-  return { route: obj.route, ...(harnessId !== undefined ? { harnessId } : {}) };
+  return { route: 'acp', ...(harnessId !== undefined ? { harnessId } : {}) };
 }
 
 function parseSavedSessionModel(value: unknown): SavedSessionModel | undefined {
@@ -111,18 +113,16 @@ function parseSavedSessionModel(value: unknown): SavedSessionModel | undefined {
 }
 
 /**
- * A saved last target on the removed direct `openrouter` route resumes on a harness with no
+ * A saved last target on a removed route (`openrouter`, `fake`) resumes on a harness with no
  * harness chosen yet: the chat session then auto-selects the first available harness and its
- * default model. Its old model/provider ids are dropped with the `openrouter` keys.
+ * default model. Its old model/provider ids are dropped with their keys.
  */
 const LEGACY_DIRECT_FALLBACK: ComposerTarget = { route: 'acp', harnessId: null };
 
 function isLegacyDirectTarget(value: unknown): boolean {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    (value as Record<string, unknown>).route === 'openrouter'
-  );
+  const saved =
+    value && typeof value === 'object' ? (value as Record<string, unknown>).route : null;
+  return saved === 'openrouter' || saved === 'fake';
 }
 
 /** Local favorites are keyed `JSON.stringify([targetKey, modelId])`; drop removed-route targets. */
@@ -178,6 +178,7 @@ export function readComposerPreferences(port: ComposerStoragePort): ComposerPref
         hidden: harnessIds(harnessPicker.hidden),
       },
       ...(lastTarget ? { lastTarget } : {}),
+      ...(typeof value?.lastThreadId === 'string' ? { lastThreadId: value.lastThreadId } : {}),
       ...(defaultNewSession ? { defaultNewSession } : {}),
     };
   } catch {

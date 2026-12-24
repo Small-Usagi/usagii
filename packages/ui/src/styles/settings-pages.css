@@ -1,0 +1,2113 @@
+/* Styles of the Settings pages (`packages/ui/src/pages/settings/**`) that no primitive covers. Tokens only. */
+
+/* ---------- Page frame: anchor tabs + two columns ---------- */
+
+.ura-set-appearance {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-set-columns {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 30cqi, 300px);
+  gap: var(--ura-space-6);
+  align-items: start;
+}
+
+.ura-set-sections {
+  /* Controls layer their own labels; keep those under the sticky tabs. */
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-8);
+  min-width: 0;
+}
+
+.ura-set-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  scroll-margin-block-start: var(--ura-space-10);
+}
+
+.ura-set-section-title {
+  margin: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+/* The section heading names the first group; its own small label would repeat it. */
+.ura-set-section
+  > :is(.ura-set-section-title, .ura-set-section-head)
+  + .ura-prop-group
+  .ura-prop-group-head {
+  display: none;
+}
+
+.ura-set-aside {
+  position: sticky;
+  inset-block-start: var(--ura-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+@container (max-width: 760px) {
+  .ura-set-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ura-set-aside {
+    position: static;
+    order: -1;
+  }
+}
+
+/* Leading icon tile on property rows. */
+.ura-set-row-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+}
+
+.ura-set-active-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  padding-inline-end: var(--ura-space-2);
+  white-space: nowrap;
+}
+
+.ura-set-active-theme-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--sm-a) 0 50%, var(--sm-b) 50% 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ura-fg-primary) 18%, transparent);
+}
+
+.ura-set-active-theme-name {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-set-active-theme-kind {
+  color: var(--ura-fg-muted);
+}
+
+.ura-set-active-theme-kind::before {
+  content: "\00B7\00A0";
+}
+
+/* ---------- Live preview ---------- */
+
+.ura-set-aside-label {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-preview {
+  --pv-scale: 1;
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+  overflow: hidden;
+  font-family: var(--sm-ui-font, var(--ura-font-ui));
+  font-size: calc(12px * var(--pv-scale));
+  transition:
+    background-color var(--ura-motion-base) var(--ura-motion-ease),
+    border-color var(--ura-motion-base) var(--ura-motion-ease);
+}
+
+.ura-set-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 26px;
+  padding-inline: var(--ura-space-2_5);
+  background: var(--ura-bg-subtle);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: 11px;
+}
+
+.ura-set-preview-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-subtle);
+}
+
+.ura-set-preview-title {
+  margin-inline-start: var(--ura-space-1_5);
+}
+
+.ura-set-preview-body {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  min-height: 228px;
+}
+
+.ura-set-preview-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ura-space-1_5);
+  background: var(--ura-bg-surface);
+  border-inline-end: 1px solid var(--ura-border-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-preview-nav span {
+  padding: 3px var(--ura-space-1_5);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-set-preview-nav span[data-active="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-set-preview-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2_5);
+  max-width: var(--sm-chat-width, 100%);
+  margin-inline: auto;
+  width: 100%;
+  color: var(--ura-fg-primary);
+  line-height: 1.45;
+  font-size: calc(1em * var(--pv-chat-scale, 1));
+}
+
+.ura-set-preview-user {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: var(--ura-space-1_5) var(--ura-space-2_5);
+  border-radius: 10px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+}
+
+.ura-set-preview-inline-code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: 0.92em;
+}
+
+.ura-set-preview-code {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  background: var(--pv-code-bg);
+  color: var(--pv-code-fg);
+  border: 1px solid var(--pv-code-border);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: calc(11px * var(--pv-scale));
+  line-height: 1.55;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.ura-set-preview-code .k {
+  color: var(--pv-code-accent);
+}
+
+.ura-set-preview-code .c {
+  color: var(--pv-code-muted);
+}
+
+.ura-set-preview-chips {
+  display: flex;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-set-preview-chip {
+  padding: 2px var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: 11px;
+}
+
+.ura-set-preview-chip[data-active="true"] {
+  background: var(--ura-accent-solid);
+  border-color: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+  font-weight: 600;
+}
+
+.ura-set-preview-term {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  background: var(--pv-code-bg);
+  color: var(--pv-code-fg);
+  border: 1px solid var(--pv-code-border);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: var(--pv-term-size, 11px);
+  line-height: 1.5;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.ura-set-preview-term .ok {
+  color: var(--pv-code-accent);
+}
+
+/* Summary of the current choices. */
+.ura-set-summary {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ura-space-3);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-set-summary dt,
+.ura-set-summary dd {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-set-summary dt {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-summary dd {
+  text-align: end;
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Theme gallery sub-page ---------- */
+
+.ura-set-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
+}
+
+[data-reduced-motion="true"] .ura-set-gallery {
+  animation-duration: 0ms;
+}
+
+.ura-set-gallery-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* General: one column, no preview. */
+.ura-set-sections-single {
+  max-width: 760px;
+}
+
+/* Allo's options under Interface font: inside the same group, set in a step so they read as that font's options.
+   Rows only draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
+.ura-set-allo-options {
+  /* Row padding + icon tile + row gap: the sub-options line up under the font's label. */
+  --sm-allo-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.ura-set-allo-options .ura-prop-row {
+  padding-inline-start: var(--sm-allo-indent);
+}
+
+.ura-set-allo-options .ura-prop-row + .ura-prop-row::before {
+  left: var(--sm-allo-indent);
+}
+
+.ura-set-allo-options .ura-prop-row-label {
+  font-weight: 500;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-allo-options .ura-prop-row:first-child::before,
+.ura-set-allo-options + .ura-prop-row::before,
+.ura-set-picker + .ura-prop-row::before,
+.ura-set-saved-block + .ura-prop-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+.ura-set-allo-options .ura-prop-row:first-child::before {
+  left: var(--sm-allo-indent);
+}
+
+/* ---------- Keybindings ---------- */
+
+.ura-set-section-note {
+  margin: 2px 0 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* Search rides the tab strip, so it stays reachable down the long list. */
+.ura-set-kb-tools {
+  position: absolute;
+  inset-block-end: var(--ura-space-1_5);
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.ura-set-kb-tools > :first-child {
+  width: 200px;
+}
+
+@container (max-width: 860px) {
+  .ura-set-kb-tools {
+    position: static;
+    padding-block: var(--ura-space-2);
+  }
+  .ura-set-kb-tools > :first-child {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+/* Closes the page like a dialog footer: status and action together at the cards' right edge, on the bare page. */
+.ura-set-kb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2) var(--ura-space-4);
+  margin-block-start: calc(-1 * var(--ura-space-3));
+}
+
+.ura-set-kb-footer-status {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-kb-empty {
+  margin: var(--ura-space-8) 0;
+  text-align: center;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+}
+
+/* The keys are the button: quiet at rest, a pill on hover, accent while listening. */
+.ura-set-kb-keys {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  min-height: 32px;
+  min-width: 56px;
+  margin-inline-end: calc(-1 * var(--ura-space-1_5));
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: inherit;
+  font-size: var(--ura-type-caption);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-set-kb-keys:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-set-kb-keys:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-set-kb-keys[data-unset="true"] {
+  border: 1px dashed var(--ura-border-subtle);
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+}
+
+.ura-set-kb-keys[data-recording="true"] {
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  outline: none;
+}
+
+.ura-set-kb-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-block-end-width: 2px;
+  border-radius: 6px;
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ura-set-kb-or {
+  padding-inline: 2px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-set-error-text,
+.ura-set-kb-clash {
+  color: var(--ura-safety-error-fg);
+}
+
+/* ---------- Browser ---------- */
+
+.ura-set-env-name[data-invalid="true"] .ura-input-field,
+.ura-set-homepage-field[data-invalid="true"] .ura-input-field {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-set-homepage {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.ura-set-homepage-field {
+  width: 280px;
+  min-width: 0;
+}
+
+@container (max-width: 600px) {
+  .ura-set-homepage-field {
+    width: 200px;
+  }
+}
+
+/* ---------- Project ---------- */
+
+.ura-set-follow-app {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-set-follow-app-value {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* Under a row, lined up with its label. */
+.ura-set-repo-body {
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-3) var(--ura-space-3)
+    calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.ura-set-repo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-start: var(--ura-space-2);
+}
+
+.ura-set-repo-actions > :first-child {
+  margin: 0 auto 0 0;
+}
+
+.ura-set-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  list-style: none;
+}
+
+.ura-set-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-set-env-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--ura-type-caption);
+}
+
+/* ---------- Model providers ---------- */
+
+.ura-set-row-icon :is(.ura-provider-logo, .ura-provider-plug) {
+  width: 16px;
+  height: 16px;
+}
+
+/* Search and filters above a list, the same field as on Keybindings. */
+.ura-set-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2) var(--ura-space-4);
+}
+
+.ura-set-search {
+  width: 200px;
+}
+
+/* Provider cards. Mark and switch on top, name and status at the bottom, and in the last corner the harnesses it works in.
+   Nothing else: no divider, no tags. */
+.ura-set-cards .ura-action-card-split {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  row-gap: 0;
+  border: 1px solid var(--ura-border-subtle);
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-set-cards .ura-action-card-split:has(.ura-action-card-open:active) {
+  transform: scale(0.985);
+}
+
+.ura-set-cards .ura-action-card-split[data-error="true"] {
+  border-color: var(--ura-safety-error-border);
+  box-shadow: none;
+}
+
+.ura-set-cards .ura-action-card-open {
+  grid-row: 1 / -1;
+}
+
+.ura-set-cards .ura-action-card-head {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.ura-set-cards .ura-choice-card-text {
+  flex: none;
+  max-width: 100%;
+}
+
+.ura-set-cards .ura-action-card-leading .ura-provider-logo::before {
+  width: 26px;
+  height: 26px;
+}
+
+/* The plug is drawn at 16px with an inline size, so it is scaled to the logos’ optical size. */
+.ura-set-cards .ura-action-card-leading .ura-provider-plug svg {
+  transform: scale(1.5);
+}
+
+.ura-set-cards .ura-action-card-split > .ura-action-card-trailing {
+  align-self: start;
+  justify-self: end;
+}
+
+.ura-set-cards .ura-action-card-split > .ura-action-card-footer {
+  grid-column: 2;
+  align-self: end;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+}
+
+.ura-set-cards .ura-choice-card-description {
+  font-family: var(--ura-font-ui);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-cards [data-error="true"] .ura-choice-card-description {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-set-card-harnesses {
+  display: inline-flex;
+  gap: var(--ura-space-1);
+}
+
+/* Off: the marks lose their colour until it is switched back on. */
+.ura-set-cards :is(.ura-provider-logo, .ura-set-card-harnesses) {
+  transition: filter var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-set-cards-off :is(.ura-provider-logo, .ura-set-card-harnesses) {
+  filter: grayscale(1) opacity(0.6);
+}
+
+.ura-set-cards .ura-action-card-add {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-width: 1px;
+}
+
+.ura-set-cards .ura-action-card-add-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.ura-set-cards .ura-action-card-add-body {
+  flex: none;
+  max-width: 100%;
+}
+
+.ura-set-cards .ura-action-card-add-desc {
+  color: var(--ura-fg-secondary);
+}
+
+[data-reduced-motion="true"] .ura-set-cards .ura-action-card-split {
+  transition: none;
+}
+
+/* Every page slides in the way the theme gallery does. */
+.ura-set-page-in {
+  animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
+}
+
+[data-reduced-motion="true"] .ura-set-page-in {
+  animation-duration: 0ms;
+}
+
+/* Harness choice under the API key, set in to the row's label so it reads as part of it. */
+.ura-set-key-harnesses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-3) var(--ura-space-3);
+  padding-inline-start: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.ura-set-key-harnesses p {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-key-harnesses .ura-set-key-harnesses-label {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-set-key-harnesses-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Picking one: the button gives under the pointer and springs back, its fill fades over, and the plus turns into a check. */
+.ura-set-key-harnesses .ura-harness-select-card {
+  min-width: 136px;
+  height: 32px;
+  padding-block: 0;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    color var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.ura-set-key-harnesses button.ura-harness-select-card:active {
+  transform: scale(0.95);
+  transition-duration: 90ms;
+}
+
+.ura-set-key-harnesses .ura-harness-select-card[data-locked="true"] {
+  cursor: default;
+}
+
+.ura-set-pick-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.ura-set-pick-mark > [data-for] {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.3) rotate(-90deg);
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.ura-set-pick-mark > [data-for="off"] {
+  transform: scale(0.3) rotate(90deg);
+}
+
+.ura-set-pick-mark[data-mark="off"] > [data-for="off"],
+.ura-set-pick-mark[data-mark="on"] > [data-for="on"],
+.ura-set-pick-mark[data-mark="busy"] > [data-for="busy"] {
+  opacity: 1;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .ura-set-key-harnesses .ura-harness-select-card,
+[data-reduced-motion="true"] .ura-set-pick-mark > [data-for] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-set-key-harnesses .ura-harness-select-card,
+  .ura-set-pick-mark > [data-for] {
+    transition: none;
+  }
+}
+
+.ura-set-key-harnesses .ura-harness-select-card[data-selected="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-key-harnesses [data-selected="true"] .ura-set-pick-mark {
+  color: var(--ura-accent-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ura-set-key-test:not(:disabled), .ura-set-website):active {
+    transform: scale(0.95);
+  }
+}
+
+/* A status that leads its line, e.g. "Signed in  Uses what your plan includes." */
+.ura-set-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ura-space-2);
+}
+
+.ura-set-signed-in {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  color: var(--ura-status-success-fg);
+}
+
+/* Test sits in the status line it changes. */
+.ura-set-key-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ura-space-1);
+}
+
+.ura-set-key-test {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 24px;
+  margin-block: -4px;
+  padding-inline: var(--ura-space-1_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-set-key-test:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-set-key-test:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.ura-set-key-test:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* Models: heading with count, tools at the right, then one card per model. */
+.ura-set-models-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+}
+
+.ura-set-models-head .ura-set-section-note {
+  margin: 0;
+}
+
+.ura-set-models-count,
+.ura-set-model-context,
+.ura-set-models-result {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ura-set-models-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  margin-inline-start: auto;
+}
+
+.ura-set-models-result {
+  opacity: 0;
+  transform: translateX(var(--ura-space-1));
+  transition:
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-set-models-result[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.ura-set-model-list {
+  position: relative;
+}
+
+.ura-set-model-card {
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-set-model-card:is(:hover, [data-open="true"]) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-set-model-card .ura-model-card-row {
+  min-height: calc(56px * var(--ura-density-scale, 1));
+  padding-inline: var(--ura-space-4) var(--ura-space-3);
+}
+
+.ura-set-model-static {
+  cursor: default;
+}
+
+.ura-set-model-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-set-model-card :is(.ura-model-card-id, .ura-model-cap-chip) {
+  font-family: var(--ura-font-ui);
+  color: var(--ura-fg-secondary);
+}
+
+/* Editor: one surface, no boxes in boxes. Labels are quiet, values carry the weight. */
+.ura-set-model-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-5);
+  padding: var(--ura-space-3) var(--ura-space-4) var(--ura-space-4);
+}
+
+.ura-set-model-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ura-space-4);
+}
+
+@container (max-width: 560px) {
+  .ura-set-model-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ura-set-model-form :is(label, .ura-model-cap-heading) {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-model-form :is(.ura-chip-input-box, .ura-mod-card) {
+  background: var(--ura-bg-canvas);
+}
+
+.ura-set-switch-cell {
+  padding: var(--ura-space-2_5) var(--ura-space-3_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.ura-set-switch-cell > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ura-set-switch-title {
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-model-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-start: var(--ura-space-3);
+  border-block-start: 1px solid var(--ura-border-subtle);
+}
+
+.ura-set-model-footer > :has(.ura-set-model-remove) {
+  margin-inline-end: auto;
+}
+
+[data-reduced-motion="true"] :is(.ura-set-models-result, .ura-set-model-card) {
+  transition: none;
+}
+
+/* ---------- Harnesses ---------- */
+
+.ura-set-harness-list .ura-harness-row-head {
+  min-height: calc(56px * var(--ura-density-scale, 1));
+  padding-block: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
+}
+
+.ura-set-harness-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The name is the button; its hit area is the whole row, under the row's other controls. */
+.ura-set-harness-list .ura-harness-row-head {
+  position: relative;
+  justify-content: flex-start;
+}
+
+.ura-set-harness-name {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+}
+
+.ura-set-harness-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-set-harness-name:focus-visible {
+  outline: none;
+}
+
+.ura-set-harness-name:focus-visible::after {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+
+.ura-set-harness-list :is(.ura-harness-drag-handle, .ura-harness-row-controls) {
+  position: relative;
+  z-index: 1;
+}
+
+.ura-set-harness-list .ura-harness-row-controls {
+  gap: var(--ura-space-4);
+  margin-inline-start: auto;
+}
+
+/* Skill descriptions can run to a paragraph; their page has all of it. */
+.ura-set-harness-note[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.ura-harness-row-head > .ura-prop-icon {
+  flex-shrink: 0;
+}
+
+.ura-set-harness-note {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-harness-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-4);
+}
+
+.ura-set-harness-detail > .ura-set-row-actions {
+  margin-inline-start: auto;
+}
+
+.ura-set-harness-facts {
+  flex: 1 1 320px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ura-space-3) var(--ura-space-6);
+  margin: 0;
+  font-size: var(--ura-type-caption);
+}
+
+.ura-set-harness-facts dt {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-harness-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ura-set-harness-facts code {
+  font-family: var(--ura-font-code);
+}
+
+/* Details line up with the harness name above them. */
+.ura-set-harness-detail {
+  padding-inline-start: calc(var(--ura-space-4) + 32px + var(--ura-space-3));
+}
+
+.ura-set-harness-detail[data-indent="wide"] {
+  padding-inline-start: calc(
+    var(--ura-space-3) +
+    24px +
+    var(--ura-space-3) +
+    32px +
+    var(--ura-space-3)
+  );
+}
+
+/* Alone on its line: the text, not the hover surface, lines up with the values above. */
+.ura-set-key-test[data-flush] {
+  margin-inline-start: calc(-1 * var(--ura-space-1_5));
+}
+
+.ura-set-key-test[data-icon-only] {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  color: var(--ura-fg-secondary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-set-key-test[data-busy="true"] svg {
+    animation: uraCtxSpin 900ms linear infinite;
+  }
+}
+
+/* A link that reads as text: small logo and name, or a web address. */
+.ura-set-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ura-set-text-link:hover {
+  text-decoration: underline;
+}
+
+.ura-set-text-link:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+  border-radius: var(--ura-space-1);
+}
+
+.ura-set-text-link .ura-set-row-icon {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: none;
+}
+
+.ura-set-text-link .ura-set-row-icon :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-set-harness-facts .ura-set-key-test {
+  font-size: var(--ura-type-caption);
+}
+
+.ura-set-harness-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1) var(--ura-space-4);
+}
+
+.ura-set-website {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 32px;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-set-website {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+  color: var(--ura-fg-secondary);
+}
+
+/* An install's step, with its bar underneath. */
+.ura-set-install-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-set-install-status > .ura-progress-track {
+  max-width: 320px;
+}
+
+/* Room for the spinner, so nothing moves when an install starts. */
+.ura-set-install-list .ura-btn {
+  min-width: 96px;
+}
+
+.ura-set-install-list .ura-prop-row {
+  min-height: 48px;
+  padding-block: var(--ura-space-2);
+}
+
+.ura-set-website:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-website:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* The page title already names the form's only group. */
+.ura-set-form .ura-prop-group-head {
+  display: none;
+}
+
+.ura-set-gallery > .ura-set-kb-footer {
+  margin-block-start: 0;
+}
+
+/* ---------- Context & Cache ---------- */
+
+.ura-set-saved-total {
+  font-size: var(--ura-type-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where the total comes from; lines up under the total's label. */
+.ura-set-saved {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--ura-space-2) var(--ura-space-4);
+  margin: 0;
+  padding: 0 var(--ura-space-3) var(--ura-space-4)
+    calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-saved dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-saved .ura-set-saved-entries {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-saved dd > span {
+  display: block;
+  width: var(--sm-share);
+  height: 4px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+/* ---------- Subagents ---------- */
+
+.ura-set-role-tile {
+  background: var(--ura-role-bg);
+  color: var(--ura-role-fg);
+}
+
+/* The picker's button draws its own tile around the icon. */
+.ura-subagent-appearance-preview-tile .ura-set-role-tile {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+}
+
+.ura-subagent-appearance-field-btn {
+  height: 32px;
+}
+
+.ura-set-role-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ura-space-4);
+}
+
+.ura-set-role-model {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  white-space: nowrap;
+}
+
+.ura-set-role-model :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+
+/* Same build as a searchable Select: the search and the hint sit still, only the list scrolls. */
+[data-popover-surface="true"].rounded-floating.ura-set-tool-menu:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  padding: 0;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.ura-set-tool-menu .ura-select-search-list {
+  gap: 0;
+  max-height: 300px;
+}
+
+.ura-set-tool-menu-label {
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-set-tool-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ura-set-tool-option[aria-selected="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-set-tool-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-tool-option:disabled,
+.ura-set-tool-option:disabled .ura-set-tool-option-name {
+  color: var(--ura-fg-muted);
+  cursor: default;
+}
+
+.ura-set-tool-option-note {
+  flex-shrink: 0;
+}
+
+.ura-set-tool-menu-empty,
+.ura-set-tool-menu-hint {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-tool-menu-empty {
+  padding: var(--ura-space-3) var(--ura-space-2);
+}
+
+.ura-set-tool-menu-hint {
+  flex-shrink: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-top: 1px solid var(--ura-border-subtle);
+}
+
+.ura-set-hook-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+.ura-set-hook-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+}
+
+.ura-set-warn-text {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-set-import-notes {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Lines up with the rows above it, whose own divider is enough. */
+.ura-set-section .ura-dashed-add-wrap[data-empty="false"] {
+  margin-inline: var(--ura-space-3);
+  padding-inline: 0;
+}
+
+/* One column for every rule's dropdown; the first row has no remove button, so it leaves that gap. */
+.ura-set-tool-policy {
+  width: 132px;
+}
+
+.ura-set-tool-policy[data-lone="true"] {
+  margin-inline-end: calc(32px + var(--ura-space-2));
+}
+
+/* Usage: every account's limits stand in the same two columns, so they compare down the list. */
+.ura-set-usage-name {
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-set-usage-ring {
+  display: inline-flex;
+  flex: none;
+}
+
+.ura-set-usage-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 168px));
+  gap: var(--ura-space-3) var(--ura-space-6);
+  margin-inline-start: auto;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-set-usage-limits + .ura-harness-row-controls {
+  margin-inline-start: var(--ura-space-3);
+}
+
+.ura-set-harness-list:has(.ura-set-usage-limits) .ura-set-harness-copy {
+  flex: 1 1 0;
+}
+
+.ura-set-harness-list:has(.ura-set-usage-limits) .ura-set-usage-limits {
+  flex: 0 1 360px;
+}
+
+.ura-set-usage-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: var(--ura-space-1) var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-usage-limit > :not(span:first-child, strong) {
+  grid-column: 1 / -1;
+}
+
+.ura-set-usage-limit strong {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-set-usage-limit strong[data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-set-usage-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-6);
+  border: 1px dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-card);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-usage-empty > p {
+  margin: 0;
+  text-align: center;
+}
+
+@container (max-width: 760px) {
+  .ura-set-harness-list:has(.ura-set-usage-limits) .ura-harness-row-head {
+    flex-wrap: wrap;
+  }
+
+  .ura-set-harness-list:has(.ura-set-usage-limits) .ura-set-usage-limits {
+    order: 1;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Under the name, past the handle and the ring. */
+    padding-inline-start: 80px;
+  }
+
+  .ura-set-usage-limits + .ura-harness-row-controls {
+    margin-inline-start: auto;
+  }
+}
+
+.ura-set-usage-saved {
+  margin-inline-end: var(--ura-space-2);
+}
+
+/* Nine tabs leave less room beside them than Keybindings has. */
+.ura-set-project-tools > :first-child {
+  width: 152px;
+}
+
+@container (max-width: 940px) {
+  .ura-set-project-tools {
+    position: static;
+    padding-block: var(--ura-space-2);
+  }
+
+  .ura-set-project-tools > :first-child {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+.ura-set-project-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--ura-space-1);
+}
+
+.ura-set-mcp-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+/* The section title already names this list. */
+.ura-set-mcp-tools .ura-prop-group > :not(.ura-prop-rows) {
+  display: none;
+}
+
+.ura-set-mcp-paste + .ura-set-section {
+  margin-block-start: var(--ura-space-3);
+}
+
+/* Integration cards are the provider cards, with a button where those have a badge or the harness marks. */
+.ura-set-int {
+  --ura-choice-card-min: 244px;
+}
+
+.ura-set-int-logo {
+  display: inline-flex;
+  color: var(--ura-fg-primary);
+  transition: filter var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-set-int-logo svg {
+  width: 26px;
+  height: 26px;
+}
+
+.ura-set-int-logo[data-off="true"] {
+  filter: grayscale(1) opacity(0.6);
+}
+
+/* The button's text, not its padding, lines up with the switches. */
+.ura-set-int :is(.ura-set-int-connect, .ura-set-int-fix) {
+  display: inline-flex;
+  margin-inline-end: calc(var(--ura-space-4) * -1);
+}
+
+/* Its height adds nothing to the row. */
+.ura-set-int .ura-set-int-fix {
+  margin-block: calc(var(--ura-space-2) * -1);
+}
+
+/* The button only needs the top corner, so the text below it gets the full width. */
+.ura-set-int .ura-action-card-split:has(.ura-set-int-connect) > .ura-action-card-open {
+  grid-column: 1 / -1;
+}
+
+.ura-set-int .ura-action-card-split > .ura-action-card-trailing {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.ura-set-avatar {
+  border-radius: var(--ura-radius-pill);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-set-own-server {
+  width: 240px;
+}
+
+/* Room for "Ask before changes". */
+#ura-set-integration-tools .ura-set-tool-policy {
+  width: 184px;
+}
+
+.ura-set-volume,
+.ura-set-download {
+  width: 200px;
+}
+
+/* Equal menus keep the play buttons in one line. */
+#ura-set-notifications-sounds .ura-select-trigger {
+  width: 104px;
+}
+
+.ura-set-path {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Updates & Backup, About ---------- */
+
+/* A second heading inside a section starts a new topic, so it stands as far off as a section would. */
+.ura-set-section-title-next {
+  margin-block-start: var(--ura-space-5);
+}
+
+.ura-set-stage {
+  overflow: hidden;
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-elevated);
+}
+
+.ura-set-stage-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ura-space-6);
+  align-items: center;
+  padding: var(--ura-space-6) var(--ura-space-7);
+}
+
+.ura-set-stage-title {
+  margin: 0;
+  font-size: calc(var(--ura-type-title) * 1.5);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-stage-info {
+  max-width: 48ch;
+  margin: var(--ura-space-2) 0 0;
+  font-size: var(--ura-type-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-stage-info.ura-set-error-text {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-set-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-2);
+  margin-block-start: var(--ura-space-4);
+}
+
+.ura-set-stage-moon {
+  width: 158px;
+}
+
+.ura-set-stage-notes {
+  padding: var(--ura-space-5) var(--ura-space-7) var(--ura-space-6);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-set-stage-message {
+  margin: 0;
+  padding: 0 var(--ura-space-7) var(--ura-space-4);
+}
+
+.ura-set-stage-rows {
+  padding: 0 var(--ura-space-4) var(--ura-space-3);
+}
+
+.ura-set-notes {
+  display: grid;
+  gap: var(--ura-space-5);
+  min-width: 0;
+  font-size: var(--ura-type-body);
+}
+
+.ura-set-notes-kind {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--ura-space-1) var(--ura-space-4);
+}
+
+.ura-set-notes-kind h5 {
+  margin: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 650;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-notes-lists {
+  display: grid;
+  gap: var(--ura-space-4);
+}
+
+.ura-set-notes-titled,
+.ura-set-notes-plain,
+.ura-set-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-set-notes-titled {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ura-space-4) var(--ura-space-6);
+}
+
+.ura-set-notes-titled strong {
+  display: block;
+  font-weight: 650;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-notes-titled span,
+.ura-set-notes-plain {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-notes-plain {
+  display: grid;
+  gap: var(--ura-space-1);
+}
+
+.ura-set-versions {
+  display: grid;
+  gap: var(--ura-space-8);
+}
+
+.ura-set-versions > li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--ura-space-3) var(--ura-space-4);
+}
+
+.ura-set-version {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-version strong {
+  font-size: var(--ura-type-body);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-version-own {
+  font-weight: 600;
+  color: var(--ura-accent-fg);
+}
+
+.ura-set-versions-more {
+  display: flex;
+  justify-content: center;
+}
+
+.ura-set-days {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: var(--ura-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--ura-space-7) var(--ura-space-3);
+  border: 0;
+}
+
+.ura-set-days[data-older] {
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+}
+
+.ura-set-day {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-day::before {
+  content: "";
+  display: block;
+  height: 44px;
+  margin-block-end: var(--ura-space-1);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-set-day[data-has] {
+  cursor: pointer;
+}
+
+.ura-set-day[data-has]::before {
+  background: color-mix(in srgb, var(--ura-accent-solid) 30%, transparent);
+}
+
+.ura-set-day[data-has]:hover::before {
+  background: color-mix(in srgb, var(--ura-accent-solid) 50%, transparent);
+}
+
+.ura-set-day[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-day[data-has][aria-pressed="true"]::before {
+  background: var(--ura-accent-solid);
+}
+
+:is(.ura-set-day, .ura-set-about-link):focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-set-about {
+  display: grid;
+  gap: var(--ura-space-2_5);
+  max-width: 760px;
+}
+
+.ura-set-about-word {
+  width: 176px;
+}
+
+.ura-set-about-version {
+  margin: var(--ura-space-3_5) 0 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-set-about-version + .ura-set-stage-info {
+  margin-block-start: 2px;
+}
+
+.ura-set-about-moon {
+  width: 210px;
+}
+
+.ura-set-about-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2) var(--ura-space-5);
+  padding: var(--ura-space-2_5) var(--ura-space-3) var(--ura-space-2_5) var(--ura-space-7);
+  background: var(--ura-element-fill-rest);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-about-strip > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-set-about-copy {
+  margin-inline-start: auto;
+}
+
+.ura-set-about-links {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: var(--ura-space-2_5);
+}
+
+.ura-set-about-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ura-space-4);
+  border: 0;
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-set-about-link:focus-visible {
+  border-radius: var(--ura-radius-panel);
+}
+
+.ura-set-about-link:hover {
+  background: color-mix(in srgb, var(--ura-fg-primary) 5%, var(--ura-bg-elevated));
+}
+
+.ura-set-about-glyph {
+  display: flex;
+}
+
+.ura-set-about-link strong {
+  margin-block-start: auto;
+  padding-block-start: var(--ura-space-5);
+  font-size: var(--ura-type-body);
+  font-weight: 650;
+}
+
+.ura-set-about-info {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-set-about-out {
+  position: absolute;
+  inset-block-start: var(--ura-space-4);
+  inset-inline-end: var(--ura-space-3_5);
+  display: flex;
+  color: var(--ura-fg-secondary);
+  transition: transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-set-about-link:hover .ura-set-about-out {
+  transform: translate(2px, -2px);
+}
+
+.ura-set-about-link[data-link="report"] {
+  background: color-mix(in srgb, var(--ura-accent-solid) 12%, var(--ura-bg-elevated));
+}
+
+.ura-set-about-link[data-link="report"]:hover {
+  background: color-mix(in srgb, var(--ura-accent-solid) 18%, var(--ura-bg-elevated));
+}
+
+.ura-set-about-link[data-link="report"] .ura-set-about-glyph {
+  color: var(--ura-accent-fg);
+}
+
+@container (max-width: 560px) {
+  .ura-set-stage-main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--ura-space-5);
+  }
+  .ura-set-stage-moon,
+  .ura-set-about-moon {
+    order: -1;
+    width: 110px;
+  }
+  .ura-set-stage-notes {
+    padding: var(--ura-space-5);
+  }
+  .ura-set-notes-kind,
+  .ura-set-notes-titled,
+  .ura-set-versions > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ura-set-days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding-inline: var(--ura-space-5);
+  }
+  .ura-set-days[data-older] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .ura-set-about-strip {
+    padding-inline-start: var(--ura-space-5);
+  }
+  .ura-set-about-links {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ura-set-about-link[data-link="report"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-set-day::before,
+  .ura-set-about-link,
+  .ura-set-about-out {
+    transition: none;
+  }
+}
+
+.ura-set-command-prompt {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+}
+
+.ura-set-plugin-found {
+  display: grid;
+  gap: var(--ura-space-5);
+}
+
+.ura-set-role-head > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+.ura-set-role-head .ura-btn * {
+  white-space: nowrap;
+}
+
+.ura-set-short-text textarea {
+  min-height: 64px;
+}
+
+/* Project: a skill's own text can be a whole paragraph; two lines say enough in a list of switches. */
+[data-setting-id^="project."] .ura-prop-row-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

@@ -128,6 +128,7 @@ export interface UsageMeterProps {
  * @primitive UsageMeter
  * @invariants
  * - Domain-free multi-ring radial capacity meter: supports split-arc (short + weekly), weekly-only (no top arc), concentric monthly outer ring, prepaid credit ring, unbounded pay-as-you-go blue dashed ring, and live solid-to-blue-dashed overflow morph.
+ * - A plan with only a monthly limit draws it on the inner arc; a credit ring without a percentage stays a plain track.
  * - Independent per-arc 4-color semantic scale driven purely by CSS tokens (`--ura-status-success-fg` >= 50%, `--ura-safety-warning-fg` 21–49%, `--ura-safety-error-fg` <= 20%, `--ura-status-info-fg` for unbounded/overflow dashed rings).
  * - Center slot is positioned via an absolute flexbox overlay (`inset: 0`) so logos sit mathematically dead-center regardless of outer-ring scale or viewBox transforms.
  * - Pure visual primitive (`aria-hidden="true"` on SVG and center slot); interactive wrappers supply accessible labels and states.
@@ -138,7 +139,14 @@ export function UsageMeter(props: UsageMeterProps): JSX.Element {
   const billing = (): UsageMeterBilling => props.billing ?? 'quota';
   const size = (): UsageMeterSize => props.size ?? 'md';
   const hasShort = (): boolean => billing() === 'quota' && props.shortPctLeft != null;
-  const hasMonthly = (): boolean => billing() === 'quota' && props.monthlyPctLeft != null;
+  // A plan with only a monthly limit shows it on the inner arc, never next to an empty one.
+  const onlyMonthly = (): boolean =>
+    billing() === 'quota' &&
+    props.monthlyPctLeft != null &&
+    props.shortPctLeft == null &&
+    props.weeklyPctLeft === undefined;
+  const hasMonthly = (): boolean =>
+    billing() === 'quota' && props.monthlyPctLeft != null && !onlyMonthly();
 
   const overflowActive = createMemo(() =>
     isUsageMeterOverflowActive({
@@ -171,7 +179,8 @@ export function UsageMeter(props: UsageMeterProps): JSX.Element {
   const innerStroke = (): number => (hasOuterSlot() ? COMPACT_INNER_STROKE : DEFAULT_INNER_STROKE);
 
   const shortPct = (): number => clampPct(props.shortPctLeft ?? 0);
-  const weeklyPct = (): number => clampPct(props.weeklyPctLeft ?? 0);
+  const weeklyPct = (): number =>
+    clampPct((onlyMonthly() ? props.monthlyPctLeft : props.weeklyPctLeft) ?? 0);
   const creditPct = (): number => clampPct(props.creditPctLeft ?? props.weeklyPctLeft ?? 0);
   const monthlyPct = (): number => clampPct(props.monthlyPctLeft ?? 0);
 

@@ -16,14 +16,13 @@ import type {
 export interface ComposerMentionSources {
   readonly agents?: () => readonly { readonly id: string; readonly name: string }[];
   readonly threads?: () => readonly { readonly threadId: string; readonly title: string }[];
-  /**
-   * Installed skills known to the webview. When set, `$` is bound: listed skills rank by name and
-   * the typed name is always offered as a literal row the engine resolves against its catalogue.
-   */
-  readonly skills?: () => readonly { readonly name: string; readonly description?: string }[];
+  /** Skills that are switched on. */
+  readonly skills?: () => Promise<
+    readonly { readonly name: string; readonly description?: string }[]
+  >;
   readonly projects?: () => readonly { readonly name: string; readonly rootPath?: string }[];
-  /** Entries of the explorer's current folder (`!file` / `!folder` suggestions). */
-  readonly explorerEntries?: () => readonly { readonly relPath: string; readonly isDir: boolean }[];
+  /** Best matches in the whole project, already ranked (`!file` / `!folder` suggestions). */
+  readonly searchProject?: (kind: 'file' | 'folder', query: string) => Promise<readonly string[]>;
   readonly commits?: () => readonly { readonly oid: string; readonly subject: string }[];
   readonly branches?: () => readonly string[];
   /** Enables `!diff` / `!staged` (expanded by the engine against the thread's worktree). */
@@ -62,23 +61,21 @@ function named<T>(input: {
   readonly prefix: MentionPrefix;
   readonly kind: string;
   readonly label: string;
-  readonly items: () => readonly T[];
+  readonly items: () => readonly T[] | Promise<readonly T[]>;
   readonly nameOf: (item: T) => string;
   readonly detailOf?: (item: T) => string | undefined;
   /** Canonical ref of a picked item (default `<prefix><name>`), e.g. `#thread:<id>`. */
   readonly refOf?: (item: T) => string;
   /** Listed but not pickable (the engine cannot resolve this kind yet). */
   readonly disabled?: boolean;
-  /** Also offer the typed query as a literal row (resolved engine-side). */
-  readonly literal?: boolean;
 }): MentionProviderRegistration {
   return {
     prefix: input.prefix,
     kind: input.kind,
     mode: 'named',
     label: input.label,
-    search: (query) => {
-      const rows = rank(input.items(), query, input.nameOf).map((item): MentionCandidate => {
+    search: async (query) => {
+      const rows = rank(await input.items(), query, input.nameOf).map((item): MentionCandidate => {
         const name = input.nameOf(item);
         const detail = input.detailOf?.(item);
         const ref = input.refOf?.(item) ?? `${input.prefix}${name}`;
@@ -92,30 +89,18 @@ function named<T>(input: {
           ...(input.disabled ? { disabled: true } : {}),
         };
       });
-      const typed = query.trim();
-      if (
-        input.literal &&
-        /^[A-Za-z][\w.-]*$/.test(typed) &&
-        !rows.some((r) => r.label === typed)
-      ) {
-        rows.push({
-          id: `${input.prefix}${input.kind}:${input.prefix}${typed}`,
-          prefix: input.prefix,
-          kind: input.kind,
-          ref: `${input.prefix}${typed}`,
-          label: typed,
-        });
-      }
       return rows;
     },
   };
 }
 
-/** Scoped (`!kind:<arg>`) provider; the typed argument is always offered as a literal row. */
+/** Scoped (`!kind:<arg>`) provider; without `find`, the typed argument is offered as a literal row. */
 function scoped(input: {
   readonly kind: string;
   readonly label: string;
-  readonly items: () => readonly { readonly value: string; readonly detail?: string }[];
+  readonly items?: () => readonly { readonly value: string; readonly detail?: string }[];
+  /** Ranked matches from elsewhere, used instead of filtering `items`. */
+  readonly find?: (query: string) => Promise<readonly string[]>;
   /** Checked live; when false every row, the typed literal included, renders disabled. */
   readonly available?: () => boolean;
 }): MentionProviderRegistration {
@@ -124,9 +109,12 @@ function scoped(input: {
     kind: input.kind,
     mode: 'scoped',
     label: input.label,
-    search: (query) => {
+    search: async (query) => {
       const disabled = input.available ? !input.available() : false;
-      const rows = rank(input.items(), query, (i) => i.value).map(
+      const found: readonly { readonly value: string; readonly detail?: string }[] = input.find
+        ? (await input.find(query.trim())).map((value) => ({ value }))
+        : rank(input.items?.() ?? [], query, (i) => i.value);
+      const rows = found.map(
         (i): MentionCandidate => ({
           id: `!${input.kind}:${i.value}`,
           prefix: '!',
@@ -139,7 +127,8 @@ function scoped(input: {
         }),
       );
       const literal = query.trim();
-      if (literal && !/\s/.test(literal) && !rows.some((r) => r.label === literal)) {
+      // A search that found nothing has nothing to attach.
+      if (!input.find && literal && !/\s/.test(literal) && !rows.some((r) => r.label === literal)) {
         rows.push({
           id: `!${input.kind}:${literal}`,
           prefix: '!',
@@ -209,7 +198,7 @@ export function bindComposerMentionProviders(
       detailOf: (h) => h.detail,
     }),
   ];
-  const { threads, projects, skills, explorerEntries, commits, branches, terminalOutput } = sources;
+  const { threads, projects, skills, searchProject, commits, branches, terminalOutput } = sources;
   if (skills) {
     regs.push(
       named({
@@ -219,7 +208,6 @@ export function bindComposerMentionProviders(
         items: skills,
         nameOf: (s) => s.name,
         detailOf: (s) => s.description,
-        literal: true,
       }),
     );
   }
@@ -255,16 +243,14 @@ export function bindComposerMentionProviders(
     scoped({
       kind: 'file',
       label: 'Files',
-      items: () =>
-        (explorerEntries?.() ?? []).filter((e) => !e.isDir).map((e) => ({ value: e.relPath })),
+      find: async (query) => (await searchProject?.('file', query)) ?? [],
     }),
     scoped({
       kind: 'folder',
       label: 'Folders',
-      items: () =>
-        (explorerEntries?.() ?? []).filter((e) => e.isDir).map((e) => ({ value: e.relPath })),
+      find: async (query) => (await searchProject?.('folder', query)) ?? [],
     }),
-    scoped({ kind: 'symbol', label: 'Symbols', items: () => [] }),
+    scoped({ kind: 'symbol', label: 'Symbols' }),
   );
   if (commits) {
     regs.push(

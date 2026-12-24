@@ -17,6 +17,14 @@ export interface TurnInput {
   readonly turnId: string;
   readonly prompt: string;
   readonly seed?: number;
+  /** Pictures the user attached, in message order; the prompt marks each one with `[image: <label>]`. */
+  readonly images?: readonly TurnImage[];
+}
+
+export interface TurnImage {
+  readonly mediaType: string;
+  readonly dataBase64: string;
+  readonly label: string;
 }
 
 /** Prior whole-turn messages used for bounded conversation context (direct-key adapters). */

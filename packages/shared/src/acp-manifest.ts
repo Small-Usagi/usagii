@@ -3,6 +3,7 @@ import {
   harnessCliArgsSchema,
   harnessModelSchema,
   harnessSessionConfigSchema,
+  MAX_HARNESS_MODELS,
 } from './model-controls';
 
 const HARNESS_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
@@ -173,6 +174,8 @@ export const harnessManifestSchema = z.strictObject({
    */
   acpArgs: z.array(z.string().min(1).max(128)).max(16),
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
+  /** Environment the harness starts with; the user's own value for the same name wins. */
+  defaultEnv: z.record(envAllowlistEntrySchema, z.string().max(256)).optional(),
   authOwner: z.literal('officialBinary'),
   /**
    * Set for ACP adapters that drive a vendor CLI which owns the subscription login
@@ -193,7 +196,7 @@ export const harnessManifestSchema = z.strictObject({
    */
   sessionConfig: harnessSessionConfigSchema.optional(),
   /** Built-in model catalog shown on this harness's picker tab (Q1). */
-  models: z.array(harnessModelSchema).max(64).optional(),
+  models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
   /** How to route this harness through a user endpoint (D3). Absent = not offered. */
   customEndpoint: customEndpointSchema.optional(),
   /**
@@ -246,9 +249,12 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'goose',
   'hermes',
   'pi',
-  // Google Antigravity (`agy --acp`): first-class OfficialBinaryRoute; the probe certifies it from
+  // Google Antigravity (`agy acp`): first-class OfficialBinaryRoute; the probe certifies it from
   // the installed binary's version. Its login stays with the vendor CLI (no OAuth file reads).
   'antigravity',
+  'copilot-cli',
+  'codebuddy-code',
+  'cline',
 ]);
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
@@ -353,6 +359,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     acpArgs: [],
     envAllowlist: [],
+    // Recent Claude models stream empty thinking unless a client asks for the summary (verified: 0.119.2 source).
+    defaultEnv: { CLAUDE_CODE_THINKING_DISPLAY: 'summarized' },
     authOwner: 'officialBinary',
     requiresVendorLogin: true,
     capabilities: {
@@ -532,7 +540,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['omp.cmd', 'omp.exe', 'omp'],
       wsl: ['omp'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -598,7 +606,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['agy.cmd', 'agy.exe', 'antigravity'],
       wsl: ['agy', 'antigravity'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     headlessPromptArgs: ['-p', '{prompt}'],
     envAllowlist: [],
     authOwner: 'officialBinary',
@@ -699,21 +707,30 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
-      usage: false,
-      nativeApprovals: false,
+      sessionLoad: true,
+      images: true,
+      usage: true,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Verified with 1.0.129: the `model` option is there only when the account's plan offers a choice.
+    sessionConfig: {
+      model: 'model',
+      readOnly: {
+        configId: 'mode',
+        value: 'https://agentclientprotocol.com/protocol/session-modes#plan',
+        normalValue: 'https://agentclientprotocol.com/protocol/session-modes#agent',
+      },
     },
   }),
   harnessManifestSchema.parse({
@@ -727,7 +744,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['grok.exe', 'grok'],
       wsl: ['grok'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['agent', 'stdio'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -761,7 +778,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['kimi.exe', 'kimi'],
       wsl: ['kimi'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -901,22 +918,30 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
-      // TODO(verify): CodeBuddy Code session mcpServers support and its MCP tool timeout.
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Verified with 2.185.0.
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'thought_level',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
   }),
   harnessManifestSchema.parse({
@@ -1034,22 +1059,26 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
-      // TODO(verify): Cline session mcpServers support and its MCP tool timeout.
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Verified with 3.0.77 up to the prompt; `auto_approve` stays off, so tools ask first.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'act' },
     },
   }),
   harnessManifestSchema.parse({

@@ -11,6 +11,7 @@ import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n, translate } from '../src/i18n/catalog';
 import type { CatalogKey, SupportedLocale } from '../src/i18n/types';
+import { AppRpcContext, createAppRpc } from '../src/lib/app-rpc';
 import {
   type AppearanceSession,
   type AppearanceSessionIpc,
@@ -18,6 +19,7 @@ import {
   type ThemeScanEntry,
 } from '../src/lib/appearance-session';
 import type { FilePickerFn } from '../src/lib/file-picker';
+import { GeneralPanel } from '../src/pages/GeneralPanel';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import {
   type MediaPreferences,
@@ -340,6 +342,7 @@ interface MountOptions {
   readonly picker?: PickerSpy;
   readonly media?: Partial<MediaPreferences>;
   readonly loadFails?: boolean;
+  readonly page?: 'appearance' | 'general';
 }
 
 interface Mounted {
@@ -376,22 +379,37 @@ async function mount(options: MountOptions = {}): Promise<Mounted> {
   const media: MediaPreferences = { ...NO_MEDIA, ...options.media };
   const [mediaSignal] = createSignal(media);
   const i18n = createI18n(locale);
+  const rpc = createAppRpc(async (_command, args) => {
+    const { id, payload } = JSON.parse((args as { rawJson: string }).rawJson);
+    return JSON.stringify({
+      v: 1,
+      id,
+      type: 'app.result',
+      payload: { method: payload.method, result: { fonts: ['Aptos', 'Georgia'] } },
+    });
+  });
   const view = render(() => (
-    <PrimitiveI18nProvider i18n={i18n}>
-      {/* The real settings host, so the Color Themes sub-page gets its "Appearance /" back link. */}
-      <IndexTabsHost
-        ariaLabel="Settings"
-        tabs={[{ id: 'appearance', label: tr(locale, 'shell.view.appearance') }]}
-        value="appearance"
-        onChange={() => {}}
-      >
-        <panelMod.AppearancePanel
-          session={session}
-          resolved={resolveEffectiveAppearance(session.state(), mediaSignal())}
-          pickFile={picker.fn}
-        />
-      </IndexTabsHost>
-    </PrimitiveI18nProvider>
+    <AppRpcContext value={rpc}>
+      <PrimitiveI18nProvider i18n={i18n}>
+        {/* The real settings host, so the Browse themes sub-page gets its "Appearance /" back link. */}
+        <IndexTabsHost
+          ariaLabel="Settings"
+          tabs={[{ id: 'appearance', label: tr(locale, 'shell.view.appearance') }]}
+          value="appearance"
+          onChange={() => {}}
+        >
+          {options.page === 'general' ? (
+            <GeneralPanel session={session} />
+          ) : (
+            <panelMod.AppearancePanel
+              session={session}
+              resolved={resolveEffectiveAppearance(session.state(), mediaSignal())}
+              pickFile={picker.fn}
+            />
+          )}
+        </IndexTabsHost>
+      </PrimitiveI18nProvider>
+    </AppRpcContext>
   ));
   return {
     container: view.container,
@@ -417,7 +435,7 @@ function must<T>(value: T | null | undefined, message: string): T {
   return value;
 }
 
-/** Opens the Color Themes sub-page (mode switcher, slot pickers, rescan) from the main Theme row, once. */
+/** Opens the Browse themes sub-page (slot pickers, rescan, import) from the main Theme row, once. */
 function openThemes(view: Mounted): void {
   const browse = view.queryByRole('button', { name: tr(view.locale, 'appearance.browseThemes') });
   if (browse !== null) {
@@ -425,7 +443,7 @@ function openThemes(view: Mounted): void {
   }
 }
 
-/** Leaves the Color Themes sub-page through the host's "Appearance" breadcrumb, if it is open. */
+/** Leaves the Browse themes sub-page through the host's "Appearance" breadcrumb, if it is open. */
 function openMain(view: Mounted): void {
   const crumb = view.container.querySelector<HTMLButtonElement>('.ura-index-crumb');
   if (crumb !== null) {
@@ -436,6 +454,11 @@ function openMain(view: Mounted): void {
 function rescanButton(view: Mounted, name: string): HTMLElement {
   openThemes(view);
   return view.getByRole('button', { name });
+}
+
+function importButton(view: Mounted): HTMLElement {
+  openThemes(view);
+  return view.getByRole('button', { name: tr(view.locale, 'appearance.importFile') });
 }
 
 /** The theme slot's card picker (radio group named by the slot label), switching the Light / Dark list tab to it. */
@@ -461,10 +484,7 @@ function combobox(view: Mounted, labelText: string): HTMLElement {
 }
 
 function fieldset(view: Mounted, ariaLabel: string): HTMLElement {
-  if (
-    ariaLabel === tr(view.locale, 'appearance.mode.label') ||
-    ariaLabel === tr(view.locale, 'appearance.themes.listTabs')
-  ) {
+  if (ariaLabel === tr(view.locale, 'appearance.themes.listTabs')) {
     openThemes(view);
   } else {
     openMain(view);
@@ -574,9 +594,7 @@ describe('AppearancePanel settings controls', () => {
     expected = { ...expected, reduceMotion: 'on' };
     expect(lastSettings(view.ipc)).toEqual(expected);
 
-    fireEvent.click(
-      segment(fieldset(view, t('appearance.highContrast.label')), t('appearance.highContrast.on')),
-    );
+    fireEvent.click(view.getByRole('switch', { name: t('appearance.highContrast.label') }));
     await settle();
     expected = { ...expected, highContrast: 'on' };
     expect(lastSettings(view.ipc)).toEqual(expected);
@@ -666,28 +684,31 @@ describe('AppearancePanel option lists', () => {
     );
   });
 
-  test('effective high contrast offers built-in and matching HC entries and shows the fallback without saving', async () => {
-    const view = await mount({
-      settings: { highContrast: 'on', lightSlot: idOf('sol'), darkSlot: idOf('plum') },
-    });
-    fireEvent.click(rescanButton(view, tr('en', 'appearance.rescan')));
-    await settle();
-
-    const lightTrigger = combobox(view, slotLabel(view, 'light'));
-    expect(lightTrigger.textContent).toContain(builtinLabel('en', 'highContrast'));
-    const light = openOptions(view, lightTrigger);
-    expect(optionLabels(light)).toEqual(
-      sorted([builtinLabel('en', 'highContrast'), ...labelsFor('hc-light'), 'Discovered HC Light']),
-    );
-    fireEvent.keyDown(lightTrigger, { key: 'Escape' });
-
-    const darkTrigger = combobox(view, slotLabel(view, 'dark'));
-    expect(darkTrigger.textContent).toContain(builtinLabel('en', 'highContrast'));
-    const dark = openOptions(view, darkTrigger);
-    expect(optionLabels(dark)).toEqual(
-      sorted([builtinLabel('en', 'highContrast'), ...labelsFor('hc-dark'), 'Discovered HC Dark']),
+  test('high contrast locks color mode and themes, and switches off again', async () => {
+    const view = await mount({ settings: { highContrast: 'on', lightSlot: idOf('sol') } });
+    const mode = fieldset(view, tr('en', 'appearance.mode.label'));
+    expect(segment(mode, tr('en', 'appearance.mode.dark')).disabled).toBe(true);
+    const browse = view.getByRole('button', { name: tr('en', 'appearance.browseThemes') });
+    expect((browse as HTMLButtonElement).disabled).toBe(true);
+    expect(view.container.querySelector('.ura-appearance-active-name')?.textContent).toBe(
+      builtinLabel('en', 'highContrast'),
     );
     expect(view.ipc.count('updateSettings')).toBe(0);
+
+    fireEvent.click(view.getByRole('switch', { name: tr('en', 'appearance.highContrast.label') }));
+    await settle();
+    expect(lastSettings(view.ipc)).toMatchObject({
+      highContrast: 'system',
+      lightSlot: idOf('sol'),
+    });
+  });
+
+  test('high contrast forced by the system shows on and cannot be switched off here', async () => {
+    const view = await mount({ media: { prefersHighContrast: true } });
+    const toggle = view.getByRole('switch', { name: tr('en', 'appearance.highContrast.label') });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    expect(view.container.textContent).toContain(tr('en', 'appearance.highContrast.bySystem'));
   });
 
   for (const locale of LOCALES) {
@@ -725,7 +746,7 @@ describe('AppearancePanel import and rescan flows', () => {
   test('cancelling the native picker makes no engine calls and shows no alert', async () => {
     const picker = createPicker(() => Promise.resolve(null));
     const view = await mount({ picker });
-    fireEvent.click(view.getByRole('button', { name: tr('en', 'appearance.importVscodeTheme') }));
+    fireEvent.click(importButton(view));
     await settle();
     expect(picker.calls).toEqual([
       [tr('en', 'appearance.importFile'), tr('en', 'appearance.pickerFilter')],
@@ -743,7 +764,7 @@ describe('AppearancePanel import and rescan flows', () => {
         }),
     );
     const view = await mount({ picker });
-    const button = view.getByRole('button', { name: tr('en', 'appearance.importVscodeTheme') });
+    const button = importButton(view);
     fireEvent.click(button);
     fireEvent.click(button);
     fireEvent.click(button);
@@ -759,9 +780,7 @@ describe('AppearancePanel import and rescan flows', () => {
         Promise.reject(new Error('dialog crashed C:\\Users\\private')),
       );
       const view = await mount({ locale, picker, settings: { lightSlot: idOf('sol') } });
-      fireEvent.click(
-        view.getByRole('button', { name: tr(locale, 'appearance.importVscodeTheme') }),
-      );
+      fireEvent.click(importButton(view));
       await settle();
       const text = alertText(view);
       expect(text).toContain(tr(locale, 'appearance.error.operationFailed'));
@@ -774,9 +793,7 @@ describe('AppearancePanel import and rescan flows', () => {
     test(`malformed import keeps the current theme and names it in ${locale}`, async () => {
       const picker = createPicker(() => Promise.resolve(MALFORMED_FILE_PATH));
       const view = await mount({ locale, picker, settings: { lightSlot: idOf('sol') } });
-      fireEvent.click(
-        view.getByRole('button', { name: tr(locale, 'appearance.importVscodeTheme') }),
-      );
+      fireEvent.click(importButton(view));
       await settle();
       expect(view.ipc.last('importTheme')).toEqual({
         sourceApp: 'file',
@@ -796,7 +813,7 @@ describe('AppearancePanel import and rescan flows', () => {
   test('an imported file joins its slot menu without being activated', async () => {
     const picker = createPicker(() => Promise.resolve(IMPORTED_FILE_PATH));
     const view = await mount({ picker });
-    fireEvent.click(view.getByRole('button', { name: tr('en', 'appearance.importVscodeTheme') }));
+    fireEvent.click(importButton(view));
     await settle();
     expect(view.ipc.last('importTheme')).toEqual({
       sourceApp: 'file',
@@ -902,15 +919,14 @@ describe('AppearancePanel localized text and ARIA', () => {
       // The Settings hub sheet carries the section title; the panel renders only its group headings.
       for (const key of [
         'appearance.themeHeading',
-        'appearance.density.heading',
-        'appearance.localization.heading',
-        'appearance.reading.heading',
+        'appearance.text.heading',
+        'appearance.code.heading',
+        'appearance.layout.heading',
         'appearance.a11y.heading',
       ] as const) {
         expect(headingText).toContain(t(key));
       }
 
-      expect(view.getByRole('button', { name: t('appearance.importVscodeTheme') })).toBeTruthy();
       expect(rescanButton(view, t('appearance.rescan'))).toBeTruthy();
       expect(view.getByRole('button', { name: t('appearance.importFile') })).toBeTruthy();
 
@@ -929,13 +945,8 @@ describe('AppearancePanel localized text and ARIA', () => {
       expect(segmentTexts(motion).sort()).toEqual(
         sorted([t('appearance.reduceMotion.system'), t('appearance.reduceMotion.on')]),
       );
-      const contrast = fieldset(view, t('appearance.highContrast.label'));
-      expect(segmentTexts(contrast).sort()).toEqual(
-        sorted([t('appearance.highContrast.system'), t('appearance.highContrast.on')]),
-      );
-      expect(
-        segment(contrast, t('appearance.highContrast.system')).getAttribute('aria-pressed'),
-      ).toBe('true');
+      const contrast = view.getByRole('switch', { name: t('appearance.highContrast.label') });
+      expect(contrast.getAttribute('aria-checked')).toBe('false');
 
       const toggle = view.getByRole('switch', { name: t('appearance.reduceTransparency.label') });
       expect(toggle.getAttribute('aria-checked')).toBe('false');
@@ -955,24 +966,17 @@ describe('AppearancePanel localized text and ARIA', () => {
 });
 
 describe('AppearancePanel theme preview', () => {
-  test('the hero previews the theme in effect and follows color mode', async () => {
+  test('the summary and the theme row name the theme in effect and follow color mode', async () => {
     const view = await mount({ settings: { mode: 'dark' } });
-    // The built-in "Dark" theme in Dark mode: the caption drops the duplicate mode name.
-    const caption = builtinLabel('en', 'dark');
-    openThemes(view);
-    const hero = view.getByRole('img', { name: caption });
-    expect(hero.getAttribute('data-size')).toBe('hero');
-    expect(hero.getAttribute('data-empty')).toBeNull();
-
+    const row = () => view.container.querySelector('.ura-appearance-active-name')?.textContent;
+    const summary = () => view.container.querySelector('.ura-appearance-summary')?.textContent;
+    expect(row()).toBe(builtinLabel('en', 'dark'));
     fireEvent.click(
       segment(fieldset(view, tr('en', 'appearance.mode.label')), tr('en', 'appearance.mode.light')),
     );
     await settle();
-    const lightCaption = tr('en', 'appearance.preview.caption', {
-      theme: builtinLabel('en', 'warmLight'),
-      mode: tr('en', 'appearance.mode.light'),
-    });
-    expect(view.getByRole('img', { name: lightCaption })).toBeTruthy();
+    expect(row()).toBe(builtinLabel('en', 'warmLight'));
+    expect(summary()).toContain(builtinLabel('en', 'warmLight'));
   });
 
   test('every saved theme card paints a swatch; a scanned theme shows a placeholder until imported', async () => {
@@ -993,7 +997,7 @@ describe('AppearancePanel theme preview', () => {
   });
 });
 
-describe('AppearancePanel density, localization, and reading controls', () => {
+describe('AppearancePanel text, code and layout controls', () => {
   test('hides the deferred editor font size while preserving the saved value', async () => {
     const view = await mount({ settings: { editorFontSize: 19 } });
     expect(
@@ -1010,7 +1014,7 @@ describe('AppearancePanel density, localization, and reading controls', () => {
     expect(view.ipc.port.state.settings.editorFontSize).toBe(19);
   });
 
-  test('updates steppers, font weight, chat width, and reading switches', async () => {
+  test('updates steppers, font weight and chat width', async () => {
     const view = await mount();
     const t = (key: CatalogKey) => tr(view.locale, key);
 
@@ -1043,10 +1047,130 @@ describe('AppearancePanel density, localization, and reading controls', () => {
     await settle();
     expect(lastSettings(view.ipc).chatWidth).toBe('wider');
 
-    const sticky = view.getByRole('switch', { name: t('appearance.stickyUserHeader.label') });
-    expect(sticky.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(sticky);
+    // A roundness between the named steps shows the nearest one; picking a step saves its number.
+    const roundness = fieldset(view, t('appearance.allo.roundness.label'));
+    fireEvent.click(segment(roundness, t('appearance.allo.roundness.sharp')));
     await settle();
-    expect(lastSettings(view.ipc).stickyUserHeader).toBe(true);
+    expect(lastSettings(view.ipc).alloRoundness).toBe(0);
+  });
+});
+
+describe('GeneralPanel', () => {
+  test('each control writes only its own setting', async () => {
+    const view = await mount({ page: 'general' });
+    const t = (key: CatalogKey) => tr(view.locale, key);
+    let expected: AppearanceSettings = { ...DEFAULT_APPEARANCE_SETTINGS };
+
+    fireEvent.click(
+      segment(fieldset(view, t('appearance.timeFormat.label')), t('appearance.timeFormat.12h')),
+    );
+    await settle();
+    expected = { ...expected, timeFormat: '12h' };
+    expect(lastSettings(view.ipc)).toEqual(expected);
+
+    fireEvent.click(
+      segment(
+        fieldset(view, t('appearance.activeTurnSendMode.label')),
+        t('chat.composer.queueMode.queue'),
+      ),
+    );
+    await settle();
+    expected = { ...expected, activeTurnSendMode: 'queue' };
+    expect(lastSettings(view.ipc)).toEqual(expected);
+
+    for (const name of [
+      'followStreaming',
+      'collapseLongUserMessages',
+      'stickyUserHeader',
+      'promptNavigator',
+      'inlineAssistantActions',
+      'showReplyModel',
+      'showReplyTime',
+      'showReplySpeed',
+      'visualResponses',
+    ] as const) {
+      fireEvent.click(view.getByRole('switch', { name: t(`appearance.${name}.label`) }));
+      await settle();
+      expected = { ...expected, [name]: !expected[name] };
+      expect(lastSettings(view.ipc)).toEqual(expected);
+    }
+  });
+
+  test('a failed save is reported on the setting that failed', async () => {
+    const view = await mount({ page: 'general' });
+    view.ipc.failNext('updateSettings', 'engine_unavailable');
+    fireEvent.click(
+      view.getByRole('switch', { name: tr('en', 'appearance.stickyUserHeader.label') }),
+    );
+    await settle();
+    const row = view.container.querySelector('[data-setting-id="general.stickyUserHeader"]');
+    expect(row?.querySelector('[role="alert"]')?.textContent).toContain(
+      tr('en', 'appearance.error.operationFailed'),
+    );
+    expect(view.queryAllByRole('alert')).toHaveLength(1);
+  });
+});
+
+describe('AppearancePanel code theme, contrast and device fonts', () => {
+  test('a code theme is picked in its own gallery and leaves the app theme alone', async () => {
+    const view = await mount({ settings: { mode: 'light' } });
+    fireEvent.click(view.getByRole('button', { name: 'Browse code themes' }));
+    const group = view.getByRole('radiogroup', { name: slotLabel(view, 'light') });
+    // Nothing picked yet: the app's own theme is the one in use.
+    expect(group.querySelector('[aria-checked="true"]')?.textContent).toContain('Warm Light');
+    fireEvent.click(
+      must(
+        [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find((card) =>
+          card.textContent?.includes('Ayu Light'),
+        ),
+        'no Ayu card',
+      ),
+    );
+    await settle();
+    const saved = view.ipc.last('updateSettings') as AppearanceSettings;
+    expect(saved.codeLightSlot).toBe(idOf('ayu'));
+    expect(saved.lightSlot).toBe('usagii-warm-light');
+    expect(saved.codeDarkSlot).toBeNull();
+  });
+
+  test('high contrast locks the code theme and more contrast', async () => {
+    const view = await mount({ settings: { highContrast: 'on', increasedContrast: true } });
+    const contrast = view.getByRole('switch', { name: 'More contrast' });
+    expect(contrast.getAttribute('aria-checked')).toBe('false');
+    expect((contrast as HTMLButtonElement).disabled).toBe(true);
+    const browse = view.getByRole('button', { name: 'Browse code themes' });
+    expect((browse as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('more contrast saves its own field', async () => {
+    const view = await mount({ settings: { mode: 'light' } });
+    fireEvent.click(view.getByRole('switch', { name: 'More contrast' }));
+    await settle();
+    expect((view.ipc.last('updateSettings') as AppearanceSettings).increasedContrast).toBe(true);
+  });
+
+  test('a font of this computer can be chosen, and one that is gone stays listed', async () => {
+    const view = await mount({ settings: { interfaceFont: 'device:Old Font' } });
+    await settle();
+    const trigger = must(
+      view.container.querySelector<HTMLElement>(
+        '[data-setting-id="appearance.interfaceFont"] button',
+      ),
+      'no font select',
+    );
+    expect(trigger.textContent).toContain('Old Font');
+    fireEvent.click(trigger);
+    await settle();
+    const georgia = must(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) =>
+        option.textContent?.includes('Georgia'),
+      ),
+      'Georgia is not listed',
+    );
+    fireEvent.click(georgia);
+    await settle();
+    expect((view.ipc.last('updateSettings') as AppearanceSettings).interfaceFont).toBe(
+      'device:Georgia',
+    );
   });
 });

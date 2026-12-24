@@ -595,6 +595,11 @@ export function hasPendingOrFailedImages(state: OrderedDraftState): boolean {
   );
 }
 
+/** Whether the draft has text or a mention, not only attachments. */
+export function draftHasWords(state: OrderedDraftState): boolean {
+  return state.parts.some((p) => p.kind === 'mention' || (p.kind === 'text' && p.text.trim()));
+}
+
 export function canSendDraft(state: OrderedDraftState): boolean {
   if (hasPendingOrFailedImages(state)) {
     return false;
@@ -647,18 +652,7 @@ export function toPlainPrompt(state: OrderedDraftState): string {
 }
 
 /**
- * Prompt for a mid-stream steer/queue send: text and mention pills only (images and forge refs
- * stay in the draft for the next regular send), with mentions in the user turn envelope.
- */
-export function toMidStreamPrompt(state: OrderedDraftState): string {
-  return toPlainPrompt({
-    ...state,
-    parts: state.parts.filter((p) => p.kind === 'text' || p.kind === 'mention'),
-  });
-}
-
-/**
- * Identity of what a mid-stream send carries (text parts and mention pills by id and ref), without
+ * Identity of the words of a mid-stream send (text parts and mention pills by id and ref), without
  * resolution metadata: a pill that resolves after the send snapshot still counts as the same draft,
  * while a real edit (typed text, an added or removed pill) does not.
  */
@@ -676,6 +670,16 @@ export function midStreamDraftIdentity(state: OrderedDraftState): string {
     }
   }
   return JSON.stringify(entries);
+}
+
+/** Name for a session started by this draft: the words, else what is attached. */
+export function draftTitle(state: OrderedDraftState): string {
+  const words = state.parts
+    .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? `${p.prefix}${p.label}` : ' '))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return words || state.parts.map((p) => ('label' in p ? p.label : '')).join(', ');
 }
 
 export function toWireParts(state: OrderedDraftState): WireMessagePartDescriptor[] {

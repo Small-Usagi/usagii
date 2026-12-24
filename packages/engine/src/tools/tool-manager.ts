@@ -9,12 +9,14 @@ import {
   optionalToolSpecSchema,
 } from '@usagii/shared';
 import { z } from 'zod';
+import { buildSafeChildEnv } from '../acp/transport/process-tree';
 import { isPathContainedWithin } from '../browser/playwright-driver';
 import {
   createInstalledToolsStore,
   type InstalledToolRow,
   type InstalledToolsStore,
 } from '../db/installed-tools-store';
+import { runBoundedCommand } from '../process/bounded-output';
 import { NATIVE_RUNTIME_LOCK } from './native-runtime-lock';
 
 export interface ToolCommandOutput {
@@ -225,35 +227,34 @@ function resolveBunExecutable(explicitBunPath?: string): string | null {
   return null;
 }
 
+/**
+ * Network settings a package install needs behind a corporate proxy or private CA. The only
+ * variables forwarded beyond the OS runtime keys; registry tokens and API keys stay out.
+ */
+const INSTALL_NETWORK_ENV_ALLOWLIST = [
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+  'ALL_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'no_proxy',
+  'all_proxy',
+  'SSL_CERT_FILE',
+  'NODE_EXTRA_CA_CERTS',
+] as const;
+
 async function defaultRunInstallCommand(
   cmd: readonly string[],
   cwd: string,
   timeoutMs: number,
 ): Promise<ToolCommandOutput> {
-  const proc = Bun.spawn([...cmd], { cwd, stdout: 'pipe', stderr: 'pipe' });
-  const stdoutPromise = new Response(proc.stdout).text();
-  const stderrPromise = new Response(proc.stderr).text();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      proc.kill();
-      reject(new Error(`Tool installation timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
+  return runBoundedCommand(cmd, {
+    cwd,
+    env: buildSafeChildEnv(process.env, INSTALL_NETWORK_ENV_ALLOWLIST),
+    timeoutMs,
+    label: 'Tool installation',
   });
-  try {
-    const [exitCode, stdout, stderr] = await Promise.race([
-      Promise.all([proc.exited, stdoutPromise, stderrPromise]),
-      timeoutPromise,
-    ]);
-    return { exitCode, stdout, stderr };
-  } finally {
-    if (timer) clearTimeout(timer);
-    if (!timedOut) {
-      await Promise.allSettled([stdoutPromise, stderrPromise]);
-    }
-  }
 }
 
 function resolvePackageFromDir(packageRoot: string): { version: string; entryPath: string } | null {
@@ -263,10 +264,15 @@ function resolvePackageFromDir(packageRoot: string): { version: string; entryPat
     const raw = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
       version?: string;
       main?: string;
+      bin?: string | Record<string, string>;
     };
     const version =
       typeof raw.version === 'string' && raw.version.length > 0 ? raw.version : '0.0.0';
-    const relMain = typeof raw.main === 'string' && raw.main.length > 0 ? raw.main : 'index.js';
+    // CLI-only packages (`agent-browser`) declare no module entry; their launcher stands in for it.
+    const rawBin = typeof raw.bin === 'string' ? raw.bin : Object.values(raw.bin ?? {})[0];
+    const relBin = typeof rawBin === 'string' && rawBin.length > 0 ? rawBin : undefined;
+    const relMain =
+      typeof raw.main === 'string' && raw.main.length > 0 ? raw.main : (relBin ?? 'index.js');
     const candidate = resolve(packageRoot, relMain);
     const entryPath = existsSync(candidate) ? candidate : resolve(packageRoot, 'index.js');
     if (!existsSync(entryPath) || !isPathContainedWithin(packageRoot, entryPath)) {
@@ -283,6 +289,7 @@ function resolvePackageFromDir(packageRoot: string): { version: string; entryPat
  * @invariants
  * - Never probes the filesystem or spawns package managers during construction / app startup (`wasProbed()` stays `false` until `probe()` is called).
  * - Resolves Bun strictly via `Bun.which('bun')` (never falls back to compiled `usagii-engine.exe` `process.execPath`), installs pinned versions via `bun add <id>@<version> --ignore-scripts` with a `120s` timeout and in-flight deduplication, and NEVER invokes `playwright install` (0 MB browser binaries downloaded).
+ * - Installs run through `runBoundedCommand` (2 MiB output ceiling) with a scrubbed environment: OS runtime keys plus proxy and CA variables only, never API keys or tokens.
  * - Enforces symlink-resolved `isPathContainedWithin` checks for every entry path and gates workspace `node_modules` resolution behind `trustWorkspace === true`.
  * - Persists installation metadata in SQLite `installed_tools` via a single `InstalledToolsStore` contract and guards async cache updates with a per-tool mutation generation counter so concurrent `probe()` calls never overwrite `install()`.
  * @consumers BrowserAutomationDriver (`PlaywrightCdpDriver`), `OptionalToolsService`, `getGatedBrowserToolSchemas`, `runWithJitInstallGate`, `launchPinnedChromiumTarget`

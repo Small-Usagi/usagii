@@ -36,7 +36,12 @@ export interface InlineShellSession {
   readonly available: () => boolean;
   /** Latest run whose id starts with `prefix` (a code block's `cb:<turnId>:<index>:`). */
   latest(prefix: string): CodeRunView | undefined;
-  run(input: { threadId: string; command: string; runId: string }): Promise<void>;
+  run(input: {
+    threadId: string;
+    command: string;
+    runId: string;
+    approved?: boolean;
+  }): Promise<void>;
   stop(threadId: string, runId: string): Promise<void>;
   setInclude(threadId: string, runId: string, include: boolean): Promise<void>;
   /** Seeds finished runs from a thread snapshot; live state for the same id wins. */
@@ -192,7 +197,7 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
       }
       return best;
     },
-    async run({ threadId, command, runId }) {
+    async run({ threadId, command, runId, approved }) {
       if (!ipc.runInlineShell) {
         liveIds.add(runId);
         put(runId, () => ({
@@ -215,27 +220,33 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
       }
       liveIds.add(runId);
       // Optimistic row so the block shows "Running" before the first push arrives.
-      put(
-        runId,
-        (prev) =>
-          prev ?? {
-            runId,
-            threadId,
-            command,
-            status: 'running',
-            exitCode: null,
-            output: '',
-            startedAt: Date.now(),
-            durationMs: null,
-            maskedSecretCount: 0,
-            spilledArtifactId: null,
-            includeInNextPrompt: true,
-            attachedToTurnId: null,
-            live: true,
-          },
-      );
+      // When re-submitting a `pending_approval` run with `approved: true`, transition it back to
+      // `running` so the incoming spawn reply and streamed chunks are not ignored.
+      put(runId, (prev) => {
+        if (prev && !(approved && prev.status === 'pending_approval')) return prev;
+        return {
+          runId,
+          threadId,
+          command,
+          status: 'running',
+          exitCode: null,
+          output: '',
+          startedAt: Date.now(),
+          durationMs: null,
+          maskedSecretCount: 0,
+          spilledArtifactId: null,
+          includeInNextPrompt: prev?.includeInNextPrompt ?? true,
+          attachedToTurnId: null,
+          live: true,
+        };
+      });
       try {
-        const result = await ipc.runInlineShell({ threadId, command, runId });
+        const result = await ipc.runInlineShell({
+          threadId,
+          command,
+          runId,
+          ...(approved ? { approved: true } : {}),
+        });
         const incoming = fromRun(result.run, true);
         put(runId, (prev) => {
           // `shell:runInline` replies as soon as the process spawns (`status: 'running'`).

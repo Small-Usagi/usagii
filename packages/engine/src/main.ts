@@ -1,18 +1,32 @@
 import { Database } from 'bun:sqlite';
-import { dirname, join } from 'node:path';
-import { probeInstalledHarnesses } from './acp/probe';
+import { delimiter, dirname, join } from 'node:path';
+import type { ProjectRecord } from '@usagii/shared';
+import { HarnessModels } from './acp/harness-models';
+import { probeInstalledHarnesses, rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
 import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
 import { type AhpService, startAhpService } from './ahp/service';
+import { applyPendingRestore } from './app/backup';
+import { installEngineLog } from './app/engine-log';
+import { registerAppFeatures } from './app/features';
+import { HostBridge } from './app/host';
+import { ProjectOverridesService } from './app/project-overrides';
+import { AppRouter } from './app/router';
+import { EngineSecretStore } from './app/secrets';
+import { AppSettingsService } from './app/settings';
+import { SettingsTools } from './app/settings-tools';
 import { DiskBlobStore } from './blobs/disk-store';
+import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
+import { ComputerUseService } from './computer-use/service';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
 import { DevServerManager } from './devserver/dev-server-manager';
+import { HarnessInstaller } from './harness-install/installer';
 import { ENGINE_VERSION } from './hello';
 import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
@@ -20,14 +34,19 @@ import { acquireEngineLock, EngineLockError } from './lock';
 import { ExtensibilityService } from './m8/service';
 import { AutomationService } from './m9/service';
 import { QualificationService } from './m10/service';
+import { MCP_RELAY_PIPE_SUFFIX, McpRelayServer, runMcpRelay } from './mcp/relay';
+import { McpService } from './mcp/service';
 import { runMcpSpawnBridge } from './orchestrator/mcp-spawn-bridge';
 import { SUBAGENTS_ENV_OVERRIDE_VAR } from './orchestrator/subagent-gate';
 import { SubagentOrchestrator } from './orchestrator/subagent-orchestrator';
 import { ParallelFusionService } from './parallel/service';
 import { EnginePipeServer } from './pipe-server';
+import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
+import { ModelFacts } from './providers/model-facts';
+import { PlanAccessService } from './providers/plan-access';
 import { ProviderRegistryService } from './providers/service';
 import { PtyTerminalManager } from './pty/manager';
 import { InlineShellRunner } from './shell/inline-shell-runner';
@@ -36,6 +55,7 @@ import { createAppearanceService } from './theme/appearance-service';
 import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
 import { DurableChatService } from './turns/durable-chat';
+import { builtinAgent } from './turns/presets';
 import { WorkspaceService } from './workspace/service';
 
 /** Exit code returned when another engine already holds the per-user lock (R3). */
@@ -53,6 +73,11 @@ async function main(): Promise<void> {
   }
   if (args.mcpSpawnBridge) {
     await runMcpSpawnBridge();
+    return;
+  }
+
+  if (args.mcpRelay) {
+    await runMcpRelay();
     return;
   }
 
@@ -88,8 +113,10 @@ async function main(): Promise<void> {
   let subagentOrchestrator: SubagentOrchestrator | undefined;
   let workspace: WorkspaceService | undefined;
   let devServer: DevServerManager | undefined;
+  let browserAgent: BrowserAgentService | undefined;
   let extensibility: ExtensibilityService | undefined;
   let inlineShell: InlineShellRunner | undefined;
+  let appFeatures: ReturnType<typeof registerAppFeatures> | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
@@ -98,9 +125,11 @@ async function main(): Promise<void> {
         await ahp?.close();
         await server?.close();
         await subagentOrchestrator?.abortAll();
+        await appFeatures?.dispose();
         await chat?.abortAll();
         await chat?.disposeMockPreviewServer();
         await extensibility?.abortAll('shutdown');
+        await browserAgent?.dispose();
         await devServer?.dispose();
         await workspace?.disposeAll();
       } finally {
@@ -129,6 +158,8 @@ async function main(): Promise<void> {
   try {
     const path = resolveProfilePath(args.profileDb);
     prepareProfilePath(path);
+    installEngineLog(join(dirname(path), 'logs'));
+    applyPendingRestore(path);
     worker = new SqliteWorkerClient();
     const opened = await worker.open(path);
     if (shutdown) return;
@@ -138,7 +169,22 @@ async function main(): Promise<void> {
     const profileId = `profile-${sha256Hex(path).slice(0, 24)}`;
     const blobStore = new DiskBlobStore(join(dirname(path), 'blobs'));
     const registry = new HarnessRegistry();
-    await probeInstalledHarnesses(registry);
+    const harnessInstaller = new HarnessInstaller({
+      root: join(dirname(path), 'harnesses'),
+      registry,
+    });
+    // Terminals, checks and chats all find Usagii's own copies here, before any other.
+    process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
+    rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
+    // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
+    registry.waitFor(probeInstalledHarnesses(registry));
+    const harnessModels = new HarnessModels({
+      registry,
+      file: join(dirname(path), 'harness-models.json'),
+      cwd: join(dirname(path), 'harness-models'),
+      facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
+    });
+    void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
@@ -151,6 +197,8 @@ async function main(): Promise<void> {
 
     const keyStore = new ProviderKeyStore();
     const localCache = new LocalCache({ backend: createWorkerCacheBackend(worker) });
+    // One instance: Settings and the launch gate must agree on who is signed in.
+    const planAccess = new PlanAccessService({ registry });
     subagentOrchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
       releaseOrphanedClaims: false,
@@ -160,7 +208,83 @@ async function main(): Promise<void> {
         `usagii-engine: subagent startup maintenance failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     });
+    const appRouter = new AppRouter();
+    const appSettings = new AppSettingsService(worker, appRouter);
+    const secrets = new EngineSecretStore(worker);
+    const catalog = worker;
+    const projectOverrides = new ProjectOverridesService({
+      settings: appSettings,
+      secrets,
+      projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
+    });
+    const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
+    const host = new HostBridge(appRouter);
+    const computerUse = new ComputerUseService({
+      settings: async (root) =>
+        appSettings.get('computer', root ? await projectOverrides.owner(root) : null),
+      host: (kind, args, options) => host.request(kind, args, options),
+      relay: mcpRelay,
+    });
+    const mcp = new McpService({
+      worker,
+      settings: appSettings,
+      secrets,
+      overrides: projectOverrides,
+      runner: processRunner,
+      relay: mcpRelay,
+      onChange: () => appRouter.emit('mcp.changed', {}),
+    });
+    const appearance = createAppearanceService({ store: worker });
+    const subagentSettings = subagentOrchestrator;
+    const settingsTools = new SettingsTools({
+      settings: appSettings,
+      appearance,
+      subagents: subagentSettings,
+      owner: (root) => projectOverrides.owner(root),
+      names: async (area) =>
+        area === 'mcp'
+          ? (await appRouter.call('mcp.list', {})).servers
+          : (await appRouter.call('plugins.list', {})).plugins,
+      relay: mcpRelay,
+      onOutsideChange: (area) => appRouter.emit('settings.outside', { area }),
+    });
+    const pty = new PtyTerminalManager();
+    devServer = new DevServerManager({ pty, projectEnv: (root) => projectOverrides.env(root) });
+    const devServers = devServer;
+    const optionalTools = new OptionalToolsService({ worker });
+    browserAgent = new BrowserAgentService({
+      agentRules: async (root) => {
+        try {
+          const browser = await appSettings.get('browser', await projectOverrides.owner(root));
+          return {
+            control: browser.agentControl,
+            passwords: browser.agentPasswords,
+            resize: browser.agentResize,
+          };
+        } catch {
+          return { control: true, passwords: true, resize: true };
+        }
+      },
+      devServerPorts: (worktreePath) =>
+        devServers
+          .list(worktreePath)
+          .flatMap(({ status, detectedPort }) =>
+            status === 'running' && detectedPort ? [detectedPort] : [],
+          ),
+      fallback: new AgentBrowserFallback({
+        toolManager: optionalTools.toolManager,
+        homeDir: join(dirname(path), 'agent-browser'),
+      }),
+    });
+    const browser = browserAgent;
     chat = new DurableChatService({
+      browserAgent,
+      agent: async (id) => {
+        const { agents, defaultId } = await appSettings.get('agents');
+        // A chat whose agent was deleted goes on with the one new sessions start with.
+        const find = (wanted: string) => agents.find((agent) => agent.id === wanted);
+        return find(id) ?? find(defaultId) ?? builtinAgent(id);
+      },
       processRunner,
       // Children get only the sanitized subset (PATH, SystemRoot, ...) of the daemon env.
       acpBaseEnv: process.env,
@@ -172,7 +296,12 @@ async function main(): Promise<void> {
       profileId,
       registry,
       keyStore,
+      planAccess,
       localCache,
+      projectOverrides,
+      mcp,
+      computerUse,
+      settingsTools,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
       // The persisted `enableSubagents` setting gates subagents per turn; USAGII_SUBAGENTS=1 is a dev-only
@@ -182,14 +311,20 @@ async function main(): Promise<void> {
     });
     await chat.recover();
     const chatService = chat;
-    const pty = new PtyTerminalManager();
     workspace = new WorkspaceService({
       worker,
       pty,
+      projectEnv: (root) => projectOverrides.env(root),
       onHunkReverted: (input) => chatService.recordHunkReverted(input),
     });
-    devServer = new DevServerManager({ pty });
-    const providers = new ProviderRegistryService({ worker, registry, keyStore, localCache });
+    const providers = new ProviderRegistryService({
+      worker,
+      registry,
+      keyStore,
+      localCache,
+      planAccess,
+      harnessModels,
+    });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });
     extensibility = new ExtensibilityService({ worker });
@@ -197,7 +332,6 @@ async function main(): Promise<void> {
     const qualification = new QualificationService({
       dbPath: path,
       schemaVersion: opened.schemaVersion,
-      stageDir: join(dirname(path), 'updates'),
     });
     const browserTabs = new BrowserTabsService({ worker });
     const skillsImport = new SkillsImportService({
@@ -210,7 +344,6 @@ async function main(): Promise<void> {
         return db;
       },
     });
-    const optionalTools = new OptionalToolsService({ worker });
     let shellService: InlineShellService | undefined;
     // Per-thread run context, refreshed by `InlineShellService` before each `shell:runInline`
     // (the runner's getters are synchronous; the worktree binding lives in the worker).
@@ -230,6 +363,7 @@ async function main(): Promise<void> {
         return worktreePath;
       },
       getWslDistro: (threadId) => shellContexts.get(threadId)?.wslDistro,
+      getProfileEnv: (threadId) => shellContexts.get(threadId)?.projectEnv ?? {},
       getPermissionRules: (threadId) => shellContexts.get(threadId)?.permissionRules ?? [],
       onEvent: (event) => shellService?.publish(event),
       persistRun: (run) => chatService.persistInlineShellRun(run),
@@ -254,6 +388,9 @@ async function main(): Promise<void> {
         if (frame.op === 'stage-genui') {
           return Boolean(frame.key && chat?.stageGenUiSecret(frame.providerId, frame.key));
         }
+        if (frame.op === 'stage-browser-credential') {
+          return Boolean(frame.key && browser.credentials.stage(frame.providerId, frame.key));
+        }
         if (frame.op === 'set' && frame.key) {
           return chat?.installProviderKey(frame.providerId, frame.key) ?? false;
         }
@@ -267,9 +404,32 @@ async function main(): Promise<void> {
     ahp = await startAhpService({ dbPath: path, sessionId: profileId, pipeName, chat });
     arbitrator = ahp.arbitrator;
 
+    appFeatures = registerAppFeatures({
+      router: appRouter,
+      settings: appSettings,
+      secrets,
+      projectOverrides,
+      host,
+      worker,
+      dbPath: path,
+      schemaVersion: opened.schemaVersion,
+      pipeName,
+      chat,
+      workspace,
+      providers,
+      registry,
+      harnessInstaller,
+      harnessModels,
+      keyStore,
+      processRunner,
+      browserAgent,
+      subagents: subagentOrchestrator,
+      mcp,
+    });
+
     server = new EnginePipeServer({
       pipeName,
-      appearance: createAppearanceService({ store: worker }),
+      appearance,
       chat,
       workspace,
       providers,
@@ -278,11 +438,13 @@ async function main(): Promise<void> {
       automation,
       qualification,
       browserTabs,
+      browserAgent,
       context,
       optionalTools,
       skillsImport,
       shell: shellService,
       devServer,
+      app: appRouter,
       onQuit: () => {
         void stop(0);
       },

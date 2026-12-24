@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { USER_TURN_PROMPT_MAX_BYTES } from '../shell';
 
 /**
  * @primitive AHP client actions (`AhpClientActionSchema`, `AHP_CLIENT_ACTION_TYPES`)
@@ -28,7 +29,7 @@ const boundedId = z
 const prompt = z
   .string()
   .min(1)
-  .max(16_384)
+  .max(USER_TURN_PROMPT_MAX_BYTES)
   .refine((s) => s.trim().length > 0, ID_REFINE);
 
 export const AHP_CLIENT_ACTION_TYPES = [

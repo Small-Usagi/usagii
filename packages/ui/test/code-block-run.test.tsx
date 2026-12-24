@@ -275,4 +275,72 @@ describe('Run on shell code fences', () => {
     expect(runBtn?.disabled).toBe(false);
     shell.dispose();
   });
+
+  test('renders Allow & Run on pending_approval and re-submits the same runId with approved: true', async () => {
+    const fake = fakeIpc();
+    const shell = createInlineShellSession(fake.ipc);
+    const { container } = render(() => (
+      <MarkdownStream
+        content={'```bash\nrm -rf ./tmp-demo\n```'}
+        isStreaming={false}
+        codeBlockAddon={createCodeBlockRunAddon({
+          turnId: 'turn-approve',
+          threadId: () => 'thread-1',
+          shell,
+          t,
+        })}
+      />
+    ));
+    flush();
+
+    const runBtn = container.querySelector<HTMLButtonElement>('[data-code-action="run"]');
+    expect(runBtn).not.toBeNull();
+    fireEvent.click(runBtn as HTMLButtonElement);
+    await Promise.resolve();
+
+    const firstCall = fake.runs[0];
+    expect(firstCall).toBeDefined();
+    expect(firstCall?.approved).toBeUndefined();
+
+    fake.finish({
+      runId: firstCall?.runId ?? '',
+      threadId: 'thread-1',
+      command: 'rm -rf ./tmp-demo',
+      cwd: '/workspace/app',
+      shellTarget: 'bash',
+      status: 'pending_approval',
+      exitCode: null,
+      output: '',
+      outputTruncated: false,
+      spilledArtifactId: null,
+      tokenCount: 0,
+      maskedSecretCount: 0,
+      includeInNextPrompt: true,
+      attachedToTurnId: null,
+      durationMs: 0,
+      startedAt: 100,
+      completedAt: null,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+
+    const approveBtn = container.querySelector<HTMLButtonElement>('[data-code-action="approve"]');
+    expect(approveBtn).not.toBeNull();
+    expect(approveBtn?.textContent).toContain('Allow & Run');
+
+    fireEvent.click(approveBtn as HTMLButtonElement);
+    await Promise.resolve();
+    flush();
+
+    expect(fake.runs).toHaveLength(2);
+    expect(fake.runs[1]).toEqual({
+      threadId: 'thread-1',
+      command: 'rm -rf ./tmp-demo',
+      runId: firstCall?.runId ?? '',
+      approved: true,
+    });
+
+    shell.dispose();
+  });
 });

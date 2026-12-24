@@ -18,7 +18,6 @@ export interface ExtensibilitySession {
   readonly mcpServers: Accessor<readonly McpServerRecord[]>;
   readonly plugins: Accessor<readonly PluginManifestRecord[]>;
   readonly blocks: Accessor<readonly BlockEnvelope[]>;
-  readonly lastMcpResult: Accessor<PayloadOf<'mcp.tool.result'> | null>;
   load(): Promise<void>;
   grantComputerUse(input: PayloadOf<'computer_use.grant.upsert'>): Promise<void>;
   previewComputerUse(input: PayloadOf<'computer_use.action.preview'>): Promise<void>;
@@ -26,7 +25,6 @@ export interface ExtensibilitySession {
   createVaultRequest(input: PayloadOf<'vault.request.create'>): Promise<void>;
   revokeVaultRequest(handleId: string): Promise<void>;
   upsertMcpServer(input: PayloadOf<'mcp.server.upsert'>): Promise<void>;
-  invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<void>;
   registerPlugin(input: PayloadOf<'plugin.register'>): Promise<void>;
   runPluginBlockAction(input: PayloadOf<'plugin.block.action'>): Promise<void>;
   dispose(): void;
@@ -50,7 +48,6 @@ export function createExtensibilitySession(ipc: ExtensibilitySessionIpc): Extens
   const [mcpServers, setMcpServers] = createSignal<readonly McpServerRecord[]>([]);
   const [plugins, setPlugins] = createSignal<readonly PluginManifestRecord[]>([]);
   const [blocks, setBlocks] = createSignal<readonly BlockEnvelope[]>([]);
-  const [lastMcpResult, setLastMcpResult] = createSignal<PayloadOf<'mcp.tool.result'> | null>(null);
   let disposed = false;
 
   async function runOp(fn: () => Promise<void>): Promise<void> {
@@ -74,7 +71,6 @@ export function createExtensibilitySession(ipc: ExtensibilitySessionIpc): Extens
     mcpServers,
     plugins,
     blocks,
-    lastMcpResult,
     load() {
       return runOp(async () => {
         const res = await ipc.listExtensibility();
@@ -143,16 +139,6 @@ export function createExtensibilitySession(ipc: ExtensibilitySessionIpc): Extens
             res.server,
             ...prev.filter((s) => s.serverId !== res.server.serverId),
           ]);
-        }
-      });
-    },
-    invokeMcpTool(input) {
-      return runOp(async () => {
-        const res = await ipc.invokeMcpTool(input);
-        if (disposed) return;
-        setLastMcpResult(res);
-        if (!res.allowed && res.blocker) {
-          setErrorCode(res.blocker);
         }
       });
     },

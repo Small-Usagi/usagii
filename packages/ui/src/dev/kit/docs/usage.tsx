@@ -24,7 +24,7 @@ const caption = (text: string): JSX.Element => (
 
 /** The floating glass the rail's popover gives the card, drawn statically for the docs. */
 const cardSurface = (card: JSX.Element): JSX.Element => (
-  <div class="w-fit rounded-floating border border-solid border-border-subtle bg-bg-elevated shadow-floating">
+  <div class="w-fit rounded-floating border border-solid border-border-subtle bg-bg-elevated p-3 shadow-floating">
     {card}
   </div>
 );
@@ -405,7 +405,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Pass real meters only, already ordered and filtered by resolveRailUsageMeters.',
-        'Pass onCustomize so the card offers “Customize meters…” (opens Settings › Usage).',
+        'Pass onCustomize so the card offers a button to its settings (opens Settings › Usage).',
       ],
       avoid: [
         'Fabricating quota values for a source with no data: leave it out of the rail.',
@@ -421,7 +421,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onCustomize',
         type: '() => void',
-        description: 'Shows “Customize meters…” in the card and closes the popover before running.',
+        description: 'Shows the settings button in the card and closes the popover before running.',
       },
     ],
     playground: () => (
@@ -445,7 +445,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
     section: 'usage',
     status: 'canonical',
     summary:
-      'One provider’s usage breakdown: brand row with its billing kind, a threshold bar per window with its reset time, the overflow banner, or spend and a 7-day sparkbar for unbounded APIs.',
+      'One provider’s usage breakdown: its name and settings button, a threshold bar per window with what is left and its reset time, the overflow banner, or spend and a 7-day sparkbar for unbounded APIs.',
     guidelines: {
       doUse: [
         "Use it for one provider's usage breakdown in the activity rail's usage popover, which links to Settings for meter setup.",
@@ -480,7 +480,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onCustomize',
         type: '() => void',
-        description: 'Adds the “Customize meters…” action at the bottom.',
+        description: 'Adds the settings button in the head.',
       },
     ],
     playground: () => (

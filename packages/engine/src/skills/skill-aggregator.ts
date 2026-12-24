@@ -36,6 +36,8 @@ export interface AggregatedSkill {
   readonly contentHash: string;
   readonly name: string;
   readonly description: string;
+  /** `disable-model-invocation: true`: agents leave it alone until the user names it. */
+  readonly manualOnly: boolean;
   readonly content: string;
   readonly primaryPath: string;
   readonly badge: 'Shared' | 'Local';
@@ -87,22 +89,67 @@ function parseFrontmatter(
 ): {
   readonly name: string;
   readonly description: string;
+  readonly manualOnly: boolean;
 } {
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content);
+  const match = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(content);
   if (!match?.[1]) {
-    return { name: fallbackName, description: '' };
+    return { name: fallbackName, description: '', manualOnly: false };
   }
   let name = fallbackName;
   let description = '';
+  let manualOnly = false;
+  let block: string[] | null = null;
+  let blockFolded = false;
+  const flushBlock = (): void => {
+    if (!block) return;
+    const text = (blockFolded ? block.join(' ') : block.join('\n')).replace(/^\n+|\s+$/g, '');
+    if (text) description = text;
+    block = null;
+    blockFolded = false;
+  };
   for (const line of match[1].split('\n')) {
+    if (block) {
+      if (line.trim() === '') {
+        block.push('');
+        continue;
+      }
+      const indented = /^[ \t]+(.*)$/.exec(line);
+      if (indented) {
+        block.push(indented[1] ?? '');
+        continue;
+      }
+      flushBlock();
+    }
     const kv = /^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
     if (!kv) continue;
     const key = kv[1]?.toLowerCase();
-    const val = kv[2]?.trim().replace(/^['"]|['"]$/g, '') ?? '';
+    const rawValue = kv[2] ?? '';
+    const marker = rawValue.trim();
+    if (key === 'description' && (marker === '|' || marker === '>')) {
+      block = [];
+      blockFolded = marker === '>';
+      continue;
+    }
+    const val = scalar(marker);
     if (key === 'name' && val) name = val;
     if (key === 'description' && val) description = val;
+    if (key === 'disable-model-invocation') manualOnly = val.toLowerCase() === 'true';
   }
-  return { name, description };
+  flushBlock();
+  return { name, description, manualOnly };
+}
+
+/** One YAML value on its own line: quoted ones lose their quotes and escapes. */
+function scalar(raw: string): string {
+  if (/^".*"$/.test(raw)) {
+    try {
+      return String(JSON.parse(raw));
+    } catch {
+      return raw.slice(1, -1).replace(/\\(["\\])/g, '$1');
+    }
+  }
+  if (/^'.*'$/.test(raw)) return raw.slice(1, -1).replaceAll("''", "'");
+  return raw;
 }
 
 function collectSkillFiles(rootDir: string, maxDepth = 4): string[] {
@@ -199,6 +246,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
     readonly contentHash: string;
     readonly name: string;
     readonly description: string;
+    readonly manualOnly: boolean;
     readonly content: string;
     readonly primaryPath: string;
     readonly sources: SkillSourceLocation[];
@@ -246,6 +294,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
           contentHash,
           name: meta.name,
           description: meta.description,
+          manualOnly: meta.manualOnly,
           content: normalized,
           primaryPath: filePath,
           sources: [source],
@@ -266,6 +315,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
       contentHash: bucket.contentHash,
       name: bucket.name,
       description: bucket.description,
+      manualOnly: bucket.manualOnly,
       content: bucket.content,
       primaryPath: bucket.primaryPath,
       badge: isShared ? 'Shared' : 'Local',

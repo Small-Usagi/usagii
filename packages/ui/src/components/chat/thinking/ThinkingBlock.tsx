@@ -11,6 +11,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
+import { cn } from '../../../lib/cn';
 import {
   BrainIcon,
   Check,
@@ -31,9 +32,12 @@ import {
 } from '../../../primitives/motion';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { useChatDetail } from '../chat-detail';
+import { SettingsChangeView, settingsChangeTitle } from '../SettingsChangeView';
 import {
   groupThoughtChapters,
   mapThinkingSteps,
+  mergeLiveThought,
   type ThinkingChapter,
   type ThinkingStep,
   visibleThinkingChips,
@@ -50,50 +54,31 @@ interface ThinkingBlockProps {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ThinkingApprovalDecision) => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
 
 function formatStepDuration(ms: number): string {
-  if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.max(0.1, ms / 1000).toFixed(1)}s`;
 }
 
 export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
   const toolsId = createUniqueId();
+  const detail = useChatDetail();
+  /** What a card does by itself: closed (compact), open while it works (normal), open (verbose). */
+  const opensWhen = (active: boolean): boolean => {
+    const level = detail().chatDetail;
+    return level === 'verbose' || (level === 'normal' && active);
+  };
   const [override, setOverride] = createSignal<boolean>();
   const [toolsOverride, setToolsOverride] = createSignal<boolean>();
   const [showFullTrail, setShowFullTrail] = createSignal(false);
   const [now, setNow] = createSignal(Date.now());
   const [frozenElapsed, setFrozenElapsed] = createSignal<number>();
 
-  const effectiveActivity = createMemo((): readonly HydratedActivity[] => {
-    const liveThought = props.thoughtText;
-    if (props.activity.length === 0) {
-      return liveThought.trim()
-        ? ([{ kind: 'thought', id: 'thought-fallback', text: liveThought }] as const)
-        : props.activity;
-    }
-    if (!liveThought) return props.activity;
-    let hydratedThought = '';
-    for (const item of props.activity) {
-      if (item.kind === 'thought') hydratedThought += item.text;
-    }
-    if (hydratedThought.length === 0) {
-      return liveThought.trim()
-        ? [...props.activity, { kind: 'thought', id: 'thought-live', text: liveThought } as const]
-        : props.activity;
-    }
-    if (liveThought.length <= hydratedThought.length || !liveThought.startsWith(hydratedThought)) {
-      return props.activity;
-    }
-    const trailing = liveThought.slice(hydratedThought.length);
-    if (!trailing.trim()) return props.activity;
-    return [...props.activity, { kind: 'thought', id: 'thought-live', text: trailing } as const];
-  });
+  const effectiveActivity = createMemo(() => mergeLiveThought(props.activity, props.thoughtText));
 
   const steps = createMemo(() => mapThinkingSteps(effectiveActivity(), props.plan, props.live));
   const thoughtSteps = createMemo(() =>
@@ -133,9 +118,12 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
       !anyToolActive() &&
       (thoughtSteps().some((step) => step.state === 'current') || (!hasTools() && !hasThought())),
   );
-  const canCapTrail = createMemo(() => !thoughtActive() && thoughtSteps().length > 4);
-  const expanded = () => override() ?? thoughtActive();
-  const toolsExpanded = () => toolsOverride() ?? anyToolActive();
+  const canCapTrail = createMemo(
+    () => !thoughtActive() && detail().chatDetail !== 'verbose' && thoughtSteps().length > 4,
+  );
+  const expanded = () => override() ?? opensWhen(thoughtActive());
+  const toolsExpanded = () =>
+    toolsOverride() ?? (pendingApprovals().length > 0 || opensWhen(anyToolActive()));
 
   // A brand-new pending approval must reveal the approval controls even when the
   // user had manually collapsed the tool card. Remember which approvals we have
@@ -268,8 +256,11 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                   data-capped={canCapTrail() && !showFullTrail() ? 'true' : 'false'}
                 >
                   <ol class="ura-thinking-steps">
-                    <For each={thoughtChapters()}>
-                      {(chapter) => <ThinkingChapterRow chapter={chapter} live={thoughtActive()} />}
+                    {/* By position: chapters only grow, and a new row would replay its text from the start. */}
+                    <For keyed={false} each={thoughtChapters()}>
+                      {(chapter) => (
+                        <ThinkingChapterRow chapter={chapter()} live={thoughtActive()} />
+                      )}
                     </For>
                   </ol>
                 </div>
@@ -304,17 +295,14 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             onClick={() => setToolsOverride(!toolsExpanded())}
           >
             <span class="ura-tools-hdr-left">
-              <span class="ura-tool-icon-stack" aria-hidden="true">
-                <For each={visibleToolKinds()}>
-                  {(kind) => (
-                    <span class="ura-tool-icon-badge">
-                      <ToolKindIcon kind={kind} class="size-3 shrink-0" />
-                    </span>
-                  )}
-                </For>
-                <Show when={overflowToolKinds() > 0}>
-                  <span class="ura-tool-overflow-badge">+{overflowToolKinds()}</span>
-                </Show>
+              {/* One icon, so every label starts in the same column. */}
+              <span class="ura-tool-icon-badge" aria-hidden="true">
+                <ToolKindIcon
+                  kind={
+                    visibleToolKinds().length === 1 ? (visibleToolKinds()[0] ?? 'other') : 'other'
+                  }
+                  class="size-3 shrink-0"
+                />
               </span>
               <span
                 class="ura-tool-group-label ura-shimmer-text"
@@ -322,6 +310,16 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
               >
                 {toolsSummaryLabel()}
               </span>
+              <Show when={visibleToolKinds().length > 1}>
+                <span class="ura-tool-kinds" aria-hidden="true">
+                  <For each={visibleToolKinds()}>
+                    {(kind) => <ToolKindIcon kind={kind} class="size-3 shrink-0" />}
+                  </For>
+                  <Show when={overflowToolKinds() > 0}>
+                    <span>+{overflowToolKinds()}</span>
+                  </Show>
+                </span>
+              </Show>
             </span>
 
             <span class="ura-tools-hdr-right">
@@ -330,14 +328,16 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                   {t('chat.thinking.seconds', { seconds: seconds() ?? 0 })}
                 </span>
               </Show>
-              <Show
-                when={anyToolActive()}
-                fallback={
-                  <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
-                }
-              >
-                <span class="ura-tool-spinner" aria-hidden="true" />
-              </Show>
+              <span class="ura-tool-status-slot">
+                <Show
+                  when={anyToolActive()}
+                  fallback={
+                    <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+                  }
+                >
+                  <span class="ura-tool-spinner" aria-hidden="true" />
+                </Show>
+              </span>
               <ChevronRight class="ura-thinking-chevron size-4 shrink-0" aria-hidden="true" />
             </span>
           </button>
@@ -353,7 +353,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                           <BorderlessToolRow
                             step={step()}
                             live={props.live}
-                            onOpenParallel={props.onOpenParallel}
+                            now={now()}
                             onOpenFile={props.onOpenFile}
                             onFetchToolOutput={props.onFetchToolOutput}
                           />
@@ -374,17 +374,18 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                             class="size-4 shrink-0 text-safety-warning-fg"
                             aria-hidden="true"
                           />
-                          <div class="min-w-0 flex flex-col gap-1">
-                            <span class="text-caption font-label text-fg-primary truncate">
-                              {item.title}
-                            </span>
-                            <Show when={item.toolKey}>
-                              <span class="text-caption font-code text-fg-muted truncate">
-                                {item.toolKey}
-                              </span>
-                            </Show>
-                          </div>
+                          <span
+                            class={cn(
+                              'ura-tool-approval-title smart-scroll',
+                              item.toolKind === 'execute' && 'font-code',
+                            )}
+                          >
+                            {item.change ? settingsChangeTitle(t, item.change) : item.title}
+                          </span>
                         </div>
+                        <Show when={item.change}>
+                          {(change) => <SettingsChangeView change={change()} />}
+                        </Show>
                         <div class="ura-tool-approval-actions">
                           <Button
                             variant="destructive"
@@ -393,15 +394,17 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                           >
                             {t('chat.timeline.approvalReject')}
                           </Button>
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() =>
-                              props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
-                            }
-                          >
-                            {t('chat.timeline.approvalAllowThread')}
-                          </Button>
+                          <Show when={!item.change}>
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() =>
+                                props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
+                              }
+                            >
+                              {t('chat.timeline.approvalAllowThread')}
+                            </Button>
+                          </Show>
                           <Button
                             variant="primary"
                             size="xs"
@@ -656,12 +659,15 @@ function FullOutputBlock(props: {
 function BorderlessToolRow(props: {
   readonly step: ThinkingStep;
   readonly live: boolean;
-  readonly onOpenParallel?: () => void;
+  /** Ticks once a second while the turn is live. */
+  readonly now: number;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [open, setOpen] = createSignal(false);
+  const detail = useChatDetail();
+  const [openOverride, setOpenOverride] = createSignal<boolean>();
+  const open = () => openOverride() ?? detail().chatDetail === 'verbose';
   const [allChips, setAllChips] = createSignal(false);
   const chips = createMemo(() => visibleThinkingChips(props.step.chips, allChips()));
   const isSingleFileRead = () =>
@@ -745,6 +751,15 @@ function BorderlessToolRow(props: {
       props.step.text !== heading() &&
       Boolean(props.step.text));
 
+  // Whole seconds while it runs; the exact time, with a decimal, once it is done.
+  const durationLabel = () => {
+    const { startedAt, durationMs, state } = props.step;
+    if (props.live && state === 'current' && startedAt !== undefined) {
+      return `${Math.max(0, Math.floor((props.now - startedAt) / 1000))}s`;
+    }
+    return durationMs === undefined ? undefined : formatStepDuration(durationMs);
+  };
+
   const openFileTarget = (path: string, event: MouseEvent | KeyboardEvent) => {
     event.stopPropagation();
     props.onOpenFile?.(path);
@@ -758,11 +773,13 @@ function BorderlessToolRow(props: {
         data-expandable={hasDetail() ? 'true' : 'false'}
         aria-expanded={hasDetail() ? (open() ? 'true' : 'false') : undefined}
         onClick={() => {
-          if (hasDetail()) setOpen((prev) => !prev);
+          if (hasDetail()) setOpenOverride(!open());
         }}
       >
         <span class="ura-tool-row-left">
-          <ToolKindIcon kind={props.step.kind} class="size-4 shrink-0 text-fg-muted" />
+          <span class="ura-tool-row-icon">
+            <ToolKindIcon kind={props.step.kind} class="size-4 shrink-0 text-fg-muted" />
+          </span>
           <Show
             when={showInlineCommand()}
             fallback={
@@ -842,49 +859,46 @@ function BorderlessToolRow(props: {
               {t('chat.thinking.exitChip', { code: props.step.exitCode ?? 0 })}
             </span>
           </Show>
-          <Show when={props.step.durationMs !== undefined}>
-            <span class="ura-tool-dur-label font-code">
-              {formatStepDuration(props.step.durationMs ?? 0)}
-            </span>
+          <Show when={durationLabel()}>
+            {(label) => <span class="ura-tool-dur-label font-code">{label()}</span>}
           </Show>
-          <Show
-            when={props.live && props.step.state === 'current'}
-            fallback={
-              <Show
-                when={props.step.failed}
-                fallback={
-                  <>
-                    <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
-                    <span class="sr-only">{t('chat.thinking.planCompleted')}</span>
-                  </>
-                }
-              >
-                <Show when={props.step.exitCode === undefined || props.step.exitCode === 0}>
-                  <ShieldAlert class="size-3 text-safety-warning-fg shrink-0" aria-hidden="true" />
+          <span class="ura-tool-status-slot">
+            <Show
+              when={props.live && props.step.state === 'current'}
+              fallback={
+                <Show
+                  when={props.step.failed}
+                  fallback={
+                    <>
+                      <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+                      <span class="sr-only">{t('chat.thinking.planCompleted')}</span>
+                    </>
+                  }
+                >
+                  <Show when={props.step.exitCode === undefined || props.step.exitCode === 0}>
+                    <ShieldAlert
+                      class="size-3 text-safety-warning-fg shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Show>
+                  <span class="sr-only">{t('chat.thinking.failed')}</span>
                 </Show>
-                <span class="sr-only">{t('chat.thinking.failed')}</span>
-              </Show>
-            }
-          >
-            <span class="ura-tool-spinner" aria-hidden="true" />
-          </Show>
-          <Show when={hasDetail()}>
-            <ChevronRight
-              class="ura-tool-row-chevron size-3 shrink-0 text-fg-muted"
-              aria-hidden="true"
-            />
-          </Show>
+              }
+            >
+              <span class="ura-tool-spinner" aria-hidden="true" />
+            </Show>
+          </span>
+          {/* Kept when the row cannot open, so times and ticks line up. */}
+          <span class="ura-tool-chevron-slot">
+            <Show when={hasDetail()}>
+              <ChevronRight
+                class="ura-tool-row-chevron size-3 shrink-0 text-fg-muted"
+                aria-hidden="true"
+              />
+            </Show>
+          </span>
         </span>
       </button>
-      <Show when={props.step.kind === 'edit' && props.onOpenParallel}>
-        {(onOpenParallel) => (
-          <div class="ura-tool-row-action">
-            <Button variant="ghost" size="xs" onClick={() => onOpenParallel()()}>
-              {t('chat.timeline.walkthroughAction')}
-            </Button>
-          </div>
-        )}
-      </Show>
       <Show when={hasDetail()}>
         <Collapse open={open()} spring="expand">
           <div class="ura-tool-row-detail">
@@ -995,65 +1009,6 @@ function BorderlessToolRow(props: {
           </div>
         </Collapse>
       </Show>
-      <Show when={!open() && showChips()}>
-        <div class="ura-tool-row-detail">
-          <div class="ura-thinking-chips">
-            <For each={chips().chips}>
-              {(chip) => (
-                // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
-                <span
-                  class={
-                    props.step.kind !== 'search' && props.onOpenFile
-                      ? 'ura-thinking-chip ura-tool-row-file-link'
-                      : 'ura-thinking-chip'
-                  }
-                  role={props.step.kind !== 'search' && props.onOpenFile ? 'link' : undefined}
-                  tabindex={props.step.kind !== 'search' && props.onOpenFile ? 0 : undefined}
-                  title={chip.detail}
-                  onClick={(e) => {
-                    if (props.step.kind !== 'search' && props.onOpenFile && chip.detail) {
-                      openFileTarget(chip.detail, e);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      props.step.kind !== 'search' &&
-                      props.onOpenFile &&
-                      chip.detail &&
-                      (e.key === 'Enter' || e.key === ' ')
-                    ) {
-                      e.preventDefault();
-                      openFileTarget(chip.detail, e);
-                    }
-                  }}
-                >
-                  <Show
-                    when={props.step.kind === 'search'}
-                    fallback={
-                      <FileTypeIcon path={chip.detail || chip.label} class="size-3 shrink-0" />
-                    }
-                  >
-                    <Globe class="size-3 shrink-0" aria-hidden="true" />
-                  </Show>
-                  <span class="truncate">{chip.label}</span>
-                </span>
-              )}
-            </For>
-            <Show when={allChips() || chips().more > 0}>
-              <button
-                type="button"
-                class="ura-thinking-quiet"
-                aria-expanded={allChips() ? 'true' : 'false'}
-                onClick={() => setAllChips(!allChips())}
-              >
-                {allChips()
-                  ? t('chat.thinking.fewer')
-                  : t('chat.thinking.more', { count: chips().more })}
-              </button>
-            </Show>
-          </div>
-        </div>
-      </Show>
     </li>
   );
 }
@@ -1090,17 +1045,21 @@ function ThinkingChapterRow(props: {
             </span>
           )}
         </Show>
-        <For each={props.chapter.steps}>
+        <For keyed={false} each={props.chapter.steps}>
           {(step) => {
-            const body = () => (step.kind === 'thought' && step.detail ? step.detail : step.text);
-            const chips = () => visibleThinkingChips(step.chips, false);
-            const status = () => planStatus(step);
+            const body = () =>
+              step().kind === 'thought' && step().detail ? step().detail : step().text;
+            const chips = () => visibleThinkingChips(step().chips, false);
+            const status = () => planStatus(step());
             return (
               <div class="ura-thinking-chapter-item">
                 <Show when={body()}>
                   {(text) => (
                     <div class="ura-thinking-thought-body">
-                      <StreamingText text={text()} live={props.live && step.state === 'current'} />
+                      <StreamingText
+                        text={text()}
+                        live={props.live && step().state === 'current'}
+                      />
                     </div>
                   )}
                 </Show>

@@ -371,14 +371,14 @@ function CommandPaletteDemo(): JSX.Element {
               { id: 'terminal', label: 'Terminal' },
             ],
             onSplitRight: (id) => {
-              setLast(`Split Right: ${id}`);
+              setLast(`Split right: ${id}`);
             },
-            onToggleBottomTerminal: say('Toggle Bottom Terminal'),
-            onOpenSettings: say('Open Settings Hub'),
-            onToggleTheme: say('Toggle Theme'),
-            onNewThread: say('New Thread'),
-            onNewWorktreeThread: say('New Worktree Thread'),
-            onCompactContext: say('Compact Context'),
+            onToggleBottomTerminal: say('Toggle terminal'),
+            onOpenSettings: say('Settings'),
+            onToggleTheme: say('Switch light or dark'),
+            onNewThread: say('New thread'),
+            onNewWorktreeThread: say('New worktree thread'),
+            onCompactContext: say('Compact context'),
             threads: [
               { threadId: 't1', title: 'Fix the login redirect', updatedLabel: '2h ago' },
               { threadId: 't2', title: 'Composer trigger grammar', updatedLabel: 'Yesterday' },
@@ -618,7 +618,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'overlays',
     status: 'canonical',
     summary:
-      'Ctrl+K (Cmd+K) opens the command palette: panes, the bottom terminal, settings and theme, new threads (including a new worktree thread), switching harness or model, compacting the context, and recent threads and projects. It stays shut while the engine is reconnecting and while you are composing text with an input method.',
+      'Ctrl+K (Cmd+K) opens the command palette. Each row has an icon, a label, a muted detail and, where it has one, its shortcut. Groups run Actions (new thread, new worktree thread, switch harness or model, compact context), View (terminal, light or dark, settings), Open beside the chat (panes, disabled with a note at the pane limit), Recent threads and Projects. Key hints sit at the bottom. It stays shut while the engine is reconnecting and while you are composing text with an input method.',
     importStatement: "import { CommandPalette } from '../features/command-palette/CommandPalette';",
     sourcePath: 'packages/ui/src/features/command-palette/CommandPalette.tsx',
     guidelines: {
@@ -635,7 +635,8 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       {
         name: 'payload.splitPanes / onSplitRight',
         type: 'options, (id) => void',
-        description: 'Split Right opens a pane beside the chat; it is disabled at the pane limit.',
+        description:
+          'Opens a pane beside the chat. At the pane limit the row is disabled and says how many panes are open.',
       },
       {
         name: 'payload.onNewWorktreeThread',
@@ -654,6 +655,6 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => <CommandPaletteDemo />,
-    keywords: ['palette', 'ctrl+k', 'cmd+k', 'command', 'search', 'actions'],
+    keywords: ['palette', 'ctrl+k', 'cmd+k', 'command', 'search', 'actions', 'quick open', 'jump'],
   },
 ];

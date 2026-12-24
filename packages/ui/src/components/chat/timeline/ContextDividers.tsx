@@ -190,7 +190,10 @@ function summaryMeta(
   compaction: TurnCompaction,
 ): readonly string[] {
   const model = shortModelName(compaction.modelUsed);
-  const source = t(summarySourceKey(compaction), { model });
+  const failed = shortModelName(compaction.failedModel);
+  const source = failed
+    ? t('chat.divider.compacted.source.failed', { model: failed })
+    : t(summarySourceKey(compaction), { model });
   const tokens = t('chat.divider.compacted.tokensMeta', {
     from: formatDividerTokens(compaction.sourceTokens),
     to: formatDividerTokens(compaction.keptTokens),

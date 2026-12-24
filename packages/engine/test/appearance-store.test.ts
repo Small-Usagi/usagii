@@ -400,6 +400,23 @@ describe('SqliteAppearanceStore', () => {
     });
   });
 
+  test('code slots take only fitting themes and follow the app again when their theme is deleted', async () => {
+    await withMigratedDb((db, SqliteAppearanceStore) => {
+      const store = new SqliteAppearanceStore(db);
+      const darkTheme = makeDarkSnapshotV1();
+      store.putTheme(darkTheme);
+      const settings = { ...DEFAULT_APPEARANCE_SETTINGS, codeDarkSlot: darkTheme.themeId };
+      expect(store.updateSettings(settings).settings).toEqual(settings);
+      expect(() =>
+        store.updateSettings({ ...settings, codeLightSlot: darkTheme.themeId }),
+      ).toThrow();
+      expect(store.deleteTheme(darkTheme.themeId).settings).toEqual({
+        ...settings,
+        codeDarkSlot: null,
+      });
+    });
+  });
+
   test('resets incompatible slot assignments atomically when refreshing a theme into a different slot kind', async () => {
     await withMigratedDb((db, SqliteAppearanceStore) => {
       const store = new SqliteAppearanceStore(db);

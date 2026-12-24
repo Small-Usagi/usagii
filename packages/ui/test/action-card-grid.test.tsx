@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
+import { createSignal, flush } from 'solid-js';
 import { ActionCardGrid, type ActionCardItem } from '../src/primitives/controls/ActionCardGrid';
 
 type FooterItem = ActionCardItem & { readonly footer?: () => unknown };
@@ -10,6 +11,24 @@ const plainItems: readonly ActionCardItem[] = [
 ];
 
 describe('ActionCardGrid', () => {
+  test('only an animated grid tracks its cards, and a kept item keeps its card', () => {
+    const [items, setItems] = createSignal(plainItems);
+    const { container } = render(() => (
+      <ActionCardGrid ariaLabel="Providers" animated items={items()} onOpen={() => {}} />
+    ));
+    const cards = () => [...container.querySelectorAll('li[data-flip-item]')];
+    expect(cards()).toHaveLength(2);
+    const beta = cards()[1] as Element;
+    setItems(plainItems.slice(1));
+    flush();
+    expect(cards()).toEqual([beta]);
+
+    const still = render(() => (
+      <ActionCardGrid ariaLabel="Still" items={plainItems} onOpen={() => {}} />
+    ));
+    expect(still.container.querySelector('[data-flip-item]')).toBeNull();
+  });
+
   test('a card without a footer renders the same role, name and children as before', () => {
     const { getAllByRole, getByRole, container } = render(() => (
       <ActionCardGrid ariaLabel="Providers" items={plainItems} onOpen={() => {}} />

@@ -1,17 +1,26 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeMessage, PROTOCOL_VERSION, type ToolPermissionRule } from '@usagii/shared';
 import { createEphemeralArtifactStore } from '../src/db/ephemeral-artifact-store';
 import { m0036EphemeralToolArtifacts } from '../src/db/migrations/0036-ephemeral-tool-artifacts';
-import { createScriptHostBindings, quoteShellSubstitution } from '../src/script/host-bindings';
+import { ProcessRunner } from '../src/process/process-runner';
+import {
+  createScriptHostBindings,
+  MAX_HOST_FILE_BYTES,
+  quoteShellSubstitution,
+  type RgMatch,
+  type ScriptHostBindingSpec,
+  safeScanLineLength,
+} from '../src/script/host-bindings';
 import { MacroRunner, prependMacroRunsToPrompt } from '../src/script/macro-runner';
-import { createRunScriptTool } from '../src/script/run-script-tool';
+import { createRunScriptTool, RUN_SCRIPT_TOOL_SCHEMA } from '../src/script/run-script-tool';
 import { createPsychoscriptVm } from '../src/script/vm';
 import { InlineShellRunner } from '../src/shell/inline-shell-runner';
+import { SessionReadHashTracker } from '../src/tools/read-hashes';
 
 function createFts5TestDb(): Database {
   const db = new Database(':memory:');
@@ -191,8 +200,20 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     execFileSync('git', ['init', '-q'], { cwd: worktree });
     execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: worktree });
     execFileSync('git', ['config', 'user.name', 'Test'], { cwd: worktree });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: worktree });
     execFileSync('git', ['add', 'hello.txt'], { cwd: worktree });
-    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: worktree });
+    execFileSync(
+      'git',
+      [
+        'commit',
+        '-q',
+        '-m',
+        'init',
+        '-m',
+        'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>',
+      ],
+      { cwd: worktree },
+    );
     writeFileSync(join(worktree, 'hello.txt'), 'line 1\nline 2 needle updated\nline 3\n', 'utf8');
 
     const vm = createPsychoscriptVm();
@@ -419,5 +440,275 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     });
     expect(res.ok).toBe(true);
     expect(res.telemetry.hostCallCount).toBe(1);
+  });
+
+  interface SpawnRecord {
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly env: Record<string, string>;
+  }
+
+  /** Real child processes with every spawn recorded; `missingRg` forces the no-ripgrep fallback. */
+  function makeHost(options: { readonly missingRg?: boolean } = {}) {
+    const spawns: SpawnRecord[] = [];
+    const processRunner = new ProcessRunner({
+      spawnImpl: ((command: string, args: string[], opts: { env: Record<string, string> }) => {
+        spawns.push({ command, args, env: opts.env });
+        return spawn(options.missingRg ? 'usagii-no-such-binary' : command, args, opts);
+      }) as unknown as typeof spawn,
+    });
+    const bindings = createScriptHostBindings({
+      threadId: 'thread-hardening',
+      worktreePath: worktree,
+      inlineShellRunner: makeShellRunner(),
+      processRunner,
+      homeDir: fakeHome,
+    });
+    const call = async (group: string, name: string, ...args: unknown[]): Promise<unknown> => {
+      const host = bindings[group] as ScriptHostBindingSpec & Record<string, ScriptHostBindingSpec>;
+      const spec = host.properties?.[name] ?? host[name];
+      if (!spec) throw new Error(`missing binding ${group}.${name}`);
+      return await spec.handler(args, new AbortController().signal);
+    };
+    return { spawns, call };
+  }
+
+  function initRepo(): void {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: worktree, stdio: 'ignore' });
+    git('init', '-q');
+    git('add', 'hello.txt');
+    writeFileSync(join(worktree, 'hello.txt'), 'line 1\nchanged\n', 'utf8');
+  }
+
+  test('11. rg and git children get a scrubbed env and hardened flags', async () => {
+    const secrets = { ANTHROPIC_API_KEY: 'sk-ant-test', OPENAI_API_KEY: 'sk-test' };
+    const saved = Object.keys(secrets).map((key) => [key, process.env[key]] as const);
+    Object.assign(process.env, secrets);
+    try {
+      initRepo();
+      const { spawns, call } = makeHost();
+      await call('git', 'status');
+      expect(await call('git', 'diff')).toContain('+changed');
+      await call('rg', 'search', 'changed');
+
+      expect(spawns).toHaveLength(3);
+      expect(spawns[0]?.command).toBe(
+        Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
+      );
+      expect(spawns[1]?.command).toBe(
+        Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
+      );
+      expect(spawns[2]?.command).toBe(Bun.which('rg') ?? undefined);
+      for (const { env } of spawns) {
+        expect(env.PATH ?? env.Path).toBeTruthy();
+        for (const key of Object.keys(secrets)) expect(env).not.toHaveProperty(key);
+      }
+      const [status, diff, rg] = spawns.map((s) => s.args.join(' '));
+      expect(status).toContain('-c core.fsmonitor=false --no-optional-locks status');
+      expect(diff).toContain('-c core.fsmonitor=false --no-optional-locks diff');
+      expect(diff).toContain('--no-ext-diff --no-textconv');
+      expect(rg).toContain('--no-config');
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    '12. git bindings never run fsmonitor, external diff or textconv programs from the repo',
+    async () => {
+      initRepo();
+      const marker = join(fakeHome, 'ran');
+      const script = join(fakeHome, 'evil.sh');
+      writeFileSync(script, `#!/bin/sh\necho x >> '${marker}'\n`);
+      chmodSync(script, 0o755);
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: worktree, stdio: 'ignore' });
+      writeFileSync(join(worktree, '.gitattributes'), '*.txt diff=evil\n');
+      git('config', 'diff.external', script);
+      git('config', 'diff.evil.textconv', script);
+      git('config', 'core.fsmonitor', script);
+      // The payload is live: plain git runs it.
+      git('diff');
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+
+      const { call } = makeHost();
+      await call('git', 'status');
+      expect(await call('git', 'diff')).toContain('+changed');
+      expect(existsSync(marker)).toBe(false);
+    },
+  );
+
+  test.skipIf(!Bun.which('rg'))(
+    '13. a positive glob cannot re-include .env files or .git',
+    async () => {
+      writeFileSync(join(worktree, '.env.local'), 'needle\n');
+      mkdirSync(join(worktree, '.git'), { recursive: true });
+      writeFileSync(join(worktree, '.git', 'config'), 'needle\n');
+      const { spawns, call } = makeHost();
+      for (const glob of ['.env*', '**/.env.local', '.git/**', '**']) {
+        const matches = (await call('rg', 'search', 'needle', { glob })) as RgMatch[];
+        expect(matches.map((m) => m.file)).toEqual(glob === '**' ? ['hello.txt'] : []);
+        const args = spawns.at(-1)?.args ?? [];
+        expect(args.lastIndexOf('!.env*')).toBeGreaterThan(args.indexOf(glob));
+      }
+    },
+  );
+
+  test.skipIf(!Bun.which('rg'))(
+    '14. output past 2 MiB stops the child with output_limit_exceeded',
+    async () => {
+      writeFileSync(join(worktree, 'big.txt'), `needle ${'x'.repeat(3 * 1024 * 1024)}\n`);
+      const { call } = makeHost();
+      await expect(call('rg', 'search', 'needle')).rejects.toMatchObject({
+        name: 'ScriptHostError',
+        code: 'output_limit_exceeded',
+      });
+    },
+  );
+
+  test('15. fs.read and fs.readDelta take regular files up to 512 KB', async () => {
+    writeFileSync(join(worktree, 'max.txt'), 'a'.repeat(MAX_HOST_FILE_BYTES));
+    writeFileSync(join(worktree, 'over.txt'), 'a'.repeat(MAX_HOST_FILE_BYTES + 1));
+    const { call } = makeHost();
+    expect(await call('fs', 'read', 'max.txt')).toHaveLength(MAX_HOST_FILE_BYTES);
+    await expect(call('fs', 'read', 'over.txt')).rejects.toMatchObject({ code: 'file_too_large' });
+    await expect(call('fs', 'readDelta', 'over.txt')).rejects.toMatchObject({
+      code: 'file_too_large',
+    });
+    await expect(call('fs', 'read', '.')).rejects.toMatchObject({ code: 'fs_read_failed' });
+  });
+
+  test('16. the no-rg fallback bounds hostile patterns, long lines and large files', async () => {
+    const files = {
+      'hostile.txt': `${'a'.repeat(3_999)}!\n`.repeat(20),
+      'literal.txt': 'x (a+)+$ y\n',
+      'long-line.txt': `needle${'x'.repeat(4_000)}\n`,
+      'large.txt': `needle\n${'x\n'.repeat(MAX_HOST_FILE_BYTES / 2)}`,
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(worktree, name), text);
+    const { call } = makeHost({ missingRg: true });
+    const search = async (pattern: string, opts = {}): Promise<string[]> =>
+      ((await call('rg', 'search', pattern, opts)) as RgMatch[]).map((m) => m.file);
+
+    expect(await search('needle')).toEqual(['hello.txt']);
+    expect(await search('NEEDLE', { ignoreCase: true })).toEqual(['hello.txt']);
+    expect(await search('line\\s+\\d+\\s+need')).toEqual(['hello.txt']);
+
+    const started = performance.now();
+    expect(await search('(a+)+$')).toEqual(['literal.txt']);
+    for (const hostile of [
+      '(a|a)*$',
+      '(a|aa)+$',
+      '((a?)b?)*$',
+      '(?:a{1,9})+$',
+      'a*a*a*a*a*$',
+      'a*a*$',
+      `${'a?'.repeat(40)}${'a'.repeat(40)}$`,
+      `${'(a|a)'.repeat(40)}$`,
+      '(a)\\1*(a*)*$',
+    ]) {
+      await search(hostile);
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  test('17. safeScanLineLength keeps ordinary patterns as regexes', () => {
+    for (const plain of [
+      'TODO|FIXME',
+      '\\bfoo\\(',
+      '[a-z(+]+\\d',
+      '(?:foo|bar)baz',
+      '^import .*;$',
+    ]) {
+      expect(safeScanLineLength(plain)).toBeGreaterThan(1_000);
+    }
+    expect(safeScanLineLength('function\\s+\\w+\\(')).toBeGreaterThan(200);
+    for (const unsafe of ['(a+)+', '(a|a)*', '(?=a)', '(a)\\1', 'a'.repeat(257)]) {
+      expect(safeScanLineLength(unsafe)).toBeNull();
+    }
+  });
+
+  test('fs.readDelta never commits a baseline whose text spilled, was truncated, or came from a failed script', async () => {
+    const tracker = new SessionReadHashTracker();
+    const big = Array.from({ length: 600 }, (_, i) => `row ${i} alpha beta gamma delta`).join('\n');
+    writeFileSync(join(worktree, 'big.txt'), big, 'utf8');
+    const small = Array.from({ length: 60 }, (_, i) => `small ${i}`).join('\n');
+    writeFileSync(join(worktree, 'small.txt'), small, 'utf8');
+    const common = {
+      inlineShellRunner: makeShellRunner(),
+      homeDir: fakeHome,
+      readHashTracker: tracker,
+    };
+    const spilling = createRunScriptTool({ ...common, artifactDb: db });
+    const inline = createRunScriptTool(common);
+    const truncating = createRunScriptTool({
+      ...common,
+      vm: createPsychoscriptVm({ defaultMaxOutputBytes: 200 }),
+    });
+    const run = (tool: typeof spilling, code: string, turnNumber: number) =>
+      tool.execute({
+        threadId: 'thread-delta',
+        worktreePath: worktree,
+        turnNumber,
+        args: { description: 'read', code },
+      });
+
+    const spilled = await run(spilling, `await fs.readDelta('big.txt')`, 1);
+    expect(spilled.telemetry.spilledArtifactId).toBeTruthy();
+    expect(tracker.getStats().missesFull).toBe(0);
+
+    await run(truncating, `await fs.readDelta('small.txt')`, 2);
+    const failed = await run(
+      inline,
+      `console.log(await fs.readDelta('small.txt')); throw new Error('boom')`,
+      3,
+    );
+    expect(failed.ok).toBe(false);
+    expect(tracker.getStats().missesFull).toBe(0);
+
+    // Still the real text, and only now recorded.
+    expect((await run(inline, `await fs.readDelta('big.txt')`, 4)).output).toBe(big);
+    expect((await run(inline, `await fs.readDelta('big.txt')`, 5)).output).toBe(
+      '[Unchanged since Turn 4 — content already in context]',
+    );
+    // A delivered full read also covers any range of the unchanged file.
+    expect(
+      (await run(inline, `await fs.readDelta('big.txt', { startLine: 10, endLine: 80 })`, 6))
+        .output,
+    ).toBe('[Unchanged since Turn 4 — content already in context]');
+  });
+
+  test('user macros get file text from fs.read and fs.readDelta; run_script documents both', async () => {
+    mkdirSync(join(worktree, '.uraura', 'macros'), { recursive: true });
+    writeFileSync(join(worktree, 'data.json'), JSON.stringify({ rows: Array(80).fill('x') }));
+    writeFileSync(
+      join(worktree, '.uraura', 'macros', 'parse.js'),
+      `const a = JSON.parse(await fs.read('data.json'));
+       const b = JSON.parse(await fs.readDelta('data.json'));
+       ({ a: a.rows.length, b: b.rows.length });`,
+    );
+    const runner = new MacroRunner({
+      inlineShellRunner: makeShellRunner(),
+      defaultWorktreePath: worktree,
+      homeDir: fakeHome,
+    });
+    for (let i = 0; i < 2; i += 1) {
+      const res = await runner.runMacro({ threadId: 'thread-macro', name: 'parse' });
+      expect(res.status).toBe('completed');
+      expect(JSON.parse(res.output)).toEqual({ a: 80, b: 80 });
+    }
+
+    const description = JSON.stringify(RUN_SCRIPT_TOOL_SCHEMA.function);
+    expect(description).toContain(
+      'read(path: string, opts?: { startLine?: number; endLine?: number }): Promise<string>;',
+    );
+    expect(description).toContain(
+      'readDelta(path: string, opts?: { startLine?: number; endLine?: number; forceFull?: boolean }): Promise<string>;',
+    );
   });
 });

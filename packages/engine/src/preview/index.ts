@@ -44,7 +44,20 @@ export {
   type BrokerLineTransport,
   createNamedPipeBrokerTransport,
 } from './broker-client';
+export {
+  type BrowserAgentCaller,
+  BrowserAgentService,
+  type BrowserHostSession,
+  type BrowserToolReply,
+} from './browser-agent-service';
 export { createBrokerCdpPage, type PreviewAutomationPage } from './cdp-session-adapter';
+export {
+  BrowserControlError,
+  type BrowserControlErrorCode,
+  type BrowserControlLease,
+  BrowserControlLeaseManager,
+} from './control-lease';
+export { EphemeralCredentialStore } from './credential-fill';
 export {
   type DevServerLease,
   type DevServerLeasePort,

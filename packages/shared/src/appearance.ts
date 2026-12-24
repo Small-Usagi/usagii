@@ -53,7 +53,18 @@ export const appearanceModeSchema = z.enum(['system', 'light', 'dark']);
 export const accessibilityOverrideSchema = z.enum(['system', 'on']);
 
 /** Interface UI font preset identifiers (`allo`: the bundled Allo, shown as "Custom (Allo)", the default). */
-export const interfaceFontSchema = z.enum(['allo', 'inter', 'system', 'segoe']);
+export const bundledInterfaceFontSchema = z.enum(['allo', 'inter', 'system', 'segoe']);
+
+/** Characters a font name may never hold: they could end the CSS string it is put in. */
+const DEVICE_FONT_PATTERN = /^device:[^"'\\;{}<>\p{Cc}]{1,64}$/u;
+
+/** A bundled interface font, or `device:<family>` for one installed on this computer. */
+export const interfaceFontSchema = z.union([
+  bundledInterfaceFontSchema,
+  z.custom<`device:${string}`>(
+    (value) => typeof value === 'string' && DEVICE_FONT_PATTERN.test(value),
+  ),
+]);
 
 /**
  * Allo character options (OpenType stylistic sets), applied only while the interface font is Allo:
@@ -122,6 +133,9 @@ export const failingContrastPairSchema = z.strictObject({
   requiredRatio: z.union([z.literal(3), z.literal(4.5)]),
 });
 
+/** How much of a reply's thoughts and tool calls the chat opens by itself. */
+export const chatDetailSchema = z.enum(['compact', 'normal', 'verbose']);
+
 /** Profile appearance settings persisted and synchronized over the wire. */
 export const appearanceSettingsSchema = z.strictObject({
   mode: appearanceModeSchema,
@@ -130,6 +144,11 @@ export const appearanceSettingsSchema = z.strictObject({
   reduceMotion: accessibilityOverrideSchema,
   highContrast: accessibilityOverrideSchema,
   reduceTransparency: z.boolean(),
+  /** Firmer borders and stronger secondary text on the chosen theme; no effect under high contrast. */
+  increasedContrast: z.boolean().default(false),
+  /** Themes for code blocks, files, diffs and the terminal; `null` follows the app theme until one is picked. */
+  codeLightSlot: themeSlotValueSchema.nullable().default(null),
+  codeDarkSlot: themeSlotValueSchema.nullable().default(null),
   interfaceFont: interfaceFontSchema.default('allo'),
   /** Allo's roundness axis (`ROND`): 0 sharp, 50 friendly (the font's own default), 100 round; the app defaults to 85. */
   alloRoundness: z.number().int().min(0).max(100).default(85),
@@ -156,6 +175,11 @@ export const appearanceSettingsSchema = z.strictObject({
   promptNavigator: z.boolean().default(true),
   inlineAssistantActions: z.boolean().default(true),
   visualResponses: z.boolean().default(true),
+  chatDetail: chatDetailSchema.default('normal'),
+  showReplyModel: z.boolean().default(true),
+  showReplyTime: z.boolean().default(true),
+  /** Tokens per second under a running reply. */
+  showReplySpeed: z.boolean().default(false),
   activeTurnSendMode: sendQueueModeSchema.default('queue'),
   buttonRipple: z.boolean().default(false),
 });
@@ -225,6 +249,9 @@ export type WeekStartsOn = z.infer<typeof weekStartsOnSchema>;
 /** Chat column width preset. */
 export type ChatWidth = z.infer<typeof chatWidthSchema>;
 
+/** How much of a reply's thoughts and tool calls the chat opens by itself. */
+export type ChatDetail = z.infer<typeof chatDetailSchema>;
+
 /** Validated imported theme snapshot. */
 export type ThemeSnapshot = z.infer<typeof themeSnapshotSchema>;
 
@@ -239,6 +266,9 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   reduceMotion: 'system',
   highContrast: 'system',
   reduceTransparency: false,
+  increasedContrast: false,
+  codeLightSlot: null,
+  codeDarkSlot: null,
   interfaceFont: 'allo',
   alloRoundness: 85,
   alloStylisticSets: ['ss05'] satisfies AlloStylisticSet[],
@@ -259,6 +289,10 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   promptNavigator: true,
   inlineAssistantActions: true,
   visualResponses: true,
+  chatDetail: 'normal',
+  showReplyModel: true,
+  showReplyTime: true,
+  showReplySpeed: false,
   activeTurnSendMode: 'queue',
   buttonRipple: false,
 });

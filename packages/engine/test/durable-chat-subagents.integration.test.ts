@@ -8,6 +8,7 @@ import {
   DEFAULT_SUBAGENT_PROFILES,
   type HarnessSessionConfigEntry,
   type Message,
+  type SubagentProfile,
 } from '@usagii/shared';
 import type { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
@@ -104,6 +105,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
   async function setup(options?: {
     readonly childHold?: Deferred<void>;
+    readonly planSignedIn?: () => Promise<boolean>;
     /** Holds the fake `prepareWorktree` after it records the path, until resolved. */
     readonly worktreeHold?: Deferred<void>;
     readonly withPipeServer?: boolean;
@@ -175,6 +177,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     const chat = new DurableChatService({
       worker,
+      ...(options?.planSignedIn ? { planAccess: { isSignedIn: options.planSignedIn } } : {}),
       blobStore: new DiskBlobStore(join(dir, 'blobs')),
       principalId: 'principal-subagent-test',
       profileId: 'profile-subagent-test',
@@ -690,6 +693,62 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['codex']);
     });
 
+    test('a plan model on a partner harness needs the plan given and signed in there', async () => {
+      let signedIn = false;
+      const { chat, worker, threadId, updates, launches, launchParent } = await setup({
+        planSignedIn: async () => signedIn,
+        childScript: async function* ({ harnessId }) {
+          yield { kind: 'text', text: `ran on ${harnessId}`, tokenIndex: 0 };
+        },
+      });
+      const explore = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'explore');
+      if (!explore) throw new Error('missing explore profile');
+      await chat.handleCommand(
+        cmd('subagents.settings.set', {
+          settings: {
+            ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+            enableSubagents: true,
+            profiles: [
+              ...DEFAULT_SUBAGENT_PROFILES,
+              {
+                ...explore,
+                id: 'scout',
+                name: 'Scout',
+                harnessId: 'opencode',
+                providerId: 'chatgpt-subscription',
+                modelId: 'openai/gpt-6-sol',
+                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+              },
+            ],
+          },
+        }),
+      );
+      const parent = await launchParent('full');
+      await parent.finishParent();
+      const spawn = async () => {
+        const before = launches.length;
+        const res = payloadOf(
+          await chat.handleCommand(
+            cmd('subagent.dispatch', { threadId, profileId: 'scout', task: 'Look' }),
+          ),
+          'subagent.dispatch.result',
+        );
+        await settledRun(updates, res.runId);
+        return launches.slice(before);
+      };
+      expect((await spawn()).map((l) => l.harnessId)).toEqual(['codex']);
+      signedIn = true;
+      // Signed in, but the plan was never given to OpenCode.
+      expect((await spawn()).map((l) => l.harnessId)).toEqual(['codex']);
+      await worker.providerOp('setProviderBindings', {
+        providerId: 'chatgpt-subscription',
+        useWiths: ['codex', 'opencode'],
+      });
+      const [launch] = await spawn();
+      expect(launch?.harnessId).toBe('opencode');
+      expect(launch?.sessionConfig).toEqual([{ configId: 'model', value: 'openai/gpt-6-sol' }]);
+    });
+
     test('fallback models: fails when all candidates fail and does not fall back after producing output', async () => {
       let mode: 'all-fail' | 'mid-stream-fail' = 'all-fail';
       const { chat, threadId, updates, launches, launchParent } = await setup({
@@ -1144,6 +1203,18 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
   });
   test('child launch carries the profile model / effort / read-only args via withTurnArgs', async () => {
     const { chat, launches, startParentTurn } = await setup();
+    const pinned: Record<string, Partial<SubagentProfile>> = {
+      implement: { harnessId: 'claude-code', modelId: 'claude-sonnet-4-5' },
+      review: { harnessId: 'codex', modelId: 'gpt-5' },
+    };
+    await chat.handleCommand(
+      cmd('subagents.settings.set', {
+        settings: {
+          ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+          profiles: DEFAULT_SUBAGENT_PROFILES.map((p) => ({ ...p, ...pinned[p.id] })),
+        },
+      }),
+    );
     const parent = await startParentTurn('full');
 
     const impl = payloadOf(
@@ -1177,9 +1248,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     expect(review.ok).toBe(true);
     expect(launches.at(-1)?.harnessId).toBe('codex');
     expect(launches.at(-1)?.sessionConfig).toEqual([
+      { configId: 'mode', value: 'read-only' },
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
-      { configId: 'mode', value: 'read-only' },
     ]);
     await parent.finishParent();
   });

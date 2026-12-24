@@ -91,7 +91,7 @@ export interface ChatSessionIpc {
   sendTurn(input: {
     readonly threadId: string;
     readonly prompt: string;
-    readonly presetId: 'builder' | 'reviewer';
+    readonly presetId: string;
     readonly route: 'fake' | 'openrouter' | 'acp';
     readonly harnessId?: string | null;
     readonly parts?: readonly MessagePartDescriptor[];
@@ -104,7 +104,12 @@ export interface ChatSessionIpc {
     readonly renderMode?: 'auto' | 'cards' | 'text-only';
   }): Promise<PayloadOf<'thread.accepted'>>;
   stopTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
-  retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
+  /** `controls` replaces the settings the turn was sent with. */
+  retryTurn(
+    threadId: string,
+    turnId: string,
+    controls?: PayloadOf<'turn.retry'>['controls'],
+  ): Promise<PayloadOf<'thread.accepted'>>;
   getTurnDisplay(
     threadId: string,
     turnId: string,
@@ -154,6 +159,7 @@ export interface ChatSessionIpc {
   upsertCustomHarness(
     input: PayloadOf<'harness.custom.upsert'>,
   ): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
+  removeCustomHarness(harnessId: string): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
   setThreadWorktree(
     threadId: string,
     rootPath: string,
@@ -207,6 +213,17 @@ export interface ChatSessionIpc {
   /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+  ): () => void;
+  /** Who controls each browser tab right now. */
+  getBrowserControl?(): Promise<PayloadOf<'browser.control.state'>>;
+  /** Control pill actions; the reply carries the resulting state. */
+  browserControlAction?(
+    tabId: string,
+    action: PayloadOf<'browser.control.action'>['action'],
+  ): Promise<PayloadOf<'browser.control.state'>>;
+  /** Unsolicited browser control changes, including takeovers by real mouse or keyboard input. */
+  subscribeBrowserControl?(
+    listener: (payload: PayloadOf<'browser.control.state'>) => void,
   ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
@@ -285,11 +302,23 @@ export interface ProviderSessionIpc {
     providerId: string,
     enabled: boolean,
   ): Promise<PayloadOf<'provider.enable.result'>['provider']>;
+  /** Persists only the nickname of a built-in or custom record; resolves to the saved record. */
+  renameProvider?(
+    providerId: string,
+    displayName: string,
+  ): Promise<PayloadOf<'provider.rename.result'>['provider']>;
   /** Updates assigned harnesses (`useWiths`) on any built-in or custom provider. */
   setProviderBindings?(
     providerId: string,
     useWiths: readonly string[],
   ): Promise<PayloadOf<'provider.bindings.set.result'>['provider']>;
+  /** Where each plan may run and its sign-in state per harness; `refresh` re-asks every harness. */
+  getPlanAccess?(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>>;
+  /** Marks a pair as signing in, so its state is re-checked until the harness confirms it. */
+  startPlanSignIn?(
+    providerId: string,
+    harnessId: string,
+  ): Promise<PayloadOf<'provider.plan.access'>>;
   deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>>;
   fetchProviderModels(providerId: string): Promise<PayloadOf<'provider.models.fetch.result'>>;
   /** Probes an endpoint URL for models before saving a custom provider. */
@@ -352,7 +381,6 @@ export interface ExtensibilitySessionIpc {
   ): Promise<PayloadOf<'vault.request.result'>>;
   revokeVaultRequest(handleId: string): Promise<PayloadOf<'vault.request.result'>>;
   upsertMcpServer(input: PayloadOf<'mcp.server.upsert'>): Promise<PayloadOf<'mcp.server.result'>>;
-  invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>>;
   registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>>;
   runPluginBlockAction(
     input: PayloadOf<'plugin.block.action'>,
@@ -399,7 +427,6 @@ export interface QualificationSessionIpc {
   getQualificationStatus(): Promise<PayloadOf<'qualification.status.result'>>;
   createBackup(input: PayloadOf<'backup.create'>): Promise<PayloadOf<'backup.create.result'>>;
   restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>>;
-  stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>>;
   runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>>;
 }
 
@@ -662,8 +689,12 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('turn.stop', { threadId, turnId }, 'thread.accepted');
     },
 
-    retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>> {
-      return request('turn.retry', { threadId, turnId }, 'thread.accepted');
+    retryTurn(threadId, turnId, controls): Promise<PayloadOf<'thread.accepted'>> {
+      return request(
+        'turn.retry',
+        { threadId, turnId, ...(controls ? { controls } : {}) },
+        'thread.accepted',
+      );
     },
 
     getTurnDisplay(
@@ -791,6 +822,11 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'harness.custom.upsert'>,
     ): Promise<PayloadOf<'harness.list.result'>['harnesses']> {
       return (await request('harness.custom.upsert', input, 'harness.list.result')).harnesses;
+    },
+
+    async removeCustomHarness(harnessId: string) {
+      return (await request('harness.custom.remove', { harnessId }, 'harness.list.result'))
+        .harnesses;
     },
 
     setThreadWorktree(
@@ -1159,6 +1195,63 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       };
     },
 
+    getBrowserControl(): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.get', {}, 'browser.control.state');
+    },
+
+    browserControlAction(
+      tabId: string,
+      action: PayloadOf<'browser.control.action'>['action'],
+    ): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.action', { tabId, action }, 'browser.control.state');
+    },
+
+    subscribeBrowserControl(
+      listener: (payload: PayloadOf<'browser.control.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlistenFrames: (() => void) | undefined;
+      let unlistenReconnect: (() => void) | undefined;
+      // Both supervisor sockets forward unsolicited pushes: deliver each envelope id once,
+      // and clear on engine reconnect because the engine's push sequence restarts at `bc-1`.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'browser.control.state') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlistenFrames = fn;
+        },
+        () => undefined,
+      );
+      void listen(ENGINE_RECONNECTED_EVENT, () => {
+        if (!disposed) seen.clear();
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlistenReconnect = fn;
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        seen.clear();
+        unlistenFrames?.();
+        unlistenReconnect?.();
+      };
+    },
+
     importProject(rootPath: string, name?: string): Promise<PayloadOf<'project.list.result'>> {
       return request(
         'project.import',
@@ -1399,6 +1492,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return reply.provider;
     },
 
+    async renameProvider(providerId: string, displayName: string) {
+      const reply = await request(
+        'provider.rename',
+        { providerId, displayName },
+        'provider.rename.result',
+      );
+      return reply.provider;
+    },
+
     async setProviderBindings(providerId: string, useWiths: readonly string[]) {
       const reply = await request(
         'provider.bindings.set',
@@ -1406,6 +1508,21 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         'provider.bindings.set.result',
       );
       return reply.provider;
+    },
+
+    getPlanAccess(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>> {
+      return request('provider.plan.access.get', { refresh }, 'provider.plan.access');
+    },
+
+    startPlanSignIn(
+      providerId: string,
+      harnessId: string,
+    ): Promise<PayloadOf<'provider.plan.access'>> {
+      return request(
+        'provider.plan.signin.start',
+        { providerId, harnessId },
+        'provider.plan.access',
+      );
     },
 
     deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>> {
@@ -1542,10 +1659,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('mcp.server.upsert', input, 'mcp.server.result');
     },
 
-    invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>> {
-      return request('mcp.tool.invoke', input, 'mcp.tool.result');
-    },
-
     registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>> {
       return request('plugin.register', input, 'plugin.result');
     },
@@ -1636,10 +1749,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>> {
       return request('backup.restore', input, 'backup.restore.result');
-    },
-
-    stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>> {
-      return request('update.stage', input, 'update.result');
     },
 
     runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>> {

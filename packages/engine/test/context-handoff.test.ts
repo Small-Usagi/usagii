@@ -764,28 +764,28 @@ test('thinking-budget exhaustion triggers a single low-effort recovery nudge, re
   const tracker = new SessionReadHashTracker();
   const baseLines = Array.from({ length: 40 }, (_, i) => `export const line_${i} = ${i};`);
   const v1 = baseLines.join('\n');
-  const r1 = tracker.processRead({ sessionKey: threadId, filePath: 'src/big.ts', content: v1 });
-  expect(r1.kind).toBe('full');
-  expect(r1.content).toBe(v1);
+  const r1 = tracker.read({ threadId, filePath: 'src/big.ts', content: v1, turnId: 1 });
+  expect(r1.mode).toBe('full');
+  expect(r1.text).toBe(v1);
 
-  const r2 = tracker.processRead({ sessionKey: threadId, filePath: 'src/big.ts', content: v1 });
-  expect(r2.kind).toBe('unchanged');
-  expect(r2.content).toContain('[fs_read unchanged: src/big.ts');
-  expect(r2.savedChars).toBeGreaterThan(0);
+  const r2 = tracker.read({ threadId, filePath: 'src/big.ts', content: v1, turnId: 1 });
+  expect(r2.mode).toBe('unchanged');
+  expect(r2.text).toBe('[Unchanged since Turn 1 — content already in context]');
+  expect(r2.savedTokens).toBeGreaterThan(0);
 
   const v2Lines = [...baseLines];
   v2Lines[20] = 'export const line_20 = 999;';
   const v2 = v2Lines.join('\n');
-  const r3 = tracker.processRead({ sessionKey: threadId, filePath: 'src/big.ts', content: v2 });
-  expect(r3.kind).toBe('diff');
-  expect(r3.content).toContain('-export const line_20 = 20;');
-  expect(r3.content).toContain('+export const line_20 = 999;');
-  expect(r3.content.length).toBeLessThan(v2.length * 0.5);
+  const r3 = tracker.read({ threadId, filePath: 'src/big.ts', content: v2, turnId: 1 });
+  expect(r3.mode).toBe('delta');
+  expect(r3.text).toContain('-export const line_20 = 20;');
+  expect(r3.text).toContain('+export const line_20 = 999;');
+  expect(r3.savedTokens).toBeGreaterThan(0);
 
-  tracker.resetSession(threadId);
-  const r4 = tracker.processRead({ sessionKey: threadId, filePath: 'src/big.ts', content: v2 });
-  expect(r4.kind).toBe('full');
-  expect(r4.content).toBe(v2);
+  tracker.invalidateThread(threadId, 'compacted');
+  const r4 = tracker.read({ threadId, filePath: 'src/big.ts', content: v2, turnId: 1 });
+  expect(r4.mode).toBe('full');
+  expect(r4.text).toBe(v2);
 
   // 3. Passing check collapsing (exitCode === 0) vs verbatim errors (exitCode !== 0)
   const ansiPassOutput =
@@ -1343,38 +1343,39 @@ test('SessionReadHashTracker and collapsePassingCheckOutput fall back cleanly wi
   const fallbackHashA = hashContent('hello world', null);
   const fallbackHashB = hashContent('hello world', null);
   const fallbackHashC = hashContent('hello world!', null);
-  expect(fallbackHashA).toMatch(/^[0-9a-f]{16}$/);
+  expect(typeof fallbackHashA).toBe('bigint');
   expect(fallbackHashA).toBe(fallbackHashB);
   expect(fallbackHashA).not.toBe(fallbackHashC);
 
   const tracker = new SessionReadHashTracker({ hashFn: (c) => hashContent(c, null) });
   const lines = Array.from({ length: 30 }, (_, i) => `export const v_${i} = ${i};`);
   const contentV1 = lines.join('\n');
-  const first = tracker.processRead({
-    sessionKey: 'fallback-sess',
+  const first = tracker.read({
+    turnId: 1,
+    threadId: 'fallback-sess',
     filePath: 'src/fallback.ts',
     content: contentV1,
   });
-  expect(first.kind).toBe('full');
-  expect(first.hash).toMatch(/^[0-9a-f]{16}$/);
+  expect(first.mode).toBe('full');
 
-  const second = tracker.processRead({
-    sessionKey: 'fallback-sess',
+  const second = tracker.read({
+    turnId: 1,
+    threadId: 'fallback-sess',
     filePath: 'src/fallback.ts',
     content: contentV1,
   });
-  expect(second.kind).toBe('unchanged');
-  expect(second.content).toContain(`hash=${first.hash}`);
+  expect(second.mode).toBe('unchanged');
 
   const linesV2 = [...lines];
   linesV2[12] = 'export const v_12 = 12345;';
-  const third = tracker.processRead({
-    sessionKey: 'fallback-sess',
+  const third = tracker.read({
+    turnId: 1,
+    threadId: 'fallback-sess',
     filePath: 'src/fallback.ts',
     content: linesV2.join('\n'),
   });
-  expect(third.kind).toBe('diff');
-  expect(third.content).toContain('+export const v_12 = 12345;');
+  expect(third.mode).toBe('delta');
+  expect(third.text).toContain('+export const v_12 = 12345;');
 
   // 2. stripAnsiSafe and collapsePassingCheckOutput with bunRuntime = null (pure regex fallback)
   const ansiInput =

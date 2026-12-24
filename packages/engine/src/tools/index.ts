@@ -16,13 +16,23 @@ export {
   searchArtifact,
   spillWebFetchOutput,
 } from './artifact-spiller';
+export { buildUnifiedLineDiff } from './line-diff';
 export {
   type CollapseCheckOutputInput,
   type CollapseCheckOutputResult,
   collapsePassingCheckOutput,
   stripAnsiSafe,
 } from './output-collapser';
-export { hashContent, type ReadHashResult, SessionReadHashTracker } from './read-hashes';
+export {
+  hashContent,
+  type ReadHashStats,
+  type ReadInvalidationReason,
+  type ReadLineRange,
+  SessionReadHashTracker,
+  type StagedRead,
+  type TrackedReadInput,
+  type TrackedReadResult,
+} from './read-hashes';
 export {
   buildSafeFtsQuery,
   escapeLikePattern,

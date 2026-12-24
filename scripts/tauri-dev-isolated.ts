@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -98,6 +98,23 @@ async function ensureEngineSidecar(): Promise<void> {
   }
 }
 
+/** What differs from `tauri.conf.json` for one instance. */
+export function instanceConfig(instanceName: string, port: number) {
+  return {
+    // Tauri identifier segments must be alphanumeric/hyphens/dots (no underscores).
+    identifier: `app.usagii.desktop.dev.${instanceName.replaceAll('_', '-')}`,
+    productName: `Usagii (${instanceName})`,
+    build: { devUrl: `http://localhost:${port}` },
+  };
+}
+
+/** Tauri gets the config as a file: Bun refuses to pass JSON to the `.cmd` that starts Tauri on Windows. */
+export function writeConfig(dir: string, config: ReturnType<typeof instanceConfig>): string {
+  const file = join(dir, 'tauri.dev.json');
+  writeFileSync(file, JSON.stringify(config));
+  return file;
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const instanceName = sanitizeInstanceName(args.name ?? basename(REPO_ROOT));
@@ -114,24 +131,16 @@ async function main(): Promise<void> {
 
   await ensureEngineSidecar();
 
-  // Tauri identifier segments must be alphanumeric/hyphens/dots (no underscores).
-  const identifierSegment = instanceName.replaceAll('_', '-');
-  const identifier = `app.usagii.desktop.dev.${identifierSegment}`;
-  const tauriConfig = JSON.stringify({
-    identifier,
-    productName: `Usagii (${instanceName})`,
-    build: {
-      devUrl: `http://localhost:${port}`,
-    },
-  });
+  const config = instanceConfig(instanceName, port);
+  const configFile = writeConfig(dirname(profileDb), config);
 
   console.log(`[tauri-dev-isolated] instance:   ${instanceName}`);
-  console.log(`[tauri-dev-isolated] identifier: ${identifier}`);
-  console.log(`[tauri-dev-isolated] devUrl:     http://localhost:${port}`);
+  console.log(`[tauri-dev-isolated] identifier: ${config.identifier}`);
+  console.log(`[tauri-dev-isolated] devUrl:     ${config.build.devUrl}`);
   console.log(`[tauri-dev-isolated] profileDb:  ${profileDb}`);
 
   const proc = Bun.spawn(
-    ['bun', 'run', 'tauri', 'dev', '--config', tauriConfig, ...args.passthrough],
+    ['bun', 'run', 'tauri', 'dev', '--config', configFile, ...args.passthrough],
     {
       cwd: REPO_ROOT,
       stdin: 'inherit',

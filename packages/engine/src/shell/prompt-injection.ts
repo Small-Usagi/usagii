@@ -2,6 +2,7 @@ import {
   type InlineShellRun,
   parseUserTurnEnvelope,
   serializeUserTerminalRuns,
+  USER_TURN_PROMPT_MAX_BYTES,
   type UserTerminalRunEnvelopeInput,
 } from '@usagii/shared';
 
@@ -12,7 +13,7 @@ export interface InlineShellPromptSource {
 }
 
 /** Maximum persisted user-turn prompt size in UTF-8 bytes (matches `turn-store.ts`). */
-export const MAX_TURN_PROMPT_BYTES = 16_384;
+export const MAX_TURN_PROMPT_BYTES = USER_TURN_PROMPT_MAX_BYTES;
 
 const BUDGET_TRUNCATION_SUFFIX = '\n[... truncated to fit turn prompt budget ...]';
 
@@ -60,7 +61,7 @@ function toEnvelopeInput(run: InlineShellRun, maxBodyBytes?: number): UserTermin
  * @invariants
  * - Prepends `<user_terminal_run>` blocks at the head of the user turn envelope (joining an
  *   existing envelope with one newline, or a plain prompt with a blank line).
- * - Fits serialized blocks within `maxTotalBytes` (default `16_384` UTF-8 bytes, matching
+ * - Fits serialized blocks within `maxTotalBytes` (default `MAX_TURN_PROMPT_BYTES` UTF-8 bytes, matching
  *   `turn-store.ts`), truncating per-run output/excerpts proportionally and dropping oldest runs
  *   if even their headers exceed the remaining budget, so attached runs never push a valid user
  *   prompt past the persistence limit.

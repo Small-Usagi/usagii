@@ -6,15 +6,23 @@ pub mod clipboard_guard;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
+pub mod fonts;
+pub mod attention;
+pub mod computer;
+pub mod host_bridge;
 pub mod hotkey;
+pub mod desktop_settings;
 pub mod legacy_migration;
 pub mod memory_governance;
 pub mod native_key_prompt;
 pub mod pipe;
 pub mod platform;
 pub mod preview;
+#[cfg(windows)]
+pub mod preview_agent;
 pub mod preview_broker;
 pub mod preview_com;
+pub mod preview_device;
 pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_tabs;
@@ -23,6 +31,7 @@ pub mod protocol;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
+mod updater;
 pub mod user;
 pub mod webview2_bridge;
 pub mod window_state;
@@ -201,6 +210,8 @@ struct ShellGate {
     ui_ready: std::sync::atomic::AtomicBool,
     revealed: std::sync::atomic::AtomicBool,
     prewarm_scheduled: std::sync::atomic::AtomicBool,
+    /// Started by the startup entry: get ready, but stay in the tray until the user opens the window.
+    start_in_background: bool,
 }
 
 impl ShellGate {
@@ -210,7 +221,9 @@ impl ShellGate {
             && self.ui_ready.load(Ordering::SeqCst)
             && !self.revealed.swap(true, Ordering::SeqCst)
         {
-            show_main_window(app);
+            if !self.start_in_background {
+                show_main_window(app);
+            }
             if !self.prewarm_scheduled.swap(true, Ordering::SeqCst) {
                 let prewarm_handle = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -314,11 +327,16 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     gate.reveal_if_ready(&app);
                 }
                 // Backstop: reveal even if the UI never signals readiness (e.g. a JS boot error).
+                // A background start or a window closed to the tray meanwhile stays hidden.
                 let fallback = app.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    let stay_hidden = fallback.try_state::<ShellGate>().is_some_and(|gate| {
+                        gate.start_in_background
+                            || gate.revealed.load(std::sync::atomic::Ordering::SeqCst)
+                    });
                     if let Some(window) = fallback.get_window("main") {
-                        if window.is_visible().ok() == Some(false) {
+                        if !stay_hidden && window.is_visible().ok() == Some(false) {
                             show_main_window(&fallback);
                         }
                     }
@@ -425,18 +443,6 @@ async fn engine_detach(
 }
 
 /// Opens the persistent AHP relay; frames arrive as `ahp://frames` events on `main` only.
-#[tauri::command]
-fn uia_snapshot(window_id: Option<String>) -> Result<platform::UiaSnapshot, String> {
-    platform::default_platform().snapshot(window_id.as_deref())
-}
-
-#[tauri::command]
-fn uia_invoke_element(
-    request: platform::UiaActionRequest,
-) -> Result<platform::UiaActionResult, String> {
-    platform::default_platform().invoke(&request)
-}
-
 #[tauri::command]
 async fn ahp_connect(
     webview: tauri::Webview,
@@ -746,6 +752,38 @@ fn app_close_flush_ack(
     require_main_window(&webview)?;
     window_state.notify_close_flush_ack();
     Ok(())
+}
+
+/// Reads the settings the host itself obeys (startup entry, close to tray).
+#[tauri::command]
+fn desktop_settings_get(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    settings: State<'_, desktop_settings::DesktopSettings>,
+) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
+    require_main_caller(&webview)?;
+    Ok(desktop_settings::DesktopSettingsSnapshot {
+        open_at_startup: desktop_settings::open_at_startup(&app.package_info().name)?,
+        close_to_tray: settings.close_to_tray(),
+    })
+}
+
+/// Changes one or both host settings and returns what is really in effect afterwards.
+#[tauri::command]
+fn desktop_settings_set(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    settings: State<'_, desktop_settings::DesktopSettings>,
+    patch: desktop_settings::DesktopSettingsPatch,
+) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
+    require_main_caller(&webview)?;
+    if let Some(on) = patch.open_at_startup {
+        desktop_settings::set_open_at_startup(&app.package_info().name, on)?;
+    }
+    if let Some(on) = patch.close_to_tray {
+        settings.set_close_to_tray(on)?;
+    }
+    desktop_settings_get(app, webview, settings)
 }
 
 /// Preview IPC DTOs and pure command helpers, public so the contract tests
@@ -1498,6 +1536,7 @@ async fn tab_switch(
     }
     #[cfg(windows)]
     {
+        preview_agent::tab_activated(&app, &tab_id);
         use tauri::Manager;
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
             bridge.stop_all(&app);
@@ -1522,6 +1561,7 @@ async fn tab_switch(
             if let Some((bounds, radii)) = active_clip {
                 preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
             }
+            preview_device::native::reassert(&preview_wv);
         }
         for label in others {
             if let Some(other) = app.get_webview(&label) {
@@ -1579,6 +1619,8 @@ async fn tab_set_bounds(
             .map_err(|_| "operation_failed".to_string())?;
         let _ = registry.set_physical_bounds(&tab_id, physical);
         manager.set_bounds(&mut registry, &tab_id)?;
+        drop(registry);
+        preview_device::native::pane_changed(&app, &tab_id, bounds.width, bounds.height);
     }
     #[cfg(not(windows))]
     let _ = app;
@@ -1624,6 +1666,7 @@ async fn tab_set_visibility(
                         preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
                     }
                 }
+                preview_device::native::reassert(&preview_wv);
             } else {
                 // The shell holds popover glides back until this hide is confirmed, so report a failed hide.
                 preview_wv.hide().map_err(|err| format!("{err}"))?;
@@ -1670,8 +1713,7 @@ async fn tab_set_suspended(
     preview_com::set_tab_suspended_async(preview_wv.clone(), suspended).await?;
     // An automation client that attached while TrySuspend was in flight must not be left talking
     // to a frozen renderer: undo the suspend. Limits: this runs only if TrySuspend completed in
-    // time, and today the broker is bound to the standalone preview target, so a tab id never
-    // matches `is_target_attached` until the two target identities are unified.
+    // time.
     #[cfg(windows)]
     if suspended && broker_target_attached(&preview_state, &tab_id).await {
         preview_com::set_tab_suspended_async(preview_wv, false).await?;
@@ -1679,15 +1721,17 @@ async fn tab_set_suspended(
     Ok(())
 }
 
-/// True when a CDP automation peer is attached to `tab_id` through the preview broker.
+/// True while `tab_id` must keep running: an agent session holds its control lease, or a CDP
+/// automation peer is attached to it through the preview broker.
 #[cfg(windows)]
 async fn broker_target_attached(preview_state: &PreviewRuntimeState, tab_id: &str) -> bool {
-    preview_state
-        .broker_server
-        .lock()
-        .await
-        .as_ref()
-        .is_some_and(|server| server.is_target_attached(tab_id))
+    preview::agent_control_mode(tab_id) != preview::AgentControlMode::Idle
+        || preview_state
+            .broker_server
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|server| server.is_target_attached(tab_id))
 }
 
 // ---- M11 navigation command wrappers (S11.14) ----------------------------
@@ -1704,6 +1748,15 @@ async fn tab_navigate(
         .registry
         .lock()
         .map_err(|_| "operation_failed".to_string())?;
+    // The address bar is the user's: an agent driving this tab loses it before the page changes.
+    #[cfg(windows)]
+    if registry.get(&tab_id).is_some() && tauri::Url::parse(&url).is_ok() {
+        preview_agent::note_human_input(
+            webview.app_handle(),
+            &tab_id,
+            preview_broker::HumanInputKind::Navigation,
+        );
+    }
     #[cfg(windows)]
     let navigate = |label: &str, url: &str| {
         let target = webview.app_handle().get_webview(label)?;
@@ -1781,6 +1834,11 @@ fn tab_history_command(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())?;
+        preview_agent::note_human_input(
+            webview.app_handle(),
+            &target,
+            preview_broker::HumanInputKind::Navigation,
+        );
         preview::allow_next_preview_navigation(&target);
         let result = preview_ipc::tab_history_move(&registry, &target, direction, &port);
         if result.is_err() {
@@ -2049,38 +2107,47 @@ async fn tab_set_color_scheme(
     }
 }
 
+/// Emulates `device` in a tab, or nothing for `null`. The toolbar's side of the device store.
 #[tauri::command]
-async fn tab_set_device_metrics(
+async fn tab_set_device(
     webview: tauri::Webview,
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
-    metrics: Option<preview_com::PreviewDeviceMetrics>,
-) -> Result<(), String> {
+    device: Option<preview_device::DeviceState>,
+) -> Result<preview_device::DeviceSnapshot, String> {
     require_main_caller(&webview)?;
     let target = resolve_target_tab_id(&state, Some(tab_id))?;
     #[cfg(windows)]
     {
-        let app = webview.app_handle();
-        let child = app
+        let child = webview
+            .app_handle()
             .get_webview(&target)
             .ok_or_else(|| "unknown_target".to_string())?;
-        preview_com::apply_device_metrics(child.clone(), metrics.as_ref())?;
-        preview_tabs::force_webview_viewport_sync(&child);
-        let clip_info = state.registry.lock().ok().and_then(|registry| {
-            registry
-                .get(&target)
-                .map(|record| (record.bounds, record.corner_radii))
-        });
-        if let Some((bounds, radii)) = clip_info {
-            preview_tabs::apply_preview_corner_clip(app, &child, bounds, radii);
-        }
-        Ok(())
+        tauri::async_runtime::spawn_blocking(move || {
+            let user = preview_device::DeviceWriter::User;
+            preview_device::native::set(&child, device, user, None)
+        })
+        .await
+        .map_err(|_| "operation_failed".to_string())?
+        .map_err(|error| error.code().to_string())
     }
     #[cfg(not(windows))]
     {
-        let _ = (target, metrics);
+        let _ = (target, device);
         Err("unsupported".to_string())
     }
+}
+
+/// The device a tab emulates now, e.g. for a toolbar that just mounted.
+#[tauri::command]
+async fn tab_get_device(
+    webview: tauri::Webview,
+    state: tauri::State<'_, TabRuntimeState>,
+    tab_id: String,
+) -> Result<preview_device::DeviceSnapshot, String> {
+    require_main_caller(&webview)?;
+    let target = resolve_target_tab_id(&state, Some(tab_id))?;
+    Ok(preview_device::device_store().snapshot(&target))
 }
 
 /// Minimal RFC 4648 base64 decoder used to convert CDP screenshot payloads into raw binary
@@ -2205,15 +2272,87 @@ fn show_main_window(app: &tauri::AppHandle) {
         // Reveal before maximizing so Windows DWM computes work-area bounds on a visible
         // undecorated window rather than treating it as borderless fullscreen/topmost.
         let _ = window.show();
-        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>()
+        {
             win_state.apply_pending_maximize(&window);
         }
+        // Closing to the tray counted as minimizing; undo that before the window is used again.
+        note_main_minimized(app, false);
         let _ = window.set_focus();
+    }
+}
+
+const MAIN_TRAY_ID: &str = "main-tray";
+
+/// Closes the main window to the tray when the user asked for that. Returns `false` when the window
+/// should close for real, also when there is no tray icon to bring it back.
+fn close_to_tray(window: &tauri::WebviewWindow) -> bool {
+    let app = window.app_handle();
+    let wanted = app
+        .try_state::<desktop_settings::DesktopSettings>()
+        .is_some_and(|settings| settings.close_to_tray());
+    if !wanted || app.tray_by_id(MAIN_TRAY_ID).is_none() {
+        return false;
+    }
+    if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+        if win_state.is_closing() {
+            return false;
+        }
+        let _ = win_state.capture_from_window(window);
+        let _ = win_state.flush_sync();
+    }
+    if window.hide().is_err() {
+        return false;
+    }
+    note_main_minimized(app, true);
+    true
+}
+
+/// Quits for real (tray menu). Takes the same way out as closing the window, so pending UI work is
+/// flushed first; asking again while that is running, or with no window, stops the app directly.
+fn quit_app(app: &tauri::AppHandle, supervisor: &Supervisor) {
+    if let (Some(win_state), Some(window)) = (
+        app.try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+        app.get_webview_window("main"),
+    ) {
+        if win_state.handle_close_requested(&window) {
+            return;
+        }
+    }
+    let sup = supervisor.clone();
+    tauri::async_runtime::block_on(async move {
+        let _ = sup.quit_engine(2_000).await;
+    });
+    app.exit(0);
+}
+
+/// Tells memory governance, the UI and the preview panes that the main window went out of sight or came
+/// back. Minimizing and closing to the tray both count.
+fn note_main_minimized(app: &tauri::AppHandle, minimized: bool) {
+    if let Some(gov) = app.try_state::<memory_governance::MemoryGovernanceState>() {
+        let action = gov.on_minimized_change(minimized);
+        memory_governance::handle_governance_action(app, gov.inner(), action);
+    }
+    if let Some(min_state) = app.try_state::<MainWindowMinimizedState>() {
+        if let Some(next_minimized) = min_state.update(minimized) {
+            let _ = tauri::Emitter::emit_to(
+                app,
+                "main",
+                WINDOW_MINIMIZED_EVENT,
+                serde_json::json!({ "minimized": next_minimized }),
+            );
+        }
+    }
+    if let Some(lifecycle) = app.try_state::<preview_com::PreviewWindowLifecycleState>() {
+        if lifecycle.record_minimized(minimized) {
+            preview_com::nudge_rasterization_scale_and_resync(app);
+        }
     }
 }
 
 /// Tray icon: left click shows the window; the menu offers Show and Quit. Quit stops the
 /// engine (drain briefly, then force-kill) before the app exits, so nothing is left running.
+/// With close to tray on, this Quit is how the app is closed for real.
 fn build_tray(app: &tauri::App, supervisor: Supervisor) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -2221,19 +2360,13 @@ fn build_tray(app: &tauri::App, supervisor: Supervisor) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "tray-show", "Show Usagii", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "Quit Usagii", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("main-tray")
+    let mut tray = TrayIconBuilder::with_id(MAIN_TRAY_ID)
         .tooltip("Usagii")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "tray-show" => show_main_window(app),
-            "tray-quit" => {
-                let sup = supervisor.clone();
-                tauri::async_runtime::block_on(async move {
-                    let _ = sup.quit_engine(2_000).await;
-                });
-                app.exit(0);
-            }
+            "tray-quit" => quit_app(app, &supervisor),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -2289,18 +2422,16 @@ pub fn run() {
     let close_relay = relay.clone();
 
     // Tauri requires the single-instance plugin to be registered first.
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_window("main") {
-                let _ = window.set_always_on_top(false);
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            show_main_window(app);
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |_app, _shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        // First, and without waiting for the engine: an agent may be typing in another app.
+                        computer::stop_everything();
                         let sup = abort_supervisor.clone();
                         let relay = abort_relay.clone();
                         tauri::async_runtime::spawn(async move {
@@ -2308,8 +2439,9 @@ pub fn run() {
                             if relay.is_connected().await {
                                 relay.abort_running().await;
                             }
-                            // Backstop: v1 abort.all covers turns AHP has not observed.
-                            let _ = sup.request_frame(hotkey::ABORT_ALL_FRAME).await;
+                            // Backstop: v1 abort.all covers turns AHP has not observed. On a connection of
+                            // its own, so stopping neither waits for nor holds up the window's requests.
+                            let _ = sup.request_side_frame(hotkey::ABORT_ALL_FRAME).await;
                         });
                     }
                 })
@@ -2317,8 +2449,22 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
+            let identifier = app.config().identifier.clone();
+            let vault_root = secrets::resolve_data_root(
+                &identifier,
+                app.path().local_data_dir().ok(),
+                app.path().app_local_data_dir().ok(),
+            );
+            if vault_root.is_none() {
+                eprintln!("usagii: no local data directory; the profile secret vault is disabled");
+            }
+            app.manage(secrets::SystemProfileSecretVault::new(
+                vault_root,
+                secrets::OsKeychainMasterKeyBackend::new(identifier),
+            ));
             if let Some(ref inst) = setup_dev_instance {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_title(&format!("Usagii [dev:{inst}]"));
@@ -2328,6 +2474,7 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
+            app.manage(desktop_settings::DesktopSettings::new(&state_dir));
             let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_always_on_top(false);
@@ -2335,8 +2482,12 @@ pub fn run() {
             }
             app.manage(win_state);
             build_tray(app, tray_supervisor.clone())?;
+            attention::setup(app.handle());
             let genui_app = app.handle().clone();
             setup_supervisor.set_push_sink(std::sync::Arc::new(move |line: String| {
+                if host_bridge::intercept(&genui_app, &line) {
+                    return;
+                }
                 let _ = tauri::Emitter::emit_to(
                     &genui_app,
                     "main",
@@ -2352,6 +2503,8 @@ pub fn run() {
                     supervisor::ENGINE_RECONNECTED_EVENT,
                     (),
                 );
+                #[cfg(windows)]
+                preview_agent::announce_all_tabs(&reconnect_app);
             }));
             app.manage(preview_events::TabEventState::new(std::sync::Arc::new(
                 preview_events::TauriEventSink::new(app.handle().clone()),
@@ -2401,19 +2554,22 @@ pub fn run() {
             Ok(())
         })
         .manage(supervisor)
-        .manage(ShellGate::default())
+        .manage(ShellGate {
+            start_in_background: desktop_settings::started_in_background(
+                std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()),
+            ),
+            ..ShellGate::default()
+        })
         .manage(EngineStatusState::default())
+        .manage(host_bridge::HostBridgeState::default())
+        .manage(updater::UpdaterState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
-        .manage(secrets::SystemProfileSecretVault::new(
-            std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join("Usagii"),
-            secrets::OsKeychainMasterKeyBackend,
-        ))
         .manage(PreviewRuntimeState::new())
-        .manage(TabRuntimeState::default())
+        .manage(TabRuntimeState::default());
+    #[cfg(windows)]
+    let builder = builder.manage(preview_agent::AgentTabBrokers::default());
+    let result = builder
         .manage(webview2_bridge::WebView2BridgeState::default())
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
@@ -2450,6 +2606,8 @@ pub fn run() {
             secret_set,
             secret_delete,
             app_close_flush_ack,
+            desktop_settings_get,
+            desktop_settings_set,
             preview_open,
             preview_navigate,
             preview_set_bounds,
@@ -2475,7 +2633,8 @@ pub fn run() {
             tab_find,
             tab_runtime_capabilities,
             tab_set_color_scheme,
-            tab_set_device_metrics,
+            tab_set_device,
+            tab_get_device,
             tab_capture_preview,
             perf_binary_probe,
             open_external,
@@ -2494,10 +2653,21 @@ pub fn run() {
             detached_pane::pane_detach_get_payload,
             detached_pane::pane_reattach_request,
             detached_pane::pane_reattach_ack,
-            detached_pane::pane_detach_close,
-            uia_snapshot,
-            uia_invoke_element
+            detached_pane::pane_detach_close
         ])
+        // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
+        .on_webview_event(|webview, event| {
+            if webview.label() != "main" {
+                return;
+            }
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(picks) =
+                    webview.try_state::<attachment_picker::AttachmentPickState>()
+                {
+                    picks.record_drop(paths);
+                }
+            }
+        })
         .on_window_event(move |window, event| {
             if detached_pane::is_detached_window_label(window.label()) {
                 // Focus moving from the main window to a detached pane keeps the app in the
@@ -2517,8 +2687,9 @@ pub fn run() {
                     }
                 }
                 if matches!(event, WindowEvent::Destroyed) {
-                    if let Some(detached) =
-                        window.app_handle().try_state::<detached_pane::DetachedPaneState>()
+                    if let Some(detached) = window
+                        .app_handle()
+                        .try_state::<detached_pane::DetachedPaneState>()
                     {
                         detached.remove(window.label());
                     }
@@ -2529,7 +2700,15 @@ pub fn run() {
                 return;
             }
             match event {
+                WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    if let Some(picks) =
+                        window.try_state::<attachment_picker::AttachmentPickState>()
+                    {
+                        picks.record_drop(paths);
+                    }
+                }
                 WindowEvent::Focused(focused) => {
+                    attention::note_focus(window.app_handle(), *focused);
                     if let Some(gov) = window
                         .app_handle()
                         .try_state::<memory_governance::MemoryGovernanceState>()
@@ -2573,37 +2752,7 @@ pub fn run() {
                     let minimized = size.width == 0
                         || size.height == 0
                         || window.is_minimized().unwrap_or(false);
-                    if let Some(gov) = window
-                        .app_handle()
-                        .try_state::<memory_governance::MemoryGovernanceState>()
-                    {
-                        let action = gov.on_minimized_change(minimized);
-                        memory_governance::handle_governance_action(
-                            window.app_handle(),
-                            gov.inner(),
-                            action,
-                        );
-                    }
-                    if let Some(min_state) =
-                        window.app_handle().try_state::<MainWindowMinimizedState>()
-                    {
-                        if let Some(next_minimized) = min_state.update(minimized) {
-                            let _ = tauri::Emitter::emit_to(
-                                window.app_handle(),
-                                "main",
-                                WINDOW_MINIMIZED_EVENT,
-                                serde_json::json!({ "minimized": next_minimized }),
-                            );
-                        }
-                    }
-                    if let Some(lifecycle) = window
-                        .app_handle()
-                        .try_state::<preview_com::PreviewWindowLifecycleState>(
-                    ) {
-                        if lifecycle.record_minimized(minimized) {
-                            preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
-                        }
-                    }
+                    note_main_minimized(window.app_handle(), minimized);
                     if !minimized {
                         if let (Some(win_state), Some(main_win)) = (
                             window
@@ -2618,6 +2767,14 @@ pub fn run() {
                     }
                 }
                 WindowEvent::CloseRequested { api, .. } => {
+                    if window
+                        .app_handle()
+                        .get_webview_window("main")
+                        .is_some_and(|main_win| close_to_tray(&main_win))
+                    {
+                        api.prevent_close();
+                        return;
+                    }
                     if let (Some(win_state), Some(main_win)) = (
                         window
                             .app_handle()
@@ -2668,9 +2825,7 @@ pub struct MainWindowMinimizedState(std::sync::atomic::AtomicBool);
 
 impl MainWindowMinimizedState {
     pub fn update(&self, minimized: bool) -> Option<bool> {
-        let prev = self
-            .0
-            .swap(minimized, std::sync::atomic::Ordering::AcqRel);
+        let prev = self.0.swap(minimized, std::sync::atomic::Ordering::AcqRel);
         if prev != minimized {
             Some(minimized)
         } else {

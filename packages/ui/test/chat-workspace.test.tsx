@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import {
   type AhpEnvelope,
@@ -55,6 +55,14 @@ afterEach(() => {
   for (const r of roots.splice(0)) {
     r.remove();
   }
+});
+
+// Settings pages load on demand; loaded up front, they draw in the same step as in a warmed-up app.
+beforeAll(async () => {
+  const pages = await import('../src/pages/settings/lazy-pages');
+  await Promise.all(
+    Object.values(pages).map((page) => ('preload' in page ? page.preload() : undefined)),
+  );
 });
 
 describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
@@ -337,8 +345,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Open Settings dialog (Appearance + Diagnostics tabs) and close without losing draft.
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    // Appearance's main page: the Theme row's Browse Themes button (Color mode lives on its sub-page).
-    expect(view.getByRole('button', { name: 'Browse Themes ›' })).toBeTruthy();
+    // Settings opens on General.
+    expect(view.getByRole('switch', { name: 'Jump to messages' })).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
     await flush();
@@ -535,7 +543,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
       expect(footer.querySelector('.ura-chat-status-dot') === null).toBe(true);
       expect(footer.querySelector('[data-turn-meta]')?.textContent).toBe(
-        'flint-v1.0:freeOpenCodexhigh',
+        'flint-v1.0:freeOpenCodeXHigh',
       );
       expect(footer.querySelector('.ura-chat-rail .ura-chat-time')?.textContent).toBe('2.1s');
       const actions = footer.querySelector('.ura-chat-hover-actions');
@@ -655,6 +663,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         endpoint = { ...endpoint, useWith: input.useWith, useWiths: input.useWiths };
         return { provider: endpoint };
       },
+      async setProviderBindings(_providerId: string, useWiths: readonly string[]) {
+        endpoint = { ...endpoint, useWith: useWiths[0] ?? 'opencode', useWiths: [...useWiths] };
+        return endpoint;
+      },
       async setProviderEnabled(_providerId: string, enabled: boolean) {
         endpoint = { ...endpoint, enabled };
         return endpoint;
@@ -739,15 +751,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'Set up in Settings' }));
     const settingsEl = await view.findByRole('dialog', { name: 'Settings' });
     const settings = within(settingsEl);
-    // Providers opens on its grid; the provider's own page holds its key field.
+    // Providers opens on its list; the provider's own page holds its key field.
     fireEvent.click(settings.getByRole('button', { name: /^Acme API(\s|$)/ }));
-    const card = within(settings.getByRole('article', { name: 'Acme API' }));
-    fireEvent.input(card.getByLabelText('API key'), { target: { value: 'fake-acme-key' } });
-    fireEvent.click(card.getByRole('button', { name: 'Save Changes' }));
-    await settings.findByRole('button', { name: 'Replace' });
-    await waitFor(() =>
-      expect(Boolean(settingsEl.querySelector('.ura-sticky-save-bar'))).toBe(false),
-    );
+    const keyField = await settings.findByLabelText('API key');
+    fireEvent.input(keyField, { target: { value: 'fake-acme-key' } });
+    fireEvent.keyDown(keyField, { key: 'Enter' });
+    await settings.findByRole('button', { name: 'Replace API key' });
     expect(keyRequests).toEqual(['custom:acme']);
     fireEvent.click(settings.getByRole('button', { name: 'Close' }));
     // Saving the key refreshes the provider list asynchronously; the note clears once it lands.
@@ -772,15 +781,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const reopened = within(reopenedEl);
     fireEvent.click(reopened.getByRole('tab', { name: 'Providers' }));
     fireEvent.click(reopened.getByRole('button', { name: /^Acme API(\s|$)/ }));
-    const target = within(reopened.getByRole('article', { name: 'Acme API' }));
-    // Rebind Acme from OpenCode to Codex (add Codex, then drop OpenCode).
-    fireEvent.click(target.getByRole('button', { name: /^OpenAI Codex/ }));
-    fireEvent.click(target.getByRole('button', { name: /^OpenCode/ }));
-    fireEvent.click(target.getByRole('button', { name: 'Save Changes' }));
+    // Rebind Acme from OpenCode to Codex (add Codex, then drop OpenCode); each click saves.
+    fireEvent.click(await reopened.findByRole('button', { name: /Codex/, pressed: false }));
+    await waitFor(() => expect(endpoint.useWiths).toContain('codex'));
+    await flush();
+    fireEvent.click(reopened.getByRole('button', { name: /OpenCode/, pressed: true }));
     await waitFor(() => expect(endpoint.useWith).toBe('codex'));
-    await waitFor(() =>
-      expect(Boolean(reopenedEl.querySelector('.ura-sticky-save-bar'))).toBe(false),
-    );
     fireEvent.click(reopened.getByRole('button', { name: 'Close' }));
 
     fireEvent.click(view.getByRole('button', { name: /^Model/ }));
@@ -1405,7 +1411,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.click(ringA);
       await flush();
       expect(view.getByRole('dialog', { name: 'Usage' })).toBeTruthy();
-      expect(document.body.textContent).toContain('Customize meters…');
+      expect(view.getByRole('button', { name: 'Usage settings' })).toBeTruthy();
       fireEvent.keyDown(document, { key: 'Escape' });
       await flush();
 
@@ -1414,7 +1420,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       fireEvent.click(view.getByRole('tab', { name: 'Usage' }));
       await flush();
-      fireEvent.click(view.getByRole('switch', { name: 'Show Test A in the activity rail' }));
+      fireEvent.click(view.getByRole('switch', { name: /^Show Test A,/ }));
       await flush();
       fireEvent.click(view.getByRole('button', { name: 'Settings' }));
       await flush();
@@ -1534,7 +1540,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     });
     await flush();
     expect(view.queryByRole('region', { name: 'Pending tool approvals' })).toBeNull();
-    expect(view.getByText('Approval: allow_once')).toBeTruthy();
+    expect(view.queryByText('Allowed once')).toBeNull();
 
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();
@@ -1704,7 +1710,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     session.setModelId('openai/gpt-5');
     session.setEffort('high');
     session.setPermission('read_only');
-    session.setLocalFavorite('fake-v1', true, { route: 'fake' });
+    session.setLocalFavorite('fav-1', true, { route: 'acp', harnessId: 'codex' });
     session.updateCurrentDraft((draft) => ({
       ...draft,
       parts: [{ id: 'text', kind: 'text', text: 'Review the patch' }],
@@ -1736,7 +1742,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(restored.route()).toBe('acp');
     expect(restored.selectedHarnessId()).toBe('opencode');
     expect(restored.modelId()).toBe('openai/gpt-5');
-    expect(restored.isLocalFavorite('fake-v1', { route: 'fake' })).toBe(true);
+    expect(restored.isLocalFavorite('fav-1', { route: 'acp', harnessId: 'codex' })).toBe(true);
     restored.setRoute('fake');
     expect(restored.modelId()).toBeNull();
     restored.setRoute('acp');
@@ -1763,7 +1769,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const preferences = port.load();
 
     expect(await session.createAndOpenThread('New conversation')).not.toBeNull();
-    expect(port.load()).toEqual(preferences);
+    // Only the session on screen changed.
+    const withoutLast = (raw: string | null) => ({ ...JSON.parse(raw ?? '{}'), lastThreadId: '' });
+    expect(withoutLast(port.load())).toEqual(withoutLast(preferences));
     expect(session.route()).toBe('acp');
     expect(session.selectedHarnessId()).toBe('opencode');
     expect(session.modelId()).toBe('openai/gpt-5');
@@ -2222,6 +2230,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2243,6 +2252,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2266,6 +2276,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     let next: AhpDispatchResult = { status: 'rejected', errorCode: 'MUTEX_LOCKED' };
     const ahp = fakeAhp(true, () => next);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2290,6 +2301,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
       action.type === 'send_turn' ? { status: 'not_connected' } : next,
     );
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.refreshHarnesses();
       session.setRoute('acp');
@@ -2321,6 +2333,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2350,6 +2363,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
       return openThread(...args);
     };
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);

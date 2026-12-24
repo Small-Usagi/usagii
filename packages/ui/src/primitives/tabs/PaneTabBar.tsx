@@ -62,7 +62,7 @@ export interface PaneTabBarProps {
 }
 
 const ACTION_ICON_BTN_CLASS =
-  'ura-pane-bar-btn ura-icon-pressable inline-flex items-center justify-center rounded-pill border border-solid border-transparent bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover disabled:text-fg-disabled disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
+  'ura-pane-bar-btn ura-icon-btn ura-icon-pressable relative inline-flex items-center justify-center rounded-pill border border-solid border-transparent bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover disabled:text-fg-disabled disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
 
 /**
  * @primitive PaneTabBar
@@ -215,8 +215,9 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                             event.stopPropagation();
                             props.onCloseTab(tab().id);
                           }}
-                          data-icon-size="14"
-                          class="ura-tab-close ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
+                          data-press-mode="glyph"
+                          data-icon-size="12"
+                          class="ura-tab-close ura-icon-btn ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                         >
                           <X class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />
                         </button>
@@ -241,6 +242,8 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               }}
               type="button"
               data-pane-add-trigger="true"
+              data-press-mode="glyph"
+              data-icon-size="16"
               aria-label={props.addLabel ?? 'New tab'}
               aria-haspopup={props.spawnEntries.length > 1 ? 'menu' : undefined}
               aria-expanded={
@@ -310,6 +313,8 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
           <button
             type="button"
             data-reattach-window-trigger="true"
+            data-press-mode="glyph"
+            data-icon-size="16"
             aria-label={props.reattachLabel ?? 'Re-attach to Main Window'}
             title={props.reattachLabel ?? 'Re-attach to Main Window'}
             onClick={() => props.onReattachWindow?.()}
@@ -327,6 +332,8 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               }}
               type="button"
               data-pane-more-trigger="true"
+              data-press-mode="glyph"
+              data-icon-size="16"
               aria-label={props.moreLabel ?? 'Pane options'}
               aria-haspopup="menu"
               aria-expanded={moreOpen() ? 'true' : 'false'}
@@ -337,7 +344,12 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               }}
               class={ACTION_ICON_BTN_CLASS}
             >
-              <ChevronDown class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+              <ChevronDown
+                rotating
+                class="ura-chevron w-4 h-4 stroke-icon shrink-0"
+                data-open={moreOpen() ? 'true' : undefined}
+                aria-hidden="true"
+              />
             </button>
 
             <GlassPopover

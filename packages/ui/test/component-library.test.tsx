@@ -53,14 +53,14 @@ describe('@usagii/ui premade component library', () => {
     ));
 
     const addBtn = view.getByRole('button', { name: 'Add' });
-    expect(addBtn.className).toContain('pl-2.5');
-    expect(addBtn.className).toContain('pr-3.5');
+    expect(addBtn.className).toContain('ps-2.5');
+    expect(addBtn.className).toContain('pe-3.5');
     expect(addBtn.className).toContain('gap-1.5');
     expect(addBtn.className).toContain('leading-none');
 
     const nextBtn = view.getByRole('button', { name: 'Next' });
-    expect(nextBtn.className).toContain('pl-4');
-    expect(nextBtn.className).toContain('pr-3');
+    expect(nextBtn.className).toContain('ps-4');
+    expect(nextBtn.className).toContain('pe-3');
 
     const plainBtn = view.getByRole('button', { name: 'Plain' });
     expect(plainBtn.className).toContain('px-4');
@@ -94,7 +94,7 @@ describe('@usagii/ui premade component library', () => {
     expect(clicks).toBe(1);
   });
 
-  test('Icon isolates opticalOffset onto a wrapper span so inner SVG hover scale never overwrites nudges', () => {
+  test('Icon isolates optical offsets onto a constant .ura-icon-frame span so inner SVG hover scale never overwrites nudges', () => {
     const view = render(() => (
       <div>
         <ShieldCheck data-testid="shield" class="w-4 h-4" />
@@ -105,31 +105,25 @@ describe('@usagii/ui premade component library', () => {
 
     const shield = view.getByTestId('shield');
     expect(shield.tagName.toLowerCase()).toBe('svg');
+    expect(shield.getAttribute('class')).toContain('ura-icon-glyph');
     expect(shield.getAttribute('class')).toContain('ura-icon-svg');
     expect(shield.getAttribute('class')).toContain('block');
-    // 1df2d8a: nudges come from each icon's stroke-weighted centroid, so check that the wrapper's
-    // data attribute and the nudge variable it applies agree, not a hand-picked value.
-    const expectNudgeMatches = (wrap: HTMLElement | null, axis: 'x' | 'y'): void => {
-      const value = wrap?.getAttribute(`data-optical-${axis}`);
-      expect(value, `expected a ${axis} nudge`).toBeTruthy();
-      expect(wrap?.style.getPropertyValue(`--ura-icon-nudge-${axis}`)).toBe(`${value}px`);
-    };
-    expect(shield.parentElement?.className).toContain('ura-icon-optical-wrap');
-    expectNudgeMatches(shield.parentElement, 'y');
+    expect(shield.parentElement?.className).toContain('ura-icon-frame');
+    expect(shield.parentElement?.getAttribute('data-ura-icon')).toBe('true');
+    expect(shield.parentElement?.getAttribute('data-has-optical')).toBe('true');
+    expect(shield.parentElement?.style.getPropertyValue('--ura-opt-y')).toBe('2.5%');
 
     const chevron = view.getByTestId('chevron');
-    const chevronWrap = chevron.parentElement;
-    if (chevronWrap?.classList.contains('ura-icon-optical-wrap')) {
-      expectNudgeMatches(chevronWrap, 'x');
-    } else {
-      // A centroid within rounding of the centre needs no wrapper at all.
-      expect(chevronWrap?.tagName).toBe('DIV');
-    }
+    expect(chevron.parentElement?.className).toContain('ura-icon-frame');
+    expect(chevron.parentElement?.style.getPropertyValue('--ura-opt-x')).toBe('2%');
+    expect(chevron.parentElement?.getAttribute('data-rtl-mirror')).toBe('true');
 
     const plus = view.getByTestId('plus');
-    expect(plus.parentElement?.className).toContain('ura-icon-optical-wrap');
+    expect(plus.parentElement?.className).toContain('ura-icon-frame');
     expect(plus.parentElement?.getAttribute('data-optical-x')).toBe('1');
     expect(plus.parentElement?.getAttribute('data-optical-y')).toBe('-1');
+    expect(plus.parentElement?.style.getPropertyValue('--ura-opt-x')).toBe('1px');
+    expect(plus.parentElement?.style.getPropertyValue('--ura-opt-y')).toBe('-1px');
     expect(Icon).toBeDefined();
   });
 
@@ -184,6 +178,11 @@ describe('@usagii/ui premade component library', () => {
     expect(view.getByText('Explorers')).toBeTruthy();
     fireEvent.click(view.getByRole('menuitem', { name: 'Open in File Explorer' }));
     expect(picked).toEqual(['explorer']);
+    expect(
+      view
+        .getByRole('button', { name: 'Open in Visual Studio Code' })
+        .parentElement?.querySelector(':scope > .ura-btn-visual'),
+    ).toBeTruthy();
   });
 
   test('CommitGraph honors laneHint to render a blue Lane 1 worktree curve beside main Lane 0', () => {
