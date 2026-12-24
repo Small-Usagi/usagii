@@ -97,8 +97,10 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { closeGithubAttach, githubAttachRequest } from './lib/github-attach';
 import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
+import { createImportSession, importHeading } from './lib/import-session';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
 import {
@@ -212,6 +214,12 @@ const LazyBrowserPreviewPanel = lazy(() =>
   loadBrowserPreviewPanel().then((m) => ({ default: m.BrowserPreviewPanel })),
 );
 const LazyGitWorkspace = lazy(() => loadGitWorkspace().then((m) => ({ default: m.GitWorkspace })));
+const LazyGithubAttach = lazy(() =>
+  import('./features/github/GithubAttachWindow').then((m) => ({ default: m.GithubAttachWindow })),
+);
+const LazyImportDialog = lazy(() =>
+  import('./features/import/ImportDialog').then((m) => ({ default: m.ImportDialog })),
+);
 const LazyCommandPalette = lazy(() =>
   import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
@@ -543,6 +551,35 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const workspaceIpc = resolveWorkspaceIpc(props);
   const workspaceSession = createWorkspaceSession(workspaceIpc);
+  const [importOpen, setImportOpen] = createSignal(false);
+  const importSession = createImportSession(appRpc, (result) => {
+    void workspaceSession.refreshProjects?.();
+    void chatSession.refreshThreads();
+    // The window shows the result itself while it is open.
+    if (untrack(importOpen) || result.chats === 0) return;
+    const key = result.chats === 1 ? 'import.chats.one' : 'import.chats.many';
+    spawnToast('success', i18n.t('import.toast', { chats: i18n.t(key, { count: result.chats }) }));
+  });
+  onCleanup(() => importSession.dispose());
+  /** The newest imported chat of a project, once the chat list knows it. */
+  const newestImported = (folder: string | null): string | undefined => {
+    const same = (path: string): string => path.replaceAll('/', '\\').toLowerCase();
+    const project = workspaceSession
+      .projects()
+      .find((item) => folder !== null && same(item.rootPath) === same(folder));
+    const homes = importSession.homes();
+    return chatSession
+      .threads()
+      .filter((item) => project && !item.archived && homes[item.threadId] === project.projectId)
+      .reduce<ReturnType<typeof chatSession.threads>[number] | undefined>(
+        (newest, item) => (newest && newest.updatedAt >= item.updatedAt ? newest : item),
+        undefined,
+      )?.threadId;
+  };
+  const openImport = (): void => {
+    importSession.scan();
+    setImportOpen(true);
+  };
   const parallelSession = createParallelSession(resolveParallelIpc(props));
   const providerSession = createProviderSession(resolveProviderIpc(props));
   // Provider hooks shared by the main composer and the side-chat model capsule.
@@ -1393,6 +1430,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
     modalId: 'command-palette',
   } as const;
   const SETTINGS_MODAL_ENTRY = { instanceId: 'settings', modalId: 'settings-hub' } as const;
+  const IMPORT_ENTRY = { instanceId: 'import-chats', modalId: 'import-chats' } as const;
+  const GITHUB_ENTRY = { instanceId: 'github-attach', modalId: 'github-attach' } as const;
   const CONFIRM_LEAVE_ENTRY = { instanceId: 'confirm-leave', modalId: 'confirm-gate' } as const;
   // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
   // through ModalHost first; ModalHost also parks native WebView2 panes under the backdrop.
@@ -1836,6 +1875,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
+          onImportAgents={openImport}
+          importedProjects={importSession.homes()}
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
@@ -1861,6 +1902,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       component: () => (
         <ThreadSidebar
           mode="archive"
+          importedProjects={importSession.homes()}
           session={chatSession}
           onDeleteThread={handleDeleteThread}
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
@@ -2045,6 +2087,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             workspaceSession={workspaceSession}
             target={draftTarget}
             pickDirectory={props.pickDirectory}
+            onImportAgents={openImport}
             onError={(message) => spawnToast('error', message)}
           />
         }
@@ -3400,6 +3443,56 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
+      id: 'github-attach',
+      get title() {
+        return i18n.t('github.title');
+      },
+      size: 'palette',
+      layout: 'bare',
+      dismissible: true,
+      component: (modalProps) => (
+        <Show when={githubAttachRequest()} keyed>
+          {(request) => (
+            <Loading fallback={<div class="ura-gh" />}>
+              <LazyGithubAttach
+                chat={request.chat ?? chatPlace()}
+                first={request.first}
+                onAttach={request.onAttach}
+                onClose={modalProps.onClose}
+                openUrl={(url) => void previewIpc.openExternal?.(url)}
+              />
+            </Loading>
+          )}
+        </Show>
+      ),
+    },
+    {
+      id: 'import-chats',
+      get title() {
+        return i18n.t(importHeading(importSession.state()).title);
+      },
+      get description() {
+        return i18n.t(importHeading(importSession.state()).description);
+      },
+      size: 'lg',
+      layout: 'flush',
+      dismissible: true,
+      component: (modalProps) => (
+        <Loading fallback={<div class="ura-import-wait" />}>
+          <LazyImportDialog
+            session={importSession}
+            canOpen={(folder) => newestImported(folder) !== undefined}
+            onOpen={(folder) => {
+              const threadId = newestImported(folder);
+              modalProps.onClose();
+              if (threadId) selectThreadInMain(threadId);
+            }}
+            onClose={modalProps.onClose}
+          />
+        </Loading>
+      ),
+    },
+    {
       id: 'confirm-rewind',
       get title() {
         return i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmTitle');
@@ -4020,6 +4113,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         if (props.locale === undefined) {
           i18n.setLocale(appearanceSession.state().settings.locale);
         }
+        void importSession.loadHomes();
         void chatSession.load();
         void threadTitleSettings?.load();
         void workspaceSession.load();
@@ -5030,6 +5124,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       stack={[
                         ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
                         ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
+                        ...(importOpen() ? [IMPORT_ENTRY] : []),
+                        ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
                         ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
                         ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
                         ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
@@ -5038,6 +5134,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       closeLabel={i18n.t('primitive.close')}
                       onClose={(instanceId) => {
                         if (instanceId === 'command-palette') setCommandPaletteOpen(false);
+                        else if (instanceId === 'import-chats') setImportOpen(false);
+                        else if (instanceId === 'github-attach') closeGithubAttach();
                         else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
                         else if (instanceId === 'confirm-leave') setPendingLeave(null);
                         else leaveSettings(() => setSettingsOpen(false));

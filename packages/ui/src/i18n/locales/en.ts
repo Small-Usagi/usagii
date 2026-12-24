@@ -653,7 +653,6 @@ export const EN_CATALOG = {
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',
   'chat.composer.noRepo': 'No repo',
-  'chat.composer.noIssues': 'No issues',
   'chat.composer.noOtherSessions': 'No other sessions',
   'chat.composer.mode.hintReview': 'Audit',
   'chat.composer.attachImage': 'Attach sample PNG',

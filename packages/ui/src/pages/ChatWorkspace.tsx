@@ -22,6 +22,7 @@ import type { FilePickerFn } from '../lib/file-picker';
 import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
 import {
+  appendPromptToDraft,
   createOrderedDraft,
   insertSentPrompt,
   insertTextAt,
@@ -187,8 +188,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     }
     // Written to the item's own thread draft, even if the user switched threads meanwhile.
     const appendPrompt = (prev: OrderedDraftState): OrderedDraftState => {
+      const countAnnotations = (draft: OrderedDraftState): number =>
+        draft.parts.filter((p) => p.kind === 'browser_annotation').length;
       const hasText = prev.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
-      return insertSentPrompt(hasText ? insertTextAt(prev, '\n') : prev, item.prompt);
+      const withAnnotations = insertSentPrompt(
+        hasText ? insertTextAt(prev, '\n') : prev,
+        item.prompt,
+      );
+      return countAnnotations(withAnnotations) > countAnnotations(prev)
+        ? withAnnotations
+        : appendPromptToDraft(prev, item.prompt);
     };
     if (props.session.updateDraftForThread) {
       props.session.updateDraftForThread(item.threadId, appendPrompt);

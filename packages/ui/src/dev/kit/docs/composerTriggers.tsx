@@ -236,8 +236,8 @@ function AttachMenuDemo(): JSX.Element {
         onAttachSession={(item) => {
           setLast(`Session ${item.title}`);
         }}
-        onAttachPr={() => {
-          setLast('Pull request');
+        onAttachGithub={(first) => {
+          setLast(first === 'pr' ? 'Pull request' : 'Issue');
         }}
       />
       <span class="text-caption text-fg-muted">{last()}</span>
@@ -485,14 +485,14 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The composer's + button. A small menu with a Context section (Attach file, and Session with a sub-list of up to six other sessions) and a Git section (Pull Request on the active branch; Git Issue, always disabled). Typed triggers (@ / $ # !) are the way to reach registry context; this menu never queries the registries.",
+      "The composer's + button. A small menu with a Context section (Attach file, and Session with a sub-list of up to six other sessions) and a Git section (Pull Request and Git Issue, which open the window for both). Typed triggers (@ / $ # !) are the way to reach registry context; this menu never queries the registries.",
     importStatement:
       "import { ComposerAttachMenu } from '../components/chat/composer/ComposerAttachMenu';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerAttachMenu.tsx',
     guidelines: {
       doUse: [
         'Let the composer decide what a picked file becomes: a png, jpeg, webp or gif it can read is an image part, anything else a file: reference.',
-        'Set hasGitRepo from the live git state; without a repo the Pull Request row is disabled with a hint.',
+        'Set hasGitRepo from the live git state; without a repo both Git rows are disabled with a hint.',
       ],
       avoid: ['Listing trigger candidates here: the typed trigger popovers own them.'],
     },
@@ -505,10 +505,10 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       {
         name: 'hasGitRepo / activeRepoBranch',
         type: 'boolean / string',
-        description: 'Enables Pull Request and shows the branch it links.',
+        description: 'Enables the Git rows and shows the branch beside Pull Request.',
       },
       {
-        name: 'onAttachFileClick / onAttachSession / onAttachPr',
+        name: 'onAttachFileClick / onAttachSession / onAttachGithub',
         type: 'handlers',
         description: 'The row actions.',
       },

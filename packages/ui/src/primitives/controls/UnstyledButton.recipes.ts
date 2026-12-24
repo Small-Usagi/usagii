@@ -29,7 +29,9 @@ export type UnstyledButtonVariant =
   | 'ref-chip-label'
   | 'ref-chip-remove'
   | 'tree-row'
-  | 'filter-clear';
+  | 'filter-clear'
+  | 'side-filter'
+  | 'fold-toggle';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -40,6 +42,10 @@ const FOCUS_RING =
  * `test/unstyled-controls.test.tsx` fails if any `features/*` file imports this module.
  */
 export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, string>> = {
+  // A filter in the side column of a two-pane window: logo, name and count (`aria-pressed`).
+  'side-filter': 'ura-side-filter',
+  // A quiet row that folds more rows open below it (`aria-expanded`), chevron first.
+  'fold-toggle': 'ura-fold-toggle',
   // A code fence header icon action, the same box as MarkdownStream's Wrap / Copy buttons.
   'code-block-action': 'ura-code-btn',
   // A small pressed/unpressed pill inside a code fence footer (e.g. "In next prompt").

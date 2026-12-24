@@ -1,5 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import type { MessagePartDescriptor, PendingApprovalItem, PermissionLevel } from '@usagii/shared';
+import {
+  type EnvelopePillInput,
+  fitEnvelopeToBytes,
+  type MessagePartDescriptor,
+  type PendingApprovalItem,
+  type PermissionLevel,
+  parseUserTurnEnvelope,
+  serializeUserTurnEnvelope,
+  USER_TURN_PROMPT_MAX_BYTES,
+} from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -12,6 +21,7 @@ import {
 import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
+import { type GithubMention, githubLabels, openGithubAttach } from '../../lib/github-attach';
 import { decodeImageDimensionsFromBase64 } from '../../lib/image-dimensions';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
@@ -36,6 +46,7 @@ import {
   FileTypeIcon,
   GitPullRequest,
   Image,
+  IssueDot,
   MessageSquare,
   MessageSquareQuote,
   RefreshCw,
@@ -51,6 +62,7 @@ import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
+import { GithubChipMenu } from './composer/GithubChipMenu';
 import { HarnessIcon } from './composer/harness-icons';
 import { type ComposerTone, IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
 import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
@@ -69,7 +81,13 @@ type SideDraftAttachment =
       readonly id: string;
       readonly refId: string;
       readonly label: string;
-      readonly kindTag: 'file' | 'session' | 'pr';
+      readonly kindTag: 'file' | 'session';
+    }
+  | {
+      readonly kind: 'github';
+      readonly id: string;
+      readonly label: string;
+      readonly mention: GithubMention;
     }
   | {
       readonly kind: 'image';
@@ -111,16 +129,6 @@ function formatCompactTokens(tokens: number): string {
     return `${Math.round(tokens / 1000)}k`;
   }
   return String(tokens);
-}
-
-/** Encodes a git branch name into a `forge_ref.refId` valid under `IDENT_RE` (`/^[A-Za-z0-9._:+-]{1,64}$/`). */
-export function encodePrRefId(branch: string): string {
-  const sanitized = branch
-    .trim()
-    .replace(/[^A-Za-z0-9._:+-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 61);
-  return `pr:${sanitized || 'head'}`;
 }
 
 export interface SideChatPaneProps {
@@ -232,10 +240,11 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const firstTurnId = () => turns()[0]?.turnId;
   const displayPrompt = (turn: HydratedTurn): string => {
     const prefix = quotePrefix();
-    if (prefix && turn.turnId === firstTurnId() && turn.prompt.startsWith(prefix)) {
-      return withoutSessionContext(turn.prompt.slice(prefix.length));
+    const { prompt } = parseUserTurnEnvelope(turn.prompt);
+    if (prefix && turn.turnId === firstTurnId() && prompt.startsWith(prefix)) {
+      return withoutSessionContext(prompt.slice(prefix.length));
     }
-    return withoutSessionContext(turn.prompt);
+    return withoutSessionContext(prompt);
   };
   const harnessName = (id: string | null): string | undefined => {
     if (!id || !props.session) return undefined;
@@ -285,15 +294,36 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     setAttachments((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const addRefAttachment = (
-    refId: string,
-    label: string,
-    kindTag: 'file' | 'session' | 'pr',
-  ): void => {
+  const addRefAttachment = (refId: string, label: string, kindTag: 'file' | 'session'): void => {
     setAttachments((prev) => {
       if (prev.some((item) => item.kind === 'ref' && item.refId === refId)) return prev;
       return [...prev, { kind: 'ref', id: nextAttachmentId(), refId, label, kindTag }];
     });
+  };
+
+  const attachGithub = (mentions: readonly GithubMention[]): void => {
+    setAttachments((prev) => [
+      ...prev,
+      ...mentions
+        .filter(
+          (mention) =>
+            !prev.some((item) => item.kind === 'github' && item.mention.ref === mention.ref),
+        )
+        .map((mention) => ({
+          kind: 'github' as const,
+          id: nextAttachmentId(),
+          label: mention.label,
+          mention,
+        })),
+    ]);
+  };
+  /** The pull request or issue chip whose choices are open. */
+  const [githubChip, setGithubChip] = createSignal<{ id: string; anchor: HTMLElement } | null>(
+    null,
+  );
+  const githubChipItem = () => {
+    const item = attachments().find((att) => att.id === githubChip()?.id);
+    return item?.kind === 'github' ? item : null;
   };
 
   const attachImageBase64 = (
@@ -428,13 +458,12 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
     const parts: MessagePartDescriptor[] = [];
     const inlineTags: string[] = [];
+    const pills: EnvelopePillInput[] = [];
     const attachedSessions: SideThreadAttachedSession[] = [];
-    let caret = 0;
 
     if (prefix || text) {
       const fullText = prefix ? `${prefix}${text}` : text;
       parts.push({ kind: 'text', text: fullText });
-      caret += fullText.length;
     }
 
     for (const att of currentAttachments) {
@@ -447,36 +476,27 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           height: att.height,
           label: att.label,
         });
-        caret += `[image: ${att.label}]`.length;
       } else if (att.kind === 'ref') {
-        if (att.kindTag === 'pr') {
-          parts.push({
-            kind: 'forge_ref',
-            refId: att.refId,
-            label: att.label,
-            resourceKind: 'pr',
-            caret,
-          });
-          inlineTags.push(`[pr ${att.refId}: ${att.label}]`);
-          caret += `[pr ${att.refId}: ${att.label}]`.length;
-        } else {
-          if (att.kindTag === 'session') {
-            const sessionThreadId = att.refId.startsWith('session:')
-              ? att.refId.slice('session:'.length)
-              : att.refId;
-            if (sessionThreadId) {
-              attachedSessions.push({
-                threadId: sessionThreadId,
-                refId: att.refId,
-                label: att.label,
-              });
-            }
+        if (att.kindTag === 'session') {
+          const sessionThreadId = att.refId.startsWith('session:')
+            ? att.refId.slice('session:'.length)
+            : att.refId;
+          if (sessionThreadId) {
+            attachedSessions.push({
+              threadId: sessionThreadId,
+              refId: att.refId,
+              label: att.label,
+            });
           }
-          const tag = `[${att.kindTag} ${att.refId}: ${att.label}]`;
-          parts.push({ kind: 'text', text: tag });
-          inlineTags.push(tag);
-          caret += tag.length;
         }
+        const tag = `[${att.kindTag} ${att.refId}: ${att.label}]`;
+        parts.push({ kind: 'text', text: tag });
+        inlineTags.push(tag);
+      } else if (att.kind === 'github') {
+        const { prefix: trigger, mentionKind, ref, label, tokenCount, content } = att.mention;
+        pills.push({ prefix: trigger, kind: mentionKind, ref, label, tokenCount, content });
+        parts.push({ kind: 'text', text: ref });
+        inlineTags.push(ref);
       }
     }
 
@@ -490,7 +510,15 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     setAttachments([]);
     const wireParts = currentAttachments.length > 0 ? parts : undefined;
     void props.store
-      .send(promptWithTags, effectiveSelection(wireParts, attachedSessions))
+      .send(
+        pills.length === 0
+          ? promptWithTags
+          : serializeUserTurnEnvelope({
+              prompt: promptWithTags,
+              pills: fitEnvelopeToBytes(promptWithTags, pills, USER_TURN_PROMPT_MAX_BYTES),
+            }),
+        effectiveSelection(wireParts, attachedSessions),
+      )
       .then((ok) => {
         if (!ok && conversationGen === sendGen) {
           setDraft((current) => (current.length === 0 ? rawDraft : current));
@@ -578,7 +606,13 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
       chars += turn.prompt.length + assistant.length + thought.length;
     }
     const attachmentTokens = attachments().reduce(
-      (sum, item) => sum + (item.kind === 'image' ? 1600 : 1200),
+      (sum, item) =>
+        sum +
+        (item.kind === 'image'
+          ? 1600
+          : item.kind === 'github'
+            ? (item.mention.tokenCount ?? 0)
+            : 1200),
       0,
     );
     const usedTokens = Math.max(1200, Math.round(chars / 4) + attachmentTokens);
@@ -827,8 +861,12 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                   if (att.kind === 'image') {
                     return <Image class="size-3 shrink-0" aria-hidden="true" />;
                   }
-                  if (att.kindTag === 'pr') {
-                    return <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />;
+                  if (att.kind === 'github') {
+                    return att.mention.mentionKind === 'pr' ? (
+                      <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <IssueDot class="size-3 shrink-0" aria-hidden="true" />
+                    );
                   }
                   if (att.kindTag === 'session') {
                     return <MessageSquare class="size-3 shrink-0" aria-hidden="true" />;
@@ -838,7 +876,22 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                 return (
                   <span class="ura-sidechat-chip-item" data-status={status()}>
                     {icon()}
-                    <span class="ura-sidechat-chip-label">{item().label}</span>
+                    <Show
+                      when={item().kind === 'github'}
+                      fallback={<span class="ura-sidechat-chip-label">{item().label}</span>}
+                    >
+                      <button
+                        type="button"
+                        class="ura-sidechat-chip-label ura-gh-chip-open"
+                        aria-haspopup="menu"
+                        aria-label={t('github.chip.edit', { label: item().label })}
+                        onClick={(event) =>
+                          setGithubChip({ id: item().id, anchor: event.currentTarget })
+                        }
+                      >
+                        {item().label}
+                      </button>
+                    </Show>
                     <button
                       type="button"
                       class="ura-sidechat-chip-remove"
@@ -863,15 +916,48 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
               onAttachSession={(item) => {
                 addRefAttachment(`session:${item.threadId}`, item.title, 'session');
               }}
-              onAttachPr={() => {
-                const branch = activeRepoBranch();
-                addRefAttachment(
-                  encodePrRefId(branch),
-                  `${t('chat.composer.attachPr')} (${branch})`,
-                  'pr',
-                );
+              onAttachGithub={(first) => {
+                const threadId = props.store.threadId();
+                // The window gives the focus back to where it was, and typing goes on in the message.
+                paneEl?.querySelector<HTMLElement>('textarea')?.focus();
+                openGithubAttach({
+                  first,
+                  onAttach: attachGithub,
+                  ...(threadId ? { chat: { threadId } } : {}),
+                });
               }}
             />
+            <Show when={githubChip()} keyed>
+              {(open) => (
+                <Show when={githubChipItem()}>
+                  {(item) => (
+                    <GithubChipMenu
+                      mention={item().mention}
+                      anchor={open.anchor}
+                      onClose={() => setGithubChip(null)}
+                      onChange={(read, include) =>
+                        setAttachments((prev) =>
+                          prev.map((att) =>
+                            att.id === open.id && att.kind === 'github' && att.mention.github
+                              ? {
+                                  ...att,
+                                  mention: {
+                                    ...att.mention,
+                                    content: read.content,
+                                    tokenCount: read.tokens,
+                                    secretWarnings: read.masked,
+                                    github: { ...att.mention.github, include },
+                                  },
+                                }
+                              : att,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
             <Show when={sandboxedModel()}>
               <IconPillMenu<PermissionLevel>
                 {...permissionMenu}
@@ -1057,7 +1143,7 @@ function SideChatTurnView(props: {
               />
             )}
           </For>
-          <MessageText text={props.prompt} />
+          <MessageText text={props.prompt} github={githubLabels(props.turn.prompt)} />
         </div>
         <Show when={startedTime()}>
           {(time) => <span class="ura-chat-user-meta ura-chat-user-time">{time()}</span>}

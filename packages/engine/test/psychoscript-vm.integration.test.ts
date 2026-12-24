@@ -492,14 +492,17 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
       expect(await call('git', 'diff')).toContain('+changed');
       await call('rg', 'search', 'changed');
 
-      expect(spawns).toHaveLength(3);
+      const hasRg = Boolean(Bun.which('rg'));
+      expect(spawns).toHaveLength(hasRg ? 3 : 2);
       expect(spawns[0]?.command).toBe(
         Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
       );
       expect(spawns[1]?.command).toBe(
         Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
       );
-      expect(spawns[2]?.command).toBe(Bun.which('rg') ?? undefined);
+      if (hasRg) {
+        expect(spawns[2]?.command).toBe(Bun.which('rg') ?? undefined);
+      }
       for (const { env } of spawns) {
         expect(env.PATH ?? env.Path).toBeTruthy();
         for (const key of Object.keys(secrets)) expect(env).not.toHaveProperty(key);
@@ -508,7 +511,9 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
       expect(status).toContain('-c core.fsmonitor=false --no-optional-locks status');
       expect(diff).toContain('-c core.fsmonitor=false --no-optional-locks diff');
       expect(diff).toContain('--no-ext-diff --no-textconv');
-      expect(rg).toContain('--no-config');
+      if (hasRg) {
+        expect(rg).toContain('--no-config');
+      }
     } finally {
       for (const [key, value] of saved) {
         if (value === undefined) delete process.env[key];

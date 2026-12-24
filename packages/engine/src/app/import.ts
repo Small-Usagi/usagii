@@ -1,5 +1,11 @@
 import { Database } from 'bun:sqlite';
-import { type ChatScan, importChats, pickChats, scanChats } from '../import/chat-importer';
+import {
+  type ChatScan,
+  importChats,
+  importedChatHomes,
+  pickChats,
+  scanChats,
+} from '../import/chat-importer';
 import type { ChatSource } from '../import/chat-sources';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
@@ -63,7 +69,16 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
   router.handle('import.start', (pick) => {
     if (running) throw new AppError('busy');
     const items = scan ? pickChats(scan, pick) : [];
-    if (items.length === 0) throw new AppError('not_found');
+    if (!scan || items.length === 0) throw new AppError('not_found');
+    const picked = new Set(items);
+    const progress = new Map(
+      scan.projects.flatMap((project) => {
+        const own = project.items.filter((item) => picked.has(item));
+        const { folder, sources } = project;
+        const state = { folder, sources, done: 0, total: own.length, added: 0 };
+        return own.map((item) => [item, state] as const);
+      }),
+    );
     run(async (db) => {
       let result = {
         projects: 0,
@@ -79,7 +94,13 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
           principalId,
           items,
           signal: stop.signal,
-          onProgress: (done) => router.emit('import.progress', { done, total: items.length }),
+          onProgress: (done, item, added) => {
+            const project = progress.get(item);
+            if (!project) return;
+            project.done += 1;
+            if (added) project.added += 1;
+            router.emit('import.progress', { done, total: items.length, project: { ...project } });
+          },
         });
       } finally {
         const { turns: _turns, ...summary } = result;
@@ -94,6 +115,15 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
   router.handle('import.stop', () => {
     stop.abort();
     return {};
+  });
+
+  router.handle('import.homes', () => {
+    const db = deps.openDb();
+    try {
+      return { projects: importedChatHomes(db, principalId) };
+    } finally {
+      db.close();
+    }
   });
 
   return {

@@ -1055,6 +1055,9 @@ export interface SessionAgents {
   readonly start: (projectId?: string | null) => string;
 }
 
+/** Sessions per request; the most the engine hands out at once. */
+const THREAD_PAGE_SIZE = 128;
+
 export interface ChatSession {
   readonly threads: Accessor<readonly ThreadListItem[]>;
   readonly filter: Accessor<ThreadFilter>;
@@ -2185,13 +2188,34 @@ export function createChatSession(
     }
   };
 
+  let threadsAsked = 0;
+  let threadsShown = 0;
+  /** Every session, not only the newest: the engine hands them out in pages. */
+  const listAllThreads = async (): Promise<readonly ThreadListItem[]> => {
+    const items = new Map<string, ThreadListItem>();
+    let cursor: string | null = null;
+    do {
+      const page: Awaited<ReturnType<typeof ipc.listThreads>> = await ipc.listThreads(
+        cursor,
+        THREAD_PAGE_SIZE,
+      );
+      for (const item of page.items) items.set(item.threadId, item);
+      cursor = page.nextCursor === cursor ? null : page.nextCursor;
+    } while (cursor !== null && !disposed);
+    return [...items.values()];
+  };
+
   const refreshThreads = async (): Promise<void> => {
+    threadsAsked += 1;
+    const asked = threadsAsked;
     try {
-      const list = await ipc.listThreads(null, 64);
-      if (!disposed) {
+      const items = await listAllThreads();
+      // A slower, older answer must not replace a newer one.
+      if (!disposed && asked > threadsShown) {
+        threadsShown = asked;
         // Preserve existing references for unchanged rows so `<For>` in the sidebar does not
         // recreate DOM nodes (which restarts the Running-pill spinner and eats in-flight clicks).
-        setThreads((prev) => mergeThreadItems(prev, list.items));
+        setThreads((prev) => mergeThreadItems(prev, items));
       }
     } catch (err) {
       captureError(err);
@@ -2275,18 +2299,17 @@ export function createChatSession(
     try {
       const [currentFilter, list, harnessList] = await Promise.all([
         ipc.getThreadFilter(),
-        ipc.listThreads(null, 64),
+        listAllThreads(),
         ipc.listHarnesses().catch(() => []),
       ]);
       if (disposed) return;
       setFilterSignal(currentFilter);
-      setThreads(list.items);
+      setThreads(list);
       applyHarnesses(harnessList);
       void migrateStoredRenames();
 
       const last = composer().lastThreadId;
-      const firstId = (list.items.find((item) => item.threadId === last) ?? list.items[0])
-        ?.threadId;
+      const firstId = (list.find((item) => item.threadId === last) ?? list[0])?.threadId;
       if (firstId && !activeThreadId()) {
         await hydrateThread(firstId);
       }

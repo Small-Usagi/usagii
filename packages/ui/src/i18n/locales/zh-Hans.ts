@@ -640,7 +640,6 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',
   'chat.composer.noRepo': '无仓库',
-  'chat.composer.noIssues': '无议题',
   'chat.composer.noOtherSessions': '无其他会话',
   'chat.composer.mode.hintReview': '审查',
   'chat.composer.attachImage': '附加示例 PNG',

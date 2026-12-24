@@ -13,50 +13,34 @@
     <a href="docs/WORKSPACE_AND_WORKFLOWS.md">Workspace &amp; Workflows</a> ·
     <a href="ARCHITECTURE.md">Architecture</a>
   </p>
-
-  <br />
-
-  <img src="docs/assets/usagii-interface.png" alt="Usagii desktop workspace showing the Sessions sidebar, chat composer, and right split pane" width="100%" />
 </div>
 
 ---
 
 > **Status:** Pre-1.0 active development (Windows 10/11 + WSL2).
 
-## Why Usagii? (How It Compares to T3 Code & Orca)
+## Why Usagii?
 
-[T3 Code](https://github.com/pingdotgg/t3code) and [Orca](https://github.com/stablyai/orca) are great Electron-based agent workspaces, especially if you want mobile or remote phone supervision. **Usagii takes a different approach:** a native, local-first desktop app built on **Tauri 2 + SolidJS 2 + Bun** for developers who want to switch agents mid-thread, keep one universal hook & agent setup across every CLI, and isolate work vs. personal profiles without Electron overhead.
+[T3 Code](https://github.com/pingdotgg/t3code) and [Orca](https://github.com/stablyai/orca) are great open-source Electron workspaces. **Usagii** is a native **Tauri 2 + SolidJS 2 + Bun** desktop app built around cache-aware mid-thread switching, universal cross-harness hooks, and isolated workspace profiles.
 
 | Capability | T3 Code | Orca | **Usagii** |
-| :--- | :---: | :---: | :---: |
-| **Desktop Runtime** | Electron + Web | Electron | **Tauri 2 + SolidJS 2 + Bun (native, no Electron tax)** |
-| **Switch Harnesses Mid-Thread** | New thread per agent | Separate worktree / bot | **Yes — Lean Switch (80–93% smaller) or Full Replay** |
-| **Universal Lifecycle Hooks (Every Harness)** | Per-harness native only | Per-harness native only | **Yes — import & enforce across every harness** |
-| **Isolated Workspace Profiles** | No | No | **Yes — isolated CLI logins, API keys, cookies & usage** |
-| **Import Existing Chats** | No | No | **Yes — 8 coding harnesses under their projects** |
-| **Prompt-Cache Governance** | Delegated to CLI | Delegated to CLI | **Built-in — 18 provider TTL policies + 16 KiB blob offload** |
-| **Windows + WSL2 Native Integration** | Cross-platform + WSL | Cross-platform | **Windows-first + WSL2 CLI discovery & Win32 Credential Manager** |
-| **Mobile / Remote Companion** | Yes (Web + Mobile) | Yes (Web + Mobile) | Local-first desktop |
+| :--- | :---: | :---: | :--- |
+| **Desktop Runtime** | Electron + Web | Electron | **Tauri 2 + SolidJS + Bun** |
+| **Mid-Thread Switching** | Budgeted transcript handoff | Separate worktree / bot | **Lean Switch (80–93% smaller) & Full Replay** |
+| **Prompt-Cache Governance** | Delegated to CLI | Delegated to CLI | **18 provider TTL policies + 16 KiB blob offload** |
+| **Universal Hooks** | Per-harness native | Per-harness native | **Enforced across every harness** |
+| **Workspace Profiles** | No | No | **Isolated logins, keys, cookies & usage** |
+| **Chat Import** | Claude Code & Codex | No | **8 coding harnesses** |
+| **Local & Custom Models** | Frontier-focused | Primarily CLI agents | **Ollama, LM Studio & custom endpoints** |
 
-### What Stands Out
+### Key Highlights
 
-1. **Switch coding agents mid-thread without starting over.**
-   Start a refactor in Claude Code, hit a rate limit or want Codex to review the diff, and switch harnesses in the **same thread**. Usagii compiles a budget-capped **Lean Switch** handoff from its local SQLite journal (80–93% smaller than raw replay) while keeping prompt-cache prefixes stable — or **Full Replay** whenever you need the full record.
-
-2. **One hook system that works across every harness.**
-   Bring in your existing hooks and repo agent definitions (`.usagii/agents`, `.claude/agents`, `.cursor/agents`, `.gemini/agents`, `.opencode/agent`) and enforce lifecycle hooks (`onBeforeToolCall`, `onFileMutated`, `onTurnCompleted` with `block`, `auto-fix`, or `command`) consistently across **every** harness you run — even CLIs that don't support hooks natively.
-
-3. **Isolated Workspace Profiles for work, clients, and personal projects.**
-   Switch cleanly between profiles with hard credential isolation: CLI logins, API keys, MCP secrets, browser preview cookies, and usage ledgers are strictly profile-only and can never leak across profiles, while projects, threads, and preferences can stay per-profile or shared globally.
-
-4. **Bring your existing chats and configs on day one.**
-   Import past sessions directly from **8 coding harnesses** (Claude Code, Codex, OpenCode, Google Antigravity, GitHub Copilot CLI, DeepSeek Harness, CodeBuddy Code, and Pi) automatically filed under their matching projects, and edit `AGENTS.md`, skills, slash commands, and subagent instructions with built-in Markdown editors.
-
-5. **Your subscriptions stay safe & your prompt caches stay warm.**
-   Consumer plans stay **100% inside the official vendor CLI binary** you installed — never scraping cookies or OAuth tokens — while direct API keys live exclusively in **Windows Credential Manager**. Built-in per-provider cache governance (**18 policies**) defers mid-window pruning and offloads `>16 KiB` tool outputs to disk blobs so long sessions don't silently re-pay full context.
-
-6. **Built for all-day shipping on Windows + WSL2.**
-   Steer or queue follow-ups mid-stream inside the composer, `/rewind` worktree files to any prior turn's checkpoint, attach copied stack traces + referenced code with one click, resume after a break with **"Where you left off"** recaps, and work beside live dev-server previews (with agent takeover & device emulation), Git diffs, worktrees, and multi-shell terminals (`pwsh`, `cmd`, `gitbash`, `wsl`, `zsh`, `bash`, `fish`).
+- **Mid-Thread Switching Without Token Bloat:** Switch between Claude Code, Codex, Gemini, OpenCode, or local models mid-conversation. **Lean Switch** compacts the handoff by 80–93% with a cache-stable prefix while keeping tool outcomes and pinned plans — or use **Full Replay** when you want everything.
+- **Universal Hooks Across Every Harness:** Import hooks and agents from `.usagii`, `.claude`, `.cursor`, `.gemini`, and `.opencode`, and enforce `onBeforeToolCall`, `onFileMutated`, and `onTurnCompleted` consistently across **every** CLI — even ones without native hook support.
+- **Isolated Workspace Profiles:** Keep work, client, and personal setups strictly separated. CLI logins, API keys, MCP secrets, browser cookies, and usage ledgers stay profile-only, while projects and settings can be per-profile or global.
+- **Day-One Migration:** Import past chats from **8 coding harnesses** automatically filed under their projects, and edit `AGENTS.md`, skills, commands, and subagents with built-in Markdown editors.
+- **Safe Auth & Warm Caches:** Consumer plans stay strictly inside your official vendor CLI binaries (zero cookie/OAuth scraping); direct API keys live in **Windows Credential Manager**. Per-provider cache governance keeps prompt caches warm across long sessions.
+- **Built for Windows + WSL2:** Steer or queue follow-ups mid-stream, `/rewind` file checkpoints, one-click clipboard error attachment, **"Where you left off"** recaps, live browser preview with agent takeover, Git diffs/worktrees, and multi-shell terminals (`pwsh`, `cmd`, `gitbash`, `wsl`).
 
 ---
 

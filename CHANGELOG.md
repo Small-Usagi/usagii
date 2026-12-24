@@ -8,6 +8,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### New
 
 - **Updates inside the app.** Usagii finds, downloads and installs new versions by itself, or asks you first.
+- **Import from other agents.** Bring in your projects and chats from Claude Code, Codex, OpenCode, Antigravity, Copilot, DeepSeek Harness, CodeBuddy and Pi. Open the Add project menu to start.
+- **Attach pull requests and issues.** Open the + menu in a message, search or paste a link, and the agent gets the description, changes, comments and failed checks. Click a chip to choose what goes along.
 - **An About page.** Your version, what it runs on, and a quick way to report a problem.
 - **Sessions name themselves.** A new session gets its name from your first message, on your device. Names you choose stay.
 - **Copied an error?** Come back to Usagii and attach it with one click, together with the code it points to.
@@ -16,3 +18,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### Better
 
 - Updates & Backup has a new look, with your backups on a calendar strip.
+
+### Fixed
+
+- The sidebar now shows all your chats. Before, only the 64 newest ones appeared.
