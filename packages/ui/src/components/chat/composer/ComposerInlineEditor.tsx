@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
-import { removePart, replaceDraftParts } from '../../../lib/ordered-draft';
+import { isGithubMention, removePart, replaceDraftParts } from '../../../lib/ordered-draft';
 import {
   FileText,
   GitPullRequest,
@@ -95,8 +95,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       : part.kind === 'forge_ref'
         ? t(`chat.composer.attachments.kind.${part.kindTag}`)
         : part.kind === 'mention'
-          ? part.github
-            ? t(`chat.composer.attachments.kind.${part.github.kind}`)
+          ? isGithubMention(part)
+            ? t(`chat.composer.attachments.kind.${part.mentionKind}`)
             : part.prefix
           : '';
 
@@ -111,8 +111,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       part.kind === 'image'
         ? 'image'
         : part.kind === 'mention'
-          ? part.github
-            ? part.github.kind
+          ? isGithubMention(part)
+            ? part.mentionKind
             : part.prefix === '#'
               ? 'session'
               : 'file'
@@ -149,7 +149,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.label} · ${t('chat.composer.partDecoding')}`
         : part.kind === 'image' && part.status === 'error'
           ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
-          : part.kind === 'mention' && !part.github
+          : part.kind === 'mention' && !isGithubMention(part)
             ? part.ref
             : part.label;
     el.title = `${kind}: ${label}`;
@@ -259,7 +259,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
     const before = read.parts[read.caret.partIndex - 1];
     // A pull request or issue has no text worth editing: Backspace removes it like any other chip.
-    return before?.kind === 'mention' && !before.github ? before.id : null;
+    return before?.kind === 'mention' && !isGithubMention(before) ? before.id : null;
   };
 
   const onFocus = (): void => {

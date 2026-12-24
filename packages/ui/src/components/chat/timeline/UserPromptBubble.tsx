@@ -8,7 +8,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { githubRefLabel } from '../../../lib/github-attach';
+import { githubLabels } from '../../../lib/github-attach';
 import {
   Check,
   Copy,
@@ -36,18 +36,6 @@ export interface UserPromptBubbleProps {
 const REFERENCE =
   /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
 const CHIP = 'ura-chat-ref-chip';
-
-/** Titles of the pull requests and issues that went along with a message, by their reference. */
-export function githubLabels(prompt: string): ReadonlyMap<string, string> {
-  return new Map(
-    parseUserTurnEnvelope(prompt)
-      .refs.filter((ref) => ref.kind === 'pr' || ref.kind === 'issue')
-      .map((ref) => [
-        ref.ref,
-        ref.label ?? githubRefLabel(ref.ref.slice(ref.ref.indexOf(':') + 1)),
-      ]),
-  );
-}
 
 /** Message text with each attached file, session, pull request or issue shown as a chip instead of its raw reference. */
 export function MessageText(props: {

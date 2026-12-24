@@ -21,7 +21,7 @@ import {
 import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
-import { type GithubMention, openGithubAttach } from '../../lib/github-attach';
+import { type GithubMention, githubLabels, openGithubAttach } from '../../lib/github-attach';
 import { decodeImageDimensionsFromBase64 } from '../../lib/image-dimensions';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
@@ -71,7 +71,7 @@ import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { turnModelName } from './timeline/turn-model-name';
-import { githubLabels, MessageImage, MessageText } from './timeline/UserPromptBubble';
+import { MessageImage, MessageText } from './timeline/UserPromptBubble';
 
 type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
 

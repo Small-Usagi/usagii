@@ -9,13 +9,20 @@ import {
 import { createSignal, flush } from 'solid-js';
 import { ComposerInlineEditor } from '../src/components/chat/composer/ComposerInlineEditor';
 import { GithubChipMenu } from '../src/components/chat/composer/GithubChipMenu';
-import { githubLabels, MessageText } from '../src/components/chat/timeline/UserPromptBubble';
+import { MessageText } from '../src/components/chat/timeline/UserPromptBubble';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { GithubAttachWindow } from '../src/features/github/GithubAttachWindow';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
-import { type GithubMention, githubMention, timeAgo } from '../src/lib/github-attach';
 import {
+  type GithubMention,
+  githubLabels,
+  githubMention,
+  promptWithTitles,
+  timeAgo,
+} from '../src/lib/github-attach';
+import {
+  appendPromptToDraft,
   createOrderedDraft,
   draftTitle,
   insertMentionAt,
@@ -316,6 +323,23 @@ describe('pull request and issue chips', () => {
       expect.objectContaining({ ref: '!pr:12', kind: 'pr', content: 'the text' }),
     ]);
     expect(draftTitle(draft)).toBe('Fix #12 Faster start this');
+  });
+
+  test('a waiting message reads by title, and editing it brings the chips back, not their text', () => {
+    const prompt = toPlainPrompt(withChip());
+    expect(promptWithTitles(prompt)).toBe('Fix #12 Faster start this');
+    const draft = appendPromptToDraft(createOrderedDraft('More'), prompt);
+    expect(toPlainPrompt(draft)).toContain('More\nFix !pr:12 this');
+    expect(draft.parts.map((part) => (part.kind === 'text' ? part.text : part.kind))).toEqual([
+      'More\nFix ',
+      'mention',
+      ' this',
+    ]);
+    expect(parseUserTurnEnvelope(toPlainPrompt(draft)).refs).toEqual(
+      parseUserTurnEnvelope(prompt).refs,
+    );
+    const plain = appendPromptToDraft(createOrderedDraft(), 'just words');
+    expect(toPlainPrompt(plain)).toBe('just words');
   });
 
   test('a chip shows the title and opens its choices', () => {
