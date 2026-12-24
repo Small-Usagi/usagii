@@ -8,7 +8,7 @@ import {
   type ProviderRecord,
   type SendQueueMode,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import {
   applyArgumentDefaults,
   ComposerArgumentsBar,
@@ -150,11 +150,8 @@ export interface ComposerProps {
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
    */
   readonly plan?: ComposerPlanDockProps;
-  /**
-   * Queued follow-ups, docked as a tab on the composer's top edge. With the plan dock showing too, the queue
-   * sits on top of it and starts folded to one line.
-   */
-  readonly queuedFollowUps?: Omit<QueuedFollowUpStripProps, 'defaultCollapsed'>;
+  /** Queued follow-ups, shown as an inset list at the top of the composer box, above where you type. */
+  readonly queuedFollowUps?: QueuedFollowUpStripProps;
   /** `@` `$` `#` `!` trigger providers (default: the shared `mentionProviderRegistry`). */
   readonly mentionProviders?: MentionProviderRegistry;
 }
@@ -1404,16 +1401,13 @@ export function Composer(props: ComposerProps): JSX.Element {
         </div>
       </Show>
 
-      {/* Docked tabs on the shell's top edge: queued follow-ups, then the plan collapsed to the step in progress. */}
-      <Show when={props.queuedFollowUps || planDock()}>
-        <div class="ura-chat-column ura-chat-composer-dock">
-          <Show when={props.queuedFollowUps}>
-            {(queue) => (
-              <QueuedFollowUpStrip {...queue()} defaultCollapsed={untrack(planDock) !== null} />
-            )}
-          </Show>
-          <Show when={planDock()}>{(plan) => <ComposerPlanDock {...plan()} />}</Show>
-        </div>
+      {/* The plan: a docked tab on the shell's top edge, collapsed to the step in progress. */}
+      <Show when={planDock()}>
+        {(plan) => (
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock {...plan()} />
+          </div>
+        )}
       </Show>
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
@@ -1429,6 +1423,8 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPick={pickTrigger}
           onClose={() => triggers.dismiss()}
         />
+        {/* Queued follow-ups: an inset list at the top of the box, above where you type. */}
+        <Show when={props.queuedFollowUps}>{(queue) => <QueuedFollowUpStrip {...queue()} />}</Show>
         <Show when={argsCommand()}>
           {(entry) => (
             <ComposerArgumentsBar

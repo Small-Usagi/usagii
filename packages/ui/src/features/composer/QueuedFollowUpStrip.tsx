@@ -17,7 +17,7 @@ export interface QueuedFollowUpStripProps {
   readonly onPromoteToSteer: (id: string) => void | Promise<void>;
   readonly onEdit?: (item: QueuedFollowUpItem) => void | Promise<void>;
   readonly onCancel: (id: string) => void | Promise<void>;
-  /** Start folded to the header row, as when the plan dock sits below and space is short. */
+  /** Start folded to the header row. */
   readonly defaultCollapsed?: boolean;
 }
 
@@ -25,12 +25,12 @@ export interface QueuedFollowUpStripProps {
  * @primitive QueuedFollowUpStrip
  * @invariants
  * - Renders ONLY queued follow-up items (`mode === 'queue' && status === 'queued'`); pending steer items render inline in `<Timeline />` and consumed/cancelled items are hidden.
- * - Docked as a tab on the composer's top edge (`.ura-cmp-queue-dock`), styled like `<ComposerPlanDock />`; when the plan dock is there too, it sits on top of it, inset, as a second tab. Uses only `usagii` primitives (`<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
+ * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`, an inset well), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<UnstyledButton />`, `<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
  * - The `aria-live="polite"` region stays mounted while the strip content comes and goes, so the first queued item is announced (a live region inserted together with its content is often missed).
  * - Exposes uniform `w-3 h-3` icon-only actions (`ArrowUp` one-click Promote to Steer when running, `PencilLine` edit, `Trash2` cancel) with tooltips and zero badge clutter.
  * - Foldable: the header row (`N queued`, the next prompt while folded, a `ChevronRight`) folds the list away (items stay queued and still auto-dispatch FIFO); `defaultCollapsed` starts it folded.
  * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt.
- * @consumers `<Composer />` (its `queuedFollowUps` prop, docked on the shell's top edge), `packages/ui/test/queued-followup-strip.test.tsx`, `packages/ui/test/composer-triggers.test.tsx`
+ * @consumers `<Composer />` (its `queuedFollowUps` prop, at the top of the composer box), `packages/ui/test/queued-followup-strip.test.tsx`, `packages/ui/test/composer-triggers.test.tsx`
  */
 export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -50,7 +50,7 @@ export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Elemen
     <div aria-live="polite" data-queued-followup-live="true">
       <Show when={queuedItems().length > 0}>
         <section
-          class="ura-cmp-queue-dock"
+          class="ura-cmp-queue"
           aria-label={t('chat.queue.groupLabel')}
           data-queued-followup-strip="true"
           data-collapsed={collapsed() ? 'true' : undefined}

@@ -290,7 +290,7 @@ const QUEUE_DEMO_PLAN: readonly HydratedPlanEntry[] = [
   { content: 'Run the checks', priority: 'medium', status: 'pending' },
 ];
 
-/** The queue docked on the composer, alone or stacked on the plan dock (where it starts folded). */
+/** The queue inside the composer box, at the top, with or without the plan dock on the box's edge. */
 function QueuedStripDemo(): JSX.Element {
   const seed = (): readonly QueuedFollowUpItem[] => [
     queueItem('q1', 'Then add a test for the redirect', 'queue'),
@@ -298,8 +298,6 @@ function QueuedStripDemo(): JSX.Element {
   ];
   const [items, setItems] = createSignal<readonly QueuedFollowUpItem[]>(seed());
   const [withPlan, setWithPlan] = createSignal(false);
-  // Remount the strip when the layout changes, so it picks up the folded start the plan gives it.
-  const [layoutKey, setLayoutKey] = createSignal(0);
   const drop = (id: string): void => {
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
@@ -309,10 +307,7 @@ function QueuedStripDemo(): JSX.Element {
         <Button
           size="sm"
           variant={withPlan() ? 'secondary' : 'ghost'}
-          onClick={() => {
-            setWithPlan((v) => !v);
-            setLayoutKey((k) => k + 1);
-          }}
+          onClick={() => setWithPlan((v) => !v)}
         >
           {withPlan() ? 'Hide the plan' : 'Show with a plan'}
         </Button>
@@ -321,25 +316,20 @@ function QueuedStripDemo(): JSX.Element {
         </Button>
       </div>
       <div>
-        <div class="ura-chat-column ura-chat-composer-dock">
-          <For each={[layoutKey()]}>
-            {() => (
-              <QueuedFollowUpStrip
-                items={items()}
-                running
-                defaultCollapsed={withPlan()}
-                onPromoteToSteer={drop}
-                onEdit={(item) => drop(item.id)}
-                onCancel={drop}
-              />
-            )}
-          </For>
-          <Show when={withPlan()}>
+        <Show when={withPlan()}>
+          <div class="ura-chat-column ura-chat-composer-dock">
             <ComposerPlanDock entries={QUEUE_DEMO_PLAN} live />
-          </Show>
-        </div>
-        <div class="ura-chat-column ura-chat-composer-shell p-4 text-caption text-fg-muted">
-          Composer
+          </div>
+        </Show>
+        <div class="ura-chat-column ura-chat-composer-shell">
+          <QueuedFollowUpStrip
+            items={items()}
+            running
+            onPromoteToSteer={drop}
+            onEdit={(item) => drop(item.id)}
+            onCancel={drop}
+          />
+          <div class="p-4 text-caption text-fg-muted">Type a message…</div>
         </div>
       </div>
     </div>
@@ -566,7 +556,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'Messages you send while a turn is running wait here, in a tab docked on the composer’s top edge, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. The header row folds the list to a count and the next message. When the plan dock is showing too, the queue sits on top of it as a narrower tab and starts folded, so the two never stack up as separate cards.',
+      'Messages you send while a turn is running wait here, inside the composer box, at the top above where you type, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. The header row folds the list to a count and the next message. Because it sits inside the box, it never stacks with the plan dock on the box’s top edge.',
     importStatement:
       "import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';",
     sourcePath: 'packages/ui/src/features/composer/QueuedFollowUpStrip.tsx',
@@ -574,7 +564,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Show only what the person typed: attached-context blocks are stripped from the text.',
         'Offer Steer only while a turn is running.',
-        "Pass it to the composer's queuedFollowUps prop, so it docks with the plan.",
+        "Pass it to the composer's queuedFollowUps prop, so it sits inside the box.",
       ],
       avoid: ['Importing it from features/chat: that path is only a re-export now.'],
     },
@@ -588,8 +578,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       {
         name: 'defaultCollapsed',
         type: 'boolean',
-        description:
-          'Start folded to the header row. The composer sets it when the plan dock is showing.',
+        description: 'Start folded to the header row.',
       },
       {
         name: 'onPromoteToSteer / onEdit / onCancel',

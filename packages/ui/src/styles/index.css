@@ -3782,28 +3782,19 @@ body,
   }
 }
 
-/* <QueuedFollowUpStrip />: queued follow-ups, docked as a tab on the composer's top edge like the plan dock. Folded
-   it is one header row (count, the next prompt, a chevron); open it lists each prompt with icon actions. With the
-   plan dock below, it sits on top of it, inset, so the two read as stacked tabs instead of two cards. */
-.ura-cmp-queue-dock {
+/* <QueuedFollowUpStrip />: queued follow-ups as an inset well at the top of the composer box, above where you
+   type. Folded it is one header row (count, the next prompt, a chevron); open it lists each prompt with icon
+   actions. It lives inside the shell, so it never stacks with the plan dock on the shell's top edge. */
+.ura-cmp-queue {
   --ura-cmp-plan-pad: 3px;
-  --ura-cmp-plan-radius: calc(var(--ura-radius-panel) - var(--ura-space-1));
-  position: relative;
-  margin-block-end: calc(var(--ura-cmp-hairline) * -1);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-block-end: 0;
-  border-radius: var(--ura-cmp-plan-radius) var(--ura-cmp-plan-radius) 0 0;
-  background: var(--ura-bg-surface);
-  background-clip: padding-box;
+  --ura-cmp-plan-radius: calc(var(--ura-radius-panel) - var(--ura-space-1_5));
+  margin: var(--ura-space-1_5) var(--ura-space-1_5) 0;
+  border-radius: var(--ura-cmp-plan-radius);
+  background: var(--ura-element-fill-rest);
   corner-shape: superellipse(1.35);
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
   animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
-}
-
-.ura-chat-composer-dock:has(.ura-cmp-plan-dock) .ura-cmp-queue-dock {
-  margin-inline: var(--ura-space-3);
-  background: var(--ura-bg-elevated);
 }
 
 .ura-cmp-queue-head {
@@ -19469,7 +19460,7 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: reduce) {
   .ura-thread-status-dot,
-  .ura-cmp-queue-dock,
+  .ura-cmp-queue,
   .ura-cmp-queue-row,
   .ura-subagent-pill,
   .ura-subagent-step-row,
@@ -19491,7 +19482,7 @@ span.ura-thinking-detail {
 }
 
 [data-reduced-motion="true"] .ura-thread-status-dot,
-[data-reduced-motion="true"] .ura-cmp-queue-dock,
+[data-reduced-motion="true"] .ura-cmp-queue,
 [data-reduced-motion="true"] .ura-cmp-queue-row,
 [data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
