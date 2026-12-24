@@ -536,27 +536,33 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     },
   );
 
-  test('13. a positive glob cannot re-include .env files or .git', async () => {
-    writeFileSync(join(worktree, '.env.local'), 'needle\n');
-    mkdirSync(join(worktree, '.git'), { recursive: true });
-    writeFileSync(join(worktree, '.git', 'config'), 'needle\n');
-    const { spawns, call } = makeHost();
-    for (const glob of ['.env*', '**/.env.local', '.git/**', '**']) {
-      const matches = (await call('rg', 'search', 'needle', { glob })) as RgMatch[];
-      expect(matches.map((m) => m.file)).toEqual(glob === '**' ? ['hello.txt'] : []);
-      const args = spawns.at(-1)?.args ?? [];
-      expect(args.lastIndexOf('!.env*')).toBeGreaterThan(args.indexOf(glob));
-    }
-  });
+  test.skipIf(!Bun.which('rg'))(
+    '13. a positive glob cannot re-include .env files or .git',
+    async () => {
+      writeFileSync(join(worktree, '.env.local'), 'needle\n');
+      mkdirSync(join(worktree, '.git'), { recursive: true });
+      writeFileSync(join(worktree, '.git', 'config'), 'needle\n');
+      const { spawns, call } = makeHost();
+      for (const glob of ['.env*', '**/.env.local', '.git/**', '**']) {
+        const matches = (await call('rg', 'search', 'needle', { glob })) as RgMatch[];
+        expect(matches.map((m) => m.file)).toEqual(glob === '**' ? ['hello.txt'] : []);
+        const args = spawns.at(-1)?.args ?? [];
+        expect(args.lastIndexOf('!.env*')).toBeGreaterThan(args.indexOf(glob));
+      }
+    },
+  );
 
-  test('14. output past 2 MiB stops the child with output_limit_exceeded', async () => {
-    writeFileSync(join(worktree, 'big.txt'), `needle ${'x'.repeat(3 * 1024 * 1024)}\n`);
-    const { call } = makeHost();
-    await expect(call('rg', 'search', 'needle')).rejects.toMatchObject({
-      name: 'ScriptHostError',
-      code: 'output_limit_exceeded',
-    });
-  });
+  test.skipIf(!Bun.which('rg'))(
+    '14. output past 2 MiB stops the child with output_limit_exceeded',
+    async () => {
+      writeFileSync(join(worktree, 'big.txt'), `needle ${'x'.repeat(3 * 1024 * 1024)}\n`);
+      const { call } = makeHost();
+      await expect(call('rg', 'search', 'needle')).rejects.toMatchObject({
+        name: 'ScriptHostError',
+        code: 'output_limit_exceeded',
+      });
+    },
+  );
 
   test('15. fs.read and fs.readDelta take regular files up to 512 KB', async () => {
     writeFileSync(join(worktree, 'max.txt'), 'a'.repeat(MAX_HOST_FILE_BYTES));
