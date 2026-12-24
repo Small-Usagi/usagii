@@ -670,6 +670,7 @@ export const EN_CATALOG = {
   'chat.composer.attachments.remove': 'Remove attachment {label}',
   'chat.composer.attachments.kind.session': 'Session',
   'chat.composer.attachments.kind.file': 'File',
+  'chat.composer.attachments.kind.folder': 'Folder',
   'chat.composer.attachments.kind.pr': 'Pull request',
   'chat.composer.attachments.kind.issue': 'Issue',
   'chat.composer.attachments.kind.image': 'Image',

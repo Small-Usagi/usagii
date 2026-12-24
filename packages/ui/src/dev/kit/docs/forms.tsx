@@ -1,7 +1,9 @@
-import { createSignal } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { createSignal, For } from 'solid-js';
 import { Checkbox } from '../../../components/primitives/Checkbox';
 import { Textarea } from '../../../components/primitives/Textarea';
 import {
+  AttachmentChip,
   Button,
   CheckboxRowList,
   ColorPicker,
@@ -23,7 +25,17 @@ import {
   toast,
 } from '../../../primitives';
 import { TitleInput } from '../../../primitives/form';
-import { CircleCheck, Pulse } from '../../../primitives/icon';
+import {
+  CircleCheck,
+  FileTypeIcon,
+  GitPullRequest,
+  Globe,
+  Image,
+  IssueDot,
+  MessageSquare,
+  MessageSquareQuote,
+  Pulse,
+} from '../../../primitives/icon';
 import {
   CornersCompare,
   type CornersMode,
@@ -1059,12 +1071,183 @@ export const formDocs: readonly ComponentDocEntry[] = [
     },
   },
   {
+    id: 'attachment-chip',
+    name: 'AttachmentChip',
+    section: 'forms',
+    status: 'canonical',
+    summary:
+      'The one chip for anything attached to a message: a file, a picture, a browser annotation, a quote, a session, or a pull request or issue. A soft pill with an icon, the name and an optional X. Pressing it opens a short preview above it: what it is, its full name, a picture or a passage when there is one, and a few facts. The composer, sent messages, GenUI quote chips, the GitHub attach window and InlineAttachmentBar all use it.',
+    guidelines: {
+      doUse: [
+        'Give each kind its own icon: the file-type icon for files, a picture for images, a globe for annotations.',
+        'Pass a preview, so pressing the chip shows what was attached without leaving the chat.',
+        'Mark a file or pull request that could not be read with data-failed, which draws a red outline.',
+      ],
+      avoid: [
+        'Adding a class to restyle it; the chip has one look everywhere.',
+        'Putting buttons in the preview; it only shows what was attached.',
+      ],
+    },
+    importStatement: "import { AttachmentChip } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/controls/AttachmentChip.tsx',
+    props: [
+      {
+        name: 'label',
+        type: 'string',
+        description: 'The name in the chip; it truncates past 220px.',
+      },
+      { name: 'icon', type: 'JSX.Element', description: 'The kind icon in front of the name.' },
+      {
+        name: 'preview',
+        type: '{ kind, title?, meta?, imageUrl?, imageAlt?, body? }',
+        description: 'Makes the chip a button that opens this preview above it.',
+      },
+      {
+        name: 'onRemove / removeLabel',
+        type: '() => void / string',
+        description: 'Shows the X and names it for screen readers.',
+      },
+      {
+        name: 'open',
+        type: 'button attributes',
+        description:
+          'Gives the label its own button behaviour instead of the preview, such as a menu.',
+      },
+      {
+        name: 'data',
+        type: 'Record<data-*, string>',
+        description: 'State attributes on the chip, such as data-failed="true".',
+      },
+      { name: 'as', type: "'span' | 'li'", description: 'Element to render; li inside a list.' },
+    ],
+    playground: () => {
+      const [removable, setRemovable] = createSignal(true);
+      const [gone, setGone] = createSignal<readonly string[]>([]);
+      const picture =
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="168"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f4c9a8"/><stop offset="1" stop-color="#b9c9f2"/></linearGradient></defs><rect width="320" height="168" fill="url(#g)"/><rect x="24" y="24" width="140" height="18" rx="9" fill="#fff" opacity=".8"/><rect x="24" y="56" width="272" height="88" rx="10" fill="#fff" opacity=".55"/></svg>',
+        );
+      const chips: ReadonlyArray<{
+        readonly id: string;
+        readonly label: string;
+        readonly icon: () => JSX.Element;
+        readonly preview: {
+          kind: string;
+          title?: string;
+          meta?: readonly string[];
+          imageUrl?: string;
+          body?: string;
+        };
+        readonly failed?: boolean;
+      }> = [
+        {
+          id: 'file',
+          label: 'design-spec.md',
+          icon: () => <FileTypeIcon path="design-spec.md" class="w-3 h-3 shrink-0" />,
+          preview: { kind: 'File', meta: ['docs/design-spec.md', '4.7 KB'] },
+        },
+        {
+          id: 'image',
+          label: 'screenshot.png',
+          icon: () => <Image class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />,
+          preview: { kind: 'Image', meta: ['1280 × 672', '125.4 KB'], imageUrl: picture },
+        },
+        {
+          id: 'annotation',
+          label: 'Button · localhost:5173',
+          icon: () => <Globe class="w-3 h-3 shrink-0" aria-hidden="true" />,
+          preview: {
+            kind: 'Browser annotation',
+            title: 'Save button on Settings',
+            imageUrl: picture,
+            meta: ['localhost:5173/settings'],
+            body: 'This sits too close to the footer. Give it the same gap as Cancel.',
+          },
+        },
+        {
+          id: 'quote',
+          label: 'Revenue by region',
+          icon: () => (
+            <MessageSquareQuote class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+          ),
+          preview: {
+            kind: 'Quote',
+            meta: ['From the chart above'],
+            body: 'Why did APAC drop in March when the other regions grew?',
+          },
+        },
+        {
+          id: 'session',
+          label: 'Auth refactor plan',
+          icon: () => <MessageSquare class="w-3 h-3 shrink-0" aria-hidden="true" />,
+          preview: {
+            kind: 'Session',
+            meta: ['Claude Code', '42 messages', 'Yesterday'],
+            body: 'Moved token refresh into the session store and dropped the old middleware.',
+          },
+        },
+        {
+          id: 'pr',
+          label: '#191 Smooth harness wave',
+          icon: () => <GitPullRequest class="w-3 h-3 shrink-0" aria-hidden="true" />,
+          preview: {
+            kind: 'Pull request',
+            title: 'Smooth harness wave, in-composer queue, in-place compaction summary',
+            meta: ['Small-Usagi/usagii#191', 'Open', '+741 −333'],
+          },
+        },
+        {
+          id: 'issue',
+          label: '#188 Long chats load only 1,024 rows',
+          icon: () => <IssueDot class="w-3 h-3 shrink-0" aria-hidden="true" />,
+          preview: { kind: 'Issue', meta: ['Small-Usagi/usagii#188', 'Open'] },
+        },
+        {
+          id: 'failed',
+          label: '#77 Could not read',
+          icon: () => <GitPullRequest class="w-3 h-3 shrink-0" aria-hidden="true" />,
+          preview: { kind: 'Pull request', meta: ['This pull request could not be read.'] },
+          failed: true,
+        },
+      ];
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <For each={chips.filter((chip) => !gone().includes(chip.id))}>
+              {(chip) => (
+                <AttachmentChip
+                  icon={chip.icon()}
+                  label={chip.label}
+                  title={chip.label}
+                  preview={chip.preview}
+                  previewLabel={`Preview ${chip.label}`}
+                  data={chip.failed ? { 'data-failed': 'true' } : undefined}
+                  onRemove={removable() ? () => setGone((g) => [...g, chip.id]) : undefined}
+                  removeLabel={`Remove ${chip.label}`}
+                />
+              )}
+            </For>
+          </div>
+          <div class="flex items-center gap-2">
+            <Button size="xs" variant="secondary" onClick={() => setRemovable((v) => !v)}>
+              {removable() ? 'Hide the X' : 'Show the X'}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setGone([])}>
+              Bring all back
+            </Button>
+          </div>
+        </div>
+      );
+    },
+  },
+  {
     id: 'inline-attachment-bar',
     name: 'InlineAttachmentBar',
     section: 'forms',
     status: 'canonical',
     summary:
-      'Compact attachment chip tray with file picker trigger and removable attachment pills for forms and GenUI response bars.',
+      'Compact attachment tray with a file picker and a row of AttachmentChip pills, for forms and GenUI response bars. Pressing a chip previews the file: its size, and the picture for an image.',
     guidelines: {
       doUse: [
         'Use it in forms and GenUI response bars where people attach files to an answer.',

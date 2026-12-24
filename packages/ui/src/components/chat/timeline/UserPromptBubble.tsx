@@ -9,12 +9,14 @@ import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-sess
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
 import { githubLabels } from '../../../lib/github-attach';
+import { AttachmentChip } from '../../../primitives/controls/AttachmentChip';
 import {
   Check,
   Copy,
   FileTypeIcon,
   GitPullRequest,
   Globe,
+  Image,
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
@@ -36,15 +38,15 @@ export interface UserPromptBubbleProps {
 /** How the composer writes an attached file, session or browser annotation, a `!file:` mention and a `!pr:` or `!issue:` chip. */
 const REFERENCE =
   /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
-const CHIP = 'ura-chat-ref-chip';
 
 /** Message text with each attached file, session, annotation, pull request or issue shown as a chip instead of its raw reference. */
 export function MessageText(props: {
   readonly text: string;
   readonly github?: ReadonlyMap<string, string>;
 }): JSX.Element {
+  const t = usePrimitiveTranslate();
   const pieces = createMemo(() => {
-    const out: Array<string | { kind: string; target: string; label: string }> = [];
+    const out: Array<string | { kind: string; target: string; label: string; ref?: string }> = [];
     let end = 0;
     for (const match of props.text.matchAll(REFERENCE)) {
       const [raw, attached, attachedTarget = '', name, mentioned, ref = '', github] = match;
@@ -53,7 +55,7 @@ export function MessageText(props: {
       if (github && !title) continue;
       if (match.index > end) out.push(props.text.slice(end, match.index));
       if (github && title) {
-        out.push({ kind: github, target: title, label: title });
+        out.push({ kind: github, target: title, label: title, ref });
         end = match.index + raw.length;
         continue;
       }
@@ -71,29 +73,57 @@ export function MessageText(props: {
         if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
         if (piece.kind === 'pr' || piece.kind === 'issue') {
           return (
-            <span class={CHIP} title={piece.target} data-reference={piece.kind}>
-              {piece.kind === 'pr' ? (
-                <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
-              ) : (
-                <IssueDot class="size-3 shrink-0" aria-hidden="true" />
-              )}
-              <span>{piece.label}</span>
-            </span>
+            <AttachmentChip
+              title={piece.target}
+              data={{ 'data-reference': piece.kind }}
+              preview={{
+                kind: t(`chat.composer.attachments.kind.${piece.kind as 'pr' | 'issue'}`),
+                title: piece.label,
+                meta: piece.ref ? [piece.ref] : undefined,
+              }}
+              icon={
+                piece.kind === 'pr' ? (
+                  <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <IssueDot class="size-3 shrink-0" aria-hidden="true" />
+                )
+              }
+              label={piece.label}
+            />
           );
         }
         const isFile = piece.kind === 'file' || piece.kind === 'folder';
         const title = isFile ? piece.target : piece.kind === 'browser' ? piece.label : undefined;
         return (
-          <span class={CHIP} title={title} data-reference={piece.kind}>
-            {isFile ? (
-              <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
-            ) : piece.kind === 'browser' ? (
-              <Globe class="size-3 shrink-0" aria-hidden="true" />
-            ) : (
-              <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
-            )}
-            <span>{piece.label}</span>
-          </span>
+          <AttachmentChip
+            title={title}
+            data={{ 'data-reference': piece.kind }}
+            preview={{
+              kind: t(
+                `chat.composer.attachments.kind.${
+                  piece.kind === 'folder'
+                    ? 'folder'
+                    : piece.kind === 'browser'
+                      ? 'browser'
+                      : piece.kind === 'session'
+                        ? 'session'
+                        : 'file'
+                }`,
+              ),
+              title: piece.label,
+              meta: isFile && piece.target !== piece.label ? [piece.target] : undefined,
+            }}
+            icon={
+              isFile ? (
+                <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+              ) : piece.kind === 'browser' ? (
+                <Globe class="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
+              )
+            }
+            label={piece.label}
+          />
         );
       }}
     </For>
@@ -127,9 +157,10 @@ export function MessageImage(props: {
     <Show
       when={src()}
       fallback={
-        <span class={CHIP}>
-          <span>{props.label}</span>
-        </span>
+        <AttachmentChip
+          icon={<Image class="size-3 shrink-0" aria-hidden="true" />}
+          label={props.label}
+        />
       }
     >
       {(url) => (
@@ -171,9 +202,25 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
     }
     if (part.kind === 'forge_ref') {
       return (
-        <span data-forge-ref={part.refId} data-denied={part.denied ? 'true' : 'false'} class={CHIP}>
-          <span>{part.denied ? t('chat.timeline.deniedAttachment') : part.label}</span>
-        </span>
+        <AttachmentChip
+          data={{ 'data-forge-ref': part.refId, 'data-denied': part.denied ? 'true' : 'false' }}
+          icon={
+            part.resourceKind === 'issue' ? (
+              <IssueDot class="size-3 shrink-0" aria-hidden="true" />
+            ) : (
+              <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
+            )
+          }
+          label={part.denied ? t('chat.timeline.deniedAttachment') : (part.label ?? '')}
+          preview={
+            part.denied
+              ? undefined
+              : {
+                  kind: t(`chat.composer.attachments.kind.${part.resourceKind ?? 'pr'}`),
+                  title: part.label,
+                }
+          }
+        />
       );
     }
     return <MessageText text={withoutSessionContext(part.text ?? '')} github={github()} />;

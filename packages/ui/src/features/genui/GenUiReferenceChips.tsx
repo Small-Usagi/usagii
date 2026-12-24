@@ -2,8 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import { Badge } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
-import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { MessageSquareQuote, X } from '../../primitives/icon';
+import { AttachmentChip } from '../../primitives/controls/AttachmentChip';
+import { MessageSquareQuote } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import type { GenUiQuotedReference } from './GenUiQuotePopover';
 
@@ -104,41 +104,32 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
               scheduleClose();
             };
             return (
-              <li
+              <AttachmentChip
+                as="li"
                 ref={(element) => {
-                  chip = element;
+                  chip = element as HTMLLIElement;
                 }}
-                class="ura-chat-ref-chip"
-                data-ref-kind={ref.kind}
-              >
-                <UnstyledButton
-                  type="button"
-                  variant="ref-chip-label"
-                  aria-describedby={active()?.id === ref.id ? tooltipId : undefined}
-                  onPointerEnter={show}
-                  onPointerLeave={leave}
-                  onFocus={focus}
-                  onBlur={blur}
-                  // Pressing the chip shows its description; Escape or a click outside hides it.
-                  onClick={show}
-                >
+                data={{ 'data-ref-kind': ref.kind }}
+                icon={
                   <MessageSquareQuote class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span class="truncate">{ref.title}</span>
-                </UnstyledButton>
-                <UnstyledButton
-                  type="button"
-                  variant="ref-chip-remove"
-                  onPointerEnter={show}
-                  onPointerLeave={leave}
-                  aria-label={t('chat.composer.refs.remove', { title: ref.title })}
-                  onClick={() => {
-                    if (target()?.id === ref.id) closeNow();
-                    props.onRemove(ref.id);
-                  }}
-                >
-                  <X class="stroke-icon w-3 h-3" aria-hidden="true" />
-                </UnstyledButton>
-              </li>
+                }
+                label={ref.title}
+                open={{
+                  'aria-describedby': active()?.id === ref.id ? tooltipId : undefined,
+                  onPointerEnter: show,
+                  onPointerLeave: leave,
+                  onFocus: focus,
+                  onBlur: blur,
+                  // Pressing the chip shows its description; Escape or a click outside hides it.
+                  onClick: show,
+                }}
+                removeLabel={t('chat.composer.refs.remove', { title: ref.title })}
+                removeProps={{ onPointerEnter: show, onPointerLeave: leave }}
+                onRemove={() => {
+                  if (target()?.id === ref.id) closeNow();
+                  props.onRemove(ref.id);
+                }}
+              />
             );
           }}
         </For>

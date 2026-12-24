@@ -656,6 +656,7 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.attachments.remove': '移除附件 {label}',
   'chat.composer.attachments.kind.session': '会话',
   'chat.composer.attachments.kind.file': '文件',
+  'chat.composer.attachments.kind.folder': '文件夹',
   'chat.composer.attachments.kind.pr': '拉取请求',
   'chat.composer.attachments.kind.issue': '议题',
   'chat.composer.attachments.kind.image': '图片',

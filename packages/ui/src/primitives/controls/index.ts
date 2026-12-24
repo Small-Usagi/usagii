@@ -10,6 +10,11 @@ export {
   type ActionRowVariant,
 } from './ActionRow';
 export {
+  AttachmentChip,
+  type AttachmentChipOpenProps,
+  type AttachmentChipProps,
+} from './AttachmentChip';
+export {
   Button,
   type ButtonProps,
   type ButtonRadius,
