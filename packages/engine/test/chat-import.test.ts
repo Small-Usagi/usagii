@@ -11,7 +11,13 @@ import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { createProjectStore } from '../src/db/project-store';
 import { createTurnStore } from '../src/db/turn-store';
-import { chatHomeOf, importChats, scanChats, utf8Pieces } from '../src/import/chat-importer';
+import {
+  chatHomeOf,
+  importChats,
+  importedChatHomes,
+  scanChats,
+  utf8Pieces,
+} from '../src/import/chat-importer';
 import { CHAT_SOURCES, type FoundChat, typedText } from '../src/import/chat-sources';
 import { createTempDirTracker } from './helpers/temp-dir';
 
@@ -340,6 +346,17 @@ describe('bringing chats in', () => {
     return { scan, result: await importChats({ db, principalId, items, ...more }) };
   };
 
+  test('a project names only the agents that still have chats to bring in', async () => {
+    const db = openProfile();
+    const home = temps.make('usagii-imp-who-');
+    await bring(db, [chat()], home);
+    const both = [chat(), chat({ source: 'pi', id: 'two', read: () => [] })];
+    const { scan } = await bring(db, both, home);
+    expect(scan.projects.map((project) => project.sources)).toEqual([['pi']]);
+    const again = await bring(db, [chat()], home);
+    expect(again.scan.projects.map((project) => project.sources)).toEqual([['claude-code']]);
+  });
+
   test('a chat keeps its dates, its texts and its project, and comes in once', async () => {
     const home = temps.make('usagii-imp-');
     const repo = join(home, 'code', 'app');
@@ -410,6 +427,30 @@ describe('bringing chats in', () => {
     expect(chatHomeOf(join(home, 'loose'), home)?.project).toBe(join(home, 'loose'));
     expect(chatHomeOf(home, home)).toBeNull();
     expect(chatHomeOf(null, home)).toBeNull();
+  });
+
+  test('each imported chat is listed under its project, also from a worktree', async () => {
+    const home = temps.make('usagii-imp-homes-');
+    const repo = join(home, 'app');
+    const tree = join(home, 'trees', 'fix');
+    mkdirSync(join(repo, '.git', 'worktrees', 'fix'), { recursive: true });
+    put(join(tree, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'fix')}\n`);
+    const db = openProfile();
+    const said = (prompt: string) => () => [{ prompt, answer: '', at: AT }];
+    await createTurnStore(db, () => AT).createThread({ principalId, title: 'Own', commandId: 'c' });
+    await bring(
+      db,
+      [
+        chat({ id: 'main', folder: repo, read: said('One') }),
+        chat({ id: 'tree', folder: tree, read: said('Two') }),
+        chat({ id: 'loose', read: said('Three') }),
+      ],
+      home,
+    );
+    const [project] = createProjectStore(db, () => 1).listProjects();
+    const homes = importedChatHomes(db, principalId);
+    expect(Object.keys(homes)).toEqual([project?.projectId ?? '']);
+    expect(homes[project?.projectId ?? '']).toHaveLength(2);
   });
 
   test('a chat Usagii ran is skipped; the same words sent to two agents are two chats', async () => {
@@ -557,6 +598,7 @@ describe('import on the app channel', () => {
     expect(it.events.filter(({ topic }) => topic === 'import.progress').at(-1)?.data).toEqual({
       done: 2,
       total: 2,
+      project: { folder: a, sources: ['claude-code'], done: 2, total: 2, added: 2 },
     });
     await it.handle.dispose?.();
   });

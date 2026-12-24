@@ -63,6 +63,8 @@ export interface WorkspaceSession {
    * in the Workspace. Optional for test doubles.
    */
   readonly removeProject?: (projectId: string) => Promise<boolean>;
+  /** Reads the project list again after the engine added some itself; the open project stays. */
+  readonly refreshProjects?: () => Promise<void>;
   /**
    * Opens a project (and optionally one of its worktrees). Resolves with what happened: `missing`
    * when the project isn't registered, `superseded` when a newer selection took over, `failed`
@@ -367,6 +369,16 @@ export function createWorkspaceSession(
       }
     } catch (err) {
       if (isCurrentWorktreeRequest(request)) captureError(err);
+    }
+  };
+
+  const refreshProjects = async (): Promise<void> => {
+    if (activeProjectId() === null) return load();
+    try {
+      const res = await ipc.listProjects();
+      if (!disposed) setProjects(res.projects);
+    } catch (err) {
+      captureError(err);
     }
   };
 
@@ -1057,6 +1069,7 @@ export function createWorkspaceSession(
     createProject,
     createProjectWorktree,
     removeProject,
+    refreshProjects,
     selectProject,
     selectWorktree,
     openExplorerDir,
