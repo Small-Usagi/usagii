@@ -21,6 +21,7 @@ import type {
 import { applyLineEnding, preferredLineEnding } from '../git/line-endings';
 import { buildWslAutoVerifyKillScript } from '../orchestrator/auto-verify';
 import { addProjectEnv } from '../process/project-env';
+import { windowsPowerShellExe } from '../process/windows-cmd';
 import { defaultShellProbe, findGitBash } from '../pty/profiles';
 import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
@@ -385,7 +386,7 @@ function shellLine(
   return bash
     ? { command: bash, args: ['-c', `eval "$${SHELL_LINE_ENV}"`] }
     : {
-        command: 'powershell.exe',
+        command: windowsPowerShellExe(),
         args: [
           '-NoProfile',
           '-NonInteractive',

@@ -90,13 +90,14 @@ class CommandTransport implements Transport {
     Object.assign(env, variables);
     if (inWsl) forwardToWsl(env, Object.keys(variables));
     // A login shell inside WSL, because that is what puts npx and uvx on the PATH.
+    if (!program) throw new McpError('not_found', '');
     const command = inWsl ? 'wsl.exe' : Bun.which(program, { PATH: env.PATH ?? env.Path ?? '' });
     if (!command) throw new McpError('not_found', program);
     const child = this.runner.spawnManaged({
       worktreeRoot: cwd.startsWith('/') ? homedir() : cwd,
       command,
       args: inWsl
-        ? [...(cwd ? ['--cd', cwd] : []), '--', 'bash', '-lc', `exec ${server.address}`]
+        ? [...(cwd ? ['--cd', cwd] : []), '--', 'bash', '-lc', 'exec "$@"', '_', program, ...args]
         : args,
       env,
       label: 'mcp',
@@ -134,9 +135,27 @@ class CommandTransport implements Transport {
   async send(message: JSONRPCMessage): Promise<void> {
     const stdin = this.child?.process.stdin;
     if (this.ended || !stdin?.writable) throw new McpError('stopped', this.lastWords);
-    await new Promise<void>((resolve) => {
-      if (stdin.write(serializeMessage(message))) resolve();
-      else stdin.once('drain', resolve);
+    await new Promise<void>((resolve, reject) => {
+      if (stdin.write(serializeMessage(message))) {
+        resolve();
+        return;
+      }
+      const onDrain = () => {
+        cleanup();
+        resolve();
+      };
+      const onStop = () => {
+        cleanup();
+        reject(new McpError('stopped', this.lastWords));
+      };
+      const cleanup = () => {
+        stdin.off('drain', onDrain);
+        stdin.off('close', onStop);
+        stdin.off('error', onStop);
+      };
+      stdin.once('drain', onDrain);
+      stdin.once('close', onStop);
+      stdin.once('error', onStop);
     });
   }
 

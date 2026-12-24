@@ -634,6 +634,7 @@ export class BackgroundCompactor {
                 .filter(Boolean)
                 .join('\n\n');
               llmSummary = await writer.write(prompt, onPartial);
+              if (!llmSummary.trim()) throw new Error('empty_summary');
             }
             summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
             modelUsed = writer.label;

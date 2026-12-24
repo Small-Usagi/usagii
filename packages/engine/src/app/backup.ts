@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   BACKUP_REASONS,
   type BackupEntry,
@@ -325,6 +325,7 @@ export function applyPendingRestore(dbPath: string): boolean {
     rmSync(pending, { force: true });
     return true;
   } catch {
+    rmSync(`${dbPath}.restore.tmp`, { force: true });
     rmSync(pending, { force: true });
     return false;
   }
@@ -416,7 +417,13 @@ export function attachBackup(deps: {
     return restore(store.verified(folder, id), id);
   });
 
-  router.handle('backups.restoreFile', ({ path }) => restore(store.verifiedFile(path)));
+  router.handle('backups.restoreFile', async ({ path }) => {
+    const file = store.verifiedFile(path);
+    const { folder } = await config();
+    const protect =
+      resolve(dirname(file)) === resolve(folder) ? basename(file, '.sqlite') : undefined;
+    return restore(file, protect);
+  });
 
   router.handle('backups.openFolder', async () => {
     const { folder } = await config();

@@ -1,4 +1,4 @@
-﻿import { createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
@@ -21,10 +21,20 @@ interface RulesFile {
   readonly revision: string;
 }
 
+function resolveRulesPath(folder: string): string {
+  const link = join(folder, RULES_FILE);
+  const target = existsSync(link) ? realpathSync(link) : link;
+  if (target !== link && !target.startsWith(`${realpathSync(folder)}${sep}`)) {
+    throw new AppError('outside_project');
+  }
+  return target;
+}
+
 async function readRules(folder: string): Promise<RulesFile & { readonly crlf: boolean }> {
   let raw: string;
   try {
-    const bytes = await readFile(join(folder, RULES_FILE));
+    const target = resolveRulesPath(folder);
+    const bytes = await readFile(target);
     if (bytes.byteLength > RULES_MAX_BYTES) throw new AppError('rules_too_long');
     raw = bytes.toString('utf8');
   } catch (error) {
@@ -97,12 +107,8 @@ export function attachProject(deps: AttachProjectDeps): void {
     if (before.revision !== revision) throw new AppError('changed_on_disk');
     const body = before.crlf ? text.replaceAll('\n', '\r\n') : text;
     if (Buffer.byteLength(body) > RULES_MAX_BYTES) throw new AppError('rules_too_long');
-    const link = join(folder, RULES_FILE);
     // Write through a link to the file it names, but only inside the project.
-    const target = existsSync(link) ? realpathSync(link) : link;
-    if (target !== link && !target.startsWith(`${realpathSync(folder)}${sep}`)) {
-      throw new AppError('outside_project');
-    }
+    const target = resolveRulesPath(folder);
     const draft = join(dirname(target), `.${basename(target)}.${crypto.randomUUID()}.tmp`);
     try {
       await writeFile(draft, body, { flag: 'wx' });

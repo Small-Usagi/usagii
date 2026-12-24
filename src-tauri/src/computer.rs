@@ -440,46 +440,72 @@ mod native {
     }
 
     fn photograph(target: &Target) -> Result<Value, String> {
+        const MAX_PIXELS_BYTES: usize = 256 * 1024 * 1024;
         let failed = || "no_picture".to_string();
         let rect = target.rect()?;
-        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        let (width, height) = (rect.right.saturating_sub(rect.left), rect.bottom.saturating_sub(rect.top));
+        if width <= 0 || height <= 0 {
+            return Err(failed());
+        }
+        let byte_len = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .filter(|&bytes| bytes <= MAX_PIXELS_BYTES)
+            .ok_or_else(failed)?;
         // Without knowing where passwords are there is no picture.
         let mut hidden = platform::windows::password_rects(target.hwnd as isize)
             .map_err(|_| failed())?;
-        let mut pixels = vec![0u8; width as usize * height as usize * 4];
+        let mut pixels = vec![0u8; byte_len];
         let read = unsafe {
             let screen = GetDC(std::ptr::null_mut());
-            let memory = CreateCompatibleDC(screen);
-            let bitmap = CreateCompatibleBitmap(screen, width, height);
-            let before = SelectObject(memory, bitmap);
-            let printed = PrintWindow(target.hwnd, memory, PRINT_FULL_CONTENT);
-            SelectObject(memory, before);
-            let mut info: BITMAPINFO = std::mem::zeroed();
-            info.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                biHeight: -height,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..std::mem::zeroed()
-            };
-            let lines = GetDIBits(
-                memory,
-                bitmap,
-                0,
-                height as u32,
-                pixels.as_mut_ptr().cast(),
-                &mut info,
-                DIB_RGB_COLORS,
-            );
-            DeleteObject(bitmap);
-            DeleteDC(memory);
-            ReleaseDC(std::ptr::null_mut(), screen);
-            printed != 0 && lines == height
+            if screen.is_null() {
+                false
+            } else {
+                let memory = CreateCompatibleDC(screen);
+                if memory.is_null() {
+                    ReleaseDC(std::ptr::null_mut(), screen);
+                    false
+                } else {
+                    let bitmap = CreateCompatibleBitmap(screen, width, height);
+                    if bitmap.is_null() {
+                        DeleteDC(memory);
+                        ReleaseDC(std::ptr::null_mut(), screen);
+                        false
+                    } else {
+                        let before = SelectObject(memory, bitmap);
+                        let printed = PrintWindow(target.hwnd, memory, PRINT_FULL_CONTENT);
+                        SelectObject(memory, before);
+                        let mut info: BITMAPINFO = std::mem::zeroed();
+                        info.bmiHeader = BITMAPINFOHEADER {
+                            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                            biWidth: width,
+                            biHeight: -height,
+                            biPlanes: 1,
+                            biBitCount: 32,
+                            ..std::mem::zeroed()
+                        };
+                        let lines = GetDIBits(
+                            memory,
+                            bitmap,
+                            0,
+                            height as u32,
+                            pixels.as_mut_ptr().cast(),
+                            &mut info,
+                            DIB_RGB_COLORS,
+                        );
+                        DeleteObject(bitmap);
+                        DeleteDC(memory);
+                        ReleaseDC(std::ptr::null_mut(), screen);
+                        printed != 0 && lines == height
+                    }
+                }
+            }
         };
         if !read {
             return Err(failed());
         }
+        // The handle could have been recycled to Usagii or another app during capture.
+        target.check()?;
         // A field that moved or appeared in the meantime.
         hidden.extend(
             platform::windows::password_rects(target.hwnd as isize).map_err(|_| failed())?,
@@ -492,7 +518,9 @@ mod native {
             .flat_map(|p| [p[2], p[1], p[0]])
             .collect();
         for (left, top, right, bottom) in hidden {
-            let clamp = |value: i32, from: i32, max: usize| (value - from).clamp(0, max as i32) as usize;
+            let clamp = |value: i32, from: i32, max: usize| {
+                value.saturating_sub(from).clamp(0, max as i32) as usize
+            };
             let (from, to) = (clamp(left, rect.left, width), clamp(right, rect.left, width));
             for row in clamp(top, rect.top, height)..clamp(bottom, rect.top, height) {
                 rgb[(row * width + from) * 3..(row * width + to.max(from)) * 3].fill(0);
@@ -559,6 +587,7 @@ mod native {
         let text = |key: &str| args.get(key).and_then(Value::as_str);
         match text("action").unwrap_or_default() {
             kind @ ("press" | "set_text" | "focus") => {
+                target.check()?;
                 let request = UiaActionRequest {
                     generation: args.get("generation").and_then(Value::as_u64).unwrap_or(0),
                     ref_id: text("ref").unwrap_or_default().to_string(),
@@ -568,6 +597,7 @@ mod native {
                         _ => UiaActionKind::Focus,
                     },
                     value: text("text").map(str::to_string),
+                    window_hwnd: Some(target.hwnd as isize),
                 };
                 platform::default_platform().invoke(&request).map_err(|error| {
                     if error.starts_with("stale_ref") {
@@ -582,14 +612,18 @@ mod native {
                 target.bring_to_front()?;
                 let point = point_in(&target, args)?;
                 guard.check()?;
+                hands_off()?;
                 move_to(point);
                 std::thread::sleep(Duration::from_millis(40));
                 guard.check()?;
+                hands_off()?;
                 uncovered(&target, point)?;
                 if kind == "scroll" {
                     let steps = args.get("steps").and_then(Value::as_i64).unwrap_or(0).clamp(-30, 30);
                     for _ in 0..steps.abs() {
                         guard.check()?;
+                        hands_off()?;
+                        uncovered(&target, point)?;
                         let delta = if steps > 0 { -120 } else { 120 };
                         send(&[mouse(0, 0, delta, MOUSEEVENTF_WHEEL)]);
                         std::thread::sleep(Duration::from_millis(15));
@@ -620,7 +654,8 @@ mod native {
                         return Err(format!("{code}:{typed}"));
                     }
                     match field {
-                        Some(field) => write_letter(field, letter)?,
+                        Some(field) => write_letter(field, letter)
+                            .map_err(|code| format!("{code}:{typed}"))?,
                         None => type_letter(letter, keyboard),
                     }
                 }

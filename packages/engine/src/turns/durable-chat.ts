@@ -9627,6 +9627,9 @@ export class DurableChatService implements ContextChatDelegate {
         root,
         readOnly: policy.isReadOnly,
         ask: (call, signal) => this.askForMcpCall(input, policy, call, signal),
+        asks: (toolKey) =>
+          policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
+            .decision === 'ask',
         refuses: async (toolKey, args) =>
           policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
             .decision === 'deny' ||

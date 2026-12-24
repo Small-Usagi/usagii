@@ -1,6 +1,6 @@
 /** Rows and sections several Settings pages share. */
 import type { JSX } from '@solidjs/web';
-import { createSignal, Show, untrack } from 'solid-js';
+import { createEffect, createSignal, Show, untrack } from 'solid-js';
 import { Input, usePrimitiveTranslate } from '../../../components/primitives';
 import { HoldToConfirmButton } from '../../../primitives/controls';
 import {
@@ -50,6 +50,13 @@ export function FieldRow(props: {
 }) {
   const [draft, setDraft] = createSignal(untrack(() => props.value));
   const [ownError, setOwnError] = createSignal<string>();
+  createEffect(
+    () => props.value,
+    (value) => {
+      setDraft(value);
+      setOwnError(undefined);
+    },
+  );
   const error = () => ownError() ?? props.error;
   const save = (event: Event) => {
     const typed = (event.target as HTMLInputElement).value?.trim();

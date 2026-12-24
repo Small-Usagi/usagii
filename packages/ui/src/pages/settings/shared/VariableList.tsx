@@ -183,16 +183,19 @@ function VariableRow(props: {
     if (taken) return fail('name_taken');
     if (saved === undefined && typedValue === '') return fail('missing_value');
     busy = true;
-    const code = await props.onSave({
-      ...(saved === undefined ? {} : { from: saved }),
-      name: typedName,
-      ...(typedValue === '' ? {} : { value: typedValue }),
-    });
-    busy = false;
-    fail(code);
-    if (code) return;
-    setValue('');
-    props.onDone?.();
+    try {
+      const code = await props.onSave({
+        ...(saved === undefined ? {} : { from: saved }),
+        name: typedName,
+        ...(typedValue === '' ? {} : { value: typedValue }),
+      });
+      fail(code);
+      if (code) return;
+      setValue('');
+      props.onDone?.();
+    } finally {
+      busy = false;
+    }
   };
 
   return (
@@ -216,11 +219,15 @@ function VariableRow(props: {
           if (lines.length === 0) return;
           event.preventDefault();
           busy = true;
-          void props.onPaste(lines).then((code) => {
-            busy = false;
-            fail(code);
-            if (!code) props.onDone?.();
-          });
+          void props
+            .onPaste(lines)
+            .then((code) => {
+              fail(code);
+              if (!code) props.onDone?.();
+            })
+            .finally(() => {
+              busy = false;
+            });
         }}
       >
         <Input

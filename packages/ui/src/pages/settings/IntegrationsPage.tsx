@@ -470,9 +470,12 @@ function AccountRow(props: {
 /** `gitlab.example.com` from whatever was typed, or `null`. */
 function hostIn(typed: string): string | null {
   const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
-  if (!URL.canParse(address)) return null;
-  const { host } = new URL(address);
-  return /^[a-z0-9.-]+\.[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : null;
+  try {
+    const { host } = new URL(address);
+    return /^[a-z0-9.-]+\.[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Needs a button: leaving the field must not open a browser window. */

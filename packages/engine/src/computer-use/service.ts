@@ -403,6 +403,7 @@ class ComputerTurn {
     const stop = () =>
       void this.deps.host('computer.stop', {}, { timeoutMs: 5_000 }).catch(() => undefined);
     signal.addEventListener('abort', stop, { once: true });
+    let current = settings;
     try {
       for (;;) {
         try {
@@ -412,7 +413,7 @@ class ComputerTurn {
             {
               window: window.window,
               app: window.app,
-              pause: settings.pause,
+              pause: current.pause,
               resume: this.fresh,
               ...action,
             },
@@ -435,6 +436,17 @@ class ComputerTurn {
               `The user stepped in after ${typed} characters and lets you go on. Look at the window first.`,
             );
           }
+          // Re-read settings in case the user turned off computer use, switched to Only look, or blocked the app while paused.
+          current = await this.deps.settings(this.input.root);
+          if (!current.enabled) throw new Refusal('Computer use is off.');
+          if (!current.control) {
+            throw new Refusal(
+              'Computer use is set to "Only look". You may inspect windows, not act on them.',
+            );
+          }
+          if (policyFor(current, window.app) === 'deny') {
+            throw new Refusal(`You may not use ${window.name}.`);
+          }
         }
       }
     } finally {
@@ -443,7 +455,8 @@ class ComputerTurn {
   }
 
   private actionFor(name: string, window: Window, args: Args): Record<string, unknown> {
-    const seen = this.seen.get(window.window);
+    const rawSeen = this.seen.get(window.window);
+    const seen = rawSeen?.app === window.app ? rawSeen : undefined;
     const written = (key: string): string => {
       const value = args[key];
       if (typeof value !== 'string') throw new Refusal(`"${key}" is missing.`);
@@ -467,8 +480,13 @@ class ComputerTurn {
         return middle;
       }
       const { x, y } = args;
-      if (typeof x !== 'number' || typeof y !== 'number') {
-        if (name === 'scroll') return { x: 0.5, y: 0.5 };
+      if (
+        typeof x !== 'number' ||
+        typeof y !== 'number' ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y)
+      ) {
+        if (name === 'scroll' && x === undefined && y === undefined) return { x: 0.5, y: 0.5 };
         throw new Refusal('Give a ref, or x and y.');
       }
       if (!seen?.picture) throw new Refusal('Look at the window with picture first.');
@@ -509,7 +527,8 @@ class ComputerTurn {
 const text = (value: string): Reply => ({ content: [{ type: 'text', text: value }] });
 
 const policyFor = (settings: ComputerSettings, app: string): 'allow' | 'ask' | 'deny' =>
-  settings.apps.find((rule) => rule.id.toLowerCase() === app)?.policy ?? settings.rest;
+  settings.apps.find((rule) => rule.id.toLowerCase() === app.toLowerCase())?.policy ??
+  settings.rest;
 
 const listed = (windows: readonly Window[]): string =>
   windows.length === 0
@@ -531,7 +550,9 @@ function outline(window: Window, { generation, truncated, nodes }: UiaSnapshot):
         node.controlType === 'Element' ? '' : node.controlType,
         node.name ? JSON.stringify(node.name) : '',
         node.password ? '(password, hidden)' : '',
-        node.value && node.value !== node.name ? `= ${JSON.stringify(node.value)}` : '',
+        !node.password && node.value && node.value !== node.name
+          ? `= ${JSON.stringify(node.value)}`
+          : '',
       ];
       return parts.filter(Boolean).join(' ');
     });

@@ -72,6 +72,9 @@ pub struct UiaActionRequest {
     pub action: UiaActionKind,
     #[serde(default)]
     pub value: Option<String>,
+    /// Optional target window handle; when provided, invoke refuses (`stale_ref`) if the active snapshot belongs to a different window.
+    #[serde(default)]
+    pub window_hwnd: Option<isize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

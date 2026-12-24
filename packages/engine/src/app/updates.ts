@@ -189,9 +189,12 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
     settings: ctx.settings,
   });
   const run = (): void => {
-    void ctx.settings.get('updates').then(({ automatic }) => {
-      if (automatic) check();
-    });
+    void ctx.settings
+      .get('updates')
+      .then(({ automatic }) => {
+        if (automatic) check();
+      })
+      .catch(() => undefined);
   };
   const first = setTimeout(run, 30_000);
   const daily = setInterval(run, 24 * 3_600_000);

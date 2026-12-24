@@ -9,8 +9,8 @@ export function createListDrag(
   const [dragging, setDragging] = createSignal<string | null>(null);
   const flip = createFlipList({ spring: 'soft', exitGhosts: false });
   let list: HTMLElement | undefined;
-  let stopDrag: (() => void) | undefined;
-  onCleanup(() => stopDrag?.());
+  let detachDrag: (() => void) | undefined;
+  onCleanup(() => detachDrag?.());
 
   return {
     dragging,
@@ -24,7 +24,7 @@ export function createListDrag(
       if (target) move(id, target);
     },
     start: (id: string) => {
-      stopDrag?.();
+      detachDrag?.();
       setDragging(id);
       const onMove = (event: PointerEvent) => {
         const items = [...(list?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
@@ -39,15 +39,18 @@ export function createListDrag(
         const index = order().indexOf(target);
         if (index > from ? y > middle : y < middle) move(id, target);
       };
-      const end = () => {
-        stopDrag = undefined;
+      const detach = () => {
+        detachDrag = undefined;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
         window.removeEventListener('blur', end);
+      };
+      const end = () => {
+        detach();
         setDragging(null);
       };
-      stopDrag = end;
+      detachDrag = detach;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);

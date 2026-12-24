@@ -74,11 +74,14 @@ export function MessageImage(props: {
   createEffect(
     () => ({ digest: props.digest, read: props.read }),
     ({ digest, read }) => {
+      setSrc(undefined);
       if (!digest || !read) return undefined;
       let current = true;
-      void read(digest).then((url) => {
-        if (current) setSrc(url);
-      });
+      void read(digest)
+        .then((url) => {
+          if (current) setSrc(url);
+        })
+        .catch(() => undefined);
       return () => {
         current = false;
       };

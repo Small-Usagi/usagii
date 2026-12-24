@@ -262,6 +262,7 @@ function ProjectSettings(
     readonly appValue: () => boolean;
     readonly onChange: (on: boolean) => void;
     readonly onFollow: () => void;
+    readonly ready?: () => boolean;
     readonly locked?: () => boolean;
   }): JSX.Element => (
     <PropertyRow
@@ -277,7 +278,7 @@ function ProjectSettings(
       <Switch
         ariaLabel={t(row.label)}
         checked={row.on() && !row.locked?.()}
-        disabled={!setting.ready() || row.locked?.()}
+        disabled={!(row.ready ?? setting.ready)() || row.locked?.()}
         onChange={row.onChange}
       />
     </PropertyRow>
@@ -307,6 +308,7 @@ function ProjectSettings(
       label: `browserPage.${field}.label`,
       info: `browserPage.${field}.info`,
       glyph,
+      ready: browser.ready,
       on: () => browser.value(root)[field],
       changed: () => browser.own(root)[field] !== undefined,
       appValue: () => browser.value()[field],
@@ -321,6 +323,7 @@ function ProjectSettings(
     readonly name: string;
     readonly description: string;
     readonly leading: JSX.Element;
+    readonly ready?: () => boolean;
     readonly on: () => boolean;
     readonly appOn: () => boolean;
     readonly changed: () => boolean;
@@ -343,7 +346,7 @@ function ProjectSettings(
       <Switch
         ariaLabel={t('projectPage.member.use', { name: row.name, project: props.name })}
         checked={row.on() && !row.locked?.()}
-        disabled={!setting.ready() || row.locked?.() || row.fixed?.()}
+        disabled={!(row.ready ?? setting.ready)() || row.locked?.() || row.fixed?.()}
         onChange={row.onChange}
       />
     </PropertyRow>
@@ -351,13 +354,17 @@ function ProjectSettings(
   const listSwitch = (list: typeof skillSwitches | typeof pluginSwitches | typeof mcpSwitches) => {
     const mine = () => list.own(root).projectEnabled ?? {};
     return {
+      ready: list.ready,
       on: (key: string) => isSwitchedOn(list.value(root), key),
       appOn: (key: string) => list.value().enabled[key] ?? true,
       changed: (key: string) => mine()[key] !== undefined,
       count: (keys: readonly string[]) => keys.filter((key) => mine()[key] !== undefined).length,
-      set: (key: string, on: boolean) =>
-        void list.save({ projectEnabled: { ...mine(), [key]: on } }, root),
+      set: (key: string, on: boolean) => {
+        if (!list.ready()) return;
+        void list.save({ projectEnabled: { ...mine(), [key]: on } }, root);
+      },
       follow: (key: string) => {
+        if (!list.ready()) return;
         const { [key]: _dropped, ...rest } = mine();
         void (Object.keys(rest).length === 0
           ? list.reset({ project: root, fields: ['projectEnabled'] })
@@ -647,6 +654,7 @@ function ProjectSettings(
                   ? t(`integrations.vendor.${server.vendor}`)
                   : server.address,
                 leading: rowIcon(server.vendor ? INTEGRATION_MARKS[server.vendor] : Plug),
+                ready: serverList.ready,
                 on: () => serverList.on(server.id),
                 appOn: () => serverList.appOn(server.id),
                 changed: () => serverList.changed(server.id),
@@ -671,6 +679,7 @@ function ProjectSettings(
                   ? t('projectPage.skills.fromRepo', { description: skill.description })
                   : skill.description,
               leading: rowIcon(Sparkles),
+              ready: skillList.ready,
               on: () => skillList.on(skill.key),
               appOn: () => skillList.appOn(skill.key),
               changed: () => skillList.changed(skill.key),
@@ -691,6 +700,7 @@ function ProjectSettings(
               name: plugin.name,
               description: plugin.description,
               leading: rowIcon(Puzzle),
+              ready: pluginList.ready,
               on: () => pluginList.on(plugin.id),
               appOn: () => pluginList.appOn(plugin.id),
               changed: () => pluginList.changed(plugin.id),
@@ -711,11 +721,14 @@ function ProjectSettings(
             return 'saved';
           }}
           back={() =>
-            backTo(
-              'homepage',
-              t('browserPage.homepage.label'),
-              () => URL.parse(props.homepage())?.host || props.homepage(),
-            )
+            backTo('homepage', t('browserPage.homepage.label'), () => {
+              const raw = props.homepage();
+              try {
+                return new URL(raw).host || raw;
+              } catch {
+                return raw;
+              }
+            })
           }
         />
         <PropertyRow
@@ -748,6 +761,7 @@ function ProjectSettings(
           label: 'projectPage.computer.title',
           info: 'projectPage.computer.info',
           glyph: CursorPointer,
+          ready: computer.ready,
           on: () => computer.value(root).enabled,
           changed: () => computer.own(root).enabled !== undefined,
           appValue: () => computer.value().enabled,

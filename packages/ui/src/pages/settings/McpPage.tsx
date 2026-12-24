@@ -176,11 +176,18 @@ function nameProblem(
     : undefined;
 }
 
+function isValidUrl(address: string): boolean {
+  try {
+    new URL(address);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function addressProblem(t: Translate, address: string): string | undefined {
   if (address === '') return t('mcp.error.no_address');
-  return isWebAddress(address) && !URL.canParse(address)
-    ? t('mcp.error.invalid_address')
-    : undefined;
+  return isWebAddress(address) && !isValidUrl(address) ? t('mcp.error.invalid_address') : undefined;
 }
 
 function RunsInRow(props: {

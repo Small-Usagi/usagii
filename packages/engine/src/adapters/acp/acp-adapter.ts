@@ -1540,7 +1540,11 @@ export class AcpAdapter implements AdapterContract {
       }
 
       const asksItself =
-        toolKind !== 'execute' && toolKind !== 'edit' && this.options.asksItself?.(title) === true;
+        toolKind !== 'execute' &&
+        toolKind !== 'edit' &&
+        toolKind !== 'delete' &&
+        toolKind !== 'move' &&
+        this.options.asksItself?.(title) === true;
       const asked = asksItself
         ? undefined
         : this.options.approvals.requestApproval(
@@ -1647,17 +1651,19 @@ export class AcpAdapter implements AdapterContract {
         }
         return { outcome: { outcome: 'cancelled' } };
       }
-      this.commitApprovedPermission(approvedCall);
-      const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
-        ?.command;
-      if (typeof command === 'string') {
-        this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
-      } else if (
-        (toolKind === 'edit' || toolKind === 'other') &&
-        affectedPaths.length === 1 &&
-        affectedPaths[0]
-      ) {
-        this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+      if (!asksItself) {
+        this.commitApprovedPermission(approvedCall);
+        const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
+          ?.command;
+        if (typeof command === 'string') {
+          this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
+        } else if (
+          (toolKind === 'edit' || toolKind === 'other') &&
+          affectedPaths.length === 1 &&
+          affectedPaths[0]
+        ) {
+          this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+        }
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
     }

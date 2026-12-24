@@ -49,9 +49,8 @@ export function SectionTabs(props: SectionTabsProps): JSX.Element {
   // The ref fires before the strip is attached, so the scroll body is resolved per event: one capture listener on
   // the document (scroll does not bubble) that only reacts to the sheet body this strip lives in.
   createEffect(
-    () => listEl(),
-    (list) => {
-      const sectionId = props.sectionId;
+    () => ({ list: listEl(), sectionId: props.sectionId }),
+    ({ list, sectionId }) => {
       if (!list || !sectionId) return;
       const onScroll = (event: Event) => {
         const root = scroller();

@@ -1,4 +1,4 @@
-﻿import { createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
@@ -30,8 +30,10 @@ export function mainCheckoutOf(root: string): string | null {
   try {
     const link = join(root, '.git');
     if (!statSync(link).isFile()) return null;
-    const target = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(link, 'utf8'))?.[1];
-    const main = /^(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(target ?? '')?.[1];
+    const raw = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(link, 'utf8'))?.[1];
+    if (!raw) return null;
+    const target = /^(?:[a-z]:[\\/]|\\\\|\/)/i.test(raw) ? raw : join(root, raw);
+    const main = /^(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(target)?.[1];
     return main ?? null;
   } catch {
     return null;
@@ -77,8 +79,14 @@ export class ProjectOverridesService {
 
   private async findOwner(root: string): Promise<string> {
     const projects = await this.deps.projects();
-    const find = (path: string): string | undefined =>
-      projects.find((project) => folderKey(project.rootPath) === folderKey(path))?.rootPath;
+    const find = (path: string): string | undefined => {
+      const want = folderKey(path);
+      return projects.find(
+        (project) =>
+          folderKey(project.rootPath) === want ||
+          folderKey(projectFolder(project.rootPath, project.distro)) === want,
+      )?.rootPath;
+    };
     const own = find(root);
     if (own) return own;
     const main = mainCheckoutOf(root);

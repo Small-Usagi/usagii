@@ -52,6 +52,8 @@ export interface McpTurnInput {
   readonly ask: (call: McpAsk, signal: AbortSignal) => Promise<boolean>;
   /** A permission rule of the user's, or a plugin, forbids this call. */
   readonly refuses: (toolKey: string, args: Record<string, unknown>) => Promise<boolean>;
+  /** A permission rule or agent tool policy explicitly requires asking for this tool. */
+  readonly asks?: (toolKey: string) => boolean;
 }
 
 /** One server a turn can use, under the name agents see. */
@@ -149,7 +151,14 @@ export class McpService {
       .then((rows) => {
         const servers = new Map<string, McpStoredServer>();
         for (const row of rows) {
-          const parsed = mcpStoredServerSchema.safeParse(JSON.parse(row.json));
+          let raw: unknown;
+          try {
+            raw = JSON.parse(row.json);
+          } catch {
+            console.warn(`usagii-engine: MCP server ${row.scope} has invalid JSON; ignoring it`);
+            continue;
+          }
+          const parsed = mcpStoredServerSchema.safeParse(raw);
           if (!parsed.success) {
             console.warn(`usagii-engine: MCP server ${row.scope} can't be read; ignoring it`);
             continue;
@@ -343,6 +352,9 @@ export class McpService {
     readonly cli?: string | undefined;
   }): Promise<{ id: string; url: string | null }> {
     const { vendor, host = null, cli } = input;
+    if (cli !== undefined && (vendor !== 'github' || host !== null)) {
+      throw new AppError('invalid_vendor');
+    }
     const known = (await this.load()).get(vendor);
     if (cli !== undefined && known?.accounts.some((a) => a.source === 'cli' && a.login === cli)) {
       throw new AppError('already_connected');
@@ -594,6 +606,9 @@ export class McpService {
       const account = server.accounts.find((a) => a.id === accountId);
       const variables = await this.readVariables(id);
       if (account?.source === 'cli') {
+        if (server.vendor !== 'github' || account.host !== null) {
+          throw new McpError('signed_out');
+        }
         const token = await githubToken(account.login ?? '');
         if (!token) throw new McpError('cli_signed_out');
         variables.Authorization = `Bearer ${token}`;
@@ -788,17 +803,19 @@ export class McpService {
           return refuse('The user does not allow this tool.');
         }
         if (turn.readOnly && changes) return refuse('This chat is read-only.');
+        const ruleAsks = turn.asks?.(toolKey) === true;
         const asks =
-          server.approval === 'ask'
+          ruleAsks ||
+          (server.approval === 'ask'
             ? changes || server.vendor === null
-            : server.approval === 'inherit' && !turn.readOnly;
+            : server.approval === 'inherit' && !turn.readOnly);
         if (asks) {
           const details = JSON.stringify(params.arguments ?? {});
           const allowed = await turn.ask(
             {
               toolKey,
               title: `${server.name}: ${params.name}${details === '{}' ? '' : ` ${details}`}`,
-              force: server.approval === 'ask',
+              force: ruleAsks || server.approval === 'ask',
               ...(changes ? {} : { reads: true }),
             },
             signal,

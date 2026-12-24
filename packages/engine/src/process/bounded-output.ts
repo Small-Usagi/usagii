@@ -103,6 +103,7 @@ export async function runBoundedCommand(
     label: options.label,
     onOverflow: kill,
   });
+  void output.catch(() => undefined);
   try {
     const [exitCode, [stdout = '', stderr = '']] = await Promise.race([
       Promise.all([proc.exited, output]),

@@ -1663,6 +1663,30 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     _ => return Err(durable_rejected()),
                 }
             }
+            if let Some(mode) = obj.get("replayMode") {
+                match mode.as_str() {
+                    Some("lean" | "full") => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
+            if let Some(tokens) = obj.get("budgetTokens") {
+                match as_nonnegative_int(Some(tokens)) {
+                    Some(2_000..=64_000) => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
+            if let Some(model_id) = obj.get("targetModelId") {
+                if !bounded_text(Some(model_id), 1, 256) {
+                    return Err(durable_rejected());
+                }
+            }
+            if let Some(pid) = obj.get("targetProviderId") {
+                match pid {
+                    Value::Null => {}
+                    Value::String(s) if is_identifier(s) => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
             Ok(())
         }
         "thread.worktree.set" => {

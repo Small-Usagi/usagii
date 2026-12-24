@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Settings â†’ Plugins: small add-ons from a folder or a web address that add commands and skills, never run code.
  * A plugin is looked up first so its contents are shown before it is installed; installed plugins are switched on
  * or off here and their contributions show up in the `/` menu and the skills list.
@@ -113,12 +113,16 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
     stopReconnect();
   });
 
+  let lookupSeq = 0;
+
   const back = (): void => {
+    lookupSeq += 1;
     setView('list');
     setActionError(null);
   };
 
   const openAdd = (): void => {
+    lookupSeq += 1;
     setAddress('');
     setLookupId(null);
     setFound(undefined);
@@ -175,6 +179,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
     source: { readonly folder: string } | { readonly address: string },
   ): Promise<void> => {
     if (looking() || installing()) return;
+    const seq = ++lookupSeq;
     setLooking(true);
     setFound(undefined);
     setInstalled(undefined);
@@ -183,7 +188,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
     setEarlyFound(undefined);
     try {
       const result = await rpc.call('plugins.lookUp', source);
-      if (!alive) return;
+      if (!alive || seq !== lookupSeq) return;
       setLookupId(result.lookupId);
       const early = earlyFound();
       if (early && early.lookupId === result.lookupId) {
@@ -191,7 +196,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
         applyFound(early);
       }
     } catch (error) {
-      if (!alive) return;
+      if (!alive || seq !== lookupSeq) return;
       setLooking(false);
       setAddError(errorKey(codeOf(error)));
     }

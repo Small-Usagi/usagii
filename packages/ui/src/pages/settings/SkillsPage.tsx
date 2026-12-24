@@ -102,11 +102,16 @@ export function SkillsPage(): JSX.Element {
     );
   };
 
+  let openSeq = 0;
   const openSkill = (id: string): void => {
+    const seq = ++openSeq;
     setOpenId(id);
     setOpenError(null);
     setSaveError(null);
-    if (drafts()[id]) return;
+    if (drafts()[id]) {
+      setOpening(false);
+      return;
+    }
     setOpening(true);
     void rpc.call('skills.read', { id }).then(
       (text) => {
@@ -124,10 +129,10 @@ export function SkillsPage(): JSX.Element {
                 },
               },
         );
-        setOpening(false);
+        if (seq === openSeq && openId() === id) setOpening(false);
       },
       (error: unknown) => {
-        if (!alive) return;
+        if (!alive || seq !== openSeq || openId() !== id) return;
         setOpenError(codeOf(error));
         setOpening(false);
       },
@@ -158,7 +163,9 @@ export function SkillsPage(): JSX.Element {
       };
     },
     () => {
+      openSeq += 1;
       setOpenId(null);
+      setOpening(false);
       setOpenError(null);
       setSaveError(null);
     },
@@ -221,9 +228,9 @@ export function SkillsPage(): JSX.Element {
       }));
       reload();
     } catch (error) {
-      setSaveError(codeOf(error));
+      if (alive && openId() === id) setSaveError(codeOf(error));
     } finally {
-      setSaving(false);
+      if (alive) setSaving(false);
     }
   };
 

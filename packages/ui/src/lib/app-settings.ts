@@ -68,6 +68,7 @@ export function createAppSettings(rpc: AppRpc): AppSettings {
     const [error, setError] = createSyncedSignal<string | null>(null);
     let saved = EMPTY;
     let pending = 0;
+    let version = 0;
     let queue: Promise<unknown> = Promise.resolve();
 
     const accept = (next: StoredAppSetting): void => {
@@ -78,13 +79,16 @@ export function createAppSettings(rpc: AppRpc): AppSettings {
       setError(cause instanceof AppCallError ? cause.code : 'failed');
     };
     const load = (): void => {
+      const seq = ++version;
       void rpc.call('settings.get', { key }).then((next) => {
+        if (seq !== version) return;
         accept(next);
         setReady(true);
         setError(null);
       }, fail);
     };
     const run = (work: () => Promise<StoredAppSetting>): Promise<boolean> => {
+      version += 1;
       pending += 1;
       const step = queue.then(async () => {
         try {
@@ -104,7 +108,10 @@ export function createAppSettings(rpc: AppRpc): AppSettings {
     };
 
     rpc.on('settings.changed', (event) => {
-      if (event.key === key) accept({ value: event.value, projects: event.projects });
+      if (event.key === key) {
+        version += 1;
+        accept({ value: event.value, projects: event.projects });
+      }
     });
 
     return {

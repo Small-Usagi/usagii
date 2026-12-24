@@ -187,6 +187,11 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
   });
   const stopBackups = rpc.on('backups.changed', () => loadBackups());
   const stopReconnect = rpc.onReconnect(() => {
+    if (phase() === 'checking') {
+      setPhase('idle');
+      setCheckId(null);
+      setEarlyCheck(undefined);
+    }
     loadInfo();
     loadBackups();
   });
@@ -592,7 +597,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
               </Button>
               <Button
                 variant="secondary"
-                disabled={!props.pickDirectory}
+                disabled={!props.pickDirectory || !backupSetting.ready()}
                 onClick={() => void changeFolder()}
               >
                 {t('backups.folder.change')}

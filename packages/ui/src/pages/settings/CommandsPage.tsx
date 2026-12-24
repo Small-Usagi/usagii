@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Settings â†’ Commands: the user's own slash commands. Each one is a markdown file in `~/.usagii/commands`; a new
  * or changed command is saved there and shows up in the composer's `/` menu.
  */
@@ -10,7 +10,7 @@ import {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { Button, Textarea, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
@@ -290,6 +290,10 @@ function AddCommand(props: {
     if (prompt().length > COMMAND_PROMPT_MAX) return t('commands.error.prompt_too_long');
     return undefined;
   };
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+  });
   const submit = async (): Promise<void> => {
     setTried(true);
     if (nameError() || promptError() || busy()) return;
@@ -301,11 +305,11 @@ function AddCommand(props: {
         description: description().trim(),
         prompt: prompt().trim(),
       });
-      props.onCreated();
+      if (alive) props.onCreated();
     } catch (error) {
-      setSaveError(codeOf(error));
+      if (alive) setSaveError(codeOf(error));
     } finally {
-      setBusy(false);
+      if (alive) setBusy(false);
     }
   };
   return (
@@ -354,10 +358,33 @@ function EditCommand(props: {
   const [busy, setBusy] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
   const [promptError, setPromptError] = createSignal<string | null>(null);
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+  });
   let queue: Promise<void> = Promise.resolve();
+
+  // Keep revision and baseline in sync when disk changes or a conflict reload updates props.command.
+  createEffect(
+    () => ({
+      name: props.command.name,
+      description: props.command.description ?? '',
+      template: props.command.template ?? '',
+      rev: props.command.revision ?? '',
+    }),
+    ({ name, description: nextDesc, template, rev }) => {
+      if (rev && rev !== revision()) {
+        setRevision(rev);
+        setSavedName(name);
+        setSavedDescription(nextDesc);
+        setSavedPrompt(template);
+      }
+    },
+  );
 
   const save = (patch: { name?: string; description?: string; prompt?: string }): Promise<void> => {
     queue = queue.then(async () => {
+      if (!alive) return;
       const nextName = patch.name ?? savedName();
       const nextDescription = patch.description ?? savedDescription();
       const nextPrompt = patch.prompt ?? savedPrompt();
@@ -388,6 +415,7 @@ function EditCommand(props: {
           prompt: nextPrompt,
           revision: revision(),
         });
+        if (!alive) return;
         setRevision(nextRevision);
         setSavedName(nextName);
         setSavedDescription(nextDescription);
@@ -395,12 +423,13 @@ function EditCommand(props: {
         if (from !== nextName) props.onRenamed(nextName);
         props.onChanged();
       } catch (error) {
+        if (!alive) return;
         const code = codeOf(error);
         setSaveError(code);
         // The file changed somewhere else: show what is on disk now; the text stays for copying.
         if (code === 'conflict' || code === 'not_found') props.onChanged();
       } finally {
-        setBusy(false);
+        if (alive) setBusy(false);
       }
     });
     return queue;
@@ -411,13 +440,14 @@ function EditCommand(props: {
     setSaveError(null);
     try {
       await props.rpc.call('commands.delete', { name: savedName() });
-      props.onDeleted();
+      if (alive) props.onDeleted();
     } catch (error) {
+      if (!alive) return;
       const code = codeOf(error);
       if (code === 'not_found') props.onDeleted();
       else setSaveError(code);
     } finally {
-      setBusy(false);
+      if (alive) setBusy(false);
     }
   };
 

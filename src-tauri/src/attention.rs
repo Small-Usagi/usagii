@@ -267,6 +267,32 @@ mod platform {
             })
     }
 
+    fn toast_tag(thread_id: &str) -> Option<String> {
+        const MAX_TAG_LEN: usize = 64;
+        if thread_id.is_empty() {
+            return None;
+        }
+        if thread_id.encode_utf16().count() <= MAX_TAG_LEN {
+            return Some(thread_id.to_owned());
+        }
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in thread_id.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        let mut prefix = String::new();
+        let mut units = 0usize;
+        for ch in thread_id.chars() {
+            let len = ch.len_utf16();
+            if units + len > MAX_TAG_LEN - 17 {
+                break;
+            }
+            prefix.push(ch);
+            units += len;
+        }
+        Some(format!("{prefix}-{hash:016x}"))
+    }
+
     fn build(
         app: &tauri::AppHandle,
         title: &str,
@@ -276,9 +302,9 @@ mod platform {
         let xml = XmlDocument::new()?;
         xml.LoadXml(&HSTRING::from(super::toast_xml(title, body)))?;
         let toast = ToastNotification::CreateToastNotification(&xml)?;
-        if let Some(thread_id) = thread_id {
+        if let Some(tag) = thread_id.and_then(toast_tag) {
             // A newer notification about a chat replaces the older one.
-            toast.SetTag(&HSTRING::from(thread_id))?;
+            toast.SetTag(&HSTRING::from(tag))?;
             toast.SetGroup(&HSTRING::from(GROUP))?;
         }
         toast.SetExpiresOnReboot(true)?;
@@ -294,9 +320,12 @@ mod platform {
     }
 
     pub fn clear(app: &tauri::AppHandle, thread_id: &str) {
+        let Some(tag) = toast_tag(thread_id) else {
+            return;
+        };
         if let Ok(history) = ToastNotificationManager::History() {
             let _ = history.RemoveGroupedTagWithId(
-                &HSTRING::from(thread_id),
+                &HSTRING::from(tag),
                 &HSTRING::from(GROUP),
                 &app_id(app),
             );

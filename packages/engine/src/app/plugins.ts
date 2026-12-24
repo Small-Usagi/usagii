@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -423,19 +424,31 @@ export class PluginStore {
     const dir = this.pluginsDir();
     const destination = join(dir, id);
     mkdirSync(dir, { recursive: true });
-    rmSync(destination, { recursive: true, force: true });
     if (plugin.source.kind === 'folder') {
       const root = plugin.source.folder;
-      cpSync(root, destination, {
-        recursive: true,
-        filter: (path) => {
-          const rel = relative(root, path);
-          if (rel === '') return true;
-          const first = rel.split(/[\\/]/)[0];
-          return first !== 'node_modules' && first !== '.git';
-        },
-      });
+      if (resolve(root) === resolve(destination)) {
+        this.pending.delete(lookupId);
+        return id;
+      }
+      const staging = join(dir, `.${id}.${crypto.randomUUID()}.tmp`);
+      try {
+        cpSync(root, staging, {
+          recursive: true,
+          filter: (path) => {
+            const rel = relative(root, path);
+            if (rel === '') return true;
+            const first = rel.split(/[\\/]/)[0];
+            return first !== 'node_modules' && first !== '.git';
+          },
+        });
+        rmSync(destination, { recursive: true, force: true });
+        renameSync(staging, destination);
+      } catch (error) {
+        rmSync(staging, { recursive: true, force: true });
+        throw error;
+      }
     } else {
+      rmSync(destination, { recursive: true, force: true });
       mkdirSync(destination, { recursive: true });
       writeFileSync(join(destination, PLUGIN_MANIFEST_NAME), plugin.manifestJson, 'utf8');
     }

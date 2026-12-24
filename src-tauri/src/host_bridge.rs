@@ -117,25 +117,48 @@ fn next_id() -> u64 {
 }
 
 /// Runs one request. A feature adds its kinds here and keeps the work in its own module.
-async fn run(_app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, String> {
+async fn run(app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, String> {
     match kind {
         "host.ping" => Ok(json!({ "pong": true })),
-        "fonts.list" => Ok(json!(crate::fonts::installed_families())),
-        "folder.open" => open_folder(&args),
-        "windows.list" => Ok(json!(list_open_windows())),
+        "fonts.list" => tauri::async_runtime::spawn_blocking(|| json!(crate::fonts::installed_families()))
+            .await
+            .map_err(|_| "failed".to_string()),
+        "folder.open" => tauri::async_runtime::spawn_blocking(move || open_folder(&args))
+            .await
+            .map_err(|_| "failed".to_string())?,
+        "windows.list" => tauri::async_runtime::spawn_blocking(|| json!(list_open_windows()))
+            .await
+            .map_err(|_| "failed".to_string()),
         kind if kind.starts_with("computer.") => {
             let kind = kind.to_string();
             tauri::async_runtime::spawn_blocking(move || crate::computer::run(&kind, &args))
                 .await
                 .map_err(|_| "failed".to_string())?
         }
-        "url.open" => open_url(&args),
-        "app.restart" => _app.restart(),
-        "attention.state" => Ok(crate::attention::state(_app)),
-        "notify.show" => crate::attention::show(_app, &args),
-        "notify.clear" => crate::attention::clear(_app, &args),
-        "taskbar.flash" => crate::attention::flash(_app, &args),
-        "taskbar.badge" => crate::attention::badge(_app, &args),
+        "url.open" => tauri::async_runtime::spawn_blocking(move || open_url(&args))
+            .await
+            .map_err(|_| "failed".to_string())?,
+        "app.restart" => {
+            if let Some(supervisor) = app.try_state::<Supervisor>().map(|s| s.inner().clone()) {
+                let _ = supervisor.quit_engine(2_000).await;
+            }
+            app.restart()
+        }
+        "attention.state" => Ok(crate::attention::state(app)),
+        "notify.show" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || crate::attention::show(&app, &args))
+                .await
+                .map_err(|_| "failed".to_string())?
+        }
+        "notify.clear" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || crate::attention::clear(&app, &args))
+                .await
+                .map_err(|_| "failed".to_string())?
+        }
+        "taskbar.flash" => crate::attention::flash(app, &args),
+        "taskbar.badge" => crate::attention::badge(app, &args),
         _ => Err("unknown_request".to_string()),
     }
 }

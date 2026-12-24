@@ -97,14 +97,23 @@ export class AppSettingsService {
   ): Promise<StoredAppSetting> {
     return this.write(key, project, (stored, scope) => {
       const def = appSettingDef(key);
-      const own = scope ? (stored.projects[scope] ?? {}) : stored.value;
-      const next = { ...own, ...(patch as Record<string, unknown>) };
+      const rawOwn = scope ? (stored.projects[scope] ?? {}) : stored.value;
+      const patchRecord = patch as Record<string, unknown>;
       if (scope) {
-        if (Object.keys(patch).some((field) => !def.projectFields.includes(field))) {
+        if (Object.keys(patchRecord).some((field) => !def.projectFields.includes(field))) {
           throw new AppError('not_a_project_setting');
         }
       }
       const base = scope ? resolveAppSetting(key, stored) : def.defaults;
+      // Drop any legacy or invalid stored fields that aren't part of this patch so one stale key never bricks writes.
+      const own: Record<string, unknown> = {};
+      for (const [field, value] of Object.entries(rawOwn)) {
+        if (field in patchRecord) continue;
+        if (def.schema.safeParse({ ...(base as object), [field]: value }).success) {
+          own[field] = value;
+        }
+      }
+      const next = { ...own, ...patchRecord };
       const whole = def.schema.safeParse({ ...(base as object), ...next });
       if (!whole.success) throw new AppError('invalid_setting');
       const clean = whole.data as Record<string, unknown>;

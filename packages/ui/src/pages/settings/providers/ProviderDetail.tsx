@@ -375,13 +375,16 @@ function PlanRows(
       .map((option) => option.id)
       .filter((other) => (other === id ? !on : picked().includes(other)));
     setSaving(id);
-    const saved = await props.run(props.session.setProviderBindings(props.plan.providerId, next));
-    const access = planAccessOf(props.session, props.plan, id);
-    if (saved && !on && access?.signIn !== 'signed_in' && access?.signInCommand) {
-      await props.session.startPlanSignIn(props.plan.providerId, id);
-      props.onRunCommand?.(access.signInCommand);
+    try {
+      const saved = await props.run(props.session.setProviderBindings(props.plan.providerId, next));
+      const access = planAccessOf(props.session, props.plan, id);
+      if (saved && !on && access?.signIn !== 'signed_in' && access?.signInCommand) {
+        await props.session.startPlanSignIn(props.plan.providerId, id);
+        props.onRunCommand?.(access.signInCommand);
+      }
+    } finally {
+      setSaving(undefined);
     }
-    setSaving(undefined);
   };
 
   const status = (): JSX.Element => {
@@ -528,17 +531,19 @@ function KeyRow(props: ProviderDetailProps): JSX.Element {
   const save = async (key: string): Promise<void> => {
     setSaving(true);
     setFailed(undefined);
-    const saved = await props.session.setKey(id(), key);
-    if (!saved) {
+    try {
+      const saved = await props.session.setKey(id(), key);
+      if (!saved) {
+        setFailed(endpointError(t, props.session.errorCode()));
+        return;
+      }
+      setReplacing(false);
+      await test();
+      // A server that is down or busy says nothing about the key, so only a refused one stays off.
+      if (!rejected(props.session, props.account)) await props.onConnected('record');
+    } finally {
       setSaving(false);
-      setFailed(endpointError(t, props.session.errorCode()));
-      return;
     }
-    setReplacing(false);
-    await test();
-    // A server that is down or busy says nothing about the key, so only a refused one stays off.
-    if (!rejected(props.session, props.account)) await props.onConnected('record');
-    setSaving(false);
   };
   const remove = async (): Promise<void> => {
     setFailed(undefined);
@@ -645,9 +650,12 @@ function LocalRow(props: ProviderDetailProps): JSX.Element {
   const connect = async (): Promise<void> => {
     if (connecting()) return;
     setConnecting(true);
-    const answer = await props.session.testProvider(props.account.id);
-    if (answer?.ok) await props.onConnected('record');
-    setConnecting(false);
+    try {
+      const answer = await props.session.testProvider(props.account.id);
+      if (answer?.ok) await props.onConnected('record');
+    } finally {
+      setConnecting(false);
+    }
   };
   return (
     <PropertyRow

@@ -36,24 +36,27 @@ export function ImportRolesPage(props: {
   const [failed, setFailed] = createSignal<'scan' | 'save'>();
   const [saving, setSaving] = createSignal(false);
 
-  createEffect(others, (includeOthers) => {
-    let stale = false;
-    props.repo.scan(includeOthers).then(
-      (result) => {
-        if (stale) return;
-        setFailed(undefined);
-        setFound(result);
-      },
-      () => {
-        if (stale) return;
-        setFound(undefined);
-        setFailed('scan');
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  });
+  createEffect(
+    () => ({ includeOthers: others(), repo: props.repo }),
+    ({ includeOthers, repo }) => {
+      let stale = false;
+      repo.scan(includeOthers).then(
+        (result) => {
+          if (stale) return;
+          setFailed(undefined);
+          setFound(result);
+        },
+        () => {
+          if (stale) return;
+          setFound(undefined);
+          setFailed('scan');
+        },
+      );
+      return () => {
+        stale = true;
+      };
+    },
+  );
 
   const agents = createMemo(() => found()?.candidates ?? []);
   const replaces = (agent: RepoAgentImportCandidate) =>

@@ -304,9 +304,20 @@ export function IndexTabsHost<TId extends string = string>(
     if ((restoreFocus || focusInNav) && isShown(toggleEl)) toggleEl?.focus();
   };
 
+  let revealFrame: number | undefined;
+  const cancelReveal = (): void => {
+    if (revealFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(revealFrame);
+    }
+    revealFrame = undefined;
+  };
+  onCleanup(cancelReveal);
+
   const revealEntry = (entryId: string): void => {
+    cancelReveal();
     let framesLeft = REVEAL_FRAMES;
     const run = (): void => {
+      revealFrame = undefined;
       const row = Array.from(bodyEl?.querySelectorAll<HTMLElement>('[data-setting-id]') ?? []).find(
         (node) => node.getAttribute('data-setting-id') === entryId,
       );
@@ -316,7 +327,7 @@ export function IndexTabsHost<TId extends string = string>(
         // The section may still be loading its page.
         framesLeft -= 1;
         if (framesLeft > 0 && typeof requestAnimationFrame === 'function')
-          requestAnimationFrame(run);
+          revealFrame = requestAnimationFrame(run);
         return;
       }
       row.scrollIntoView?.({ block: 'center' });
@@ -328,12 +339,13 @@ export function IndexTabsHost<TId extends string = string>(
         )
         ?.focus({ preventScroll: true });
     };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') revealFrame = requestAnimationFrame(run);
     else run();
   };
 
   const pick = (hit: IndexSearchHit<TId>): void => {
     requestLeave(() => {
+      cancelReveal();
       // A hit in the current section can't rely on the section-change reset: leave its sub-page first, so the
       // section's main page (where the hit's row lives) is what gets revealed.
       const page = subpage();

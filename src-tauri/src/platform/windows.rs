@@ -427,6 +427,14 @@ impl AccessibilityPlatform for WindowsUiaPlatform {
                     request.generation, guard.generation
                 ));
             }
+            if let Some(expected_hwnd) = request.window_hwnd {
+                if guard.window_hwnd != expected_hwnd {
+                    return Err(format!(
+                        "stale_ref: window 0x{:x} does not match active 0x{:x}",
+                        expected_hwnd, guard.window_hwnd
+                    ));
+                }
+            }
             let target = guard
                 .refs
                 .get(&request.ref_id)

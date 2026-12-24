@@ -33,7 +33,13 @@ export interface SignInStore {
 export async function savedSignIn(store: SignInStore): Promise<OAuthClientProvider | undefined> {
   const raw = await store.read();
   if (!raw) return undefined;
-  const parsed = storedSignInSchema.safeParse(JSON.parse(raw));
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  const parsed = storedSignInSchema.safeParse(data);
   if (!parsed.success) return undefined;
   const { redirectUrl, client } = parsed.data;
   let tokens: OAuthTokens | undefined = parsed.data.tokens as unknown as OAuthTokens;
