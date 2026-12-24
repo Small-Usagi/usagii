@@ -1,6 +1,7 @@
 /**
- * Settings → Skills: the user's skills found on disk, switched on or off here, and edited on a page each. Edits
- * stay in the page until Save or Ctrl+S, which writes them to every file that holds the skill.
+ * Settings → Skills: the user's skills found on disk, switched on or off here, and added, edited or
+ * deleted on a page each. Edits stay in the page until Save or Ctrl+S, which writes them to every file that holds the
+ * skill.
  */
 import type { JSX } from '@solidjs/web';
 import { SKILL_NAME_MAX, SKILL_NAME_PATTERN, type SkillItem, type SkillText } from '@usagii/shared';
@@ -15,11 +16,12 @@ import {
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
+import { DashedAddButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { FolderOpen, Power, Sparkles } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
-import { rowIcon } from './shared/SettingsRows';
+import { ResetSection, rowIcon } from './shared/SettingsRows';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
 type SkillOrigin = SkillItem['origins'][number];
@@ -31,6 +33,8 @@ interface Draft {
   readonly description: string;
   readonly instructions: string;
 }
+
+type SkillFieldValues = Pick<Draft, 'name' | 'description' | 'instructions'>;
 
 const DESCRIPTION_MAX = 4096;
 const INSTRUCTIONS_MAX = 262_144;
@@ -53,6 +57,7 @@ const ERROR_KEYS: Record<string, CatalogKey> = {
   instructions_too_long: 'skills.error.instructions_too_long',
   conflict: 'skills.error.conflict',
   not_found: 'skills.error.not_found',
+  delete_failed: 'skills.error.delete',
 };
 
 const errorKey = (code: string): CatalogKey => ERROR_KEYS[code] ?? 'skills.error.failed';
@@ -79,6 +84,9 @@ export function SkillsPage(): JSX.Element {
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [folderError, setFolderError] = createSignal<string | null>(null);
   const [openId, setOpenId] = createSignal<string | null>(null);
+  const [adding, setAdding] = createSignal(false);
+  const [ready, setReady] = createSignal(false);
+  const [deleting, setDeleting] = createSignal(false);
   const [drafts, setDrafts] = createSignal<Readonly<Record<string, Draft>>>({});
   const [opening, setOpening] = createSignal(false);
   const [openError, setOpenError] = createSignal<string | null>(null);
@@ -93,6 +101,7 @@ export function SkillsPage(): JSX.Element {
       ({ skills: list }) => {
         if (!alive || seq !== loadSeq) return;
         setSkills(list);
+        setReady(true);
         setLoadError(null);
       },
       (error: unknown) => {
@@ -155,6 +164,8 @@ export function SkillsPage(): JSX.Element {
 
   useSubpage(
     () => {
+      if (adding())
+        return { title: t('skills.add.title'), description: t('skills.add.description') };
       const skill = open();
       if (!skill) return null;
       return {
@@ -163,6 +174,7 @@ export function SkillsPage(): JSX.Element {
       };
     },
     () => {
+      setAdding(false);
       openSeq += 1;
       setOpenId(null);
       setOpening(false);
@@ -234,6 +246,27 @@ export function SkillsPage(): JSX.Element {
     }
   };
 
+  const remove = async (id: string): Promise<void> => {
+    if (deleting()) return;
+    setDeleting(true);
+    setSaveError(null);
+    let failed: string | null = null;
+    try {
+      await rpc.call('skills.delete', { id });
+    } catch (error) {
+      failed = codeOf(error);
+    }
+    if (!alive) return;
+    setDeleting(false);
+    if (failed !== null && failed !== 'not_found') {
+      setSaveError('delete_failed');
+      return;
+    }
+    setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
+    if (openId() === id) setOpenId(null);
+    reload();
+  };
+
   const openFolder = async (): Promise<void> => {
     setFolderError(null);
     try {
@@ -251,66 +284,89 @@ export function SkillsPage(): JSX.Element {
 
   return (
     <Show
-      when={open()}
+      when={!adding() && open()}
       fallback={
-        <div class="ura-set-sections ura-set-sections-single">
-          <section class="ura-set-section" aria-labelledby="ura-set-h-skills">
-            <ListHead
-              id="ura-set-h-skills"
-              title={t('skills.list.title')}
-              note={t('skills.list.note')}
-            >
-              <Button
-                variant="ghost"
-                leadingIcon={<FolderOpen class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                onClick={() => void openFolder()}
+        <Show
+          when={!adding()}
+          fallback={
+            <AddSkill
+              skills={skills()}
+              onCreated={() => {
+                setAdding(false);
+                reload();
+              }}
+            />
+          }
+        >
+          <div class="ura-set-sections ura-set-sections-single">
+            <section class="ura-set-section" aria-labelledby="ura-set-h-skills">
+              <ListHead
+                id="ura-set-h-skills"
+                title={t('skills.list.title')}
+                note={t('skills.list.note')}
               >
-                {t('skills.openFolder')}
-              </Button>
-            </ListHead>
-            <Show when={loadError()}>
-              {(code) => (
+                <Button
+                  variant="ghost"
+                  leadingIcon={<FolderOpen class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                  onClick={() => void openFolder()}
+                >
+                  {t('skills.openFolder')}
+                </Button>
+              </ListHead>
+              <Show when={loadError()}>
+                {(code) => (
+                  <p class="ura-set-error-text" role="status">
+                    {t(errorKey(code()))}
+                  </p>
+                )}
+              </Show>
+              <Show when={folderError()}>
                 <p class="ura-set-error-text" role="status">
-                  {t(errorKey(code()))}
+                  {t('skills.error.open_folder')}
                 </p>
-              )}
-            </Show>
-            <Show when={folderError()}>
-              <p class="ura-set-error-text" role="status">
-                {t('skills.error.open_folder')}
-              </p>
-            </Show>
-            <Show
-              when={skills().length > 0}
-              fallback={<p class="ura-set-usage-empty">{t('skills.empty')}</p>}
-            >
-              <ItemList
-                label={t('skills.list.title')}
-                items={skills().map((skill) => {
-                  const draft = drafts()[skill.id];
-                  const unsaved = draft !== undefined && isDirty(draft);
-                  const description = (draft?.description ?? skill.description).trim();
-                  const pluginSkill = skill.scope === 'plugin';
-                  return {
-                    id: skill.id,
-                    name: skill.name,
-                    note: `${unsaved ? t('skills.item.unsavedPrefix') : ''}${t('skills.item.note', {
-                      description: description || t('skills.item.noDescription'),
-                      from: fromLabel(t, skill),
-                    })}`,
-                    glyph: Sparkles,
-                    ...(pluginSkill ? { open: false } : { on: isOn(skill.key) }),
-                  };
-                })}
-                onOpen={openSkill}
-                onSwitch={(id, on) => {
-                  const skill = skills().find((entry) => entry.id === id);
-                  if (skill && skill.scope !== 'plugin') setOn(skill.key, on);
-                }}
-              />
-            </Show>
-          </section>
-        </div>
+              </Show>
+              <Show when={skills().length > 0}>
+                <ItemList
+                  label={t('skills.list.title')}
+                  items={skills().map((skill) => {
+                    const draft = drafts()[skill.id];
+                    const unsaved = draft !== undefined && isDirty(draft);
+                    const description = (draft?.description ?? skill.description).trim();
+                    const pluginSkill = skill.scope === 'plugin';
+                    return {
+                      id: skill.id,
+                      name: skill.name,
+                      note: `${unsaved ? t('skills.item.unsavedPrefix') : ''}${t(
+                        'skills.item.note',
+                        {
+                          description: description || t('skills.item.noDescription'),
+                          from: fromLabel(t, skill),
+                        },
+                      )}`,
+                      glyph: Sparkles,
+                      ...(pluginSkill ? { open: false } : { on: isOn(skill.key) }),
+                    };
+                  })}
+                  onOpen={openSkill}
+                  onSwitch={(id, on) => {
+                    const skill = skills().find((entry) => entry.id === id);
+                    if (skill && skill.scope !== 'plugin') setOn(skill.key, on);
+                  }}
+                />
+              </Show>
+              <Show when={ready()}>
+                <DashedAddButton
+                  bare
+                  label={t('skills.add.label')}
+                  empty={skills().length === 0}
+                  emptyTitle={t('skills.empty.title')}
+                  emptyDescription={t('skills.empty')}
+                  onClick={() => setAdding(true)}
+                />
+              </Show>
+            </section>
+          </div>
+        </Show>
       }
     >
       {(skill) => (
@@ -328,9 +384,176 @@ export function SkillsPage(): JSX.Element {
           onPatch={(patch) => patchDraft(skill().id, patch)}
           onDiscard={() => discardDraft(skill().id)}
           onSave={(fields) => void saveDraft(skill().id, fields)}
+          deleting={deleting()}
+          onDelete={() => void remove(skill().id)}
         />
       )}
     </Show>
+  );
+}
+
+/** What is wrong with each field; empty when it can be saved. `except` is the skill being edited. */
+function fieldProblems(
+  t: Translate,
+  values: SkillFieldValues,
+  skills: readonly SkillItem[],
+  except?: string,
+): Partial<Record<keyof SkillFieldValues, string>> {
+  const name = values.name.trim();
+  const nameKey: CatalogKey | undefined =
+    !SKILL_NAME_PATTERN.test(name) || name.length > SKILL_NAME_MAX
+      ? 'skills.error.invalid_name'
+      : skills.some((other) => other.id !== except && other.name.toLowerCase() === name)
+        ? 'skills.error.already_exists'
+        : undefined;
+  const textKey = (
+    text: string,
+    max: number,
+    empty: CatalogKey,
+    long: CatalogKey,
+  ): CatalogKey | undefined => (text.trim() === '' ? empty : text.length > max ? long : undefined);
+  const descriptionKey = textKey(
+    values.description,
+    DESCRIPTION_MAX,
+    'skills.error.empty_description',
+    'skills.error.description_too_long',
+  );
+  const instructionsKey = textKey(
+    values.instructions,
+    INSTRUCTIONS_MAX,
+    'skills.error.empty_instructions',
+    'skills.error.instructions_too_long',
+  );
+  return {
+    ...(nameKey ? { name: t(nameKey) } : {}),
+    ...(descriptionKey ? { description: t(descriptionKey) } : {}),
+    ...(instructionsKey ? { instructions: t(instructionsKey) } : {}),
+  };
+}
+
+/** Name, description and instructions; `children` come under the instructions. */
+function SkillFields(props: {
+  readonly values: SkillFieldValues;
+  readonly problems: Partial<Record<keyof SkillFieldValues, string>>;
+  readonly instructionsNote: string;
+  readonly disabled?: boolean;
+  readonly onPatch: (patch: Partial<SkillFieldValues>) => void;
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+  readonly children?: JSX.Element;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <>
+      <div class="ura-set-command-prompt">
+        <Input
+          label={t('skills.field.name.label')}
+          value={props.values.name}
+          spellcheck={false}
+          disabled={props.disabled}
+          helperText={t('skills.field.name.helper')}
+          error={props.problems.name}
+          onInput={(value) => props.onPatch({ name: value })}
+          onKeyDown={props.onKeyDown}
+        />
+      </div>
+      <div class="ura-set-command-prompt ura-set-short-text">
+        <Textarea
+          label={t('skills.field.description.label')}
+          value={props.values.description}
+          disabled={props.disabled}
+          helperText={t('skills.field.description.helper')}
+          error={props.problems.description}
+          onInput={(value) => props.onPatch({ description: value })}
+          onKeyDown={props.onKeyDown}
+        />
+      </div>
+      <div class="ura-set-command-prompt">
+        <Textarea
+          label={t('skills.field.instructions.label')}
+          mono
+          spellcheck={false}
+          value={props.values.instructions}
+          disabled={props.disabled}
+          helperText={props.instructionsNote}
+          error={props.problems.instructions}
+          onInput={(value) => props.onPatch({ instructions: value })}
+          onKeyDown={props.onKeyDown}
+        />
+        {props.children}
+      </div>
+    </>
+  );
+}
+
+function AddSkill(props: {
+  readonly skills: readonly SkillItem[];
+  readonly onCreated: () => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const rpc = useAppRpc();
+  const [values, setValues] = createSignal<SkillFieldValues>({
+    name: '',
+    description: '',
+    instructions: '',
+  });
+  const [tried, setTried] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [saveError, setSaveError] = createSignal<string | null>(null);
+  const problems = () => fieldProblems(t, values(), props.skills);
+  const submit = async (): Promise<void> => {
+    setTried(true);
+    if (busy() || Object.keys(problems()).length > 0) return;
+    setBusy(true);
+    setSaveError(null);
+    try {
+      const { name, description, instructions } = values();
+      await rpc.call('skills.create', {
+        name: name.trim(),
+        description: description.trim(),
+        instructions,
+      });
+      props.onCreated();
+    } catch (error) {
+      setSaveError(codeOf(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-new-skill">
+        <h3 id="ura-set-h-new-skill" class="ura-set-section-title">
+          {t('skills.section.title')}
+        </h3>
+        <PropertyGroup label={t('skills.section.title')}>
+          <SkillFields
+            values={values()}
+            problems={tried() ? problems() : {}}
+            instructionsNote={t('skills.field.instructions.helper')}
+            disabled={busy()}
+            onPatch={(patch) => {
+              setSaveError(null);
+              setValues((prev) => ({ ...prev, ...patch }));
+            }}
+            onKeyDown={(event) => {
+              if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey)) return;
+              event.preventDefault();
+              void submit();
+            }}
+          />
+        </PropertyGroup>
+      </section>
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status" role="status">
+          <Show when={saveError()} fallback={t('skills.add.footer')}>
+            {(code) => <span class="ura-set-error-text">{t(errorKey(code()))}</span>}
+          </Show>
+        </p>
+        <Button variant="primary" disabled={busy()} onClick={() => void submit()}>
+          {t('skills.add.save')}
+        </Button>
+      </footer>
+    </div>
   );
 }
 
@@ -347,48 +570,15 @@ function SkillEditor(props: {
   readonly onSwitch: (on: boolean) => void;
   readonly onPatch: (patch: Partial<Pick<Draft, 'name' | 'description' | 'instructions'>>) => void;
   readonly onDiscard: () => void;
-  readonly onSave: (fields: { name: string; description: string; instructions: string }) => void;
+  readonly onSave: (fields: SkillFieldValues) => void;
+  readonly deleting: boolean;
+  readonly onDelete: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const nameError = (): string | undefined => {
-    const draft = props.draft;
-    if (!draft) return undefined;
-    const name = draft.name.trim();
-    if (!SKILL_NAME_PATTERN.test(name) || name.length > SKILL_NAME_MAX) {
-      return t('skills.error.invalid_name');
-    }
-    if (
-      props.skills.some(
-        (other) => other.id !== props.skill.id && other.name.toLowerCase() === name.toLowerCase(),
-      )
-    ) {
-      return t('skills.error.already_exists');
-    }
-    return undefined;
-  };
-  const descriptionError = (): string | undefined => {
-    const draft = props.draft;
-    if (!draft) return undefined;
-    if (draft.description.trim() === '') return t('skills.error.empty_description');
-    if (draft.description.length > DESCRIPTION_MAX) return t('skills.error.description_too_long');
-    return undefined;
-  };
-  const instructionsError = (): string | undefined => {
-    const draft = props.draft;
-    if (!draft) return undefined;
-    if (draft.instructions.trim() === '') return t('skills.error.empty_instructions');
-    if (draft.instructions.length > INSTRUCTIONS_MAX) {
-      return t('skills.error.instructions_too_long');
-    }
-    return undefined;
-  };
+  const problems = () =>
+    props.draft ? fieldProblems(t, props.draft, props.skills, props.skill.id) : {};
   const dirty = (): boolean => props.draft !== undefined && isDirty(props.draft);
-  const canSave = (): boolean =>
-    dirty() &&
-    !props.saving &&
-    nameError() === undefined &&
-    descriptionError() === undefined &&
-    instructionsError() === undefined;
+  const canSave = (): boolean => dirty() && !props.saving && Object.keys(problems()).length === 0;
   const save = (): void => {
     const draft = props.draft;
     if (!draft || !canSave()) return;
@@ -402,6 +592,12 @@ function SkillEditor(props: {
     if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
     save();
+  };
+  const deleteNote = (): string => {
+    const copies = props.draft?.base.copies ?? 1;
+    return copies > 1
+      ? t('skills.delete.infoCopies', { count: copies, from: fromLabel(t, props.skill) })
+      : t('skills.delete.info', { from: fromLabel(t, props.skill) });
   };
   const copyNote = (): string => {
     const copies = props.draft?.base.copies ?? 1;
@@ -451,38 +647,13 @@ function SkillEditor(props: {
           >
             {(draft) => (
               <>
-                <div class="ura-set-command-prompt">
-                  <Input
-                    label={t('skills.field.name.label')}
-                    value={draft().name}
-                    spellcheck={false}
-                    helperText={t('skills.field.name.helper')}
-                    error={nameError()}
-                    onInput={(value) => props.onPatch({ name: value })}
-                    onKeyDown={saveKey}
-                  />
-                </div>
-                <div class="ura-set-command-prompt ura-set-short-text">
-                  <Textarea
-                    label={t('skills.field.description.label')}
-                    value={draft().description}
-                    helperText={t('skills.field.description.helper')}
-                    error={descriptionError()}
-                    onInput={(value) => props.onPatch({ description: value })}
-                    onKeyDown={saveKey}
-                  />
-                </div>
-                <div class="ura-set-command-prompt">
-                  <Textarea
-                    label={t('skills.field.instructions.label')}
-                    mono
-                    spellcheck={false}
-                    value={draft().instructions}
-                    helperText={copyNote()}
-                    error={instructionsError()}
-                    onInput={(value) => props.onPatch({ instructions: value })}
-                    onKeyDown={saveKey}
-                  />
+                <SkillFields
+                  values={draft()}
+                  problems={problems()}
+                  instructionsNote={copyNote()}
+                  onPatch={props.onPatch}
+                  onKeyDown={saveKey}
+                >
                   <Show when={props.saveError}>
                     {(code) => (
                       <p class="ura-set-error-text" role="status">
@@ -503,12 +674,21 @@ function SkillEditor(props: {
                       </Button>
                     </div>
                   </Collapse>
-                </div>
+                </SkillFields>
               </>
             )}
           </Show>
         </PropertyGroup>
       </section>
+      <ResetSection
+        id="skill"
+        action="delete"
+        label={t('skills.delete.label')}
+        description={deleteNote()}
+        ariaLabel={t('skills.delete.aria', { name: props.skill.name })}
+        disabled={props.deleting || props.saving}
+        onConfirm={props.onDelete}
+      />
     </div>
   );
 }

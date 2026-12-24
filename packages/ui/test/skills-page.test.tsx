@@ -10,6 +10,12 @@ import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
 
+const hold = async (button: HTMLElement): Promise<void> => {
+  fireEvent.pointerDown(button, { button: 0 });
+  await Bun.sleep(1_800);
+  await settle();
+};
+
 const SKILL: SkillItem = {
   id: 'a'.repeat(24),
   key: 'code-review',
@@ -28,7 +34,8 @@ const TEXT: SkillText = {
   copies: 2,
 };
 
-function mount() {
+function mount(options: { readonly skills?: SkillItem[]; readonly deleteFails?: boolean } = {}) {
+  let list = options.skills ?? [SKILL];
   const calls: Array<{ readonly method: string; readonly params: Record<string, unknown> }> = [];
   const settingSaves: unknown[] = [];
   let text = { ...TEXT };
@@ -36,7 +43,16 @@ function mount() {
   const rpc = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
-      if (method === 'skills.list') return { skills: [SKILL] };
+      if (method === 'skills.list') return { skills: list };
+      if (method === 'skills.create') {
+        list = [...list, { ...SKILL, id: 'c'.repeat(24), key: 'c', name: String(params.name) }];
+        return text;
+      }
+      if (method === 'skills.delete') {
+        if (options.deleteFails) throw new Error('disk');
+        list = list.filter((skill) => skill.id !== params.id);
+        return {};
+      }
       if (method === 'skills.read') return text;
       if (method === 'skills.save') {
         text = {
@@ -141,5 +157,56 @@ describe('SkillsPage', () => {
     expect((page.view.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  test('writes a new skill: problems show after the first try, a taken name is refused', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'New skill' }));
+    await settle();
+    const save = page.view.getByRole('button', { name: 'Save skill' });
+    const type = (label: string, value: string) =>
+      fireEvent.input(page.view.getByLabelText(label), { target: { value } });
+    expect(page.view.container.querySelector('[aria-invalid="true"]')).toBeNull();
+    type('Name', 'code-review');
+    fireEvent.click(save);
+    await settle();
+    expect(page.view.container.querySelectorAll('[aria-invalid="true"]')).toHaveLength(3);
+    expect(page.calls.some((call) => call.method === 'skills.create')).toBe(false);
+
+    type('Name', 'release-notes');
+    type('Description', 'Writes release notes.');
+    type('Instructions', 'Read the commits first.');
+    fireEvent.click(save);
+    await settle();
+    expect(page.calls.find((call) => call.method === 'skills.create')?.params).toEqual({
+      name: 'release-notes',
+      description: 'Writes release notes.',
+      instructions: 'Read the commits first.',
+    });
+    expect(page.view.getByRole('button', { name: /release-notes/ })).toBeTruthy();
+  });
+
+  test('holding the button deletes the skill and leaves an empty list to start from', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /code-review/ }));
+    await settle();
+    expect(page.view.container.textContent).toContain('Deletes all 2 copies');
+    await hold(page.view.getByRole('button', { name: 'Hold to delete code-review' }));
+    expect(page.calls.find((call) => call.method === 'skills.delete')?.params).toEqual({
+      id: SKILL.id,
+    });
+    expect(page.view.container.textContent).toContain('No skills yet.');
+  });
+
+  test('a delete that fails says so and keeps the page open', async () => {
+    const page = mount({ deleteFails: true });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /code-review/ }));
+    await settle();
+    await hold(page.view.getByRole('button', { name: 'Hold to delete code-review' }));
+    expect(page.view.container.textContent).toContain("Couldn't delete the skill. Try again.");
+    expect(page.view.getByLabelText('Name')).toBeTruthy();
   });
 });
