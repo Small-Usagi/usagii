@@ -135,7 +135,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             <CommandItem
               id="thread:new"
               value={t('palette.newThread')}
-              keywords={['new', 'chat', 'session', 'thread']}
+              keywords={['new thread', 'new', 'chat', 'session', 'thread']}
               shortcut={shortcutFor('thread.new')}
               onSelect={() => runAndClose(props.payload.onNewThread)}
             >
@@ -145,7 +145,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
               <CommandItem
                 id="thread:new-worktree"
                 value={t('palette.newWorktreeThread')}
-                keywords={['worktree', 'git', 'branch', 'isolated']}
+                keywords={['new worktree thread', 'worktree', 'git', 'branch', 'isolated']}
                 onSelect={() => runAndClose(props.payload.onNewWorktreeThread)}
               >
                 <PaletteRow
@@ -159,7 +159,15 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
               <CommandItem
                 id="harness:switch"
                 value={t('palette.switchModel')}
-                keywords={['harness', 'model', 'provider', 'claude', 'codex']}
+                keywords={[
+                  'switch harness or model',
+                  'switch harness / model',
+                  'harness',
+                  'model',
+                  'provider',
+                  'claude',
+                  'codex',
+                ]}
                 onSelect={() => runAndClose(props.payload.onSwitchHarnessModel)}
               >
                 <PaletteRow icon={<Sparkles class={ICON} />} label={t('palette.switchModel')} />
@@ -169,7 +177,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
               <CommandItem
                 id="thread:compact"
                 value={t('palette.compact')}
-                keywords={['/compact', 'compact', 'summarize', 'context']}
+                keywords={['compact context', '/compact', 'compact', 'summarize', 'context']}
                 shortcut="/compact"
                 onSelect={() => runAndClose(props.payload.onCompactContext)}
               >
@@ -197,7 +205,15 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             <CommandItem
               id="nav:toggle-terminal"
               value={t('palette.toggleTerminal')}
-              keywords={['terminal', 'drawer', 'shell', 'console', 'bottom']}
+              keywords={[
+                'toggle terminal',
+                'toggle bottom terminal',
+                'terminal',
+                'drawer',
+                'shell',
+                'console',
+                'bottom',
+              ]}
               shortcut={shortcutFor('layout.toggleTerminal')}
               onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
             >
@@ -209,7 +225,14 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             <CommandItem
               id="nav:toggle-theme"
               value={t('palette.toggleTheme')}
-              keywords={['theme', 'dark', 'light', 'appearance']}
+              keywords={[
+                'switch light or dark',
+                'toggle theme',
+                'theme',
+                'dark',
+                'light',
+                'appearance',
+              ]}
               onSelect={() => runAndClose(props.payload.onToggleTheme)}
             >
               <PaletteRow icon={<Sun class={ICON} />} label={t('palette.toggleTheme')} />
@@ -217,7 +240,15 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             <CommandItem
               id="nav:open-settings"
               value={t('palette.openSettings')}
-              keywords={['settings', 'preferences', 'providers', 'appearance', 'hub']}
+              keywords={[
+                'open settings hub',
+                'open settings',
+                'settings',
+                'preferences',
+                'providers',
+                'appearance',
+                'hub',
+              ]}
               shortcut={shortcutFor('settings.open')}
               onSelect={() => runAndClose(props.payload.onOpenSettings)}
             >

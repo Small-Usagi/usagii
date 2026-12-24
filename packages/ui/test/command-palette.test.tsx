@@ -2,11 +2,13 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
+import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import {
   CommandPalette,
   type CommandPalettePayload,
 } from '../src/features/command-palette/CommandPalette';
 import { ComposerTriggerPopover } from '../src/features/composer/ComposerTriggerPopover';
+import { createI18n } from '../src/i18n/catalog';
 import {
   type CommandController,
   CommandEmpty,
@@ -194,6 +196,10 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       const splitBrowser = within(dialog).getByRole('option', { name: /^Browser/ });
       expect(splitBrowser.getAttribute('aria-disabled')).toBe('true');
       expect(splitBrowser.textContent).toContain('2 panes open');
+      fireEvent.pointerDown(splitBrowser);
+      flush();
+      expect(actions).toEqual([]);
+      expect(open()).toBe(true);
 
       // Filter to recent thread and press Enter to jump & close.
       const searchInput = within(dialog).getByRole('combobox');
@@ -224,6 +230,50 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       document.removeEventListener('keydown', onKeyDown);
       setOpen(false);
       flush();
+    }
+  });
+
+  test('complete English action phrases still match when another locale is selected', () => {
+    const i18n = createI18n('ja');
+    const payload: CommandPalettePayload = {
+      rightPaneCount: 0,
+      splitPanes: [],
+      onSplitRight: () => {},
+      onToggleBottomTerminal: () => {},
+      onOpenSettings: () => {},
+      onToggleTheme: () => {},
+      onNewThread: () => {},
+      onNewWorktreeThread: () => {},
+      onSwitchHarnessModel: () => {},
+      onCompactContext: () => {},
+      threads: [],
+      onSelectThread: () => {},
+      projects: [],
+      onSelectProject: () => {},
+    };
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <CommandPalette modalId="command-palette" onClose={() => {}} payload={payload} />
+      </PrimitiveI18nProvider>
+    ));
+    flush();
+
+    const input = view.getByRole('combobox');
+    const cases: readonly [string, string][] = [
+      ['new thread', 'thread:new'],
+      ['new worktree thread', 'thread:new-worktree'],
+      ['switch harness or model', 'harness:switch'],
+      ['compact context', 'thread:compact'],
+      ['toggle bottom terminal', 'nav:toggle-terminal'],
+      ['toggle theme', 'nav:toggle-theme'],
+      ['open settings', 'nav:open-settings'],
+    ];
+
+    for (const [query, itemId] of cases) {
+      fireEvent.input(input, { target: { value: query } });
+      flush();
+      expect(view.container.querySelector(`[data-command-item="${itemId}"]`)).toBeTruthy();
     }
   });
 });
