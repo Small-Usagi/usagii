@@ -22,7 +22,7 @@ export interface QueuedFollowUpStripProps {
  * @primitive QueuedFollowUpStrip
  * @invariants
  * - Renders ONLY queued follow-up items (`mode === 'queue' && status === 'queued'`); pending steer items render inline in `<Timeline />` and consumed/cancelled items are hidden.
- * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<UnstyledButton />`, `<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
+ * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
  * - The `aria-live="polite"` region stays mounted while the strip content comes and goes, so the first queued item is announced (a live region inserted together with its content is often missed).
  * - No header and no fold: each queued prompt is one dashed row, like the dashed steer bubble in the timeline, with a `CornerDownLeft` glyph. Its uniform `w-3 h-3` icon-only actions (`ArrowUp` one-click Promote to Steer when running, `PencilLine` edit, `Trash2` cancel) show on hover or keyboard focus, and always on touch screens. Past three rows the list scrolls.
  * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt.

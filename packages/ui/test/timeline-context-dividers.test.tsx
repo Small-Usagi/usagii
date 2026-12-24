@@ -273,6 +273,6 @@ describe('Timeline context dividers', () => {
     expect(container.querySelectorAll('[data-timeline-divider="compaction"]')).toHaveLength(1);
     const live = container.querySelectorAll('[data-timeline-divider="compacting"]');
     expect(live).toHaveLength(1);
-    expect(live[0]?.getAttribute('role')).toBe('status');
+    expect(live[0]?.querySelector('[role="status"]')).not.toBeNull();
   });
 });

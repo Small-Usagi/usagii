@@ -166,12 +166,17 @@ function createCopy(text: () => string): {
   readonly copy: () => void;
 } {
   const [copied, setCopied] = createSignal(false);
+  let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
+  onCleanup(() => {
+    alive = false;
+    clearTimeout(timer);
+  });
   const copy = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     void navigator.clipboard.writeText(text()).then(
       () => {
+        if (!alive) return;
         setCopied(true);
         clearTimeout(timer);
         timer = setTimeout(() => setCopied(false), 1800);
@@ -191,6 +196,7 @@ function CompactionSummaryInline(props: {
   readonly id: string;
   readonly summary: string;
   readonly streaming: boolean;
+  readonly resetKey?: number | string;
   readonly meta?: readonly string[];
   readonly truncated?: boolean;
   readonly onOpenBeside?: () => void;
@@ -198,13 +204,28 @@ function CompactionSummaryInline(props: {
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const { copied, copy } = createCopy(() => props.summary);
+  const [scrolledTop, setScrolledTop] = createSignal(false);
   let scroller: HTMLDivElement | undefined;
   let pinned = true;
+  let lastResetKey: number | string | undefined;
   // Follow the stream while the reader stays at the bottom; scrolling up stops following.
   createEffect(
-    () => props.summary.length,
-    () => {
-      if (props.streaming && pinned && scroller) scroller.scrollTop = scroller.scrollHeight;
+    () => ({
+      len: props.summary.length,
+      streaming: props.streaming,
+      resetKey: props.resetKey,
+    }),
+    ({ len, streaming, resetKey }) => {
+      if (resetKey !== lastResetKey || len === 0) {
+        lastResetKey = resetKey;
+        pinned = true;
+      }
+      if (streaming && pinned && scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
+        setScrolledTop(scroller.scrollTop > 0);
+      } else if (len === 0) {
+        setScrolledTop(false);
+      }
     },
   );
   return (
@@ -215,10 +236,12 @@ function CompactionSummaryInline(props: {
     >
       <div
         class="ura-timeline-compaction-scroll smart-scroll"
+        data-scrolled-top={scrolledTop() ? 'true' : 'false'}
         ref={(el) => (scroller = el)}
         onScroll={(event) => {
           const el = event.currentTarget;
           pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+          setScrolledTop(el.scrollTop > 0);
         }}
       >
         <Show
@@ -443,20 +466,7 @@ export function CompactionSummaryDoc(props: CompactionSummaryDocProps): JSX.Elem
   const docId = `ura-compaction-${createUniqueId()}`;
   const live = () => props.live ?? null;
   const summary = () => live()?.summaryMd ?? props.compaction?.summaryMd ?? '';
-  const [copied, setCopied] = createSignal(false);
-  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(copiedTimer));
-  const copy = () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(summary()).then(
-      () => {
-        setCopied(true);
-        clearTimeout(copiedTimer);
-        copiedTimer = setTimeout(() => setCopied(false), 1800);
-      },
-      () => undefined,
-    );
-  };
+  const { copied, copy } = createCopy(summary);
   return (
     <Show
       when={live() !== null || props.compaction !== null}
@@ -572,8 +582,6 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
   return (
     <div class="ura-timeline-compaction" data-open={open() ? 'true' : 'false'}>
       <div
-        role="status"
-        aria-live="polite"
         class="ura-timeline-divider ura-timeline-compacting"
         data-timeline-divider="compacting"
         data-manual={props.compaction.manual ? 'true' : 'false'}
@@ -603,7 +611,9 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
               {elapsed()}
             </span>
           </CompactionToggle>
-          <span class="sr-only">{reason()}</span>
+          <span class="sr-only" role="status" aria-live="polite">
+            {t('chat.compacting.title')} {reason()}
+          </span>
         </div>
         <span
           aria-hidden="true"
@@ -617,6 +627,7 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
           id={id}
           summary={summary()}
           streaming
+          resetKey={props.compaction.startedAt}
           onOpenBeside={props.onOpenSummary}
           besideActive={props.summaryActive === true}
         />

@@ -232,13 +232,14 @@ describe('CompactingBlock', () => {
   });
 
   test('a one-line live status row that says why it is running', () => {
-    const { getByRole, unmount } = withI18n(() => (
+    const { container, getByRole, unmount } = withI18n(() => (
       <CompactingBlock compaction={{ manual: false, startedAt: 1_000 }} now={() => 13_000} />
     ));
     const status = getByRole('status');
     expect(status.textContent).toContain('Compacting context…');
     expect(status.textContent).toContain('This chat got long');
-    expect(status.textContent).toContain('0:12');
+    expect(container.textContent).toContain('0:12');
+    expect(status.querySelector('button')).toBeNull();
     unmount();
     const manual = withI18n(() => (
       <CompactingBlock compaction={{ manual: true, startedAt: 0 }} now={() => 0} />

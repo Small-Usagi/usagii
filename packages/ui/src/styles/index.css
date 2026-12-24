@@ -3108,8 +3108,9 @@ body,
   line-height: 1.6;
 }
 
-/* While it streams, the oldest lines fade out at the top, the way the thinking trail does. */
-.ura-timeline-compaction-text[data-streaming="true"] .ura-timeline-compaction-scroll {
+/* While it streams and scrolls, the oldest lines fade out at the top, the way the thinking trail does. */
+.ura-timeline-compaction-text[data-streaming="true"]
+  .ura-timeline-compaction-scroll[data-scrolled-top="true"] {
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ura-space-6));
 }
 
@@ -19575,8 +19576,11 @@ span.ura-thinking-detail {
 }
 
 [data-reduced-motion="true"] .ura-thread-status-dot,
+[data-reduced-motion="true"] .ura-timeline-divider-toggle,
+[data-reduced-motion="true"] .ura-timeline-divider-chevron,
 [data-reduced-motion="true"] .ura-cmp-queue,
 [data-reduced-motion="true"] .ura-cmp-queue-row,
+[data-reduced-motion="true"] .ura-cmp-queue-actions,
 [data-reduced-motion="true"] .ura-clipboard-error-chip,
 [data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
