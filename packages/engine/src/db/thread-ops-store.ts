@@ -1117,11 +1117,23 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             )
             .get(threadId, last.turnId)?.entries
         : null;
-      const planned = plan
-        ? (JSON.parse(plan) as Array<{ content?: string; status?: string }>).filter(
-            (entry) => entry.content,
-          )
-        : [];
+      let planned: Array<{ content: string; status?: string }> = [];
+      if (plan) {
+        try {
+          const parsed: unknown = JSON.parse(plan);
+          if (Array.isArray(parsed)) {
+            planned = parsed.filter(
+              (entry): entry is { content: string; status?: string } =>
+                typeof entry === 'object' &&
+                entry !== null &&
+                typeof (entry as { content?: unknown }).content === 'string' &&
+                (entry as { content: string }).content.length > 0,
+            );
+          }
+        } catch {
+          // Malformed plan JSON falls back to the reply checklist.
+        }
+      }
       // Same list the plan dock shows; the reply's own checklist only stands in for a missing plan.
       const nextStep =
         planned.length > 0

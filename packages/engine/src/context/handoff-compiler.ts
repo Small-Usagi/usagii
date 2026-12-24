@@ -271,16 +271,16 @@ function extractLatestSourceSummary(items: readonly HandoffReplayItem[]): string
   return tail.join('\n');
 }
 
-export /**
+function isPreflightInput(input: CompileSwitchInput): boolean {
+  return input.packetId === 'preflight' && input.recordCacheSavings === false;
+}
+
+/**
  * Records the base a round-trip delta is diffed against. `git stash create` writes a commit of
  * the current index + working tree (tracked files) without touching the stash list, index or
  * files, so uncommitted edits made *before* the switch are part of the base and edits made
  * *after* it show up in the delta. A clean tree prints nothing, so fall back to `HEAD`.
  */
-function isPreflightInput(input: CompileSwitchInput): boolean {
-  return input.packetId === 'preflight' && input.recordCacheSavings === false;
-}
-
 async function resolveSwitchBaseSha(input: {
   readonly worktreeRoot?: string;
   readonly distro?: string;
