@@ -114,8 +114,6 @@ export const JA_CATALOG = {
   'shell.usage.weekly': '週間',
   'shell.usage.monthly': '月間',
   'shell.usage.credit': 'クレジット残高',
-  'shell.usage.subscription': 'サブスクリプション',
-  'shell.usage.prepaidCredit': 'プリペイド',
   'shell.usage.apiSpend': '従量課金',
   'shell.usage.overflowActive': '超過課金中',
   'shell.usage.overflowNote': '従量課金で継続中',
@@ -124,7 +122,7 @@ export const JA_CATALOG = {
   'shell.usage.sevenDayTrend': '7日間の推移',
   'shell.usage.triggerProvider': '{provider} の使用量',
   'shell.usage.cacheSavedTokens': '{count} トークン',
-  'shell.usage.customize': 'メーターをカスタマイズ…',
+  'shell.usage.customize': '使用量の設定',
   'shell.settings.usage': '使用量',
   'settings.usage.loading': '保存済みの設定を読み込み中…',
   'settings.usage.error.writeFailed':

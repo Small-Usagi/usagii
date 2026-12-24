@@ -111,8 +111,6 @@ export const EN_CATALOG = {
   'shell.usage.weekly': 'Weekly',
   'shell.usage.monthly': 'Monthly',
   'shell.usage.credit': 'Credit balance',
-  'shell.usage.subscription': 'Subscription',
-  'shell.usage.prepaidCredit': 'Prepaid credit',
   'shell.usage.apiSpend': 'Pay-as-you-go',
   'shell.usage.overflowActive': 'Overflow active',
   'shell.usage.overflowNote': 'Billing pay-as-you-go',
@@ -121,7 +119,7 @@ export const EN_CATALOG = {
   'shell.usage.sevenDayTrend': '7-day spend',
   'shell.usage.triggerProvider': '{provider} usage',
   'shell.usage.cacheSavedTokens': '{count} tokens',
-  'shell.usage.customize': 'Customize meters…',
+  'shell.usage.customize': 'Usage settings',
   'shell.settings.usage': 'Usage',
   'settings.usage.loading': 'Loading saved preferences…',
   'settings.usage.error.writeFailed':

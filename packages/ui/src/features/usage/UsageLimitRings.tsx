@@ -15,7 +15,7 @@ export interface UsageLimitRingsProps {
    * none, the tracker renders nothing at all.
    */
   readonly meters?: Accessor<readonly ProviderUsageMeterEntry[]>;
-  /** Opens Settings › Usage; shown as "Customize meters…" in the meter popover when provided. */
+  /** Opens Settings › Usage; shown as a button in the card's head when provided. */
   readonly onCustomize?: () => void;
 }
 
