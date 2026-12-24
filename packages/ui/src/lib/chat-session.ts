@@ -100,6 +100,8 @@ export interface NewSessionCheckout {
 
 /** The last thread a new-session draft created: its project, and its own branch / worktree if any. */
 export interface NewSessionThreadRecord {
+  /** The new-session draft it was sent from. */
+  readonly draftKey?: string;
   readonly threadId: string;
   readonly projectId: string | null;
   readonly branch?: string;
@@ -1197,13 +1199,13 @@ export interface ChatSession {
    */
   readonly currentDraftKey?: () => string;
   /**
-   * Updates the draft under a key from `currentDraftKey`; a no-op when that draft is gone (its
-   * session was deleted). Optional for test doubles.
+   * Updates the draft under a key from `currentDraftKey`; does nothing and returns false when that
+   * draft is gone (its session was deleted). Optional for test doubles.
    */
   readonly updateDraftForKey?: (
     key: string,
     updater: (prev: OrderedDraftState) => OrderedDraftState,
-  ) => void;
+  ) => boolean;
   /**
    * Reserves an image slot and resolves it once the bytes are stored. `draftKey` (from
    * `currentDraftKey`) targets that draft, and nothing is attached when it is gone; without it
@@ -2703,6 +2705,7 @@ export function createChatSession(
         setLastNewSessionThread({
           threadId: targetThreadId,
           projectId: draftProjectId,
+          draftKey: keyBefore,
           ...(checkout?.branch
             ? { branch: checkout.branch, worktree: checkout.worktree === true }
             : {}),
@@ -4264,9 +4267,7 @@ export function createChatSession(
     setDraftCaret,
     updateDraftForThread,
     currentDraftKey: draftKey,
-    updateDraftForKey: (key, updater) => {
-      updateLiveDraftForKey(key, updater);
-    },
+    updateDraftForKey: updateLiveDraftForKey,
     attachImageAsync,
     sendCurrentDraft,
     sendMidStream,

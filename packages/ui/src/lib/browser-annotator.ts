@@ -21,7 +21,13 @@ export interface BrowserAnnotatorOptions {
   readonly port: BrowserAnnotatorPort;
   readonly theme: () => AnnotationTheme;
   readonly labels: () => AnnotationLabels;
-  readonly onCreated: (annotation: BrowserAnnotationAttachment) => void;
+  /** Key of the draft shown now; read when the tool is opened. */
+  readonly draftKey?: () => string | undefined;
+  /** `draftKey` is the draft that was open when the tool was opened on that tab. */
+  readonly onCreated: (
+    annotation: BrowserAnnotationAttachment,
+    draftKey: string | undefined,
+  ) => void;
 }
 
 /** What the browser panel tells the user: a note landed, or the tool could not start. */
@@ -35,6 +41,8 @@ export interface BrowserAnnotator {
   readonly noticeFor: (tabId: TabId) => AnnotationNotice | undefined;
   /** Opens the tool palette on the tab's page, with the tool used last, or closes it. */
   readonly toggle: (tabId: TabId) => void;
+  /** A new-session draft became a session: notes for it now go to that session. */
+  readonly followDraft: (from: string, to: string) => void;
   readonly dispose: () => void;
 }
 
@@ -50,6 +58,7 @@ export function createBrowserAnnotator(options: BrowserAnnotatorOptions): Browse
     new Map(),
   );
   const pending = new Set<string>();
+  const draftByTab = new Map<string, string>();
   let lastMode: ActiveAnnotationMode = 'element';
   let lastPinned = false;
   let disposed = false;
@@ -84,7 +93,7 @@ export function createBrowserAnnotator(options: BrowserAnnotatorOptions): Browse
     onCreated: ({ tabId, annotation }) => {
       if (disposed) return;
       notify(tabId, 'added');
-      options.onCreated(annotation);
+      options.onCreated(annotation, draftByTab.get(tabId));
     },
   });
   const unsubscribeStatus = port.subscribeEngineStatus?.((status) => {
@@ -104,6 +113,11 @@ export function createBrowserAnnotator(options: BrowserAnnotatorOptions): Browse
       pending.add(tabId);
       notify(tabId, undefined);
       const mode = modeFor(tabId) ? 'off' : lastMode;
+      if (mode !== 'off') {
+        const key = options.draftKey?.();
+        if (key === undefined) draftByTab.delete(tabId);
+        else draftByTab.set(tabId, key);
+      }
       port
         .setBrowserAnnotation({
           tabId,
@@ -116,6 +130,9 @@ export function createBrowserAnnotator(options: BrowserAnnotatorOptions): Browse
           if (!disposed) notify(tabId, 'unavailable');
         })
         .finally(() => pending.delete(tabId));
+    },
+    followDraft: (from, to) => {
+      for (const [tabId, key] of draftByTab) if (key === from) draftByTab.set(tabId, to);
     },
     dispose: () => {
       disposed = true;

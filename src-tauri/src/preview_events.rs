@@ -78,13 +78,12 @@ impl PreviewEvent {
 }
 
 fn sanitize_code(code: &str) -> String {
-    const CODES: [&str; 8] = [
+    const CODES: [&str; 7] = [
         "forbidden_target",
         "unauthorized_peer",
         "automation_blocked",
         "unknown_target",
         "invalid_url",
-        "not_frozen",
         "operation_failed",
         "unsupported",
     ];

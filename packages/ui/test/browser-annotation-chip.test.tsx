@@ -209,6 +209,8 @@ describe('createBrowserAnnotator', () => {
     let status: ((next: 'reconnecting' | 'online') => void) | undefined;
     const sent: AnnotationState[] = [];
     const created: BrowserAnnotationAttachment[] = [];
+    const targets: (string | undefined)[] = [];
+    let draft = 'draft-a';
     const annotator = createBrowserAnnotator({
       port: {
         setBrowserAnnotation: ({ tabId, mode, pinned }) => {
@@ -226,13 +228,27 @@ describe('createBrowserAnnotator', () => {
       },
       theme: () => readAnnotationTheme(document.documentElement),
       labels: () => ({}) as AnnotationLabels,
-      onCreated: (annotation) => void created.push(annotation),
+      draftKey: () => draft,
+      onCreated: (annotation, key) => {
+        created.push(annotation);
+        targets.push(key);
+      },
     });
     const push = () => {
       if (!listener) throw new Error('not subscribed');
       return listener;
     };
-    return { annotator, sent, created, push, status: (s: 'reconnecting') => status?.(s) };
+    return {
+      annotator,
+      sent,
+      created,
+      targets,
+      show: (key: string) => {
+        draft = key;
+      },
+      push,
+      status: (s: 'reconnecting') => status?.(s),
+    };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -249,6 +265,17 @@ describe('createBrowserAnnotator', () => {
     expect(t.annotator.modeFor('preview-1')).toBeUndefined();
     t.annotator.toggle('preview-1');
     expect(t.sent.at(-1)).toEqual({ tabId: 'preview-1', mode: 'draw', pinned: true });
+  });
+
+  test('a note goes to the draft it was started from, even after that became a session', async () => {
+    const t = setup();
+    t.annotator.toggle('preview-1');
+    await settle();
+    t.show('draft-b');
+    t.push().onCreated({ tabId: 'preview-1', annotation: first });
+    t.annotator.followDraft('draft-a', 'thread-1');
+    t.push().onCreated({ tabId: 'preview-1', annotation: second });
+    expect(t.targets).toEqual(['draft-a', 'thread-1']);
   });
 
   test('reports a note, a page it cannot use, and forgets everything when the engine is lost', async () => {

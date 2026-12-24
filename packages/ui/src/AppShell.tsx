@@ -903,12 +903,27 @@ export function AppShell(props: AppShellProps): JSX.Element {
       toolDraw: i18n.t('preview.annotate.toolDraw'),
       failed: i18n.t('preview.annotate.failed'),
     }),
-    // Goes to the draft the user is looking at, at the caret.
-    onCreated: (annotation) =>
+    draftKey: () => chatSession.currentDraftKey?.(),
+    // Goes to the draft that was open when the tool was opened, or the current one if that is gone.
+    onCreated: (annotation, key) => {
+      if (
+        key !== undefined &&
+        key !== chatSession.currentDraftKey?.() &&
+        chatSession.updateDraftForKey?.(key, (prev) => insertAnnotationAt(prev, annotation))
+      ) {
+        return;
+      }
       chatSession.updateCurrentDraft((prev) =>
         insertAnnotationAt(prev, annotation, chatSession.draftCaret?.()),
-      ),
+      );
+    },
   });
+  createEffect(
+    () => chatSession.lastNewSessionThread?.(),
+    (created) => {
+      if (created?.draftKey) browserAnnotator.followDraft(created.draftKey, created.threadId);
+    },
+  );
   onCleanup(browserAnnotator.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);
   let focusPreviewAddress = (): void => undefined;

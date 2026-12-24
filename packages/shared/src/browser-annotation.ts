@@ -154,7 +154,7 @@ export function annotationLabel(
   const role = target?.role && target.role.charAt(0).toUpperCase() + target.role.slice(1);
   const subject =
     target?.componentName ?? role ?? (target ? `<${target.tag}>` : names[annotation.mode]);
-  const comment = [...oneLine(annotation.comment)];
+  const comment = Array.from(oneLine(annotation.comment));
   const shown =
     comment.length > LABEL_COMMENT_CHARS
       ? `${comment.slice(0, LABEL_COMMENT_CHARS - 1).join('')}…`
@@ -170,8 +170,8 @@ export const annotationRef = (id: string): string => `!browser:${id}`;
 
 /** How an annotation reads inside the message text; brackets in the label would end it early. */
 export function annotationToken(annotation: BrowserAnnotationAttachment): string {
-  const label = annotationLabel(annotation).replace(/[[\]]/g, '');
-  return `[browser annotation:${annotation.id}: ${label}]`;
+  const shown = annotationLabel(annotation).replace(/[[\]]/g, '');
+  return `[browser annotation:${annotation.id}: ${shown}]`;
 }
 
 /** Matches {@link annotationToken}: the annotation id, then its label. */
