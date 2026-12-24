@@ -68,6 +68,7 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
+import { bindCompactSlashCommand } from './lib/compact-slash-command';
 import { createContextSession } from './lib/context-session';
 import { bindAppCustomSlashCommands } from './lib/custom-slash-commands';
 import type { DesktopSettingsPort } from './lib/desktop-settings';
@@ -355,7 +356,6 @@ type DrawerPanel = LeftPanelId;
 type SettingsTab =
   | 'notifications'
   | 'computer'
-  | 'passwords'
   | 'agents'
   | 'integrations'
   | 'mcp'
@@ -636,6 +636,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void usageRailSettings.syncFromEngine();
     void hotkeySettings.syncFromEngine();
   };
+  // An agent changed them, with the user's approval; a later save here must not bring the old values back.
+  onCleanup(
+    appRpc.on('settings.outside', ({ area }) => {
+      if (area === 'appearance') void appearanceSession.load();
+      if (area === 'subagents') void subagentSettings.syncFromEngine();
+    }),
+  );
   // The IPC port is fixed for the shell's lifetime: feature-detect it once.
   const projectSettingsIpc: ProjectSettingsIpc | undefined = untrack(() => {
     const ipc = props.ipc;
@@ -1179,6 +1186,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     t: (key, params) => i18n.t(key, params),
   });
   onCleanup(unbindShSlashCommand);
+  onCleanup(
+    bindCompactSlashCommand({
+      registry: slashCommandRegistry,
+      activeThreadId: chatSession.activeThreadId,
+      compact: contextSession.compactThread,
+      busy: contextSession.compacting,
+      t: (key) => i18n.t(key),
+      notify: (tone, message) => {
+        spawnToast(tone, message);
+      },
+    }),
+  );
   onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,

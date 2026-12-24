@@ -100,6 +100,7 @@ import type { AdapterContract, TurnImage } from '../adapters/contract';
 import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
 import type { ProjectOverridesService } from '../app/project-overrides';
+import type { SettingsTools } from '../app/settings-tools';
 import type { DiskBlobStore } from '../blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../cache/local-cache';
 import {
@@ -327,6 +328,8 @@ interface ProjectLaunch {
   readonly mcp: readonly McpTurnServer[];
   /** Whether the chat gets the tools for other apps' windows. */
   readonly computer: boolean;
+  /** Whether the chat gets the tools for Usagii's own settings. */
+  readonly appSettings: boolean;
   readonly settings: ContextSettings;
   readonly env: Readonly<Record<string, string>>;
 }
@@ -461,6 +464,7 @@ export interface DurableChatOptions {
   readonly mcp?: Pick<McpService, 'serversFor' | 'openTurn'>;
   /** Tools for other apps' windows; without it none is offered. */
   readonly computerUse?: Pick<ComputerUseService, 'isOn' | 'openTurn' | 'forget'>;
+  readonly settingsTools?: Pick<SettingsTools, 'isOn' | 'openTurn'>;
   /** Live browser control; without it no browser tool is offered. */
   readonly browserAgent?: BrowserAgentService;
   readonly principalId: string;
@@ -1716,6 +1720,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly browserAgent: BrowserAgentService | undefined;
   private readonly mcp: DurableChatOptions['mcp'];
   private readonly computerUse: DurableChatOptions['computerUse'];
+  private readonly settingsTools: DurableChatOptions['settingsTools'];
   private readonly subagentBridgeSessions = new Map<
     string,
     {
@@ -1779,6 +1784,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.browserAgent = options.browserAgent;
     this.mcp = options.mcp;
     this.computerUse = options.computerUse;
+    this.settingsTools = options.settingsTools;
     this.principalId = options.principalId;
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
@@ -2607,6 +2613,7 @@ export class DurableChatService implements ContextChatDelegate {
    * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
    */
   private composerSkills?: (root: string | null) => Promise<readonly ComposerSkill[]>;
+  private agentSkills?: (root: string | null, harnessId: string | null) => Promise<string>;
 
   /** The folder a chat works in, or a new chat will; null for one without a project. */
   async chatRoot(chat: ChatPlace): Promise<string | null> {
@@ -2837,6 +2844,11 @@ export class DurableChatService implements ContextChatDelegate {
   /** Sets which skills `$name` may use; until then every skill found on disk can be used. */
   setComposerSkills(read: (root: string | null) => Promise<readonly ComposerSkill[]>): void {
     this.composerSkills = read;
+  }
+
+  /** Sets the list of skills an agent may pick by itself; it goes out with the instructions of a session. */
+  setAgentSkills(read: (root: string | null, harnessId: string | null) => Promise<string>): void {
+    this.agentSkills = read;
   }
 
   /** Replaces the active extension lifecycle intercept host. */
@@ -8666,6 +8678,10 @@ export class DurableChatService implements ContextChatDelegate {
         ? readGlobalRulesText(`harnesses/${input.harnessId}/AGENTS.md`, 16 * 1024)
         : '',
     ]);
+    // Without the list the turn still works, so a folder that can't be read never stops it.
+    const agentSkills = await this.agentSkills?.(worktreeRoot ?? null, input.harnessId).catch(
+      () => '',
+    );
     const [workspaceRules, skills] = worktreeRoot
       ? await Promise.all([
           boundedWorkspaceText(worktreeRoot, 'AGENTS.md', 64 * 1024),
@@ -8686,7 +8702,7 @@ export class DurableChatService implements ContextChatDelegate {
         input.presetInstructions,
         ...(ruleInputs?.rules ?? []),
       ],
-      [...skills, ...(ruleInputs?.activeSkills ?? [])],
+      [...skills, ...(ruleInputs?.activeSkills ?? []), ...(agentSkills ? [agentSkills] : [])],
       input.bundle,
     );
   }
@@ -9167,6 +9183,8 @@ export class DurableChatService implements ContextChatDelegate {
             computer:
               !distro &&
               ((await this.computerUse?.isOn(projectRoot ?? null).catch(() => false)) ?? false),
+            appSettings:
+              !distro && ((await this.settingsTools?.isOn().catch(() => false)) ?? false),
           }
         : undefined;
 
@@ -9420,6 +9438,7 @@ export class DurableChatService implements ContextChatDelegate {
           permissionCall: { toolName: call.toolKey, argument: null },
           ...(call.force ? { forceAsk: true } : {}),
           ...(call.reads ? { reads: true } : {}),
+          ...(call.change ? { change: call.change } : {}),
         },
         {
           onRequested: (record) => {
@@ -9646,6 +9665,9 @@ export class DurableChatService implements ContextChatDelegate {
       }
       if (this.computerUse && input.project?.computer) {
         toolTurns.push(this.computerUse.openTurn({ ...toolTurn, threadId: input.threadId }));
+      }
+      if (this.settingsTools && input.project?.appSettings) {
+        toolTurns.push(this.settingsTools.openTurn(toolTurn));
       }
       if (toolTurns.length > 0) {
         effectiveMcpServers = [

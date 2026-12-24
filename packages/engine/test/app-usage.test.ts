@@ -23,6 +23,12 @@ describe('parseClaudeUsage', () => {
   test('an answer without limits, or without a time it knows, invents nothing', () => {
     expect(parseClaudeUsage('You are using an API key.', NOW)).toBeNull();
     expect(parseClaudeUsage('Current session: 0% used', NOW)).toEqual({ short: { usedPct: 0 } });
+    expect(
+      parseClaudeUsage('Current week (all models): 9% used\nCurrent week (Opus): 40% used', NOW),
+    ).toEqual({
+      weekly: { usedPct: 9 },
+      models: [{ name: 'Opus', kind: 'weekly', usedPct: 40 }],
+    });
     expect(parseClaudeUsage('Current session: 9% used · resets soon', NOW)).toEqual({
       short: { usedPct: 9 },
     });
@@ -40,7 +46,7 @@ describe('parseClaudeUsage', () => {
   });
 });
 
-function setup() {
+function setup(moreSources?: () => Promise<readonly UsageSource[]>) {
   let now = NOW;
   const state = {
     ready: true,
@@ -63,6 +69,7 @@ function setup() {
     router,
     now: () => now,
     tickMs: 2,
+    ...(moreSources ? { moreSources } : {}),
     chat: {
       observeLifecycle(next) {
         observer = next;
@@ -140,6 +147,40 @@ describe('attachUsage', () => {
     await s.router.call('usage.refresh', {});
     await s.pass();
     expect(s.events.at(-1)).toEqual([]);
+    await s.handle.dispose?.();
+  });
+
+  test('an account that keeps failing is asked less and less, until the user asks', async () => {
+    const s = setup();
+    s.state.fails = true;
+    await s.pass();
+    await s.pass(2 * 60_000);
+    expect(s.state.reads).toBe(2);
+    await s.pass(2 * 60_000);
+    expect(s.state.reads).toBe(2);
+    await s.pass(2 * 60_000);
+    expect(s.state.reads).toBe(3);
+    await s.router.call('usage.refresh', {});
+    await s.pass();
+    expect(s.state.reads).toBe(4);
+    await s.handle.dispose?.();
+  });
+
+  test('accounts come and go with the providers; money left needs no limit', async () => {
+    const balance: UsageSource = {
+      id: 'balance:deepseek',
+      providerId: 'deepseek',
+      label: 'DeepSeek',
+      ready: async () => true,
+      read: async () => ({ balance: { amount: 4.2, currency: 'USD' } }),
+    };
+    let more: UsageSource[] = [balance];
+    const s = setup(async () => more);
+    await s.pass();
+    expect(s.events.at(-1)?.map(({ id }) => id)).toEqual(['claude:plan', 'balance:deepseek']);
+    more = [];
+    await s.pass(60_000);
+    expect(s.events.at(-1)?.map(({ id }) => id)).toEqual(['claude:plan']);
     await s.handle.dispose?.();
   });
 });

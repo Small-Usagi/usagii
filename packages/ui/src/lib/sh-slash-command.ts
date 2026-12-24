@@ -1,5 +1,6 @@
 import type { CatalogKey, CatalogParams } from '../i18n/types';
 import type { SlashCommandRegistry } from '../registries/slashCommandRegistry';
+import { usagiiSlashGroup } from './usagii-commands';
 
 export interface ShTerminalSessionLike {
   readonly id: string;
@@ -49,11 +50,7 @@ export function bindShSlashCommand(options: BindShSlashCommandOptions): () => vo
   return options.registry.register({
     id: 'builtin:sh',
     command: 'sh',
-    group: {
-      id: 'commands',
-      label: () => options.t('slash.group.commands'),
-      order: 0,
-    },
+    group: usagiiSlashGroup(options.t),
     description: () => options.t('slash.sh.description'),
     glyph: '>',
     acceptsArgs: true,

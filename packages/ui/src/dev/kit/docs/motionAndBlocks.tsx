@@ -219,6 +219,31 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
                       toolKey: 'shell.exec',
                       toolKind: 'execute',
                     },
+                    {
+                      requestId: 'req-kit-settings',
+                      turnId: 'turn-kit',
+                      toolCallId: 'call-kit-settings',
+                      title: 'Change Usagii settings: Reviewer',
+                      toolKey: 'mcp__usagii-settings__change',
+                      toolKind: 'other',
+                      change: {
+                        area: 'agents',
+                        action: 'set',
+                        item: 'Reviewer',
+                        project: false,
+                        rows: [
+                          { field: 'note', before: null, after: 'Audit', access: false },
+                          { field: 'readOnly', before: true, after: false, access: true },
+                          {
+                            field: 'instructions',
+                            before: 'Review for defects and risks.',
+                            after:
+                              'Review for defects and risks.\nAlways check that new code has tests.',
+                            access: false,
+                          },
+                        ],
+                      },
+                    },
                   ],
               onRespond: (_id, d) => setDecision(d),
             }}

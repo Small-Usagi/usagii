@@ -6,6 +6,7 @@ export {
   type BadgeTone,
   type BadgeVariant,
 } from './Badge';
+export { ChangeList, type ChangeListItem, type ChangeListProps } from './ChangeList';
 export {
   CommitGraph,
   type CommitGraphItem,

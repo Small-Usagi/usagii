@@ -135,6 +135,15 @@ export type SlashCommandArgument = z.infer<typeof slashCommandArgumentSchema>;
 export const slashCommandSourceSchema = z.enum(['builtin', 'workflow', 'custom', 'spawn']);
 export type SlashCommandSource = z.infer<typeof slashCommandSourceSchema>;
 
+export const ITEM_GROUP_MAX = 40;
+/** Name of a group the user made for commands or skills. A group exists while something is in it. */
+export const itemGroupSchema = z
+  .string()
+  .max(ITEM_GROUP_MAX)
+  .regex(/^[^\s"\\](?:[^\r\n"\\]*[^\s"\\])?$/);
+/** The heading of what comes with the app, which users can't add to. */
+export const isAppGroup = (group: string): boolean => group.trim().toLowerCase() === 'usagii';
+
 /** A `/` command definition: built-in, saved workflow, custom `.usagii/commands/*.md`, or spawn. */
 export const slashCommandDefSchema = z.strictObject({
   /** Token without `/`, namespaced like `spawn:explore`. */
@@ -145,6 +154,8 @@ export const slashCommandDefSchema = z.strictObject({
   /** Prompt template; `$ARGUMENTS` = all args, `$name` / `{{name}}` = one declared argument. */
   template: z.string().max(65_536).optional(),
   argumentsSchema: z.array(slashCommandArgumentSchema).max(16).optional(),
+  /** The heading it stands under in the `/` menu and in Settings; made up by the user. */
+  group: itemGroupSchema.optional(),
 });
 export type SlashCommandDef = z.infer<typeof slashCommandDefSchema>;
 

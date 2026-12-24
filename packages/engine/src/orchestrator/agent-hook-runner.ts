@@ -348,7 +348,7 @@ export function toolPolicyLookup(
     const named = (['deny', 'ask', 'allow'] as const).find(has);
     if (named) return named;
     const fromServer = names.some((name) =>
-      /^mcp__(?!(?:usagii|usagii-subagents|usagii-computer)__)/i.test(name),
+      /^mcp__(?!(?:usagii|usagii-subagents|usagii-computer|usagii-settings)__)/i.test(name),
     );
     return (fromServer && policies?.[ANY_SERVER_TOOL]) || 'inherit';
   };

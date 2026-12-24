@@ -1,5 +1,5 @@
 /**
- * Settings â†’ Commands: the user's own slash commands. Each one is a markdown file in `~/.usagii/commands`; a new
+ * Settings â†’ Commands: the app's own slash commands, and the user's in their groups. Each of theirs is a markdown file in `~/.usagii/commands`; a new
  * or changed command is saved there and shows up in the composer's `/` menu.
  */
 import type { JSX } from '@solidjs/web';
@@ -10,13 +10,15 @@ import {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Button, Textarea, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
+import { USAGII_COMMANDS } from '../../lib/usagii-commands';
 import { DashedAddButton } from '../../primitives/controls';
 import { PropertyGroup } from '../../primitives/form';
 import { Pencil, SquareTerminal } from '../../primitives/icon';
+import { GroupRow, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
 import { FieldRow, ResetSection } from './shared/SettingsRows';
 
@@ -31,6 +33,7 @@ const cleanName = (value: string): string => value.trim().replace(/^\//, '').toL
 const ERROR_KEYS: Record<string, CatalogKey> = {
   invalid_name: 'commands.error.invalid_name',
   reserved_name: 'commands.error.reserved_name',
+  reserved_group: 'commands.error.reserved_group',
   already_exists: 'commands.error.already_exists',
   empty_prompt: 'commands.error.empty_prompt',
   prompt_too_long: 'commands.error.prompt_too_long',
@@ -110,6 +113,21 @@ export function CommandsPage(): JSX.Element {
       : undefined;
   });
 
+  const sorted = createMemo(() => groupItems(ownCommands(), (command) => command.group));
+  const groupNames = () => sorted().groups.map((group) => group.name);
+  const CommandList = (props: { label: string; items: readonly AppCommand[] }): JSX.Element => (
+    <ItemList
+      label={props.label}
+      items={props.items.map((command) => ({
+        id: command.name,
+        name: `/${command.name}`,
+        note: command.description || command.template || '',
+        glyph: SquareTerminal,
+      }))}
+      onOpen={(name) => setView({ kind: 'edit', name })}
+    />
+  );
+
   useSubpage(() => {
     if (view().kind === 'add') {
       return { title: t('commands.add.title'), description: t('commands.add.description') };
@@ -131,6 +149,30 @@ export function CommandsPage(): JSX.Element {
           when={open()}
           fallback={
             <div class="ura-set-sections ura-set-sections-single">
+              <section class="ura-set-section" aria-labelledby="ura-set-h-usagii-commands">
+                <ListHead
+                  id="ura-set-h-usagii-commands"
+                  title={t('slash.group.usagii')}
+                  note={t('settingsShared.group.builtIn')}
+                />
+                <ItemList
+                  label={t('slash.group.usagii')}
+                  items={USAGII_COMMANDS.map((command) => ({
+                    id: command.name,
+                    name: `/${command.name}`,
+                    note: t(command.descriptionKey),
+                    glyph: SquareTerminal,
+                  }))}
+                />
+              </section>
+              <For each={sorted().groups} keyed={(group) => group.name}>
+                {(group) => (
+                  <section class="ura-set-section" aria-label={group().name}>
+                    <h3 class="ura-set-section-title">{group().name}</h3>
+                    <CommandList label={group().name} items={group().items} />
+                  </section>
+                )}
+              </For>
               <section class="ura-set-section" aria-labelledby="ura-set-h-commands">
                 <ListHead
                   id="ura-set-h-commands"
@@ -144,17 +186,8 @@ export function CommandsPage(): JSX.Element {
                     </p>
                   )}
                 </Show>
-                <Show when={ownCommands().length > 0}>
-                  <ItemList
-                    label={t('commands.list.title')}
-                    items={ownCommands().map((command) => ({
-                      id: command.name,
-                      name: `/${command.name}`,
-                      note: command.description || command.template || '',
-                      glyph: SquareTerminal,
-                    }))}
-                    onOpen={(name) => setView({ kind: 'edit', name })}
-                  />
+                <Show when={sorted().rest.length > 0}>
+                  <CommandList label={t('commands.list.title')} items={sorted().rest} />
                 </Show>
                 <DashedAddButton
                   bare
@@ -172,6 +205,7 @@ export function CommandsPage(): JSX.Element {
             <EditCommand
               command={command()}
               commands={ownCommands()}
+              groups={groupNames()}
               rpc={rpc}
               onRenamed={(name) => setView({ kind: 'edit', name })}
               onChanged={reload}
@@ -184,6 +218,7 @@ export function CommandsPage(): JSX.Element {
       <AddCommand
         rpc={rpc}
         commands={ownCommands()}
+        groups={groupNames()}
         disabled={!ready()}
         onCreated={() => {
           reload();
@@ -199,11 +234,14 @@ interface FieldsProps {
   readonly savedName: string;
   readonly description: string;
   readonly prompt: string;
+  readonly group: string | undefined;
+  readonly groups: readonly string[];
   readonly nameError?: string;
   readonly promptError?: string;
   readonly validateName?: (value: string) => string | undefined;
   readonly onNameSave: (value: string) => void;
   readonly onNameDraft: (value: string) => void;
+  readonly onGroup: (group: string | undefined) => void;
   readonly onDescription: (value: string) => void;
   readonly onPrompt: (value: string) => void;
   readonly onDescriptionBlur?: () => void;
@@ -230,6 +268,13 @@ function CommandFields(props: FieldsProps): JSX.Element {
           validate={props.validateName}
           onSave={props.onNameSave}
           onDraft={props.onNameDraft}
+        />
+        <GroupRow
+          settingId="commands.group"
+          value={props.group}
+          groups={props.groups}
+          description={t('commands.field.group.info')}
+          onSave={props.onGroup}
         />
         <div
           class="ura-set-command-prompt ura-set-short-text"
@@ -274,6 +319,7 @@ function CommandFields(props: FieldsProps): JSX.Element {
 function AddCommand(props: {
   readonly rpc: AppRpc;
   readonly commands: readonly AppCommand[];
+  readonly groups: readonly string[];
   readonly disabled: boolean;
   readonly onCreated: () => void;
 }): JSX.Element {
@@ -281,6 +327,7 @@ function AddCommand(props: {
   const [name, setName] = createSignal('');
   const [description, setDescription] = createSignal('');
   const [prompt, setPrompt] = createSignal('');
+  const [group, setGroup] = createSignal<string>();
   const [tried, setTried] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
@@ -304,6 +351,7 @@ function AddCommand(props: {
         name: cleanName(name()),
         description: description().trim(),
         prompt: prompt().trim(),
+        ...(group() ? { group: group() } : {}),
       });
       if (alive) props.onCreated();
     } catch (error) {
@@ -321,6 +369,9 @@ function AddCommand(props: {
         nameError={tried() ? nameError() : undefined}
         promptError={tried() ? promptError() : undefined}
         disabled={props.disabled || busy()}
+        group={group()}
+        groups={props.groups}
+        onGroup={setGroup}
         onNameSave={() => undefined}
         onNameDraft={setName}
         onDescription={setDescription}
@@ -343,6 +394,7 @@ function AddCommand(props: {
 function EditCommand(props: {
   readonly command: AppCommand;
   readonly commands: readonly AppCommand[];
+  readonly groups: readonly string[];
   readonly rpc: AppRpc;
   readonly onRenamed: (name: string) => void;
   readonly onChanged: () => void;
@@ -354,6 +406,7 @@ function EditCommand(props: {
   const [savedName, setSavedName] = createSignal(props.command.name);
   const [savedDescription, setSavedDescription] = createSignal(props.command.description ?? '');
   const [savedPrompt, setSavedPrompt] = createSignal(props.command.template ?? '');
+  const [savedGroup, setSavedGroup] = createSignal(props.command.group);
   const [revision, setRevision] = createSignal(props.command.revision ?? '');
   const [busy, setBusy] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
@@ -370,28 +423,38 @@ function EditCommand(props: {
       name: props.command.name,
       description: props.command.description ?? '',
       template: props.command.template ?? '',
+      group: props.command.group,
       rev: props.command.revision ?? '',
     }),
-    ({ name, description: nextDesc, template, rev }) => {
+    ({ name, description: nextDesc, template, group, rev }) => {
       if (rev && rev !== revision()) {
         setRevision(rev);
         setSavedName(name);
         setSavedDescription(nextDesc);
         setSavedPrompt(template);
+        setSavedGroup(group);
       }
     },
   );
 
-  const save = (patch: { name?: string; description?: string; prompt?: string }): Promise<void> => {
+  const save = (patch: {
+    name?: string;
+    description?: string;
+    prompt?: string;
+    /** Null takes it out of its group. */
+    group?: string | null;
+  }): Promise<void> => {
     queue = queue.then(async () => {
       if (!alive) return;
       const nextName = patch.name ?? savedName();
       const nextDescription = patch.description ?? savedDescription();
       const nextPrompt = patch.prompt ?? savedPrompt();
+      const nextGroup = patch.group === undefined ? savedGroup() : (patch.group ?? undefined);
       if (
         nextName === savedName() &&
         nextDescription === savedDescription() &&
-        nextPrompt === savedPrompt()
+        nextPrompt === savedPrompt() &&
+        nextGroup === savedGroup()
       ) {
         return;
       }
@@ -413,6 +476,7 @@ function EditCommand(props: {
           name: nextName,
           description: nextDescription,
           prompt: nextPrompt,
+          ...(nextGroup ? { group: nextGroup } : {}),
           revision: revision(),
         });
         if (!alive) return;
@@ -420,6 +484,7 @@ function EditCommand(props: {
         setSavedName(nextName);
         setSavedDescription(nextDescription);
         setSavedPrompt(nextPrompt);
+        setSavedGroup(nextGroup);
         if (from !== nextName) props.onRenamed(nextName);
         props.onChanged();
       } catch (error) {
@@ -458,6 +523,9 @@ function EditCommand(props: {
         description={description()}
         prompt={prompt()}
         promptError={promptError() ?? undefined}
+        group={savedGroup()}
+        groups={props.groups}
+        onGroup={(group) => void save({ group: group ?? null })}
         validateName={(value) => nameProblem(t, props.commands, value, savedName())}
         onNameDraft={() => setSaveError(null)}
         onNameSave={(value) => void save({ name: cleanName(value) })}

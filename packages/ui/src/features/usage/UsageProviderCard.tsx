@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
+import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
   getProviderIcon,
@@ -8,6 +7,7 @@ import {
   providerIconTint,
   providerIconUrl,
 } from '../../lib/provider-icon-catalog';
+import { IconButton } from '../../primitives/controls';
 import {
   isUsageMeterOverflowActive,
   UsageMeterBar,
@@ -15,7 +15,7 @@ import {
   UsageMeterSparkbar,
   usageMeterTone,
 } from '../../primitives/display/UsageMeter';
-import { Sparkles } from '../../primitives/icon';
+import { SlidersHorizontal, Sparkles } from '../../primitives/icon';
 import type { ProviderUsageMeterEntry, UsageMeterWindowSpec } from '../../registries';
 
 function clampDisplayPct(pct: number): number {
@@ -70,15 +70,53 @@ export function isUsageEntryOverflowActive(entry: ProviderUsageMeterEntry): bool
 
 export interface UsageProviderCardProps {
   readonly entry: ProviderUsageMeterEntry;
-  /** Shows "Customize meters…" at the foot of the card when provided. */
+  /** Shows the settings button in the head of the card when provided. */
   readonly onCustomize?: () => void;
 }
 
+/** One line of the card: a name and what is left. */
+function Line(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly low?: boolean;
+}): JSX.Element {
+  return (
+    <div class="ura-usage-row-head">
+      <span class="text-fg-secondary">{props.label}</span>
+      <span class="ura-usage-row-pct" data-low={props.low ? 'true' : undefined}>
+        {props.value}
+      </span>
+    </div>
+  );
+}
+
+function LimitRow(props: {
+  readonly label: string;
+  readonly limit: UsageMeterWindowSpec;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const pct = (): number => clampDisplayPct(props.limit.pctLeft);
+  const tone = () => usageMeterTone(pct());
+  return (
+    <div class="ura-usage-row">
+      <Line
+        label={props.label}
+        value={t('usage.percentLeft', { pct: pct() })}
+        low={tone() === 'error'}
+      />
+      <UsageMeterBar pctLeft={pct()} tone={tone()} />
+      <Show when={props.limit.resetLabel}>
+        {(reset) => <span class="ura-usage-row-reset">{reset()}</span>}
+      </Show>
+    </div>
+  );
+}
+
 /**
- * The breakdown card for one provider's usage: brand row with its billing kind, a bar per window
- * (5-hour, weekly or credit, monthly) with reset time and tone-colored percent, the pay-as-you-go
- * note once overflow is active, and session / month spend with a 7-day trend for unbounded APIs.
- * Shown in the rail's GlassPopover by `UsageLimitRings`; renders no surface of its own.
+ * The breakdown card for one provider's usage: its name with a button to the usage settings, then per limit
+ * (5-hour, weekly or credit, monthly, single models) what is left, a bar and the reset time. Only a low limit
+ * colors its number. Pay-as-you-go is named in the head, with session / month spend and a 7-day trend.
+ * Shown in the rail's GlassPopover by `UsageLimitRings`, which brings the surface and its inset.
  */
 export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -88,78 +126,68 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
       ? (props.entry.creditBalance ?? props.entry.weeklyLimit)
       : props.entry.weeklyLimit,
   );
-  const kindLabel = createMemo<string>(() => {
-    if (props.entry.billing === 'unbounded') return t('shell.usage.apiSpend');
-    if (overflow()) return t('shell.usage.overflowActive');
-    if (props.entry.billing === 'credit') return t('shell.usage.prepaidCredit');
-    return t('shell.usage.subscription');
-  });
-
-  const renderMeterRow = (label: string, row: UsageMeterWindowSpec): JSX.Element => {
-    const pct = clampDisplayPct(row.pctLeft);
-    const tone = usageMeterTone(pct);
-    return (
-      <div class="flex flex-col gap-1">
-        <div class="ura-usage-row-head">
-          <span class="text-caption font-label text-fg-secondary truncate">{label}</span>
-          <span class="text-caption font-code text-fg-muted">{row.resetLabel}</span>
-          <span class="ura-usage-row-pct text-caption font-code font-heading" data-tone={tone}>
-            {`${pct}%`}
-          </span>
-        </div>
-        <UsageMeterBar pctLeft={pct} tone={tone} />
-      </div>
-    );
-  };
+  const kind = createMemo<string | undefined>(() =>
+    props.entry.billing === 'unbounded'
+      ? t('shell.usage.apiSpend')
+      : overflow()
+        ? t('shell.usage.overflowActive')
+        : undefined,
+  );
 
   return (
     <div class="ura-usage-popover">
       <div class="ura-usage-pop-head">
-        <div class="ura-usage-pop-brand">
-          <span class="ura-usage-pop-well">
-            {renderUsageProviderMark(props.entry.providerId, 'well')}
-          </span>
-          <span class="text-body font-heading text-fg-primary truncate">{props.entry.label}</span>
-        </div>
-        <span
-          class="ura-usage-pop-kind"
-          data-overflow={props.entry.billing === 'unbounded' || overflow() ? 'true' : 'false'}
-        >
-          {kindLabel()}
-        </span>
+        {renderUsageProviderMark(props.entry.providerId, 'well')}
+        <span class="ura-usage-pop-name">{props.entry.label}</span>
+        <Show when={kind()}>{(label) => <span class="ura-usage-pop-kind">{label()}</span>}</Show>
+        <Show when={props.onCustomize}>
+          <IconButton
+            size="xs"
+            ariaLabel={t('shell.usage.customize')}
+            dataTooltip={t('shell.usage.customize')}
+            icon={<SlidersHorizontal class="stroke-icon w-3 h-3" aria-hidden="true" />}
+            onClick={() => props.onCustomize?.()}
+          />
+        </Show>
       </div>
 
+      <Show when={props.entry.balance}>
+        {(balance) => <Line label={t('shell.usage.credit')} value={balance()} />}
+      </Show>
       <Show when={props.entry.billing !== 'unbounded'}>
-        <div class="flex flex-col gap-3">
-          <Show when={props.entry.shortLimit}>
-            {(shortRow) =>
-              renderMeterRow(shortRow().label ?? t('shell.usage.fiveHour'), shortRow())
-            }
-          </Show>
-          <Show when={primaryLimit()}>
-            {(primaryRow) =>
-              renderMeterRow(
-                primaryRow().label ??
-                  (props.entry.billing === 'credit'
-                    ? t('shell.usage.credit')
-                    : t('shell.usage.weekly')),
-                primaryRow(),
-              )
-            }
-          </Show>
-          <Show when={props.entry.monthlyLimit}>
-            {(monthlyRow) =>
-              renderMeterRow(monthlyRow().label ?? t('shell.usage.monthly'), monthlyRow())
-            }
-          </Show>
-        </div>
+        <Show when={props.entry.shortLimit}>
+          {(limit) => (
+            <LimitRow label={limit().label ?? t('shell.usage.fiveHour')} limit={limit()} />
+          )}
+        </Show>
+        <Show when={primaryLimit()}>
+          {(limit) => (
+            <LimitRow
+              label={
+                limit().label ??
+                (props.entry.billing === 'credit'
+                  ? t('shell.usage.credit')
+                  : t('shell.usage.weekly'))
+              }
+              limit={limit()}
+            />
+          )}
+        </Show>
+        <Show when={props.entry.monthlyLimit}>
+          {(limit) => (
+            <LimitRow label={limit().label ?? t('shell.usage.monthly')} limit={limit()} />
+          )}
+        </Show>
+        <For each={props.entry.modelLimits ?? []}>
+          {(limit) => <LimitRow label={limit.label ?? ''} limit={limit} />}
+        </For>
       </Show>
 
       <Show when={props.entry.billing !== 'unbounded' && overflow()}>
         <div class="ura-usage-overflow-banner text-caption">
           <span>{t('shell.usage.overflowNote')}</span>
           <Show when={props.entry.overflowSpend}>
-            {(spend) => <span class="font-code font-heading text-status-info-fg">{spend()}</span>}
+            {(spend) => <span class="font-heading text-status-info-fg">{spend()}</span>}
           </Show>
         </div>
       </Show>
@@ -169,13 +197,13 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
           <div class="ura-usage-spend-pair">
             <div class="ura-usage-spend-cell">
               <span class="text-caption text-fg-muted">{t('shell.usage.sessionSpend')}</span>
-              <span class="text-body font-code font-heading text-fg-primary">
+              <span class="text-body font-heading text-fg-primary">
                 {props.entry.sessionSpend ?? '—'}
               </span>
             </div>
             <div class="ura-usage-spend-cell">
               <span class="text-caption text-fg-muted">{t('shell.usage.monthSpend')}</span>
-              <span class="text-body font-code font-heading text-fg-primary">
+              <span class="text-body font-heading text-fg-primary">
                 {props.entry.monthSpend ?? '—'}
               </span>
             </div>
@@ -191,16 +219,6 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
             )}
           </Show>
         </div>
-      </Show>
-
-      <Show when={props.onCustomize}>
-        {(onCustomize) => (
-          <div class="ura-usage-pop-foot ura-divider-t pt-2 flex items-center">
-            <Button variant="ghost" size="xs" radius="row" onClick={() => onCustomize()()}>
-              {t('shell.usage.customize')}
-            </Button>
-          </div>
-        )}
       </Show>
     </div>
   );

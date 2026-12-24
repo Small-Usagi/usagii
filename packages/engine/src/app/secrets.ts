@@ -47,7 +47,7 @@ const SECRET_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/;
  * - Fails closed: no key store means `secret_store_unavailable`, never plaintext on disk.
  * - Values never go into settings, events, logs, prompts or `app.result` payloads; only `has` / `ids` may.
  * - Ids are `<feature>:<owner>:<name>`, so removing an owner removes everything under its prefix.
- * @consumers MCP servers, integrations, saved passwords, project environment variables
+ * @consumers MCP servers, integrations, project environment variables
  */
 export class EngineSecretStore {
   private key: Promise<CryptoKey> | undefined;

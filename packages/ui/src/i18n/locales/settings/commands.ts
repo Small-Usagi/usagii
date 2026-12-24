@@ -16,6 +16,7 @@ export const commandsText = {
     'commands.field.name.label': 'Name',
     'commands.field.name.info': 'What you type after the slash.',
     'commands.field.name.placeholder': 'fix-tests',
+    'commands.field.group.info': 'The heading it stands under here and in the / menu.',
     'commands.field.description.label': 'Description',
     'commands.field.description.placeholder': 'Optional',
     'commands.field.description.info': 'Shown in the menu, so you know which one it is.',
@@ -35,6 +36,7 @@ export const commandsText = {
       'This description is too long. Keep it under 2,000 characters.',
     'commands.error.conflict': 'This command changed somewhere else. Copy your text first.',
     'commands.error.not_found': 'This command no longer exists.',
+    'commands.error.reserved_group': "Usagii's own group can't be added to.",
     'commands.error.failed': "Couldn't save the command. Try again.",
   },
   ja: {
@@ -53,6 +55,7 @@ export const commandsText = {
     'commands.field.name.label': '名前',
     'commands.field.name.info': 'スラッシュの後に入力する名前です。',
     'commands.field.name.placeholder': 'fix-tests',
+    'commands.field.group.info': 'ここと / メニューで表示される見出しです。',
     'commands.field.description.label': '説明',
     'commands.field.description.placeholder': '任意',
     'commands.field.description.info': 'メニューに表示されるので、どれか分かります。',
@@ -73,6 +76,7 @@ export const commandsText = {
     'commands.error.conflict':
       '別の場所でこのコマンドが変更されました。先にテキストをコピーしてください。',
     'commands.error.not_found': 'このコマンドはもう存在しません。',
+    'commands.error.reserved_group': 'Usagii のグループには追加できません。',
     'commands.error.failed': 'コマンドを保存できませんでした。もう一度お試しください。',
   },
   'zh-Hans': {
@@ -91,6 +95,7 @@ export const commandsText = {
     'commands.field.name.label': '名称',
     'commands.field.name.info': '在斜杠后面输入的内容。',
     'commands.field.name.placeholder': 'fix-tests',
+    'commands.field.group.info': '它在此处和 / 菜单中所属的标题。',
     'commands.field.description.label': '描述',
     'commands.field.description.placeholder': '可选',
     'commands.field.description.info': '会显示在菜单中，方便分辨是哪一条。',
@@ -108,6 +113,7 @@ export const commandsText = {
     'commands.error.description_too_long': '描述太长。请控制在 2,000 个字符以内。',
     'commands.error.conflict': '此命令在别处已被修改。请先复制你的文本。',
     'commands.error.not_found': '此命令已不存在。',
+    'commands.error.reserved_group': '无法添加到 Usagii 自带的分组。',
     'commands.error.failed': '无法保存命令，请重试。',
   },
   'zh-Hant': {
@@ -126,6 +132,7 @@ export const commandsText = {
     'commands.field.name.label': '名稱',
     'commands.field.name.info': '在斜線後面輸入的內容。',
     'commands.field.name.placeholder': 'fix-tests',
+    'commands.field.group.info': '它在此處和 / 選單中所屬的標題。',
     'commands.field.description.label': '描述',
     'commands.field.description.placeholder': '選填',
     'commands.field.description.info': '會顯示在選單中，方便分辨是哪一則。',
@@ -143,6 +150,7 @@ export const commandsText = {
     'commands.error.description_too_long': '描述太長。請控制在 2,000 個字元以內。',
     'commands.error.conflict': '此指令在別處已被修改。請先複製你的文字。',
     'commands.error.not_found': '此指令已不存在。',
+    'commands.error.reserved_group': '無法加入 Usagii 內建的群組。',
     'commands.error.failed': '無法儲存指令，請再試一次。',
   },
 } as const;

@@ -33,6 +33,7 @@ import {
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { useChatDetail } from '../chat-detail';
+import { SettingsChangeView, settingsChangeTitle } from '../SettingsChangeView';
 import {
   groupThoughtChapters,
   mapThinkingSteps,
@@ -379,9 +380,12 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                               item.toolKind === 'execute' && 'font-code',
                             )}
                           >
-                            {item.title}
+                            {item.change ? settingsChangeTitle(t, item.change) : item.title}
                           </span>
                         </div>
+                        <Show when={item.change}>
+                          {(change) => <SettingsChangeView change={change()} />}
+                        </Show>
                         <div class="ura-tool-approval-actions">
                           <Button
                             variant="destructive"
@@ -390,15 +394,17 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                           >
                             {t('chat.timeline.approvalReject')}
                           </Button>
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() =>
-                              props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
-                            }
-                          >
-                            {t('chat.timeline.approvalAllowThread')}
-                          </Button>
+                          <Show when={!item.change}>
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() =>
+                                props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
+                              }
+                            >
+                              {t('chat.timeline.approvalAllowThread')}
+                            </Button>
+                          </Show>
                           <Button
                             variant="primary"
                             size="xs"
