@@ -10,6 +10,7 @@ export const AppearancePanel = lazy(() =>
 export const GeneralPanel = lazy(() =>
   import('../GeneralPanel').then((m) => ({ default: m.GeneralPanel })),
 );
+export const AboutPage = lazy(() => import('./AboutPage').then((m) => ({ default: m.AboutPage })));
 export const AgentsPage = lazy(() =>
   import('./AgentsPage').then((m) => ({ default: m.AgentsPage })),
 );
@@ -79,6 +80,7 @@ const PAGES = [
   CommandsPage,
   PluginsPage,
   UpdatesPage,
+  AboutPage,
 ];
 
 const whenIdle = (): Promise<void> =>

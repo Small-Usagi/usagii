@@ -16,6 +16,7 @@ import {
   type DeviceViewportMode,
   EmptyState,
   MiddleTruncate,
+  MoonProgress,
   ProgressBar,
   type ProgressBarTone,
   RangeSlider,
@@ -549,6 +550,48 @@ export const displayDocs: readonly ComponentDocEntry[] = [
               { value: 'warning', label: 'warning' },
               { value: 'error', label: 'error' },
             ]}
+          />
+        </div>
+      );
+    },
+  },
+  {
+    id: 'moon-progress',
+    name: 'MoonProgress',
+    section: 'display',
+    status: 'canonical',
+    summary: 'The rabbit from the logo before a moon that waxes with the progress.',
+    guidelines: {
+      doUse: [
+        'Use it for the one big thing on a page about Usagii itself, such as an update.',
+        'Say the same in text beside it; the moon is the picture, not the message.',
+      ],
+      avoid: ['Using it for everyday progress; use ProgressBar.', 'More than one on a page.'],
+    },
+    importStatement: "import { MoonProgress } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/shell/MoonProgress.tsx',
+    props: [
+      { name: 'value', type: 'number', description: 'How much of the moon is lit, 0 to 1.' },
+      { name: 'label', type: 'string', description: 'Accessible name.' },
+      {
+        name: 'progress',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Announces the value as a progress bar.',
+      },
+      { name: 'class', type: 'string', description: 'Sets the width.' },
+    ],
+    playground: () => {
+      const [value, setValue] = createSignal(12);
+      return (
+        <div class="flex flex-col gap-3">
+          <MoonProgress value={value() / 100} label="Demo moon" progress class="w-40" />
+          <RangeSlider
+            ariaLabel="Lit part"
+            label="Lit"
+            value={value()}
+            valueText={`${value()}%`}
+            onChange={setValue}
           />
         </div>
       );

@@ -791,6 +791,7 @@ impl Supervisor {
         let mut cmd = Command::new(&self.spawn.program);
         cmd.args(&self.spawn.base_args)
             .args(["--pipe", &self.pipe_name, "--lock", &self.lock_name])
+            .env("USAGII_VERSION", env!("CARGO_PKG_VERSION"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());

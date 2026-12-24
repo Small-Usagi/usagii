@@ -9,8 +9,8 @@ import {
 } from '../src/index';
 
 describe('M10 protocol v1', () => {
-  test('declares 10 M10 wire types and round-trips status, backup, update & benchmark frames', () => {
-    expect(M10_MESSAGE_TYPES).toHaveLength(10);
+  test('declares 8 M10 wire types and round-trips status, backup & benchmark frames', () => {
+    expect(M10_MESSAGE_TYPES).toHaveLength(8);
     for (const typeName of M10_MESSAGE_TYPES) {
       expect<readonly string[]>(MESSAGE_TYPES).toContain(typeName);
     }
@@ -36,17 +36,6 @@ describe('M10 protocol v1', () => {
               verified: true,
             },
           ],
-          updateState: {
-            updateId: 'upd-1',
-            targetVersion: '0.2.0',
-            protocolVersion: 1,
-            artifactSha256: digest,
-            status: 'staged',
-            blocker: null,
-            activeJobCount: 0,
-            stagedPath: 'C:/usagii/updates/upd-1.bin',
-            updatedAt: 2000,
-          },
           latestBenchmark: {
             benchmarkId: 'bench-1',
             runtimeVersion: 'bun-1.4.0',
@@ -85,22 +74,6 @@ describe('M10 protocol v1', () => {
       },
       {
         v: PROTOCOL_VERSION,
-        id: 'q5',
-        type: 'update.stage',
-        payload: {
-          updateId: 'upd-1',
-          targetVersion: '0.2.0',
-          protocolVersion: 1,
-          artifactBytesBase64: 'dGVzdA==',
-          artifactSha256: digest,
-          signatureBase64: 'c2ln',
-          publicKeyPem: '-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----',
-          activeJobCount: 0,
-          deferUntilDrain: false,
-        },
-      },
-      {
-        v: PROTOCOL_VERSION,
         id: 'q6',
         type: 'benchmark.run',
         payload: {
@@ -125,22 +98,6 @@ describe('M10 protocol v1', () => {
         id: 'bad-1',
         type: 'qualification.status',
         payload: { apiKey: 'secret' },
-      },
-      {
-        v: PROTOCOL_VERSION,
-        id: 'bad-2',
-        type: 'update.stage',
-        payload: {
-          updateId: 'upd-1',
-          targetVersion: '0.2.0',
-          protocolVersion: 1,
-          artifactBytesBase64: 'dGVzdA==',
-          artifactSha256: 'not-a-sha256',
-          signatureBase64: 'c2ln',
-          publicKeyPem: 'key',
-          activeJobCount: 0,
-          deferUntilDrain: false,
-        },
       },
       {
         v: PROTOCOL_VERSION,

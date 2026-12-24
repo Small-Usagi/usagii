@@ -267,6 +267,16 @@ export function applyBump(root: string, version: string): string[] {
   return pending.map(({ entry }) => entry.path);
 }
 
+/** Gives the notes under `## Unreleased` in `CHANGELOG.md` their version and date. Returns whether there were any. */
+export function stampChangelog(root: string, version: string, date: string): boolean {
+  const file = join(root, 'CHANGELOG.md');
+  if (!existsSync(file)) return false;
+  const text = readFileSync(file, 'utf8');
+  const next = text.replace(/^## Unreleased[ \t]*$/m, `## ${version} - ${date}`);
+  if (next !== text) writeFileSync(file, next, 'utf8');
+  return next !== text;
+}
+
 export interface CliContext {
   readonly root: string;
   readonly listTags: () => string[];
@@ -323,6 +333,12 @@ export function runCli(argv: readonly string[], context: CliContext): number {
       const changed = applyBump(context.root, next);
       context.log(`${current} -> ${next}`);
       for (const path of changed) context.log(`  updated ${path}`);
+      const today = new Date().toISOString().slice(0, 10);
+      context.log(
+        stampChangelog(context.root, next, today)
+          ? '  updated CHANGELOG.md'
+          : `warning: CHANGELOG.md has no "## Unreleased"; the release needs a "## ${next} - ${today}" section`,
+      );
       return 0;
     }
     context.log(

@@ -24,11 +24,13 @@ import {
   ArrowRight02Icon,
   ArrowUp02Icon,
   ArrowUpDownIcon,
+  ArrowUpRight01Icon,
   Attachment01Icon,
   Bookmark01Icon,
   BookmarkAdd01Icon,
   Brain01Icon,
   BubbleChatIcon,
+  Bug01Icon,
   Cancel01Icon,
   Chat01Icon,
   ChatDownload01Icon,
@@ -155,6 +157,7 @@ import {
   ViewIcon,
   ViewOffSlashIcon,
   VolumeHighIcon,
+  WindowsNewIcon,
   WorkflowSquare01Icon,
   Wrench01Icon,
   ZoomInAreaIcon,
@@ -188,6 +191,9 @@ export const ArrowDataTransferVertical = makeIcon(ArrowDataTransferVerticalIcon)
 export const ArrowDown = makeIcon(ArrowDown02Icon);
 export const ArrowLeft = makeIcon(ArrowLeft02Icon);
 export const ArrowRight = makeIcon(ArrowRight02Icon);
+export const ArrowUpRight = makeIcon(ArrowUpRight01Icon);
+export const Bug = makeIcon(Bug01Icon);
+export const WindowsLogo = makeIcon(WindowsNewIcon);
 export const ArrowUp = makeIcon(ArrowUp02Icon);
 export const ArrowUpDown = makeIcon(ArrowUpDownIcon);
 /** @primitive Bookmark @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `Timeline` (turn footer checkpoint marker). */

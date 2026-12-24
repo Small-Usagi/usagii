@@ -2196,6 +2196,17 @@ body,
   fill: var(--ura-fg-primary);
 }
 
+.ura-app-wordmark,
+.ura-moon {
+  display: block;
+  height: auto;
+}
+
+/* The part of the moon in shadow. */
+.ura-moon-dark {
+  fill: var(--ura-element-fill-selected);
+}
+
 /*
  * The context panel's column only gives up the space the sliding right pane actually covers, so the pane
  * moves over the panel first and pushes the chat only once the panel is fully hidden (and the reverse on close).

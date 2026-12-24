@@ -1,7 +1,18 @@
-import type { UpdateCheck, UpdateRelease, UpdatesCheckStatus } from '@usagii/shared';
+import { homedir, release, version as systemName } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  parseChangelog,
+  parseReleaseNotes,
+  type UpdateCheck,
+  type UpdateRelease,
+  type UpdatesCheckStatus,
+} from '@usagii/shared';
+import changelog from '../../../../CHANGELOG.md' with { type: 'text' };
+import { BackupFileStore, folderFor } from './backup';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
 import type { AppSettingsService } from './settings';
+import { rememberVersion, UpdateInstaller } from './update-installer';
 
 export interface UpdateCheckResult {
   readonly status: UpdatesCheckStatus;
@@ -16,57 +27,20 @@ export interface AttachUpdatesDeps {
   readonly version: string;
   readonly fetchLatest: (channel: 'stable' | 'beta') => Promise<UpdateCheckResult>;
   readonly openUrl: (url: string) => Promise<void>;
-  readonly settings?: AppSettingsService;
+  readonly settings: Pick<AppSettingsService, 'get'>;
+  readonly installer: UpdateInstaller;
+  /** Notes that came with this version, newest first; what a check finds goes on top. */
+  readonly shipped?: readonly UpdateRelease[];
+  readonly updatedFrom?: string;
 }
 
-function parseVersion(value: string): number[] | undefined {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(value.trim());
-  if (!match) return undefined;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
+const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
+/** SemVer order: `0.2.0` is newer than `0.2.0-beta.10`, which is newer than `0.2.0-beta.2`. */
 export function isNewerVersion(candidate: string, current: string): boolean {
-  const a = parseVersion(candidate);
-  const b = parseVersion(current);
-  if (!a || !b) return false;
-  for (let index = 0; index < 3; index += 1) {
-    const left = a[index] ?? 0;
-    const right = b[index] ?? 0;
-    if (left !== right) return left > right;
-  }
-  return false;
-}
-
-type NoteKind = 'added' | 'improved' | 'fixed';
-
-/** Which list a heading's notes belong to; `null` for sections that aren't notes. */
-function kindOf(heading: string): NoteKind | null {
-  if (/contributor|full changelog/i.test(heading)) return null;
-  if (/fix|bug/i.test(heading)) return 'fixed';
-  if (/new|add|feature/i.test(heading)) return 'added';
-  return 'improved';
-}
-
-/** Turns a GitHub release body into the notes the update log shows: one line per bullet, without links or authors. */
-export function parseReleaseNotes(body: string): Pick<UpdateRelease, NoteKind> {
-  const notes: Record<NoteKind, string[]> = { added: [], improved: [], fixed: [] };
-  let kind: NoteKind | null = 'improved';
-  for (const line of body.split(/\r?\n/)) {
-    const heading = /^#{1,6}\s+(.+)$/.exec(line);
-    if (heading) {
-      kind = kindOf(heading[1] ?? '');
-      continue;
-    }
-    const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
-    if (!bullet || kind === null) continue;
-    const text = (bullet[1] ?? '')
-      .replace(/\s+by @\S+ in https?:\/\/\S+$/, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/[*`_]{1,2}([^*`_]+)[*`_]{1,2}/g, '$1')
-      .trim();
-    if (text && notes[kind].length < 32) notes[kind].push(text.slice(0, 280));
-  }
-  return Object.fromEntries(Object.entries(notes).filter(([, list]) => list.length > 0));
+  const a = candidate.trim().replace(/^v/, '');
+  const b = current.trim().replace(/^v/, '');
+  return VERSION_RE.test(a) && VERSION_RE.test(b) && Bun.semver.order(a, b) > 0;
 }
 
 const RELEASES_URL = 'https://api.github.com/repos/Small-Usagi/usagii/releases?per_page=20';
@@ -122,26 +96,34 @@ export async function fetchLatestRelease(
  * @primitive attachUpdates
  * @invariants `updates.check` answers at once and reports through `updates.checked`; a failed or offline check is
  * `offline` and keeps the notes from the last one that worked; `updates.info` returns the installed version, those
- * notes and what the newest check found; `updates.open` only opens https
- * links through the host.
+ * notes with the shipped ones below, and what the newest check found; `updates.download` only takes the version that
+ * check found, so nobody can ask for an older one; `updates.open` only opens https links through the host.
  * @consumers `registerUpdatesFeature`, `packages/engine/test/app-updates.test.ts`
  */
 export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: string } } {
-  const { router } = deps;
+  const { router, installer } = deps;
   let releases: readonly UpdateRelease[] = [];
   let last: UpdateCheck | undefined;
   router.handle('updates.info', () => ({
     version: deps.version,
-    releases: [...releases],
+    releases: [
+      ...releases,
+      ...(deps.shipped ?? []).filter((own) => !releases.some((r) => r.version === own.version)),
+    ].slice(0, 64),
     ...(last ? { last } : {}),
+    canInstall: installer.canInstall,
+    state: installer.state(),
+    ...(deps.updatedFrom ? { updatedFrom: deps.updatedFrom } : {}),
   }));
   const check = () => {
     const checkId = crypto.randomUUID();
     void (async () => {
       await Promise.resolve();
       let result: UpdateCheckResult;
+      let automatic = false;
       try {
-        const channel = deps.settings ? (await deps.settings.get('updates')).channel : 'stable';
+        const { channel, install } = await deps.settings.get('updates');
+        automatic = install === 'auto';
         result = await deps.fetchLatest(channel);
       } catch {
         result = { status: 'offline' };
@@ -154,10 +136,35 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
         checkedAt: Date.now(),
       };
       router.emit('updates.checked', { checkId, ...last });
+      if (last.status !== 'available' || !last.version) return;
+      installer.found(last.version);
+      if (automatic && installer.canInstall && installer.state().phase === 'none') {
+        installer.download(last.version);
+      }
     })();
     return { checkId };
   };
   router.handle('updates.check', check);
+  router.handle('updates.download', () => {
+    if (last?.status !== 'available' || !last.version) throw new AppError('not_found');
+    installer.download(last.version);
+    return {};
+  });
+  router.handle('updates.cancel', () => {
+    installer.cancel();
+    return {};
+  });
+  router.handle('updates.install', async ({ when, stopAgents }) => {
+    await installer.install(when, stopAgents);
+    return {};
+  });
+  router.handle('updates.about', async () => ({
+    version: deps.version,
+    os: systemName(),
+    osBuild: release(),
+    ...(installer.webview ? { webview: installer.webview } : {}),
+    channel: (await deps.settings.get('updates')).channel,
+  }));
   router.handle('updates.open', async ({ url }) => {
     let parsed: URL;
     try {
@@ -176,9 +183,20 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
   return { check };
 }
 
-/** In-app updates: version, release log and an on-demand check for a newer release. */
+/** In-app updates: version, release log, the daily check, downloading and installing. */
 export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const version = process.env.USAGII_VERSION ?? '0.1.0';
+  const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion);
+  const installer = new UpdateInstaller({
+    host: ctx.host,
+    backup: async () => {
+      const { folder, keep } = await ctx.settings.get('backup');
+      store.create(folderFor(store, folder), 'before_update', keep);
+      ctx.router.emit('backups.changed', {});
+    },
+    working: () => ctx.chat.activeTurnCount(),
+    onState: (state) => ctx.router.emit('updates.state', state),
+  });
   const { check } = attachUpdates({
     router: ctx.router,
     version,
@@ -187,6 +205,13 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
       await ctx.host.request('url.open', { url });
     },
     settings: ctx.settings,
+    installer,
+    shipped: parseChangelog(changelog).map(({ body: _, ...notes }) => notes),
+    updatedFrom: rememberVersion(
+      join(dirname(ctx.dbPath), 'last-version'),
+      version,
+      isNewerVersion,
+    ),
   });
   const run = (): void => {
     void ctx.settings
@@ -196,12 +221,21 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
       })
       .catch(() => undefined);
   };
+  // Automatic updates are installed as Usagii opens, before anyone has started working.
+  void installer
+    .start()
+    .then(async () => {
+      if (installer.state().phase !== 'ready') return;
+      if ((await ctx.settings.get('updates')).install === 'auto') await installer.install('now');
+    })
+    .catch((error) => console.warn('[updates] could not install at start', error));
   const first = setTimeout(run, 30_000);
   const daily = setInterval(run, 24 * 3_600_000);
   return {
     dispose() {
       clearTimeout(first);
       clearInterval(daily);
+      installer.dispose();
     },
   };
 }

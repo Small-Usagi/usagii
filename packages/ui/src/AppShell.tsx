@@ -163,6 +163,7 @@ import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import {
+  AboutPage,
   AgentsPage,
   AppearancePanel,
   BrowserPage,
@@ -257,6 +258,7 @@ import {
   GitCompare,
   Globe,
   History,
+  Info,
   Keyboard,
   Layers,
   LayoutGrid,
@@ -373,7 +375,8 @@ type SettingsTab =
   | 'context'
   | 'subagents'
   | 'usage'
-  | 'recovery';
+  | 'recovery'
+  | 'about';
 
 export {
   createNoopAutomationIpc,
@@ -3013,16 +3016,37 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return [
           { id: 'updates.check', label: i18n.t('updates.check') },
           { id: 'updates.automatic', label: i18n.t('updates.automatic.label') },
+          { id: 'updates.install', label: i18n.t('updates.install.label') },
           { id: 'updates.channel', label: i18n.t('updates.channel.label') },
           { id: 'backups.create', label: i18n.t('backups.now.label') },
           { id: 'backups.every', label: i18n.t('backups.every.label') },
           { id: 'backups.keep', label: i18n.t('backups.keep.label') },
           { id: 'backups.folder', label: i18n.t('backups.folder.label') },
-          { id: 'backups.file', label: i18n.t('backups.file.label') },
+          { id: 'backups.file', label: i18n.t('backups.file.button') },
           { id: 'recovery.report', label: i18n.t('recovery.report.label') },
           { id: 'recovery.logs', label: i18n.t('recovery.logs.label') },
           { id: 'recovery.speed', label: i18n.t('recovery.speed.label') },
           { id: 'recovery.reset', label: i18n.t('recovery.reset.label') },
+        ];
+      },
+    },
+    {
+      id: 'about',
+      get label() {
+        return i18n.t('about.title');
+      },
+      get description() {
+        return i18n.t('about.description');
+      },
+      icon: () => <Info class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      group: settingsGroups.system,
+      component: () => <AboutPage onOpenUpdates={() => openSettingsOn('recovery')} />,
+      get entries() {
+        return [
+          { id: 'about.version', label: i18n.t('about.entry') },
+          { id: 'about.report', label: i18n.t('about.report') },
+          { id: 'about.source', label: i18n.t('about.source') },
+          { id: 'about.license', label: i18n.t('about.license') },
         ];
       },
     },
