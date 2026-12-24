@@ -105,7 +105,7 @@ const SHORTCUTS: Readonly<Record<string, MarkdownFormat>> = {
  * - `maxLength` also holds for toolbar edits: one that would go past it is not made.
  * - Text and preview scroll together inside one box; the toolbar stays above it.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers Settings → Skills, Commands, Agents and Subagents
+ * @consumers Settings → Skills, Commands, Agents, Subagents and Project (AGENTS.md)
  */
 export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   const t = usePrimitiveTranslate();
