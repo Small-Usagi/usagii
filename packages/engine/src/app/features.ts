@@ -20,7 +20,6 @@ import type { HostBridge } from './host';
 import { registerIntegrationsFeature } from './integrations';
 import { registerMcpFeature } from './mcp';
 import { registerNotificationsFeature } from './notifications';
-import { registerPasswordsFeature } from './passwords';
 import { registerPluginsFeature } from './plugins';
 import { registerProjectFeature } from './project';
 import type { ProjectOverridesService } from './project-overrides';
@@ -72,7 +71,6 @@ const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefin
   registerIntegrationsFeature,
   registerMcpFeature,
   registerNotificationsFeature,
-  registerPasswordsFeature,
   registerPluginsFeature,
   registerProjectFeature,
   registerProvidersFeature,

@@ -355,7 +355,6 @@ type DrawerPanel = LeftPanelId;
 type SettingsTab =
   | 'notifications'
   | 'computer'
-  | 'passwords'
   | 'agents'
   | 'integrations'
   | 'mcp'
