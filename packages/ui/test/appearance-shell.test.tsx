@@ -1098,7 +1098,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   }, 20_000);
-  test("the palette's Switch Harness / Model asks before leaving an unsaved Settings section", async () => {
+  test("the palette's Switch harness or model asks before leaving an unsaved Settings section", async () => {
     const { view } = await mountShell({
       workspaceIpc: projectWorkspace(),
       appRpc: rulesRpc(),
@@ -1116,7 +1116,7 @@ describe('AppShell settings hub integration', () => {
     fireEvent.keyDown(rulesEditor(view), { key: 'k', ctrlKey: true });
     await flush();
     const option = await waitFor(() =>
-      view.getByRole('option', { name: /Switch Harness \/ Model/ }),
+      view.getByRole('option', { name: /Switch harness or model/ }),
     );
     fireEvent.pointerDown(option);
     await flush();

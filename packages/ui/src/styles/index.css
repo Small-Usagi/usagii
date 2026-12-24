@@ -23474,26 +23474,135 @@ line.ura-genui-radar-ring[data-active="true"] {
   color: var(--ura-fg-muted);
 }
 
-.ura-command-palette-footer {
+/* <CommandPalette />: a soft search field, rows of icon well + label + muted detail + end note,
+   and a foot of key hints. Built on the Command primitives above; only the palette's own look
+   lives here. */
+.ura-palette .ura-command-root {
+  gap: var(--ura-space-1_5);
+}
+
+.ura-palette .ura-command-input-wrap {
+  height: 40px;
+  border-color: transparent;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-palette .ura-command-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+}
+
+.ura-palette .ura-command-list {
+  max-height: min(420px, 60vh);
+}
+
+.ura-palette .ura-command-list .ura-command-group + .ura-command-group {
+  border-top: 0;
+  margin-top: var(--ura-space-1);
+  padding-top: 0;
+}
+
+.ura-palette .ura-command-list .ura-command-group-heading {
+  padding: var(--ura-space-1_5) var(--ura-space-2_5) var(--ura-space-1);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.ura-palette .ura-command-list .ura-command-item {
+  min-height: 36px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-palette .ura-command-list .ura-command-item-body {
+  gap: 10px;
+}
+
+.ura-palette-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-item[data-selected="true"] .ura-palette-icon {
+  background: color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+  color: var(--ura-accent-fg);
+}
+
+.ura-palette-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-palette-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-palette-meta {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-palette-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--ura-space-3);
-  padding-top: var(--ura-space-2);
-  border-top: 1px solid var(--ura-border-subtle);
-  font-size: var(--ura-type-caption);
+  padding: var(--ura-space-2) var(--ura-space-1) 0;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 11px;
   color: var(--ura-fg-muted);
+}
+
+.ura-palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-palette-hint .ura-command-kbd {
+  min-height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 10.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ura-command-input-wrap,
-  .ura-command-item {
+  .ura-command-item,
+  .ura-palette-icon {
     transition: none;
   }
 }
 
 [data-reduced-motion="true"] .ura-command-input-wrap,
-[data-reduced-motion="true"] .ura-command-item {
+[data-reduced-motion="true"] .ura-command-item,
+[data-reduced-motion="true"] .ura-palette-icon {
   transition: none;
 }
 
