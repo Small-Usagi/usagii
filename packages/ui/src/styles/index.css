@@ -24267,9 +24267,18 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-md-empty,
 .ura-md-helper {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
   margin: 0;
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-secondary);
+}
+
+.ura-md-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
 }
 
 @media (forced-colors: active) {

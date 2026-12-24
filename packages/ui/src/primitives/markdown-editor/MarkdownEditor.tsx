@@ -51,6 +51,9 @@ export interface MarkdownEditorProps {
   /** Opens on the preview, without the formatting buttons. */
   readonly readOnly?: boolean;
   readonly helperText?: string;
+  /** Hard cap on the text; a `used / max` counter shows from `showCountFrom` characters on (default: always). */
+  readonly maxLength?: number;
+  readonly showCountFrom?: number;
   readonly error?: string;
   readonly onInput: (value: string) => void;
   readonly onKeyDown?: (event: KeyboardEvent) => void;
@@ -99,9 +102,10 @@ const SHORTCUTS: Readonly<Record<string, MarkdownFormat>> = {
  * - Ctrl+B, Ctrl+I and Ctrl+K are kept from the app's own shortcuts while the field has focus; every other key reaches
  *   `onKeyDown`.
  * - The preview is `<MarkdownStream />`, which cleans unsafe HTML. `readOnly` opens on it.
+ * - `maxLength` also holds for toolbar edits: one that would go past it is not made.
  * - Text and preview scroll together inside one box; the toolbar stays above it.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers Settings → Skills and Commands
+ * @consumers Settings → Skills, Commands, Agents and Subagents
  */
 export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -116,14 +120,24 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
       (text, variable) => text.replaceAll(variable.token, `‹${variable.label}›`),
       props.value,
     );
+  const showCount = () =>
+    props.maxLength !== undefined && props.value.length >= (props.showCountFrom ?? 0);
   const described = () =>
-    [props.helperText ? `${fieldId}-helper` : '', props.error ? `${fieldId}-error` : '']
+    [
+      props.helperText ? `${fieldId}-helper` : '',
+      showCount() ? `${fieldId}-count` : '',
+      props.error ? `${fieldId}-error` : '',
+    ]
       .filter(Boolean)
       .join(' ') || undefined;
   let field: HTMLTextAreaElement | undefined;
 
   const apply = (edit: TextEdit): void => {
     if (!field) return;
+    const length = field.value.length - (edit.to - edit.from) + edit.text.length;
+    if (props.maxLength !== undefined && length > props.maxLength && length > field.value.length) {
+      return;
+    }
     field.focus({ preventScroll: true });
     field.setSelectionRange(edit.from, edit.to);
     // `insertText` is the only way to change a field that Ctrl+Z can take back; it also fires `input`.
@@ -277,6 +291,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
               spellcheck="false"
               disabled={props.disabled}
               readonly={props.readOnly}
+              maxlength={props.maxLength}
               aria-label={props.label}
               aria-invalid={props.error ? 'true' : undefined}
               aria-describedby={described()}
@@ -296,10 +311,15 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
           </Show>
         </div>
       </div>
-      <Show when={props.helperText}>
-        <p id={`${fieldId}-helper`} class="ura-md-helper">
-          {props.helperText}
-        </p>
+      <Show when={props.helperText || showCount()}>
+        <div class="ura-md-helper">
+          <span id={`${fieldId}-helper`}>{props.helperText}</span>
+          <Show when={showCount()}>
+            <span id={`${fieldId}-count`} class="ura-md-count">
+              {`${String(props.value.length)} / ${String(props.maxLength)}`}
+            </span>
+          </Show>
+        </div>
       </Show>
       <Show when={props.error}>
         {(message) => <PrimitiveErrorNote id={`${fieldId}-error`} message={message()} />}

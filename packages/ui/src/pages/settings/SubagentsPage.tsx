@@ -44,7 +44,6 @@ import {
   ChevronRight,
   Clock,
   Cpu,
-  FileText,
   Filter,
   FolderOpen,
   FolderTree,
@@ -70,6 +69,7 @@ import {
   harnessModelLabel,
   useHarnessModels,
 } from './shared/HarnessModelField';
+import { ItemText } from './shared/ItemEditor';
 import { useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
@@ -782,30 +782,20 @@ function RoleEditor(props: {
               onChange={(maxTurns) => props.patch({ maxTurns })}
             />
           </PropertyRow>
-          <PropertyRow
-            label={t('subagentsPage.instructions.label')}
-            description={t('subagentsPage.instructions.info')}
-            settingId="subagents.role.instructions"
-            leading={rowIcon(FileText)}
-          >
-            {null}
-          </PropertyRow>
-          <div class="ura-set-repo-body">
-            <Textarea
-              label={t('subagentsPage.instructions.label')}
-              hideLabel
-              mono
-              spellcheck={false}
-              placeholder={t('subagentsPage.instructions.placeholder')}
-              maxLength={SUBAGENT_MAX_INSTRUCTIONS_CHARS}
-              showCountFrom={SUBAGENT_MAX_INSTRUCTIONS_CHARS - 1000}
-              value={role().instructions ?? ''}
-              onInput={(instructions) =>
-                props.patch({ instructions: instructions.trim() === '' ? undefined : instructions })
-              }
-            />
-          </div>
         </Section>
+
+        <ItemText
+          settingId="subagents.role.instructions"
+          field={{
+            label: t('subagentsPage.instructions.label'),
+            info: t('subagentsPage.instructions.info'),
+            value: role().instructions ?? '',
+            placeholder: t('subagentsPage.instructions.placeholder'),
+            maxLength: SUBAGENT_MAX_INSTRUCTIONS_CHARS,
+            onInput: (instructions) =>
+              props.patch({ instructions: instructions.trim() === '' ? undefined : instructions }),
+          }}
+        />
 
         <RoleTools profile={role()} patch={props.patch} />
 
