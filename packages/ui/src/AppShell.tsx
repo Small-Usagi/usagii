@@ -3,6 +3,7 @@ import { Dynamic } from '@solidjs/web';
 import {
   agentMenu,
   type ChatPlace,
+  chatPermission,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -2971,10 +2972,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
-      component: () => <AgentsPage subagents={subagentSettings} />,
+      component: () => (
+        <AgentsPage
+          subagents={subagentSettings}
+          permission={{
+            value: () => chatPermission(chatSession.appPermission?.() ?? 'ask'),
+            set: (permission) => chatSession.setAppPermission?.(permission),
+          }}
+        />
+      ),
       get entries() {
         return [
           { id: 'agents.default', label: i18n.t('agents.default.label') },
+          {
+            id: 'agents.permission',
+            label: i18n.t('agents.permission.label'),
+            keywords: [i18n.t('chat.composer.permission.label')],
+          },
           { id: 'agents.list', label: i18n.t('agents.new') },
         ];
       },

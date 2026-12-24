@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import {
   type AgentsSettings,
   BUILTIN_AGENTS,
+  type ChatPermission,
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
@@ -32,6 +33,7 @@ function mount() {
     defaultId: 'builder',
     agents: [...BUILTIN_AGENTS],
   });
+  const [permission, setPermission] = createSignal<ChatPermission>('ask');
   const settings = {
     setting: () => ({
       value,
@@ -53,6 +55,7 @@ function mount() {
         <HarnessModelsContext value={harnessModels}>
           <PrimitiveI18nProvider i18n={createI18n('en')}>
             <AgentsPage
+              permission={{ value: permission, set: setPermission }}
               subagents={{
                 settings: () => ({
                   ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
@@ -66,26 +69,39 @@ function mount() {
     </AppRpcContext>
   ));
   const agent = (id: string) => value().agents.find((entry) => entry.id === id);
-  return { view, value, agent };
+  return { view, value, agent, permission };
 }
 
 describe('AgentsPage', () => {
   afterEach(() => cleanup());
 
+  test('sets what new sessions may do without asking', () => {
+    const page = mount();
+    const field = page.view.getByRole('button', { name: 'Permissions for new sessions' });
+    expect(field.textContent).toBe('Ask on writes');
+    fireEvent.click(field);
+    expect(
+      page.view.getAllByRole('menuitemradio').map((row) => row.getAttribute('aria-label')),
+    ).toEqual(['Ask every time', 'Ask on writes', 'Ask on risky actions', 'Full access']);
+    fireEvent.click(page.view.getByRole('menuitemradio', { name: 'Ask on risky actions' }));
+    expect(page.permission()).toBe('risky');
+    expect(field.textContent).toBe('Ask on risky actions');
+  });
+
   test('the last agent in the menu stays on', async () => {
     const page = mount();
     await settle();
-    fireEvent.click(page.view.getByRole('switch', { name: 'Show Reviewer in the menu' }));
+    fireEvent.click(page.view.getByRole('switch', { name: 'Show Ask in the menu' }));
     await settle();
     expect(page.agent('reviewer')?.on).toBe(false);
-    const builder = page.view.getByRole('switch', { name: 'Show Builder in the menu' });
+    const builder = page.view.getByRole('switch', { name: 'Show Build in the menu' });
     expect(builder.hasAttribute('disabled')).toBe(true);
   });
 
   test('arrow keys on a handle change the order', async () => {
     const page = mount();
     await settle();
-    fireEvent.keyDown(page.view.getByRole('button', { name: /^Move Reviewer/ }), {
+    fireEvent.keyDown(page.view.getByRole('button', { name: /^Move Ask/ }), {
       key: 'ArrowUp',
     });
     await settle();

@@ -54,6 +54,8 @@ interface ThinkingBlockProps {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ThinkingApprovalDecision) => void;
+  /** Permission "Ask every time": no answer is remembered, so none is offered. */
+  readonly asksEveryTime?: boolean;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
@@ -394,7 +396,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                           >
                             {t('chat.timeline.approvalReject')}
                           </Button>
-                          <Show when={!item.change}>
+                          <Show when={!item.change && !props.asksEveryTime}>
                             <Button
                               variant="secondary"
                               size="xs"

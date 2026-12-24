@@ -19,12 +19,19 @@ export const REASONING_EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', '
 export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
 export type ReasoningEffort = z.infer<typeof reasoningEffortSchema>;
 
-/** Permission levels: full = allow, ask = ask on writes, read_only = deny writes (Q3). */
-export const PERMISSION_LEVELS = ['full', 'ask', 'read_only'] as const;
+/** The levels a user picks from, strictest first: ask every time, on writes, on risky actions, full access. */
+export const CHAT_PERMISSIONS = ['always', 'ask', 'risky', 'full'] as const;
+export type ChatPermission = (typeof CHAT_PERMISSIONS)[number];
+/** `read_only` refuses every change. Read-only agents and subagents run on it; nobody picks it any more. */
+export const PERMISSION_LEVELS = [...CHAT_PERMISSIONS, 'read_only'] as const;
 export const permissionLevelSchema = z.enum(PERMISSION_LEVELS);
 export type PermissionLevel = z.infer<typeof permissionLevelSchema>;
 
-/** Who answers in a chat: `builder`, `reviewer`, or an agent the user made. */
+/** A saved level as one the user can pick. An old `read_only` asks every time, so nothing changes without a yes. */
+export const chatPermission = (level: PermissionLevel): ChatPermission =>
+  level === 'read_only' ? 'always' : level;
+
+/** Who answers in a chat: `builder` (Build), `reviewer` (Ask), or an agent the user made. */
 export const agentIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
 
 /** Sandbox policies for turn & subagent execution. */
@@ -167,6 +174,7 @@ const sessionConfigValueSchema = z.string().min(1).max(64);
  * - `model`: the config option id that takes the model id; the id must pass `modelIdSchema`.
  * - `effort`: the config option id and the value sent per non-default level; unmapped levels set nothing.
  * - `readOnly`: the config option id and value that make the session read-only, and optional normalValue for resumed turns.
+ *   `levels` replaces `normalValue` for a harness whose own default would not ask the user at that permission level.
  * - `buildHarnessSessionConfig` is pure; entries come out in model, effort, read-only order, so a
  *   model switch never resets an effort sent after it.
  * @consumers `packages/shared/src/acp-manifest.ts`, `withTurnArgs` in `packages/engine/src/turns/durable-chat.ts`,
@@ -191,6 +199,14 @@ export const harnessSessionConfigSchema = z.strictObject({
       configId: sessionConfigIdSchema,
       value: sessionConfigValueSchema,
       normalValue: sessionConfigValueSchema.optional(),
+      levels: z
+        .strictObject({
+          always: sessionConfigValueSchema,
+          ask: sessionConfigValueSchema,
+          risky: sessionConfigValueSchema,
+          full: sessionConfigValueSchema,
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -209,14 +225,18 @@ export function buildHarnessSessionConfig(
     readonly modelId?: string | null;
     readonly effort?: ReasoningEffort | null;
     readonly readOnly?: boolean;
+    readonly permission?: PermissionLevel | null;
   },
 ): HarnessSessionConfigEntry[] {
   if (!sessionConfig) return [];
   const out: HarnessSessionConfigEntry[] = [];
   // The mode goes first: Claude Code answers a model that can't run the user's own default mode with a notice.
   if (sessionConfig.readOnly) {
-    const { configId, value, normalValue } = sessionConfig.readOnly;
-    const mode = input.readOnly ? value : normalValue;
+    const { configId, value, normalValue, levels } = sessionConfig.readOnly;
+    const readOnly = input.readOnly || input.permission === 'read_only';
+    const mode = readOnly
+      ? value
+      : (levels?.[chatPermission(input.permission ?? 'ask')] ?? normalValue);
     if (mode) out.push({ configId, value: mode });
   }
   if (input.modelId && sessionConfig.model && modelIdSchema.safeParse(input.modelId).success) {

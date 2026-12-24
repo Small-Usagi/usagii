@@ -1,5 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import type { MessagePartDescriptor, PendingApprovalItem, PermissionLevel } from '@usagii/shared';
+import {
+  type ChatPermission,
+  chatPermission,
+  type MessagePartDescriptor,
+  type PendingApprovalItem,
+} from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -40,7 +45,6 @@ import {
   MessageSquareQuote,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   X,
 } from '../../primitives/icon';
@@ -52,7 +56,8 @@ import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
 import { HarnessIcon } from './composer/harness-icons';
-import { type ComposerTone, IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
+import { IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
+import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
@@ -81,12 +86,6 @@ type SideDraftAttachment =
       readonly width?: number;
       readonly height?: number;
     };
-
-const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
-  full: 'amber',
-  ask: 'sky',
-  read_only: 'emerald',
-};
 
 const SUPPORTED_IMAGE_TYPES: readonly SupportedImageMediaType[] = [
   'image/png',
@@ -521,45 +520,17 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     return session.threads().filter((item) => item.threadId !== currentId);
   };
 
-  const selectedHarnessReadOnlyUnsupported = (): boolean => {
-    const local = sandboxedModel();
-    const session = props.session;
-    if (!local || !session || local.route() !== 'acp') return false;
-    const harness = session.harnesses().find((h) => h.harnessId === local.harnessId());
-    return harness?.enforceableReadOnly === false;
-  };
-
-  const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
+  const permissionMenu: IconPillMenuGroup<ChatPermission> = {
     get sectionLabel() {
       return t('chat.composer.permission.label');
     },
     get value() {
-      return sandboxedModel()?.permission() ?? props.selection?.()?.permission ?? 'ask';
+      return chatPermission(
+        sandboxedModel()?.permission() ?? props.selection?.()?.permission ?? 'ask',
+      );
     },
     get options() {
-      return [
-        {
-          value: 'full',
-          label: t('chat.composer.permission.full'),
-          description: t('chat.composer.permission.fullDescription'),
-          tone: 'amber',
-        },
-        {
-          value: 'ask',
-          label: t('chat.composer.permission.ask'),
-          description: t('chat.composer.permission.askDescription'),
-          tone: 'sky',
-        },
-        {
-          value: 'read_only',
-          label: t('chat.composer.permission.readOnly'),
-          description: t('chat.composer.permission.readOnlyDescription'),
-          tone: 'emerald',
-          ...(selectedHarnessReadOnlyUnsupported()
-            ? { disabledReason: t('chat.composer.permission.readOnlyUnsupported') }
-            : {}),
-        },
-      ] as const;
+      return permissionOptions(t);
     },
     onChange: (value) => {
       sandboxedModel()?.setPermission(value);
@@ -873,11 +844,9 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
               }}
             />
             <Show when={sandboxedModel()}>
-              <IconPillMenu<PermissionLevel>
+              <IconPillMenu<ChatPermission>
                 {...permissionMenu}
-                icon={<ShieldCheck aria-hidden="true" />}
-                iconTone={(value) => PERMISSION_TONES[value]}
-                tintedTrigger
+                icon={permissionIcon}
                 label={permissionMenu.sectionLabel}
                 placement="up"
                 align="start"

@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import {
   BUILTIN_AGENTS,
+  type ChatPermission,
   type ClipboardErrorCandidate,
+  chatPermission,
   composerMentionKindSchema,
   type ModelRouteRecord,
-  type PermissionLevel,
   type PlanAccess,
   type ProviderRecord,
   type SendQueueMode,
@@ -81,7 +82,7 @@ import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
-import { Ellipsis, ShieldCheck } from '../../primitives/icon';
+import { Ellipsis } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
 import { appHotkeys } from '../../registries/appHotkeys';
 import {
@@ -105,7 +106,6 @@ import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/Compose
 import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
-  type ComposerTone,
   effortIdAt,
   effortIndexOf,
   HarnessIcon,
@@ -118,6 +118,7 @@ import {
   withEfforts,
 } from './composer/index';
 import { CHIP_ATTR } from './composer/inline-editor-dom';
+import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
 /** Provider-registry hooks for the model picker (owned by the shell). */
@@ -170,12 +171,6 @@ export interface ComposerProps {
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
 const HARNESS_DEFAULT_MODEL = '__harness-default__';
-
-const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
-  full: 'amber',
-  ask: 'sky',
-  read_only: 'emerald',
-};
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
 function focusInBrowserPane(target: EventTarget | null): boolean {
@@ -979,42 +974,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       harnessId: tab.harnessId ?? null,
     });
   };
-  const readOnlyUnenforceable = (): boolean =>
-    props.session.route() === 'acp' &&
-    selectedAvailableHarness() !== null &&
-    selectedAvailableHarness()?.enforceableReadOnly === false;
-  const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
+  const permissionMenu: IconPillMenuGroup<ChatPermission> = {
     get sectionLabel() {
       return t('chat.composer.permission.label');
     },
     get value() {
-      // No explicit choice yet = the engine default (ask on writes).
-      return props.session.permission() ?? 'ask';
+      return chatPermission(props.session.permission() ?? 'ask');
     },
     get options() {
-      return [
-        {
-          value: 'full',
-          label: t('chat.composer.permission.full'),
-          description: t('chat.composer.permission.fullDescription'),
-          tone: 'amber',
-        },
-        {
-          value: 'ask',
-          label: t('chat.composer.permission.ask'),
-          description: t('chat.composer.permission.askDescription'),
-          tone: 'sky',
-        },
-        {
-          value: 'read_only',
-          label: t('chat.composer.permission.readOnly'),
-          description: t('chat.composer.permission.readOnlyDescription'),
-          tone: 'emerald',
-          ...(readOnlyUnenforceable()
-            ? { disabledReason: t('chat.composer.permission.readOnlyUnsupported') }
-            : {}),
-        },
-      ] as const;
+      return permissionOptions(t);
     },
     onChange: (value) => props.session.setPermission(value),
   };
@@ -1622,11 +1590,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             />
 
             <div class="ura-chat-composer-settings">
-              <IconPillMenu<PermissionLevel>
+              <IconPillMenu<ChatPermission>
                 {...permissionMenu}
-                icon={<ShieldCheck aria-hidden="true" />}
-                iconTone={(value) => PERMISSION_TONES[value]}
-                tintedTrigger
+                icon={permissionIcon}
                 label={permissionMenu.sectionLabel}
                 placement="up"
                 align="start"

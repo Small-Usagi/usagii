@@ -559,7 +559,7 @@ describe('AppShell views', () => {
   test('packaged default opens on Chat with Preview and Settings (no Git rail item) while Diagnostics stays dev-only', async () => {
     const { view, server } = await mountShell({ showDiagnostics: false });
     expect(view.queryByText('Usagii')).toBeNull();
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Close Sidebar' }))).toBe(true);
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
@@ -585,7 +585,7 @@ describe('AppShell views', () => {
     expect(view.queryByRole('button', { name: 'Diagnostics' })).toBeNull();
     expect(server.counts.attach).toBe(1);
 
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByRole('menuitem', { name: 'New worktree session' })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
@@ -635,7 +635,7 @@ describe('AppShell views', () => {
       showDiagnostics: true,
       previewIpc: createFakePreviewIpc(),
     });
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     const panesBtn = view.container.querySelector('button[aria-label="Open Split Pane"]');
     expect(panesBtn).not.toBeNull();
     if (panesBtn) fireEvent.click(panesBtn);

@@ -586,6 +586,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
               registry={activeRegistry()}
               payload={{
                 items: unattachedApprovals(),
+                asksEveryTime: props.session.permission() === 'always',
                 onRespond: (requestId, decision) => {
                   void props.session.respondToApproval(requestId, decision);
                 },
@@ -768,6 +769,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                           startedAt: currentTurn.startedAt,
                                           duration: currentTurn.reasoningDuration,
                                           pendingApprovals: turnPendingApprovals(),
+                                          asksEveryTime: props.session.permission() === 'always',
                                           onRespondApproval: (requestId, decision) => {
                                             void props.session.respondToApproval(
                                               requestId,

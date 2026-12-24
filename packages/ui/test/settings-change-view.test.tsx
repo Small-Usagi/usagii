@@ -30,7 +30,7 @@ const CHANGE: SettingsChange = {
   ],
 };
 
-function mount(change?: SettingsChange) {
+function mount(change?: SettingsChange, asksEveryTime = false) {
   const answers: string[] = [];
   const view = render(() => (
     <ApprovalGateBlock
@@ -48,12 +48,21 @@ function mount(change?: SettingsChange) {
             ...(change ? { change } : {}),
           },
         ],
+        asksEveryTime,
         onRespond: (_id, decision) => answers.push(decision),
       }}
     />
   ));
   return { view, answers };
 }
+
+test('a card offers to remember the answer, unless every call asks', () => {
+  const names = ({ view }: ReturnType<typeof mount>) =>
+    view.getAllByRole('button').map((button) => button.textContent);
+  expect(names(mount())).toContain('Allow in thread');
+  cleanup();
+  expect(names(mount(undefined, true))).toEqual(['Reject', 'Allow once']);
+});
 
 describe('settings change card', () => {
   test('shows every value before and after, and one click allows it', () => {
