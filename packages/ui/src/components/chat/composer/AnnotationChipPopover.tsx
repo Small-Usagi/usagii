@@ -84,7 +84,13 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
     url,
   }: BrowserAnnotationAttachment): { readonly short: string; readonly full: string } => {
     if (!target?.sourceFile) {
-      return { short: URL.canParse(url) ? new URL(url).host : url, full: url };
+      let host = url;
+      try {
+        host = new URL(url).host;
+      } catch {
+        // Keep raw string if not a valid URL.
+      }
+      return { short: host, full: url };
     }
     const full = target.line ? `${target.sourceFile}:${target.line}` : target.sourceFile;
     return { short: full.split(/[\\/]/).at(-1) ?? full, full };
