@@ -175,6 +175,7 @@ export {
   harnessInstallErrorSchema,
   harnessInstallSchema,
 } from './app/providers';
+export * from './app/settings-change';
 export {
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,

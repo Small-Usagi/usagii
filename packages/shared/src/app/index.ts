@@ -37,6 +37,7 @@ import {
 import { PLUGINS_EVENTS, PLUGINS_METHODS, PLUGINS_SETTINGS } from './plugins';
 import { PROJECT_EVENTS, PROJECT_METHODS, PROJECT_SETTINGS } from './project';
 import { PROVIDERS_EVENTS, PROVIDERS_METHODS, PROVIDERS_SETTINGS } from './providers';
+import { AGENT_SETTINGS_AREAS } from './settings-change';
 import { SKILLS_EVENTS, SKILLS_METHODS, SKILLS_SETTINGS } from './skills';
 import { UPDATES_EVENTS, UPDATES_METHODS, UPDATES_SETTINGS } from './updates';
 import { USAGE_EVENTS, USAGE_METHODS, USAGE_SETTINGS } from './usage';
@@ -91,6 +92,8 @@ const CORE_EVENTS = {
     value: jsonRecord,
     projects: z.record(projectRoot, jsonRecord),
   }),
+  /** An agent changed settings the window keeps its own copy of, with the user's approval. */
+  'settings.outside': z.strictObject({ area: z.enum(AGENT_SETTINGS_AREAS) }),
   /** Work for the desktop host. The shell handles it and never forwards it to the webview. */
   'host.request': z.strictObject({
     requestId: z.string().min(1).max(64),

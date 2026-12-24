@@ -104,6 +104,30 @@ Agents decide by the description alone, so name the situations and words that sh
 
 To use either in one project only, put it in that project's \`.usagii\` folder instead. Afterwards, tell the user the name and what to type.`,
   },
+  {
+    name: 'change-settings',
+    description:
+      'Reads and changes the settings of Usagii, the app this chat runs in: theme, fonts, language, notifications, agents, subagents, their instructions and models, permissions, skills, browser and computer use. Use when the user asks how Usagii is set up or wants something in the app to look or work differently.',
+    instructions: `# Change Usagii's settings
+
+Needs the \`read\` and \`change\` tools of \`usagii-settings\`. A read-only chat has no \`change\`; without either tool, tell the user where in Settings to look.
+
+1. Call \`read\` without arguments to see the areas, then with the \`area\` you need. For one agent or subagent, add its id as \`item\`. The answer has the values now and what each field accepts.
+2. If the wish can mean several settings, ask which one. Don't pick a permission for the user.
+3. Call \`change\` once with everything that belongs together in one area. The user sees all values before and after on a card in the chat and allows or rejects it, so don't ask in text first.
+4. If it was rejected, stop and ask what they want instead. Don't send it again.
+
+Where things are:
+- How one agent works or talks: area \`agents\`, that agent's \`instructions\`. Send the whole new text, with the old lines the user keeps.
+- What a subagent does: area \`subagents\`. New one: \`action: "add"\`, an id as \`item\`, and at least \`name\` and \`role\` in \`set\`.
+- Something for this project only: area \`project\`, or \`project: true\` for the fields \`read\` lists as such.
+- Rules for a project that every agent and tool should follow: its \`AGENTS.md\`, a normal file.
+- A new skill or command: use the skill \`make-a-skill\`.
+
+Ask only for what the user wanted, and never for more access so that your own task gets easier.
+
+Not possible from here: API keys, sign-ins, passwords, adding MCP servers or plugins, keyboard shortcuts and providers. Name the Settings page and let the user do it.`,
+  },
 ];
 
 /** The skill as a `SKILL.md` file. */

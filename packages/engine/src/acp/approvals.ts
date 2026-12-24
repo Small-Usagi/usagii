@@ -3,6 +3,7 @@ import {
   APPROVAL_TITLE_MAX_BYTES,
   type ApprovalDecision,
   type PendingApprovalItem,
+  type SettingsChange,
   type SubagentToolPolicy,
   type ToolPermissionRule,
 } from '@usagii/shared';
@@ -48,6 +49,7 @@ export function toPendingApprovalItem(record: PendingApprovalRecord): PendingApp
     toolKey: record.toolKey.slice(0, 128),
     title: fitTitle(record.title || record.toolKey),
     toolKind: record.toolKind.slice(0, 64),
+    ...(record.change ? { change: record.change } : {}),
   };
 }
 
@@ -72,6 +74,8 @@ export interface PendingApprovalRecord {
   readonly toolKey: string;
   readonly title: string;
   readonly toolKind: string;
+  /** What would change in Usagii's settings. */
+  readonly change?: SettingsChange;
 }
 
 /**
@@ -257,6 +261,7 @@ export class ApprovalPolicyEngine {
       toolKey: input.toolKey,
       title: input.title,
       toolKind: input.toolKind,
+      ...(input.change ? { change: input.change } : {}),
     };
 
     return new Promise<ApprovalResolution>((resolve) => {

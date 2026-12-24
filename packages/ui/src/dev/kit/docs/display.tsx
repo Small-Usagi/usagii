@@ -9,6 +9,7 @@ import {
   type BadgeTone,
   type BadgeVariant,
   Button,
+  ChangeList,
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
@@ -490,6 +491,50 @@ export const displayDocs: readonly ComponentDocEntry[] = [
             description: 'Runs changed tests and reports failures',
             chips: [{ label: 'verify', tone: 'info' }],
             leading: () => <Cpu class="w-4 h-4" />,
+          },
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'change-list',
+    name: 'ChangeList',
+    section: 'display',
+    status: 'canonical',
+    summary: 'Named values before and after; long text is compared line by line.',
+    guidelines: {
+      doUse: [
+        'Use it where someone has to agree to a change and must see all of it.',
+        'Give it values that are ready to read, such as On instead of true.',
+      ],
+      avoid: ['Using it for code; use InlineDiffBlock.', 'Leaving out values to save space.'],
+    },
+    importStatement: "import { ChangeList } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/ChangeList.tsx',
+    props: [
+      {
+        name: 'items',
+        type: 'readonly ChangeListItem[]',
+        description: 'Label, old value and new value; null shows the empty label.',
+      },
+      { name: 'ariaLabel', type: 'string', description: 'Names the list for screen readers.' },
+      { name: 'emptyLabel', type: 'string', description: 'Shown for a side without a value.' },
+      { name: 'beforeLabel', type: 'string', description: 'Read out before an old value.' },
+      { name: 'afterLabel', type: 'string', description: 'Read out before a new value.' },
+    ],
+    playground: () => (
+      <ChangeList
+        ariaLabel="Change Reviewer"
+        emptyLabel="Not set"
+        beforeLabel="Before:"
+        afterLabel="After:"
+        items={[
+          { label: 'Sound', before: 'chime', after: 'none' },
+          { label: 'Menu note', before: null, after: 'Audit' },
+          {
+            label: 'Instructions',
+            before: 'Review for defects and risks.\nBe brief.',
+            after: 'Review for defects and risks.\nCheck that new code has tests.',
           },
         ]}
       />

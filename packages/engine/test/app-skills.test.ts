@@ -339,8 +339,19 @@ describe('the skills an agent is told about', () => {
         builtInFiles: writeBuiltInSkills(join(home, 'built-in')),
       });
     const names = (text: string) => [...text.matchAll(/^- ([\w-]+):/gm)].map((m) => m[1]);
-    expect(names(list('claude-code'))).toEqual(['notes', 'review-changes', 'find-the-cause']);
-    expect(names(list('codex'))).toEqual(['both', 'notes', 'review-changes', 'find-the-cause']);
+    expect(names(list('claude-code'))).toEqual([
+      'notes',
+      'review-changes',
+      'find-the-cause',
+      'change-settings',
+    ]);
+    expect(names(list('codex'))).toEqual([
+      'both',
+      'notes',
+      'review-changes',
+      'find-the-cause',
+      'change-settings',
+    ]);
     expect(list('codex')).not.toContain('Secret steps');
     const line =
       list('codex')

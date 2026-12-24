@@ -636,6 +636,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void usageRailSettings.syncFromEngine();
     void hotkeySettings.syncFromEngine();
   };
+  // An agent changed them, with the user's approval; a later save here must not bring the old values back.
+  onCleanup(
+    appRpc.on('settings.outside', ({ area }) => {
+      if (area === 'appearance') void appearanceSession.load();
+      if (area === 'subagents') void subagentSettings.syncFromEngine();
+    }),
+  );
   // The IPC port is fixed for the shell's lifetime: feature-detect it once.
   const projectSettingsIpc: ProjectSettingsIpc | undefined = untrack(() => {
     const ipc = props.ipc;
