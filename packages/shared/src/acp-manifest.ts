@@ -465,7 +465,18 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         configId: 'reasoning_effort',
         values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' },
       },
-      readOnly: { configId: 'mode', value: 'read-only' },
+      // Its default, `agent`, lets a model answer the approvals instead of the user. `read-only` asks before an edit,
+      // `workspace-write` before leaving the project or the network (verified: 2.14.0 and 2.18.0 source).
+      readOnly: {
+        configId: 'mode',
+        value: 'read-only',
+        levels: {
+          always: 'read-only',
+          ask: 'read-only',
+          risky: 'workspace-write',
+          full: 'workspace-write',
+        },
+      },
     },
     // The built-in `openai` provider reads OPENAI_API_KEY and its base URL is overridden by the
     // `openai_base_url` config key. codex-acp ignores `-c` at ACP startup and instead merges the

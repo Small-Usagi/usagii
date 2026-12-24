@@ -1,5 +1,9 @@
 import type { JSX } from '@solidjs/web';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+  readAnnotationTokens,
+} from '@usagii/shared';
 import { For, Show } from 'solid-js';
 import { githubLabels } from '../../../lib/github-attach';
 import { PillButton } from '../../../primitives/controls/PillButton';
@@ -26,7 +30,7 @@ export function PendingSteersList(props: PendingSteersListProps): JSX.Element {
               <div class="ura-chat-user-bubble ura-user-bubble-steer">
                 <span class="ura-chat-user-text">
                   <MessageText
-                    text={parseUserTurnEnvelope(steer.prompt).prompt}
+                    text={readAnnotationTokens(parseUserTurnEnvelope(steer.prompt).prompt)}
                     github={githubLabels(steer.prompt)}
                   />
                 </span>

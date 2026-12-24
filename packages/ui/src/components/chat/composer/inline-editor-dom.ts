@@ -156,6 +156,7 @@ export function partsKey(parts: readonly DraftPart[]): string {
         return part.diffReference ? `d:${part.id}:${part.text}` : `t:${part.text}`;
       }
       if (part.kind === 'image') return `i:${part.id}:${part.status}:${part.label}`;
+      if (part.kind === 'browser_annotation') return `a:${part.id}:${part.annotation.comment}`;
       return `r:${part.id}:${part.label}`;
     })
     .join('\u0000');

@@ -1430,7 +1430,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       <div class="ura-sidebar-group-header ura-sidebar-project-header">
                         <button
                           type="button"
-                          aria-label={t('chat.threads.projectGroup')}
+                          aria-label={t('chat.threads.chatGroup')}
                           aria-expanded={groupOpen() ? 'true' : 'false'}
                           aria-controls={groupId}
                           data-icon-size="14"
@@ -1452,7 +1452,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                           onClick={() => setGroupOpen((prev) => !prev)}
                           class="flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
                         >
-                          <span class="truncate">{t('chat.threads.projectGroup')}</span>
+                          <span class="truncate">{t('chat.threads.chatGroup')}</span>
                         </button>
                         <Show when={showActive()}>
                           <div class="ura-sidebar-group-trail">
@@ -1460,10 +1460,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                               <button
                                 type="button"
                                 aria-label={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 title={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 data-icon-size="14"
                                 onClick={handleNewWorkspaceThread}
@@ -1494,7 +1494,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 />
                                 <span class="truncate">
                                   {t('chat.threads.newInProject', {
-                                    project: t('chat.threads.projectGroup'),
+                                    project: t('chat.threads.chatGroup'),
                                   })}
                                 </span>
                               </button>
@@ -1591,7 +1591,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             ? {
                 value: segmentProjectId(),
                 options: [
-                  { id: '', label: t('chat.threads.projectGroup') },
+                  { id: '', label: t('chat.threads.chatGroup') },
                   ...projectsList().map((project) => ({
                     id: project.projectId,
                     label: project.name,

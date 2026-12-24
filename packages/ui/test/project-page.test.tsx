@@ -206,13 +206,13 @@ describe('ProjectPage', () => {
   test('agents and MCP servers can be switched for this project', async () => {
     const page = mount();
     await settle();
-    fireEvent.click(page.view.getByRole('switch', { name: 'Use Reviewer in Two' }));
+    fireEvent.click(page.view.getByRole('switch', { name: 'Use Ask in Two' }));
     fireEvent.click(page.view.getByRole('switch', { name: 'Use Notes in Two' }));
     await settle();
     expect(page.own()[`project@${TWO}`]).toEqual({ agents: { reviewer: false } });
     expect(page.row('reset').textContent).toContain('(2)');
     // The last agent in the menu stays; a service nobody signed in to isn't listed.
-    const last = page.view.getByRole('switch', { name: 'Use Builder in Two' });
+    const last = page.view.getByRole('switch', { name: 'Use Build in Two' });
     expect(last.hasAttribute('disabled')).toBe(true);
     expect(page.view.queryByRole('switch', { name: 'Use Linear in Two' })).toBeNull();
   });

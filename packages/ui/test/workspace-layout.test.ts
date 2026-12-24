@@ -222,6 +222,14 @@ describe('workspace layout persistence', () => {
     });
   });
 
+  test('a layout saved with the removed Extensions panel open keeps everything else', () => {
+    const saved = { version: 1, leftPanel: 'extensions', leftWidthPx: 320 };
+    expect(parseWorkspaceLayoutSnapshot(saved)).toMatchObject({
+      leftPanel: 'threads',
+      leftWidthPx: 320,
+    });
+  });
+
   test('the last split tab is remembered while closed and restored on reopen', () => {
     const storage = createMemoryLayoutStorage();
     withStore(storage, (store) => {
@@ -247,7 +255,13 @@ describe('workspace layout persistence', () => {
 });
 
 function pressed(view: ReturnType<typeof render>, name: string): string | null {
-  return view.getByRole('button', { name }).getAttribute('aria-pressed');
+  const buttons = view
+    .getAllByRole('button', { name })
+    .filter((el) => el.hasAttribute('aria-pressed'));
+  if (buttons.length !== 1) {
+    throw new Error(`Expected 1 button with aria-pressed for "${name}", found ${buttons.length}`);
+  }
+  return buttons[0]?.getAttribute('aria-pressed') ?? null;
 }
 
 describe('AppShell layout persistence', () => {

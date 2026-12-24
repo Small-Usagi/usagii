@@ -225,6 +225,15 @@ export interface ChatSessionIpc {
   subscribeBrowserControl?(
     listener: (payload: PayloadOf<'browser.control.state'>) => void,
   ): () => void;
+  /** Arms, changes or turns off the annotation tool of a browser tab. */
+  setBrowserAnnotation?(
+    input: PayloadOf<'browser.annotation.set'>,
+  ): Promise<PayloadOf<'browser.annotation.state'>>;
+  /** Annotation tool changes made on the page or by the engine, and finished annotations. */
+  subscribeBrowserAnnotations?(listener: {
+    readonly onState: (payload: PayloadOf<'browser.annotation.state'>) => void;
+    readonly onCreated: (payload: PayloadOf<'browser.annotation.created'>) => void;
+  }): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
   /** Queries the current shell watchdog link state so a reloaded UI never misses `"online"`. */
@@ -596,6 +605,52 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
     }
     return reply.payload as PayloadOf<R>;
   }
+
+  /** Delivers unsolicited engine pushes of the given types until the returned function is called. */
+  const subscribePushes = (
+    types: ReadonlySet<Message['type']>,
+    deliver: (msg: Message) => void,
+  ): (() => void) => {
+    if (!listen) return () => {};
+    let disposed = false;
+    let unlistenFrames: (() => void) | undefined;
+    let unlistenReconnect: (() => void) | undefined;
+    // Both supervisor sockets forward unsolicited pushes: deliver each envelope id once,
+    // and clear on engine reconnect because the engine's push sequence restarts.
+    const seen = new Set<string>();
+    void listen(GENUI_FRAME_EVENT, (raw) => {
+      if (disposed || typeof raw !== 'string') return;
+      try {
+        const msg = decodeMessage(raw);
+        if (!types.has(msg.type) || seen.has(msg.id)) return;
+        seen.add(msg.id);
+        deliver(msg);
+      } catch {
+        // Ignore malformed push frames.
+      }
+    }).then(
+      (fn) => {
+        if (disposed) fn();
+        else unlistenFrames = fn;
+      },
+      () => undefined,
+    );
+    void listen(ENGINE_RECONNECTED_EVENT, () => {
+      if (!disposed) seen.clear();
+    }).then(
+      (fn) => {
+        if (disposed) fn();
+        else unlistenReconnect = fn;
+      },
+      () => undefined,
+    );
+    return () => {
+      disposed = true;
+      seen.clear();
+      unlistenFrames?.();
+      unlistenReconnect?.();
+    };
+  };
 
   return {
     getAppearance(): Promise<PayloadOf<'appearance.state'>> {
@@ -1205,47 +1260,25 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
     subscribeBrowserControl(
       listener: (payload: PayloadOf<'browser.control.state'>) => void,
     ): () => void {
-      if (!listen) return () => {};
-      let disposed = false;
-      let unlistenFrames: (() => void) | undefined;
-      let unlistenReconnect: (() => void) | undefined;
-      // Both supervisor sockets forward unsolicited pushes: deliver each envelope id once,
-      // and clear on engine reconnect because the engine's push sequence restarts at `bc-1`.
-      const seen = new Set<string>();
-      void listen(GENUI_FRAME_EVENT, (raw) => {
-        if (disposed || typeof raw !== 'string') return;
-        try {
-          const msg = decodeMessage(raw);
-          if (msg.type === 'browser.control.state') {
-            if (seen.has(msg.id)) return;
-            seen.add(msg.id);
-            listener(msg.payload);
-          }
-        } catch {
-          // Ignore malformed push frames.
-        }
-      }).then(
-        (fn) => {
-          if (disposed) fn();
-          else unlistenFrames = fn;
+      return subscribePushes(new Set(['browser.control.state']), (msg) => {
+        if (msg.type === 'browser.control.state') listener(msg.payload);
+      });
+    },
+
+    setBrowserAnnotation(
+      input: PayloadOf<'browser.annotation.set'>,
+    ): Promise<PayloadOf<'browser.annotation.state'>> {
+      return request('browser.annotation.set', input, 'browser.annotation.state');
+    },
+
+    subscribeBrowserAnnotations(listener): () => void {
+      return subscribePushes(
+        new Set(['browser.annotation.state', 'browser.annotation.created']),
+        (msg) => {
+          if (msg.type === 'browser.annotation.state') listener.onState(msg.payload);
+          else if (msg.type === 'browser.annotation.created') listener.onCreated(msg.payload);
         },
-        () => undefined,
       );
-      void listen(ENGINE_RECONNECTED_EVENT, () => {
-        if (!disposed) seen.clear();
-      }).then(
-        (fn) => {
-          if (disposed) fn();
-          else unlistenReconnect = fn;
-        },
-        () => undefined,
-      );
-      return () => {
-        disposed = true;
-        seen.clear();
-        unlistenFrames?.();
-        unlistenReconnect?.();
-      };
     },
 
     importProject(rootPath: string, name?: string): Promise<PayloadOf<'project.list.result'>> {

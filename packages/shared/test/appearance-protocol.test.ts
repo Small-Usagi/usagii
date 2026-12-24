@@ -91,7 +91,7 @@ function expectRoundTrip(raw: unknown): void {
 
 describe('appearance and theme protocol v1', () => {
   test('MESSAGE_TYPES includes all appearance, durable, M3 ACP, M4, M6, M7, M8, M9, M10, M11 browser tab, context, optional tools, GenUI, mock preview, subagent, and skills/import frames (285 total, incl. thread.delete and project.remove)', () => {
-    expect(MESSAGE_TYPES.length).toBe(344);
+    expect(MESSAGE_TYPES.length).toBe(347);
     for (const typeName of APPEARANCE_MESSAGE_TYPES) {
       expect<readonly string[]>(MESSAGE_TYPES).toContain(typeName);
     }

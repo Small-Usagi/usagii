@@ -10,6 +10,8 @@ import {
   Add01Icon,
   AddCircleIcon,
   AiContentGenerator01Icon,
+  AiProgrammingIcon,
+  AiSecurity01Icon,
   ALargeSmallIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
@@ -29,6 +31,7 @@ import {
   Attachment01Icon,
   Bookmark01Icon,
   BookmarkAdd01Icon,
+  BookOpen01Icon,
   Brain01Icon,
   BubbleChatIcon,
   Bug01Icon,
@@ -42,12 +45,15 @@ import {
   CircleDotIcon,
   Clock01Icon,
   ClockFadingIcon,
+  CloudServerIcon,
   CodeIcon,
+  CollapseIcon,
   CommandLineIcon,
   Comment02Icon,
   CompassIcon,
   ComputerIcon,
   ComputerTerminal01Icon,
+  Configuration01Icon,
   Copy01Icon,
   CpuIcon,
   CursorPointer01Icon,
@@ -59,6 +65,7 @@ import {
   DragDropVerticalIcon,
   Edit02Icon,
   Eraser01Icon,
+  ExpandIcon,
   ExpandParagraphIcon,
   File01Icon,
   File02Icon,
@@ -73,7 +80,6 @@ import {
   FolderRemoveIcon,
   FoldersIcon,
   FolderTreeIcon,
-  FullScreenIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitCompareIcon,
@@ -89,6 +95,7 @@ import {
   IdeaIcon,
   Image01Icon,
   InformationCircleIcon,
+  InstallingUpdates02Icon,
   KeyboardIcon,
   LanguagesIcon,
   LaptopIcon,
@@ -106,11 +113,11 @@ import {
   LockIcon,
   Maximize01Icon,
   Maximize02Icon,
+  McpServerIcon,
   Menu01Icon,
   MessageAdd01Icon,
   Mic01Icon,
   Minimize01Icon,
-  MinimizeScreenIcon,
   MinusSignIcon,
   Moon02Icon,
   MoreHorizontalIcon,
@@ -123,18 +130,23 @@ import {
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
+  PenTool01Icon,
   PinIcon,
   Plug01Icon,
   PowerIcon,
   Pulse01Icon,
   PuzzleIcon,
+  Queue01Icon,
   Queue02Icon,
   QuoteDownIcon,
   RefreshCwIcon,
   RefreshIcon,
+  Robot01Icon,
   RoboticIcon,
   RotateClockwiseIcon,
   Search01Icon,
+  SecurityLockIcon,
+  SecurityWarningIcon,
   Settings01Icon,
   Settings05Icon,
   Shield01Icon,
@@ -168,6 +180,7 @@ import {
   Wrench01Icon,
   ZoomInAreaIcon,
   ZoomOutAreaIcon,
+  ZshIcon,
 } from '@hugeicons/core-free-icons';
 import type { JSX } from '@solidjs/web';
 import { Icon, type IconOpticalOffset, type IconProps, type IconSvgElement } from './Icon';
@@ -276,10 +289,14 @@ export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);
-/** Expand a pane to fill the window; pairs with `MinimizeScreen`. */
-export const FullScreen = makeIcon(FullScreenIcon);
-/** Restore a pane that `FullScreen` expanded. */
-export const MinimizeScreen = makeIcon(MinimizeScreenIcon);
+/** @primitive ExpandPane @invariants Thin-stroke semantic Hugeicons glyph wrapper; pairs with `CollapsePane`. @consumers `AppShell` (expand panel), `KeybindingsSettingsPanel`. */
+export const ExpandPane = makeIcon(ExpandIcon);
+/** @primitive CollapsePane @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (restore a panel that `ExpandPane` enlarged). */
+export const CollapsePane = makeIcon(CollapseIcon);
+/** @primitive PenTool @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `BrowserPreviewPanel` (annotate page). */
+export const PenTool = makeIcon(PenTool01Icon);
+/** @primitive Queue @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ComposerSendButton` (queue follow-up), `QueuedFollowUpStrip`. */
+export const Queue = makeIcon(Queue01Icon);
 export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);
@@ -325,6 +342,12 @@ export const Settings = makeIcon(Settings01Icon);
 export const Settings05 = makeIcon(Settings05Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
+/** @primitive SecurityLock @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Ask every time). */
+export const SecurityLock = makeIcon(SecurityLockIcon);
+/** @primitive AiSecurity @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Ask on writes). */
+export const AiSecurity = makeIcon(AiSecurity01Icon);
+/** @primitive SecurityWarning @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Full access). */
+export const SecurityWarning = makeIcon(SecurityWarningIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 /** @primitive Filter @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider filter button beside the model search). */
 export const Filter = makeIcon(FilterIcon);
@@ -404,3 +427,19 @@ export const TextItalic = makeIcon(TextItalicIcon);
 export const ListNumber = makeIcon(LeftToRightListNumberIcon);
 /** @primitive Link @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
 export const Link = makeIcon(Link01Icon);
+/** @primitive Configuration @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: General). */
+export const Configuration = makeIcon(Configuration01Icon);
+/** @primitive CloudServer @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Providers). */
+export const CloudServer = makeIcon(CloudServerIcon);
+/** @primitive AiProgramming @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Harnesses). */
+export const AiProgramming = makeIcon(AiProgrammingIcon);
+/** @primitive Robot @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Agents). */
+export const Robot = makeIcon(Robot01Icon);
+/** @primitive McpServer @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: MCP). */
+export const McpServer = makeIcon(McpServerIcon);
+/** @primitive BookOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Skills). */
+export const BookOpen = makeIcon(BookOpen01Icon);
+/** @primitive Zsh @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Commands). */
+export const Zsh = makeIcon(ZshIcon);
+/** @primitive InstallingUpdates @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Updates & backups). */
+export const InstallingUpdates = makeIcon(InstallingUpdates02Icon);

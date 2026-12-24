@@ -8,9 +8,11 @@ import {
   autoVerifyResultPayloadSchema,
   type BlobMediaType,
   BUILTIN_AGENTS,
+  type ChatPermission,
   type ChecklistItem,
   COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
+  chatPermission,
   type HarnessModelChoice,
   type HarnessSummary,
   type HydratedMessagePart,
@@ -75,6 +77,7 @@ import {
   draftTitle,
   failImageSlot,
   type OrderedDraftState,
+  rememberAnnotations,
   reserveImageSlotAt,
   resolveImageSlot,
   toPlainPrompt,
@@ -99,6 +102,8 @@ export interface NewSessionCheckout {
 
 /** The last thread a new-session draft created: its project, and its own branch / worktree if any. */
 export interface NewSessionThreadRecord {
+  /** The new-session draft it was sent from. */
+  readonly draftKey?: string;
   readonly threadId: string;
   readonly projectId: string | null;
   readonly branch?: string;
@@ -326,7 +331,7 @@ export interface ChatSessionOptions {
   readonly projectPermission?: () => PermissionLevel | null;
   /** The model new chats of a project start with, when it sets its own. */
   readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
-  /** The agents a chat can use. Omitted: Builder and Reviewer. */
+  /** The agents a chat can use. Omitted: Build and Ask. */
   readonly agents?: SessionAgents;
   /** Optional dynamic render mode resolver (`auto` vs `text-only` when visual responses are disabled). */
   readonly renderMode?: () => 'auto' | 'cards' | 'text-only';
@@ -1089,10 +1094,13 @@ export interface ChatSession {
   readonly setDefaultNewSession?: (next: SavedSessionModel | null) => void;
   readonly effort: Accessor<ReasoningEffort>;
   readonly setEffort: (effort: ReasoningEffort) => void;
+  /** The open chat's level; `null` asks on writes. */
   readonly permission: Accessor<PermissionLevel | null>;
+  /** Changes this chat only. */
   readonly setPermission: (permission: PermissionLevel | null) => void;
-  /** The app-wide permission level, whatever the open chat's project says. */
+  /** What new sessions start with, whatever the open chat or its project says. */
   readonly appPermission?: Accessor<PermissionLevel | null>;
+  readonly setAppPermission?: (permission: ChatPermission) => void;
   /** What new sessions start with when their project does not set a model. */
   readonly appModel?: Accessor<HarnessModelChoice | null>;
   readonly isLocalFavorite: (modelId: string, target?: ComposerTarget) => boolean;
@@ -1199,13 +1207,13 @@ export interface ChatSession {
    */
   readonly currentDraftKey?: () => string;
   /**
-   * Updates the draft under a key from `currentDraftKey`; a no-op when that draft is gone (its
-   * session was deleted). Optional for test doubles.
+   * Updates the draft under a key from `currentDraftKey`; does nothing and returns false when that
+   * draft is gone (its session was deleted). Optional for test doubles.
    */
   readonly updateDraftForKey?: (
     key: string,
     updater: (prev: OrderedDraftState) => OrderedDraftState,
-  ) => void;
+  ) => boolean;
   /**
    * Reserves an image slot and resolves it once the bytes are stored. `draftKey` (from
    * `currentDraftKey`) targets that draft, and nothing is attached when it is gone; without it
@@ -1490,18 +1498,23 @@ export function createChatSession(
   const modelId = () => composer().models[composerTargetKey(currentTarget())] ?? null;
   const providerId = () => composer().providers?.[composerTargetKey(currentTarget())] ?? null;
   const effort = () => composer().effort ?? 'default';
-  /** Permissions changed inside a chat of a project that sets its own; they never leave that chat. */
+  /** Permissions picked per chat. A chat without a pick goes on with its last turn's, a new one starts with the default. */
   const [chatPermissions, setChatPermissions] = createSyncedSignal<
-    Readonly<Record<string, PermissionLevel | null>>
+    Readonly<Record<string, ChatPermission | null>>
   >({});
-  const permission = () =>
-    Object.hasOwn(chatPermissions(), draftKey())
-      ? (chatPermissions()[draftKey()] ?? null)
-      : (options.projectPermission?.() ?? composer().permission);
+  const permission = (): ChatPermission | null => {
+    if (Object.hasOwn(chatPermissions(), draftKey())) return chatPermissions()[draftKey()] ?? null;
+    const thread = activeThreadId();
+    const last =
+      activeThread()?.threadId === thread ? activeThread()?.turns.at(-1)?.permission : null;
+    const level = last ?? options.projectPermission?.() ?? composer().defaultPermission;
+    return level ? chatPermission(level) : null;
+  };
   const setPermission = (value: PermissionLevel | null): void => {
-    if (options.projectPermission?.()) {
-      setChatPermissions((prev) => ({ ...prev, [draftKey()]: value }));
-    } else saveComposer({ ...composer(), permission: value });
+    setChatPermissions((prev) => ({
+      ...prev,
+      [draftKey()]: value ? chatPermission(value) : null,
+    }));
   };
   const saveComposer = (next: ComposerPreferences): void => {
     setComposer(next);
@@ -2725,6 +2738,7 @@ export function createChatSession(
         setLastNewSessionThread({
           threadId: targetThreadId,
           projectId: draftProjectId,
+          draftKey: keyBefore,
           ...(checkout?.branch
             ? { branch: checkout.branch, worktree: checkout.worktree === true }
             : {}),
@@ -2809,10 +2823,11 @@ export function createChatSession(
     }
     try {
       setErrorCode(null);
-      const attached = draft?.parts.some(
-        (part) => part.kind === 'image' || part.kind === 'forge_ref',
+      const attached = draft?.parts.some((part) => part.kind !== 'text' && part.kind !== 'mention');
+      const hasImage = draft?.parts.some(
+        (part) => part.kind === 'image' || part.kind === 'browser_annotation',
       );
-      const hasImage = draft?.parts.some((part) => part.kind === 'image');
+      if (draft) rememberAnnotations(draft);
       const selection = turnSelection();
       const accepted = await ipc.sendTurn({
         threadId: tid,
@@ -4222,7 +4237,8 @@ export function createChatSession(
     setEffort: (value) => saveComposer({ ...composer(), effort: value }),
     permission,
     setPermission,
-    appPermission: () => composer().permission,
+    appPermission: () => composer().defaultPermission,
+    setAppPermission: (defaultPermission) => saveComposer({ ...composer(), defaultPermission }),
     appModel: () => {
       const pinned = defaultNewSession();
       const before = beforeProject;
@@ -4285,9 +4301,7 @@ export function createChatSession(
     setDraftCaret,
     updateDraftForThread,
     currentDraftKey: draftKey,
-    updateDraftForKey: (key, updater) => {
-      updateLiveDraftForKey(key, updater);
-    },
+    updateDraftForKey: updateLiveDraftForKey,
     attachImageAsync,
     sendCurrentDraft,
     sendMidStream,

@@ -8,6 +8,8 @@ import {
   type AppearanceSettings,
   type AutoVerifyConfig,
   agentMenu,
+  type ChatPermission,
+  chatPermission,
   DEFAULT_AUTO_VERIFY_CONFIG,
   type HarnessModelChoice,
   isSubagentProfileEnabled,
@@ -25,6 +27,10 @@ import {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { IconPillMenu } from '../../components/chat/composer/IconPillMenu';
+import {
+  permissionIcon,
+  permissionOptions,
+} from '../../components/chat/composer/permission-options';
 import {
   Button,
   SegmentedControl,
@@ -76,12 +82,6 @@ import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/Setting
 const MS_PER_MINUTE = 60_000;
 /** Longer lists show this many until asked for the rest. */
 const SHORT_LIST = 6;
-
-const PERMISSIONS = [
-  { value: 'full', key: 'full', tone: 'amber' },
-  { value: 'ask', key: 'ask', tone: 'sky' },
-  { value: 'read_only', key: 'readOnly', tone: 'emerald' },
-] as const;
 
 const TABS = [
   'sessions',
@@ -433,14 +433,7 @@ function ProjectSettings(
   const contextBack = (field: ContextField, label: string): JSX.Element =>
     backTo(field, label, () => contextValueLabel(t, models, props.context.settings(), field));
 
-  const permissions = createMemo(() =>
-    PERMISSIONS.map(({ value, key, tone }) => ({
-      value,
-      tone,
-      label: t(`chat.composer.permission.${key}`),
-      description: t(`chat.composer.permission.${key}Description`),
-    })),
-  );
+  const permissions = createMemo(() => permissionOptions(t));
   const sendModes = createMemo(() => [
     { value: 'steer' as const, label: t('projectPage.sendMode.steer') },
     { value: 'queue' as const, label: t('projectPage.sendMode.queue') },
@@ -507,16 +500,16 @@ function ProjectSettings(
           leading={rowIcon(ShieldCheck)}
         >
           {backTo('permission', t('projectPage.permission.label'), () =>
-            labelOf(permissions(), props.newSession().permission),
+            labelOf(permissions(), chatPermission(props.newSession().permission)),
           )}
-          <IconPillMenu<PermissionLevel>
+          <IconPillMenu<ChatPermission>
             triggerMode="field"
-            icon={<ShieldCheck aria-hidden="true" />}
+            icon={permissionIcon}
             label={t('chat.composer.permission.label')}
             sectionLabel={t('chat.composer.permission.label')}
             placement="down"
             align="end"
-            value={own().permission ?? props.newSession().permission}
+            value={chatPermission(own().permission ?? props.newSession().permission)}
             options={permissions()}
             onChange={(permission) => save({ permission })}
           />

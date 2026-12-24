@@ -331,10 +331,10 @@ describe('SideChatPane without a quote', () => {
         true,
       );
 
-      // Switch sandboxed permission to Read-only.
+      // Switch sandboxed permission to Ask every time.
       fireEvent.click(getByRole('button', { name: 'Permissions' }));
-      fireEvent.click(getByRole('menuitemradio', { name: /Read-only/i }));
-      expect(modelSelection.permission()).toBe('read_only');
+      fireEvent.click(getByRole('menuitemradio', { name: /Ask every time/i }));
+      expect(modelSelection.permission()).toBe('always');
 
       // Attach a file via the composer attach menu.
       fireEvent.click(getByRole('button', { name: 'Attach or link' }));
@@ -351,7 +351,7 @@ describe('SideChatPane without a quote', () => {
       fireEvent.input(input, { target: { value: 'Review auth.ts' } });
       fireEvent.click(getByRole('button', { name: 'Send' }));
       await waitFor(() => expect(state.sent).toHaveLength(1));
-      expect(state.sent[0]?.permission).toBe('read_only');
+      expect(state.sent[0]?.permission).toBe('always');
       expect(state.sent[0]?.parts?.length).toBeGreaterThanOrEqual(2);
 
       // Promote and Clear become enabled once the sent turn hydrates.

@@ -67,7 +67,7 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
  * - `layout: 'flush'` keeps the visible, padded header and the width of `size`, and gives the body the rest edge to edge: it owns its padding, panes and scrolling.
  * - `layout: 'bare'` is `flush` without the header: the title is for assistive tech only and there is no close control, so the body starts with its own field and must offer a way out (Cancel); Escape and the backdrop still close it.
- * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm), `AnnotationSendPreviewDialog`
+ * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm)
  */
 export function ModalShell(props: ModalShellProps): JSX.Element {
   const dismissible = (): boolean => props.dismissible !== false;

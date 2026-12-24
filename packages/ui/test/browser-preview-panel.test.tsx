@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import {
+  type AnnotationLabels,
   BROWSER_DEVICE_PRESETS,
   type DeviceState,
-  type FrozenFrameMetadata,
   type PreviewTabSnapshot,
 } from '@usagii/shared';
 import { type Component, flush } from 'solid-js';
@@ -11,6 +11,7 @@ import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
+import { createBrowserAnnotator, readAnnotationTheme } from '../src/lib/browser-annotator';
 import { createPreviewHistory } from '../src/lib/preview-history';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
@@ -43,7 +44,6 @@ function createFakeIpc(overrides?: {
 
   const visibilityLog: boolean[] = [];
   const focusLog: number[] = [];
-  const sentLog: unknown[] = [];
   let generation = 1;
   let currentUrl = 'http://127.0.0.1:4173/';
 
@@ -63,7 +63,6 @@ function createFakeIpc(overrides?: {
   return {
     visibilityLog,
     focusLog,
-    sentLog,
     port: {
       async getStatus() {
         return statusSnapshot();
@@ -82,29 +81,6 @@ function createFakeIpc(overrides?: {
       },
       async focusPreview() {
         focusLog.push(Date.now());
-      },
-      async captureFrozenFrame(): Promise<FrozenFrameMetadata> {
-        return {
-          targetId: 'preview-1',
-          frameId: `frame-${generation}`,
-          navigationGeneration: generation,
-          pageUrl: currentUrl,
-          viewportWidthCss: 1280,
-          viewportHeightCss: 720,
-          imageWidthPx: 2560,
-          imageHeightPx: 1440,
-          scrollX: 0,
-          scrollY: 0,
-          zoom: 1,
-          deviceScaleFactor: 2,
-          hostDpiScale: 1.5,
-          screenshotHash: 'b'.repeat(64),
-          capturedAt: 1_795_000_000_000,
-        };
-      },
-      async sendAnnotation(payload: unknown) {
-        sentLog.push(payload);
-        return { annotationId: `ann-${sentLog.length}` };
       },
     },
   };
@@ -208,11 +184,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     }
   }, 15_000);
 
-  test('disables freeze/send on blocked verdict and supports full keyboard annotation + explicit send flow', async () => {
+  test('disables controls on blocked verdict and moves focus into the preview and back', async () => {
     const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
         loadStatus(): Promise<void>;
-        frozenFrame(): FrozenFrameMetadata | null;
       };
     };
     const { BrowserPreviewPanel } = (await import(PANEL_MODULE)) as {
@@ -239,20 +214,14 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       </PrimitiveI18nProvider>
     ));
     expect(blockedView.container.textContent).toContain(i18n.t('preview.status.blocked' as never));
-    const blockedFreeze = blockedView.getByRole('button', {
-      name: i18n.t('preview.freeze.start' as never),
+    const blockedOpen = blockedView.getByRole('button', {
+      name: i18n.t('preview.url.open' as never),
     }) as HTMLButtonElement;
-    expect(blockedFreeze.disabled).toBe(true);
+    expect(blockedOpen.disabled).toBe(true);
     cleanup();
 
-    // Proven target supports keyboard placement, send dialog preview and focus traversal.
     const fake = createFakeIpc({ isolationVerdict: 'proven' });
-    const nativeStates: boolean[] = [];
-    const session = createPreviewSession({
-      ipc: fake.port,
-      hostDpiScale: 1.5,
-      onNativeVisibilityChange: (visible: boolean) => nativeStates.push(visible),
-    });
+    const session = createPreviewSession({ ipc: fake.port, hostDpiScale: 1.5 });
     await session.loadStatus();
 
     const view = render(() => (
@@ -269,82 +238,11 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     await Promise.resolve();
     expect(fake.focusLog).toHaveLength(1);
 
-    // Freeze frame, place a box via keyboard, commit with Enter.
-    const freezeBtn = view.getByRole('button', {
-      name: i18n.t('preview.freeze.start' as never),
-    });
-    fireEvent.click(freezeBtn);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(session.frozenFrame()).not.toBeNull();
-
-    const startKeyboardBtn = view.getByRole('button', {
-      name: i18n.t('preview.overlay.keyboardStart' as never),
-    });
-    fireEvent.click(startKeyboardBtn);
-
-    const canvas = view.container.querySelector('[data-annotation-canvas="true"]') as HTMLElement;
-    expect(canvas).not.toBeNull();
-    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
-    fireEvent.keyDown(canvas, { key: 'ArrowDown', shiftKey: true });
-    fireEvent.keyDown(canvas, { key: 'Enter' });
-
-    const noteInput = view.getByLabelText(
-      i18n.t('preview.note.label' as never),
-    ) as HTMLInputElement;
-    fireEvent.input(noteInput, { target: { value: 'Align mobile button' } });
-
-    for (const toolKey of [
-      'preview.tools.freehand',
-      'preview.tools.arrow',
-      'preview.tools.text',
-    ] as const) {
-      fireEvent.click(view.getByRole('button', { name: i18n.t(toolKey as never) }));
-      fireEvent.click(startKeyboardBtn);
-      fireEvent.keyDown(canvas, { key: 'Enter' });
-    }
-
-    fireEvent.click(startKeyboardBtn);
-    fireEvent.click(
-      view.getByRole('button', { name: i18n.t('preview.overlay.keyboardCancel' as never) }),
-    );
-
-    const renderedShapes = view.container.querySelectorAll('[data-annotation-shape]');
-    expect(renderedShapes.length).toBe(4);
-    expect(view.container.querySelector('[data-annotation-shape="box"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="freehand"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="arrow"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="text"]')).not.toBeNull();
-
     // Rotate device and exercise explicit focus return to toolbar.
     fireEvent.click(view.getByRole('button', { name: i18n.t('preview.device.rotate' as never) }));
     fireEvent.click(
       view.getByRole('button', { name: i18n.t('preview.focus.returnToShell' as never) }),
     );
-
-    // Open send preview dialog: hides native preview and requires explicit confirm.
-    const reviewSendBtn = view.getByRole('button', {
-      name: i18n.t('preview.send.review' as never),
-    });
-    fireEvent.click(reviewSendBtn);
-    await Promise.resolve();
-    expect(fake.sentLog).toHaveLength(0);
-    expect(nativeStates.at(-1)).toBe(false);
-
-    const viewport = view.container.querySelector('[data-native-preview-slot="true"]');
-    expect(viewport?.getAttribute('aria-hidden')).toBe('true');
-    expect(viewport?.getAttribute('data-native-preview-hidden')).toBe('true');
-
-    const confirmBtn = screen.getByRole('button', {
-      name: i18n.t('preview.dialog.confirm' as never),
-    });
-    fireEvent.click(confirmBtn);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(fake.sentLog).toHaveLength(1);
-
-    fireEvent.click(view.getByRole('button', { name: i18n.t('preview.overlay.clear' as never) }));
-    expect(view.container.querySelectorAll('[data-annotation-shape]').length).toBe(0);
 
     fireEvent.click(view.getByRole('button', { name: i18n.t('preview.url.open' as never) }));
     await Promise.resolve();
@@ -410,7 +308,6 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
         loadStatus(): Promise<void>;
-        frozenFrame(): FrozenFrameMetadata | null;
       };
     };
     const { BrowserPreviewPanel } = (await import(PANEL_MODULE)) as {
@@ -486,6 +383,18 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       },
     });
     const [findOpen, setFindOpen] = createSignal(false);
+    const annotationModes: string[] = [];
+    const annotator = createBrowserAnnotator({
+      port: {
+        setBrowserAnnotation: async ({ tabId, mode, pinned }) => {
+          annotationModes.push(mode);
+          return { tabId, mode, pinned };
+        },
+      },
+      theme: () => readAnnotationTheme(document.documentElement),
+      labels: () => ({}) as AnnotationLabels,
+      onCreated: () => undefined,
+    });
     const i18n = createI18n('en');
 
     try {
@@ -497,6 +406,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
             chrome={{
               session: tabSession,
               history,
+              annotator,
               get findOpen() {
                 return findOpen();
               },
@@ -717,17 +627,15 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
       expect(view.container.querySelector('[data-preview-snapshot="true"]')).toBeNull();
 
-      // Freeze/Annotate icon button freezes the frame and reveals Review & send feedback.
-      const freezeToggle = view.getByRole('button', {
-        name: i18n.t('preview.freeze.start' as never),
-      });
-      fireEvent.click(freezeToggle);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(session.frozenFrame()).not.toBeNull();
-      expect(
-        view.getByRole('button', { name: i18n.t('preview.send.review' as never) }),
-      ).toBeTruthy();
+      // The annotate button mirrors the tool of the active tab.
+      const annotate = view.getByRole('button', { name: i18n.t('preview.annotate.toggle') });
+      expect(annotate.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(annotate);
+      await waitFor(() => expect(annotate.getAttribute('aria-pressed')).toBe('true'));
+      expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
+      fireEvent.keyDown(annotate, { key: 'Escape' });
+      await waitFor(() => expect(annotate.getAttribute('aria-pressed')).toBe('false'));
+      expect(annotationModes).toEqual(['element', 'off']);
 
       // The toolbar has no inspector button.
       expect(

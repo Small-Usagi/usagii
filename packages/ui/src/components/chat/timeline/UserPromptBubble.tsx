@@ -14,6 +14,7 @@ import {
   Copy,
   FileTypeIcon,
   GitPullRequest,
+  Globe,
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
@@ -32,12 +33,12 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file or session, a `!file:` mention and a `!pr:` or `!issue:` chip. */
+/** How the composer writes an attached file, session or browser annotation, a `!file:` mention and a `!pr:` or `!issue:` chip. */
 const REFERENCE =
-  /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
 const CHIP = 'ura-chat-ref-chip';
 
-/** Message text with each attached file, session, pull request or issue shown as a chip instead of its raw reference. */
+/** Message text with each attached file, session, annotation, pull request or issue shown as a chip instead of its raw reference. */
 export function MessageText(props: {
   readonly text: string;
   readonly github?: ReadonlyMap<string, string>;
@@ -80,11 +81,14 @@ export function MessageText(props: {
             </span>
           );
         }
-        const isFile = piece.kind !== 'session';
+        const isFile = piece.kind === 'file' || piece.kind === 'folder';
+        const title = isFile ? piece.target : piece.kind === 'browser' ? piece.label : undefined;
         return (
-          <span class={CHIP} title={isFile ? piece.target : undefined} data-reference={piece.kind}>
+          <span class={CHIP} title={title} data-reference={piece.kind}>
             {isFile ? (
               <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+            ) : piece.kind === 'browser' ? (
+              <Globe class="size-3 shrink-0" aria-hidden="true" />
             ) : (
               <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
             )}

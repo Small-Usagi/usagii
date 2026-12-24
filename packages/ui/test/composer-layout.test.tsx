@@ -36,7 +36,7 @@ test('quoted references render as chips inside the shell, with the context ring 
     expect(controls.contains(ring)).toBe(false);
 
     const mode = actions.querySelector('.ura-chat-composer-mode') as HTMLElement;
-    expect(mode.textContent).toContain('Builder');
+    expect(mode.textContent).toContain('Build');
     expect(controls.querySelector('.ura-chat-composer-mode')).toBeNull();
     expect(ring.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   } finally {
@@ -85,7 +85,7 @@ test('pressing a chip keeps its comment up, and a focused chip keeps it when the
   expect(spend.getAttribute('aria-describedby')).toBeNull();
 });
 
-test('the mode trigger has no pill fill or border, and the permissions trigger is borderless', async () => {
+test('the mode trigger has no pill fill or border, and the permissions trigger is never filled', async () => {
   // The Bun DOM does not compute cascaded styles, so read the composer-scoped rules directly.
   const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
   const rule = (selector: string): string | undefined =>
@@ -95,7 +95,11 @@ test('the mode trigger has no pill fill or border, and the permissions trigger i
   const mode = rule('.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted ');
   expect(mode).toContain('background-color: transparent;');
   expect(mode).toContain('border-color: transparent;');
-  const permissions = rule('.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted,');
-  expect(permissions).toContain('border-color: transparent;');
+  const composer = await Bun.file(
+    new URL('../src/components/chat/Composer.tsx', import.meta.url),
+  ).text();
+  const permissions = composer.match(/<IconPillMenu<ChatPermission>[\s\S]*?\/>/)?.[0];
+  expect(permissions).toContain('icon={permissionIcon}');
+  expect(permissions).not.toContain('tintedTrigger');
   expect(css).not.toContain('.ura-chat-ref-chips-clear');
 });

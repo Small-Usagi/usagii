@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import {
   BUILTIN_AGENTS,
+  type ChatPermission,
   type ClipboardErrorCandidate,
+  chatPermission,
   composerMentionKindSchema,
   type ModelRouteRecord,
-  type PermissionLevel,
   type PlanAccess,
   type ProviderRecord,
   type SendQueueMode,
@@ -60,6 +61,7 @@ import {
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
+  draftAnnotations,
   draftHasWords,
   hasPendingOrFailedImages,
   insertMentionAt,
@@ -68,6 +70,7 @@ import {
   type OrderedDraftState,
   redo,
   replaceDraftText,
+  setAnnotationComment,
   setMentionResolution,
   setTextPart,
   toPlainPrompt,
@@ -80,7 +83,7 @@ import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
-import { Ellipsis, ShieldCheck } from '../../primitives/icon';
+import { Ellipsis } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
 import { appHotkeys } from '../../registries/appHotkeys';
 import {
@@ -95,6 +98,7 @@ import {
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { AnnotationChipPopover } from './composer/AnnotationChipPopover';
 import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
@@ -104,7 +108,6 @@ import { ComposerSendButton } from './composer/ComposerSendButton';
 import { GithubChipMenu } from './composer/GithubChipMenu';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
-  type ComposerTone,
   effortIdAt,
   effortIndexOf,
   HarnessIcon,
@@ -116,6 +119,8 @@ import {
   useDictation,
   withEfforts,
 } from './composer/index';
+import { CHIP_ATTR } from './composer/inline-editor-dom';
+import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
 /** Provider-registry hooks for the model picker (owned by the shell). */
@@ -168,12 +173,6 @@ export interface ComposerProps {
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
 const HARNESS_DEFAULT_MODEL = '__harness-default__';
-
-const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
-  full: 'amber',
-  ask: 'sky',
-  read_only: 'emerald',
-};
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
 function focusInBrowserPane(target: EventTarget | null): boolean {
@@ -774,6 +773,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     return false;
   };
+  const [openAnnotation, setOpenAnnotationId] = createSignal<string>();
+  /** The chip the popover belongs to while it animates out. */
+  let lastAnnotation = '';
+  const setOpenAnnotation = (id: string | undefined): void => {
+    if (id) lastAnnotation = id;
+    setOpenAnnotationId((open) => (open === id ? undefined : id));
+  };
+  // Removing the chip, sending or switching drafts closes its preview.
+  const shownAnnotation = createMemo(
+    () => draftAnnotations(draft()).find((part) => part.id === openAnnotation())?.annotation,
+  );
   // In-flight guard: Enter key-repeat or a double click must not enqueue the same text twice.
   const [midStreamSending, setMidStreamSending] = createSignal(false);
   const sendMidStreamDraft = async (mode: SendQueueMode): Promise<void> => {
@@ -995,42 +1005,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       harnessId: tab.harnessId ?? null,
     });
   };
-  const readOnlyUnenforceable = (): boolean =>
-    props.session.route() === 'acp' &&
-    selectedAvailableHarness() !== null &&
-    selectedAvailableHarness()?.enforceableReadOnly === false;
-  const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
+  const permissionMenu: IconPillMenuGroup<ChatPermission> = {
     get sectionLabel() {
       return t('chat.composer.permission.label');
     },
     get value() {
-      // No explicit choice yet = the engine default (ask on writes).
-      return props.session.permission() ?? 'ask';
+      return chatPermission(props.session.permission() ?? 'ask');
     },
     get options() {
-      return [
-        {
-          value: 'full',
-          label: t('chat.composer.permission.full'),
-          description: t('chat.composer.permission.fullDescription'),
-          tone: 'amber',
-        },
-        {
-          value: 'ask',
-          label: t('chat.composer.permission.ask'),
-          description: t('chat.composer.permission.askDescription'),
-          tone: 'sky',
-        },
-        {
-          value: 'read_only',
-          label: t('chat.composer.permission.readOnly'),
-          description: t('chat.composer.permission.readOnlyDescription'),
-          tone: 'emerald',
-          ...(readOnlyUnenforceable()
-            ? { disabledReason: t('chat.composer.permission.readOnlyUnsupported') }
-            : {}),
-        },
-      ] as const;
+      return permissionOptions(t);
     },
     onChange: (value) => props.session.setPermission(value),
   };
@@ -1528,6 +1511,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
           onUnwrapMention={unwrapMention}
+          onOpenAnnotation={setOpenAnnotation}
           onOpenGithubChip={(partId, anchor) => setGithubChip({ partId, anchor })}
           commandMenu={
             triggers.open()
@@ -1543,6 +1527,19 @@ export function Composer(props: ComposerProps): JSX.Element {
                     slashMatches().length > 0 ? slashOptionId(slashIndex()) : undefined,
                 }
           }
+        />
+        <AnnotationChipPopover
+          annotation={shownAnnotation()}
+          anchor={() =>
+            composerShell?.querySelector<HTMLElement>(
+              `[data-ref-kind="browser_annotation"][${CHIP_ATTR}="${openAnnotation() ?? lastAnnotation}"] button`,
+            ) ?? composerShell
+          }
+          readImage={props.session.readImage}
+          onSave={(id, comment) =>
+            props.session.updateCurrentDraft((prev) => setAnnotationComment(prev, id, comment))
+          }
+          onClose={() => setOpenAnnotation(undefined)}
         />
 
         <Show when={githubChip()} keyed>
@@ -1642,11 +1639,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             />
 
             <div class="ura-chat-composer-settings">
-              <IconPillMenu<PermissionLevel>
+              <IconPillMenu<ChatPermission>
                 {...permissionMenu}
-                icon={<ShieldCheck aria-hidden="true" />}
-                iconTone={(value) => PERMISSION_TONES[value]}
-                tintedTrigger
+                icon={permissionIcon}
                 label={permissionMenu.sectionLabel}
                 placement="up"
                 align="start"

@@ -34,12 +34,12 @@ test('the compact settings menu names both groups and keeps their choices keyboa
     expect(
       permissions.getByRole('menuitemradio', { name: 'Ask on writes', checked: true }),
     ).toBeTruthy();
-    expect(presets.getByRole('menuitemradio', { name: 'Builder', checked: true })).toBeTruthy();
+    expect(presets.getByRole('menuitemradio', { name: 'Build', checked: true })).toBeTruthy();
     expect(document.activeElement).toBe(
-      permissions.getByRole('menuitemradio', { name: 'Full access' }),
+      permissions.getByRole('menuitemradio', { name: 'Ask every time' }),
     );
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' });
-    const reviewer = presets.getByRole('menuitemradio', { name: 'Reviewer' });
+    const reviewer = presets.getByRole('menuitemradio', { name: 'Ask' });
     expect(document.activeElement).toBe(reviewer);
     fireEvent.click(reviewer);
     expect(chat.preset()).toBe('reviewer');
@@ -47,8 +47,8 @@ test('the compact settings menu names both groups and keeps their choices keyboa
     expect(document.activeElement).toBe(more);
 
     fireEvent.keyDown(more, { key: 'ArrowDown' });
-    fireEvent.click(view.getByRole('menuitemradio', { name: 'Read-only' }));
-    expect(chat.permission()).toBe('read_only');
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'Ask every time' }));
+    expect(chat.permission()).toBe('always');
     expect(document.activeElement).toBe(more);
     for (const name of ['Attach or link', 'Dictation', 'Send']) {
       expect(view.getByRole('button', { name })).toBeTruthy();

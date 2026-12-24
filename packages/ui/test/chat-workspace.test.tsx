@@ -323,7 +323,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
 
     // Default landing view is Chat; Settings and dev-only Diagnostics are reachable.
-    expect(view.getByRole('button', { name: 'Chat' }).getAttribute('aria-pressed')).toBe('true');
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     expect(view.getByRole('button', { name: 'Settings' })).toBeTruthy();
     expect(view.getByRole('button', { name: 'Diagnostics' })).toBeTruthy();
     expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
@@ -735,7 +735,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Switch preset to Reviewer and pick a custom endpoint missing its key.
     // Agent mode is an icon-pill menu (design guide 4.3).
     fireEvent.click(view.getByLabelText('Agent preset'));
-    fireEvent.click(await view.findByRole('menuitemradio', { name: 'Reviewer' }));
+    fireEvent.click(await view.findByRole('menuitemradio', { name: 'Ask' }));
     // Route switches through the model picker's harness tabs.
     fireEvent.click(view.getByRole('button', { name: /^Model/ }));
     const picker = within(await view.findByRole('dialog', { name: 'Model' }));
@@ -1709,7 +1709,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     session.setSelectedHarnessId('opencode');
     session.setModelId('openai/gpt-5');
     session.setEffort('high');
-    session.setPermission('read_only');
+    session.setPermission('always');
     session.setLocalFavorite('fav-1', true, { route: 'acp', harnessId: 'codex' });
     session.updateCurrentDraft((draft) => ({
       ...draft,
@@ -1721,19 +1721,19 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       harnessId: 'opencode',
       modelId: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     expect(session.activeThread()?.turns.at(-1)).toMatchObject({
       model: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     session.askSideChat('Follow-up');
     await session.promoteSideChat();
     expect(fake.counts.sent[1]).toMatchObject({
       modelId: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     session.dispose();
 
@@ -1748,7 +1748,13 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     restored.setRoute('acp');
     expect(restored.modelId()).toBe('openai/gpt-5');
     expect(restored.effort()).toBe('high');
-    expect(restored.permission()).toBe('read_only');
+    // A pick stays with its chat; new sessions start with the default from Settings.
+    expect(restored.permission()).toBeNull();
+    restored.setAppPermission?.('risky');
+    expect(restored.permission()).toBe('risky');
+    await restored.load();
+    await restored.selectThread(fake.counts.sent[0]?.threadId as string);
+    expect(restored.permission()).toBe('always');
     restored.dispose();
   });
 
@@ -2256,7 +2262,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     try {
       await session.load();
       await session.selectThread(T1);
-      session.setPermission('read_only');
+      session.setPermission('always');
       draft(session, 'needs permission');
       await session.sendCurrentDraft();
       expect(ahp.dispatched).toHaveLength(0);
