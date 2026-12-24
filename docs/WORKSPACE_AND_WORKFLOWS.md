@@ -80,15 +80,25 @@ Usagii embeds native **WebView2** browser panes directly inside the Right Split 
 
 ---
 
-## Subagent Orchestration
+## Workspace Profiles
 
-Usagii supports parallel, role-based subagents (`Settings → Subagents`):
+Usagii supports isolated **Workspace Profiles** (`packages/shared/src/profiles.ts`) so you can keep work, client, and personal environments completely separate:
 
+- **Hard Credential & State Isolation:** CLI logins (`cli_login`), API keys (`api_key`), MCP secrets (`mcp_secret`), WebView2 preview cookies (`webview2_cookies`), and usage ledgers (`usage_event`) are strictly profile-only and can never be assigned global scope.
+- **Flexible Project & Settings Scope:** Projects, threads, and settings can live inside a single profile or be shared globally across profiles, with custom profile names, icons, and colors.
+
+---
+
+## Subagent Orchestration & Universal Hooks
+
+Usagii supports parallel, role-based subagents (`Settings → Subagents`) and a **universal hook runner** (`packages/engine/src/orchestrator/agent-hook-runner.ts`) that works across every harness:
+
+- **Universal Cross-Harness Hooks:** Lifecycle hooks (`onBeforeToolCall`, `onFileMutated`, `onTurnCompleted` with `block`, `auto-fix`, or `command` actions) are enforced by Usagii's engine at the tool/turn boundary — so imported and custom hooks work uniformly across **every** harness, even CLIs without native hook support.
 - **On by Default & Concurrency:** Enabled by default (`enableSubagents: true`); turn it off in Settings → Subagents → Overview. Supports 1–4 concurrent workers.
 - **Per-Role Switch:** Each role has its own **Enabled** switch (on by default). A switched-off role stays saved and editable, but the agent is refused (`profile_disabled`) if it asks for it and its `/spawn:<role>` command is hidden. With every role off, turns get no `spawn_subagent` tool.
-- **Profiles & Roles:** Configure profiles with `roleKind` (`explore`, `verify`, `implement`, `review`), `modelTier` (`lightweight` or `flagship`), allowed canonical tools, sandbox/approval policy, custom instructions, lifecycle hooks (`onBeforeToolCall`, `onFileMutated`, `onTurnCompleted`), and up to 4 ordered **fallback models**.
+- **Profiles & Roles:** Configure profiles with `roleKind` (`explore`, `verify`, `implement`, `review`), `modelTier` (`lightweight` or `flagship`), allowed canonical tools, sandbox/approval policy, custom instructions, lifecycle hooks, and up to 4 ordered **fallback models**.
 - **Explicit Invocation:** Trigger a specific role directly from the composer with `/spawn:<role> <prompt>`.
-- **Repo Agent Import:** Import agent definitions directly from `.usagii/agents` (canonical) as well as `.claude/agents`, `.opencode/agent`, `.gemini/agents`, and `.cursor/agents` with conflict previews.
+- **Repo Agent & Hook Import:** Import agent definitions and hooks directly from `.usagii/agents` (canonical) as well as `.claude/agents`, `.opencode/agent`, `.gemini/agents`, and `.cursor/agents` with conflict previews.
 
 ---
 
