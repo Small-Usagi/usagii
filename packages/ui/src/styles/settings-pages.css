@@ -2100,8 +2100,26 @@
   white-space: nowrap;
 }
 
-.ura-set-short-text textarea {
-  min-height: 64px;
+/* Skill and command pages: the big name titles its card, so the card's own small label is only read out. */
+.ura-set-identity .ura-prop-group-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ura-set-identity .ura-prop-row {
+  padding-block: var(--ura-space-4);
+}
+
+.ura-set-identity textarea {
+  min-height: 72px;
+}
+
+.ura-set-group-pick {
+  width: 264px;
+  max-width: 100%;
 }
 
 /* Project: a skill's own text can be a whole paragraph; two lines say enough in a list of switches. */

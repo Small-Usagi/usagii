@@ -80,6 +80,7 @@ import {
   GitPullRequestIcon,
   Globe02Icon,
   HandIcon,
+  HeadingIcon,
   HistoryIcon,
   Home09Icon,
   BrainIcon as HugeBrainIcon,
@@ -94,7 +95,9 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   LeftToRightListBulletIcon,
+  LeftToRightListNumberIcon,
   LeftToRightListTriangleIcon,
+  Link01Icon,
   LinkSquare01Icon,
   ListCollapseIcon,
   ListSettingIcon,
@@ -145,6 +148,7 @@ import {
   TestTube01Icon,
   TextBoldIcon,
   TextFontIcon,
+  TextItalicIcon,
   TextSmallcapsIcon,
   TextWrapIcon,
   ThumbsUpIcon,
@@ -386,3 +390,11 @@ export const Power = makeIcon(PowerIcon);
 export const Bell = makeIcon(Notification03Icon);
 /** @primitive QueueList @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (when agent is busy). */
 export const QueueList = makeIcon(Queue02Icon);
+/** @primitive Heading @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const Heading = makeIcon(HeadingIcon);
+/** @primitive TextItalic @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const TextItalic = makeIcon(TextItalicIcon);
+/** @primitive ListNumber @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const ListNumber = makeIcon(LeftToRightListNumberIcon);
+/** @primitive Link @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const Link = makeIcon(Link01Icon);
