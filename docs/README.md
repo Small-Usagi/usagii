@@ -8,9 +8,9 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 
 | Document | Audience | Description |
 | :--- | :--- | :--- |
-| [**Getting Started**](GETTING_STARTED.md) | Users & Developers | Prerequisites (Windows 10/11, Bun, Rust, WebView2, optional WSL2), running in dev mode, building the desktop app and engine sidecar, and troubleshooting |
-| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), qualifying official CLI harnesses, custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
-| [**Workspace & Workflows**](WORKSPACE_AND_WORKFLOWS.md) | Users & Contributors | The 3-pane workspace layout, bottom terminal drawer, durable threads & Lean Switch handoffs, mid-stream queueing/steering, checkpoint `/rewind`, native WebView2 browser preview, and subagent orchestration (`/spawn:`) |
+| [**Getting Started**](GETTING_STARTED.md) | Users & Developers | Prerequisites (Windows 10/11, Bun, Rust, WebView2, optional WSL2), running in dev mode & isolated worktrees, building the desktop app and engine sidecar, scripts, and troubleshooting |
+| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), 29 built-in CLI manifests (12 certified), custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
+| [**Workspace & Workflows**](WORKSPACE_AND_WORKFLOWS.md) | Users & Contributors | The 3-pane workspace layout, 8-harness chat imports, Lean Switch handoffs, mid-stream queueing/steering, checkpoint `/rewind`, clipboard error chip, session recaps, browser preview & takeover, and subagents (`/spawn:`) |
 
 ---
 
@@ -29,8 +29,9 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 
 ---
 
-## Project Governance & Legal
+## Project Governance, Releases & Legal
 
+- [**Releasing Guide**](RELEASING.md)
 - [**Contributing Guide**](../CONTRIBUTING.md)
 - [**Security Policy**](../SECURITY.md)
 - [**Trademark Policy & Third-Party Brand Notices**](../TRADEMARKS.md)
