@@ -65,7 +65,9 @@ export function ItemList(props: {
                       <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
                     </button>
                   </Show>
-                  <span class="ura-set-harness-note">{item().note}</span>
+                  <span class="ura-set-harness-note" data-clamp="true">
+                    {item().note}
+                  </span>
                 </div>
                 <Show when={item().on !== undefined}>
                   <div class="ura-harness-row-controls">

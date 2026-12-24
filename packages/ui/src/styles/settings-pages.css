@@ -1102,6 +1102,19 @@
   margin-inline-start: auto;
 }
 
+/* Skill descriptions can run to a paragraph; their page has all of it. */
+.ura-set-harness-note[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.ura-harness-row-head > .ura-prop-icon {
+  flex-shrink: 0;
+}
+
 .ura-set-harness-note {
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-secondary);
