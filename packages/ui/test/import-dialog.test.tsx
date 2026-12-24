@@ -9,7 +9,7 @@ import { ImportDialog } from '../src/features/import/ImportDialog';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createChatSession } from '../src/lib/chat-session';
-import { createImportSession, type ImportResult } from '../src/lib/import-session';
+import { createImportSession, type ImportResult, importHeading } from '../src/lib/import-session';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
 import { flushMacrotasks } from './helpers/timing';
 
@@ -61,12 +61,15 @@ function open(fail?: Parameters<typeof fakeRpc>[0]) {
   const finished: ImportResult[] = [];
   const session = createImportSession(fake.rpc, (result) => finished.push(result));
   let closed = 0;
+  const opened: (string | null)[] = [];
   const show = () => {
     session.scan();
     return render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
         <ImportDialog
           session={session}
+          canOpen={(folder) => folder !== null}
+          onOpen={(folder) => opened.push(folder)}
           onClose={() => {
             closed += 1;
           }}
@@ -74,8 +77,16 @@ function open(fail?: Parameters<typeof fakeRpc>[0]) {
       </PrimitiveI18nProvider>
     ));
   };
-  return { ...fake, session, finished, show, closed: () => closed };
+  return { ...fake, session, finished, opened, show, closed: () => closed };
 }
+/** The app project after `done` of its 5 chats, `added` of them new. */
+const at = (done: number, added: number) => ({
+  folder: 'C:\\code\\app',
+  sources: ['opencode'],
+  done,
+  total: 5,
+  added,
+});
 const result: ImportResult = { projects: 1, chats: 5, skipped: 0, failed: 0, stopped: false };
 
 describe('ImportDialog', () => {
@@ -97,22 +108,26 @@ describe('ImportDialog', () => {
       failedSources: ['copilot-cli'],
     });
     view.getByText('Chats from Copilot could not be read.');
-    view.getByText('Nothing selected');
+    view.getByText('Nothing selected yet');
     const start = view.getByRole<HTMLButtonElement>('button', { name: 'Import' });
     expect(start.disabled).toBe(true);
-    for (const name of [
-      'gone, The folder no longer exists',
-      'here, Already imported',
-      'lost, Can’t be read',
-    ]) {
-      expect(view.getByRole<HTMLInputElement>('checkbox', { name }).disabled).toBe(true);
+    // Folded away by reason, and never selectable.
+    for (const [reason, name] of [
+      ['Folder no longer exists (1)', 'gone'],
+      ['Already imported (1)', 'here'],
+      ['Chats can’t be read (1)', 'lost'],
+    ] as const) {
+      expect(view.queryByText(name)).toBeNull();
+      fireEvent.click(view.getByRole('button', { name: reason }));
+      view.getByText(name);
+      expect(view.queryByRole('checkbox', { name: new RegExp(`^${name}`) })).toBeNull();
     }
-    // Only older chats: listed under "All chats".
+    // Only older chats: listed under "All".
     expect(view.queryByRole('checkbox', { name: /^old/ })).toBeNull();
 
     fireEvent.click(view.getByRole('checkbox', { name: 'app, 2 chats' }));
     view.getByText('2 chats from 1 project');
-    fireEvent.click(view.getByRole('button', { name: 'All chats' }));
+    fireEvent.click(view.getByRole('button', { name: 'All' }));
     view.getByText('5 chats from 1 project');
     view.getByRole('checkbox', { name: 'old, 1 chat' });
     fireEvent.click(view.getByRole('checkbox', { name: 'Select all' }));
@@ -126,25 +141,72 @@ describe('ImportDialog', () => {
     it.session.dispose();
   });
 
+  test('agents and the search narrow the list, and what is ticked stays ticked', async () => {
+    const it = open();
+    const view = it.show();
+    await flushMacrotasks(2);
+    await it.emit('import.found', {
+      projects: [project({}), project({ folder: 'C:\\code\\site', sources: ['pi', 'opencode'] })],
+      failedSources: [],
+    });
+    const rows = () => view.getAllByRole('checkbox', { name: /chats$/ }).length;
+    expect(rows()).toBe(2);
+    fireEvent.click(view.getByRole('checkbox', { name: 'app, 2 chats' }));
+    const pi = view.getByRole('button', { name: /^Pi/ });
+    fireEvent.click(pi);
+    expect(pi.getAttribute('aria-pressed')).toBe('true');
+    expect(rows()).toBe(1);
+    view.getByText('2 chats from 1 project');
+    fireEvent.click(view.getByRole('checkbox', { name: 'Select all' }));
+    view.getByText('4 chats from 2 projects');
+    fireEvent.click(view.getByRole('button', { name: /^All agents/ }));
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: 'nope' } });
+    view.getByText('No project matches.');
+    view.getByText('4 chats from 2 projects');
+    it.session.dispose();
+  });
+
+  test('an empty list says whether older chats are left', async () => {
+    const it = open();
+    const view = it.show();
+    await flushMacrotasks(2);
+    const here = project({ folder: 'C:\\code\\here', chats: 0, recentChats: 0, imported: 3 });
+    await it.emit('import.found', { projects: [here], failedSources: [] });
+    view.getByText('Nothing left to import.');
+    cleanup();
+    const again = it.show();
+    await flushMacrotasks(2);
+    await it.emit('import.found', {
+      projects: [here, project({ recentChats: 0 })],
+      failedSources: [],
+    });
+    again.getByText('No chats from the last 30 days. Older ones are under “All”.');
+    it.session.dispose();
+  });
+
   test('closing it keeps the import going, and opening it again shows the progress', async () => {
     const it = open();
     it.show();
     await flushMacrotasks(2);
     await it.emit('import.found', { projects: [project({})], failedSources: [] });
-    it.session.start(['C:\\code\\app'], false, 5);
+    it.session.start([{ folder: 'C:\\code\\app', sources: ['opencode'], total: 5 }], false);
     cleanup();
-    await it.emit('import.progress', { done: 3, total: 5 });
+    await it.emit('import.progress', { done: 3, total: 5, project: at(3, 3) });
     const view = it.show();
     await flushMacrotasks(2);
-    view.getByText('3 of 5 chats');
+    // In the footer and beside its project.
+    expect(view.getAllByText('3 of 5 chats')).toHaveLength(2);
     expect(it.calls.filter((call) => call.method === 'import.scan')).toHaveLength(1);
     fireEvent.click(view.getByRole('button', { name: 'Stop' }));
     expect(it.calls.at(-1)?.method).toBe('import.stop');
-    await it.emit('import.progress', { done: 4, total: 5 });
+    await it.emit('import.progress', { done: 4, total: 5, project: at(4, 3) });
     expect(view.getByRole<HTMLButtonElement>('button', { name: 'Stopping…' }).disabled).toBe(true);
-    await it.emit('import.finished', { ...result, chats: 4, skipped: 1, stopped: true });
-    view.getByText('Import stopped');
-    view.getByText('Already here or empty');
+    await it.emit('import.finished', { ...result, chats: 3, skipped: 1, stopped: true });
+    expect(importHeading(it.session.state()).title).toBe('import.stopped');
+    view.getByText('3 chats from 1 project, 1 already here or empty');
+    view.getByText('3 chats added');
+    fireEvent.click(view.getByRole('button', { name: 'Open' }));
+    expect(it.opened).toEqual(['C:\\code\\app']);
     // The projects of the new chats are known before anyone is told.
     expect(it.finished).toHaveLength(1);
     expect(it.session.homes()).toEqual({ t1: 'p1', t2: 'p1' });
@@ -165,8 +227,9 @@ describe('ImportDialog', () => {
     const waiting = busy.show();
     await flushMacrotasks(2);
     waiting.getByText('Looking for chats…');
-    await busy.emit('import.progress', { done: 1, total: 9 });
+    await busy.emit('import.progress', { done: 1, total: 9, project: at(1, 1) });
     waiting.getByText('1 of 9 chats');
+    waiting.getByText('app');
     // A restarted engine lost the import.
     busy.reconnect();
     await flushMacrotasks(2);

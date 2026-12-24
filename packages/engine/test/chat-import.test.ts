@@ -346,6 +346,17 @@ describe('bringing chats in', () => {
     return { scan, result: await importChats({ db, principalId, items, ...more }) };
   };
 
+  test('a project names only the agents that still have chats to bring in', async () => {
+    const db = openProfile();
+    const home = temps.make('usagii-imp-who-');
+    await bring(db, [chat()], home);
+    const both = [chat(), chat({ source: 'pi', id: 'two', read: () => [] })];
+    const { scan } = await bring(db, both, home);
+    expect(scan.projects.map((project) => project.sources)).toEqual([['pi']]);
+    const again = await bring(db, [chat()], home);
+    expect(again.scan.projects.map((project) => project.sources)).toEqual([['claude-code']]);
+  });
+
   test('a chat keeps its dates, its texts and its project, and comes in once', async () => {
     const home = temps.make('usagii-imp-');
     const repo = join(home, 'code', 'app');
@@ -587,6 +598,7 @@ describe('import on the app channel', () => {
     expect(it.events.filter(({ topic }) => topic === 'import.progress').at(-1)?.data).toEqual({
       done: 2,
       total: 2,
+      project: { folder: a, sources: ['claude-code'], done: 2, total: 2, added: 2 },
     });
     await it.handle.dispose?.();
   });

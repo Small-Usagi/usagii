@@ -66,7 +66,18 @@ export const IMPORT_EVENTS = {
     /** Harnesses that are here but could not be read. */
     failedSources: z.array(importSourceSchema),
   }),
-  'import.progress': z.strictObject({ done: count, total: count }),
+  'import.progress': z.strictObject({
+    done: count,
+    total: count,
+    /** The project of the chat just handled. `added` leaves out chats that were already here, empty or failed. */
+    project: z.strictObject({
+      folder,
+      sources: z.array(importSourceSchema),
+      done: count,
+      total: count,
+      added: count,
+    }),
+  }),
   'import.finished': z.strictObject({
     projects: count,
     chats: count,

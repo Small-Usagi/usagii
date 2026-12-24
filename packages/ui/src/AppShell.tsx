@@ -97,7 +97,7 @@ import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
 import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
-import { createImportSession } from './lib/import-session';
+import { createImportSession, importHeading } from './lib/import-session';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
 import {
@@ -548,6 +548,21 @@ export function AppShell(props: AppShellProps): JSX.Element {
     spawnToast('success', i18n.t('import.toast', { chats: i18n.t(key, { count: result.chats }) }));
   });
   onCleanup(() => importSession.dispose());
+  /** The newest imported chat of a project, once the chat list knows it. */
+  const newestImported = (folder: string | null): string | undefined => {
+    const same = (path: string): string => path.replaceAll('/', '\\').toLowerCase();
+    const project = workspaceSession
+      .projects()
+      .find((item) => folder !== null && same(item.rootPath) === same(folder));
+    const homes = importSession.homes();
+    return chatSession
+      .threads()
+      .filter((item) => project && !item.archived && homes[item.threadId] === project.projectId)
+      .reduce<ReturnType<typeof chatSession.threads>[number] | undefined>(
+        (newest, item) => (newest && newest.updatedAt >= item.updatedAt ? newest : item),
+        undefined,
+      )?.threadId;
+  };
   const openImport = (): void => {
     importSession.scan();
     setImportOpen(true);
@@ -3316,16 +3331,26 @@ export function AppShell(props: AppShellProps): JSX.Element {
     {
       id: 'import-chats',
       get title() {
-        return i18n.t('import.title');
+        return i18n.t(importHeading(importSession.state()).title);
       },
       get description() {
-        return i18n.t('import.description');
+        return i18n.t(importHeading(importSession.state()).description);
       },
-      size: 'md',
+      size: 'lg',
+      layout: 'flush',
       dismissible: true,
       component: (modalProps) => (
-        <Loading fallback={null}>
-          <LazyImportDialog session={importSession} onClose={modalProps.onClose} />
+        <Loading fallback={<div class="ura-import-wait" />}>
+          <LazyImportDialog
+            session={importSession}
+            canOpen={(folder) => newestImported(folder) !== undefined}
+            onOpen={(folder) => {
+              const threadId = newestImported(folder);
+              modalProps.onClose();
+              if (threadId) selectThreadInMain(threadId);
+            }}
+            onClose={modalProps.onClose}
+          />
         </Loading>
       ),
     },

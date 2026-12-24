@@ -144,7 +144,8 @@ export async function scanChats(options: {
       return {
         folder,
         exists: folder === null || folder.startsWith('\\\\') || existsSync(folder),
-        sources: [...new Set(items.map(({ chat }) => chat.source))],
+        // Who still has something to bring in; everyone when nobody has.
+        sources: [...new Set((fresh.length > 0 ? fresh : items).map(({ chat }) => chat.source))],
         chats: fresh.length,
         recentChats: fresh.filter(({ chat }) => chat.updatedAt >= recentFrom).length,
         imported: readable.length - fresh.length,
@@ -251,7 +252,8 @@ export async function importChats(options: {
   readonly principalId: string;
   readonly items: FoundProject['items'];
   readonly signal?: AbortSignal | undefined;
-  readonly onProgress?: (done: number) => void;
+  /** After each chat; `added` is false when it was already here, empty or failed. */
+  readonly onProgress?: (done: number, item: FoundProject['items'][number], added: boolean) => void;
 }): Promise<ChatImportResult> {
   const { db, principalId, items } = options;
   // The stores stamp what they write with this clock.
@@ -343,8 +345,10 @@ export async function importChats(options: {
     return added;
   };
 
-  for (const { chat, home } of items) {
+  for (const item of items) {
     if (options.signal?.aborted) break;
+    const { chat, home } = item;
+    const before = chats;
     try {
       const turns = receiptOf(db, principalId, commandOf(chat)) ? [] : (chat.read?.() ?? []);
       const same = turns[0] ? own.find(turns[0]) : undefined;
@@ -379,7 +383,7 @@ export async function importChats(options: {
       console.warn(`[import] a ${chat.source} chat could not be imported`, error);
     }
     done += 1;
-    options.onProgress?.(done);
+    options.onProgress?.(done, item, chats > before);
     await breathe();
   }
   const stopped = done < items.length;
