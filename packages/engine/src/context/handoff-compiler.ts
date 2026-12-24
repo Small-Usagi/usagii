@@ -32,7 +32,7 @@ import {
   type GenUiCatalogBundle,
 } from '../genui/catalog-compiler';
 import { defaultGitExec, type GitExecFn } from '../git/service';
-import { resolveGit, toProcessArgv } from '../git/which-git';
+import { gitArgvFor } from '../git/which-git';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
@@ -271,15 +271,8 @@ function extractLatestSourceSummary(items: readonly HandoffReplayItem[]): string
   return tail.join('\n');
 }
 
-export function resolveGitArgv(worktreeRoot: string, distro?: string): string[] {
-  try {
-    return toProcessArgv(resolveGit(worktreeRoot, distro));
-  } catch (err) {
-    if (process.platform !== 'win32' && distro === undefined && worktreeRoot.startsWith('/')) {
-      return ['git', '-C', worktreeRoot];
-    }
-    throw err;
-  }
+function isPreflightInput(input: CompileSwitchInput): boolean {
+  return input.packetId === 'preflight' && input.recordCacheSavings === false;
 }
 
 /**
@@ -288,10 +281,6 @@ export function resolveGitArgv(worktreeRoot: string, distro?: string): string[] 
  * files, so uncommitted edits made *before* the switch are part of the base and edits made
  * *after* it show up in the delta. A clean tree prints nothing, so fall back to `HEAD`.
  */
-function isPreflightInput(input: CompileSwitchInput): boolean {
-  return input.packetId === 'preflight' && input.recordCacheSavings === false;
-}
-
 async function resolveSwitchBaseSha(input: {
   readonly worktreeRoot?: string;
   readonly distro?: string;
@@ -301,7 +290,7 @@ async function resolveSwitchBaseSha(input: {
   const firstLineSha = (stdout: string): string | null =>
     normalizeSha(stdout.trim().split('\n')[0]);
   try {
-    const git = resolveGitArgv(input.worktreeRoot, input.distro);
+    const git = gitArgvFor(input.worktreeRoot, input.distro);
     const stash = await input.gitExec([...git, 'stash', 'create'], { timeoutMs: 2_000 });
     const stashSha = stash.exitCode === 0 ? firstLineSha(stash.stdout) : null;
     if (stashSha) return stashSha;
@@ -326,7 +315,7 @@ async function runDeltaGitDiff(input: {
   const base = normalizeSha(input.preSwitchSha);
   if (!input.worktreeRoot || !base) return null;
   try {
-    const git = resolveGitArgv(input.worktreeRoot, input.distro);
+    const git = gitArgvFor(input.worktreeRoot, input.distro);
     const res = await input.gitExec(
       [...git, 'diff', '-U3', '--no-color', '--no-ext-diff', '--no-textconv', base, '--'],
       { timeoutMs: 2_500, maxOutputBytes: WARM_DELTA_DIFF_MAX_BYTES, truncateOverflow: true },

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { fireEvent, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
 import {
   type AppearanceSettings,
@@ -19,6 +19,10 @@ import {
   type ThemeScanEntry,
 } from '../src/lib/appearance-session';
 import type { FilePickerFn } from '../src/lib/file-picker';
+import {
+  createThreadTitleSettings,
+  type ThreadTitleSettingsStore,
+} from '../src/lib/thread-title-settings';
 import { GeneralPanel } from '../src/pages/GeneralPanel';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import {
@@ -343,6 +347,7 @@ interface MountOptions {
   readonly media?: Partial<MediaPreferences>;
   readonly loadFails?: boolean;
   readonly page?: 'appearance' | 'general';
+  readonly threadTitles?: ThreadTitleSettingsStore;
 }
 
 interface Mounted {
@@ -399,7 +404,7 @@ async function mount(options: MountOptions = {}): Promise<Mounted> {
           onChange={() => {}}
         >
           {options.page === 'general' ? (
-            <GeneralPanel session={session} />
+            <GeneralPanel session={session} threadTitles={options.threadTitles} />
           ) : (
             <panelMod.AppearancePanel
               session={session}
@@ -1056,6 +1061,27 @@ describe('AppearancePanel text, code and layout controls', () => {
 });
 
 describe('GeneralPanel', () => {
+  test('naming sessions automatically is a switch only when the engine has it', async () => {
+    const bare = await mount({ page: 'general' });
+    const name = tr(bare.locale, 'appearance.autoThreadTitles.label');
+    expect(bare.queryByRole('switch', { name })).toBeNull();
+    cleanup();
+
+    const saved: boolean[] = [];
+    const threadTitles = createThreadTitleSettings({
+      getThreadTitleSettings: async () => ({ autoGenerateThreadTitles: true }),
+      setThreadTitleSettings: async (next) => {
+        saved.push(next.autoGenerateThreadTitles);
+        return next;
+      },
+    });
+    await threadTitles.load();
+    const view = await mount({ page: 'general', threadTitles });
+    fireEvent.click(view.getByRole('switch', { name }));
+    await settle();
+    expect(saved).toEqual([false]);
+  });
+
   test('each control writes only its own setting', async () => {
     const view = await mount({ page: 'general' });
     const t = (key: CatalogKey) => tr(view.locale, key);

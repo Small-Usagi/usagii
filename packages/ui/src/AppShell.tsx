@@ -68,6 +68,7 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
+import { createClipboardErrorWatcher } from './lib/clipboard-error-watcher';
 import { bindCompactSlashCommand } from './lib/compact-slash-command';
 import { createContextSession } from './lib/context-session';
 import { bindAppCustomSlashCommands } from './lib/custom-slash-commands';
@@ -78,7 +79,7 @@ import {
   serializeTabsForDetach,
 } from './lib/detached-pane';
 import { createDraftTarget } from './lib/draft-target';
-import type { ProjectSettingsIpc } from './lib/engine-ipc';
+import type { DailyDriverIpc, ProjectSettingsIpc, ThreadTitleSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
   type AutomationSessionIpc,
@@ -123,6 +124,7 @@ import { createPreviewSession } from './lib/preview-session';
 import { createPreviewTabOwnership, createPreviewTabSession } from './lib/preview-tab-session';
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
+import { createSessionRecap } from './lib/session-recap';
 import { bindShSlashCommand } from './lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
@@ -130,6 +132,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prom
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
+import { createThreadTitleSettings } from './lib/thread-title-settings';
 import { resolveThreadTitle } from './lib/thread-titles';
 import {
   createUndoableThreadDelete,
@@ -689,6 +692,42 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ? (ipc as unknown as ProjectSettingsIpc)
       : undefined;
   });
+  const threadTitleSettings = untrack(() => {
+    const ipc = props.ipc;
+    return 'getThreadTitleSettings' in ipc && typeof ipc.getThreadTitleSettings === 'function'
+      ? createThreadTitleSettings(ipc as unknown as ThreadTitleSettingsIpc)
+      : undefined;
+  });
+  // Clipboard error chip and "Where you left off": present only with an engine that answers them.
+  const dailyDriverIpc: DailyDriverIpc | undefined = untrack(() => {
+    const ipc = props.ipc;
+    return 'readClipboardSafe' in ipc && typeof ipc.readClipboardSafe === 'function'
+      ? (ipc as unknown as DailyDriverIpc)
+      : undefined;
+  });
+  const clipboardError = dailyDriverIpc
+    ? createClipboardErrorWatcher({
+        ipc: dailyDriverIpc,
+        scope: () => {
+          const project = workspaceSession
+            .projects()
+            .find((p) => p.projectId === workspaceSession.activeProjectId());
+          return {
+            rootPath: workspaceSession.activeWorktreePath(),
+            ...(project?.distro ? { distro: project.distro } : {}),
+          };
+        },
+      })
+    : undefined;
+  onCleanup(() => clipboardError?.dispose());
+  const sessionRecap = dailyDriverIpc
+    ? createSessionRecap({
+        ipc: dailyDriverIpc,
+        activeThreadId: chatSession.activeThreadId,
+        turnRunning: () =>
+          chatSession.activeThread()?.turns.some((turn) => turn.status === 'open') ?? false,
+      })
+    : undefined;
   const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
     i18n,
     timeFormat: () => appearanceSession.state().settings.timeFormat,
@@ -1929,6 +1968,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         pickFile={props.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        clipboardError={clipboardError}
+        recap={sessionRecap}
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
@@ -2477,7 +2518,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
-      component: () => <GeneralPanel session={appearanceSession} desktop={props.desktopSettings} />,
+      component: () => (
+        <GeneralPanel
+          session={appearanceSession}
+          desktop={props.desktopSettings}
+          threadTitles={threadTitleSettings}
+        />
+      ),
       get entries() {
         return [
           ...(props.desktopSettings
@@ -2536,6 +2583,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
             label: i18n.t('appearance.inlineAssistantActions.label'),
           },
           { id: 'general.visualResponses', label: i18n.t('appearance.visualResponses.label') },
+          ...(threadTitleSettings
+            ? [
+                {
+                  id: 'general.autoThreadTitles',
+                  label: i18n.t('appearance.autoThreadTitles.label'),
+                },
+              ]
+            : []),
         ];
       },
     },
@@ -3977,6 +4032,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
         void importSession.loadHomes();
         void chatSession.load();
+        void threadTitleSettings?.load();
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();

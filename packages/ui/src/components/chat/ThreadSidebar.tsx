@@ -650,7 +650,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     const next = renameDraft().trim();
     setRenamingThreadId(null);
     if (!next) return;
-    setThreadTitleOverride(threadId, next);
+    if (props.session.renameThread) void props.session.renameThread(threadId, next);
+    else setThreadTitleOverride(threadId, next);
   };
 
   const canAddProject = (): boolean =>

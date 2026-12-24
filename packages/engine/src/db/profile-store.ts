@@ -6,14 +6,16 @@ import {
   profileIdSchema,
   type SettingValue,
   settingValueSchema,
+  type ThreadTitleSource,
 } from '@usagii/shared';
-import type {
-  ScopedChecklistItemRow,
-  ScopedCompactionCheckpointRow,
-  ScopedEventRow,
-  ScopedProjectRow,
-  ScopedThreadRow,
-  ScopedTurnCheckpointRow,
+import {
+  ensureThreadTitleSourceColumn,
+  type ScopedChecklistItemRow,
+  type ScopedCompactionCheckpointRow,
+  type ScopedEventRow,
+  type ScopedProjectRow,
+  type ScopedThreadRow,
+  type ScopedTurnCheckpointRow,
 } from './global-store';
 
 /**
@@ -115,6 +117,7 @@ export class ProfileStore {
         id TEXT PRIMARY KEY,
         project_id TEXT,
         title TEXT NOT NULL,
+        title_source TEXT NOT NULL DEFAULT 'default',
         scope TEXT NOT NULL DEFAULT 'profile' CHECK (scope = 'profile'),
         last_active_profile_id TEXT NOT NULL,
         harness_id TEXT,
@@ -210,6 +213,7 @@ export class ProfileStore {
         updated_at INTEGER NOT NULL
       );
     `);
+    ensureThreadTitleSourceColumn(this.db);
   }
 
   // --- Profile setting overrides ---
@@ -338,11 +342,12 @@ export class ProfileStore {
   upsertThread(thread: Omit<ScopedThreadRow, 'scope'>): ScopedThreadRow {
     this.db
       .query(
-        `INSERT INTO threads (id, project_id, title, scope, last_active_profile_id, created_at, updated_at)
-         VALUES (?, ?, ?, 'profile', ?, ?, ?)
+        `INSERT INTO threads (id, project_id, title, title_source, scope, last_active_profile_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'profile', ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            project_id = excluded.project_id,
            title = excluded.title,
+           title_source = excluded.title_source,
            last_active_profile_id = excluded.last_active_profile_id,
            updated_at = excluded.updated_at`,
       )
@@ -350,6 +355,7 @@ export class ProfileStore {
         thread.id,
         thread.projectId,
         thread.title,
+        thread.titleSource ?? 'default',
         thread.lastActiveProfileId,
         thread.createdAt,
         thread.updatedAt,
@@ -360,13 +366,14 @@ export class ProfileStore {
   getThread(threadId: string): ScopedThreadRow | null {
     const row = this.db
       .query(
-        `SELECT id, project_id, title, scope, last_active_profile_id, created_at, updated_at
+        `SELECT id, project_id, title, title_source, scope, last_active_profile_id, created_at, updated_at
          FROM threads WHERE id = ?`,
       )
       .get(threadId) as {
       id: string;
       project_id: string | null;
       title: string;
+      title_source: ThreadTitleSource;
       scope: 'profile';
       last_active_profile_id: string;
       created_at: number;
@@ -377,6 +384,7 @@ export class ProfileStore {
       id: row.id,
       projectId: row.project_id,
       title: row.title,
+      titleSource: row.title_source,
       scope: 'profile',
       lastActiveProfileId: row.last_active_profile_id,
       createdAt: row.created_at,
@@ -387,13 +395,14 @@ export class ProfileStore {
   listThreads(): ScopedThreadRow[] {
     const rows = this.db
       .query(
-        `SELECT id, project_id, title, scope, last_active_profile_id, created_at, updated_at
+        `SELECT id, project_id, title, title_source, scope, last_active_profile_id, created_at, updated_at
          FROM threads ORDER BY updated_at DESC`,
       )
       .all() as Array<{
       id: string;
       project_id: string | null;
       title: string;
+      title_source: ThreadTitleSource;
       scope: 'profile';
       last_active_profile_id: string;
       created_at: number;
@@ -403,11 +412,19 @@ export class ProfileStore {
       id: r.id,
       projectId: r.project_id,
       title: r.title,
+      titleSource: r.title_source,
       scope: 'profile',
       lastActiveProfileId: r.last_active_profile_id,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
+  }
+
+  /** Unconditional write; `EventStoreRouter.setThreadTitle` owns the `title_source` rules. */
+  setThreadTitle(threadId: string, title: string, titleSource: ThreadTitleSource): void {
+    this.db
+      .query(`UPDATE threads SET title = ?, title_source = ? WHERE id = ?`)
+      .run(title, titleSource, threadId);
   }
 
   deleteThread(threadId: string): boolean {
