@@ -15,7 +15,7 @@ import type { EngineSecretStore } from './secrets';
 import type { AppSettingsService } from './settings';
 
 /** One spelling per folder: Windows ignores case and which slash is used. */
-const folderKey = (path: string): string =>
+export const folderKey = (path: string): string =>
   /^[a-z]:|^\\\\/i.test(path)
     ? path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
     : path.replace(/\/+$/, '');

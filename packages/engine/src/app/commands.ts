@@ -1,9 +1,19 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   type AppCommand,
+  appCommandSchema,
   COMMAND_DESCRIPTION_MAX,
+  COMMAND_LIST_MAX,
   COMMAND_NAME_PATTERN,
   COMMAND_PROMPT_MAX,
   isAppGroup,
@@ -44,6 +54,16 @@ export function serializeCommand(
   );
 }
 
+/** Writes a file that must not exist yet; a link that points nowhere counts as existing too. */
+function writeNew(path: string, raw: string): void {
+  try {
+    writeFileSync(path, raw, { encoding: 'utf8', flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new AppError('already_exists');
+    throw error;
+  }
+}
+
 interface CommandFields {
   readonly name: string;
   readonly description: string;
@@ -65,11 +85,12 @@ function validateCommand({ name, description, prompt, group }: CommandFields): v
  * @primitive CommandFileStore
  * @invariants
  * - One command is one `<name>.md` in `<home>/.usagii/commands`; names come only from `COMMAND_NAME_PATTERN`, so a
- *   name can never reach outside that folder.
+ *   name can never reach outside that folder. A file that links outside it is neither read nor written.
  * - A save is checked against the SHA-256 of the file text that was read (`conflict` when it changed), and a rename
  *   never overwrites an existing command.
  * - A save keeps frontmatter it does not edit, such as `arguments`.
- * - Files that can't be parsed are skipped in listings, never thrown.
+ * - Files that can't be read or don't fit `appCommandSchema` are skipped in listings, so one broken file never
+ *   hides the other commands.
  * @consumers `registerCommandsFeature`, `packages/engine/test/app-commands.test.ts`
  */
 export class CommandFileStore {
@@ -89,6 +110,7 @@ export class CommandFileStore {
     try {
       const path = this.pathOf(name);
       if (!statSync(path).isFile()) return undefined;
+      if (dirname(realpathSync(path)) !== realpathSync(this.dir())) return undefined;
       return readFileSync(path, 'utf8');
     } catch {
       return undefined;
@@ -124,7 +146,8 @@ export class CommandFileStore {
       if (!COMMAND_NAME_PATTERN.test(name)) continue;
       const raw = this.read(name);
       if (raw === undefined) continue;
-      commands.push(this.toCommand(name, raw));
+      const command = appCommandSchema.safeParse(this.toCommand(name, raw));
+      if (command.success) commands.push(command.data);
     }
     return commands;
   }
@@ -134,7 +157,7 @@ export class CommandFileStore {
     if (this.read(fields.name) !== undefined) throw new AppError('already_exists');
     mkdirSync(this.dir(), { recursive: true });
     const raw = serializeCommand(fields.description, fields.prompt, fields.group);
-    writeFileSync(this.pathOf(fields.name), raw, 'utf8');
+    writeNew(this.pathOf(fields.name), raw);
     return digest(raw);
   }
 
@@ -146,8 +169,12 @@ export class CommandFileStore {
     const renaming = fields.from !== fields.name;
     if (renaming && this.read(fields.name) !== undefined) throw new AppError('already_exists');
     const raw = serializeCommand(fields.description, fields.prompt, fields.group, current);
-    writeFileSync(this.pathOf(fields.name), raw, 'utf8');
-    if (renaming) rmSync(this.pathOf(fields.from), { force: true });
+    if (renaming) {
+      writeNew(this.pathOf(fields.name), raw);
+      rmSync(this.pathOf(fields.from), { force: true });
+    } else {
+      writeFileSync(this.pathOf(fields.name), raw, 'utf8');
+    }
     return digest(raw);
   }
 
@@ -195,7 +222,9 @@ export function attachCommands(
         template: command.prompt,
         origin: 'plugin' as const,
       }));
-    return { commands: [...projectCommands, ...ownCommands, ...fromPlugins] };
+    return {
+      commands: [...projectCommands, ...ownCommands, ...fromPlugins].slice(0, COMMAND_LIST_MAX),
+    };
   });
 
   router.handle('commands.create', (fields) => {

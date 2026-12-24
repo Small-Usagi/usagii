@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { SegmentedControl, Select, usePrimitiveTranslate } from '../components/primitives';
+import { SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../components/primitives';
 import type { AppearanceSession } from '../lib/appearance-session';
 import type { DesktopSettingsPort } from '../lib/desktop-settings';
+import type { ThreadTitleSettingsStore } from '../lib/thread-title-settings';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -21,6 +22,7 @@ import {
   LayoutGrid,
   ListCollapse,
   ListTriangle,
+  Pencil,
   Pin,
   QueueList,
   Sparkles,
@@ -36,6 +38,8 @@ import { DesktopSettingsSection } from './DesktopSettingsSection';
 export function GeneralPanel(props: {
   readonly session: AppearanceSession;
   readonly desktop?: DesktopSettingsPort;
+  /** Automatic session titles; the row is left out when the engine has no such setting. */
+  readonly threadTitles?: ThreadTitleSettingsStore;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const fields = createAppearanceFields(props.session);
@@ -214,6 +218,24 @@ export function GeneralPanel(props: {
               label={t('appearance.visualResponses.label')}
               description={t('appearance.visualResponses.info')}
             />
+            <Show when={props.threadTitles} keyed>
+              {(titles) => (
+                <PropertyRow
+                  label={t('appearance.autoThreadTitles.label')}
+                  description={t('appearance.autoThreadTitles.info')}
+                  settingId="general.autoThreadTitles"
+                  leading={<PropertyIcon glyph={Pencil} />}
+                >
+                  <Switch
+                    ariaLabel={t('appearance.autoThreadTitles.label')}
+                    checked={titles.autoGenerate()}
+                    disabled={!titles.ready()}
+                    error={titles.saveFailed() ? t('appearance.error.operationFailed') : undefined}
+                    onChange={(enabled) => void titles.setAutoGenerate(enabled)}
+                  />
+                </PropertyRow>
+              )}
+            </Show>
           </PropertyGroup>
         </PropertySection>
       </PropertyPage>

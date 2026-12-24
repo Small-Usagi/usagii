@@ -2071,6 +2071,7 @@ body,
 }
 
 .ura-chat-feed,
+.ura-chat-composer-card,
 .ura-chat-composer {
   --ura-chat-inline-padding: clamp(var(--ura-space-5), 4vw, var(--ura-space-8));
   padding-inline: var(--ura-chat-inline-padding);
@@ -17697,6 +17698,16 @@ span.ura-thinking-detail {
   background: var(--ura-safety-warning-fg);
 }
 
+/* Clipboard error offer above the composer: one pill plus its dismiss button. */
+.ura-clipboard-error-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  padding-bottom: var(--ura-space-2);
+  animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
+}
+
 .ura-user-steer-wrap {
   display: flex;
   flex-direction: column;
@@ -19543,6 +19554,7 @@ span.ura-thinking-detail {
   .ura-thread-status-dot,
   .ura-cmp-queue,
   .ura-cmp-queue-row,
+  .ura-clipboard-error-chip,
   .ura-subagent-pill,
   .ura-subagent-step-row,
   .ura-sa-worker-shell,
@@ -19565,6 +19577,7 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-thread-status-dot,
 [data-reduced-motion="true"] .ura-cmp-queue,
 [data-reduced-motion="true"] .ura-cmp-queue-row,
+[data-reduced-motion="true"] .ura-clipboard-error-chip,
 [data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
 [data-reduced-motion="true"] .ura-sa-worker-shell,

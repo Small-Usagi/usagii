@@ -375,6 +375,14 @@ export function normalizeSessionUpdate(
     };
   }
 
+  // A title-less (or cleared) session info update stays an `unknown_update` receipt, as before.
+  if (variant === 'session_info_update') {
+    const title = (envelope.data.update as { readonly title?: unknown }).title;
+    if (typeof title === 'string' && title.trim().length > 0) {
+      return { kind: 'session_info', sessionId, title: title.replace(/\s+/g, ' ').trim() };
+    }
+  }
+
   const ordinal = counters.ordinal;
   counters.ordinal += 1;
   return { kind: 'unknown_update', sessionId, ordinal, variant };

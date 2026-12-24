@@ -115,6 +115,7 @@ export {
   type AppCommand,
   appCommandSchema,
   COMMAND_DESCRIPTION_MAX,
+  COMMAND_LIST_MAX,
   COMMAND_NAME_PATTERN,
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
@@ -129,6 +130,13 @@ export {
   computerSettingsSchema,
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
+export {
+  IMPORT_PROJECT_MAX,
+  IMPORT_RECENT_DAYS,
+  IMPORT_SOURCES,
+  type ImportProject,
+  type ImportSource,
+} from './app/imports';
 export {
   isWebAddress,
   MCP_INTEGRATIONS,
@@ -587,6 +595,21 @@ export {
   toolPermissionDecisionSchema,
   toolPermissionScopeSchema,
 } from './permissions';
+export {
+  CLIPBOARD_MAX_BYTES,
+  type ClipboardErrorCandidate,
+  ClipboardErrorCandidateSchema,
+  type ClipboardErrorKind,
+  ClipboardErrorKindSchema,
+  type ClipboardSafeReadResult,
+  ClipboardSafeReadResultSchema,
+  canReplaceThreadTitle,
+  type SessionRecap,
+  SessionRecapSchema,
+  THREAD_TITLE_MAX_GRAPHEMES,
+  type ThreadTitleSource,
+  ThreadTitleSourceSchema,
+} from './polish';
 export {
   type AnnotationSendPreview,
   type AnnotationShape,

@@ -53,6 +53,7 @@ import {
   type ReasoningEffort,
   type RewindScope,
   type SendQueueMode,
+  type SessionRecap,
   SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
   type SubagentOrchestrationSettings,
   type SubagentProfile,
@@ -124,6 +125,7 @@ import {
   type CompactionOutcome,
   capCompactionSummary,
 } from '../context/background-compactor';
+import { ClipboardErrorDetector } from '../context/clipboard-error-detector';
 import {
   classifyTransition,
   HandoffCompiler,
@@ -132,6 +134,7 @@ import {
 import { buildHarnessKey, HarnessPool, type WarmHarnessSession } from '../context/harness-pool';
 import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-gate';
 import type { ContextChatDelegate } from '../context/service';
+import { buildSessionRecap, WorktreeStatusReader } from '../context/session-recap';
 import { inferProviderFamily, TokenCounter } from '../context/tokenizer';
 import type { StoredHandoffPacket, WorktreeBinding } from '../db/acp-store';
 import {
@@ -160,7 +163,7 @@ import {
   SubagentClaimPathError,
   SubagentFileClaimConflictError,
 } from '../db/subagent-store';
-import type { ThreadOpsStore } from '../db/thread-ops-store';
+import type { ThreadOpsStore, ThreadProgressFacts } from '../db/thread-ops-store';
 import type { Receipt } from '../db/turn-store';
 import {
   type AsyncUsageRailStore,
@@ -266,6 +269,7 @@ import {
   type InlineShellPromptSource,
   prependTerminalRunsToPrompt,
 } from '../shell/prompt-injection';
+import { clampThreadTitle, draftThreadTitle, refineThreadTitle } from '../threads/auto-titler';
 import {
   EphemeralArtifactRegistry,
   type MaybeSpillToolOutputResult,
@@ -1213,18 +1217,20 @@ function sliceValidUtf8Window(
   };
 }
 
-function parseChecklistItemsFromText(text: string): Array<{ itemId: string; label: string }> {
-  const items: Array<{ itemId: string; label: string }> = [];
+function parseChecklistItemsFromText(
+  text: string,
+): Array<{ itemId: string; label: string; checked: boolean }> {
+  const items: Array<{ itemId: string; label: string; checked: boolean }> = [];
   const seen = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*[-*]\s+\[[ xX]\]\s+(.+)$/.exec(line);
-    if (!match?.[1]) continue;
-    const label = match[1].trim().slice(0, 256);
+    const match = /^\s*[-*]\s+\[([ xX])\]\s+(.+)$/.exec(line);
+    if (!match?.[2]) continue;
+    const label = match[2].trim().slice(0, 256);
     if (!label) continue;
     const itemId = `chk-${items.length + 1}`;
     if (seen.has(itemId)) continue;
     seen.add(itemId);
-    items.push({ itemId, label });
+    items.push({ itemId, label, checked: match[1] !== ' ' });
     if (items.length >= 16) break;
   }
   return items;
@@ -1318,6 +1324,13 @@ export type DurableInboundMessage = Extract<
       | 'hotkeys.settings.set'
       | 'project.settings.get'
       | 'project.settings.set'
+      | 'thread.title.set'
+      | 'titles.settings.get'
+      | 'titles.settings.set'
+      | 'clipboard.inspectError'
+      | 'clipboard.dismissError'
+      | 'recap.get'
+      | 'recap.dismiss'
       | 'ui_interaction_submit'
       | 'genui.bridge.call'
       | 'sidechat.bridge.call'
@@ -1378,11 +1391,25 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'hotkeys.settings.set',
   'project.settings.get',
   'project.settings.set',
+  'thread.title.set',
+  'titles.settings.get',
+  'titles.settings.set',
+  'clipboard.inspectError',
+  'clipboard.dismissError',
+  'recap.get',
+  'recap.dismiss',
   'genui.bridge.call',
   'sidechat.bridge.call',
   'browser.bridge.call',
   'mock_preview.server.get',
 ]);
+
+/** Drops the oldest entry once `map` holds more than `max`. */
+function evictOldest(map: Map<string, unknown>, max: number): void {
+  if (map.size <= max) return;
+  const oldest = map.keys().next().value;
+  if (oldest !== undefined) map.delete(oldest);
+}
 
 /** In-memory usage rail store for services constructed without a SQLite-backed worker (test doubles). */
 function createMemoryUsageRailStore(): AsyncUsageRailStore {
@@ -1760,6 +1787,14 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
   private readonly processRunner: ProcessRunner | undefined;
   private readonly acpAdapterFactory: DurableChatOptions['acpAdapterFactory'];
+  private readonly clipboardErrors: ClipboardErrorDetector;
+  private readonly worktreeStatus: WorktreeStatusReader;
+  /** Renames an ACP agent has not heard yet (its process only lives during a turn). */
+  private readonly pendingAgentTitles = new Map<string, string>();
+  /** The last title each live agent was offered, so a refusal is not repeated on every event. */
+  private readonly offeredAgentTitles = new WeakMap<AdapterContract, string>();
+  /** Turn id → whether its low-confidence draft title was stored. */
+  private readonly lowConfidenceTitles = new Map<string, Promise<boolean>>();
   private readonly planAccess: DurableChatOptions['planAccess'];
   private readonly lifecycle: DurableChatLifecycle | undefined;
   private readonly lifecycleObservers = new Set<DurableChatLifecycle>();
@@ -1934,6 +1969,8 @@ export class DurableChatService implements ContextChatDelegate {
         this.writeWithHarness(choice, input, onPartial),
     });
     this.acpAdapterFactory = options.acpAdapterFactory;
+    this.clipboardErrors = new ClipboardErrorDetector({ tokenCounter: this.tokenCounter });
+    this.worktreeStatus = new WorktreeStatusReader(this.handoffGitExec);
     this.flushIntervalMs = options.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS;
     this.fakeDefaults = {
       seed: options.fakeAdapterDefaults?.seed ?? 42,
@@ -4679,6 +4716,124 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
+  private readThreadProgress(threadId: string): Promise<ThreadProgressFacts> {
+    return this.worker.threadOp<ThreadProgressFacts>('getThreadProgress', {
+      principalId: this.principalId,
+      threadId,
+    });
+  }
+
+  private async threadRoot(
+    threadId: string,
+  ): Promise<{ readonly root: string | null; readonly distro?: string }> {
+    const binding = await this.worker
+      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
+      .catch(() => null);
+    return {
+      root: binding?.rootPath ?? this.defaultWorktreeRoot ?? null,
+      ...(binding?.distro ? { distro: binding.distro } : {}),
+    };
+  }
+
+  private async buildRecap(
+    threadId: string,
+    facts: ThreadProgressFacts,
+  ): Promise<SessionRecap | null> {
+    const { root, distro } = await this.threadRoot(threadId);
+    return buildSessionRecap({
+      profileId: this.principalId,
+      threadId,
+      facts,
+      status: root ? await this.worktreeStatus.read(root, distro) : null,
+      now: Date.now(),
+    });
+  }
+
+  /** Stores an automatic title when the setting and `title_source` allow it, then pushes it. */
+  private async applyAutoTitle(
+    threadId: string,
+    title: string,
+    source: 'auto_draft' | 'auto_refined' | 'acp_native',
+  ): Promise<boolean> {
+    try {
+      if (!(await this.worker.threadOp<boolean>('getAutoTitles', {}))) return false;
+      const saved = await this.worker.threadOp<ReturnType<ThreadOpsStore['setThreadTitle']>>(
+        'setThreadTitle',
+        { principalId: this.principalId, threadId, title, source },
+      );
+      if (saved.changed && UUID_LIKE.test(threadId)) {
+        this.emitGenUiFrame({
+          v: PROTOCOL_VERSION,
+          id: `tt-${randomUUID()}`,
+          type: 'thread_title_updated',
+          payload: { threadId, title: saved.title, titleSource: saved.titleSource },
+        });
+      }
+      return saved.changed;
+    } catch {
+      // A title is never worth failing a turn for.
+      return false;
+    }
+  }
+
+  /**
+   * Titling phase 1. Runs beside the turn: it reads the submitted text and never changes it. The
+   * store refuses it on any later turn, so this only decides whether phase 2 has work to do.
+   */
+  private startAutoTitle(threadId: string, turnId: string, submitted: string): void {
+    const draft = draftThreadTitle(submitted);
+    if (!draft) return;
+    const stored = this.applyAutoTitle(threadId, draft.title, 'auto_draft');
+    if (draft.confidence === 'high') return;
+    this.lowConfidenceTitles.set(turnId, stored);
+    evictOldest(this.lowConfidenceTitles, 64);
+  }
+
+  /** Titling phase 2: improves a low-confidence draft from what its turn produced. */
+  private async refineAutoTitle(input: {
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly completed: boolean;
+    readonly firstChecklistItem: string | null;
+    readonly editedPath: string | null;
+    readonly root: string | undefined;
+    readonly assistantText: string;
+  }): Promise<void> {
+    const stored = this.lowConfidenceTitles.get(input.turnId);
+    this.lowConfidenceTitles.delete(input.turnId);
+    if (!input.completed || !(await stored)) return;
+    const editedPath =
+      input.editedPath && input.root && isAbsolute(input.editedPath)
+        ? relative(input.root, input.editedPath).replaceAll('\\', '/')
+        : input.editedPath;
+    const symbols = editedPath
+      ? this.astLedger.getSymbols(input.threadId, editedPath, input.root)
+      : [];
+    const title = refineThreadTitle({
+      firstChecklistItem: input.firstChecklistItem,
+      editedFile: editedPath
+        ? { path: editedPath, symbol: symbols.length === 1 ? symbols[0]?.name : null }
+        : null,
+      assistantText: input.assistantText,
+    });
+    if (title) await this.applyAutoTitle(input.threadId, title, 'auto_refined');
+  }
+
+  /** Offers a pending rename to a live agent once; it stays pending until an agent accepts it. */
+  private async forwardTitleToAgent(
+    threadId: string,
+    adapter: AdapterContract | undefined,
+  ): Promise<void> {
+    const title = this.pendingAgentTitles.get(threadId);
+    if (title === undefined || !adapter?.setSessionTitle) return;
+    if (this.offeredAgentTitles.get(adapter) === title) return;
+    this.offeredAgentTitles.set(adapter, title);
+    const sent = await adapter.setSessionTitle(title).catch(() => false);
+    if (sent && this.pendingAgentTitles.get(threadId) === title) {
+      this.pendingAgentTitles.delete(threadId);
+    }
+  }
+
   /** Pushes `context.compaction.state` so the timeline can show a live Compacting block. */
   private emitCompactionState(
     threadId: string,
@@ -5322,6 +5477,7 @@ export class DurableChatService implements ContextChatDelegate {
             // A new start closed every earlier open turn of this thread (synthetic `turn.ended`):
             // their retained prompts can never launch.
             this.evictRetainedTurnsOfThread(threadId, msg.id);
+            this.startAutoTitle(threadId, started.turnId, submittedPayload.prompt);
           }
           // Only a new start consumes the runs serialized into the prompt. A replayed frame
           // repeats its original admission (its stored prompt is the original one), so the runs
@@ -6970,6 +7126,92 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'thread.title.set': {
+        const { threadId, title } = msg.payload;
+        const saved = await this.worker.threadOp<ReturnType<ThreadOpsStore['setThreadTitle']>>(
+          'setThreadTitle',
+          { principalId: this.principalId, threadId, title, source: 'user' },
+        );
+        this.pendingAgentTitles.delete(threadId);
+        this.pendingAgentTitles.set(threadId, saved.title);
+        evictOldest(this.pendingAgentTitles, 256);
+        // A running agent hears it now; otherwise the thread's next ACP turn delivers it.
+        void this.forwardTitleToAgent(threadId, this.activeTurns.get(threadId)?.adapter);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'thread.title.result',
+          payload: { threadId, title: saved.title, titleSource: saved.titleSource },
+        };
+      }
+
+      case 'titles.settings.get':
+      case 'titles.settings.set': {
+        const autoGenerateThreadTitles =
+          msg.type === 'titles.settings.set'
+            ? await this.worker.threadOp<boolean>('setAutoTitles', {
+                enabled: msg.payload.autoGenerateThreadTitles,
+              })
+            : await this.worker.threadOp<boolean>('getAutoTitles', {});
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'titles.settings.result',
+          payload: { autoGenerateThreadTitles },
+        };
+      }
+
+      case 'clipboard.inspectError': {
+        const candidate = await this.clipboardErrors.inspect(msg.payload);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'clipboard.inspectError.result',
+          payload: { candidate },
+        };
+      }
+
+      case 'clipboard.dismissError': {
+        this.clipboardErrors.dismiss(msg.payload.hash);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'clipboard.inspectError.result',
+          payload: { candidate: null },
+        };
+      }
+
+      case 'recap.get': {
+        const { threadId } = msg.payload;
+        const facts = await this.readThreadProgress(threadId);
+        // Nothing to recap: skip Git entirely.
+        const recap =
+          facts.lastTurn && facts.lastTurn.status !== 'open' && !this.isTurnActive(threadId)
+            ? await this.buildRecap(threadId, facts)
+            : null;
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'recap.result',
+          payload: { threadId, recap },
+        };
+      }
+
+      case 'recap.dismiss': {
+        const { threadId, fingerprint } = msg.payload;
+        await this.worker.threadOp('dismissRecap', {
+          principalId: this.principalId,
+          threadId,
+          fingerprint,
+        });
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'recap.result',
+          payload: { threadId, recap: null },
+        };
+      }
+
       case 'mock_preview.server.get': {
         const baseUrl = this.ensureMockPreviewServer(this.defaultWorktreeRoot);
         return {
@@ -8358,7 +8600,7 @@ export class DurableChatService implements ContextChatDelegate {
                     mcpServers: [],
                   },
                 )) {
-                  if (ev.kind !== 'unknown_update') sawEvent = true;
+                  if (ev.kind !== 'unknown_update' && ev.kind !== 'session_info') sawEvent = true;
                   if (ctx.signal.aborted) break;
                   if (ev.kind === 'text') {
                     chunks.push(ev.text);
@@ -9545,6 +9787,8 @@ export class DurableChatService implements ContextChatDelegate {
       if (current?.turnId === input.turnId) current.didMutateFiles = true;
     };
     const mutatingToolCalls = new Set<string>();
+    /** First file this turn wrote: a local signal for refining a low-confidence title. */
+    let firstEditedPath: string | null = null;
     /** Per-tool-call mock preview metadata retained across partial `tool_call_update` events. */
     const mockToolCalls = new Map<string, { toolKind: string; paths?: readonly string[] }>();
     /** Tool calls that already completed this turn; late updates must not re-populate `mockToolCalls`. */
@@ -9729,6 +9973,7 @@ export class DurableChatService implements ContextChatDelegate {
         : undefined;
       const onBeforeWrite = checkpointHooks
         ? async (safePath: string): Promise<WritePreparation> => {
+            firstEditedPath ??= safePath;
             const prep = await checkpointHooks.onBeforeWrite(safePath);
             return {
               commit: () => {
@@ -10522,6 +10767,9 @@ export class DurableChatService implements ContextChatDelegate {
               this.turnQueueController.atToolBoundary(input.threadId, { turnId: input.turnId }),
           },
         )) {
+          if (this.pendingAgentTitles.has(input.threadId)) {
+            void this.forwardTitleToAgent(input.threadId, adapter);
+          }
           if (ev.kind === 'text' && ev.text.length > 0) {
             thinkSplitter.push(ev.text);
           } else if (ev.kind === 'thought' && ev.text.length > 0) {
@@ -10530,6 +10778,7 @@ export class DurableChatService implements ContextChatDelegate {
             if (MUTATING_TOOL_KINDS.has(ev.toolKind)) {
               mutatingToolCalls.add(ev.toolCallId);
               if (ev.status === 'completed') markMutated();
+              if (ev.toolKind === 'edit') firstEditedPath ??= ev.paths?.[0] ?? null;
             }
             const retained = mockToolCalls.get(ev.toolCallId);
             const paths = ev.paths?.length ? ev.paths : retained?.paths;
@@ -10680,6 +10929,12 @@ export class DurableChatService implements ContextChatDelegate {
             await this.recordApprovalRequested(input, ev);
           } else if (ev.kind === 'approval_resolved') {
             await this.recordApprovalResolved(input, ev);
+          } else if (ev.kind === 'session_info') {
+            await this.applyAutoTitle(
+              input.threadId,
+              clampThreadTitle(ev.title, 120),
+              'acp_native',
+            );
           } else if (ev.kind === 'unknown_update') {
             const idKey = `unk:${input.turnId.slice(0, 24)}:${ev.ordinal}`;
             await this.worker.acpOp('appendAcpEvent', {
@@ -10884,6 +11139,7 @@ export class DurableChatService implements ContextChatDelegate {
           }
         }
         const fullText = Buffer.concat(active.chunks, active.totalBytes).toString('utf8');
+        let firstChecklistItem: string | null = null;
         if (fullText.trim().length > 0) {
           await this.worker
             .threadOp('upsertSearchDoc', {
@@ -10895,6 +11151,7 @@ export class DurableChatService implements ContextChatDelegate {
             })
             .catch(() => undefined);
           const parsedChecklist = parseChecklistItemsFromText(fullText);
+          firstChecklistItem = parsedChecklist[0]?.label ?? null;
           if (parsedChecklist.length > 0) {
             await this.worker
               .threadOp('seedChecklistItems', {
@@ -10923,6 +11180,18 @@ export class DurableChatService implements ContextChatDelegate {
             active.committedSeq = r.lastSeq;
           })
           .catch(() => undefined);
+
+        if (this.lowConfidenceTitles.has(input.turnId)) {
+          void this.refineAutoTitle({
+            threadId: input.threadId,
+            turnId: input.turnId,
+            completed: endStatus === 'completed',
+            firstChecklistItem,
+            editedPath: firstEditedPath,
+            root: input.worktreeRoot,
+            assistantText: fullText,
+          }).catch(() => undefined);
+        }
 
         // Consume the pending handoff packet only after the post-switch turn starts/finishes cleanly;
         // a failed launch leaves the packet pending so the next launch can resume (R12).

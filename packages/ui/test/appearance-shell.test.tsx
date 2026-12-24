@@ -1061,7 +1061,7 @@ describe('AppShell settings hub integration', () => {
     ).toBeNull();
   }, 20_000);
 
-  test('an unsaved AGENTS.md asks before Settings closes: Keep editing stays, Discard closes', async () => {
+  test('an unsaved AGENTS.md asks before Settings closes: Stay stays, Discard closes', async () => {
     const { view } = await mountShell({
       workspaceIpc: projectWorkspace(),
       appRpc: rulesRpc(),
@@ -1077,20 +1077,20 @@ describe('AppShell settings hub integration', () => {
 
     fireEvent.click(within(settingsDialog()).getByRole('button', { name: 'Close' }));
     await flush();
-    const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
+    const confirm = view.getByRole('dialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Stay' }));
     await flush();
-    expect(view.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(view.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(rulesEditor(view).value).toBe(draft);
 
     // Switching section is guarded the same way.
     fireEvent.click(view.getByRole('tab', { name: 'Appearance' }));
     await flush();
-    expect(view.getByRole('dialog', { name: 'Discard unsaved changes?' })).toBeTruthy();
+    expect(view.getByRole('dialog', { name: 'Unsaved changes' })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Discard' }));
     await flush();
-    expect(view.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(view.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
     expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Appearance');
 
     // Nothing dirty now: Close closes straight away.
@@ -1112,20 +1112,71 @@ describe('AppShell settings hub integration', () => {
     await flush();
     fireEvent.input(rulesEditor(view), { target: { value: draft } });
 
-    // Ctrl+K opens the palette over the open Settings dialog.
-    fireEvent.keyDown(rulesEditor(view), { key: 'k', ctrlKey: true });
+    // Ctrl+K opens the palette over the open Settings dialog; inside the editor it would add a link.
+    fireEvent.keyDown(view.getByRole('tab', { name: 'Project' }), { key: 'k', ctrlKey: true });
     await flush();
     const option = await waitFor(() =>
       view.getByRole('option', { name: /Switch harness or model/ }),
     );
     fireEvent.pointerDown(option);
     await flush();
-    const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
+    const confirm = view.getByRole('dialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Stay' }));
     await flush();
     expect(rulesEditor(view).value).toBe(draft);
     expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Project');
   }, 20_000);
+  test('Save & Continue writes an unsaved AGENTS.md before Settings closes', async () => {
+    const saved: unknown[] = [];
+    const rpc = rulesRpc();
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: {
+        ...rpc,
+        call: (async (method: string, params: { readonly text?: string }) => {
+          if (method !== 'project.saveRules') return rpc.call(method as never, params as never);
+          saved.push(params.text);
+          return { text: params.text, revision: 'r2' };
+        }) as typeof rpc.call,
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    await flush();
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
+    await flush();
+    fireEvent.click(view.getByRole('button', { name: 'Create' }));
+    await flush();
+    fireEvent.input(rulesEditor(view), { target: { value: '# Rules' } });
+    fireEvent.click(within(settingsDialog()).getByRole('button', { name: 'Close' }));
+    await flush();
+    fireEvent.click(view.getByRole('button', { name: 'Save & Continue' }));
+    await waitFor(() => expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull());
+    expect(saved).toEqual(['# Rules']);
+  }, 20_000);
+  test("the / menu asks for the chat's own project, not the repo the side panels show", async () => {
+    const asked: unknown[] = [];
+    const rpc = rulesRpc();
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: {
+        ...rpc,
+        call: (async (method: string, params: unknown) => {
+          if (method !== 'commands.list') return rpc.call(method as never, params as never);
+          asked.push(params);
+          return { commands: [] };
+        }) as typeof rpc.call,
+      },
+    });
+    // The side panels are on the only project, which Settings opens on; the chat has none.
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    await flush();
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
+    await flush();
+    expect(view.getByRole('button', { name: 'Create' })).toBeTruthy();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((params) => JSON.stringify(params) === '{}')).toBe(true);
+  }, 20_000);
+
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {
     const { view } = await mountShell();
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));

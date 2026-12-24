@@ -65,7 +65,7 @@ import {
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
-import { RulesRows, VariableRows } from './project/ProjectRepo';
+import { RulesSection, VariableRows } from './project/ProjectRepo';
 import { AgentMenuField } from './shared/AgentMenuField';
 import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
@@ -523,9 +523,7 @@ function ProjectSettings(
         </PropertyRow>
       </Section>
 
-      <Section id="rules" title={t('projectPage.tab.rules')}>
-        <RulesRows project={root} />
-      </Section>
+      <RulesSection id={sectionId('rules')} title={t('projectPage.tab.rules')} project={root} />
 
       <Section id="env" title={t('projectPage.tab.env')}>
         <VariableRows project={root} />

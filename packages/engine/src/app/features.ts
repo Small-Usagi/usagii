@@ -17,6 +17,7 @@ import { registerCommandsFeature } from './commands';
 import { registerCompactionFeature } from './compaction';
 import { registerComputerFeature } from './computer';
 import type { HostBridge } from './host';
+import { registerImportFeature } from './import';
 import { registerIntegrationsFeature } from './integrations';
 import { registerMcpFeature } from './mcp';
 import { registerNotificationsFeature } from './notifications';
@@ -41,6 +42,8 @@ export interface AppFeatureContext {
   readonly worker: SqliteWorkerClient;
   /** Path of the engine's database; feature files belong in folders next to it. */
   readonly dbPath: string;
+  /** Owner of every chat in that database. */
+  readonly principalId: string;
   readonly schemaVersion: number;
   readonly pipeName: string;
   readonly chat: DurableChatService;
@@ -68,6 +71,7 @@ const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefin
   registerCommandsFeature,
   registerCompactionFeature,
   registerComputerFeature,
+  registerImportFeature,
   registerIntegrationsFeature,
   registerMcpFeature,
   registerNotificationsFeature,
