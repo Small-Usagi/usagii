@@ -612,9 +612,8 @@ export function approvalModeForPermission(
   engineMode: ApprovalMode,
 ): ApprovalMode {
   if (permission === 'full') return 'allow';
-  if (permission === 'ask') return 'ask';
   if (permission === 'read_only') return 'deny';
-  return engineMode;
+  return permission ?? engineMode;
 }
 
 /**
@@ -626,11 +625,12 @@ export function withTurnArgs(
   launch: LaunchResolution,
   controls: TurnControls | undefined,
 ): LaunchResolution {
-  if (!controls) return launch;
+  // Without controls the mode still has to be set: Codex would otherwise answer its own approvals.
   const input = {
-    modelId: controls.modelId,
-    effort: controls.effort,
-    readOnly: controls.permission === 'read_only',
+    modelId: controls?.modelId ?? null,
+    effort: controls?.effort ?? null,
+    readOnly: controls?.permission === 'read_only',
+    permission: controls?.permission ?? null,
   };
   const extra = buildHarnessTurnArgs(launch.manifest.cliArgs, input);
   const sessionConfig = buildHarnessSessionConfig(launch.manifest.sessionConfig, input);
@@ -938,6 +938,7 @@ export class SubagentApprovalScope extends ApprovalPolicyEngine {
         toolKind: input.toolKind,
         ...(input.permissionCall ? { permissionCall: input.permissionCall } : {}),
         ...(input.forceAsk ? { forceAsk: true } : {}),
+        ...(input.reads ? { reads: true } : {}),
       },
       {
         onRequested: (record) => callbacks?.onRequested?.(record),
@@ -8518,6 +8519,7 @@ export class DurableChatService implements ContextChatDelegate {
             const childMeta = claudeToolRules(
               candidate.launch.manifest.harnessId,
               profile.toolPolicies,
+              bridge.permission === 'always',
             );
             // Child workers NEVER receive the spawn MCP bridge (`mcpServers: []`, depth <= 1).
             return this.acpAdapterFactory
@@ -10093,7 +10095,11 @@ export class DurableChatService implements ContextChatDelegate {
         toolTurns.length > 0
           ? (title: string) => toolTurns.some((turn) => turn.asksItself(title))
           : undefined;
-      const sessionMeta = claudeToolRules(input.launch.manifest.harnessId, agent.toolPolicies);
+      const sessionMeta = claudeToolRules(
+        input.launch.manifest.harnessId,
+        agent.toolPolicies,
+        controls?.permission === 'always',
+      );
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,

@@ -86,6 +86,8 @@ export interface ReasoningPillPayload {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ApprovalGateDecision) => void;
+  /** Permission "Ask every time": no answer is remembered, so none is offered. */
+  readonly asksEveryTime?: boolean;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
@@ -96,6 +98,8 @@ export type ApprovalGateDecision = 'allow_once' | 'allow_tool_in_thread' | 'reje
 export interface ApprovalGatePayload {
   readonly items: readonly PendingApprovalItem[];
   readonly onRespond: (requestId: string, decision: ApprovalGateDecision) => void;
+  /** Permission "Ask every time": no answer is remembered, so none is offered. */
+  readonly asksEveryTime?: boolean;
 }
 
 export interface InlineDiffHunkItem {
@@ -166,6 +170,7 @@ export function ReasoningPillBlock(
       duration={props.payload.duration}
       pendingApprovals={props.payload.pendingApprovals}
       onRespondApproval={props.payload.onRespondApproval}
+      asksEveryTime={props.payload.asksEveryTime}
       onOpenFile={props.payload.onOpenFile}
       onFetchToolOutput={props.payload.onFetchToolOutput}
     />
@@ -271,7 +276,7 @@ export function ApprovalGateBlock(
                   <span>{t('chat.timeline.approvalReject')}</span>
                 </Button>
                 <div class="inline-flex flex-wrap items-center gap-2">
-                  <Show when={!item.change}>
+                  <Show when={!item.change && !props.payload.asksEveryTime}>
                     <Button
                       variant="secondary"
                       size="sm"

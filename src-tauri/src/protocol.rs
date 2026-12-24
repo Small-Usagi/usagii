@@ -568,9 +568,12 @@ fn validate_turn_controls(obj: &serde_json::Map<String, Value>) -> Result<(), Pr
                 Some("default" | "low" | "medium" | "high" | "xhigh" | "max")
             )
         })
-        && obj
-            .get("permission")
-            .is_none_or(|v| matches!(v.as_str(), Some("full" | "ask" | "read_only")));
+        && obj.get("permission").is_none_or(|v| {
+            matches!(
+                v.as_str(),
+                Some("always" | "ask" | "risky" | "full" | "read_only")
+            )
+        });
     if ok {
         Ok(())
     } else {
@@ -3316,7 +3319,7 @@ mod tests {
         for effort in ["default", "low", "medium", "high", "xhigh", "max"] {
             accepts("thread.send", &format!(r#"{{{base},"effort":"{effort}"}}"#));
         }
-        for permission in ["full", "ask", "read_only"] {
+        for permission in ["always", "ask", "risky", "full", "read_only"] {
             accepts(
                 "thread.send",
                 &format!(r#"{{{base},"permission":"{permission}"}}"#),

@@ -10,6 +10,7 @@ import {
   Add01Icon,
   AddCircleIcon,
   AiContentGenerator01Icon,
+  AiSecurity01Icon,
   ALargeSmallIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
@@ -137,6 +138,8 @@ import {
   RoboticIcon,
   RotateClockwiseIcon,
   Search01Icon,
+  SecurityLockIcon,
+  SecurityWarningIcon,
   Settings01Icon,
   Settings05Icon,
   Shield01Icon,
@@ -331,6 +334,12 @@ export const Settings = makeIcon(Settings01Icon);
 export const Settings05 = makeIcon(Settings05Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
+/** @primitive SecurityLock @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Ask every time). */
+export const SecurityLock = makeIcon(SecurityLockIcon);
+/** @primitive AiSecurity @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Ask on writes). */
+export const AiSecurity = makeIcon(AiSecurity01Icon);
+/** @primitive SecurityWarning @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Full access). */
+export const SecurityWarning = makeIcon(SecurityWarningIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 /** @primitive Filter @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider filter button beside the model search). */
 export const Filter = makeIcon(FilterIcon);

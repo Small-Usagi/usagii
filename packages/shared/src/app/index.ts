@@ -218,5 +218,5 @@ export function resolveAppSetting<K extends AppSettingKey>(
       if (one.success) current = one.data as Record<string, unknown>;
     }
   }
-  return current as AppSettingValue<K>;
+  return (def.upgrade ? def.upgrade(current) : current) as AppSettingValue<K>;
 }

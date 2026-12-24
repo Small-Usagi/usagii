@@ -4373,6 +4373,10 @@ button.ura-chat-ref-chip-label {
   color: var(--ura-role-rose-fg);
 }
 
+.ura-cmp-tone-red {
+  color: var(--ura-safety-error-solid);
+}
+
 .ura-cmp-tone-accent {
   color: var(--ura-accent-fg);
 }
@@ -4562,7 +4566,7 @@ button.ura-chat-ref-chip-label {
   border-color: color-mix(in srgb, var(--ura-cmp-emerald) 58%, transparent);
 }
 
-/* Composer: the mode trigger reads as tinted text with no pill fill or border; Permissions keeps its tint, borderless. */
+/* Composer: the mode trigger reads as tinted text with no pill fill or border. */
 .ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted {
   background-color: transparent;
   border-color: transparent;
@@ -4574,17 +4578,21 @@ button.ura-chat-ref-chip-label {
   border-color: transparent;
 }
 
-.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted,
-.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted:hover:not(:disabled),
-.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
-  border-color: transparent;
-}
-
 .ura-cmp-option-icon {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
   color: var(--ura-fg-muted);
+}
+
+.ura-cmp-option-glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ura-cmp-option-glyph svg {
+  width: 16px;
+  height: 16px;
 }
 
 .ura-cmp-option-hint {
