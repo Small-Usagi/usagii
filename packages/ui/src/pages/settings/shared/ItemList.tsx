@@ -89,7 +89,7 @@ export function ItemList(props: {
 export function ListHead(props: {
   readonly id: string;
   readonly title: string;
-  readonly note: string;
+  readonly note?: string;
   readonly children?: JSX.Element;
 }) {
   return (
@@ -98,7 +98,9 @@ export function ListHead(props: {
         <h3 id={props.id} class="ura-set-section-title">
           {props.title}
         </h3>
-        <p class="ura-set-section-note">{props.note}</p>
+        <Show when={props.note}>
+          <p class="ura-set-section-note">{props.note}</p>
+        </Show>
       </div>
       {props.children}
     </div>

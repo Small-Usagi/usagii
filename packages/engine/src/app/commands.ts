@@ -6,48 +6,59 @@ import {
   COMMAND_DESCRIPTION_MAX,
   COMMAND_NAME_PATTERN,
   COMMAND_PROMPT_MAX,
+  isAppGroup,
   isSwitchedOn,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
 import { loadSlashCommands, parseCommandFrontmatter } from '../composer/command-loader';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { editFrontmatter, textField } from './frontmatter';
 import { type PluginCommandContribution, readPluginContributions } from './plugins';
 import { AppError, type AppRouter } from './router';
+import { watchFolder } from './watch-folder';
 
 /** SHA-256 of the file text, which is what a save is checked against. */
 function digest(raw: string): string {
   return new Bun.CryptoHasher('sha256').update(raw).digest('hex');
 }
 
-/** A description that is safe on one `description:` line; everything else becomes a `|` block. */
-const PLAIN_DESCRIPTION = /^[A-Za-z0-9][^\r\n]*$/;
-
 /**
- * The markdown file of one command: frontmatter with the description, then the prompt as the body. It is the same
- * shape `loadSlashCommands` reads, so a command saved here shows up in the `/` menu as it is.
+ * The markdown file of one command: frontmatter with the description and group, then the prompt as the body. It is
+ * the same shape `loadSlashCommands` reads, so a command saved here shows up in the `/` menu as it is. Other
+ * frontmatter in `current`, such as `arguments`, is kept.
  */
-export function serializeCommand(description: string, prompt: string): string {
-  const lines: string[] = [];
-  const clean = description.replace(/\r\n/g, '\n').trim();
-  if (clean !== '') {
-    if (PLAIN_DESCRIPTION.test(clean) && !clean.endsWith(' ')) {
-      lines.push(`description: ${clean}`);
-    } else {
-      lines.push('description: |');
-      for (const line of clean.split('\n')) lines.push(line === '' ? '' : `  ${line}`);
-    }
-  }
-  const front = lines.length > 0 ? `${lines.join('\n')}\n` : '';
-  return `---\n${front}---\n${prompt.replace(/\r\n/g, '\n').trim()}\n`;
+export function serializeCommand(
+  description: string,
+  prompt: string,
+  group?: string,
+  current = '',
+): string {
+  const clean = description.trim();
+  return editFrontmatter(
+    current,
+    {
+      description: clean ? textField('description', clean) : [],
+      group: group ? [`group: "${group}"`] : [],
+    },
+    prompt.replace(/\r\n/g, '\n'),
+  );
+}
+
+interface CommandFields {
+  readonly name: string;
+  readonly description: string;
+  readonly prompt: string;
+  readonly group?: string | undefined;
 }
 
 /** Checks the fields of a command the user writes; refusals carry a stable code, never the value. */
-function validateCommand(name: string, description: string, prompt: string): void {
+function validateCommand({ name, description, prompt, group }: CommandFields): void {
   if (!COMMAND_NAME_PATTERN.test(name)) throw new AppError('invalid_name');
   if (RESERVED_COMMAND_NAMES.has(name)) throw new AppError('reserved_name');
   if (description.length > COMMAND_DESCRIPTION_MAX) throw new AppError('description_too_long');
   if (prompt.trim() === '') throw new AppError('empty_prompt');
   if (prompt.length > COMMAND_PROMPT_MAX) throw new AppError('prompt_too_long');
+  if (group !== undefined && isAppGroup(group)) throw new AppError('reserved_group');
 }
 
 /**
@@ -57,13 +68,15 @@ function validateCommand(name: string, description: string, prompt: string): voi
  *   name can never reach outside that folder.
  * - A save is checked against the SHA-256 of the file text that was read (`conflict` when it changed), and a rename
  *   never overwrites an existing command.
+ * - A save keeps frontmatter it does not edit, such as `arguments`.
  * - Files that can't be parsed are skipped in listings, never thrown.
  * @consumers `registerCommandsFeature`, `packages/engine/test/app-commands.test.ts`
  */
 export class CommandFileStore {
   constructor(private readonly homeDir: string) {}
 
-  private dir(): string {
+  /** The folder of the user's own commands. */
+  dir(): string {
     return join(this.homeDir, '.usagii', 'commands');
   }
 
@@ -89,6 +102,8 @@ export class CommandFileStore {
       source: 'custom',
       description: parsed.description ?? '',
       template: parsed.body.trim(),
+      ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
+      ...(parsed.group ? { group: parsed.group } : {}),
       origin: 'own',
       revision: digest(raw),
     };
@@ -114,29 +129,23 @@ export class CommandFileStore {
     return commands;
   }
 
-  create(fields: { name: string; description: string; prompt: string }): string {
-    validateCommand(fields.name, fields.description, fields.prompt);
+  create(fields: CommandFields): string {
+    validateCommand(fields);
     if (this.read(fields.name) !== undefined) throw new AppError('already_exists');
     mkdirSync(this.dir(), { recursive: true });
-    const raw = serializeCommand(fields.description, fields.prompt);
+    const raw = serializeCommand(fields.description, fields.prompt, fields.group);
     writeFileSync(this.pathOf(fields.name), raw, 'utf8');
     return digest(raw);
   }
 
-  save(fields: {
-    from: string;
-    name: string;
-    description: string;
-    prompt: string;
-    revision: string;
-  }): string {
-    validateCommand(fields.name, fields.description, fields.prompt);
+  save(fields: CommandFields & { readonly from: string; readonly revision: string }): string {
+    validateCommand(fields);
     const current = this.read(fields.from);
     if (current === undefined) throw new AppError('not_found');
     if (digest(current) !== fields.revision) throw new AppError('conflict');
     const renaming = fields.from !== fields.name;
     if (renaming && this.read(fields.name) !== undefined) throw new AppError('already_exists');
-    const raw = serializeCommand(fields.description, fields.prompt);
+    const raw = serializeCommand(fields.description, fields.prompt, fields.group, current);
     writeFileSync(this.pathOf(fields.name), raw, 'utf8');
     if (renaming) rmSync(this.pathOf(fields.from), { force: true });
     return digest(raw);
@@ -209,14 +218,15 @@ export function attachCommands(
 }
 
 /** Registers the user's own slash commands, stored in `~/.usagii/commands`. */
-export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
+export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle {
   const home = homedir();
-  attachCommands(ctx.router, new CommandFileStore(home), async (project) => {
+  const store = new CommandFileStore(home);
+  attachCommands(ctx.router, store, async (project) => {
     const plugins = await ctx.settings.get(
       'plugins',
       project ? await ctx.projectOverrides.owner(project) : null,
     );
     return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).commands;
   });
-  return undefined;
+  return { dispose: watchFolder(store.dir(), () => ctx.router.emit('commands.changed', {})) };
 }

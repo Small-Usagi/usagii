@@ -180,6 +180,7 @@ export {
   SKILL_NAME_PATTERN,
   type SkillItem,
   type SkillText,
+  type SkillUse,
   skillItemSchema,
   skillKey,
   skillTextSchema,

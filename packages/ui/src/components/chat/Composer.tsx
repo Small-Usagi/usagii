@@ -64,6 +64,7 @@ import {
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
+import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
@@ -361,7 +362,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       return registry.register({
         id: 'rewind',
         command: 'rewind',
-        group: { id: 'commands', label: () => t('slash.group.commands'), order: 0 },
+        group: usagiiSlashGroup(t),
         glyph: '↺',
         description: () => t('slash.rewind.description'),
         run: () => runRewindCommand(),

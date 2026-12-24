@@ -259,6 +259,10 @@ describe('plugins on the app channel', () => {
     attachSkills({
       router,
       store: new SkillFileStore(home),
+      settings: {
+        get: async () => ({ enabled: {}, projectEnabled: {}, instructed: {}, groups: {} }),
+        patch: async () => ({ value: {}, projects: {} }),
+      } as unknown as Parameters<typeof attachSkills>[0]['settings'],
       openFolder: async () => undefined,
       pluginSkills: () => readPluginContributions(home).skills,
     });
@@ -274,9 +278,11 @@ describe('plugins on the app channel', () => {
     });
 
     const skills = await router.call('skills.list', {});
-    expect(skills.skills.map((skill) => [skill.name, skill.scope, skill.pluginName])).toEqual([
-      ['standup-summary', 'plugin', 'Standup notes'],
-    ]);
+    expect(
+      skills.skills
+        .filter((skill) => skill.scope !== 'builtin')
+        .map((skill) => [skill.name, skill.scope, skill.pluginName]),
+    ).toEqual([['standup-summary', 'plugin', 'Standup notes']]);
     expect(readPluginContributions(home, () => false)).toEqual({ commands: [], skills: [] });
   });
 });

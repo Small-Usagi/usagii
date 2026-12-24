@@ -36,6 +36,8 @@ export interface AggregatedSkill {
   readonly contentHash: string;
   readonly name: string;
   readonly description: string;
+  /** `disable-model-invocation: true`: agents leave it alone until the user names it. */
+  readonly manualOnly: boolean;
   readonly content: string;
   readonly primaryPath: string;
   readonly badge: 'Shared' | 'Local';
@@ -87,13 +89,15 @@ function parseFrontmatter(
 ): {
   readonly name: string;
   readonly description: string;
+  readonly manualOnly: boolean;
 } {
   const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content);
   if (!match?.[1]) {
-    return { name: fallbackName, description: '' };
+    return { name: fallbackName, description: '', manualOnly: false };
   }
   let name = fallbackName;
   let description = '';
+  let manualOnly = false;
   let block: string[] | null = null;
   let blockFolded = false;
   const flushBlock = (): void => {
@@ -129,9 +133,10 @@ function parseFrontmatter(
     const val = scalar(marker);
     if (key === 'name' && val) name = val;
     if (key === 'description' && val) description = val;
+    if (key === 'disable-model-invocation') manualOnly = val.toLowerCase() === 'true';
   }
   flushBlock();
-  return { name, description };
+  return { name, description, manualOnly };
 }
 
 /** One YAML value on its own line: quoted ones lose their quotes and escapes. */
@@ -241,6 +246,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
     readonly contentHash: string;
     readonly name: string;
     readonly description: string;
+    readonly manualOnly: boolean;
     readonly content: string;
     readonly primaryPath: string;
     readonly sources: SkillSourceLocation[];
@@ -288,6 +294,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
           contentHash,
           name: meta.name,
           description: meta.description,
+          manualOnly: meta.manualOnly,
           content: normalized,
           primaryPath: filePath,
           sources: [source],
@@ -308,6 +315,7 @@ export function aggregateSkills(options: AggregateSkillsOptions = {}): Aggregate
       contentHash: bucket.contentHash,
       name: bucket.name,
       description: bucket.description,
+      manualOnly: bucket.manualOnly,
       content: bucket.content,
       primaryPath: bucket.primaryPath,
       badge: isShared ? 'Shared' : 'Local',

@@ -68,6 +68,7 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
+import { bindCompactSlashCommand } from './lib/compact-slash-command';
 import { createContextSession } from './lib/context-session';
 import { bindAppCustomSlashCommands } from './lib/custom-slash-commands';
 import type { DesktopSettingsPort } from './lib/desktop-settings';
@@ -1178,6 +1179,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     t: (key, params) => i18n.t(key, params),
   });
   onCleanup(unbindShSlashCommand);
+  onCleanup(
+    bindCompactSlashCommand({
+      registry: slashCommandRegistry,
+      activeThreadId: chatSession.activeThreadId,
+      compact: contextSession.compactThread,
+      busy: contextSession.compacting,
+      t: (key) => i18n.t(key),
+      notify: (tone, message) => {
+        spawnToast(tone, message);
+      },
+    }),
+  );
   onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,

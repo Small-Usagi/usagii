@@ -2607,6 +2607,7 @@ export class DurableChatService implements ContextChatDelegate {
    * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
    */
   private composerSkills?: (root: string | null) => Promise<readonly ComposerSkill[]>;
+  private agentSkills?: (root: string | null, harnessId: string | null) => Promise<string>;
 
   /** The folder a chat works in, or a new chat will; null for one without a project. */
   async chatRoot(chat: ChatPlace): Promise<string | null> {
@@ -2837,6 +2838,11 @@ export class DurableChatService implements ContextChatDelegate {
   /** Sets which skills `$name` may use; until then every skill found on disk can be used. */
   setComposerSkills(read: (root: string | null) => Promise<readonly ComposerSkill[]>): void {
     this.composerSkills = read;
+  }
+
+  /** Sets the list of skills an agent may pick by itself; it goes out with the instructions of a session. */
+  setAgentSkills(read: (root: string | null, harnessId: string | null) => Promise<string>): void {
+    this.agentSkills = read;
   }
 
   /** Replaces the active extension lifecycle intercept host. */
@@ -8666,6 +8672,10 @@ export class DurableChatService implements ContextChatDelegate {
         ? readGlobalRulesText(`harnesses/${input.harnessId}/AGENTS.md`, 16 * 1024)
         : '',
     ]);
+    // Without the list the turn still works, so a folder that can't be read never stops it.
+    const agentSkills = await this.agentSkills?.(worktreeRoot ?? null, input.harnessId).catch(
+      () => '',
+    );
     const [workspaceRules, skills] = worktreeRoot
       ? await Promise.all([
           boundedWorkspaceText(worktreeRoot, 'AGENTS.md', 64 * 1024),
@@ -8686,7 +8696,7 @@ export class DurableChatService implements ContextChatDelegate {
         input.presetInstructions,
         ...(ruleInputs?.rules ?? []),
       ],
-      [...skills, ...(ruleInputs?.activeSkills ?? [])],
+      [...skills, ...(ruleInputs?.activeSkills ?? []), ...(agentSkills ? [agentSkills] : [])],
       input.bundle,
     );
   }

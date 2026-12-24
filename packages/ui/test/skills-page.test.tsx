@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { SkillItem, SkillText } from '@usagii/shared';
+import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
@@ -22,6 +23,7 @@ const SKILL: SkillItem = {
   name: 'code-review',
   description: 'Reviews a change.',
   scope: 'user',
+  use: 'auto',
   origins: ['claude', 'codex'],
 };
 
@@ -38,6 +40,7 @@ function mount(options: { readonly skills?: SkillItem[]; readonly deleteFails?: 
   let list = options.skills ?? [SKILL];
   const calls: Array<{ readonly method: string; readonly params: Record<string, unknown> }> = [];
   const settingSaves: unknown[] = [];
+  const [groups, setGroups] = createSignal<Record<string, string>>({});
   let text = { ...TEXT };
   let revision = 0;
   const rpc = {
@@ -64,6 +67,12 @@ function mount(options: { readonly skills?: SkillItem[]; readonly deleteFails?: 
         };
         return text;
       }
+      if (method === 'skills.setUse') {
+        const use = params.use === 'on' ? 'auto' : (params.use as SkillItem['use']);
+        list = list.map((skill) => (skill.id === params.id ? { ...skill, use } : skill));
+        text = { ...text, revision: (++revision).toString(16).padStart(64, 'e') };
+        return text;
+      }
       if (method === 'skills.openFolder') return {};
       throw new Error(`unexpected ${method}`);
     },
@@ -72,12 +81,13 @@ function mount(options: { readonly skills?: SkillItem[]; readonly deleteFails?: 
   } as unknown as AppRpc;
   const settings = {
     setting: () => ({
-      value: () => ({ enabled: {}, projectEnabled: {} }),
+      value: () => ({ enabled: {}, projectEnabled: {}, instructed: {}, groups: groups() }),
       own: () => ({}),
       ready: () => true,
       error: () => null,
-      save: async (patch: unknown) => {
+      save: async (patch: { readonly groups?: Record<string, string> }) => {
         settingSaves.push(patch);
+        if (patch.groups) setGroups(patch.groups);
         return true;
       },
       reset: async () => true,
@@ -106,7 +116,68 @@ describe('SkillsPage', () => {
     );
     fireEvent.click(page.view.getByRole('switch', { name: 'Use code-review' }));
     await settle();
-    expect(page.settingSaves).toEqual([{ enabled: { 'code-review': false } }]);
+    expect(page.calls.find((call) => call.method === 'skills.setUse')?.params).toEqual({
+      id: SKILL.id,
+      use: 'off',
+    });
+    const row = page.view.getByRole('switch', { name: 'Use code-review' });
+    expect(row.getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('sets when a skill is used without losing text that is being edited', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /code-review/ }));
+    await settle();
+    const description = page.view.getByLabelText('Description') as HTMLTextAreaElement;
+    fireEvent.input(description, { target: { value: 'Half written' } });
+    fireEvent.click(page.view.getByRole('button', { name: 'When instructed' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('until you type $code-review.');
+    fireEvent.keyDown(page.view.getByLabelText('Description'), { key: 's', ctrlKey: true });
+    await settle();
+    // Saved against the revision the choice made, not the one that was opened.
+    expect(page.calls.find((call) => call.method === 'skills.save')?.params).toMatchObject({
+      description: 'Half written',
+      revision: '1'.padStart(64, 'e'),
+    });
+  });
+
+  test('puts a skill into a new group', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /code-review/ }));
+    await settle();
+    fireEvent.click(page.view.getByRole('combobox', { name: /^Group/ }));
+    await settle();
+    fireEvent.click(page.view.getByRole('option', { name: 'New group…' }));
+    await settle();
+    const name = page.view.getByLabelText('Name of the group') as HTMLInputElement;
+    fireEvent.input(name, { target: { value: 'usagii' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await settle();
+    expect(page.view.container.textContent).toContain("Usagii's own group can't be added to.");
+    expect(page.settingSaves).toEqual([]);
+    fireEvent.input(name, { target: { value: 'Git' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await settle();
+    expect(page.settingSaves).toEqual([{ groups: { 'code-review': 'Git' } }]);
+    expect(page.view.queryByLabelText('Name of the group')).toBeNull();
+  });
+
+  test('built-in skills stand in their own group and can only be read', async () => {
+    const page = mount({
+      skills: [{ ...SKILL, name: 'review-changes', key: 'review-changes', scope: 'builtin' }],
+    });
+    await settle();
+    expect(page.view.container.textContent).toContain('Looks over your uncommitted changes');
+    expect(page.view.container.textContent).toContain('No skills yet.');
+    fireEvent.click(page.view.getByRole('button', { name: /review-changes/ }));
+    await settle();
+    expect((page.view.getByLabelText('Instructions') as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(page.view.queryByLabelText('Name')).toBeNull();
+    expect(page.view.queryByRole('button', { name: /Hold to delete/ })).toBeNull();
+    expect(page.view.getByRole('button', { name: 'Never' })).toBeTruthy();
   });
 
   test('opens a skill, saves the edited text with Ctrl+S, and shows the copies note', async () => {
