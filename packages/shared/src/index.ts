@@ -596,6 +596,21 @@ export {
   toolPermissionScopeSchema,
 } from './permissions';
 export {
+  CLIPBOARD_MAX_BYTES,
+  type ClipboardErrorCandidate,
+  ClipboardErrorCandidateSchema,
+  type ClipboardErrorKind,
+  ClipboardErrorKindSchema,
+  type ClipboardSafeReadResult,
+  ClipboardSafeReadResultSchema,
+  canReplaceThreadTitle,
+  type SessionRecap,
+  SessionRecapSchema,
+  THREAD_TITLE_MAX_GRAPHEMES,
+  type ThreadTitleSource,
+  ThreadTitleSourceSchema,
+} from './polish';
+export {
   type AnnotationSendPreview,
   type AnnotationShape,
   annotationSendPreviewSchema,

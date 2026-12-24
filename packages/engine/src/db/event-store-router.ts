@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { Profile, ProfileHandoffAgentEvent, ResourceScope } from '@usagii/shared';
+import {
+  canReplaceThreadTitle,
+  type Profile,
+  type ProfileHandoffAgentEvent,
+  type ResourceScope,
+  type ThreadTitleSource,
+} from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type {
   CompiledSwitchResult,
@@ -34,6 +40,7 @@ import type { ProfileStore, UsageEventRow } from './profile-store';
  *      is true.
  *   4. Moves the thread plus its `events`, `checklist_items`, `turn_checkpoints`, and
  *      `compaction_checkpoints` atomically.
+ * - `setThreadTitle` applies the monotonic `title_source` rules (`'user'` is permanently locked).
  * - `prepareCrossProfileTurn` enforces Mandatory Cold Cross-Profile Handoff: whenever an active
  *   profile differs from a global thread's `lastActiveProfileId`, it NEVER reuses the prior
  *   profile's `HarnessPool` slot, `acpSessionId`, or vendor thinking blocks; it forces
@@ -341,6 +348,19 @@ export class EventStoreRouter {
     return this.resolveThreadOwner(threadId)?.thread ?? null;
   }
 
+  /**
+   * Retitles a thread in its owning store when `canReplaceThreadTitle` allows `source` to replace
+   * the current title. Returns false (nothing written) otherwise, e.g. on a person's rename.
+   */
+  setThreadTitle(threadId: string, title: string, source: ThreadTitleSource): boolean {
+    const owner = this.resolveThreadOwner(threadId);
+    if (!owner || !canReplaceThreadTitle(owner.thread.titleSource ?? 'default', source)) {
+      return false;
+    }
+    owner.store.setThreadTitle(threadId, title, source);
+    return true;
+  }
+
   appendEvent(input: {
     readonly eventId?: string;
     readonly threadId: string;
@@ -532,6 +552,7 @@ export class EventStoreRouter {
         id: owner.thread.id,
         projectId: owner.thread.projectId,
         title,
+        titleSource: owner.thread.titleSource,
         lastActiveProfileId: owner.thread.lastActiveProfileId,
         createdAt: owner.thread.createdAt,
         updatedAt: movedAt,

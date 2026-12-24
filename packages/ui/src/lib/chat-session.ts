@@ -82,6 +82,12 @@ import {
 } from './ordered-draft';
 import { formatAnchoredPassageQuote, type PassageAnchor } from './passage-anchor';
 import { createSyncedSignal } from './sync-signal';
+import {
+  clearThreadTitleOverride,
+  fitThreadTitle,
+  setThreadTitleOverride,
+  threadTitleOverrides,
+} from './thread-titles';
 
 /** What the host bound a new-session draft's first thread to, when that was not the project root. */
 export interface NewSessionCheckout {
@@ -1154,6 +1160,11 @@ export interface ChatSession {
   readonly evictColdThreads?: (keepMax?: number) => number;
   /** Currently hydrated thread IDs kept in the JS MRU cache (ordered oldest -> newest). */
   readonly hotThreadIds?: () => readonly string[];
+  /**
+   * Renames a session: shows at once, then locks the title in the engine. A rename the engine did
+   * not take stays stored on this device and is sent again at the next start.
+   */
+  readonly renameThread?: (threadId: string, title: string) => Promise<void>;
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
   /**
    * Deletes a session for good (the engine hides it from every list). Resolves false when it could
@@ -2205,6 +2216,58 @@ export function createChatSession(
     });
   };
 
+  /** Shows an engine-stored title in the list, the open session and the warm cache. */
+  const applyThreadTitle = (threadId: string, title: string): void => {
+    setThreads((prev) =>
+      prev.some((item) => item.threadId === threadId && item.title !== title)
+        ? prev.map((item) => (item.threadId === threadId ? { ...item, title } : item))
+        : prev,
+    );
+    const warm = hotThreads.get(threadId);
+    if (warm) hotThreads.set(threadId, { ...warm, title });
+    setActiveThread((prev) =>
+      prev && prev.threadId === threadId && prev.title !== title ? { ...prev, title } : prev,
+    );
+  };
+
+  /** Hands one device-stored rename to the engine; `false` when the engine could not be reached. */
+  const pushThreadRename = async (threadId: string, title: string): Promise<boolean> => {
+    if (!ipc.setThreadTitle) return false;
+    const fitted = fitThreadTitle(title);
+    if (!fitted) {
+      clearThreadTitleOverride(threadId, title);
+      return true;
+    }
+    try {
+      const saved = await ipc.setThreadTitle(threadId, fitted);
+      if (disposed) return true;
+      applyThreadTitle(threadId, saved.title);
+      clearThreadTitleOverride(threadId, title);
+      return true;
+    } catch (err) {
+      if (err instanceof AppearanceIpcError && err.code === 'not_found') {
+        clearThreadTitleOverride(threadId, title);
+        return true;
+      }
+      return false;
+    }
+  };
+
+  const renameThread = async (threadId: string, title: string): Promise<void> => {
+    const next = title.trim();
+    if (!next) return;
+    setThreadTitleOverride(threadId, next);
+    await pushThreadRename(threadId, next);
+  };
+
+  /** Renames made before the engine stored titles (or while it was away) move over once. */
+  const migrateStoredRenames = async (): Promise<void> => {
+    if (!ipc.setThreadTitle) return;
+    for (const [threadId, title] of Object.entries(threadTitleOverrides())) {
+      if (disposed || !(await pushThreadRename(threadId, title))) return;
+    }
+  };
+
   const load = async (): Promise<void> => {
     try {
       const [currentFilter, list, harnessList] = await Promise.all([
@@ -2216,6 +2279,7 @@ export function createChatSession(
       setFilterSignal(currentFilter);
       setThreads(list.items);
       applyHarnesses(harnessList);
+      void migrateStoredRenames();
 
       const last = composer().lastThreadId;
       const firstId = (list.items.find((item) => item.threadId === last) ?? list.items[0])
@@ -4079,6 +4143,11 @@ export function createChatSession(
     applyCompactionPush(payload);
   });
 
+  const unsubscribeThreadTitles = ipc.subscribeThreadTitles?.((payload) => {
+    if (disposed) return;
+    applyThreadTitle(payload.threadId, payload.title);
+  });
+
   const dispose = (): void => {
     disposed = true;
     stopPolling();
@@ -4087,6 +4156,7 @@ export function createChatSession(
     unsubscribeGenUi?.();
     unsubscribeQueue?.();
     unsubscribeCompaction?.();
+    unsubscribeThreadTitles?.();
     for (const timer of compactionTimers.values()) clearTimeout(timer);
     compactionTimers.clear();
   };
@@ -4181,6 +4251,7 @@ export function createChatSession(
     selectThread,
     evictColdThreads,
     hotThreadIds: () => [...hotThreads.keys()],
+    renameThread,
     archiveThread,
     deleteThread,
     pinThread,
