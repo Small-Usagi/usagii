@@ -10,6 +10,7 @@ import { contextPageText } from './context';
 import { harnessesPageText } from './harnesses';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
+import { mdEditorText } from './md-editor';
 import { notificationsText } from './notifications';
 import { pluginsText } from './plugins';
 import { projectText } from './project';
@@ -33,6 +34,7 @@ export const SETTINGS_TEXT_EN = {
   ...harnessesPageText.en,
   ...integrationsText.en,
   ...mcpText.en,
+  ...mdEditorText.en,
   ...notificationsText.en,
   ...pluginsText.en,
   ...projectText.en,
@@ -57,6 +59,7 @@ export const SETTINGS_TEXT_JA = {
   ...harnessesPageText.ja,
   ...integrationsText.ja,
   ...mcpText.ja,
+  ...mdEditorText.ja,
   ...notificationsText.ja,
   ...pluginsText.ja,
   ...projectText.ja,
@@ -81,6 +84,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...harnessesPageText['zh-Hans'],
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
+  ...mdEditorText['zh-Hans'],
   ...notificationsText['zh-Hans'],
   ...pluginsText['zh-Hans'],
   ...projectText['zh-Hans'],
@@ -105,6 +109,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...harnessesPageText['zh-Hant'],
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
+  ...mdEditorText['zh-Hant'],
   ...notificationsText['zh-Hant'],
   ...pluginsText['zh-Hant'],
   ...projectText['zh-Hant'],

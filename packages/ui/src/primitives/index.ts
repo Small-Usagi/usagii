@@ -31,6 +31,7 @@ export * from './icon';
 export * from './inline-block';
 export * from './list-detail';
 export * from './markdown';
+export * from './markdown-editor';
 
 // 2. Overlays & Feedback
 export * from './modal';
