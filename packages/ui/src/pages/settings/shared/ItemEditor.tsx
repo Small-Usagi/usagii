@@ -1,4 +1,4 @@
-/** What the edit pages of skills and commands share: name and description, the settings card, the text, and saving. */
+/** What the pages that edit a skill, command, agent or role share: name and description, the settings card, the text, and saving. */
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { Button, Textarea, usePrimitiveTranslate } from '../../../components/primitives';
@@ -93,16 +93,18 @@ export function ItemOptions(props: {
   );
 }
 
-/** The Markdown text of a skill or command under its own heading. */
+/** The Markdown text of the edited thing under its own heading. */
 export function ItemText(props: {
-  readonly field: EditorField;
+  readonly field: EditorField & { readonly maxLength?: number };
+  /** Anchor for settings search. */
+  readonly settingId?: string;
   readonly variables?: readonly MarkdownVariable[];
   readonly readOnly?: boolean;
   readonly disabled?: boolean;
   readonly onKeyDown?: (event: KeyboardEvent) => void;
 }): JSX.Element {
   return (
-    <section class="ura-set-section">
+    <section class="ura-set-section" data-setting-id={props.settingId}>
       <h3 class="ura-set-section-title">{props.field.label}</h3>
       <MarkdownEditor
         label={props.field.label}
@@ -110,6 +112,8 @@ export function ItemText(props: {
         placeholder={props.field.placeholder}
         helperText={props.field.info}
         error={props.field.error}
+        maxLength={props.field.maxLength}
+        showCountFrom={(props.field.maxLength ?? 0) - 1000}
         variables={props.variables}
         readOnly={props.readOnly}
         disabled={props.disabled}

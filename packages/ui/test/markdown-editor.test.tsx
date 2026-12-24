@@ -119,4 +119,27 @@ describe('MarkdownEditor', () => {
     expect(view.container.querySelector('.ura-md-preview h1')?.textContent).toBe('Hi');
     expect(view.queryByRole('toolbar')).toBeNull();
   });
+
+  test('a button edit past the length limit is not made, and the count shows near it', () => {
+    const [value, setValue] = createSignal('12345678');
+    const view = render(() => (
+      <MarkdownEditor
+        label="Text"
+        value={value()}
+        maxLength={10}
+        showCountFrom={8}
+        onInput={setValue}
+      />
+    ));
+    const field = view.getByLabelText('Text') as HTMLTextAreaElement;
+    expect(field.maxLength).toBe(10);
+    expect(view.container.textContent).toContain('8 / 10');
+    field.setSelectionRange(0, 8);
+    fireEvent.click(view.getByRole('button', { name: /Bold/ }));
+    flush();
+    expect(value()).toBe('12345678');
+    fireEvent.click(view.getByRole('button', { name: 'Bullet list' }));
+    flush();
+    expect(value()).toBe('- 12345678');
+  });
 });

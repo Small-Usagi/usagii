@@ -21,7 +21,6 @@ import {
   Button,
   SegmentedControl,
   Switch,
-  Textarea,
   usePrimitiveTranslate,
 } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
@@ -52,6 +51,7 @@ import {
   harnessModelLabel,
   useHarnessModels,
 } from './shared/HarnessModelField';
+import { ItemText } from './shared/ItemEditor';
 import { useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
@@ -509,28 +509,19 @@ function AgentEditor(props: {
               onChange={(access) => edit({ readOnly: access === 'read' })}
             />
           </PropertyRow>
-          <PropertyRow
-            label={t('agents.instructions.label')}
-            description={t('agents.instructions.info')}
-            settingId="agents.agent.instructions"
-            leading={rowIcon(FileText)}
-          >
-            {null}
-          </PropertyRow>
-          <div class="ura-set-repo-body">
-            <Textarea
-              label={t('agents.instructions.label')}
-              hideLabel
-              mono
-              spellcheck={false}
-              placeholder={t('agents.instructions.placeholder')}
-              maxLength={SUBAGENT_MAX_INSTRUCTIONS_CHARS}
-              showCountFrom={SUBAGENT_MAX_INSTRUCTIONS_CHARS - 1000}
-              value={agent().instructions}
-              onInput={(instructions) => edit({ instructions })}
-            />
-          </div>
         </Section>
+
+        <ItemText
+          settingId="agents.agent.instructions"
+          field={{
+            label: t('agents.instructions.label'),
+            info: t('agents.instructions.info'),
+            value: agent().instructions,
+            placeholder: t('agents.instructions.placeholder'),
+            maxLength: SUBAGENT_MAX_INSTRUCTIONS_CHARS,
+            onInput: (instructions) => edit({ instructions }),
+          }}
+        />
 
         <RoleTools
           profile={{
