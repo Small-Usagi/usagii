@@ -92,12 +92,13 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 - **Custom Endpoints:** Add any OpenAI-compatible or Anthropic-compatible remote or local endpoint, probe available models, or add/remove model IDs persistently.
 - **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables or CLI args) strictly to that launched process.
 - **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
+- **Plan Usage Tracking:** View remaining quota and usage meters for supported subscription accounts (including ChatGPT, Google Antigravity, and GitHub Copilot) directly in the workspace.
 
 ---
 
 ## Prompt-Cache Governance
 
-Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii defines conservative per-provider cache policies in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`):
+Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii ships **18 built-in per-provider cache policies** in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`), summarized by family below:
 
 | Provider Family | Default TTL | Extended TTL | Notes |
 | :--- | :--- | :--- | :--- |

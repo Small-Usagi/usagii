@@ -12,41 +12,46 @@ Usagii enforces a calm, predictable layout cap:
 - **Main Chat Canvas:** The primary elevated card holding your active conversation, thought trails, tool call accordions, inline approvals/questions, and composer.
 - **Up to 2 Right Split Panes (`MAX_RIGHT_PANES = 2`):** Open at most two concurrent right panes (`1 Main Chat + up to 2 Right Panes = 3 Total Panes max`), arranged horizontally (`Split right`) or vertically (`Split bottom`). Each pane has a shared closable tab bar (`+` menu to spawn views), drag-resizable gutters, an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`), and auto-collapses when its last tab closes.
   - Available split-pane views: **Browser Preview**, **Terminal**, **Side Chat**, **Subagent Side Chat**, **Git**, **Git History**, **File Explorer**, and **Context Inspector**.
-- **Bottom Drawer (`Ctrl+\``):** A vertical drag-resizable drawer (`140px` min height, `65%` max height) docked strictly inside the Main Chat column so it never cuts underneath right split panes. Hosts interactive PTY terminals (`pwsh`, `powershell`, `cmd`, `gitbash`, `wsl`, `zsh`, `bash`, `fish`, `sh`).
+- **Bottom Drawer (`Ctrl+\``):** A vertical drag-resizable drawer (`140px` min height, `65%` max height) docked strictly inside the Main Chat column so it never cuts underneath right split panes. Hosts interactive PTY terminals (`pwsh`, `powershell`, `cmd`, `gitbash`, `wsl`, `zsh`, `bash`, `fish`, `sh`), plus inline `/sh` execution from the composer.
+- **Command Palette & Auto-Port Dev Server Pill:** Jump between sessions, panes, and actions from the command palette, and track auto-detected project dev servers directly from the workspace header pill.
 
 ---
 
-## Sessions, Projects & Drafts
+## Sessions, Projects, Imports & Drafts
 
 The sessions pane on the left files every session under its project, with groups for projects you work on together and folders inside a project.
 
+- **Import Past Chats (8 Harnesses):** Bring in existing chat history from **Claude Code**, **OpenAI Codex**, **OpenCode**, **Google Antigravity**, **GitHub Copilot CLI**, **DeepSeek Harness**, **CodeBuddy Code**, and **Pi**. Readers open local chat files read-only (never touching credential files) and file imported sessions automatically under their matching projects.
 - **A session stays in its project.** A session runs in its project's folder or worktree, so it never moves to another project. Move to and dragging only offer the folders of the session's own project, plus Move out of folder. A session in the Workspace (no project) has no Move to.
+- **Auto Session Titles:** New sessions automatically generate a concise title locally from your first message; titles you rename yourself are always preserved.
 - **Each project keeps its own draft.** New session opens a blank chat for that project, and the half-written message you left there comes back the next time you press it. The Workspace has its own draft too. The session itself is only created when you send the first message, and it is bound to the project before its first turn runs.
-- **Attaching a session.** Attach session as context, from another session's ••• menu, adds it to the draft as a chip in line with your text, at the caret, like attached files, pull requests and pasted images. Remove a chip with Backspace or its X; undo brings it back. When you send, the attached session's transcript goes in front of your prompt. Reading it never starts that session's queued follow-ups.
+- **Attaching a session.** Attach session as context, from another session's `•••` menu, adds it to the draft as a chip in line with your text, at the caret, like attached files, pull requests and pasted images. Remove a chip with Backspace or its X; undo brings it back. When you send, the attached session's transcript goes in front of your prompt. Reading it never starts that session's queued follow-ups.
 - **Deleting and removing.** Delete session and Remove project sit last in their menus, in red. Delete session goes through on one click and shows a toast with Undo for a few seconds; closing the app meanwhile still deletes it. Remove project asks you to confirm in a dialog. A running session can't be deleted until you stop it. A deleted session leaves every list and search (it is kept in the event log as a `thread.deleted` event). Removing a project only forgets it in Usagii: its folder and files stay on disk, and its sessions move to the Workspace. Side chats never appear in the sessions list: they are ephemeral, deleted when their tab closes or is cleared, and Promote moves the conversation into Main.
 - **Subagents under their session.** A session that spawned subagents shows a small pill with a robot and their count where its age would be. The list starts collapsed; click the pill to show the subagents under the session (each with its progress or status), and Usagii remembers which ones you left open. Click a subagent to open it in the Subagent Side Chat pane; for another session, Main switches to that session first.
 
 ---
 
-## Durable Threads & Lean Switch
+## Durable Threads, Lean Switch & Compaction
 
 Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, or stored as a content-addressed blob ref on disk), file diff, and approval is persisted in Usagii's local SQLite event journal.
 
-- **Switching Harnesses Mid-Thread:** You can switch models or CLI harnesses at any point in a thread. Usagii's **Handoff Compiler** builds a budget-aware **Lean Switch** packet from the canonical journal (preserving a stable prefix hash for prompt caching), with **Full Replay** available when deeper context is needed.
+- **Switching Harnesses Mid-Thread:** You can switch models or CLI harnesses at any point in a thread. Usagii's **Handoff Compiler** builds a budget-aware **Lean Switch** packet from the canonical journal (preserving a stable prefix hash for prompt caching), with **Full Replay** available when deeper context is needed. A smooth wave divider marks each harness switch in the timeline.
+- **In-Place Compaction Summary:** Compaction dividers expand inline into a full-width panel showing who wrote the summary, the token delta, and quick actions to copy or open beside the chat. While compacting, the live row opens automatically as text streams in unless folded.
 - **Model Persistence:** Selecting a model in the composer automatically persists it as the default for new sessions.
 - **Per-Turn Controls:** Configure model, reasoning effort, and permission level (`full`, `ask`, `read_only`) directly from the composer (`docs/specs/composer-model-effort-permissions.md`).
+- **Single-Model Generative UI:** Streams interactive `Diagram`, `Table`, `Choice`, `Form`, `Tabs`, and `KeyValueCard` blocks via RFC 6902 patches, automatically adapting to model capability tiers (`frontier-spec`, `guided-tools`, `markdown-only`).
 
 ---
 
-## Mid-Stream Steering, Queueing & Rewind
+## Daily-Driver Productivity Features
 
 ### Mid-Stream Queue & Steer
 
 While an agent turn is actively streaming, you don't have to wait for it to finish to give follow-up instructions:
 
 - **Queue (`queue`):** Buffers your follow-up message to run automatically as soon as the current turn completes.
-- **Steer (`steer`):** Queues a steering note for the active run.
-- Pending items appear in the **Queued Follow-Up Strip**, at the top of the composer box, above where you type, where you can promote, edit or cancel them.
+- **Steer (`steer`):** Sends a mid-flight course correction for the active run.
+- Pending items appear as quiet dashed rows inside the top of the composer box, above where you type, where you can promote, edit, or cancel them.
 
 ### Checkpoint Code Rewind (`/rewind`)
 
@@ -55,32 +60,51 @@ For brokered file writes within a bound worktree, Usagii captures pre-edit file 
 - Use **`/rewind`** in the composer or the **Rewind** action on a turn in the timeline to restore worktree files back to that turn's checkpoint.
 - Rewind restores code files safely using worktree-relative paths (rejecting absolute paths or `..` traversal) and reports restored, removed, and skipped file counts.
 
+### Clipboard Error Chip & Session Recap
+
+- **Clipboard Error Chip:** Copy a stack trace or compiler error from your terminal or browser; when you return to Usagii, a one-click chip offers to attach the error together with the source lines it points to.
+- **Where You Left Off (Session Recap):** Returning to a session after a break displays a compact recap banner summarizing what you last did, what changed, and the next step.
+
+### Built-In Markdown Editors for Repo Instructions
+
+In **Settings**, edit project `AGENTS.md`, skills, custom slash commands, and agent/subagent instructions directly with built-in Markdown editors — no jumping back and forth to an external editor.
+
 ---
 
-## Native Isolated Browser Preview
+## Native Isolated Browser Preview & Agent Takeover
 
-Usagii embeds native **WebView2** browser panes directly inside the Right Split host for previewing local dev servers or documentation without leaving the IDE:
+Usagii embeds native **WebView2** browser panes directly inside the Right Split host for previewing local dev servers or documentation without leaving the workspace:
 
 - **Overlay & Modal Coordination:** Opening any `<ModalHost />` dialog automatically parks native WebView2 surfaces off-screen (streaming a live screencast onto a canvas under the modal backdrop, or falling back to a snapshot) so web content can never clip over application modals. Floating popovers (`<GlassPopover />`, `<Select />`) cut `SetWindowRgn` holes in the native view.
-- **Optional Browser Automation:** In **Settings → Browser**, you can opt into JIT-installed `playwright-core` automation for agent-driven browser testing and inspection.
+- **Agent Browser Tools, Takeover & Device Emulation:** Opt into JIT-installed `playwright-core` automation in **Settings → Browser** for agent-driven inspection, viewport/device emulation (`browser_set_viewport`), credential fill, and seamless human-to-agent browser takeover.
 
 ---
 
-## Subagent Orchestration
+## Workspace Profiles
 
-Usagii supports parallel, role-based subagents (`Settings → Subagents`):
+Usagii supports isolated **Workspace Profiles** (`packages/shared/src/profiles.ts`) so you can keep work, client, and personal environments completely separate:
 
-- **On by Default & Concurrency:** Enabled by default (`enableSubagents: true`); turn it off in Settings › Subagents › Overview. Supports 1–4 concurrent workers.
+- **Hard Credential & State Isolation:** CLI logins (`cli_login`), API keys (`api_key`), MCP secrets (`mcp_secret`), WebView2 preview cookies (`webview2_cookies`), and usage ledgers (`usage_event`) are strictly profile-only and can never be assigned global scope.
+- **Flexible Project & Settings Scope:** Projects, threads, and settings can live inside a single profile or be shared globally across profiles, with custom profile names, icons, and colors.
+
+---
+
+## Subagent Orchestration & Universal Hooks
+
+Usagii supports parallel, role-based subagents (`Settings → Subagents`) and a **universal hook runner** (`packages/engine/src/orchestrator/agent-hook-runner.ts`) that works across every harness:
+
+- **Universal Cross-Harness Hooks:** Lifecycle hooks (`onBeforeToolCall`, `onFileMutated`, `onTurnCompleted` with `block`, `auto-fix`, or `command` actions) are enforced by Usagii's engine at the tool/turn boundary — so imported and custom hooks work uniformly across **every** harness, even CLIs without native hook support.
+- **On by Default & Concurrency:** Enabled by default (`enableSubagents: true`); turn it off in Settings → Subagents → Overview. Supports 1–4 concurrent workers.
 - **Per-Role Switch:** Each role has its own **Enabled** switch (on by default). A switched-off role stays saved and editable, but the agent is refused (`profile_disabled`) if it asks for it and its `/spawn:<role>` command is hidden. With every role off, turns get no `spawn_subagent` tool.
-- **Profiles & Roles:** Configure profiles with `roleKind` (`explore`, `verify`, `implement`, `review`), `modelTier` (`lightweight` or `flagship`), allowed canonical tools, sandbox/approval policy, custom instructions, lifecycle hooks (`onBeforeToolCall`, `onFileMutated`, `onTurnCompleted`), and up to 4 ordered **fallback models**.
+- **Profiles & Roles:** Configure profiles with `roleKind` (`explore`, `verify`, `implement`, `review`), `modelTier` (`lightweight` or `flagship`), allowed canonical tools, sandbox/approval policy, custom instructions, lifecycle hooks, and up to 4 ordered **fallback models**.
 - **Explicit Invocation:** Trigger a specific role directly from the composer with `/spawn:<role> <prompt>`.
-- **Repo Agent Import:** Import agent definitions directly from `.usagii/agents` (canonical) as well as `.claude/agents`, `.opencode/agent`, `.gemini/agents`, and `.cursor/agents` with conflict previews.
+- **Repo Agent & Hook Import:** Import agent definitions and hooks directly from `.usagii/agents` (canonical) as well as `.claude/agents`, `.opencode/agent`, `.gemini/agents`, and `.cursor/agents` with conflict previews.
 
 ---
 
 ## Accessibility, Themes & Localization
 
-- **Built-In Themes:** Light, Dark, High Contrast, and Windows Forced Colors support, all verified against WCAG 2.1 AA contrast ratios (`packages/ui/test/contrast.test.ts`).
+- **Built-In Themes:** Light (`usagii-warm-light`), Dark (`usagii-dark`), High Contrast, and Windows Forced Colors support, all verified against WCAG 2.1 AA contrast ratios (`packages/ui/test/contrast.test.ts`).
 - **VS Code Theme Import:** Import VS Code JSONC themes in **Settings → Appearance**; Usagii maps theme colors to `--ura-*` tokens while keeping safety/error/focus tokens locked for accessibility.
 - **Motion & Transparency:** Supports Reduce Motion and Reduce Transparency preferences.
 - **Locales:** Full UI localization in **English (`en`)**, **Japanese (`ja`)**, **Simplified Chinese (`zh-Hans`)**, and **Traditional Chinese (`zh-Hant`)**.
