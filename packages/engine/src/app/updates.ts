@@ -206,7 +206,7 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
     },
     settings: ctx.settings,
     installer,
-    shipped: parseChangelog(changelog).map(({ body: _, ...notes }) => notes),
+    shipped: parseChangelog(changelog).map((entry) => entry.release),
     updatedFrom: rememberVersion(
       join(dirname(ctx.dbPath), 'last-version'),
       version,

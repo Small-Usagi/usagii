@@ -58,9 +58,11 @@ export function parseReleaseNotes(body: string): Notes {
 }
 
 /** The versions in `CHANGELOG.md`, newest first: `## 1.2.0 - 2026-12-24`. `## Unreleased` is left out. */
-export function parseChangelog(
-  text: string,
-): readonly (UpdateRelease & { /** The Markdown below the heading. */ readonly body: string })[] {
+export function parseChangelog(text: string): readonly {
+  readonly release: UpdateRelease;
+  /** The Markdown below the heading. */
+  readonly body: string;
+}[] {
   return text
     .split(/^## /m)
     .slice(1)
@@ -69,6 +71,6 @@ export function parseChangelog(
       const match = /^v?(\d+\.\d+\.\d+\S*)\s+-\s+(\d{4}-\d{2}-\d{2})\s*$/.exec(heading);
       if (!match?.[1] || !match[2]) return [];
       const body = lines.join('\n').trim();
-      return [{ version: match[1], date: match[2], ...parseReleaseNotes(body), body }];
+      return [{ release: { version: match[1], date: match[2], ...parseReleaseNotes(body) }, body }];
     });
 }

@@ -14,11 +14,11 @@ const DOWNLOADS = 'https://github.com/Small-Usagi/usagii/releases/download';
 
 export function notesFor(changelog: string, tag: string): { date: string; body: string } {
   const version = tag.replace(/^v/, '');
-  const entry = parseChangelog(changelog).find((release) => release.version === version);
-  if (!entry || !(entry.added || entry.improved || entry.fixed)) {
+  const entry = parseChangelog(changelog).find(({ release }) => release.version === version);
+  if (!entry || !(entry.release.added || entry.release.improved || entry.release.fixed)) {
     throw new Error(`CHANGELOG.md has no notes under "## ${version} - YYYY-MM-DD"`);
   }
-  return { date: entry.date, body: entry.body };
+  return { date: entry.release.date, body: entry.body };
 }
 
 /** The file Tauri's updater reads. `dir` holds the installer and the signature made next to it. */

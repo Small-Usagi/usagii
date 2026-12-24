@@ -585,7 +585,9 @@ export const displayDocs: readonly ComponentDocEntry[] = [
       const [value, setValue] = createSignal(12);
       return (
         <div class="flex flex-col gap-3">
-          <MoonProgress value={value() / 100} label="Demo moon" progress class="w-40" />
+          <div class="max-w-xs">
+            <MoonProgress value={value() / 100} label="Demo moon" progress />
+          </div>
           <RangeSlider
             ariaLabel="Lit part"
             label="Lit"

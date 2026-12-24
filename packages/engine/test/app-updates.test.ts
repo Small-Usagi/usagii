@@ -86,7 +86,7 @@ function fakeInstaller(
 }
 
 test('a bullet that starts bold has a title, and an indented line goes on with it', () => {
-  const [release] = parseChangelog(
+  const [entry] = parseChangelog(
     [
       '# Changelog',
       '## Unreleased',
@@ -102,7 +102,7 @@ test('a bullet that starts bold has a title, and an indented line goes on with i
       '- First',
     ].join('\n'),
   );
-  expect(release).toMatchObject({
+  expect(entry?.release).toMatchObject({
     version: '0.2.0',
     date: '2026-12-24',
     added: [{ title: 'Backups', text: 'Go back to any day.' }, { text: 'Only bold' }],
