@@ -33,7 +33,6 @@ import {
   ChevronRight,
   Comment,
   Cpu,
-  FileText,
   GripVertical,
   Lock,
   Pencil,

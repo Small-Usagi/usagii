@@ -44,7 +44,6 @@ import {
   ChevronRight,
   Clock,
   Cpu,
-  FileText,
   Filter,
   FolderOpen,
   FolderTree,
