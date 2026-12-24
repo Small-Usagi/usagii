@@ -50,12 +50,36 @@ const TEXT: Readonly<Record<Locale, Readonly<Record<NotificationEventId, string>
 
 /** Words for a plan's limits. */
 const LIMIT_TEXT: Readonly<
-  Record<Locale, Readonly<Record<'short' | 'weekly' | 'left' | 'reset', string>>>
+  Record<Locale, Readonly<Record<'short' | 'weekly' | 'monthly' | 'left' | 'reset', string>>>
 > = {
-  en: { short: '5-hour limit', weekly: 'Weekly limit', left: '{pct}% left', reset: 'full again' },
-  ja: { short: '5時間の上限', weekly: '週の上限', left: '残り{pct}%', reset: 'リセットされました' },
-  'zh-Hans': { short: '5 小时限额', weekly: '每周限额', left: '剩余 {pct}%', reset: '已重置' },
-  'zh-Hant': { short: '5 小時限額', weekly: '每週限額', left: '剩餘 {pct}%', reset: '已重設' },
+  en: {
+    short: '5-hour limit',
+    weekly: 'Weekly limit',
+    monthly: 'Monthly limit',
+    left: '{pct}% left',
+    reset: 'full again',
+  },
+  ja: {
+    short: '5時間の上限',
+    weekly: '週の上限',
+    monthly: '月の上限',
+    left: '残り{pct}%',
+    reset: 'リセットされました',
+  },
+  'zh-Hans': {
+    short: '5 小时限额',
+    weekly: '每周限额',
+    monthly: '每月限额',
+    left: '剩余 {pct}%',
+    reset: '已重置',
+  },
+  'zh-Hant': {
+    short: '5 小時限額',
+    weekly: '每週限額',
+    monthly: '每月限額',
+    left: '剩餘 {pct}%',
+    reset: '已重設',
+  },
 };
 
 export interface NotificationPlan {
@@ -337,7 +361,7 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
     const lowAt = Number((await settings.get('notifications')).lowAt);
     const words = LIMIT_TEXT[locale];
     for (const account of accounts) {
-      for (const name of ['short', 'weekly'] as const) {
+      for (const name of ['short', 'weekly', 'monthly'] as const) {
         const window = account[name];
         if (!window) continue;
         const key = `${account.id}:${name}`;

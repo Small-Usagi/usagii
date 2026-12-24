@@ -51,6 +51,12 @@ export function connectAccountUsage(
           })
         : '',
     };
+  const money = ({ currency }: { readonly currency: string }, value: number): string =>
+    new Intl.NumberFormat(i18n.locale(), {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'narrowSymbol',
+    }).format(value);
   const apply = (next: readonly AccountUsage[]): void => {
     changes += 1;
     syncFlush(() => setAccounts(next));
@@ -59,23 +65,60 @@ export function connectAccountUsage(
       remove();
       registered.delete(id);
     }
-    for (const { id, providerId, label } of next) {
+    for (const { id, providerId, label, ...limits } of next) {
       if (registered.has(id)) continue;
       const meter = () => {
         const account = accounts().find((other) => other.id === id);
         if (!account) return null;
-        const short = spec(account.short, i18n.t('shell.usage.fiveHour'));
-        const weekly = spec(account.weekly, i18n.t('shell.usage.weekly'));
+        const { balance, covers } = account;
+        const names = {
+          short: i18n.t('shell.usage.fiveHour'),
+          weekly: i18n.t('shell.usage.weekly'),
+          monthly: i18n.t('shell.usage.monthly'),
+        };
+        const named = (name: string | undefined, kind: keyof typeof names): string =>
+          name ? i18n.t('usage.modelLimit', { model: name, limit: names[kind] }) : names[kind];
+        const short = spec(account.short, named(covers, 'short'));
+        const weekly = spec(account.weekly, named(covers, 'weekly'));
+        const monthly = spec(account.monthly, named(covers, 'monthly'));
+        const modelLimits = account.models?.flatMap(
+          (window) => spec(window, named(window.name, window.kind)) ?? [],
+        );
         return {
           id,
           providerId,
           label,
-          billing: 'quota' as const,
+          billing: balance ? ('credit' as const) : ('quota' as const),
           ...(short ? { shortLimit: short } : {}),
           ...(weekly ? { weeklyLimit: weekly } : {}),
+          ...(monthly ? { monthlyLimit: monthly } : {}),
+          ...(modelLimits?.length ? { modelLimits } : {}),
+          ...(balance?.of
+            ? {
+                creditBalance: {
+                  label: i18n.t('usage.keyLimit'),
+                  pctLeft: Math.round(Math.max(0, Math.min(1, balance.amount / balance.of)) * 100),
+                  resetLabel: i18n.t('usage.amountOf', {
+                    left: money(balance, balance.amount),
+                    total: money(balance, balance.of),
+                  }),
+                },
+              }
+            : balance
+              ? { balance: money(balance, balance.amount) }
+              : {}),
         };
       };
-      registered.set(id, registry.register({ id, providerId, label, sourceKind: 'quota', meter }));
+      registered.set(
+        id,
+        registry.register({
+          id,
+          providerId,
+          label,
+          sourceKind: limits.balance ? 'credit' : 'quota',
+          meter,
+        }),
+      );
     }
   };
   const load = (): void => {

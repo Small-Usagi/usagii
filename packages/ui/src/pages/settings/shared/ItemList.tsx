@@ -65,7 +65,9 @@ export function ItemList(props: {
                       <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
                     </button>
                   </Show>
-                  <span class="ura-set-harness-note">{item().note}</span>
+                  <span class="ura-set-harness-note" data-clamp="true">
+                    {item().note}
+                  </span>
                 </div>
                 <Show when={item().on !== undefined}>
                   <div class="ura-harness-row-controls">
@@ -89,7 +91,7 @@ export function ItemList(props: {
 export function ListHead(props: {
   readonly id: string;
   readonly title: string;
-  readonly note: string;
+  readonly note?: string;
   readonly children?: JSX.Element;
 }) {
   return (
@@ -98,7 +100,9 @@ export function ListHead(props: {
         <h3 id={props.id} class="ura-set-section-title">
           {props.title}
         </h3>
-        <p class="ura-set-section-note">{props.note}</p>
+        <Show when={props.note}>
+          <p class="ura-set-section-note">{props.note}</p>
+        </Show>
       </div>
       {props.children}
     </div>

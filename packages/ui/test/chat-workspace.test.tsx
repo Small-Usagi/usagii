@@ -1411,7 +1411,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.click(ringA);
       await flush();
       expect(view.getByRole('dialog', { name: 'Usage' })).toBeTruthy();
-      expect(document.body.textContent).toContain('Customize meters…');
+      expect(view.getByRole('button', { name: 'Usage settings' })).toBeTruthy();
       fireEvent.keyDown(document, { key: 'Escape' });
       await flush();
 

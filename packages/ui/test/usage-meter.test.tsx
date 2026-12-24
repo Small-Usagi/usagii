@@ -240,7 +240,7 @@ describe('UsageLimitRings feature', () => {
     expect(view.container.querySelector('fieldset')).toBeNull();
   });
 
-  test('popover has no cache-savings footer and offers Customize meters…', async () => {
+  test('popover has no cache-savings footer and offers the usage settings', async () => {
     const i18n = createI18n('en');
     let customized = 0;
     const view = render(() => (
@@ -263,11 +263,41 @@ describe('UsageLimitRings feature', () => {
       </PrimitiveI18nProvider>
     ));
     fireEvent.click(view.getByRole('button', { name: 'Claude usage' }));
-    const customize = await waitFor(() => view.getByRole('button', { name: 'Customize meters…' }));
+    const customize = await waitFor(() => view.getByRole('button', { name: 'Usage settings' }));
     expect(view.queryByText(/Local cache saved/)).toBeNull();
     expect(view.queryByText(/tokens$/)).toBeNull();
     fireEvent.click(customize);
     expect(customized).toBe(1);
+  });
+
+  test('after new numbers arrive, the card still opens beside its ring', async () => {
+    const meter = (pctLeft: number): ProviderUsageMeterEntry => ({
+      id: 'claude',
+      providerId: 'claude-subscription',
+      label: 'Claude',
+      billing: 'quota',
+      weeklyLimit: { pctLeft, resetLabel: '' },
+    });
+    const [meters, setMeters] = createSignal<readonly ProviderUsageMeterEntry[]>([meter(70)]);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <UsageLimitRings meters={meters} />
+      </PrimitiveI18nProvider>
+    ));
+    const ring = view.getByRole('button', { name: 'Claude usage' });
+    setMeters([meter(60)]);
+    expect(view.getByRole('button', { name: 'Claude usage' })).toBe(ring);
+    ring.getBoundingClientRect = () =>
+      ({ left: 10, top: 400, right: 50, bottom: 440, width: 40, height: 40 }) as DOMRect;
+    fireEvent.click(ring);
+    const card = await waitFor(() => view.getByRole('dialog'));
+    expect(card.style.left).toBe('58px');
+    expect(card.textContent).toContain('60% left');
+    // Numbers in an open card stay current, and only a low one is colored.
+    expect(card.querySelector('[data-low]')).toBeNull();
+    setMeters([meter(3)]);
+    expect(card.textContent).toContain('3% left');
+    expect(card.querySelector('[data-low]')?.textContent).toBe('3% left');
   });
 
   test('triggers have no resting box (bg-transparent border-transparent) and open provider popover on click', async () => {

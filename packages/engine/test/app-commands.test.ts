@@ -91,6 +91,34 @@ describe('CommandFileStore', () => {
     expect(renamed).toHaveLength(64);
   });
 
+  test('a command keeps its group and the frontmatter Settings does not show', () => {
+    const home = tempDir('usagii-cmd-group-');
+    const store = new CommandFileStore(home);
+    store.create({ name: 'ship', description: 'Ship it', prompt: 'Go.', group: '作業 & Git' });
+    const file = join(home, '.usagii', 'commands', 'ship.md');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace('---\nGo.', 'arguments:\n  - branch\n---\nGo.'),
+    );
+    const [ship] = store.list();
+    expect(ship).toMatchObject({ group: '作業 & Git', argumentsSchema: [{ name: 'branch' }] });
+    expect(loadSlashCommands({ userHomeDir: home })[0]?.group).toBe('作業 & Git');
+
+    store.save({
+      from: 'ship',
+      name: 'ship',
+      description: '',
+      prompt: 'Go now.',
+      revision: ship?.revision ?? '',
+    });
+    const [saved] = store.list();
+    expect(saved?.group).toBeUndefined();
+    expect(saved).toMatchObject({ template: 'Go now.', argumentsSchema: [{ name: 'branch' }] });
+    expect(() =>
+      store.create({ name: 'fake', description: '', prompt: 'Go.', group: 'usagii' }),
+    ).toThrow(new AppError('reserved_group'));
+  });
+
   test('refuses names that are invalid, reserved, taken, or a stale save', () => {
     const store = new CommandFileStore(tempDir('usagii-cmd-refuse-'));
     const first = store.create({ name: 'standup', description: '', prompt: 'Go.' });

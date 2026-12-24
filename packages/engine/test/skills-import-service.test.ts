@@ -163,6 +163,7 @@ describe('SkillsImportService: skills.list', () => {
       contentHash: index.toString(16).padStart(64, '0'),
       name: `skill-${index}`,
       description: 'd',
+      manualOnly: false,
       content: 'body',
       primaryPath: `/skills/${index}/SKILL.md`,
       badge: 'Local',

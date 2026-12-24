@@ -14,6 +14,7 @@ import { notificationsText } from './notifications';
 import { pluginsText } from './plugins';
 import { projectText } from './project';
 import { providersText } from './providers';
+import { settingsChangeText } from './settings-change';
 import { settingsSharedText } from './settingsShared';
 import { skillsText } from './skills';
 import { subagentsPageText } from './subagents';
@@ -36,6 +37,7 @@ export const SETTINGS_TEXT_EN = {
   ...pluginsText.en,
   ...projectText.en,
   ...providersText.en,
+  ...settingsChangeText.en,
   ...settingsSharedText.en,
   ...skillsText.en,
   ...subagentsPageText.en,
@@ -59,6 +61,7 @@ export const SETTINGS_TEXT_JA = {
   ...pluginsText.ja,
   ...projectText.ja,
   ...providersText.ja,
+  ...settingsChangeText.ja,
   ...settingsSharedText.ja,
   ...skillsText.ja,
   ...subagentsPageText.ja,
@@ -82,6 +85,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...pluginsText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
+  ...settingsChangeText['zh-Hans'],
   ...settingsSharedText['zh-Hans'],
   ...skillsText['zh-Hans'],
   ...subagentsPageText['zh-Hans'],
@@ -105,6 +109,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...pluginsText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],
+  ...settingsChangeText['zh-Hant'],
   ...settingsSharedText['zh-Hant'],
   ...skillsText['zh-Hant'],
   ...subagentsPageText['zh-Hant'],

@@ -28,6 +28,7 @@ function fakeRpc(initial: AppCommand[]) {
             source: 'custom',
             description: String(params.description ?? ''),
             template: String(params.prompt ?? ''),
+            ...(params.group ? { group: String(params.group) } : {}),
             origin: 'own',
             revision,
           },
@@ -45,6 +46,7 @@ function fakeRpc(initial: AppCommand[]) {
           source: 'custom',
           description: String(params.description ?? ''),
           template: String(params.prompt ?? ''),
+          ...(params.group ? { group: String(params.group) } : {}),
           origin: 'own',
           revision,
         };
@@ -115,6 +117,33 @@ describe('CommandsPage', () => {
       prompt: 'Summarize in three points.',
       revision: 'a'.repeat(64),
     });
+  });
+
+  test('lists the app commands without a page, and own ones under their group', async () => {
+    const page = mount([
+      { ...COMMAND, group: 'Git' },
+      { ...COMMAND, name: 'loose' },
+    ]);
+    await settle();
+    const names = (label: string) =>
+      [
+        ...page.view.getByRole('list', { name: label }).querySelectorAll('.ura-set-harness-name'),
+      ].map((el) => el.textContent?.trim());
+    expect(names('Usagii')).toEqual(['/compact', '/rewind', '/sh', '/spawn:role']);
+    expect(page.view.queryByRole('button', { name: /\/compact/ })).toBeNull();
+    expect(names('Git')).toEqual(['/standup']);
+    expect(names('Your commands')).toEqual(['/loose']);
+
+    // Out of the group again; the group goes away with its last command.
+    fireEvent.click(page.view.getByRole('button', { name: /\/standup/ }));
+    await settle();
+    fireEvent.click(page.view.getByRole('combobox', { name: /^Group/ }));
+    await settle();
+    fireEvent.click(page.view.getByRole('option', { name: 'No group' }));
+    await settle();
+    const save = page.calls.find((call) => call.method === 'commands.save');
+    expect(save?.params).toMatchObject({ from: 'standup', name: 'standup' });
+    expect(save?.params).not.toHaveProperty('group');
   });
 
   test('renames a command from the name field', async () => {

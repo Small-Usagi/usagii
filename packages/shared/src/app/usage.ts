@@ -9,6 +9,10 @@ export const usageWindowSchema = z.strictObject({
 });
 export type UsageWindow = z.infer<typeof usageWindowSchema>;
 
+/** `short` is a limit of a few hours. */
+export const usageLimitKindSchema = z.enum(['short', 'weekly', 'monthly']);
+export type UsageLimitKind = z.infer<typeof usageLimitKindSchema>;
+
 /** What is used of one account. A limit the vendor doesn't report is left out, never guessed. */
 export const accountUsageSchema = z.strictObject({
   id: z.string().min(1).max(128),
@@ -17,6 +21,24 @@ export const accountUsageSchema = z.strictObject({
   /** The limit of a few hours. */
   short: usageWindowSchema.optional(),
   weekly: usageWindowSchema.optional(),
+  monthly: usageWindowSchema.optional(),
+  /** The models the limits above are for, when others have their own. */
+  covers: z.string().min(1).max(128).optional(),
+  /** Limits of single models or groups of models. */
+  models: z
+    .array(
+      usageWindowSchema.extend({ name: z.string().min(1).max(128), kind: usageLimitKindSchema }),
+    )
+    .max(16)
+    .optional(),
+  /** Money left on the account, or of the limit `of` set on its key. */
+  balance: z
+    .strictObject({
+      amount: z.number(),
+      of: z.number().positive().optional(),
+      currency: z.enum(['USD', 'CNY']),
+    })
+    .optional(),
   /** When the vendor was asked. */
   readAt: z.int().positive(),
 });

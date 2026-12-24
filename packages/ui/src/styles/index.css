@@ -17052,6 +17052,98 @@ span.ura-thinking-detail {
   user-select: none;
 }
 
+.ura-settings-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.ura-settings-change-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-settings-change-note[data-access="true"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+/* ChangeList: values before and after */
+.ura-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  margin: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+}
+
+.ura-change-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 2fr;
+  gap: 2px var(--ura-space-3);
+}
+
+.ura-change-label {
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ura-change-value {
+  margin: 0;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-change-old,
+.ura-change-line[data-kind="del"] {
+  color: var(--ura-fg-muted);
+  text-decoration: line-through;
+}
+
+.ura-change-old[data-empty="true"] {
+  text-decoration: none;
+}
+
+.ura-change-arrow {
+  margin-inline: 6px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-change-new {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-change-line {
+  display: block;
+  min-height: 1.5em;
+  white-space: pre-wrap;
+}
+
+.ura-change-line[data-kind="same"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-change-line[data-kind="add"] {
+  color: var(--ura-diff-add-fg);
+}
+
+.ura-change-line[data-kind="add"]::before {
+  content: "+ " / "";
+}
+
+.ura-change-line[data-kind="del"]::before {
+  content: "- " / "";
+}
+
 .ura-approval-sheet-footer {
   display: flex;
   flex-wrap: wrap;
@@ -19599,87 +19691,70 @@ span.ura-thinking-detail {
 }
 
 .ura-usage-popover {
-  width: 296px;
-  padding: 14px 15px;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
 }
 
 .ura-usage-pop-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.ura-usage-pop-brand {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-height: 24px;
 }
 
-.ura-usage-pop-well {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--ura-element-fill-rest);
-  border: 1px solid var(--ura-border-subtle);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.ura-usage-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ura-heading-weight);
   color: var(--ura-fg-primary);
 }
 
 .ura-usage-pop-kind {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ura-fg-muted);
-  white-space: nowrap;
-}
-
-.ura-usage-pop-kind[data-overflow="true"] {
-  color: var(--ura-status-info-fg);
   padding: 1px 8px;
   border-radius: var(--ura-radius-pill);
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  white-space: nowrap;
+  color: var(--ura-status-info-fg);
   background: color-mix(in srgb, var(--ura-status-info-fg) 15%, transparent);
 }
 
-/* The button's label starts where the rows above do. */
-.ura-usage-pop-foot > button {
-  margin-inline-start: calc(-1 * 14px);
+.ura-usage-row {
+  display: grid;
+  gap: 5px;
 }
 
 .ura-usage-row-head {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
+  display: flex;
   align-items: baseline;
-  gap: 10px;
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .ura-usage-row-pct {
-  min-width: 34px;
-  text-align: right;
+  flex-shrink: 0;
+  font-weight: var(--ura-heading-weight);
   font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
 }
 
-.ura-usage-row-pct[data-tone="success"] {
-  color: var(--ura-status-success-fg);
-}
-
-.ura-usage-row-pct[data-tone="warning"] {
-  color: var(--ura-safety-warning-fg);
-}
-
-.ura-usage-row-pct[data-tone="error"] {
+.ura-usage-row-pct[data-low="true"] {
   color: var(--ura-safety-error-fg);
 }
 
-.ura-usage-row-pct[data-tone="info"] {
-  color: var(--ura-status-info-fg);
+.ura-usage-row-reset {
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
 }
 
 .ura-usage-bar-track {

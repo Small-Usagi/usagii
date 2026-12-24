@@ -5,6 +5,7 @@ import {
   harnessBlockerCodeSchema,
   providerApiStyleSchema,
 } from './acp-manifest';
+import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
 import { ProtocolError } from './errors';
@@ -589,6 +590,8 @@ export const pendingApprovalItemSchema = z.strictObject({
   toolKey: z.string().min(1).max(128),
   title: utf8Bytes(1, APPROVAL_TITLE_MAX_BYTES),
   toolKind: z.string().min(1).max(64),
+  /** Set when an agent asks to change Usagii's own settings. Always asked for one at a time. */
+  change: settingsChangeSchema.optional(),
 });
 export type PendingApprovalItem = z.infer<typeof pendingApprovalItemSchema>;
 

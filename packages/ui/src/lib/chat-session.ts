@@ -1979,7 +1979,8 @@ export function createChatSession(
             prev.toolCallId !== a.toolCallId ||
             prev.toolKey !== a.toolKey ||
             prev.title !== a.title ||
-            prev.toolKind !== a.toolKind
+            prev.toolKind !== a.toolKind ||
+            Boolean(prev.change) !== Boolean(a.change)
           );
         });
       if (approvalsChanged) {

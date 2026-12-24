@@ -176,11 +176,13 @@ export {
   harnessInstallErrorSchema,
   harnessInstallSchema,
 } from './app/providers';
+export * from './app/settings-change';
 export {
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
   type SkillText,
+  type SkillUse,
   skillItemSchema,
   skillKey,
   skillTextSchema,
@@ -201,7 +203,12 @@ export {
   updateStateSchema,
   updatesCheckStatusSchema,
 } from './app/updates';
-export { type AccountUsage, accountUsageSchema, type UsageWindow } from './app/usage';
+export {
+  type AccountUsage,
+  accountUsageSchema,
+  type UsageLimitKind,
+  type UsageWindow,
+} from './app/usage';
 export {
   type AlloStylisticSet,
   type AppearanceSettings,

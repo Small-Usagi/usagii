@@ -1,6 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
+import {
+  SettingsChangeView,
+  settingsChangeTag,
+  settingsChangeTitle,
+} from '../../components/chat/SettingsChangeView';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
 import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
@@ -233,19 +238,28 @@ export function ApprovalGateBlock(
           return (
             <div data-pending-approval={item.requestId} class="ura-approval-sheet">
               <div class="ura-approval-sheet-head">
-                <span class="ura-approval-sheet-title">{item.title}</span>
-                <Show when={metaTag().length > 0}>
-                  <span class="ura-approval-sheet-tag">{metaTag()}</span>
+                <span class="ura-approval-sheet-title">
+                  {item.change ? settingsChangeTitle(t, item.change) : item.title}
+                </span>
+                <Show when={item.change ? settingsChangeTag(t, item.change) : metaTag()}>
+                  {(tag) => <span class="ura-approval-sheet-tag">{tag()}</span>}
                 </Show>
               </div>
-              <pre class="ura-approval-code">
-                <Show when={isShell()}>
-                  <span class="ura-approval-code-prompt" aria-hidden="true">
-                    ${' '}
-                  </span>
-                </Show>
-                {codeText()}
-              </pre>
+              <Show
+                when={item.change}
+                fallback={
+                  <pre class="ura-approval-code">
+                    <Show when={isShell()}>
+                      <span class="ura-approval-code-prompt" aria-hidden="true">
+                        ${' '}
+                      </span>
+                    </Show>
+                    {codeText()}
+                  </pre>
+                }
+              >
+                {(change) => <SettingsChangeView change={change()} />}
+              </Show>
               <div class="ura-approval-sheet-footer">
                 <Button
                   variant="destructive"
@@ -257,15 +271,17 @@ export function ApprovalGateBlock(
                   <span>{t('chat.timeline.approvalReject')}</span>
                 </Button>
                 <div class="inline-flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      props.payload.onRespond(item.requestId, 'allow_tool_in_thread');
-                    }}
-                  >
-                    <span>{t('chat.timeline.approvalAllowThread')}</span>
-                  </Button>
+                  <Show when={!item.change}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        props.payload.onRespond(item.requestId, 'allow_tool_in_thread');
+                      }}
+                    >
+                      <span>{t('chat.timeline.approvalAllowThread')}</span>
+                    </Button>
+                  </Show>
                   <Button
                     variant="primary"
                     size="sm"

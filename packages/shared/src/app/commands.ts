@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { slashCommandDefSchema } from '../composer';
+import { itemGroupSchema, slashCommandDefSchema } from '../composer';
 import { type AppEventMap, type AppMethodMap, type AppSettingMap, appMethod } from './contract';
 
 const projectRoot = z.string().min(1).max(1024);
@@ -38,6 +38,8 @@ const commandFields = {
   name: commandName,
   description: z.string().max(COMMAND_DESCRIPTION_MAX),
   prompt: z.string().min(1).max(65_536),
+  /** Leave out for none. */
+  group: itemGroupSchema.optional(),
 };
 
 /** The user's own slash commands: methods, events and settings on the app channel. */

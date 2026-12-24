@@ -12,6 +12,7 @@ import {
   type McpVendor,
   mcpSlug,
   mcpStoredServerSchema,
+  type SettingsChange,
 } from '@usagii/shared';
 import type { ProjectOverridesService } from '../app/project-overrides';
 import { AppError } from '../app/router';
@@ -32,7 +33,12 @@ const IDLE_MS = 10 * 60_000;
 const TOOLS_WAIT_MS = 25_000;
 const CALL_TIMEOUT_MS = 30 * 60_000;
 /** Taken by Usagii's own tools. */
-const RESERVED_SLUGS = new Set(['usagii-subagents', 'usagii-computer', 'usagii']);
+const RESERVED_SLUGS = new Set([
+  'usagii-subagents',
+  'usagii-computer',
+  'usagii-settings',
+  'usagii',
+]);
 
 /** What a chat's turn decides about one tool call. */
 export interface McpAsk {
@@ -43,6 +49,8 @@ export interface McpAsk {
   readonly force: boolean;
   /** Changes nothing, so it may also be asked for in a read-only chat. */
   readonly reads?: boolean;
+  /** Shown on the card instead of the title when it is about Usagii's own settings. */
+  readonly change?: SettingsChange;
 }
 
 export interface McpTurnInput {

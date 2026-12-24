@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { itemGroupSchema } from '../composer';
 import { skillHarnessOriginSchema } from '../skills-import-protocol';
 import {
   type AppEventMap,
@@ -17,15 +18,26 @@ const name = z.string().min(1).max(128);
 const description = z.string().max(4096);
 const instructions = z.string().max(262_144);
 
-/** A skill the user can call as `$name` and that agents read by themselves. */
+/**
+ * When a skill is used. `auto`: agents pick it by themselves, and `$name` works. `ask`: only `$name`.
+ * `off`: neither.
+ */
+export const skillUseSchema = z.enum(['auto', 'ask', 'off']);
+export type SkillUse = z.infer<typeof skillUseSchema>;
+
+/** A skill the user can call as `$name` and, when its `use` is `auto`, that agents pick by themselves. */
 export const skillItemSchema = z.strictObject({
   id: itemId,
   /** Key of the on/off choice in the `skills` settings; plugin skills follow their plugin instead. */
   key: z.string().min(1).max(128),
   name,
   description,
-  /** `user`: the user's own folders. `project`: comes with the repo. `plugin`: comes with a plugin. */
-  scope: z.enum(['user', 'project', 'plugin']),
+  /**
+   * `builtin`: comes with the app and can't be edited. `user`: the user's own folders. `project`: comes with the
+   * repo. `plugin`: comes with a plugin.
+   */
+  scope: z.enum(['builtin', 'user', 'project', 'plugin']),
+  use: skillUseSchema,
   /** Whose folders hold a copy. */
   origins: z.array(skillHarnessOriginSchema).max(6),
   /** Name of the plugin that brings a `plugin` skill. */
@@ -84,6 +96,11 @@ export const SKILLS_METHODS = {
     z.strictObject({ name, description, instructions }),
     z.strictObject({ id: itemId }),
   ),
+  /** Sets when a skill is used. `on` switches it back on the way it was. Answers with the skill as it is now. */
+  'skills.setUse': appMethod(
+    z.strictObject({ id: itemId, use: z.enum([...skillUseSchema.options, 'on']) }),
+    skillTextSchema,
+  ),
   'skills.delete': appMethod(
     z.strictObject({ id: itemId, project: projectRoot.optional() }),
     z.strictObject({}),
@@ -98,5 +115,14 @@ export const SKILLS_EVENTS = {
 } as const satisfies AppEventMap;
 
 export const SKILLS_SETTINGS = {
-  skills: appSetting(switchListSchema, SWITCH_LIST_DEFAULTS, ['projectEnabled']),
+  skills: appSetting(
+    switchListSchema.extend({
+      /** Skills that wait for `$name` when they are on. For the user's own, the skill's file decides. */
+      instructed: z.record(z.string().min(1).max(128), z.boolean()),
+      /** Skill key to the name of the user's group it stands in. */
+      groups: z.record(z.string().min(1).max(128), itemGroupSchema),
+    }),
+    { ...SWITCH_LIST_DEFAULTS, instructed: {}, groups: {} },
+    ['projectEnabled'],
+  ),
 } as const satisfies AppSettingMap;

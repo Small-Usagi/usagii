@@ -53,6 +53,7 @@ import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
 import { HarnessIcon } from './composer/harness-icons';
 import { type ComposerTone, IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
+import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
@@ -1171,12 +1172,19 @@ function SideChatApprovalCard(props: {
       <div class="ura-sa-sc-approval-head">
         <ShieldAlert class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
         <div class="ura-sa-sc-approval-copy">
-          <span class="ura-sa-sc-approval-title">{props.approval.title}</span>
-          <Show when={props.approval.toolKey}>
+          <span class="ura-sa-sc-approval-title">
+            {props.approval.change
+              ? settingsChangeTitle(t, props.approval.change)
+              : props.approval.title}
+          </span>
+          <Show when={!props.approval.change && props.approval.toolKey}>
             <span class="ura-sa-sc-approval-key font-code">{props.approval.toolKey}</span>
           </Show>
         </div>
       </div>
+      <Show when={props.approval.change}>
+        {(change) => <SettingsChangeView change={change()} />}
+      </Show>
       <div class="ura-sa-gate-split">
         <Button
           variant="destructive"
