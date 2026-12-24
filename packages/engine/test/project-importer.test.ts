@@ -74,8 +74,7 @@ describe('ProjectImporter (~/.claude & ~/.codex -> bun:sqlite WAL)', () => {
     const first = await importExternalProjects({
       db,
       principalId: 'principal-test',
-      claudeDir,
-      codexDir,
+      home: root,
       now: () => 1_700_000_000_000,
     });
 
@@ -93,15 +92,14 @@ describe('ProjectImporter (~/.claude & ~/.codex -> bun:sqlite WAL)', () => {
     const second = await importExternalProjects({
       db,
       principalId: 'principal-test',
-      claudeDir,
-      codexDir,
+      home: root,
       now: () => 1_700_000_000_001,
     });
 
     expect(second.projectsImported).toBe(0);
     expect(second.threadsImported).toBe(0);
     expect(second.turnsImported).toBe(0);
-    expect(second.skippedDuplicates).toBeGreaterThanOrEqual(4);
+    expect(second.skippedDuplicates).toBe(2);
     db.close();
   });
 
@@ -176,8 +174,7 @@ describe('ProjectImporter (~/.claude & ~/.codex -> bun:sqlite WAL)', () => {
     const summary = await importExternalProjects({
       db,
       principalId: 'principal-test',
-      claudeDir,
-      codexDir,
+      home: root,
       now: () => 1_700_000_000_000,
     });
 
@@ -212,8 +209,7 @@ describe('ProjectImporter (~/.claude & ~/.codex -> bun:sqlite WAL)', () => {
     const summary = await importExternalProjects({
       db,
       principalId: 'principal-test',
-      claudeDir,
-      codexDir: join(root, '.codex-empty'),
+      home: root,
       now: () => 1_700_000_000_000,
     });
 

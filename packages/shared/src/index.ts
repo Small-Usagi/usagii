@@ -131,6 +131,13 @@ export {
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
+  IMPORT_PROJECT_MAX,
+  IMPORT_RECENT_DAYS,
+  IMPORT_SOURCES,
+  type ImportProject,
+  type ImportSource,
+} from './app/imports';
+export {
   isWebAddress,
   MCP_INTEGRATIONS,
   MCP_MAX_SERVERS,

@@ -412,6 +412,7 @@ async function main(): Promise<void> {
       host,
       worker,
       dbPath: path,
+      principalId,
       schemaVersion: opened.schemaVersion,
       pipeName,
       chat,
