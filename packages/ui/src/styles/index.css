@@ -3328,7 +3328,7 @@ body,
   }
 
   .ura-timeline-compacting-glyph {
-    animation: ura-compacting-breathe 1.6s var(--ura-motion-ease) infinite;
+    animation: ura-compacting-breathe 2s ease-in-out infinite;
   }
 }
 
@@ -3338,10 +3338,10 @@ body,
   }
 }
 
+/* A soft fade, no change of shape: the glyph dims and comes back while compaction runs. */
 @keyframes ura-compacting-breathe {
   50% {
-    transform: scaleY(0.72);
-    opacity: 0.6;
+    opacity: 0.4;
   }
 }
 

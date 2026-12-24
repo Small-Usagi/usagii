@@ -8,13 +8,13 @@ import type {
 } from '../../../lib/chat-session';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import {
+  AiContentGenerator,
   ArrowRight,
   Check,
   ChevronRight,
   Columns2,
   Copy,
   FileText,
-  ListCollapse,
 } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown/MarkdownStream';
 import { Collapse, ShimmerText } from '../../../primitives/motion';
@@ -375,7 +375,7 @@ export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
   const summary = () => props.compaction.summaryMd ?? '';
   const label = () => (
     <span class="ura-timeline-divider-route">
-      <ListCollapse class="ura-timeline-divider-glyph" aria-hidden="true" />
+      <AiContentGenerator class="ura-timeline-divider-glyph" aria-hidden="true" />
       <span class="ura-timeline-divider-title">{t('chat.divider.compacted.title')}</span>
     </span>
   );
@@ -591,7 +591,7 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
             onToggle={() => setChoice({ startedAt: props.compaction.startedAt, open: !open() })}
           >
             <span class="ura-timeline-divider-route">
-              <ListCollapse
+              <AiContentGenerator
                 class="ura-timeline-divider-glyph ura-timeline-compacting-glyph"
                 aria-hidden="true"
               />
