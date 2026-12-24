@@ -31,7 +31,6 @@ import {
   sendQueueModeSchema,
 } from './model-controls';
 import { AutoVerifyConfigSchema } from './permissions';
-import { USER_TURN_PROMPT_MAX_BYTES } from './shell';
 import {
   ChecklistSyncProposalSchema,
   CLIPBOARD_MAX_BYTES,
@@ -39,6 +38,7 @@ import {
   SessionRecapSchema,
   ThreadTitleSourceSchema,
 } from './polish';
+import { USER_TURN_PROMPT_MAX_BYTES } from './shell';
 import {
   repoAgentImportCandidateSchema,
   repoAgentScanErrorSchema,
