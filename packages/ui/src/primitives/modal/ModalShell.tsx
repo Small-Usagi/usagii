@@ -65,7 +65,7 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - The close control is always the 32×32 icon-only pill beside the title (never a text pill). `children` is optional, so a confirm dialog is title + description + `footer` actions with no empty body.
  * - Enforces `size` (`sm | md | lg | xl | palette`) and `dismissible` guard via CSS classes (zero raw literals).
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
- * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm), `AnnotationSendPreviewDialog`
+ * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm)
  */
 export function ModalShell(props: ModalShellProps): JSX.Element {
   const dismissible = (): boolean => props.dismissible !== false;

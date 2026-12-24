@@ -1,17 +1,10 @@
 import {
-  type AnnotationSendPreview,
-  type AnnotationShape,
-  annotationSendPreviewSchema,
-  annotationShapeSchema,
   BROWSER_DEVICE_PRESET_GROUPS,
-  type CssSpaceRect,
   CUSTOM_DEVICE_ID,
   CUSTOM_DEVICE_LABEL_KEY,
   DEVICE_SIDE_MAX,
   DEVICE_SIDE_MIN,
   type DeviceDescriptor,
-  type FrozenFrameMetadata,
-  type NormalizedRect,
   RESPONSIVE_DEVICE,
   RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
@@ -33,16 +26,6 @@ import { createSyncedSignal } from './sync-signal';
 /** The overlay registry's key for the isolated preview window's native view. */
 const PREVIEW_WINDOW_VIEW_KEY = 'preview-window';
 
-export type PreviewAnnotationTool = 'box' | 'freehand' | 'arrow' | 'text';
-
-export interface KeyboardCursorState {
-  readonly active: boolean;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 export interface MixedDpiSummary {
   readonly mixed: boolean;
   readonly hostDpiScale: number;
@@ -54,7 +37,6 @@ export interface MixedDpiSummary {
 export interface PreviewSessionOptions {
   readonly ipc: PreviewIpcPort;
   readonly hostDpiScale?: number;
-  readonly defaultTextLabel?: string;
   readonly onNativeVisibilityChange?: (visible: boolean) => void;
 }
 
@@ -71,34 +53,14 @@ export interface PreviewSession extends DeviceControl {
   status: Accessor<PreviewBrokerStatusSnapshot>;
   urlInput: Accessor<string>;
   mixedDpi: Accessor<MixedDpiSummary>;
-  frozenFrame: Accessor<FrozenFrameMetadata | null>;
-  tool: Accessor<PreviewAnnotationTool>;
-  shapes: Accessor<readonly AnnotationShape[]>;
-  cursor: Accessor<KeyboardCursorState>;
-  noteText: Accessor<string>;
-  sendPreview: Accessor<AnnotationSendPreview | null>;
-  sendOpen: Accessor<boolean>;
   coveredByOverlay: Accessor<boolean>;
   nativeVisible: Accessor<boolean>;
   busy: Accessor<boolean>;
   errorCode: Accessor<string | null>;
   statusAnnouncement: Accessor<string>;
-  sentCount: Accessor<number>;
   loadStatus(): Promise<void>;
   setUrlInput(url: string): void;
   navigateTo(url?: string): Promise<boolean>;
-  toggleFreeze(): Promise<void>;
-  freezeFrame(): Promise<boolean>;
-  unfreezeFrame(): void;
-  selectTool(tool: PreviewAnnotationTool): void;
-  setNoteText(text: string): void;
-  startKeyboardPlacement(): void;
-  handleAnnotationKey(key: string, shiftKey?: boolean): boolean;
-  addShape(shape: AnnotationShape): void;
-  clearShapes(): void;
-  openSendPreview(): Promise<AnnotationSendPreview | null>;
-  closeSendPreview(): void;
-  confirmSend(): Promise<boolean>;
   setCoveredByOverlay(covered: boolean): void;
   setBounds(bounds: PreviewViewportBounds): void;
   focusPreview(): Promise<void>;
@@ -146,14 +108,6 @@ const INITIAL_STATUS: PreviewBrokerStatusSnapshot = {
   blockedReasonCode: 'isolation_blocked',
 };
 
-const INITIAL_CURSOR: KeyboardCursorState = {
-  active: false,
-  x: 0.2,
-  y: 0.2,
-  width: 0.25,
-  height: 0.2,
-};
-
 const SECRET_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1[REDACTED]'],
   [/\bsk-[A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]'],
@@ -163,7 +117,7 @@ const SECRET_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   ],
 ];
 
-/** Scrubs common credentials/tokens from annotation notes before previewing or sending. */
+/** Scrubs common credentials/tokens from text kept in the browser history. */
 export function redactPreviewNote(text: string): string {
   let out = text;
   for (const [pattern, replacement] of SECRET_RULES) {
@@ -234,85 +188,6 @@ export function computeMixedDpiNotice(
   };
 }
 
-function clampUnit(value: number): number {
-  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
-}
-
-/** Extracts a bounded normalized rectangle for any of the 4 annotation tools. */
-export function shapeToNormalizedRect(shape: AnnotationShape): NormalizedRect {
-  switch (shape.tool) {
-    case 'box':
-      return shape.rect;
-    case 'freehand': {
-      let minX = 1;
-      let minY = 1;
-      let maxX = 0;
-      let maxY = 0;
-      for (const pt of shape.points) {
-        minX = Math.min(minX, pt.x);
-        minY = Math.min(minY, pt.y);
-        maxX = Math.max(maxX, pt.x);
-        maxY = Math.max(maxY, pt.y);
-      }
-      return {
-        x: minX,
-        y: minY,
-        width: Math.max(0.01, clampUnit(maxX - minX)),
-        height: Math.max(0.01, clampUnit(maxY - minY)),
-      };
-    }
-    case 'arrow': {
-      const minX = Math.min(shape.from.x, shape.to.x);
-      const minY = Math.min(shape.from.y, shape.to.y);
-      return {
-        x: minX,
-        y: minY,
-        width: Math.max(0.01, clampUnit(Math.abs(shape.to.x - shape.from.x))),
-        height: Math.max(0.01, clampUnit(Math.abs(shape.to.y - shape.from.y))),
-      };
-    }
-    case 'text':
-      return {
-        x: shape.at.x,
-        y: shape.at.y,
-        width: 0.01,
-        height: 0.01,
-      };
-  }
-}
-
-/** Projects normalized [0..1] geometry onto document CSS coordinates matching M5 engine transforms. */
-export function normalizedRectToCss(
-  rect: NormalizedRect,
-  frame: FrozenFrameMetadata,
-): CssSpaceRect {
-  return {
-    x: frame.scrollX + (rect.x * frame.viewportWidthCss) / frame.zoom,
-    y: frame.scrollY + (rect.y * frame.viewportHeightCss) / frame.zoom,
-    width: (rect.width * frame.viewportWidthCss) / frame.zoom,
-    height: (rect.height * frame.viewportHeightCss) / frame.zoom,
-  };
-}
-
-function unionNormalizedRect(rects: readonly NormalizedRect[]): NormalizedRect {
-  let minX = 1;
-  let minY = 1;
-  let maxX = 0;
-  let maxY = 0;
-  for (const r of rects) {
-    minX = Math.min(minX, r.x);
-    minY = Math.min(minY, r.y);
-    maxX = Math.max(maxX, r.x + r.width);
-    maxY = Math.max(maxY, r.y + r.height);
-  }
-  return {
-    x: clampUnit(minX),
-    y: clampUnit(minY),
-    width: clampUnit(maxX - minX),
-    height: clampUnit(maxY - minY),
-  };
-}
-
 export function validateTargetUrl(raw: string): string {
   const trimmed = raw.trim();
   let parsed: URL;
@@ -347,50 +222,17 @@ function errorCodeOf(error: unknown): string {
   return 'operation_failed';
 }
 
-function buildFallbackFrame(
-  status: PreviewBrokerStatusSnapshot,
-  device: DeviceDescriptor,
-  hostDpiScale: number,
-): FrozenFrameMetadata {
-  return {
-    targetId: status.targetId,
-    frameId: `frame-${status.navigationGeneration}`,
-    navigationGeneration: status.navigationGeneration,
-    pageUrl: status.url,
-    viewportWidthCss: device.viewportWidth,
-    viewportHeightCss: device.viewportHeight,
-    imageWidthPx: Math.round(device.viewportWidth * device.deviceScaleFactor),
-    imageHeightPx: Math.round(device.viewportHeight * device.deviceScaleFactor),
-    scrollX: 0,
-    scrollY: 0,
-    zoom: 1,
-    deviceScaleFactor: device.deviceScaleFactor,
-    hostDpiScale,
-    screenshotHash: '0'.repeat(64),
-    capturedAt: Date.now(),
-  };
-}
-
-/** Reactive SolidJS state machine for M5 preview isolation, devices, frozen annotations and explicit send. */
+/** Reactive SolidJS state machine for M5 preview isolation and devices. */
 export function createPreviewSession(options: PreviewSessionOptions): PreviewSession {
   const hostDpi = options.hostDpiScale ?? 1;
-  const defaultLabel = options.defaultTextLabel ?? 'UI annotation';
   const [status, setStatus] = createSyncedSignal<PreviewBrokerStatusSnapshot>(INITIAL_STATUS);
   const [urlInput, setUrlInput] = createSyncedSignal(INITIAL_STATUS.url);
   const [device, setDevice] = createSyncedSignal<DeviceDescriptor>(RESPONSIVE_DEVICE);
-  const [frozenFrame, setFrozenFrame] = createSyncedSignal<FrozenFrameMetadata | null>(null);
-  const [tool, setTool] = createSyncedSignal<PreviewAnnotationTool>('box');
-  const [shapes, setShapes] = createSyncedSignal<readonly AnnotationShape[]>([]);
-  const [cursor, setCursor] = createSyncedSignal<KeyboardCursorState>(INITIAL_CURSOR);
-  const [noteText, setNoteText] = createSyncedSignal('');
-  const [sendPreview, setSendPreview] = createSyncedSignal<AnnotationSendPreview | null>(null);
-  const [sendOpen, setSendOpen] = createSyncedSignal(false);
   const [coveredByOverlay, setCoveredSignal] = createSyncedSignal(false);
   const [nativeVisible, setNativeVisible] = createSyncedSignal(true);
   const [busy, setBusy] = createSyncedSignal(false);
   const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
   const [statusAnnouncement, setStatusAnnouncement] = createSyncedSignal('');
-  const [sentCount, setSentCount] = createSyncedSignal(0);
   // M5 fix: the isolated WebView2 child webview must be opened before the first navigate.
   // Recreated sessions start unopened; loadStatus adopts a backend-reported webview.
   let windowOpened = false;
@@ -423,7 +265,7 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
   }
 
   function refreshVisibility(): void {
-    syncNativeVisibility(!coveredByOverlay() && !sendOpen());
+    syncNativeVisibility(!coveredByOverlay());
   }
 
   async function loadStatus(): Promise<void> {
@@ -470,10 +312,6 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
       }
       setStatus(next);
       setUrlInput(next.url);
-      setFrozenFrame(null);
-      setShapes([]);
-      setSendPreview(null);
-      setSendOpen(false);
       setErrorCode(null);
       setStatusAnnouncement('preview.announce.navigated');
       refreshVisibility();
@@ -490,265 +328,6 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     device,
     setDevice,
   );
-
-  async function freezeFrame(): Promise<boolean> {
-    if (status().isolationVerdict === 'blocked') {
-      setErrorCode('isolation_blocked');
-      return false;
-    }
-    setBusy(true);
-    try {
-      const latest = await options.ipc.getStatus();
-      setStatus(latest);
-      if (latest.isolationVerdict === 'blocked') {
-        setErrorCode(latest.blockedReasonCode ?? 'isolation_blocked');
-        return false;
-      }
-      const captured = options.ipc.captureFrozenFrame
-        ? await options.ipc.captureFrozenFrame()
-        : buildFallbackFrame(latest, device(), hostDpi);
-      setFrozenFrame(captured);
-      setShapes([]);
-      setSendPreview(null);
-      setErrorCode(null);
-      setStatusAnnouncement('preview.announce.frozen');
-      return true;
-    } catch (error) {
-      setErrorCode(errorCodeOf(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function unfreezeFrame(): void {
-    setFrozenFrame(null);
-    setCursor(INITIAL_CURSOR);
-    setSendPreview(null);
-    setSendOpen(false);
-    refreshVisibility();
-    setStatusAnnouncement('preview.announce.unfrozen');
-  }
-
-  async function toggleFreeze(): Promise<void> {
-    if (frozenFrame()) {
-      unfreezeFrame();
-      return;
-    }
-    await freezeFrame();
-  }
-
-  function startKeyboardPlacement(): void {
-    if (!frozenFrame() || status().isolationVerdict === 'blocked') {
-      setErrorCode(status().isolationVerdict === 'blocked' ? 'isolation_blocked' : 'not_frozen');
-      return;
-    }
-    setCursor({ ...INITIAL_CURSOR, active: true });
-    setErrorCode(null);
-    setStatusAnnouncement('preview.announce.placementStarted');
-  }
-
-  function addShape(shape: AnnotationShape): void {
-    const valid = annotationShapeSchema.parse(shape);
-    setShapes((prev) => [...prev, valid]);
-    setStatusAnnouncement('preview.announce.shapeCommitted');
-  }
-
-  function commitKeyboardCursor(): void {
-    const c = cursor();
-    const x2 = clampUnit(c.x + c.width);
-    const y2 = clampUnit(c.y + c.height);
-    const currentTool = tool();
-    if (currentTool === 'box') {
-      addShape({
-        tool: 'box',
-        rect: { x: c.x, y: c.y, width: Math.max(0.02, c.width), height: Math.max(0.02, c.height) },
-      });
-    } else if (currentTool === 'freehand') {
-      addShape({
-        tool: 'freehand',
-        points: [
-          { x: c.x, y: c.y },
-          { x: clampUnit((c.x + x2) / 2), y: y2 },
-          { x: x2, y: c.y },
-        ],
-      });
-    } else if (currentTool === 'arrow') {
-      addShape({
-        tool: 'arrow',
-        from: { x: c.x, y: c.y },
-        to: { x: x2, y: y2 },
-      });
-    } else {
-      const label = noteText().trim() || defaultLabel;
-      addShape({
-        tool: 'text',
-        at: { x: c.x, y: c.y },
-        label,
-      });
-    }
-    setCursor((prev) => ({ ...prev, active: false }));
-  }
-
-  function handleAnnotationKey(key: string, shiftKey = false): boolean {
-    const c = cursor();
-    if (!c.active) {
-      return false;
-    }
-    const step = 0.04;
-    if (key === 'Escape') {
-      setCursor((prev) => ({ ...prev, active: false }));
-      setStatusAnnouncement('preview.announce.placementCancelled');
-      return true;
-    }
-    if (key === 'Enter' || key === ' ') {
-      commitKeyboardCursor();
-      return true;
-    }
-    if (key === 'ArrowRight') {
-      setCursor((prev) =>
-        shiftKey
-          ? { ...prev, width: clampUnit(Math.max(0.04, prev.width + step)) }
-          : { ...prev, x: clampUnit(prev.x + step) },
-      );
-      return true;
-    }
-    if (key === 'ArrowLeft') {
-      setCursor((prev) =>
-        shiftKey
-          ? { ...prev, width: clampUnit(Math.max(0.04, prev.width - step)) }
-          : { ...prev, x: clampUnit(prev.x - step) },
-      );
-      return true;
-    }
-    if (key === 'ArrowDown') {
-      setCursor((prev) =>
-        shiftKey
-          ? { ...prev, height: clampUnit(Math.max(0.04, prev.height + step)) }
-          : { ...prev, y: clampUnit(prev.y + step) },
-      );
-      return true;
-    }
-    if (key === 'ArrowUp') {
-      setCursor((prev) =>
-        shiftKey
-          ? { ...prev, height: clampUnit(Math.max(0.04, prev.height - step)) }
-          : { ...prev, y: clampUnit(prev.y - step) },
-      );
-      return true;
-    }
-    return false;
-  }
-
-  function validateAndBuildPreview(
-    liveStatus: PreviewBrokerStatusSnapshot,
-  ): AnnotationSendPreview | null {
-    const frame = frozenFrame();
-    if (!frame || shapes().length === 0) {
-      setErrorCode('not_frozen');
-      return null;
-    }
-    setStatus(liveStatus);
-    if (liveStatus.isolationVerdict === 'blocked') {
-      setErrorCode(liveStatus.blockedReasonCode ?? 'isolation_blocked');
-      return null;
-    }
-    if (
-      liveStatus.navigationGeneration !== frame.navigationGeneration ||
-      liveStatus.url !== frame.pageUrl
-    ) {
-      setErrorCode('stale_navigation');
-      return null;
-    }
-    const normRects = shapes().map(shapeToNormalizedRect);
-    const boundingRegionNorm = unionNormalizedRect(normRects);
-    const boundingRegionCss = normalizedRectToCss(boundingRegionNorm, frame);
-    return annotationSendPreviewSchema.parse({
-      targetId: frame.targetId,
-      frameId: frame.frameId,
-      navigationGeneration: frame.navigationGeneration,
-      screenshotHash: frame.screenshotHash,
-      boundingRegionNorm,
-      boundingRegionCss,
-      shapeCount: shapes().length,
-      redactedText: redactPreviewNote(noteText()),
-      autoForwardToProvider: false,
-    });
-  }
-
-  async function openSendPreview(): Promise<AnnotationSendPreview | null> {
-    if (!frozenFrame() || shapes().length === 0) {
-      setErrorCode('not_frozen');
-      setSendOpen(false);
-      refreshVisibility();
-      return null;
-    }
-    setBusy(true);
-    try {
-      const liveStatus = await options.ipc.getStatus();
-      const preview = validateAndBuildPreview(liveStatus);
-      if (!preview) {
-        setSendOpen(false);
-        refreshVisibility();
-        return null;
-      }
-      setSendPreview(preview);
-      setSendOpen(true);
-      setErrorCode(null);
-      refreshVisibility();
-      return preview;
-    } catch (error) {
-      setErrorCode(errorCodeOf(error));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function closeSendPreview(): void {
-    setSendOpen(false);
-    refreshVisibility();
-  }
-
-  async function confirmSend(): Promise<boolean> {
-    const frame = frozenFrame();
-    if (!frame || shapes().length === 0) {
-      setErrorCode('not_frozen');
-      setSendOpen(false);
-      refreshVisibility();
-      return false;
-    }
-    setBusy(true);
-    try {
-      const liveStatus = await options.ipc.getStatus();
-      const preview = validateAndBuildPreview(liveStatus);
-      if (!preview) {
-        setSendOpen(false);
-        refreshVisibility();
-        return false;
-      }
-      const cssMapping = shapes().map((s) => normalizedRectToCss(shapeToNormalizedRect(s), frame));
-      if (options.ipc.sendAnnotation) {
-        await options.ipc.sendAnnotation({
-          preview,
-          shapes: shapes(),
-          cssMapping,
-        });
-      }
-      setSentCount((n) => n + 1);
-      setSendPreview(preview);
-      setSendOpen(false);
-      setErrorCode(null);
-      setStatusAnnouncement('preview.announce.sent');
-      refreshVisibility();
-      return true;
-    } catch (error) {
-      setErrorCode(errorCodeOf(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function setCoveredByOverlay(covered: boolean): void {
     setCoveredSignal(covered);
@@ -786,19 +365,11 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     urlInput,
     device,
     mixedDpi,
-    frozenFrame,
-    tool,
-    shapes,
-    cursor,
-    noteText,
-    sendPreview,
-    sendOpen,
     coveredByOverlay,
     nativeVisible,
     busy,
     errorCode,
     statusAnnouncement,
-    sentCount,
     loadStatus,
     setUrlInput,
     navigateTo,
@@ -806,18 +377,6 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     setDeviceSize,
     rotateDevice,
     toggleTouch,
-    toggleFreeze,
-    freezeFrame,
-    unfreezeFrame,
-    selectTool: setTool,
-    setNoteText,
-    startKeyboardPlacement,
-    handleAnnotationKey,
-    addShape,
-    clearShapes: () => setShapes([]),
-    openSendPreview,
-    closeSendPreview,
-    confirmSend,
     setCoveredByOverlay,
     setBounds,
     focusPreview,

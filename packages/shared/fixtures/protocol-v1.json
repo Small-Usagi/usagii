@@ -342,6 +342,9 @@
     "browser.credential.request",
     "browser.credential.cancel",
     "browser.credential.receipt",
+    "browser.annotation.set",
+    "browser.annotation.state",
+    "browser.annotation.created",
     "app.call",
     "app.result",
     "app.event"
@@ -1496,6 +1499,36 @@
     {
       "name": "browser-credential-receipt-suffix-rejected",
       "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.receipt\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"status\":\"filled\",\"fieldKind\":\"password\",\"origin\":\"https://example.com\",\"suffix\":\"1234\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-annotation-set-ok",
+      "raw": "{\"v\":1,\"id\":\"a1\",\"type\":\"browser.annotation.set\",\"payload\":{\"tabId\":\"preview-1\",\"mode\":\"element\",\"pinned\":false,\"theme\":{\"accent\":\"#f5c451\",\"onAccent\":\"#191408\",\"surface\":\"#1d1c20\",\"text\":\"#f4f2ee\",\"mutedText\":\"#ada79e\",\"border\":\"#908a82\",\"hover\":\"#f5f2ec14\",\"focusRing\":\"#f5c451\",\"danger\":\"#ff8a80\",\"font\":\"Inter, system-ui\",\"reducedMotion\":false},\"labels\":{\"comment\":\"Comment\",\"placeholder\":\"What should change?\",\"add\":\"Add\",\"undo\":\"Undo last stroke\",\"pin\":\"Keep this tool on\",\"cancel\":\"Cancel\",\"area\":\"Area\",\"palette\":\"Annotation tools\",\"move\":\"Move palette\",\"toolElement\":\"Pick an element\",\"toolArea\":\"Highlight an area\",\"toolDraw\":\"Draw on the page\",\"failed\":\"Could not add this note.\"}}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-annotation-set-css-injection-rejected",
+      "raw": "{\"v\":1,\"id\":\"a1\",\"type\":\"browser.annotation.set\",\"payload\":{\"tabId\":\"preview-1\",\"mode\":\"element\",\"pinned\":false,\"theme\":{\"accent\":\"red;}*{display:none\",\"onAccent\":\"#191408\",\"surface\":\"#1d1c20\",\"text\":\"#f4f2ee\",\"mutedText\":\"#ada79e\",\"border\":\"#908a82\",\"hover\":\"#f5f2ec14\",\"focusRing\":\"#f5c451\",\"danger\":\"#ff8a80\",\"font\":\"Inter, system-ui\",\"reducedMotion\":false},\"labels\":{\"comment\":\"Comment\",\"placeholder\":\"What should change?\",\"add\":\"Add\",\"undo\":\"Undo last stroke\",\"pin\":\"Keep this tool on\",\"cancel\":\"Cancel\",\"area\":\"Area\",\"palette\":\"Annotation tools\",\"move\":\"Move palette\",\"toolElement\":\"Pick an element\",\"toolArea\":\"Highlight an area\",\"toolDraw\":\"Draw on the page\",\"failed\":\"Could not add this note.\"}}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-annotation-state-ok",
+      "raw": "{\"v\":1,\"id\":\"a1\",\"type\":\"browser.annotation.state\",\"payload\":{\"tabId\":\"preview-1\",\"mode\":\"off\",\"pinned\":false,\"reason\":\"navigated\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-annotation-created-ok",
+      "raw": "{\"v\":1,\"id\":\"a1\",\"type\":\"browser.annotation.created\",\"payload\":{\"tabId\":\"preview-1\",\"annotation\":{\"id\":\"ann-0000000000000000\",\"kind\":\"browser_annotation\",\"mode\":\"element\",\"url\":\"http://localhost:5173/\",\"viewport\":{\"width\":800,\"height\":600,\"dpr\":1},\"region\":{\"x\":1,\"y\":2,\"width\":30,\"height\":10},\"comment\":\"Fix padding\",\"screenshot\":{\"digest\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"mediaType\":\"image/png\",\"width\":800,\"height\":600},\"targets\":[{\"selector\":\"#buy\",\"tag\":\"button\",\"rect\":{\"x\":1,\"y\":2,\"width\":30,\"height\":10}}],\"createdAt\":1}}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-annotation-created-inline-image-rejected",
+      "raw": "{\"v\":1,\"id\":\"a1\",\"type\":\"browser.annotation.created\",\"payload\":{\"tabId\":\"preview-1\",\"annotation\":{\"id\":\"ann-0000000000000000\",\"kind\":\"browser_annotation\",\"mode\":\"element\",\"url\":\"http://localhost:5173/\",\"viewport\":{\"width\":800,\"height\":600,\"dpr\":1},\"region\":{\"x\":1,\"y\":2,\"width\":30,\"height\":10},\"comment\":\"Fix padding\",\"screenshot\":{\"digest\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"mediaType\":\"image/png\",\"width\":800,\"height\":600,\"data\":\"aW1n\"},\"targets\":[{\"selector\":\"#buy\",\"tag\":\"button\",\"rect\":{\"x\":1,\"y\":2,\"width\":30,\"height\":10}}],\"createdAt\":1}}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     },

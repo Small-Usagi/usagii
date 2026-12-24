@@ -75,6 +75,7 @@ import {
   draftTitle,
   failImageSlot,
   type OrderedDraftState,
+  rememberAnnotations,
   reserveImageSlotAt,
   resolveImageSlot,
   toPlainPrompt,
@@ -2786,10 +2787,11 @@ export function createChatSession(
     }
     try {
       setErrorCode(null);
-      const attached = draft?.parts.some(
-        (part) => part.kind === 'image' || part.kind === 'forge_ref',
+      const attached = draft?.parts.some((part) => part.kind !== 'text' && part.kind !== 'mention');
+      const hasImage = draft?.parts.some(
+        (part) => part.kind === 'image' || part.kind === 'browser_annotation',
       );
-      const hasImage = draft?.parts.some((part) => part.kind === 'image');
+      if (draft) rememberAnnotations(draft);
       const selection = turnSelection();
       const accepted = await ipc.sendTurn({
         threadId: tid,

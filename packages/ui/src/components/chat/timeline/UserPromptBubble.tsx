@@ -8,7 +8,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { Check, Copy, FileTypeIcon, MessageSquare } from '../../../primitives/icon';
+import { Check, Copy, FileTypeIcon, Globe, MessageSquare } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
@@ -24,11 +24,12 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file or session, and a `!file:` mention, into the text. */
-const REFERENCE = /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
+/** How the composer writes an attached file, session or browser annotation, and a `!file:` mention, into the text. */
+const REFERENCE =
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
 const CHIP = 'ura-chat-ref-chip';
 
-/** Message text with each attached file or session shown as a chip instead of its raw reference. */
+/** Message text with each attached file, session or annotation shown as a chip instead of its raw reference. */
 export function MessageText(props: { readonly text: string }): JSX.Element {
   const pieces = createMemo(() => {
     const out: Array<string | { kind: string; target: string; label: string }> = [];
@@ -48,11 +49,14 @@ export function MessageText(props: { readonly text: string }): JSX.Element {
     <For each={pieces()}>
       {(piece) => {
         if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
-        const isFile = piece.kind !== 'session';
+        const isFile = piece.kind === 'file' || piece.kind === 'folder';
+        const title = isFile ? piece.target : piece.kind === 'browser' ? piece.label : undefined;
         return (
-          <span class={CHIP} title={isFile ? piece.target : undefined} data-reference={piece.kind}>
+          <span class={CHIP} title={title} data-reference={piece.kind}>
             {isFile ? (
               <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+            ) : piece.kind === 'browser' ? (
+              <Globe class="size-3 shrink-0" aria-hidden="true" />
             ) : (
               <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
             )}

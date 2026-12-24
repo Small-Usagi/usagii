@@ -240,7 +240,7 @@ export function AddProjectPopover(props: AddProjectPopoverProps): JSX.Element {
                 setMode('menu');
               }}
             >
-              {t('preview.dialog.cancel')}
+              {t('chat.threads.removalCancel')}
             </Button>
             <Button
               type="submit"

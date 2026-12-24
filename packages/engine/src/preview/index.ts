@@ -1,23 +1,4 @@
 export {
-  computeBoundingNormalizedRect,
-  cssSpaceToNormalized,
-  extractStableLocators,
-  type ImageAnnotationShape,
-  imageToNormalized,
-  normalizedToCssSpace,
-  normalizedToImage,
-  projectAnnotationShapeToCss,
-  transformAnnotationShapeToNormalized,
-} from './annotation-coords';
-export {
-  AnnotationStoreError,
-  type AnnotationStoreErrorCode,
-  buildAnnotationSendPreview,
-  createProfileAnnotationStore,
-  type ProfileAnnotationStore,
-  type SaveAnnotationInput,
-} from './annotation-store';
-export {
   type ArtifactBlobPort,
   type BlobBytes,
   type BlobDescriptor,

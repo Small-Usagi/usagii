@@ -3688,6 +3688,52 @@ body,
   cursor: default;
 }
 
+button.ura-chat-ref-chip-label {
+  cursor: pointer;
+}
+
+/* An annotation chip's preview: the marked screenshot, where it points, and its comment. */
+.ura-annotation-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  width: min(320px, calc(100vw - var(--ura-space-8)));
+  padding: var(--ura-space-3);
+  --ura-r-pad: var(--ura-space-3);
+}
+
+.ura-annotation-popover-shot {
+  display: grid;
+  place-items: center;
+  max-height: 220px;
+  overflow: hidden;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-annotation-popover-shot > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.ura-annotation-popover-place {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-annotation-popover .ura-textarea-field {
+  min-height: 0;
+  max-height: 160px;
+  resize: none;
+}
+
 .ura-chat-inline-chip[data-part-status="error"] {
   border-color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-border-subtle));
 }

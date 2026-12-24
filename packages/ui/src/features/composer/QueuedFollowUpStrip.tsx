@@ -1,5 +1,9 @@
 import type { JSX } from '@solidjs/web';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+  readAnnotationTokens,
+} from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { PillButton } from '../../primitives/controls/PillButton';
@@ -7,7 +11,7 @@ import { ArrowUp, CornerDownLeft, PencilLine, Trash2 } from '../../primitives/ic
 
 /** Display text of a queued prompt: the user's words without the composer envelope blocks. */
 export function queuedPromptDisplay(prompt: string): string {
-  return parseUserTurnEnvelope(prompt).prompt;
+  return readAnnotationTokens(parseUserTurnEnvelope(prompt).prompt);
 }
 
 export interface QueuedFollowUpStripProps {

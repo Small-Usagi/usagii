@@ -59,6 +59,7 @@ import {
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
+  draftAnnotations,
   draftHasWords,
   hasPendingOrFailedImages,
   insertMentionAt,
@@ -67,6 +68,7 @@ import {
   type OrderedDraftState,
   redo,
   replaceDraftText,
+  setAnnotationComment,
   setMentionResolution,
   setTextPart,
   toPlainPrompt,
@@ -94,6 +96,7 @@ import {
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { AnnotationChipPopover } from './composer/AnnotationChipPopover';
 import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
@@ -114,6 +117,7 @@ import {
   useDictation,
   withEfforts,
 } from './composer/index';
+import { CHIP_ATTR } from './composer/inline-editor-dom';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
 /** Provider-registry hooks for the model picker (owned by the shell). */
@@ -743,6 +747,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     return false;
   };
+  const [openAnnotation, setOpenAnnotationId] = createSignal<string>();
+  /** The chip the popover belongs to while it animates out. */
+  let lastAnnotation = '';
+  const setOpenAnnotation = (id: string | undefined): void => {
+    if (id) lastAnnotation = id;
+    setOpenAnnotationId((open) => (open === id ? undefined : id));
+  };
+  // Removing the chip, sending or switching drafts closes its preview.
+  const shownAnnotation = createMemo(
+    () => draftAnnotations(draft()).find((part) => part.id === openAnnotation())?.annotation,
+  );
   // In-flight guard: Enter key-repeat or a double click must not enqueue the same text twice.
   const [midStreamSending, setMidStreamSending] = createSignal(false);
   const sendMidStreamDraft = async (mode: SendQueueMode): Promise<void> => {
@@ -1497,6 +1512,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
           onUnwrapMention={unwrapMention}
+          onOpenAnnotation={setOpenAnnotation}
           commandMenu={
             triggers.open()
               ? {
@@ -1511,6 +1527,19 @@ export function Composer(props: ComposerProps): JSX.Element {
                     slashMatches().length > 0 ? slashOptionId(slashIndex()) : undefined,
                 }
           }
+        />
+        <AnnotationChipPopover
+          annotation={shownAnnotation()}
+          anchor={() =>
+            composerShell?.querySelector<HTMLElement>(
+              `[data-ref-kind="browser_annotation"][${CHIP_ATTR}="${openAnnotation() ?? lastAnnotation}"] button`,
+            ) ?? composerShell
+          }
+          readImage={props.session.readImage}
+          onSave={(id, comment) =>
+            props.session.updateCurrentDraft((prev) => setAnnotationComment(prev, id, comment))
+          }
+          onClose={() => setOpenAnnotation(undefined)}
         />
 
         <Show when={hasPendingOrFailedImages(draft())}>

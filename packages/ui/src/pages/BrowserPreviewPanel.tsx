@@ -8,10 +8,9 @@ import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
 import { DeviceEmulationBar } from '../features/browser/DeviceEmulationBar';
 import { FindBar } from '../features/browser/FindBar';
-import { AnnotationOverlay } from '../features/preview/AnnotationOverlay';
-import { AnnotationSendPreviewDialog } from '../features/preview/AnnotationSendPreviewDialog';
 import { previewErrorKey } from '../i18n/preview-error';
 import type { CatalogKey, SupportedLocale } from '../i18n/types';
+import type { BrowserAnnotator } from '../lib/browser-annotator';
 import type { BrowserControl, BrowserControlAction } from '../lib/browser-control';
 import { cn } from '../lib/cn';
 import type { createPreviewHistory } from '../lib/preview-history';
@@ -53,6 +52,8 @@ export interface BrowserPreviewChrome {
   readonly findOpen: boolean;
   /** Agent control state; without it no control pill is shown. */
   readonly control?: BrowserControl;
+  /** The page annotation tool; without it no annotate button is shown. */
+  readonly annotator?: BrowserAnnotator;
   readonly hideTabStrip?: boolean;
   readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
@@ -76,7 +77,7 @@ const NARROW_CHROME_PX = 480;
 const CHROME_ICON_BUTTON =
   'ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:cursor-not-allowed disabled:text-fg-disabled transition-colors duration-fast';
 
-/** Accessible isolated browser preview workspace with device emulation, freeze/annotate and explicit send. */
+/** Accessible isolated browser preview workspace with device emulation and page annotations. */
 export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
   const [inspectorOpen, setInspectorOpen] = createSignal(false);
@@ -199,6 +200,10 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     const tabId = controlLease()?.tabId;
     if (tabId) props.chrome?.control?.act(tabId, action);
   };
+  const annotating = (): boolean =>
+    props.chrome?.annotator?.modeFor(props.chrome.session.activeTabId()) !== undefined;
+  const annotationNotice = () =>
+    props.chrome?.annotator?.noticeFor(props.chrome.session.activeTabId());
   const findLabels = createMemo(() => ({
     find: b('find'),
     next: b('findNext'),
@@ -416,8 +421,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     clippedByMotion() ||
     (hasUntrackedPopoverOverlay() && !bridgeHandlesOverlay()) ||
     inspectorOpen();
-  const isTabCovered = () =>
-    isCovered() || isBlocked() || props.session.sendOpen() || Boolean(props.session.frozenFrame());
+  const isTabCovered = () => isCovered() || isBlocked();
   const isNativeHidden = () =>
     props.chrome
       ? isTabCovered() || !props.chrome.session.activeTabId()
@@ -528,31 +532,32 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                   >
                     <Smartphone aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t(
-                      key(
-                        props.session.frozenFrame()
-                          ? 'preview.freeze.resume'
-                          : 'preview.freeze.start',
-                      ),
+                  <Show when={chrome().annotator}>
+                    {(annotator) => (
+                      <button
+                        type="button"
+                        aria-label={t('preview.annotate.toggle')}
+                        title={t('preview.annotate.toggle')}
+                        aria-pressed={annotating() ? 'true' : 'false'}
+                        disabled={
+                          isBlocked() ||
+                          !chrome().session.activeTabId() ||
+                          controlStatus() === 'agent' ||
+                          controlStatus() === 'credential'
+                        }
+                        onClick={() => annotator().toggle(chrome().session.activeTabId())}
+                        onKeyDown={(event) => {
+                          // Focus stays on the button after arming, so Escape works here as on the page.
+                          if (event.key !== 'Escape' || !annotating()) return;
+                          event.preventDefault();
+                          annotator().toggle(chrome().session.activeTabId());
+                        }}
+                        class={CHROME_ICON_BUTTON}
+                      >
+                        <PenLine aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
+                      </button>
                     )}
-                    title={t(
-                      key(
-                        props.session.frozenFrame()
-                          ? 'preview.freeze.resume'
-                          : 'preview.freeze.start',
-                      ),
-                    )}
-                    aria-pressed={props.session.frozenFrame() ? 'true' : 'false'}
-                    disabled={isBlocked()}
-                    onClick={() => void props.session.toggleFreeze()}
-                    class={cn(CHROME_ICON_BUTTON, {
-                      'bg-accent-subtle text-accent-fg': Boolean(props.session.frozenFrame()),
-                    })}
-                  >
-                    <PenLine aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
-                  </button>
+                  </Show>
                   <BrowserOverflowMenu
                     session={chrome().session}
                     labels={overflowLabels()}
@@ -578,6 +583,11 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <Show when={chrome().session.deviceError()}>
               <p role="status" class="m-0 px-2 py-1 text-caption text-safety-error-fg">
                 {t('preview.device.applyFailed')}
+              </p>
+            </Show>
+            <Show when={annotationNotice() === 'unavailable'}>
+              <p role="status" class="m-0 px-2 py-1 text-caption text-safety-error-fg">
+                {t('preview.annotate.unavailable')}
               </p>
             </Show>
             <Show when={chrome().session.errorCode()}>
@@ -646,24 +656,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            disabled={isBlocked()}
-            locale={props.locale}
-            onClick={() => void props.session.toggleFreeze()}
-          >
-            {t(key(props.session.frozenFrame() ? 'preview.freeze.resume' : 'preview.freeze.start'))}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={
-              isBlocked() || !props.session.frozenFrame() || props.session.shapes().length === 0
-            }
-            locale={props.locale}
-            onClick={() => void props.session.openSendPreview()}
-          >
-            {t(key('preview.send.review'))}
-          </Button>
           <Button variant="ghost" locale={props.locale} onClick={() => setInspectorOpen(true)}>
             {t(key('preview.inspector.open'))}
           </Button>
@@ -689,14 +681,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         <WebView2Surface
           surfaceId={surfaceId}
           targetLabel={props.chrome?.session.activeTabId() ?? null}
-          active={
-            hasChrome() &&
-            !isBlocked() &&
-            !clippedByMotion() &&
-            !inspectorOpen() &&
-            !props.session.sendOpen() &&
-            !props.session.frozenFrame()
-          }
+          active={hasChrome() && !isBlocked() && !clippedByMotion() && !inspectorOpen()}
           hiddenNative={isNativeHidden()}
           dataNativePreviewSlot
           frameTone={
@@ -719,57 +704,38 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           }}
         >
           <Show
-            when={props.session.frozenFrame()}
+            when={isNativeHidden() ? props.chrome?.session.snapshotUrl() : undefined}
             fallback={
               <Show
-                when={isNativeHidden() ? props.chrome?.session.snapshotUrl() : undefined}
+                when={hasChrome()}
                 fallback={
-                  <Show
-                    when={hasChrome()}
-                    fallback={
-                      <p class="m-0 font-code text-code text-fg-secondary">
-                        {props.session.status().url}
-                      </p>
-                    }
-                  >
-                    <Show when={isNativeHidden()}>
-                      <div class="flex-1 flex items-center justify-center p-4">
-                        <span class="font-code text-caption text-fg-muted truncate">
-                          {props.session.status().url}
-                        </span>
-                      </div>
-                    </Show>
-                  </Show>
+                  <p class="m-0 font-code text-code text-fg-secondary">
+                    {props.session.status().url}
+                  </p>
                 }
               >
-                {(snapshotUrl) => (
-                  <img
-                    src={snapshotUrl()}
-                    alt=""
-                    aria-hidden="true"
-                    data-preview-snapshot="true"
-                    class="w-full h-full object-cover object-top select-none pointer-events-none"
-                  />
-                )}
+                <Show when={isNativeHidden()}>
+                  <div class="flex-1 flex items-center justify-center p-4">
+                    <span class="font-code text-caption text-fg-muted truncate">
+                      {props.session.status().url}
+                    </span>
+                  </div>
+                </Show>
               </Show>
             }
           >
-            <div
-              class={
-                hasChrome() ? 'flex-1 min-h-0 p-3 flex flex-col' : 'flex-1 min-h-0 flex flex-col'
-              }
-            >
-              <AnnotationOverlay
-                session={props.session}
-                locale={props.locale}
-                disabled={isBlocked()}
+            {(snapshotUrl) => (
+              <img
+                src={snapshotUrl()}
+                alt=""
+                aria-hidden="true"
+                data-preview-snapshot="true"
+                class="w-full h-full object-cover object-top select-none pointer-events-none"
               />
-            </div>
+            )}
           </Show>
         </WebView2Surface>
-        <Show
-          when={hasChrome() && (Boolean(props.session.frozenFrame()) || hasContextualNotices())}
-        >
+        <Show when={hasChrome() && hasContextualNotices()}>
           <div
             data-preview-floating-notices="true"
             class="shrink-0 flex flex-col gap-1 px-2 py-1 ura-divider-t bg-bg-surface"
@@ -786,26 +752,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <Show when={props.session.status().kind === 'pinned_chromium_independent'}>
               <div class="w-full flex items-center gap-2 px-3 py-1 rounded-control border-glass-hairline border-solid border-safety-warning-border bg-safety-warning-bg text-caption font-label text-safety-warning-fg">
                 <span class="flex-1 min-w-0">{t(key('preview.status.independentChromium'))}</span>
-              </div>
-            </Show>
-            <Show when={props.session.frozenFrame()}>
-              <div class="w-full flex flex-wrap items-center justify-between gap-2 px-2 py-1">
-                <Button
-                  variant="secondary"
-                  disabled={isBlocked()}
-                  locale={props.locale}
-                  onClick={() => void props.session.toggleFreeze()}
-                >
-                  {t(key('preview.freeze.resume'))}
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={isBlocked() || props.session.shapes().length === 0}
-                  locale={props.locale}
-                  onClick={() => void props.session.openSendPreview()}
-                >
-                  {t(key('preview.send.review'))}
-                </Button>
               </div>
             </Show>
           </div>
@@ -829,7 +775,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         aria-atomic="true"
         class={hasChrome() ? 'sr-only' : 'text-caption text-fg-muted'}
       >
-        {announcementText()}
+        {annotationNotice() === 'added' ? t('preview.annotate.added') : announcementText()}
       </div>
 
       <Sheet
@@ -852,15 +798,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           </div>
         </div>
       </Sheet>
-
-      <AnnotationSendPreviewDialog
-        open={props.session.sendOpen()}
-        preview={props.session.sendPreview()}
-        busy={props.session.busy()}
-        locale={props.locale}
-        onCancel={() => props.session.closeSendPreview()}
-        onConfirm={() => void props.session.confirmSend()}
-      />
     </section>
   );
 }

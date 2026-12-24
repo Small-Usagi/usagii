@@ -56,6 +56,7 @@ import { type AppRpc, AppRpcContext, createAppRpc } from './lib/app-rpc';
 import { AppSettingsContext, createAppSettings } from './lib/app-settings';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
+import { createBrowserAnnotator, readAnnotationTheme } from './lib/browser-annotator';
 import { createBrowserControl } from './lib/browser-control';
 import { defaultBrowserDevice } from './lib/browser-default-device';
 import { createBrowserSettings } from './lib/browser-settings';
@@ -115,7 +116,12 @@ import {
   type ShellIpcInput,
 } from './lib/noop-ipc';
 import { playSound } from './lib/notification-sounds';
-import { createOrderedDraft, insertTextAt, updateDiffComment } from './lib/ordered-draft';
+import {
+  createOrderedDraft,
+  insertAnnotationAt,
+  insertTextAt,
+  updateDiffComment,
+} from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
@@ -873,6 +879,37 @@ export function AppShell(props: AppShellProps): JSX.Element {
       (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
   });
   onCleanup(browserControl.dispose);
+  const browserAnnotator = createBrowserAnnotator({
+    port: {
+      setBrowserAnnotation: chatIpc.setBrowserAnnotation,
+      subscribeBrowserAnnotations: chatIpc.subscribeBrowserAnnotations,
+      subscribeEngineStatus:
+        chatIpc.subscribeEngineStatus ??
+        (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
+    },
+    theme: () => readAnnotationTheme(props.themeRoot),
+    labels: () => ({
+      comment: i18n.t('preview.annotate.comment'),
+      placeholder: i18n.t('preview.annotate.placeholder'),
+      add: i18n.t('preview.annotate.add'),
+      undo: i18n.t('preview.annotate.undo'),
+      pin: i18n.t('preview.annotate.pin'),
+      cancel: i18n.t('preview.annotate.cancel'),
+      area: i18n.t('preview.annotate.area'),
+      palette: i18n.t('preview.annotate.palette'),
+      move: i18n.t('preview.annotate.move'),
+      toolElement: i18n.t('preview.annotate.toolElement'),
+      toolArea: i18n.t('preview.annotate.toolArea'),
+      toolDraw: i18n.t('preview.annotate.toolDraw'),
+      failed: i18n.t('preview.annotate.failed'),
+    }),
+    // Goes to the draft the user is looking at, at the caret.
+    onCreated: (annotation) =>
+      chatSession.updateCurrentDraft((prev) =>
+        insertAnnotationAt(prev, annotation, chatSession.draftCaret?.()),
+      ),
+  });
+  onCleanup(browserAnnotator.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);
   let focusPreviewAddress = (): void => undefined;
   // The controller applies the theme synchronously on start (inside this component's owner, where Solid 2.0
@@ -2061,6 +2098,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
                 control: browserControl,
+                annotator: browserAnnotator,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -2100,6 +2138,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
                 control: browserControl,
+                annotator: browserAnnotator,
                 get findOpen() {
                   return previewFindOpen();
                 },

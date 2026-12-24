@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 344] = [
+pub const MESSAGE_TYPES: [&str; 347] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -354,6 +354,9 @@ pub const MESSAGE_TYPES: [&str; 344] = [
     "browser.credential.request",
     "browser.credential.cancel",
     "browser.credential.receipt",
+    "browser.annotation.set",
+    "browser.annotation.state",
+    "browser.annotation.created",
     "app.call",
     "app.result",
     "app.event",
@@ -2232,6 +2235,22 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 Err(durable_rejected())
             }
         }
+        "browser.annotation.set" => {
+            require_only(obj, &["tabId", "mode", "pinned", "theme", "labels"])?;
+            if crate::preview_tabs::is_preview_tab_label(require_str(obj, "tabId")?)
+                && matches!(
+                    require_str(obj, "mode")?,
+                    "off" | "element" | "area" | "draw"
+                )
+                && matches!(obj.get("pinned"), Some(Value::Bool(_)))
+                && matches!(obj.get("theme"), Some(Value::Object(_)))
+                && matches!(obj.get("labels"), Some(Value::Object(_)))
+            {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
         "browser.credential.cancel" => {
             require_only(obj, &["requestId"])?;
             let valid = require_str(obj, "requestId")?
@@ -2336,7 +2355,9 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "browser.host.ack"
         | "browser.control.state"
         | "browser.credential.request"
-        | "browser.credential.receipt" => Ok(()),
+        | "browser.credential.receipt"
+        | "browser.annotation.state"
+        | "browser.annotation.created" => Ok(()),
         "devserver:list" => {
             require_only(obj, &["worktreePath", "threadId", "distro"])?;
             if !bounded_text(obj.get("worktreePath"), 1, 4096)
@@ -4467,7 +4488,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 344);
+        assert_eq!(MESSAGE_TYPES.len(), 347);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {
@@ -4495,6 +4516,10 @@ mod tests {
                 "browser.credential.cancel",
                 r#"{"requestId":"bcr-0123456789abcdef0123456789abcdef"}"#,
             ),
+            (
+                "browser.annotation.set",
+                r#"{"tabId":"preview-1","mode":"area","pinned":false,"theme":{},"labels":{}}"#,
+            ),
         ] {
             accepts(kind, payload);
         }
@@ -4507,6 +4532,14 @@ mod tests {
             r#"{"tabId":"preview-1","action":"drive"}"#,
         );
         rejects("browser.credential.cancel", r#"{"requestId":"bcr-SECRET"}"#);
+        for payload in [
+            r#"{"tabId":"main","mode":"area","pinned":false,"theme":{},"labels":{}}"#,
+            r#"{"tabId":"preview-1","mode":"record","pinned":false,"theme":{},"labels":{}}"#,
+            r#"{"tabId":"preview-1","mode":"area","pinned":"no","theme":{},"labels":{}}"#,
+            r#"{"tabId":"preview-1","mode":"area","pinned":false,"theme":{},"labels":{},"js":"x"}"#,
+        ] {
+            rejects("browser.annotation.set", payload);
+        }
     }
 
     #[test]
