@@ -30,7 +30,8 @@ export type UnstyledButtonVariant =
   | 'ref-chip-label'
   | 'ref-chip-remove'
   | 'tree-row'
-  | 'filter-clear';
+  | 'filter-clear'
+  | 'dock-tab-head';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -69,4 +70,5 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'ref-chip-remove': 'ura-chat-ref-chip-remove',
   'tree-row': 'ura-explorer-row',
   'filter-clear': 'ura-cmp-clear',
+  'dock-tab-head': 'ura-cmp-queue-head',
 };

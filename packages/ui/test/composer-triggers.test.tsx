@@ -610,6 +610,29 @@ describe('QueuedFollowUpStrip', () => {
     await waitFor(() => expect(container.querySelector('[data-collapsed="true"]')).toBeTruthy());
     expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(0);
   });
+
+  test('defaultCollapsed starts folded with the next prompt in the header, and opens on click', () => {
+    const i18n = createI18n('en');
+    const { container } = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <QueuedFollowUpStrip
+          items={items}
+          running
+          defaultCollapsed
+          onPromoteToSteer={() => {}}
+          onCancel={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(0);
+    const head = screen.getByRole('button', { name: i18n.t('chat.queue.expand', { count: 2 }) });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(head.textContent).toContain('2 queued');
+    expect(head.textContent).toContain('ship it');
+    fireEvent.click(head);
+    expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(2);
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+  });
 });
 
 describe('ComposerAttachMenu', () => {

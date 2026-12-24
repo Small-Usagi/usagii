@@ -14,6 +14,26 @@ import { usePrimitiveTranslate } from '../../primitives/shared';
 import { HarnessIcon } from '../composer/harness-icons';
 
 /** The handoff the engine recorded when the thread moved to another harness. */
+/** One smooth wave long enough for any timeline width: quadratic arcs joined with `T`, so each joint keeps its
+ * tangent and the line never breaks into separate dashes the way tiled gradients did. */
+const WAVE_PERIOD = 12;
+const WAVE_PATH = (() => {
+  let d = `M0 4 Q${WAVE_PERIOD / 4} 1.5 ${WAVE_PERIOD / 2} 4`;
+  for (let x = WAVE_PERIOD; x <= 2400; x += WAVE_PERIOD / 2) d += ` T${x} 4`;
+  return d;
+})();
+
+/** The wavy line on either side of the harness divider; the start side is drawn from the label outward. */
+function DividerWave(props: { readonly side: 'start' | 'end' }): JSX.Element {
+  return (
+    <span aria-hidden="true" class="ura-timeline-divider-wave" data-side={props.side}>
+      <svg class="ura-timeline-divider-wave-svg" height="8" aria-hidden="true">
+        <path d={WAVE_PATH} />
+      </svg>
+    </span>
+  );
+}
+
 export type TurnContextHandoff = HydratedContextHandoff;
 
 /** A compaction checkpoint whose cut sits at the end of this turn. */
@@ -99,7 +119,7 @@ export function HarnessSwitchDivider(props: HarnessSwitchDividerProps): JSX.Elem
         note: note(),
       })}
     >
-      <span aria-hidden="true" class="ura-timeline-divider-wave" data-side="start" />
+      <DividerWave side="start" />
       <div aria-hidden="true" class="ura-timeline-divider-body">
         <span class="ura-timeline-divider-route">
           <span class="ura-chat-harness ura-timeline-divider-harness" data-harness={props.fromId}>
@@ -114,7 +134,7 @@ export function HarnessSwitchDivider(props: HarnessSwitchDividerProps): JSX.Elem
         </span>
         <span class="ura-timeline-divider-note">{note()}</span>
       </div>
-      <span aria-hidden="true" class="ura-timeline-divider-wave" data-side="end" />
+      <DividerWave side="end" />
     </div>
   );
 }
