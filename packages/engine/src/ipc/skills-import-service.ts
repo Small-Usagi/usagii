@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import {
   MAX_LISTED_SKILLS,
   MAX_SKILL_SOURCES,
@@ -158,8 +158,7 @@ export class SkillsImportService {
         const result = await importProjects({
           db,
           principalId: this.options.principalId,
-          claudeDir: join(home, '.claude'),
-          codexDir: join(home, '.codex'),
+          home,
           now: this.options.now,
         });
         return {
