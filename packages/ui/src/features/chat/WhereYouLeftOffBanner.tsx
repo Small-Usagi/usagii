@@ -17,8 +17,8 @@ export interface WhereYouLeftOffBannerProps {
 /**
  * @feature WhereYouLeftOffBanner
  * @invariants
- * - Three facts the engine read from the journal, the checklist and Git (no model call): last
- *   activity, working tree, next step.
+ * - Facts the engine read from the journal and Git (no model call): last activity, working tree and,
+ *   when the last turn left one open, the next step.
  * - Resume only fills the composer. Dismiss hides the recap until those facts change.
  * - Opens and closes through the shared `<Collapse />` accordion; the last recap stays rendered while
  *   it closes.
@@ -87,10 +87,14 @@ export function WhereYouLeftOffBanner(props: WhereYouLeftOffBannerProps): JSX.El
                   <span class="text-fg-muted">{t('recap.tree.label')} </span>
                   {workingTree(recap())}
                 </li>
-                <li class="truncate" title={recap().nextStep ?? undefined}>
-                  <span class="text-fg-muted">{t('recap.next.label')} </span>
-                  {recap().nextStep ?? t('recap.next.none')}
-                </li>
+                <Show when={recap().nextStep}>
+                  {(step) => (
+                    <li class="truncate" title={step()}>
+                      <span class="text-fg-muted">{t('recap.next.label')} </span>
+                      {step()}
+                    </li>
+                  )}
+                </Show>
               </ul>
               <div class="flex flex-wrap items-center gap-2">
                 <PillButton variant="secondary" size="sm" onClick={() => resume(recap())}>

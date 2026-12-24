@@ -68,7 +68,6 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
-import { createChecklistSync } from './lib/checklist-sync';
 import { createClipboardErrorWatcher } from './lib/clipboard-error-watcher';
 import { bindCompactSlashCommand } from './lib/compact-slash-command';
 import { createContextSession } from './lib/context-session';
@@ -666,8 +665,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ? createThreadTitleSettings(ipc as unknown as ThreadTitleSettingsIpc)
       : undefined;
   });
-  // Clipboard error chip, "Where you left off" and `/sync-checklist`: present only with an engine
-  // that answers them.
+  // Clipboard error chip and "Where you left off": present only with an engine that answers them.
   const dailyDriverIpc: DailyDriverIpc | undefined = untrack(() => {
     const ipc = props.ipc;
     return 'readClipboardSafe' in ipc && typeof ipc.readClipboardSafe === 'function'
@@ -695,18 +693,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         activeThreadId: chatSession.activeThreadId,
         turnRunning: () =>
           chatSession.activeThread()?.turns.some((turn) => turn.status === 'open') ?? false,
-      })
-    : undefined;
-  const checklistSync = dailyDriverIpc
-    ? createChecklistSync({
-        ipc: dailyDriverIpc,
-        registry: slashCommandRegistry,
-        activeThreadId: chatSession.activeThreadId,
-        refreshChecklist: chatSession.refreshChecklist,
-        t: (key, params) => i18n.t(key, params),
-        notify: (tone, message) => {
-          spawnToast(tone, message);
-        },
       })
     : undefined;
   const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
@@ -1943,7 +1929,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         hideHeader
         clipboardError={clipboardError}
         recap={sessionRecap}
-        checklistSync={checklistSync}
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 348] = [
+pub const MESSAGE_TYPES: [&str; 344] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -287,10 +287,6 @@ pub const MESSAGE_TYPES: [&str; 348] = [
     "recap.get",
     "recap.dismiss",
     "recap.result",
-    "checklist.syncToDiff",
-    "checklist.syncToDiff.result",
-    "checklist.applySyncProposal",
-    "checklist.applySyncProposal.result",
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
@@ -1080,7 +1076,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 Err(durable_rejected())
             }
         }
-        "recap.get" | "checklist.syncToDiff" => {
+        "recap.get" => {
             require_only(obj, &["threadId"])?;
             require_uuid(obj, "threadId")
         }
@@ -1092,28 +1088,6 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             } else {
                 Err(durable_rejected())
             }
-        }
-        "checklist.applySyncProposal" => {
-            require_only(obj, &["threadId", "turnId", "items"])?;
-            require_uuid(obj, "threadId")?;
-            require_uuid(obj, "turnId")?;
-            let items = obj
-                .get("items")
-                .and_then(Value::as_array)
-                .ok_or_else(durable_rejected)?;
-            if items.is_empty() || items.len() > 128 {
-                return Err(durable_rejected());
-            }
-            for item in items {
-                let item = item.as_object().ok_or_else(durable_rejected)?;
-                require_only(item, &["itemId", "expectedRevision"])?;
-                if !is_identifier(require_str(item, "itemId")?)
-                    || as_nonnegative_int(item.get("expectedRevision")).is_none()
-                {
-                    return Err(durable_rejected());
-                }
-            }
-            Ok(())
         }
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
@@ -2358,8 +2332,6 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "titles.settings.result"
         | "clipboard.inspectError.result"
         | "recap.result"
-        | "checklist.syncToDiff.result"
-        | "checklist.applySyncProposal.result"
         | "browser.bridge.result"
         | "browser.host.ack"
         | "browser.control.state"
@@ -4280,17 +4252,6 @@ mod tests {
             &format!(r#"{{"threadId":"{T}","fingerprint":"{}"}}"#, "a".repeat(64)),
         );
         rejects("recap.dismiss", &format!(r#"{{"threadId":"{T}","fingerprint":"a"}}"#));
-        accepts("checklist.syncToDiff", &format!(r#"{{"threadId":"{T}"}}"#));
-        accepts(
-            "checklist.applySyncProposal",
-            &format!(
-                r#"{{"threadId":"{T}","turnId":"{T}","items":[{{"itemId":"chk-1","expectedRevision":0}}]}}"#
-            ),
-        );
-        rejects(
-            "checklist.applySyncProposal",
-            &format!(r#"{{"threadId":"{T}","turnId":"{T}","items":[]}}"#),
-        );
     }
 
     #[test]
@@ -4506,7 +4467,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 348);
+        assert_eq!(MESSAGE_TYPES.len(), 344);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

@@ -133,13 +133,7 @@ describe('CommandsPage', () => {
       [
         ...page.view.getByRole('list', { name: label }).querySelectorAll('.ura-set-harness-name'),
       ].map((el) => el.textContent?.trim());
-    expect(names('Usagii')).toEqual([
-      '/compact',
-      '/rewind',
-      '/sh',
-      '/spawn:role',
-      '/sync-checklist',
-    ]);
+    expect(names('Usagii')).toEqual(['/compact', '/rewind', '/sh', '/spawn:role']);
     expect(page.view.queryByRole('button', { name: /\/compact/ })).toBeNull();
     expect(names('Git')).toEqual(['/standup']);
     expect(names('Your commands')).toEqual(['/loose']);

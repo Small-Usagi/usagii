@@ -17514,12 +17514,6 @@ span.ura-thinking-detail {
   animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
 }
 
-/* A long checklist scrolls inside the card so the composer stays on screen. */
-.ura-checklist-sync-body {
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
 .ura-queued-followup-strip {
   display: flex;
   flex-direction: column;

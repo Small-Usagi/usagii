@@ -242,7 +242,11 @@ export interface ThreadOpsStore {
     principalId: string;
     threadId: string;
     turnId: string;
-    items: ReadonlyArray<{ readonly itemId: string; readonly label: string }>;
+    items: ReadonlyArray<{
+      readonly itemId: string;
+      readonly label: string;
+      readonly checked?: boolean;
+    }>;
   }): void;
   getChecklist(input: { principalId: string; threadId: string; turnId: string }): ChecklistItem[];
   grantIssue(input: { profile: string; refId: string; principalId: string }): void;
@@ -312,7 +316,7 @@ export interface ThreadOpsStore {
   }): { readonly blockId: string; readonly turnId: string; readonly source: string } | null;
 }
 
-/** Journal facts the session recap and checklist sync read in one indexed pass. */
+/** Journal facts the session recap reads in one indexed pass. */
 export interface ThreadProgressFacts {
   readonly turnCount: number;
   readonly lastTurn: {
@@ -323,11 +327,11 @@ export interface ThreadProgressFacts {
     readonly at: number;
     readonly prompt: string;
   } | null;
-  /** Items of the newest turn that has a checklist. */
-  readonly checklistTurnId: string | null;
-  readonly checklist: readonly ChecklistItem[];
-  /** `status` of the newest finished `auto_verify.result` receipt. */
-  readonly verification: 'passed' | 'failed' | 'none';
+  /**
+   * The last turn's next open step: from its plan, or from its reply's `- [ ]` lines when it has no
+   * plan. `null` when nothing is open.
+   */
+  readonly nextStep: string | null;
   /** Fingerprint of the last dismissed recap. */
   readonly dismissedRecap: string | null;
 }
@@ -1104,24 +1108,32 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
              FROM turn t WHERE t.thread_id = ?1 ORDER BY t.ordinal DESC LIMIT 1`,
         )
         .get(threadId);
-      const checklistTurnId =
-        db
-          .query<{ turnId: string }, [string]>(
-            `SELECT t.turn_id AS turnId FROM turn t
-              WHERE t.thread_id = ?1
-                AND EXISTS (SELECT 1 FROM checklist_item c
-                             WHERE c.thread_id = t.thread_id AND c.turn_id = t.turn_id)
-              ORDER BY t.ordinal DESC LIMIT 1`,
+      const plan = last
+        ? db
+            .query<{ entries: string | null }, [string, string]>(
+              `SELECT json_extract(payload_json, '$.entries') AS entries FROM event_log
+                WHERE thread_id = ?1 AND turn_id = ?2 AND kind = 'plan.update'
+                ORDER BY seq DESC LIMIT 1`,
+            )
+            .get(threadId, last.turnId)?.entries
+        : null;
+      const planned = plan
+        ? (JSON.parse(plan) as Array<{ content?: string; status?: string }>).filter(
+            (entry) => entry.content,
           )
-          .get(threadId)?.turnId ?? null;
-      const verify = db
-        .query<{ status: string | null }, [string]>(
-          `SELECT json_extract(payload_json, '$.status') AS status FROM event_log
-            WHERE thread_id = ?1 AND kind = 'auto_verify.result'
-              AND json_extract(payload_json, '$.status') IN ('passed', 'failed')
-            ORDER BY seq DESC LIMIT 1`,
-        )
-        .get(threadId)?.status;
+        : [];
+      // Same list the plan dock shows; the reply's own checklist only stands in for a missing plan.
+      const nextStep =
+        planned.length > 0
+          ? (
+              planned.find((entry) => entry.status === 'in_progress') ??
+              planned.find((entry) => entry.status !== 'completed')
+            )?.content
+          : last
+            ? this.getChecklist({ principalId, threadId, turnId: last.turnId })
+                .sort((a, b) => a.itemId.localeCompare(b.itemId, 'en', { numeric: true }))
+                .find((item) => !item.checked)?.label
+            : undefined;
       const dismissed = db
         .query<{ meta_value: string }, [string]>(
           'SELECT meta_value FROM profile_meta WHERE meta_key = ?1',
@@ -1138,11 +1150,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
               prompt: last.prompt ?? '',
             }
           : null,
-        checklistTurnId,
-        checklist: checklistTurnId
-          ? this.getChecklist({ principalId, threadId, turnId: checklistTurnId })
-          : [],
-        verification: verify === 'passed' || verify === 'failed' ? verify : 'none',
+        nextStep: nextStep ?? null,
         dismissedRecap: dismissed?.meta_value ?? null,
       };
     },
@@ -1163,8 +1171,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         for (const item of items) {
           db.run(
             `INSERT OR IGNORE INTO checklist_item (thread_id, turn_id, item_id, checked, revision)
-             VALUES (?1, ?2, ?3, 0, 0)`,
-            [threadId, turnId, item.itemId],
+             VALUES (?1, ?2, ?3, ?4, 0)`,
+            [threadId, turnId, item.itemId, item.checked ? 1 : 0],
           );
           db.run(
             `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)

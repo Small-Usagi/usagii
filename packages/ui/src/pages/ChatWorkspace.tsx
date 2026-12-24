@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import type {
-  ChecklistSyncProposal,
   QueuedFollowUpItem,
   SendQueueMode,
   SubagentProfile,
@@ -13,16 +12,10 @@ import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
 import { WhereYouLeftOffBanner } from '../features/chat/WhereYouLeftOffBanner';
-import {
-  CHECKLIST_SYNC_BLOCK_KIND,
-  type ChecklistSyncCardPayload,
-  ensureChecklistSyncBlock,
-} from '../features/checklist/ChecklistSyncCard';
 import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorSubagentItem } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
-import type { ChecklistSyncStore } from '../lib/checklist-sync';
 import type { ClipboardErrorWatcher } from '../lib/clipboard-error-watcher';
 import type { ContextSession } from '../lib/context-session';
 import type { PayloadOf } from '../lib/engine-ipc';
@@ -33,9 +26,6 @@ import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
-import { InlineBlockHost } from '../primitives/inline-block/InlineBlockHost';
-import { Collapse } from '../primitives/motion/Collapse';
-import { inlineBlockRegistry } from '../registries/inlineBlockRegistry';
 
 export interface ChatWorkspaceProps {
   readonly session: ChatSession;
@@ -50,8 +40,6 @@ export interface ChatWorkspaceProps {
   readonly clipboardError?: ClipboardErrorWatcher;
   /** "Where you left off" facts for the open session. */
   readonly recap?: SessionRecapStore;
-  /** `/sync-checklist` proposal for the open session. */
-  readonly checklistSync?: ChecklistSyncStore;
   readonly onOpenGit?: () => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
@@ -214,11 +202,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
       return insertTextAt(prev, hasText ? `\n${text}` : text);
     });
   };
-  ensureChecklistSyncBlock(inlineBlockRegistry);
-  // The last proposal stays rendered while its card closes.
-  const shownProposal = createMemo<ChecklistSyncProposal | null>(
-    (prev) => props.checklistSync?.proposal() ?? prev ?? null,
-  );
 
   const executeRewind = async (turnId: string): Promise<void> => {
     if (!props.onRewindTurn || !props.confirmRewind) return;
@@ -421,29 +404,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onCancel={deleteQueued}
           />
         </Show>
-        <Collapse open={Boolean(props.checklistSync?.proposal())}>
-          <Show when={shownProposal()} keyed>
-            {(proposal) => (
-              <div class="ura-chat-composer-card pb-2">
-                <InlineBlockHost<ChecklistSyncCardPayload>
-                  id={`checklist-sync-${proposal.threadId}`}
-                  kind={CHECKLIST_SYNC_BLOCK_KIND}
-                  registry={inlineBlockRegistry}
-                  payload={{
-                    proposal,
-                    busy: props.checklistSync?.busy() ?? false,
-                    onApply: (itemIds) => void props.checklistSync?.apply(itemIds),
-                    onAskAgent: (prompt) => {
-                      fillComposer(prompt);
-                      props.checklistSync?.dismiss();
-                    },
-                    onDismiss: () => props.checklistSync?.dismiss(),
-                  }}
-                />
-              </div>
-            )}
-          </Show>
-        </Collapse>
         <Show when={props.recap}>
           {(store) => (
             <WhereYouLeftOffBanner

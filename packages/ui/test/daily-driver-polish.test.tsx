@@ -2,7 +2,6 @@ import './setup-dom';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import {
-  type ChecklistSyncProposal,
   type ClipboardErrorCandidate,
   type ClipboardSafeReadResult,
   DEFAULT_APPEARANCE_SETTINGS,
@@ -14,7 +13,6 @@ import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type ChatSession, createChatSession } from '../src/lib/chat-session';
-import { type ChecklistSyncStore, createChecklistSync } from '../src/lib/checklist-sync';
 import {
   CLIPBOARD_FOCUS_DEBOUNCE_MS,
   createClipboardErrorWatcher,
@@ -26,10 +24,6 @@ import { createThreadTitleSettings } from '../src/lib/thread-title-settings';
 import { reloadThreadTitleOverrides, THREAD_TITLES_STORAGE_KEY } from '../src/lib/thread-titles';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
 import { ChatWorkspace } from '../src/pages/ChatWorkspace';
-import {
-  createSlashCommandRegistry,
-  slashCommandRegistry,
-} from '../src/registries/slashCommandRegistry';
 import { createStaticMediaPort } from './helpers/appearance-ipc';
 import {
   composerText,
@@ -38,7 +32,6 @@ import {
 } from './helpers/chat-workspace-harness';
 
 const THREAD = '11111111-1111-4111-8111-111111111111';
-const TURN = '22222222-2222-4222-8222-222222222222';
 const HASH = 'a'.repeat(64);
 
 const candidate = (extra: Partial<ClipboardErrorCandidate> = {}): ClipboardErrorCandidate => ({
@@ -72,30 +65,6 @@ const recapFacts = (extra: Partial<SessionRecap> = {}): SessionRecap => ({
   },
   nextStep: 'Add a regression test',
   ...extra,
-});
-
-const syncProposal = (): ChecklistSyncProposal => ({
-  threadId: THREAD,
-  turnId: TURN,
-  verification: 'passed',
-  items: [
-    {
-      itemId: 'i1',
-      label: 'Build auth.ts',
-      revision: 3,
-      status: 'likely_completed',
-      evidence: ['src/auth.ts'],
-    },
-    {
-      itemId: 'i2',
-      label: 'Polish the header',
-      revision: 0,
-      status: 'still_pending',
-      evidence: [],
-    },
-  ],
-  untrackedChanges: ['src/extra.ts'],
-  docDriftHints: ['packages/shared/src/new.ts'],
 });
 
 /** A clipboard whose host half counts reads, like `clipboard_read_safe`. */
@@ -278,6 +247,12 @@ describe('Where You Left Off', () => {
     expect(banner?.textContent).toContain('Fix the login redirect');
     expect(banner?.textContent).toContain('feat/login, 2 changed: src/auth.ts, src/session.ts');
     expect(banner?.textContent).toContain('Add a regression test');
+    setRecap(recapFacts({ nextStep: null }));
+    flush();
+    expect(banner?.querySelectorAll('li')).toHaveLength(2);
+    expect(banner?.textContent).not.toContain('Next step');
+    setRecap(recapFacts());
+    flush();
     fireEvent.click(view.getByText('Review Diff'));
     fireEvent.click(view.getByLabelText('Dismiss'));
     expect([reviewed, dismissed]).toEqual([1, 1]);
@@ -350,85 +325,6 @@ describe('Where You Left Off', () => {
     await settle();
     expect(store.recap()).toBeNull();
     dispose();
-  });
-});
-
-describe('Sync checklist to diff', () => {
-  type ApplyInput = PayloadOf<'checklist.applySyncProposal'>;
-  function setup(chat: ChatSession) {
-    const applied: ApplyInput[] = [];
-    const notices: string[] = [];
-    let refreshed = 0;
-    const registry = createSlashCommandRegistry();
-    const i18n = createI18n('en');
-    const { store, dispose } = createRoot((dispose) => ({
-      dispose,
-      store: createChecklistSync({
-        registry,
-        activeThreadId: chat.activeThreadId,
-        refreshChecklist: async () => {
-          refreshed += 1;
-        },
-        t: i18n.t,
-        notify: (_tone, message) => notices.push(message),
-        ipc: {
-          syncChecklistToDiff: async () => ({ proposal: syncProposal() }),
-          applyChecklistSync: async (input) => {
-            applied.push(input);
-            return {
-              threadId: input.threadId,
-              turnId: input.turnId,
-              applied: input.items.map((item) => item.itemId),
-              stale: [],
-            };
-          },
-        },
-      }),
-    }));
-    flush();
-    return { store, dispose, registry, applied, notices, refreshed: () => refreshed };
-  }
-  const show = (chat: ChatSession, store: ChecklistSyncStore) =>
-    render(() => <ChatWorkspace session={chat} inspectorOpen={false} checklistSync={store} />);
-
-  test('/sync-checklist proposes; only selected items are applied, with their revision', async () => {
-    const chat = await openSession();
-    const sync = setup(chat);
-    const view = show(chat, sync.store);
-    const command = sync.registry.resolve('/sync-checklist');
-    await command?.entry.run?.({ args: '', text: '/sync-checklist' });
-    flush();
-    const host = view.container.querySelector('[data-inline-block-kind="checklist-sync"]');
-    expect(host?.textContent).toContain('src/extra.ts');
-    expect(host?.textContent).toContain('packages/shared/src/new.ts');
-    const boxes = [...(host?.querySelectorAll<HTMLInputElement>('input[type=checkbox]') ?? [])];
-    expect(boxes.map((box) => box.checked)).toEqual([true, false]);
-    expect(sync.applied).toEqual([]);
-    fireEvent.click(view.getByText('Apply Selected Updates'));
-    await waitFor(() => expect(sync.store.proposal()).toBeNull());
-    expect(sync.applied).toEqual([
-      { threadId: THREAD, turnId: TURN, items: [{ itemId: 'i1', expectedRevision: 3 }] },
-    ]);
-    expect(sync.refreshed()).toBe(1);
-    expect(sync.notices).toEqual(['Items checked off: 1']);
-    sync.dispose();
-  });
-
-  test('Ask Agent fills the composer and Dismiss closes; neither writes', async () => {
-    const chat = await openSession();
-    const sync = setup(chat);
-    const view = show(chat, sync.store);
-    await sync.store.propose();
-    flush();
-    fireEvent.click(view.getByText('Ask Agent to Reconcile'));
-    expect(toPlainPrompt(chat.currentDraft())).toContain('- Build auth.ts: Likely done');
-    expect(sync.store.proposal()).toBeNull();
-    await sync.store.propose();
-    flush();
-    fireEvent.click(view.getByText('Dismiss'));
-    expect(sync.store.proposal()).toBeNull();
-    expect(sync.applied).toEqual([]);
-    sync.dispose();
   });
 });
 
@@ -524,7 +420,7 @@ describe('live session titles', () => {
 });
 
 describe('app shell wiring', () => {
-  test('focus, session recap, /sync-checklist and the titles switch reach the engine', async () => {
+  test('focus, session recap and the titles switch reach the engine', async () => {
     const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -550,10 +446,6 @@ describe('app shell wiring', () => {
         return { threadId, recap: recapFacts() };
       },
       dismissSessionRecap: async (threadId: string) => ({ threadId, recap: null }),
-      syncChecklistToDiff: async () => ({ proposal: syncProposal() }),
-      applyChecklistSync: async () => {
-        throw new Error('unused');
-      },
     };
     const view = render(() => (
       <AppShell
@@ -570,8 +462,6 @@ describe('app shell wiring', () => {
     await view.findByText('Resume Next Step');
     window.dispatchEvent(new Event('focus'));
     await view.findByText('Attach error: TypeError in auth.ts:42 (+2 files · 310 tok)');
-    await slashCommandRegistry.resolve('/sync-checklist')?.entry.run?.({ args: '', text: '' });
-    await view.findByText('Apply Selected Updates');
     themeRoot.remove();
   });
 });

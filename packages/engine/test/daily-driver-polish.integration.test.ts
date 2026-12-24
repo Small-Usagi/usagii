@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { ClipboardErrorDetector } from '../src/context/clipboard-error-detector';
 import { WorktreeStatusReader } from '../src/context/session-recap';
 import { TokenCounter } from '../src/context/tokenizer';
-import { readTouchedFiles } from '../src/git/checklist-diff-sync';
 import { defaultGitExec } from '../src/git/service';
 import { gitArgvFor } from '../src/git/which-git';
 
@@ -14,7 +13,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-test('real git and ripgrep back the recap, the sync proposal and the error chip', async () => {
+test('real git and ripgrep back the recap and the error chip', async () => {
   const root = mkdtempSync(join(tmpdir(), 'usagii-polish-git-'));
   dirs.push(root);
   const git = async (...args: string[]): Promise<void> => {
@@ -41,11 +40,6 @@ test('real git and ripgrep back the recap, the sync proposal and the error chip'
     defaultGitExec(argv, { ...options, timeoutMs: 10_000 });
   const status = await new WorktreeStatusReader(slowGit).read(root);
   expect(status).toMatchObject({ branch: 'main', changedPaths: ['pkg/src/auth.ts', 'new.ts'] });
-
-  expect(await readTouchedFiles(root)).toEqual([
-    { path: 'pkg/src/auth.ts', isNew: false, symbols: ['logout'] },
-    { path: 'new.ts', isNew: true, symbols: ['fresh'] },
-  ]);
 
   const candidate = await new ClipboardErrorDetector({ tokenCounter: new TokenCounter() }).inspect({
     text: 'TypeError: nope, that failed\n    at logout (/build/src/auth.ts:6:3)',

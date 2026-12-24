@@ -588,12 +588,6 @@ export {
   toolPermissionScopeSchema,
 } from './permissions';
 export {
-  type ChecklistSyncProposal,
-  ChecklistSyncProposalSchema,
-  type ChecklistSyncStatus,
-  ChecklistSyncStatusSchema,
-  type ChecklistVerification,
-  ChecklistVerificationSchema,
   CLIPBOARD_MAX_BYTES,
   type ClipboardErrorCandidate,
   ClipboardErrorCandidateSchema,

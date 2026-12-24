@@ -190,7 +190,6 @@ import {
   resolveTurnGenUiRouting,
   splitGenUiPatchOpsForPersistence,
 } from '../genui';
-import { proposeChecklistSync } from '../git/checklist-diff-sync';
 import {
   CheckpointManager,
   type CheckpointManagerEvent,
@@ -1218,18 +1217,20 @@ function sliceValidUtf8Window(
   };
 }
 
-function parseChecklistItemsFromText(text: string): Array<{ itemId: string; label: string }> {
-  const items: Array<{ itemId: string; label: string }> = [];
+function parseChecklistItemsFromText(
+  text: string,
+): Array<{ itemId: string; label: string; checked: boolean }> {
+  const items: Array<{ itemId: string; label: string; checked: boolean }> = [];
   const seen = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*[-*]\s+\[[ xX]\]\s+(.+)$/.exec(line);
-    if (!match?.[1]) continue;
-    const label = match[1].trim().slice(0, 256);
+    const match = /^\s*[-*]\s+\[([ xX])\]\s+(.+)$/.exec(line);
+    if (!match?.[2]) continue;
+    const label = match[2].trim().slice(0, 256);
     if (!label) continue;
     const itemId = `chk-${items.length + 1}`;
     if (seen.has(itemId)) continue;
     seen.add(itemId);
-    items.push({ itemId, label });
+    items.push({ itemId, label, checked: match[1] !== ' ' });
     if (items.length >= 16) break;
   }
   return items;
@@ -1330,8 +1331,6 @@ export type DurableInboundMessage = Extract<
       | 'clipboard.dismissError'
       | 'recap.get'
       | 'recap.dismiss'
-      | 'checklist.syncToDiff'
-      | 'checklist.applySyncProposal'
       | 'ui_interaction_submit'
       | 'genui.bridge.call'
       | 'sidechat.bridge.call'
@@ -1399,8 +1398,6 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'clipboard.dismissError',
   'recap.get',
   'recap.dismiss',
-  'checklist.syncToDiff',
-  'checklist.applySyncProposal',
   'genui.bridge.call',
   'sidechat.bridge.call',
   'browser.bridge.call',
@@ -7212,53 +7209,6 @@ export class DurableChatService implements ContextChatDelegate {
           id: msg.id,
           type: 'recap.result',
           payload: { threadId, recap: null },
-        };
-      }
-
-      case 'checklist.syncToDiff': {
-        const { threadId } = msg.payload;
-        const facts = await this.readThreadProgress(threadId);
-        const { root, distro } = await this.threadRoot(threadId);
-        const proposal = await proposeChecklistSync({
-          threadId,
-          turnId: facts.checklistTurnId,
-          checklist: facts.checklist,
-          verification: facts.verification,
-          root,
-          ...(distro ? { distro } : {}),
-          execGit: this.handoffGitExec,
-        });
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'checklist.syncToDiff.result',
-          payload: { proposal },
-        };
-      }
-
-      case 'checklist.applySyncProposal': {
-        const { threadId, turnId, items } = msg.payload;
-        const applied: string[] = [];
-        const stale: string[] = [];
-        for (const { itemId, expectedRevision } of items) {
-          // One stable command id per item, so a retried frame replays instead of re-toggling.
-          const key = new Bun.CryptoHasher('sha256').update(`${msg.id}\0${itemId}`).digest('hex');
-          const res = await this.worker.turn<{ readonly stale: boolean }>('toggleChecklist', {
-            principalId: this.principalId,
-            threadId,
-            turnId,
-            commandId: `cs-${key.slice(0, 48)}`,
-            itemId,
-            expectedRevision,
-            checked: true,
-          });
-          (res.stale ? stale : applied).push(itemId);
-        }
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'checklist.applySyncProposal.result',
-          payload: { threadId, turnId, applied, stale },
         };
       }
 

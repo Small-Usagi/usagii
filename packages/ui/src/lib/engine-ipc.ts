@@ -515,7 +515,7 @@ export interface ThreadTitleSettingsIpc {
   ): Promise<PayloadOf<'titles.settings.result'>>;
 }
 
-/** Clipboard error chip, session recap and checklist sync (`clipboard.*`, `recap.*`, `checklist.*`). */
+/** Clipboard error chip and session recap (`clipboard.*`, `recap.*`). */
 export interface DailyDriverIpc {
   /** The host's privacy-checked clipboard read; `lastSequence` makes an unchanged clipboard free. */
   readClipboardSafe(lastSequence: number): Promise<ClipboardSafeReadResult>;
@@ -525,10 +525,6 @@ export interface DailyDriverIpc {
   dismissClipboardError(hash: string): Promise<PayloadOf<'clipboard.inspectError.result'>>;
   getSessionRecap(threadId: string): Promise<PayloadOf<'recap.result'>>;
   dismissSessionRecap(threadId: string, fingerprint: string): Promise<PayloadOf<'recap.result'>>;
-  syncChecklistToDiff(threadId: string): Promise<PayloadOf<'checklist.syncToDiff.result'>>;
-  applyChecklistSync(
-    input: PayloadOf<'checklist.applySyncProposal'>,
-  ): Promise<PayloadOf<'checklist.applySyncProposal.result'>>;
 }
 
 export interface EngineIpc
@@ -1914,14 +1910,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     dismissSessionRecap(threadId, fingerprint) {
       return request('recap.dismiss', { threadId, fingerprint }, 'recap.result');
-    },
-
-    syncChecklistToDiff(threadId) {
-      return request('checklist.syncToDiff', { threadId }, 'checklist.syncToDiff.result');
-    },
-
-    applyChecklistSync(input) {
-      return request('checklist.applySyncProposal', input, 'checklist.applySyncProposal.result');
     },
 
     subscribeSubagent(listener: (payload: PayloadOf<'subagent.update'>) => void): () => void {

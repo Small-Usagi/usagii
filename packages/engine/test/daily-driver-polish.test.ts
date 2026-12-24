@@ -4,8 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
-  type ChecklistItem,
-  ChecklistSyncProposalSchema,
   ClipboardErrorCandidateSchema,
   type Message,
   messageSchema,
@@ -28,7 +26,6 @@ import {
 import { TokenCounter } from '../src/context/tokenizer';
 import type { ThreadProgressFacts } from '../src/db/thread-ops-store';
 import { SqliteWorkerClient } from '../src/db/worker-client';
-import { analyzeChecklistSync, proposeChecklistSync } from '../src/git/checklist-diff-sync';
 import type { GitExecFn } from '../src/git/service';
 import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
 
@@ -211,13 +208,6 @@ describe('ClipboardErrorDetector', () => {
   });
 });
 
-const item = (itemId: string, label: string, checked = false): ChecklistItem => ({
-  itemId,
-  label,
-  checked,
-  revision: 2,
-});
-
 describe('session recap', () => {
   const now = 1_800_000_000_000;
   const facts = (patch: Partial<ThreadProgressFacts> = {}): ThreadProgressFacts => ({
@@ -229,9 +219,7 @@ describe('session recap', () => {
       at: now - 60_000,
       prompt: 'Fix the\nlogin bug',
     },
-    checklistTurnId: 't1',
-    checklist: [item('a', 'done', true), item('b', 'Write tests')],
-    verification: 'none',
+    nextStep: 'Write\ntests',
     dismissedRecap: null,
     ...patch,
   });
@@ -300,67 +288,6 @@ describe('session recap', () => {
     clock = 12_000;
     expect(await reader.read(root)).toBeNull();
     expect(timeouts).toEqual([300, 300, 300]);
-  });
-});
-
-describe('checklist diff sync', () => {
-  const files = [
-    {
-      path: 'packages/engine/src/threads/auto-titler.ts',
-      isNew: true,
-      symbols: ['draftThreadTitle'],
-    },
-    { path: 'src/billing.ts', isNew: false, symbols: [] },
-    { path: 'src/unrelated.ts', isNew: false, symbols: [] },
-  ];
-  const checklist = [
-    item('sym', 'Add draftThreadTitle'),
-    item('words', 'Build the auto titler'),
-    item('weak', 'Rework billing flow'),
-    item('none', 'Update onboarding copy'),
-    item('done', 'Ship it', true),
-  ];
-  const run = (verification: 'passed' | 'failed' | 'none', primitivesDoc: string | null = '') =>
-    analyzeChecklistSync({
-      threadId: 'th',
-      turnId: 't1',
-      checklist,
-      files,
-      verification,
-      primitivesDoc,
-    });
-  const statuses = (p: ReturnType<typeof run>) =>
-    Object.fromEntries(p.items.map((i) => [i.itemId, i.status]));
-
-  test('needs a clear match and no failed check to call a step done', () => {
-    expect(statuses(run('none'))).toEqual({
-      sym: 'likely_completed',
-      words: 'likely_completed',
-      weak: 'touched_needs_review',
-      none: 'still_pending',
-    });
-    const failed = statuses(run('failed'));
-    expect(Object.values(failed)).not.toContain('likely_completed');
-    expect(failed.sym).toBe('touched_needs_review');
-  });
-
-  test('reports untracked changes and missing primitive docs', () => {
-    const proposal = ChecklistSyncProposalSchema.parse(run('passed'));
-    expect(proposal.untrackedChanges).toEqual(['src/unrelated.ts']);
-    expect(proposal.docDriftHints).toEqual(['packages/engine/src/threads/auto-titler.ts']);
-    expect(run('passed', `see ${files[0]?.path}`).docDriftHints).toEqual([]);
-    expect(run('passed', null).docDriftHints).toEqual([]);
-  });
-
-  test('without a worktree every step stays pending', async () => {
-    const proposal = await proposeChecklistSync({
-      threadId: 'th',
-      turnId: 't1',
-      checklist,
-      verification: 'passed',
-      root: null,
-    });
-    expect(new Set(proposal.items.map((i) => i.status))).toEqual(new Set(['still_pending']));
   });
 });
 
@@ -544,40 +471,47 @@ describe('DurableChatService daily-driver frames', () => {
     expect(await t.title()).toBe('raw first words');
   });
 
-  test('recap shows until dismissed; sync proposes, and only apply writes', async () => {
-    const t = await setup([text('- [ ] Update a.ts\n- [ ] Write docs'), done]);
+  test('recap shows the first open step of the reply until dismissed', async () => {
+    const steps = Array.from({ length: 11 }, (_, i) => `- [${i === 0 ? 'x' : ' '}] Step ${i + 1}`);
+    const t = await setup([text(steps.join('\n')), done]);
     const { threadId } = t;
-    expect((await t.call('recap.get', { threadId }, 'recap.result')).recap).toBeNull();
+    const recap = async () => (await t.call('recap.get', { threadId }, 'recap.result')).recap;
+    expect(await recap()).toBeNull();
     await t.turn('Fix the parser');
-    const { recap } = await t.call('recap.get', { threadId }, 'recap.result');
-    expect(recap).toMatchObject({ reason: 'dirty_worktree', nextStep: 'Update a.ts' });
-    await t.call('recap.dismiss', { threadId, fingerprint: recap?.fingerprint }, 'recap.result');
-    expect((await t.call('recap.get', { threadId }, 'recap.result')).recap).toBeNull();
+    const shown = await recap();
+    expect(shown).toMatchObject({ reason: 'dirty_worktree', nextStep: 'Step 2' });
+    await t.call('recap.dismiss', { threadId, fingerprint: shown?.fingerprint }, 'recap.result');
+    expect(await recap()).toBeNull();
+  });
 
-    const sync = () => t.call('checklist.syncToDiff', { threadId }, 'checklist.syncToDiff.result');
-    const { proposal } = await sync();
-    const turnId = proposal.turnId as string;
-    const checked = async () =>
-      (await t.call('checklist.get', { threadId, turnId }, 'checklist.result')).items.map(
-        (i) => i.checked,
-      );
-    expect(proposal.items).toHaveLength(2);
-    expect(await checked()).toEqual([false, false]);
-    const [first, second] = proposal.items;
-    const applied = await t.call(
-      'checklist.applySyncProposal',
-      {
-        threadId,
-        turnId,
-        items: [
-          { itemId: first?.itemId, expectedRevision: first?.revision },
-          { itemId: second?.itemId, expectedRevision: 99 },
-        ],
-      },
-      'checklist.applySyncProposal.result',
-    );
-    expect(applied.applied).toEqual([first?.itemId as string]);
-    expect(applied.stale).toEqual([second?.itemId as string]);
-    expect(await checked()).toEqual([true, false]);
+  test('the plan decides the next step, and an older turn never does', async () => {
+    const plan = (ordinal: number, statuses: readonly string[]): AdapterEvent =>
+      ({
+        kind: 'plan',
+        sessionId: 's',
+        ordinal,
+        entries: statuses.map((status, i) => ({
+          content: `Plan ${i + 1}`,
+          status,
+          priority: 'medium',
+        })),
+      }) as AdapterEvent;
+    const events = [
+      plan(1, ['pending', 'pending', 'pending']),
+      plan(2, ['completed', 'pending', 'in_progress']),
+      text('- [ ] From the reply'),
+      done,
+    ];
+    const t = await setup(events);
+    const next = async () =>
+      (await t.call('recap.get', { threadId: t.threadId }, 'recap.result')).recap?.nextStep;
+    await t.turn('one');
+    expect(await next()).toBe('Plan 3');
+    events.splice(0, 2, plan(1, ['completed', 'completed']));
+    await t.turn('two');
+    expect(await next()).toBeNull();
+    events.splice(0, 2, text('All good'));
+    await t.turn('three');
+    expect(await next()).toBeNull();
   });
 });

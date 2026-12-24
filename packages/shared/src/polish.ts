@@ -2,18 +2,16 @@ import { z } from 'zod';
 
 /**
  * @primitive Daily-driver polish contracts (`ThreadTitleSourceSchema`,
- * `ClipboardSafeReadResultSchema`, `ClipboardErrorCandidateSchema`, `SessionRecapSchema`,
- * `ChecklistSyncProposalSchema`)
+ * `ClipboardSafeReadResultSchema`, `ClipboardErrorCandidateSchema`, `SessionRecapSchema`)
  * @invariants
  * - Everything here is computed locally with zero LLM calls; no schema carries prompt-prefix text.
  * - `title_source` only moves forward (`canReplaceThreadTitle`): `'user'` is permanently locked and
  *   nothing automatic ever replaces it.
  * - `ClipboardErrorCandidate.content` is already secret-masked. Raw clipboard text is only ever
  *   sent to the engine for inspection and is never persisted.
- * - A `ChecklistSyncProposal` is a suggestion: it never implies a checklist write happened.
  * @consumers `packages/shared/src/turn-protocol.ts`, engine `auto-titler.ts`,
- *   `clipboard-error-detector.ts`, `session-recap.ts`, `checklist-diff-sync.ts`, UI
- *   `<ClipboardErrorChip />`, `<WhereYouLeftOffBanner />`, `<ChecklistSyncCard />`
+ *   `clipboard-error-detector.ts`, `session-recap.ts`, UI
+ *   `<ClipboardErrorChip />`, `<WhereYouLeftOffBanner />`
  */
 
 export const ThreadTitleSourceSchema = z.enum([
@@ -99,39 +97,7 @@ export const SessionRecapSchema = z.strictObject({
     samplePaths: z.array(z.string().max(1024)).max(3),
     available: z.boolean(),
   }),
-  /** The next unchecked step, or `null` when nothing is pending. */
+  /** The last turn's next open step, or `null` when nothing is pending. */
   nextStep: z.string().max(280).nullable(),
 });
 export type SessionRecap = z.infer<typeof SessionRecapSchema>;
-
-export const ChecklistSyncStatusSchema = z.enum([
-  'likely_completed',
-  'touched_needs_review',
-  'still_pending',
-]);
-export type ChecklistSyncStatus = z.infer<typeof ChecklistSyncStatusSchema>;
-
-export const ChecklistVerificationSchema = z.enum(['passed', 'failed', 'none']);
-export type ChecklistVerification = z.infer<typeof ChecklistVerificationSchema>;
-
-export const ChecklistSyncProposalSchema = z.strictObject({
-  threadId: z.string().min(1).max(64),
-  /** Turn that owns the checklist; `null` when the thread has none. */
-  turnId: z.string().min(1).max(64).nullable(),
-  verification: ChecklistVerificationSchema,
-  items: z
-    .array(
-      z.strictObject({
-        itemId: z.string().min(1).max(64),
-        label: z.string().min(1).max(256),
-        revision: z.int().nonnegative(),
-        status: ChecklistSyncStatusSchema,
-        evidence: z.array(z.string().max(256)).max(4),
-      }),
-    )
-    .max(128),
-  /** Touched files no checklist item accounts for (`untracked_change`). */
-  untrackedChanges: z.array(z.string().max(1024)).max(32),
-  docDriftHints: z.array(z.string().max(1024)).max(16),
-});
-export type ChecklistSyncProposal = z.infer<typeof ChecklistSyncProposalSchema>;

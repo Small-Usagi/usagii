@@ -129,7 +129,7 @@ function oneLine(text: string, max: number): string {
 /**
  * @primitive SessionRecap (`buildSessionRecap`)
  * @invariants
- * - Pure: composed only from journal facts, the checklist and Git status. No model call.
+ * - Pure: composed only from journal facts (the last turn's plan or checklist included) and Git status. No model call.
  * - `null` while a turn is open, before the first turn, when neither trigger applies (idle for
  *   12 h, or uncommitted changes), and once this exact state was dismissed.
  * @consumers `DurableChatService` (`recap.get`), `<WhereYouLeftOffBanner />`
@@ -152,7 +152,6 @@ export function buildSessionRecap(input: {
   );
   if (facts.dismissedRecap === fingerprint) return null;
   const asked = parseUserTurnEnvelope(last.prompt).prompt || last.prompt;
-  const next = facts.checklist.find((item) => !item.checked);
   return {
     threadId: input.threadId,
     fingerprint,
@@ -170,6 +169,6 @@ export function buildSessionRecap(input: {
       changedFiles: changed,
       samplePaths: (status?.changedPaths ?? []).slice(0, 3).map((path) => path.slice(0, 1024)),
     },
-    nextStep: next ? oneLine(next.label, 280) : null,
+    nextStep: facts.nextStep ? oneLine(facts.nextStep, 280) || null : null,
   };
 }

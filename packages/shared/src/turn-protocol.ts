@@ -32,7 +32,6 @@ import {
 } from './model-controls';
 import { AutoVerifyConfigSchema } from './permissions';
 import {
-  ChecklistSyncProposalSchema,
   CLIPBOARD_MAX_BYTES,
   ClipboardErrorCandidateSchema,
   SessionRecapSchema,
@@ -1287,13 +1286,10 @@ const projectSettingsResult = durableEnvelope(
 
 /**
  * @primitive Daily-driver polish durable frames (`thread.title.*`, `titles.settings.*`,
- * `clipboard.*`, `recap.*`, `checklist.syncToDiff` / `checklist.applySyncProposal`, push
- * `thread_title_updated`)
+ * `clipboard.*`, `recap.*`, push `thread_title_updated`)
  * @invariants
  * - `thread.title.set` is a person's rename and always stores `title_source = 'user'`.
  * - `clipboard.inspectError` text is capped at 64 KB and never persisted.
- * - `checklist.syncToDiff` is read-only; only `checklist.applySyncProposal` writes, and only the
- *   listed items at the listed revisions.
  * - Mirrored in `src-tauri/src/protocol.rs`.
  * @consumers `DurableChatService`, `packages/ui/src/lib/engine-ipc.ts`, `createChatSession`
  */
@@ -1344,32 +1340,6 @@ const recapDismiss = durableEnvelope(
 const recapResult = durableEnvelope(
   'recap.result',
   z.strictObject({ threadId, recap: SessionRecapSchema.nullable() }),
-);
-const checklistSyncToDiff = durableEnvelope('checklist.syncToDiff', z.strictObject({ threadId }));
-const checklistSyncResult = durableEnvelope(
-  'checklist.syncToDiff.result',
-  z.strictObject({ proposal: ChecklistSyncProposalSchema }),
-);
-const checklistApplySync = durableEnvelope(
-  'checklist.applySyncProposal',
-  z.strictObject({
-    threadId,
-    turnId,
-    items: z
-      .array(z.strictObject({ itemId, expectedRevision: safeNonnegative }))
-      .min(1)
-      .max(128),
-  }),
-);
-const checklistApplySyncResult = durableEnvelope(
-  'checklist.applySyncProposal.result',
-  z.strictObject({
-    threadId,
-    turnId,
-    applied: z.array(itemId).max(128),
-    /** Items that changed since the proposal was made; nothing was written for them. */
-    stale: z.array(itemId).max(128),
-  }),
 );
 
 /** Every durable v1 request/reply frame, in fixture order. */
@@ -1482,10 +1452,6 @@ export const DURABLE_MESSAGE_TYPES = [
   'recap.get',
   'recap.dismiss',
   'recap.result',
-  'checklist.syncToDiff',
-  'checklist.syncToDiff.result',
-  'checklist.applySyncProposal',
-  'checklist.applySyncProposal.result',
 ] as const;
 
 /** Fixed, code-only error vocabulary; never carries paths, values or metadata. */
@@ -1630,10 +1596,6 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   recapGet,
   recapDismiss,
   recapResult,
-  checklistSyncToDiff,
-  checklistSyncResult,
-  checklistApplySync,
-  checklistApplySyncResult,
 ]);
 
 export type DurableMessage = z.infer<typeof durableMessageSchema>;

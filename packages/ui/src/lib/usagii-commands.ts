@@ -10,7 +10,6 @@ export const USAGII_COMMANDS: readonly {
   { name: 'rewind', descriptionKey: 'slash.rewind.description' },
   { name: 'sh', descriptionKey: 'slash.sh.description' },
   { name: 'spawn:role', descriptionKey: 'slash.spawn.description' },
-  { name: 'sync-checklist', descriptionKey: 'slash.syncChecklist.description' },
 ];
 
 /** The heading of the app's own commands in the `/` menu; a higher `order` puts entries further down under it. */
