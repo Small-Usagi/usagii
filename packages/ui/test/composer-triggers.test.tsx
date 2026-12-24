@@ -588,15 +588,18 @@ describe('QueuedFollowUpStrip', () => {
     },
   ];
 
-  test('strips envelopes for display and collapses to a summary row', async () => {
+  test('strips envelopes for display and lists every queued prompt with no fold', () => {
     expect(queuedPromptDisplay(items[0]?.prompt ?? '')).toBe('ship it');
     const i18n = createI18n('en');
+    const promoted: string[] = [];
     const { container } = render(() => (
       <PrimitiveI18nProvider i18n={i18n}>
         <QueuedFollowUpStrip
           items={items}
           running
-          onPromoteToSteer={() => {}}
+          onPromoteToSteer={(id) => {
+            promoted.push(id);
+          }}
           onCancel={() => {}}
         />
       </PrimitiveI18nProvider>
@@ -604,34 +607,13 @@ describe('QueuedFollowUpStrip', () => {
     expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(2);
     expect(container.textContent).toContain('ship it');
     expect(container.textContent).not.toContain('attached_context');
-
-    const toggle = screen.getByRole('button', { name: i18n.t('chat.queue.collapse') });
-    fireEvent.click(toggle);
-    await waitFor(() => expect(container.querySelector('[data-collapsed="true"]')).toBeTruthy());
-    expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(0);
-  });
-
-  test('defaultCollapsed starts folded with the next prompt in the header, and opens on click', () => {
-    const i18n = createI18n('en');
-    const { container } = render(() => (
-      <PrimitiveI18nProvider i18n={i18n}>
-        <QueuedFollowUpStrip
-          items={items}
-          running
-          defaultCollapsed
-          onPromoteToSteer={() => {}}
-          onCancel={() => {}}
-        />
-      </PrimitiveI18nProvider>
-    ));
-    expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(0);
-    const head = screen.getByRole('button', { name: i18n.t('chat.queue.expand', { count: 2 }) });
-    expect(head.getAttribute('aria-expanded')).toBe('false');
-    expect(head.textContent).toContain('2 queued');
-    expect(head.textContent).toContain('ship it');
-    fireEvent.click(head);
-    expect(container.querySelectorAll('[data-queue-item-id]')).toHaveLength(2);
-    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[aria-expanded]')).toBeNull();
+    const rows = container.querySelectorAll('.ura-cmp-queue-row');
+    expect(rows[0]?.querySelector('.ura-cmp-queue-glyph')).not.toBeNull();
+    const steer = screen.getAllByRole('button', { name: i18n.t('chat.queue.promoteToSteer') });
+    expect(steer).toHaveLength(2);
+    fireEvent.click(steer[1] as HTMLElement);
+    expect(promoted).toEqual(['q-2']);
   });
 });
 

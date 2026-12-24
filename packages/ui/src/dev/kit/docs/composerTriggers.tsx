@@ -556,7 +556,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'Messages you send while a turn is running wait here, inside the composer box, at the top above where you type, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. The header row folds the list to a count and the next message. Because it sits inside the box, it never stacks with the plan dock on the box’s top edge.',
+      'Messages you send while a turn is running wait here, inside the composer box, at the top above where you type, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. There is no header or fold: each message is one dashed row, like a steer in the chat, and its icon buttons show when you point at it. Past three rows the list scrolls. Because it sits inside the box, it never stacks with the plan dock on the box’s top edge.',
     importStatement:
       "import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';",
     sourcePath: 'packages/ui/src/features/composer/QueuedFollowUpStrip.tsx',
@@ -575,11 +575,6 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
         description: 'Queued items; only queue-mode items still waiting are shown.',
       },
       { name: 'running', type: 'boolean', description: 'A turn is running, so Steer is offered.' },
-      {
-        name: 'defaultCollapsed',
-        type: 'boolean',
-        description: 'Start folded to the header row.',
-      },
       {
         name: 'onPromoteToSteer / onEdit / onCancel',
         type: 'handlers',
