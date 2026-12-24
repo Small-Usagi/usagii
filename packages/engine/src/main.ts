@@ -16,6 +16,7 @@ import { ProjectOverridesService } from './app/project-overrides';
 import { AppRouter } from './app/router';
 import { EngineSecretStore } from './app/secrets';
 import { AppSettingsService } from './app/settings';
+import { SettingsTools } from './app/settings-tools';
 import { DiskBlobStore } from './blobs/disk-store';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
@@ -175,14 +176,15 @@ async function main(): Promise<void> {
     // Terminals, checks and chats all find Usagii's own copies here, before any other.
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
     rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
-    await probeInstalledHarnesses(registry);
+    // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
+    registry.waitFor(probeInstalledHarnesses(registry));
     const harnessModels = new HarnessModels({
       registry,
       file: join(dirname(path), 'harness-models.json'),
       cwd: join(dirname(path), 'harness-models'),
       facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
     });
-    harnessModels.refresh();
+    void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
@@ -231,6 +233,20 @@ async function main(): Promise<void> {
       runner: processRunner,
       relay: mcpRelay,
       onChange: () => appRouter.emit('mcp.changed', {}),
+    });
+    const appearance = createAppearanceService({ store: worker });
+    const subagentSettings = subagentOrchestrator;
+    const settingsTools = new SettingsTools({
+      settings: appSettings,
+      appearance,
+      subagents: subagentSettings,
+      owner: (root) => projectOverrides.owner(root),
+      names: async (area) =>
+        area === 'mcp'
+          ? (await appRouter.call('mcp.list', {})).servers
+          : (await appRouter.call('plugins.list', {})).plugins,
+      relay: mcpRelay,
+      onOutsideChange: (area) => appRouter.emit('settings.outside', { area }),
     });
     const pty = new PtyTerminalManager();
     devServer = new DevServerManager({ pty, projectEnv: (root) => projectOverrides.env(root) });
@@ -285,6 +301,7 @@ async function main(): Promise<void> {
       projectOverrides,
       mcp,
       computerUse,
+      settingsTools,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
       // The persisted `enableSubagents` setting gates subagents per turn; USAGII_SUBAGENTS=1 is a dev-only
@@ -315,7 +332,6 @@ async function main(): Promise<void> {
     const qualification = new QualificationService({
       dbPath: path,
       schemaVersion: opened.schemaVersion,
-      stageDir: join(dirname(path), 'updates'),
     });
     const browserTabs = new BrowserTabsService({ worker });
     const skillsImport = new SkillsImportService({
@@ -396,6 +412,7 @@ async function main(): Promise<void> {
       host,
       worker,
       dbPath: path,
+      principalId,
       schemaVersion: opened.schemaVersion,
       pipeName,
       chat,
@@ -413,7 +430,7 @@ async function main(): Promise<void> {
 
     server = new EnginePipeServer({
       pipeName,
-      appearance: createAppearanceService({ store: worker }),
+      appearance,
       chat,
       workspace,
       providers,

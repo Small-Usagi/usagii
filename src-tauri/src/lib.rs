@@ -2,6 +2,7 @@
 
 pub mod ahp_relay;
 pub mod attachment_picker;
+pub mod clipboard_guard;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
@@ -30,6 +31,7 @@ pub mod protocol;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
+mod updater;
 pub mod user;
 pub mod webview2_bridge;
 pub mod window_state;
@@ -2447,6 +2449,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             let identifier = app.config().identifier.clone();
@@ -2559,6 +2562,7 @@ pub fn run() {
         })
         .manage(EngineStatusState::default())
         .manage(host_bridge::HostBridgeState::default())
+        .manage(updater::UpdaterState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
         .manage(PreviewRuntimeState::new())
@@ -2636,6 +2640,7 @@ pub fn run() {
             open_external,
             attachment_picker::pick_attachment_file,
             attachment_picker::read_picked_file,
+            clipboard_guard::clipboard_read_safe,
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_cutouts,

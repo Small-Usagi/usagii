@@ -11,24 +11,32 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  type AppSettingValue,
   isSwitchedOn,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
   type SkillText,
+  type SkillUse,
   skillKey,
 } from '@usagii/shared';
 import type { ComposerSkill } from '../composer/mention-resolver';
+import { BUILT_IN_SKILLS, builtInSkillFile, writeBuiltInSkills } from '../skills/built-in-skills';
+import { writeCodexPolicy } from '../skills/codex-policy';
 import { type AggregatedSkill, aggregateSkills } from '../skills/skill-aggregator';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { editFrontmatter, textField } from './frontmatter';
 import { type PluginSkillContribution, readPluginContributions } from './plugins';
 import { AppError, type AppRouter } from './router';
+import type { AppSettingsService } from './settings';
+import { watchFolder } from './watch-folder';
 
 const DESCRIPTION_MAX = 4096;
 const INSTRUCTIONS_MAX = 262_144;
-const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
-/** A value that is safe on one frontmatter line; everything else becomes a `|` block. */
-const PLAIN_VALUE = /^[A-Za-z0-9][^\r\n]*$/;
+const FRONTMATTER = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/;
+/** Skills from Usagii's own folders an agent is told about at most, so the list can't fill its context. */
+const AGENT_LIST_MAX = 60;
+const AGENT_DESCRIPTION_MAX = 400;
 
 const sha256 = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex');
 
@@ -37,6 +45,14 @@ function skillId(primaryPath: string): string {
   return sha256(primaryPath).slice(0, 24);
 }
 
+type SkillSettings = AppSettingValue<'skills'>;
+
+const builtInId = (name: string): string => sha256(`builtin:${name}`).slice(0, 24);
+
+/** When a skill is used, from the on/off choice and whether it waits for the user. */
+const useOf = (settings: SkillSettings, key: string, manualOnly: boolean): SkillUse =>
+  !isSwitchedOn(settings, key) ? 'off' : manualOnly ? 'ask' : 'auto';
+
 /** What a `SKILL.md` says below its frontmatter. */
 function skillBody(content: string): string {
   const normalized = content.replace(/\r\n/g, '\n');
@@ -44,18 +60,9 @@ function skillBody(content: string): string {
   return (match ? normalized.slice(match[0].length) : normalized).trim();
 }
 
-function frontmatterValue(key: string, value: string): string[] {
-  if (PLAIN_VALUE.test(value) && !value.endsWith(' ')) return [`${key}: ${value}`];
-  return [`${key}: |`, ...value.split('\n').map((line) => (line === '' ? '' : `  ${line}`))];
-}
-
 /** A new skill file: name and description in frontmatter, instructions below. */
 export function serializeSkill(name: string, description: string, instructions: string): string {
-  const front = [
-    ...frontmatterValue('name', name),
-    ...frontmatterValue('description', description),
-  ];
-  return `---\n${front.join('\n')}\n---\n${instructions.trim()}\n`;
+  return updateSkillFile('', name, description, instructions);
 }
 
 /**
@@ -68,35 +75,11 @@ export function updateSkillFile(
   description: string,
   instructions: string,
 ): string {
-  const normalized = raw.replace(/\r\n/g, '\n');
-  const match = FRONTMATTER.exec(normalized);
-  const kept: string[] = [];
-  if (match) {
-    let skipBlock = false;
-    for (const line of (match[1] ?? '').split('\n')) {
-      if (skipBlock) {
-        if (line.trim() === '' || /^[ \t]+/.test(line)) continue;
-        skipBlock = false;
-      }
-      const top = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-      if (top) {
-        const key = (top[1] ?? '').toLowerCase();
-        if (key === 'name') continue;
-        if (key === 'description') {
-          const marker = (top[2] ?? '').trim();
-          if (marker === '|' || marker === '>') skipBlock = true;
-          continue;
-        }
-      }
-      kept.push(line);
-    }
-  }
-  const front = [
-    ...frontmatterValue('name', name),
-    ...frontmatterValue('description', description),
-    ...kept,
-  ];
-  return `---\n${front.join('\n')}\n---\n${instructions.trim()}\n`;
+  return editFrontmatter(
+    raw,
+    { name: textField('name', name), description: textField('description', description) },
+    instructions,
+  );
 }
 
 function validateSkill(name: string, description: string, instructions: string): void {
@@ -116,6 +99,8 @@ function validateSkill(name: string, description: string, instructions: string):
  *   with a `project`, the repo's roots are scanned too and skills from them are `project` scope.
  * - A skill's id is derived from its primary file path, so it stays the same while its text changes; the
  *   `revision` is the SHA-256 of the text that was read and a save with another one is refused (`conflict`).
+ * - Whether agents pick a skill by themselves is stored in its files, so harnesses follow it outside Usagii too:
+ *   `disable-model-invocation` in `SKILL.md`, and `agents/openai.yaml` for the folders Codex reads.
  * - A save rewrites every file that holds the skill (all identical copies); a delete removes the `SKILL.md`
  *   files of the matching scope and a folder only once it is empty, never the skill's other files.
  * @consumers `attachSkills`, `packages/engine/test/app-skills.test.ts`
@@ -135,7 +120,8 @@ export class SkillFileStore {
     });
   }
 
-  list(project?: string): SkillItem[] {
+  /** Without a `use`: that needs the settings, which `attachSkills` has. */
+  list(project?: string): (Omit<SkillItem, 'use'> & { readonly manualOnly: boolean })[] {
     return this.aggregate(project).map((skill) => {
       const fromRepo = project !== undefined && skill.sources.some((s) => s.scope === 'worktree');
       return {
@@ -145,6 +131,7 @@ export class SkillFileStore {
         description: skill.description,
         scope: fromRepo ? 'project' : 'user',
         origins: [...new Set(skill.harnessOrigins)],
+        manualOnly: skill.manualOnly,
       };
     });
   }
@@ -216,9 +203,37 @@ export class SkillFileStore {
     const dir = join(this.userSkillsDir(), name);
     mkdirSync(dir, { recursive: true });
     const path = join(dir, 'SKILL.md');
-    writeFileSync(path, serializeSkill(name, description, fields.instructions), 'utf8');
+    try {
+      writeFileSync(path, serializeSkill(name, description, fields.instructions), {
+        encoding: 'utf8',
+        flag: 'wx',
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new AppError('already_exists');
+      throw error;
+    }
     const created = this.list().find((skill) => skill.name.toLowerCase() === name.toLowerCase());
     return created?.id ?? skillId(realpathSync(path));
+  }
+
+  /** Writes into every copy of the user's skill whether agents may pick it by themselves. */
+  setManualOnly(id: string, manualOnly: boolean): SkillText {
+    const skill = this.find(id);
+    for (const source of skill.sources) {
+      if (skill.manualOnly !== manualOnly) {
+        const raw = readFileSync(source.path, 'utf8');
+        const field = manualOnly ? ['disable-model-invocation: true'] : [];
+        writeFileSync(
+          source.path,
+          editFrontmatter(raw, { 'disable-model-invocation': field }),
+          'utf8',
+        );
+      }
+      if (source.origin === 'codex' || source.origin === 'shared') {
+        writeCodexPolicy(source.path, manualOnly);
+      }
+    }
+    return this.read(id);
   }
 
   delete(id: string, project?: string): void {
@@ -227,6 +242,7 @@ export class SkillFileStore {
     const sources = skill.sources.filter((source) => source.scope === scope);
     if (sources.length === 0) throw new AppError('not_found');
     for (const source of sources) {
+      writeCodexPolicy(source.path, false);
       rmSync(source.path, { force: true });
       const folder = dirname(source.path);
       try {
@@ -238,6 +254,70 @@ export class SkillFileStore {
   }
 }
 
+/** Harnesses that find skills in these folders themselves, so Usagii does not tell them again. */
+const OWN_FOLDERS: Readonly<Record<string, readonly SkillItem['origins'][number][]>> = {
+  'claude-code': ['claude'],
+  codex: ['codex', 'shared'],
+  opencode: ['opencode', 'claude', 'shared'],
+  'cursor-agent': ['cursor', 'claude', 'codex', 'shared'],
+};
+
+/** A Windows path the way an agent inside WSL sees it, when the chat's folder is a Linux one. */
+const agentPath = (file: string, root: string | null): string =>
+  root?.startsWith('/')
+    ? file
+        .replace(/^([A-Za-z]):/, (_, drive: string) => `/mnt/${drive.toLowerCase()}`)
+        .replaceAll('\\', '/')
+    : file;
+
+/**
+ * @primitive agentSkillList
+ * @invariants
+ * - Tells an agent which Usagii skills it may pick by itself: name, short description and the file to read. Never the
+ *   instructions, so unused skills cost a line each. '' when there are none.
+ * - Only skills in Usagii's folders (built-in, `~/.usagii/skills`, `<repo>/.usagii/skills`) that are on `auto` and that
+ *   the harness does not already find in a folder of its own.
+ * @consumers `registerSkillsFeature` (through `DurableChatService.setAgentSkills`)
+ */
+export function agentSkillList(input: {
+  readonly home: string;
+  readonly root: string | null;
+  readonly harnessId: string | null;
+  readonly settings: SkillSettings;
+  readonly builtInFiles: ReadonlyMap<string, string>;
+}): string {
+  const { settings, root } = input;
+  const found = aggregateSkills({
+    ...(root ? { worktreeRoot: root } : {}),
+    userHomeDir: input.home,
+  });
+  const taken = new Set(found.map((skill) => skillKey(skill.name)));
+  const known = OWN_FOLDERS[input.harnessId ?? ''] ?? [];
+  const skills = [
+    ...found
+      .filter(
+        (skill) =>
+          skill.harnessOrigins.includes('usagii') &&
+          !skill.harnessOrigins.some((origin) => known.includes(origin)) &&
+          useOf(settings, skillKey(skill.name), skill.manualOnly) === 'auto',
+      )
+      .map((skill) => ({ ...skill, file: skill.primaryPath })),
+    ...BUILT_IN_SKILLS.filter(
+      ({ name }) =>
+        !taken.has(name) && useOf(settings, name, settings.instructed[name] ?? false) === 'auto',
+    ).map((skill) => ({ ...skill, file: input.builtInFiles.get(skill.name) ?? '' })),
+  ].filter((skill) => skill.file !== '');
+  if (skills.length === 0) return '';
+  return [
+    '# Usagii skills',
+    'When a task matches one of these descriptions, read its file first and follow it.',
+    ...skills.slice(0, AGENT_LIST_MAX).map((skill) => {
+      const text = skill.description.replace(/\s+/g, ' ').trim().slice(0, AGENT_DESCRIPTION_MAX);
+      return `- ${skill.name}: ${text} (${agentPath(skill.file, root)})`;
+    }),
+  ].join('\n');
+}
+
 /**
  * @primitive attachSkills
  * @invariants Registers `skills.*` on the router; every change emits `skills.changed`.
@@ -246,17 +326,36 @@ export class SkillFileStore {
 export function attachSkills(deps: {
   readonly router: AppRouter;
   readonly store: SkillFileStore;
+  readonly settings: Pick<AppSettingsService, 'get' | 'patch'>;
   readonly openFolder: () => Promise<void>;
   readonly pluginSkills?: (
     project?: string,
   ) => Promise<PluginSkillContribution[]> | PluginSkillContribution[];
 }): void {
-  const { router, store } = deps;
+  const { router, store, settings } = deps;
   const changed = (): void => router.emit('skills.changed', {});
 
   router.handle('skills.list', async ({ project }) => {
-    const own = store.list(project);
+    const current = await settings.get('skills', project);
+    const own = store.list(project).map(
+      ({ manualOnly, ...skill }): SkillItem => ({
+        ...skill,
+        use: useOf(current, skill.key, manualOnly),
+      }),
+    );
     const taken = new Set(own.map((skill) => skill.name.toLowerCase()));
+    const builtIn = BUILT_IN_SKILLS.filter(({ name }) => !taken.has(name)).map(
+      ({ name, description }): SkillItem => ({
+        id: builtInId(name),
+        key: name,
+        name,
+        description,
+        scope: 'builtin',
+        use: useOf(current, name, current.instructed[name] ?? false),
+        origins: ['usagii'],
+      }),
+    );
+    for (const skill of builtIn) taken.add(skill.name);
     const fromPlugins: SkillItem[] = [];
     for (const skill of (await deps.pluginSkills?.(project)) ?? []) {
       if (taken.has(skill.name.toLowerCase())) continue;
@@ -267,15 +366,49 @@ export function attachSkills(deps: {
         name: skill.name,
         description: skill.description,
         scope: 'plugin',
+        use: 'ask',
         origins: ['usagii'],
         pluginName: skill.pluginName,
       });
     }
-    return { skills: [...own, ...fromPlugins] };
+    return { skills: [...builtIn, ...own, ...fromPlugins] };
   });
-  router.handle('skills.read', ({ id, project }) => store.read(id, project));
-  router.handle('skills.save', (fields) => {
+  router.handle('skills.read', ({ id, project }) => builtInText(id) ?? store.read(id, project));
+  router.handle('skills.setUse', async ({ id, use }) => {
+    const builtIn = builtInText(id);
+    const item = builtIn ? undefined : store.list().find((skill) => skill.id === id);
+    const key = builtIn?.name ?? item?.key;
+    if (key === undefined) throw new AppError('not_found');
+    const { enabled, instructed } = await settings.get('skills');
+    // Off marks the file as well, so what it was before is kept in the settings.
+    const wasOn = enabled[key] ?? true;
+    const waits = item && wasOn ? item.manualOnly : (instructed[key] ?? false);
+    const next = use === 'on' ? (waits ? 'ask' : 'auto') : use;
+    const text = builtIn ?? store.setManualOnly(id, next !== 'auto');
+    await settings.patch('skills', {
+      enabled: { ...enabled, [key]: next !== 'off' },
+      instructed: { ...instructed, [key]: next === 'off' ? waits : next === 'ask' },
+    });
+    changed();
+    return text;
+  });
+  router.handle('skills.save', async (fields) => {
+    const before = skillKey(store.read(fields.id, fields.project).name);
     const saved = store.save(fields);
+    const after = skillKey(saved.name);
+    if (after !== before) {
+      // A new name keeps the choices made under the old one.
+      const { enabled, instructed, groups } = await settings.get('skills');
+      const move = <T>(map: Readonly<Record<string, T>>): Record<string, T> =>
+        Object.fromEntries(
+          Object.entries(map).map(([key, value]) => [key === before ? after : key, value]),
+        );
+      await settings.patch('skills', {
+        enabled: move(enabled),
+        instructed: move(instructed),
+        groups: move(groups),
+      });
+    }
     changed();
     return saved;
   });
@@ -295,8 +428,14 @@ export function attachSkills(deps: {
   });
 }
 
+/** A built-in skill by id, in the shape of a skill read from disk. */
+function builtInText(id: string): SkillText | undefined {
+  const skill = BUILT_IN_SKILLS.find(({ name }) => builtInId(name) === id);
+  return skill && { ...skill, id, revision: sha256(builtInSkillFile(skill)), copies: 1 };
+}
+
 /** The user's skills: listed from disk, switched on/off here, edited and saved back to their files. */
-export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
+export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle {
   const home = homedir();
   const store = new SkillFileStore(home);
   /** A chat in a worktree uses the choices of the project it belongs to. */
@@ -310,7 +449,11 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
   const chatSkills = async (root: string | null): Promise<ComposerSkill[]> => {
     const switches = await ctx.settings.get('skills', await ownerOf(root));
     const own = aggregateSkills({ ...(root ? { worktreeRoot: root } : {}), userHomeDir: home });
+    const taken = new Set(own.map((skill) => skillKey(skill.name)));
     return [
+      ...BUILT_IN_SKILLS.filter(({ name }) => !taken.has(name) && isSwitchedOn(switches, name)).map(
+        (skill) => ({ ...skill, content: skill.instructions }),
+      ),
       ...own.filter((skill) => isSwitchedOn(switches, skillKey(skill.name))),
       ...(await pluginSkills(root ?? undefined)).map((skill) => ({
         name: skill.name,
@@ -320,6 +463,16 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
     ];
   };
   ctx.chat.setComposerSkills(chatSkills);
+  const builtInFiles = writeBuiltInSkills(join(dirname(ctx.dbPath), 'built-in-skills'));
+  ctx.chat.setAgentSkills(async (root, harnessId) =>
+    agentSkillList({
+      home,
+      root,
+      harnessId,
+      settings: await ctx.settings.get('skills', await ownerOf(root)),
+      builtInFiles,
+    }),
+  );
   ctx.router.handle('skills.forChat', async ({ chat }) => ({
     skills: (await chatSkills(await ctx.chat.chatRoot(chat))).map(({ name, description }) => ({
       name: name.slice(0, 128),
@@ -329,6 +482,7 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
   attachSkills({
     router: ctx.router,
     store,
+    settings: ctx.settings,
     openFolder: async () => {
       const dir = store.userSkillsDir();
       mkdirSync(dir, { recursive: true });
@@ -336,5 +490,7 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
     },
     pluginSkills,
   });
-  return undefined;
+  return {
+    dispose: watchFolder(store.userSkillsDir(), () => ctx.router.emit('skills.changed', {})),
+  };
 }

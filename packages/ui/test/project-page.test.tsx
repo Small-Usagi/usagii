@@ -226,6 +226,9 @@ describe('ProjectPage', () => {
       target: { value: '# Rules' },
     });
     await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Preview' }));
+    await settle();
+    expect(page.view.getByRole('heading', { name: 'Rules' })).toBeTruthy();
     fireEvent.click(page.view.getByRole('button', { name: 'Save' }));
     await settle();
     expect(page.calls).toContainEqual({

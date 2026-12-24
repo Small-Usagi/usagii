@@ -131,6 +131,12 @@ export type AdapterEvent =
       readonly reason: string;
     }
   | {
+      /** The agent named its own session (ACP `session_info_update` with a title). */
+      readonly kind: 'session_info';
+      readonly sessionId: string;
+      readonly title: string;
+    }
+  | {
       readonly kind: 'unknown_update';
       readonly sessionId: string;
       readonly ordinal: number;
@@ -167,4 +173,9 @@ export interface AdapterContract {
   start(turnInput: TurnInput, policy: TurnPolicy): AsyncIterable<AdapterEvent>;
   requestStop(): Promise<StopStatus>;
   settle(): Promise<SettleResult>;
+  /**
+   * Forwards a person's rename to the agent's session. Resolves `false` (nothing sent) unless the
+   * agent advertised the capability. Absent on adapters without agent-side sessions.
+   */
+  setSessionTitle?(title: string): Promise<boolean>;
 }

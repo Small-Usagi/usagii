@@ -137,6 +137,13 @@ describe('restoring safely', () => {
     expect(store.list(folder).some((entry) => entry.id === chosen.id)).toBe(true);
   });
 
+  test('a dev copy keeps its backups away from the real ones', () => {
+    const real = new BackupFileStore('home', join('data', 'profiles', 'default', 'profile.db'), 40);
+    expect(real.defaultFolder()).toBe(join('home', 'Documents', 'Usagii backups'));
+    const dev = new BackupFileStore('home', join('data', 'dev-instances', 'x', 'profile.db'), 40);
+    expect(dev.defaultFolder()).toBe(join('data', 'dev-instances', 'x', 'backups'));
+  });
+
   test('a file has to be a Usagii database this version can open', () => {
     const dir = tempDir('usagii-backup-file-');
     const dbPath = usagiiDb(join(dir, 'profile.db'), 40);

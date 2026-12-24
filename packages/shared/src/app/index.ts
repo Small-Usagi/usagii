@@ -27,6 +27,7 @@ import {
   appMethod,
   appMethodNameSchema,
 } from './contract';
+import { IMPORT_EVENTS, IMPORT_METHODS, IMPORT_SETTINGS } from './imports';
 import { INTEGRATIONS_EVENTS, INTEGRATIONS_METHODS, INTEGRATIONS_SETTINGS } from './integrations';
 import { MCP_EVENTS, MCP_METHODS, MCP_SETTINGS } from './mcp';
 import {
@@ -34,10 +35,10 @@ import {
   NOTIFICATIONS_METHODS,
   NOTIFICATIONS_SETTINGS,
 } from './notifications';
-import { PASSWORDS_EVENTS, PASSWORDS_METHODS, PASSWORDS_SETTINGS } from './passwords';
 import { PLUGINS_EVENTS, PLUGINS_METHODS, PLUGINS_SETTINGS } from './plugins';
 import { PROJECT_EVENTS, PROJECT_METHODS, PROJECT_SETTINGS } from './project';
 import { PROVIDERS_EVENTS, PROVIDERS_METHODS, PROVIDERS_SETTINGS } from './providers';
+import { AGENT_SETTINGS_AREAS } from './settings-change';
 import { SKILLS_EVENTS, SKILLS_METHODS, SKILLS_SETTINGS } from './skills';
 import { UPDATES_EVENTS, UPDATES_METHODS, UPDATES_SETTINGS } from './updates';
 import { USAGE_EVENTS, USAGE_METHODS, USAGE_SETTINGS } from './usage';
@@ -92,6 +93,8 @@ const CORE_EVENTS = {
     value: jsonRecord,
     projects: z.record(projectRoot, jsonRecord),
   }),
+  /** An agent changed settings the window keeps its own copy of, with the user's approval. */
+  'settings.outside': z.strictObject({ area: z.enum(AGENT_SETTINGS_AREAS) }),
   /** Work for the desktop host. The shell handles it and never forwards it to the webview. */
   'host.request': z.strictObject({
     requestId: z.string().min(1).max(64),
@@ -109,10 +112,10 @@ export const APP_METHODS = {
   ...COMMANDS_METHODS,
   ...COMPACTION_METHODS,
   ...COMPUTER_METHODS,
+  ...IMPORT_METHODS,
   ...INTEGRATIONS_METHODS,
   ...MCP_METHODS,
   ...NOTIFICATIONS_METHODS,
-  ...PASSWORDS_METHODS,
   ...PLUGINS_METHODS,
   ...PROJECT_METHODS,
   ...PROVIDERS_METHODS,
@@ -130,10 +133,10 @@ export const APP_EVENTS = {
   ...COMMANDS_EVENTS,
   ...COMPACTION_EVENTS,
   ...COMPUTER_EVENTS,
+  ...IMPORT_EVENTS,
   ...INTEGRATIONS_EVENTS,
   ...MCP_EVENTS,
   ...NOTIFICATIONS_EVENTS,
-  ...PASSWORDS_EVENTS,
   ...PLUGINS_EVENTS,
   ...PROJECT_EVENTS,
   ...PROVIDERS_EVENTS,
@@ -150,10 +153,10 @@ export const APP_SETTINGS = {
   ...COMMANDS_SETTINGS,
   ...COMPACTION_SETTINGS,
   ...COMPUTER_SETTINGS,
+  ...IMPORT_SETTINGS,
   ...INTEGRATIONS_SETTINGS,
   ...MCP_SETTINGS,
   ...NOTIFICATIONS_SETTINGS,
-  ...PASSWORDS_SETTINGS,
   ...PLUGINS_SETTINGS,
   ...PROJECT_SETTINGS,
   ...PROVIDERS_SETTINGS,

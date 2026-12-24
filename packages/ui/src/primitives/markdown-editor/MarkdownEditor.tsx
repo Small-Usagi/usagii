@@ -1,0 +1,329 @@
+import type { JSX } from '@solidjs/web';
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { SegmentedControl } from '../../components/primitives/SegmentedControl';
+import {
+  createPrimitiveId,
+  PrimitiveErrorNote,
+  usePrimitiveTranslate,
+} from '../../components/primitives/shared';
+import type { CatalogKey } from '../../i18n/types';
+import { cn } from '../../lib/cn';
+import { IconButton } from '../controls/IconButton';
+import {
+  Code,
+  Heading,
+  Link,
+  ListChecks,
+  ListNumber,
+  ListTree,
+  MessageSquareQuote,
+  TextBold,
+  TextItalic,
+} from '../icon';
+import { MarkdownStream } from '../markdown/MarkdownStream';
+import {
+  continueList,
+  formatMarkdown,
+  type MarkdownFormat,
+  markdownLines,
+  markdownTokens,
+  type TextEdit,
+} from './markdown-text';
+
+/** A word in the text that is replaced when it is used, such as `$ARGUMENTS`. */
+export interface MarkdownVariable {
+  readonly token: string;
+  /** What stands there in the preview. */
+  readonly label: string;
+  /** Tooltip of its toolbar button. */
+  readonly hint: string;
+}
+
+/** Props for {@link MarkdownEditor}. */
+export interface MarkdownEditorProps {
+  readonly id?: string;
+  /** Accessible name of the text field. */
+  readonly label: string;
+  readonly value: string;
+  readonly placeholder?: string;
+  readonly variables?: readonly MarkdownVariable[];
+  readonly disabled?: boolean;
+  /** Opens on the preview, without the formatting buttons. */
+  readonly readOnly?: boolean;
+  readonly helperText?: string;
+  /** Hard cap on the text; a `used / max` counter shows from `showCountFrom` characters on (default: always). */
+  readonly maxLength?: number;
+  readonly showCountFrom?: number;
+  readonly error?: string;
+  readonly onInput: (value: string) => void;
+  readonly onKeyDown?: (event: KeyboardEvent) => void;
+}
+
+/** Past this many characters the text is shown in one color, so typing stays instant. */
+const HIGHLIGHT_MAX = 100_000;
+
+interface Tool {
+  readonly format: MarkdownFormat;
+  readonly label: CatalogKey;
+  readonly icon: typeof Code;
+}
+
+const TOOLS: readonly (readonly Tool[])[] = [
+  [
+    { format: 'heading', label: 'mdEditor.heading', icon: Heading },
+    { format: 'bold', label: 'mdEditor.bold', icon: TextBold },
+    { format: 'italic', label: 'mdEditor.italic', icon: TextItalic },
+  ],
+  [
+    { format: 'bullets', label: 'mdEditor.bullets', icon: ListTree },
+    { format: 'numbers', label: 'mdEditor.numbers', icon: ListNumber },
+    { format: 'checklist', label: 'mdEditor.checklist', icon: ListChecks },
+    { format: 'quote', label: 'mdEditor.quote', icon: MessageSquareQuote },
+  ],
+  [
+    { format: 'code', label: 'mdEditor.code', icon: Code },
+    { format: 'link', label: 'mdEditor.link', icon: Link },
+  ],
+];
+
+const SHORTCUTS: Readonly<Record<string, MarkdownFormat>> = {
+  b: 'bold',
+  i: 'italic',
+  k: 'link',
+};
+
+/**
+ * @primitive MarkdownEditor
+ * @invariants
+ * - The field is a real `<textarea>` with see-through text over an `aria-hidden` colored copy of the same text, so
+ *   undo, spelling, IME input and screen readers work as in any field. Both use one class (`.ura-md-text`) and the
+ *   colored tokens add up to the exact text, or the caret would drift from the letters.
+ * - Toolbar and Enter-in-a-list edits go through `insertText`, so Ctrl+Z takes them back.
+ * - Ctrl+B, Ctrl+I and Ctrl+K are kept from the app's own shortcuts while the field has focus; every other key reaches
+ *   `onKeyDown`.
+ * - The preview is `<MarkdownStream />`, which cleans unsafe HTML. `readOnly` opens on it.
+ * - `maxLength` also holds for toolbar edits: one that would go past it is not made.
+ * - Text and preview scroll together inside one box; the toolbar stays above it.
+ * - Zero `features/*`, `adapters/*`, or domain-schema imports.
+ * @consumers Settings → Skills, Commands, Agents, Subagents and Project (AGENTS.md)
+ */
+export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const fieldId = createPrimitiveId('markdown-editor', props.id);
+  const [chosen, setChosen] = createSignal<'write' | 'preview'>();
+  const view = () => chosen() ?? (props.readOnly ? 'preview' : 'write');
+  const colored = () => props.value.length <= HIGHLIGHT_MAX;
+  const lines = createMemo(() => (colored() ? markdownLines(props.value) : []));
+  const tokens = createMemo(() => (props.variables ?? []).map((variable) => variable.token));
+  const previewText = () =>
+    (props.variables ?? []).reduce(
+      (text, variable) => text.replaceAll(variable.token, `‹${variable.label}›`),
+      props.value,
+    );
+  const showCount = () =>
+    props.maxLength !== undefined && props.value.length >= (props.showCountFrom ?? 0);
+  const described = () =>
+    [
+      props.helperText ? `${fieldId}-helper` : '',
+      showCount() ? `${fieldId}-count` : '',
+      props.error ? `${fieldId}-error` : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
+  let field: HTMLTextAreaElement | undefined;
+
+  const apply = (edit: TextEdit): void => {
+    if (!field) return;
+    const length = field.value.length - (edit.to - edit.from) + edit.text.length;
+    if (props.maxLength !== undefined && length > props.maxLength && length > field.value.length) {
+      return;
+    }
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(edit.from, edit.to);
+    // `insertText` is the only way to change a field that Ctrl+Z can take back; it also fires `input`.
+    const command = edit.text === '' ? 'delete' : 'insertText';
+    if (edit.from !== edit.to || edit.text !== '') {
+      if (!field.ownerDocument.execCommand?.(command, false, edit.text)) {
+        field.setRangeText(edit.text, edit.from, edit.to, 'end');
+        props.onInput(field.value);
+      }
+    }
+    field.setSelectionRange(edit.start, edit.end);
+  };
+  const run = (format: MarkdownFormat): void => {
+    if (!field || props.disabled || props.readOnly) return;
+    const word = format === 'link' ? t('mdEditor.linkText') : t('mdEditor.text');
+    apply(formatMarkdown(format, field.value, field.selectionStart, field.selectionEnd, word));
+  };
+  const insert = (text: string): void => {
+    if (!field) return;
+    const caret = field.selectionStart + text.length;
+    apply({ from: field.selectionStart, to: field.selectionEnd, text, start: caret, end: caret });
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
+    if (!props.readOnly && field) {
+      const format =
+        (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+          ? SHORTCUTS[event.key.toLowerCase()]
+          : undefined;
+      const next =
+        event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey
+          ? continueList(field.value, field.selectionStart, field.selectionEnd)
+          : undefined;
+      if (format || next) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (format) run(format);
+        else if (next) apply(next);
+        return;
+      }
+    }
+    props.onKeyDown?.(event);
+  };
+
+  /** Arrow keys walk along the buttons, as in any toolbar. */
+  const onToolbarKey = (event: KeyboardEvent & { currentTarget: HTMLElement }): void => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    const buttons = [...event.currentTarget.querySelectorAll('button')];
+    const at = buttons.findIndex((button) => button === event.target);
+    if (at < 0) return;
+    event.preventDefault();
+    buttons[(at + step + buttons.length) % buttons.length]?.focus();
+  };
+  const off = () => props.disabled === true || view() === 'preview';
+  /** Pressing a button must not take the selection away from the text. */
+  const keepFocus = (event: MouseEvent): void => event.preventDefault();
+
+  return (
+    <div class="ura-md-editor-wrap">
+      <div class="ura-md-editor" data-invalid={props.error ? 'true' : undefined}>
+        <div class="ura-md-bar">
+          <Show when={!props.readOnly}>
+            <div
+              class="ura-md-tools"
+              role="toolbar"
+              aria-label={t('mdEditor.toolbar')}
+              onKeyDown={onToolbarKey}
+            >
+              <For each={TOOLS}>
+                {(group) => (
+                  <div class="ura-md-tool-group">
+                    <For each={group}>
+                      {(tool) => (
+                        <IconButton
+                          ariaLabel={t(tool.label)}
+                          dataTooltip={t(tool.label)}
+                          radius="row"
+                          size="md"
+                          disabled={off()}
+                          icon={<tool.icon class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                          onMouseDown={keepFocus}
+                          onClick={() => run(tool.format)}
+                        />
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+              <Show when={(props.variables?.length ?? 0) > 0}>
+                <div class="ura-md-tool-group">
+                  <For each={props.variables}>
+                    {(variable) => (
+                      <button
+                        type="button"
+                        class="ura-md-variable-btn"
+                        data-tooltip={variable.hint}
+                        disabled={off()}
+                        onMouseDown={keepFocus}
+                        onClick={() => insert(variable.token)}
+                      >
+                        {variable.token}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+          </Show>
+          <div class="ura-md-view">
+            <SegmentedControl
+              compact
+              ariaLabel={t('mdEditor.view')}
+              value={view()}
+              options={[
+                {
+                  value: 'write',
+                  label: props.readOnly ? t('mdEditor.source') : t('mdEditor.write'),
+                },
+                { value: 'preview', label: t('mdEditor.preview') },
+              ]}
+              onChange={setChosen}
+            />
+          </div>
+        </div>
+        <div class="ura-md-body scrollbar-ura">
+          <div class="ura-md-write" hidden={view() === 'preview'}>
+            <Show when={colored()}>
+              <pre class="ura-md-text ura-md-colors" aria-hidden="true">
+                <For each={lines()} keyed={false}>
+                  {(line) => (
+                    <>
+                      <For each={markdownTokens(line(), tokens())}>
+                        {(token) => <span data-md={token.kind}>{token.text}</span>}
+                      </For>
+                      {'\n'}
+                    </>
+                  )}
+                </For>
+              </pre>
+            </Show>
+            <textarea
+              ref={(el) => {
+                field = el;
+              }}
+              id={fieldId}
+              class={cn('ura-md-text ura-md-field ura-autogrow', !colored() && 'ura-md-plain')}
+              value={props.value}
+              placeholder={props.placeholder}
+              spellcheck="false"
+              disabled={props.disabled}
+              readonly={props.readOnly}
+              maxlength={props.maxLength}
+              aria-label={props.label}
+              aria-invalid={props.error ? 'true' : undefined}
+              aria-describedby={described()}
+              onInput={(event) => props.onInput(event.currentTarget.value)}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+          <Show when={view() === 'preview'}>
+            <div class="ura-md-preview">
+              <Show
+                when={props.value.trim() !== ''}
+                fallback={<p class="ura-md-empty">{t('mdEditor.empty')}</p>}
+              >
+                <MarkdownStream content={previewText()} />
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </div>
+      <Show when={props.helperText || showCount()}>
+        <div class="ura-md-helper">
+          <span id={`${fieldId}-helper`}>{props.helperText}</span>
+          <Show when={showCount()}>
+            <span id={`${fieldId}-count`} class="ura-md-count">
+              {`${String(props.value.length)} / ${String(props.maxLength)}`}
+            </span>
+          </Show>
+        </div>
+      </Show>
+      <Show when={props.error}>
+        {(message) => <PrimitiveErrorNote id={`${fieldId}-error`} message={message()} />}
+      </Show>
+    </div>
+  );
+}

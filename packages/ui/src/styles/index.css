@@ -2071,6 +2071,7 @@ body,
 }
 
 .ura-chat-feed,
+.ura-chat-composer-card,
 .ura-chat-composer {
   --ura-chat-inline-padding: clamp(var(--ura-space-5), 4vw, var(--ura-space-8));
   padding-inline: var(--ura-chat-inline-padding);
@@ -2194,6 +2195,17 @@ body,
 
 .ura-app-logo-ink {
   fill: var(--ura-fg-primary);
+}
+
+.ura-app-wordmark,
+.ura-moon {
+  display: block;
+  height: auto;
+}
+
+/* The part of the moon in shadow. */
+.ura-moon-dark {
+  fill: var(--ura-element-fill-selected);
 }
 
 /*
@@ -2914,36 +2926,35 @@ body,
 }
 
 .ura-timeline-divider-wave {
-  --ura-divider-wave-r: 4px;
-  --ura-divider-wave-w: calc(var(--ura-hairline) * 1.25);
-  height: calc(var(--ura-divider-wave-r) * 2);
-  /* Two rows of half circles, offset by half a period: upper arcs on the top half, lower arcs on the
-     bottom half, which join into one continuous wave. */
-  background:
-    radial-gradient(
-      circle at 50% 100%,
-      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
-      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
-        var(--ura-divider-wave-r),
-      transparent var(--ura-divider-wave-r)
-    )
-    0 0 / calc(var(--ura-divider-wave-r) * 4) var(--ura-divider-wave-r) repeat-x,
-    radial-gradient(
-      circle at 50% 0,
-      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
-      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
-        var(--ura-divider-wave-r),
-      transparent var(--ura-divider-wave-r)
-    )
-    calc(var(--ura-divider-wave-r) * 2) 100% / calc(var(--ura-divider-wave-r) * 4)
-    var(--ura-divider-wave-r) repeat-x;
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  color: var(--ura-border-strong);
   mask-image: var(--ura-divider-fade);
 }
 
-.ura-timeline-divider-wave[data-side="start"] {
-  background-position:
-    right 0 top 0,
-    right calc(var(--ura-divider-wave-r) * 2) bottom 0;
+/* One continuous path, wider than any timeline and clipped by the span. The start side is mirrored so the wave
+   always begins at the label and runs outward. */
+.ura-timeline-divider-wave-svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 2400px;
+  overflow: visible;
+}
+
+.ura-timeline-divider-wave[data-side="start"] .ura-timeline-divider-wave-svg {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: scaleX(-1);
+}
+
+.ura-timeline-divider-wave-svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(var(--ura-hairline) * 1.25);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .ura-timeline-divider-rule {
@@ -3026,25 +3037,140 @@ body,
   gap: var(--ura-space-2);
 }
 
-/* Compaction marker: the line, then its Summary pill centred under the title. */
+/* Compaction marker: the line, and the summary opened in place under it. The label is the toggle, with a small
+   chevron like the thinking block's header; the summary reads as muted text in the line's centred column, in a
+   short area that follows the text while it streams. */
 .ura-timeline-compaction {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
 }
 
-.ura-timeline-compaction-action {
-  display: flex;
-  justify-content: center;
-  margin-top: calc(var(--ura-space-1) * -1);
-  padding-bottom: var(--ura-space-1);
+.ura-timeline-divider-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: calc(var(--ura-space-1) * -1) calc(var(--ura-space-2) * -1);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-timeline-compaction-action-icon {
+.ura-timeline-divider-toggle:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-divider-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: 0;
+}
+
+.ura-timeline-divider-chevron {
   flex: none;
   width: var(--ura-space-3);
   height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-timeline-divider-toggle[aria-expanded="true"] .ura-timeline-divider-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-timeline-compaction-text {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: var(--ura-space-1) 0 var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  corner-shape: superellipse(1.35);
+  background: var(--ura-bg-elevated);
+  overflow: hidden;
+}
+
+.ura-timeline-compaction-scroll {
+  max-height: min(28rem, 55vh);
+  overflow-y: auto;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  line-height: 1.6;
+}
+
+/* While it streams and scrolls, the oldest lines fade out at the top, the way the thinking trail does. */
+.ura-timeline-compaction-text[data-streaming="true"]
+  .ura-timeline-compaction-scroll[data-scrolled-top="true"] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ura-space-6));
+}
+
+.ura-timeline-compaction-md {
+  font-size: inherit;
+  color: inherit;
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4) {
+  margin-block: var(--ura-space-3) var(--ura-space-1);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4):first-child {
+  margin-block-start: 0;
+}
+
+.ura-timeline-compaction-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+  padding: 0 var(--ura-space-2) 0 var(--ura-space-4);
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-timeline-compaction-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-timeline-compaction-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-timeline-divider-toggle,
+  .ura-timeline-divider-chevron {
+    transition: none;
+  }
 }
 
 .ura-compaction-summary-copy:focus-visible {
@@ -3204,7 +3330,7 @@ body,
   }
 
   .ura-timeline-compacting-glyph {
-    animation: ura-compacting-breathe 1.6s var(--ura-motion-ease) infinite;
+    animation: ura-compacting-breathe 2s ease-in-out infinite;
   }
 }
 
@@ -3214,10 +3340,10 @@ body,
   }
 }
 
+/* A soft fade, no change of shape: the glyph dims and comes back while compaction runs. */
 @keyframes ura-compacting-breathe {
   50% {
-    transform: scaleY(0.72);
-    opacity: 0.6;
+    opacity: 0.4;
   }
 }
 
@@ -3769,6 +3895,87 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ura-inline-alert-docked {
     animation: none;
+  }
+}
+
+/* <QueuedFollowUpStrip />: queued follow-ups at the top of the composer box, above where you type. No header and
+   no fold: each prompt is one quiet dashed row, like the dashed steer bubble in the chat, with its icon actions
+   showing on hover or focus. It lives inside the shell, so it never stacks with the plan dock on its top edge. */
+.ura-cmp-queue {
+  margin: var(--ura-space-2) var(--ura-space-2) 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  max-block-size: calc(30px * 3 + var(--ura-space-1) * 2);
+  overflow-y: auto;
+}
+
+.ura-cmp-queue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: 30px;
+  padding: 0 var(--ura-space-1) 0 var(--ura-space-2_5);
+  border: var(--ura-hairline) dashed var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  corner-shape: superellipse(1.35);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover,
+.ura-cmp-queue-row:focus-within {
+  background: var(--ura-element-fill-rest);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-queue-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-queue-prompt {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmp-queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover .ura-cmp-queue-actions,
+.ura-cmp-queue-row:focus-within .ura-cmp-queue-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ura-cmp-queue-actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-queue-row,
+  .ura-cmp-queue-actions {
+    transition: none;
   }
 }
 
@@ -12111,6 +12318,18 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
+/* With an icon, the label stands beside it as in every other row and the field takes the full width below. */
+.ura-prop-row[data-layout="stacked"]:has(> .ura-prop-row-leading) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ura-space-3) var(--ura-space-4);
+}
+
+.ura-prop-row[data-layout="stacked"]:has(> .ura-prop-row-leading) > .ura-prop-row-control {
+  grid-column: 1 / -1;
+}
+
 /* Inset groups share the same row contracts, but read as one connection/form surface rather than a settings list. */
 .ura-prop-group[data-inset="true"] {
   padding: var(--ura-space-5);
@@ -14400,7 +14619,6 @@ span.ura-thinking-detail {
   font-size: var(--ura-type-body);
   font-weight: var(--ura-heading-weight);
   color: var(--ura-fg-primary);
-  white-space: nowrap;
 }
 
 .ura-sticky-save-actions {
@@ -17041,6 +17259,98 @@ span.ura-thinking-detail {
   user-select: none;
 }
 
+.ura-settings-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.ura-settings-change-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-settings-change-note[data-access="true"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+/* ChangeList: values before and after */
+.ura-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  margin: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+}
+
+.ura-change-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 2fr;
+  gap: 2px var(--ura-space-3);
+}
+
+.ura-change-label {
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ura-change-value {
+  margin: 0;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-change-old,
+.ura-change-line[data-kind="del"] {
+  color: var(--ura-fg-muted);
+  text-decoration: line-through;
+}
+
+.ura-change-old[data-empty="true"] {
+  text-decoration: none;
+}
+
+.ura-change-arrow {
+  margin-inline: 6px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-change-new {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-change-line {
+  display: block;
+  min-height: 1.5em;
+  white-space: pre-wrap;
+}
+
+.ura-change-line[data-kind="same"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-change-line[data-kind="add"] {
+  color: var(--ura-diff-add-fg);
+}
+
+.ura-change-line[data-kind="add"]::before {
+  content: "+ " / "";
+}
+
+.ura-change-line[data-kind="del"]::before {
+  content: "- " / "";
+}
+
 .ura-approval-sheet-footer {
   display: flex;
   flex-wrap: wrap;
@@ -17389,42 +17699,14 @@ span.ura-thinking-detail {
   background: var(--ura-safety-warning-fg);
 }
 
-.ura-queued-followup-strip {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1);
-  width: min(100%, var(--ura-chat-column-width));
-  margin: 0 auto var(--ura-space-2);
-  padding: var(--ura-space-1);
-  border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  /* Flat elevated surface: glass `backdrop-filter` is reserved for primitives (AGENTS.md §2). */
-  background: var(--ura-bg-elevated);
-  animation: uraChipPop 200ms var(--ura-ease-expo-out) backwards;
-}
-
-.ura-queued-followup-row {
+/* Clipboard error offer above the composer: one pill plus its dismiss button. */
+.ura-clipboard-error-chip {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-2);
-  min-height: var(--ura-space-8);
-  padding: var(--ura-space-1) var(--ura-space-2);
-  border-radius: 8px; /* stacked list-row radius (DESIGN_SYSTEM.md); no row token exists */
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-queued-followup-row:hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-queued-followup-prompt {
-  flex: 1;
+  gap: var(--ura-space-1);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-primary);
+  padding-bottom: var(--ura-space-2);
+  animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
 }
 
 .ura-user-steer-wrap {
@@ -19271,8 +19553,9 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: reduce) {
   .ura-thread-status-dot,
-  .ura-queued-followup-strip,
-  .ura-queued-followup-row,
+  .ura-cmp-queue,
+  .ura-cmp-queue-row,
+  .ura-clipboard-error-chip,
   .ura-subagent-pill,
   .ura-subagent-step-row,
   .ura-sa-worker-shell,
@@ -19293,8 +19576,12 @@ span.ura-thinking-detail {
 }
 
 [data-reduced-motion="true"] .ura-thread-status-dot,
-[data-reduced-motion="true"] .ura-queued-followup-strip,
-[data-reduced-motion="true"] .ura-queued-followup-row,
+[data-reduced-motion="true"] .ura-timeline-divider-toggle,
+[data-reduced-motion="true"] .ura-timeline-divider-chevron,
+[data-reduced-motion="true"] .ura-cmp-queue,
+[data-reduced-motion="true"] .ura-cmp-queue-row,
+[data-reduced-motion="true"] .ura-cmp-queue-actions,
+[data-reduced-motion="true"] .ura-clipboard-error-chip,
 [data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
 [data-reduced-motion="true"] .ura-sa-worker-shell,
@@ -19588,87 +19875,70 @@ span.ura-thinking-detail {
 }
 
 .ura-usage-popover {
-  width: 296px;
-  padding: 14px 15px;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
 }
 
 .ura-usage-pop-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.ura-usage-pop-brand {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-height: 24px;
 }
 
-.ura-usage-pop-well {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--ura-element-fill-rest);
-  border: 1px solid var(--ura-border-subtle);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.ura-usage-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ura-heading-weight);
   color: var(--ura-fg-primary);
 }
 
 .ura-usage-pop-kind {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ura-fg-muted);
-  white-space: nowrap;
-}
-
-.ura-usage-pop-kind[data-overflow="true"] {
-  color: var(--ura-status-info-fg);
   padding: 1px 8px;
   border-radius: var(--ura-radius-pill);
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  white-space: nowrap;
+  color: var(--ura-status-info-fg);
   background: color-mix(in srgb, var(--ura-status-info-fg) 15%, transparent);
 }
 
-/* The button's label starts where the rows above do. */
-.ura-usage-pop-foot > button {
-  margin-inline-start: calc(-1 * 14px);
+.ura-usage-row {
+  display: grid;
+  gap: 5px;
 }
 
 .ura-usage-row-head {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
+  display: flex;
   align-items: baseline;
-  gap: 10px;
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .ura-usage-row-pct {
-  min-width: 34px;
-  text-align: right;
+  flex-shrink: 0;
+  font-weight: var(--ura-heading-weight);
   font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
 }
 
-.ura-usage-row-pct[data-tone="success"] {
-  color: var(--ura-status-success-fg);
-}
-
-.ura-usage-row-pct[data-tone="warning"] {
-  color: var(--ura-safety-warning-fg);
-}
-
-.ura-usage-row-pct[data-tone="error"] {
+.ura-usage-row-pct[data-low="true"] {
   color: var(--ura-safety-error-fg);
 }
 
-.ura-usage-row-pct[data-tone="info"] {
-  color: var(--ura-status-info-fg);
+.ura-usage-row-reset {
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
 }
 
 .ura-usage-bar-track {
@@ -20054,15 +20324,6 @@ span.ura-thinking-detail {
 .ura-cmp-args-field {
   flex: 1 1 160px;
   min-width: 0;
-}
-
-.ura-queued-followup-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  padding: 0 var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -23399,26 +23660,135 @@ line.ura-genui-radar-ring[data-active="true"] {
   color: var(--ura-fg-muted);
 }
 
-.ura-command-palette-footer {
+/* <CommandPalette />: a soft search field, rows of icon well + label + muted detail + end note,
+   and a foot of key hints. Built on the Command primitives above; only the palette's own look
+   lives here. */
+.ura-palette .ura-command-root {
+  gap: var(--ura-space-1_5);
+}
+
+.ura-palette .ura-command-input-wrap {
+  height: 40px;
+  border-color: transparent;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-palette .ura-command-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+}
+
+.ura-palette .ura-command-list {
+  max-height: min(420px, 60vh);
+}
+
+.ura-palette .ura-command-list .ura-command-group + .ura-command-group {
+  border-top: 0;
+  margin-top: var(--ura-space-1);
+  padding-top: 0;
+}
+
+.ura-palette .ura-command-list .ura-command-group-heading {
+  padding: var(--ura-space-1_5) var(--ura-space-2_5) var(--ura-space-1);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.ura-palette .ura-command-list .ura-command-item {
+  min-height: 36px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-palette .ura-command-list .ura-command-item-body {
+  gap: 10px;
+}
+
+.ura-palette-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-item[data-selected="true"] .ura-palette-icon {
+  background: color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+  color: var(--ura-accent-fg);
+}
+
+.ura-palette-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-palette-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-palette-meta {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-palette-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--ura-space-3);
-  padding-top: var(--ura-space-2);
-  border-top: 1px solid var(--ura-border-subtle);
-  font-size: var(--ura-type-caption);
+  padding: var(--ura-space-2) var(--ura-space-1) 0;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 11px;
   color: var(--ura-fg-muted);
+}
+
+.ura-palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-palette-hint .ura-command-kbd {
+  min-height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 10.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ura-command-input-wrap,
-  .ura-command-item {
+  .ura-command-item,
+  .ura-palette-icon {
     transition: none;
   }
 }
 
 [data-reduced-motion="true"] .ura-command-input-wrap,
-[data-reduced-motion="true"] .ura-command-item {
+[data-reduced-motion="true"] .ura-command-item,
+[data-reduced-motion="true"] .ura-palette-icon {
   transition: none;
 }
 
@@ -23807,4 +24177,280 @@ line.ura-genui-radar-ring[data-active="true"] {
 .ura-optical-audit-zoom-inner {
   transform: scale(3);
   transform-origin: center;
+}
+
+/* ---------- MarkdownEditor ---------- */
+
+/* <TitleInput />: text on the card until the pointer or the caret reaches it. */
+.ura-title-input-wrap {
+  display: grid;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+/* The fill reaches past the text, so at rest the title lines up with the row's icon and label. */
+.ura-title-input {
+  display: flex;
+  align-items: baseline;
+  margin-inline: calc(-1 * var(--ura-space-2));
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-control);
+  font-family: var(--ura-font-ui);
+  font-size: calc(var(--ura-type-body) * 1.75);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ura-fg-primary);
+  cursor: text;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-title-input:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-title-input:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+  background: var(--ura-bg-canvas);
+}
+
+.ura-title-input[data-invalid="true"] {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-title-input[data-disabled="true"] {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-title-input-prefix {
+  flex: none;
+  color: var(--ura-accent-solid);
+}
+
+.ura-title-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.ura-title-input input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-md-editor-wrap {
+  display: grid;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-md-editor {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-floating);
+  background: var(--ura-bg-surface);
+  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-md-editor:has(.ura-md-field:focus-visible) {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+}
+
+.ura-md-editor[data-invalid="true"] {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-md-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-block-end: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-md-tools,
+.ura-md-tool-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ura-md-tool-group + .ura-md-tool-group {
+  margin-inline-start: var(--ura-space-2);
+  padding-inline-start: var(--ura-space-2);
+  border-inline-start: 1px solid var(--ura-border-subtle);
+}
+
+.ura-md-view {
+  margin-inline-start: auto;
+}
+
+.ura-md-variable-btn {
+  height: 32px;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  cursor: pointer;
+}
+
+.ura-md-variable-btn:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-md-variable-btn:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+}
+
+.ura-md-variable-btn:disabled {
+  color: var(--ura-fg-disabled);
+  pointer-events: none;
+}
+
+.ura-md-body {
+  min-height: 300px;
+  max-height: min(64vh, 680px);
+  overflow-y: auto;
+}
+
+.ura-md-write {
+  display: grid;
+}
+
+.ura-md-write[hidden] {
+  display: none;
+}
+
+/* The field and its colored copy lie on top of each other: anything that moves a letter has to be in here. */
+.ura-md-text {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 300px;
+  margin: 0;
+  padding: var(--ura-space-4) var(--ura-space-5) var(--ura-space-6);
+  border: 0;
+  font-family: var(--ura-font-code);
+  font-size: 13px;
+  font-variant-ligatures: none;
+  line-height: 22px;
+  letter-spacing: 0;
+  tab-size: 2;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ura-md-colors {
+  color: var(--ura-fg-primary);
+  pointer-events: none;
+}
+
+.ura-md-field {
+  overflow: hidden;
+  resize: none;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ura-accent-solid);
+}
+
+.ura-md-field.ura-md-plain {
+  color: var(--ura-fg-primary);
+}
+
+.ura-md-field::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-md-field:not(.ura-md-plain)::selection {
+  background: color-mix(in srgb, var(--ura-accent-solid) 28%, transparent);
+  color: transparent;
+}
+
+.ura-md-colors [data-md="mark"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-md-colors [data-md="heading"] {
+  color: var(--ura-accent-fg);
+  font-weight: 700;
+}
+
+.ura-md-colors [data-md="marker"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-md-colors [data-md="strong"] {
+  font-weight: 700;
+}
+
+.ura-md-colors [data-md="emphasis"] {
+  font-style: italic;
+}
+
+.ura-md-colors [data-md="quote"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-md-colors [data-md="code"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-md-colors [data-md="link"] {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-md-colors [data-md="variable"] {
+  border-radius: 4px;
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-md-preview {
+  max-width: 76ch;
+  padding: var(--ura-space-4) var(--ura-space-5) var(--ura-space-6);
+}
+
+.ura-md-empty,
+.ura-md-helper {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-md-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+@media (forced-colors: active) {
+  .ura-md-colors {
+    visibility: hidden;
+  }
+
+  .ura-md-field {
+    color: CanvasText;
+  }
 }

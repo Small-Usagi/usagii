@@ -1,4 +1,6 @@
 import {
+  type ClipboardSafeReadResult,
+  ClipboardSafeReadResultSchema,
   type DevServerAgentEvent,
   decodeMessage,
   encodeMessage,
@@ -202,6 +204,12 @@ export interface ChatSessionIpc {
   subscribeCompaction?(
     listener: (payload: PayloadOf<'context.compaction.state'>) => void,
   ): () => void;
+  /** Stores a person's rename in the engine (`title_source = 'user'`, never replaced automatically). */
+  setThreadTitle?(threadId: string, title: string): Promise<PayloadOf<'thread.title.result'>>;
+  /** Titles the engine changed on its own (auto-titling, a harness's own title). */
+  subscribeThreadTitles?(
+    listener: (payload: PayloadOf<'thread_title_updated'>) => void,
+  ): () => void;
   /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
@@ -373,7 +381,6 @@ export interface ExtensibilitySessionIpc {
   ): Promise<PayloadOf<'vault.request.result'>>;
   revokeVaultRequest(handleId: string): Promise<PayloadOf<'vault.request.result'>>;
   upsertMcpServer(input: PayloadOf<'mcp.server.upsert'>): Promise<PayloadOf<'mcp.server.result'>>;
-  invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>>;
   registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>>;
   runPluginBlockAction(
     input: PayloadOf<'plugin.block.action'>,
@@ -420,7 +427,6 @@ export interface QualificationSessionIpc {
   getQualificationStatus(): Promise<PayloadOf<'qualification.status.result'>>;
   createBackup(input: PayloadOf<'backup.create'>): Promise<PayloadOf<'backup.create.result'>>;
   restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>>;
-  stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>>;
   runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>>;
 }
 
@@ -501,6 +507,26 @@ export interface ProjectSettingsIpc {
   ): Promise<PayloadOf<'project.settings.result'>>;
 }
 
+/** Automatic session titles on / off (`titles.settings.*`). */
+export interface ThreadTitleSettingsIpc {
+  getThreadTitleSettings(): Promise<PayloadOf<'titles.settings.result'>>;
+  setThreadTitleSettings(
+    settings: PayloadOf<'titles.settings.set'>,
+  ): Promise<PayloadOf<'titles.settings.result'>>;
+}
+
+/** Clipboard error chip and session recap (`clipboard.*`, `recap.*`). */
+export interface DailyDriverIpc {
+  /** The host's privacy-checked clipboard read; `lastSequence` makes an unchanged clipboard free. */
+  readClipboardSafe(lastSequence: number): Promise<ClipboardSafeReadResult>;
+  inspectClipboardError(
+    input: PayloadOf<'clipboard.inspectError'>,
+  ): Promise<PayloadOf<'clipboard.inspectError.result'>>;
+  dismissClipboardError(hash: string): Promise<PayloadOf<'clipboard.inspectError.result'>>;
+  getSessionRecap(threadId: string): Promise<PayloadOf<'recap.result'>>;
+  dismissSessionRecap(threadId: string, fingerprint: string): Promise<PayloadOf<'recap.result'>>;
+}
+
 export interface EngineIpc
   extends AppearanceSessionIpc,
     ChatSessionIpc,
@@ -517,6 +543,8 @@ export interface EngineIpc
     SubagentSessionIpc,
     SubagentDispatchIpc,
     UsageSettingsIpc,
+    ThreadTitleSettingsIpc,
+    DailyDriverIpc,
     ProjectSettingsIpc {
   deleteTheme(themeId: string): Promise<PayloadOf<'appearance.state'>>;
   attach(): Promise<AttachedInfo>;
@@ -1087,6 +1115,43 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       };
     },
 
+    subscribeThreadTitles(
+      listener: (payload: PayloadOf<'thread_title_updated'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // Both supervisor sockets forward pushes: deliver each envelope id once.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'thread_title_updated') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        seen.clear();
+        unlisten?.();
+      };
+    },
+
     subscribeSideChatPaneAction(
       listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
     ): () => void {
@@ -1590,10 +1655,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('mcp.server.upsert', input, 'mcp.server.result');
     },
 
-    invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>> {
-      return request('mcp.tool.invoke', input, 'mcp.tool.result');
-    },
-
     registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>> {
       return request('plugin.register', input, 'plugin.result');
     },
@@ -1684,10 +1745,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>> {
       return request('backup.restore', input, 'backup.restore.result');
-    },
-
-    stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>> {
-      return request('update.stage', input, 'update.result');
     },
 
     runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>> {
@@ -1819,6 +1876,40 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       autoVerify: PayloadOf<'project.settings.set'>['autoVerify'],
     ): Promise<PayloadOf<'project.settings.result'>> {
       return request('project.settings.set', { rootPath, autoVerify }, 'project.settings.result');
+    },
+
+    setThreadTitle(threadId, title) {
+      return request('thread.title.set', { threadId, title }, 'thread.title.result');
+    },
+
+    getThreadTitleSettings() {
+      return request('titles.settings.get', {}, 'titles.settings.result');
+    },
+
+    setThreadTitleSettings(settings) {
+      return request('titles.settings.set', settings, 'titles.settings.result');
+    },
+
+    async readClipboardSafe(lastSequence) {
+      return ClipboardSafeReadResultSchema.parse(
+        await invoke('clipboard_read_safe', { lastSequence }),
+      );
+    },
+
+    inspectClipboardError(input) {
+      return request('clipboard.inspectError', input, 'clipboard.inspectError.result');
+    },
+
+    dismissClipboardError(hash) {
+      return request('clipboard.dismissError', { hash }, 'clipboard.inspectError.result');
+    },
+
+    getSessionRecap(threadId) {
+      return request('recap.get', { threadId }, 'recap.result');
+    },
+
+    dismissSessionRecap(threadId, fingerprint) {
+      return request('recap.dismiss', { threadId, fingerprint }, 'recap.result');
     },
 
     subscribeSubagent(listener: (payload: PayloadOf<'subagent.update'>) => void): () => void {

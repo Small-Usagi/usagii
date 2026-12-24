@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachCommands, CommandFileStore, serializeCommand } from '../src/app/commands';
@@ -89,6 +97,78 @@ describe('CommandFileStore', () => {
     store.delete('daily');
     expect(store.list()).toEqual([]);
     expect(renamed).toHaveLength(64);
+  });
+
+  test('a command keeps its group and the frontmatter Settings does not show', () => {
+    const home = tempDir('usagii-cmd-group-');
+    const store = new CommandFileStore(home);
+    store.create({ name: 'ship', description: 'Ship it', prompt: 'Go.', group: '作業 & Git' });
+    const file = join(home, '.usagii', 'commands', 'ship.md');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace('---\nGo.', 'arguments:\n  - branch\n---\nGo.'),
+    );
+    const [ship] = store.list();
+    expect(ship).toMatchObject({ group: '作業 & Git', argumentsSchema: [{ name: 'branch' }] });
+    expect(loadSlashCommands({ userHomeDir: home })[0]?.group).toBe('作業 & Git');
+
+    store.save({
+      from: 'ship',
+      name: 'ship',
+      description: '',
+      prompt: 'Go now.',
+      revision: ship?.revision ?? '',
+    });
+    const [saved] = store.list();
+    expect(saved?.group).toBeUndefined();
+    expect(saved).toMatchObject({ template: 'Go now.', argumentsSchema: [{ name: 'branch' }] });
+    expect(() =>
+      store.create({ name: 'fake', description: '', prompt: 'Go.', group: 'usagii' }),
+    ).toThrow(new AppError('reserved_group'));
+  });
+
+  test('a broken file is skipped and does not hide the other commands', async () => {
+    const home = tempDir('usagii-cmd-broken-');
+    const store = new CommandFileStore(home);
+    store.create({ name: 'good', description: '', prompt: 'Go.' });
+    const write = (name: string, text: string): void =>
+      writeFileSync(join(store.dir(), name), text);
+    write('long-description.md', `---\ndescription: ${'d'.repeat(5_000)}\n---\nGo.`);
+    write('long-prompt.md', 'x'.repeat(200_000));
+    write(
+      'long-argument.md',
+      `---\narguments:\n  - name: a\n    default: ${'d'.repeat(5_000)}\n---\nGo.`,
+    );
+    const router = new AppRouter();
+    attachCommands(router, store);
+    const { commands } = await router.call('commands.list', {});
+    expect(commands.map((command) => command.name)).toEqual(['good']);
+  });
+
+  test('a file that links outside the folder is neither read nor written', () => {
+    const outside = join(tempDir('usagii-cmd-outside-'), 'notes.md');
+    writeFileSync(outside, 'Mine.');
+    const store = new CommandFileStore(tempDir('usagii-cmd-link-'));
+    const first = store.create({ name: 'first', description: '', prompt: 'Go.' });
+    try {
+      symlinkSync(outside, join(store.dir(), 'linked.md'), 'file');
+    } catch {
+      return; // Windows without the right to make links.
+    }
+    expect(store.list().map((command) => command.name)).toEqual(['first']);
+    const taken = new AppError('already_exists');
+    expect(() => store.create({ name: 'linked', description: '', prompt: 'Go.' })).toThrow(taken);
+    expect(() =>
+      store.save({
+        from: 'first',
+        name: 'linked',
+        description: '',
+        prompt: 'Go.',
+        revision: first,
+      }),
+    ).toThrow(taken);
+    expect(readFileSync(outside, 'utf8')).toBe('Mine.');
+    expect(store.list().map((command) => command.name)).toEqual(['first']);
   });
 
   test('refuses names that are invalid, reserved, taken, or a stale save', () => {

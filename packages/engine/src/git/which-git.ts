@@ -27,3 +27,18 @@ export function toProcessArgv(route: GitRoute): string[] {
     ? ['wsl.exe', ...buildDistroArgv(route.distro, route.command)]
     : route.command;
 }
+
+/**
+ * Full argv prefix for Git in `repoPath`. A Linux path without a distro is only routable on a
+ * non-Windows host (development and CI), where plain `git` is used.
+ */
+export function gitArgvFor(repoPath: string, distro?: string): string[] {
+  try {
+    return toProcessArgv(resolveGit(repoPath, distro));
+  } catch (err) {
+    if (process.platform !== 'win32' && distro === undefined && repoPath.startsWith('/')) {
+      return ['git', '-C', repoPath];
+    }
+    throw err;
+  }
+}

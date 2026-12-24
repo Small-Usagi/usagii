@@ -2,13 +2,15 @@
 import type { JSX } from '@solidjs/web';
 import { projectEnvNameProblem } from '@usagii/shared';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
-import { Button, Textarea, usePrimitiveTranslate } from '../../../components/primitives';
+import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
-import { PropertyRow } from '../../../primitives/form';
+import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { FileText } from '../../../primitives/icon';
+import { MarkdownEditor } from '../../../primitives/markdown-editor';
 import { Collapse } from '../../../primitives/motion';
 import { useLeaveGuard } from '../../../primitives/tabs';
+import { onSaveKey } from '../shared/ItemEditor';
 import { rowIcon } from '../shared/SettingsRows';
 import { VariableList } from '../shared/VariableList';
 
@@ -21,8 +23,12 @@ const RULES_ERRORS: Readonly<Record<string, CatalogKey>> = {
   outside_project: 'projectPage.rules.error.outside_project',
 };
 
-/** The repo's rules file. It is only written on Save, unlike the settings around it. */
-export function RulesRows(props: { readonly project: string }): JSX.Element {
+/** The section with the repo's rules file. It is only written on Save, unlike the settings around it. */
+export function RulesSection(props: {
+  readonly id: string;
+  readonly title: string;
+  readonly project: string;
+}): JSX.Element {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const project = untrack(() => props.project);
@@ -54,12 +60,11 @@ export function RulesRows(props: { readonly project: string }): JSX.Element {
   const dirty = (): boolean => saved() !== null && draft() !== saved()?.text;
   const canSave = (): boolean =>
     dirty() && !saving() && (saved()?.text !== null || draft()?.trim() !== '');
-  useLeaveGuard(dirty);
 
-  const save = async (): Promise<void> => {
+  const save = async (): Promise<boolean> => {
     const before = saved();
     const text = draft();
-    if (!before || text === null || !canSave()) return;
+    if (!before || text === null || !canSave()) return false;
     setSaving(true);
     try {
       const file = await rpc.call('project.saveRules', {
@@ -67,15 +72,19 @@ export function RulesRows(props: { readonly project: string }): JSX.Element {
         text,
         revision: before.revision,
       });
-      if (!alive) return;
-      setSaved(file);
-      setError(undefined);
+      if (alive) {
+        setSaved(file);
+        setError(undefined);
+      }
+      return true;
     } catch (cause) {
       if (alive) setError({ on: 'save', code: codeOf(cause) });
+      return false;
     } finally {
       if (alive) setSaving(false);
     }
   };
+  useLeaveGuard(dirty, save, saving);
   const errorText = () => {
     const failed = error();
     if (!failed) return undefined;
@@ -86,70 +95,70 @@ export function RulesRows(props: { readonly project: string }): JSX.Element {
   };
 
   return (
-    <>
-      <PropertyRow
-        label={t('projectPage.rules.label')}
-        description={
-          <span role="status">
-            <Show
-              when={errorText()}
-              fallback={t(draft() === null ? 'projectPage.rules.none' : 'projectPage.rules.info')}
-            >
-              {(message) => <span class="ura-set-error-text">{message()}</span>}
-            </Show>
-          </span>
-        }
-        settingId="project.rules"
-        leading={rowIcon(FileText)}
-      >
-        <Show when={error()?.on === 'load' || error()?.code === 'changed_on_disk'}>
-          <Button variant="secondary" onClick={load}>
-            {t('projectPage.rules.reload')}
-          </Button>
-        </Show>
-        <Show when={saved() !== null && draft() === null}>
-          <Button variant="secondary" onClick={() => setDraft('')}>
-            {t('projectPage.rules.create')}
-          </Button>
-        </Show>
-      </PropertyRow>
-      <Collapse open={draft() !== null} fade>
-        <div class="ura-set-repo-body">
-          <Textarea
-            label={t('projectPage.rules.label')}
-            hideLabel
-            mono
-            spellcheck={false}
-            placeholder={t('projectPage.rules.placeholder')}
-            value={draft() ?? ''}
-            onInput={(text) => setDraft(text)}
-            onKeyDown={(event) => {
-              if (event.key !== 's' || !(event.ctrlKey || event.metaKey)) return;
-              event.preventDefault();
-              void save();
-            }}
-          />
-          <Collapse open={dirty()} fade>
-            <div class="ura-set-repo-actions">
-              <span class="ura-set-section-note" role="status">
-                {dirty() ? t('projectPage.rules.unsaved') : ''}
-              </span>
-              <Button variant="ghost" onClick={() => setDraft(saved()?.text ?? null)}>
-                {t('projectPage.rules.discard')}
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!canSave()}
-                loading={saving()}
-                onClick={() => void save()}
+    <section id={props.id} class="ura-set-section" aria-labelledby={`${props.id}-title`}>
+      <h3 id={`${props.id}-title`} class="ura-set-section-title">
+        {props.title}
+      </h3>
+      <PropertyGroup label={props.title}>
+        <PropertyRow
+          label={t('projectPage.rules.label')}
+          description={
+            <span role="status">
+              <Show
+                when={errorText()}
+                fallback={t(draft() === null ? 'projectPage.rules.none' : 'projectPage.rules.info')}
               >
-                {t('projectPage.rules.save')}
-              </Button>
-            </div>
-          </Collapse>
-        </div>
-      </Collapse>
-    </>
+                {(message) => <span class="ura-set-error-text">{message()}</span>}
+              </Show>
+            </span>
+          }
+          settingId="project.rules"
+          leading={rowIcon(FileText)}
+        >
+          <Show when={error()?.on === 'load' || error()?.code === 'changed_on_disk'}>
+            <Button variant="secondary" onClick={load}>
+              {t('projectPage.rules.reload')}
+            </Button>
+          </Show>
+          <Show when={saved() !== null && draft() === null}>
+            <Button variant="secondary" onClick={() => setDraft('')}>
+              {t('projectPage.rules.create')}
+            </Button>
+          </Show>
+        </PropertyRow>
+      </PropertyGroup>
+      <div class="ura-set-rules-editor">
+        <Collapse open={draft() !== null} fade>
+          <div>
+            <MarkdownEditor
+              label={t('projectPage.rules.label')}
+              placeholder={t('projectPage.rules.placeholder')}
+              value={draft() ?? ''}
+              onInput={(text) => setDraft(text)}
+              onKeyDown={onSaveKey(() => void save())}
+            />
+            <Collapse open={dirty()} fade>
+              <div class="ura-set-repo-actions">
+                <span class="ura-set-section-note" role="status">
+                  {dirty() ? t('projectPage.rules.unsaved') : ''}
+                </span>
+                <Button variant="ghost" onClick={() => setDraft(saved()?.text ?? null)}>
+                  {t('projectPage.rules.discard')}
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!canSave()}
+                  loading={saving()}
+                  onClick={() => void save()}
+                >
+                  {t('projectPage.rules.save')}
+                </Button>
+              </div>
+            </Collapse>
+          </div>
+        </Collapse>
+      </div>
+    </section>
   );
 }
 

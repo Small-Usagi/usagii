@@ -1,5 +1,5 @@
 /**
- * Settings â†’ Commands: the user's own slash commands. Each one is a markdown file in `~/.usagii/commands`; a new
+ * Settings → Commands: the app's own slash commands, and the user's in their groups. Each of theirs is a markdown file in `~/.usagii/commands`; a new
  * or changed command is saved there and shows up in the composer's `/` menu.
  */
 import type { JSX } from '@solidjs/web';
@@ -10,15 +10,18 @@ import {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { Button, Textarea, usePrimitiveTranslate } from '../../components/primitives';
+import { createMemo, createSignal, For, flush, onCleanup, Show } from 'solid-js';
+import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
+import { USAGII_COMMANDS } from '../../lib/usagii-commands';
 import { DashedAddButton } from '../../primitives/controls';
-import { PropertyGroup } from '../../primitives/form';
-import { Pencil, SquareTerminal } from '../../primitives/icon';
+import { SquareTerminal } from '../../primitives/icon';
+import { useLeaveGuard } from '../../primitives/tabs';
+import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
+import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
-import { FieldRow, ResetSection } from './shared/SettingsRows';
+import { ResetSection } from './shared/SettingsRows';
 
 type View =
   | { readonly kind: 'list' }
@@ -31,6 +34,7 @@ const cleanName = (value: string): string => value.trim().replace(/^\//, '').toL
 const ERROR_KEYS: Record<string, CatalogKey> = {
   invalid_name: 'commands.error.invalid_name',
   reserved_name: 'commands.error.reserved_name',
+  reserved_group: 'commands.error.reserved_group',
   already_exists: 'commands.error.already_exists',
   empty_prompt: 'commands.error.empty_prompt',
   prompt_too_long: 'commands.error.prompt_too_long',
@@ -41,9 +45,6 @@ const ERROR_KEYS: Record<string, CatalogKey> = {
 
 const errorKey = (code: string): CatalogKey => ERROR_KEYS[code] ?? 'commands.error.failed';
 
-/** Cross-realm safe check for the textarea that left focus. */
-const isTextarea = (target: EventTarget | null): boolean =>
-  (target as { readonly tagName?: string } | null)?.tagName === 'TEXTAREA';
 const codeOf = (error: unknown): string => (error instanceof AppCallError ? error.code : 'failed');
 
 /** Whether `value` can be the name of a new command; `except` is the command being renamed. */
@@ -62,7 +63,7 @@ function nameProblem(
   return undefined;
 }
 
-/** Settings â†’ Commands. */
+/** Settings → Commands. */
 export function CommandsPage(): JSX.Element {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
@@ -110,17 +111,26 @@ export function CommandsPage(): JSX.Element {
       : undefined;
   });
 
+  const sorted = createMemo(() => groupItems(ownCommands(), (command) => command.group));
+  const choices = () => groupChoices(sorted().groups);
+  const CommandList = (props: { label: string; items: readonly AppCommand[] }): JSX.Element => (
+    <ItemList
+      label={props.label}
+      items={props.items.map((command) => ({
+        id: command.name,
+        name: `/${command.name}`,
+        note: command.description || command.template || '',
+        glyph: SquareTerminal,
+      }))}
+      onOpen={(name) => setView({ kind: 'edit', name })}
+    />
+  );
+
   useSubpage(() => {
     if (view().kind === 'add') {
       return { title: t('commands.add.title'), description: t('commands.add.description') };
     }
-    const command = open();
-    if (!command) return null;
-    const description = (command.description ?? '').split('\n')[0] ?? '';
-    return {
-      title: `/${command.name}`,
-      description: description || command.template || '',
-    };
+    return open() ? { title: t('commands.edit.title'), description: '' } : null;
   }, back);
 
   return (
@@ -131,6 +141,30 @@ export function CommandsPage(): JSX.Element {
           when={open()}
           fallback={
             <div class="ura-set-sections ura-set-sections-single">
+              <section class="ura-set-section" aria-labelledby="ura-set-h-usagii-commands">
+                <ListHead
+                  id="ura-set-h-usagii-commands"
+                  title={t('slash.group.usagii')}
+                  note={t('settingsShared.group.builtIn')}
+                />
+                <ItemList
+                  label={t('slash.group.usagii')}
+                  items={USAGII_COMMANDS.map((command) => ({
+                    id: command.name,
+                    name: `/${command.name}`,
+                    note: t(command.descriptionKey),
+                    glyph: SquareTerminal,
+                  }))}
+                />
+              </section>
+              <For each={sorted().groups} keyed={(group) => group.name}>
+                {(group) => (
+                  <section class="ura-set-section" aria-label={group().name}>
+                    <h3 class="ura-set-section-title">{group().name}</h3>
+                    <CommandList label={group().name} items={group().items} />
+                  </section>
+                )}
+              </For>
               <section class="ura-set-section" aria-labelledby="ura-set-h-commands">
                 <ListHead
                   id="ura-set-h-commands"
@@ -144,17 +178,8 @@ export function CommandsPage(): JSX.Element {
                     </p>
                   )}
                 </Show>
-                <Show when={ownCommands().length > 0}>
-                  <ItemList
-                    label={t('commands.list.title')}
-                    items={ownCommands().map((command) => ({
-                      id: command.name,
-                      name: `/${command.name}`,
-                      note: command.description || command.template || '',
-                      glyph: SquareTerminal,
-                    }))}
-                    onOpen={(name) => setView({ kind: 'edit', name })}
-                  />
+                <Show when={sorted().rest.length > 0}>
+                  <CommandList label={t('commands.list.title')} items={sorted().rest} />
                 </Show>
                 <DashedAddButton
                   bare
@@ -172,9 +197,15 @@ export function CommandsPage(): JSX.Element {
             <EditCommand
               command={command()}
               commands={ownCommands()}
+              groups={choices()}
               rpc={rpc}
-              onRenamed={(name) => setView({ kind: 'edit', name })}
-              onChanged={reload}
+              onSaved={(from, saved) => {
+                // Shown at once, so a rename doesn't fall back to the list while it reloads.
+                setCommands((list) => list.map((item) => (item.name === from ? saved : item)));
+                setView({ kind: 'edit', name: saved.name });
+                reload();
+              }}
+              onStale={reload}
               onDeleted={back}
             />
           )}
@@ -184,6 +215,7 @@ export function CommandsPage(): JSX.Element {
       <AddCommand
         rpc={rpc}
         commands={ownCommands()}
+        groups={choices()}
         disabled={!ready()}
         onCreated={() => {
           reload();
@@ -194,137 +226,160 @@ export function CommandsPage(): JSX.Element {
   );
 }
 
-interface FieldsProps {
-  /** The saved name while editing; empty while adding, so a typed name is only a draft. */
-  readonly savedName: string;
+interface CommandValues {
+  readonly name: string;
   readonly description: string;
   readonly prompt: string;
-  readonly nameError?: string;
-  readonly promptError?: string;
-  readonly validateName?: (value: string) => string | undefined;
-  readonly onNameSave: (value: string) => void;
-  readonly onNameDraft: (value: string) => void;
-  readonly onDescription: (value: string) => void;
-  readonly onPrompt: (value: string) => void;
-  readonly onDescriptionBlur?: () => void;
-  readonly onPromptBlur?: () => void;
-  readonly disabled?: boolean;
 }
 
-function CommandFields(props: FieldsProps): JSX.Element {
+/** What is wrong with each field; empty when it can be saved. `except` is the command being edited. */
+function fieldProblems(
+  t: (key: CatalogKey) => string,
+  values: CommandValues,
+  commands: readonly AppCommand[],
+  except?: string,
+): Partial<Record<'name' | 'prompt', string>> {
+  const name = nameProblem(t, commands, values.name, except);
+  const prompt =
+    values.prompt.trim() === ''
+      ? t('commands.error.empty_prompt')
+      : values.prompt.length > COMMAND_PROMPT_MAX
+        ? t('commands.error.prompt_too_long')
+        : undefined;
+  return { ...(name ? { name } : {}), ...(prompt ? { prompt } : {}) };
+}
+
+/** Name, description, group and prompt; adding and editing show the same page. */
+function CommandFields(props: {
+  readonly values: CommandValues;
+  readonly problems: Partial<Record<'name' | 'prompt', string>>;
+  readonly group: string | undefined;
+  readonly groups: readonly GroupChoice[];
+  readonly isNew?: boolean;
+  readonly disabled?: boolean;
+  readonly onPatch: (patch: Partial<CommandValues>) => void;
+  readonly onGroup: (group: string | undefined) => void;
+  readonly onSave: () => void;
+}): JSX.Element {
   const t = usePrimitiveTranslate();
+  const saveKey = onSaveKey(() => props.onSave());
   return (
-    <section class="ura-set-section" aria-labelledby="ura-set-h-command">
-      <h3 id="ura-set-h-command" class="ura-set-section-title">
-        {t('commands.section.title')}
-      </h3>
-      <PropertyGroup label={t('commands.section.title')}>
-        <FieldRow
-          label={t('commands.field.name.label')}
-          description={t('commands.field.name.info')}
-          settingId="commands.name"
-          glyph={Pencil}
-          value={props.savedName}
-          placeholder={t('commands.field.name.placeholder')}
-          error={props.nameError}
-          validate={props.validateName}
-          onSave={props.onNameSave}
-          onDraft={props.onNameDraft}
+    <>
+      <ItemIdentity
+        label={t('commands.section.title')}
+        settingId="commands"
+        sign="/"
+        name={{
+          label: t('commands.field.name.label'),
+          info: t('commands.field.name.info'),
+          value: props.values.name,
+          placeholder: t('commands.field.name.placeholder'),
+          error: props.problems.name,
+          onInput: (name) => props.onPatch({ name }),
+        }}
+        description={{
+          label: t('commands.field.description.label'),
+          info: t('commands.field.description.info'),
+          value: props.values.description,
+          placeholder: t('commands.field.description.placeholder'),
+          maxLength: COMMAND_DESCRIPTION_MAX,
+          onInput: (description) => props.onPatch({ description }),
+        }}
+        isNew={props.isNew}
+        disabled={props.disabled}
+        onKeyDown={saveKey}
+      />
+      <ItemOptions>
+        <GroupRow
+          settingId="commands.group"
+          value={props.group}
+          groups={props.groups}
+          description={t('commands.field.group.info')}
+          onSave={props.onGroup}
         />
-        <div
-          class="ura-set-command-prompt ura-set-short-text"
-          onFocusOut={(event) => {
-            if (isTextarea(event.target)) props.onDescriptionBlur?.();
-          }}
-        >
-          <Textarea
-            label={t('commands.field.description.label')}
-            value={props.description}
-            placeholder={t('commands.field.description.placeholder')}
-            helperText={t('commands.field.description.info')}
-            maxLength={COMMAND_DESCRIPTION_MAX}
-            showCountFrom={COMMAND_DESCRIPTION_MAX - 100}
-            disabled={props.disabled}
-            onInput={(value) => props.onDescription(value)}
-          />
-        </div>
-        <div
-          class="ura-set-command-prompt"
-          onFocusOut={(event) => {
-            if (isTextarea(event.target)) props.onPromptBlur?.();
-          }}
-        >
-          <Textarea
-            label={t('commands.field.prompt.label')}
-            value={props.prompt}
-            placeholder={t('commands.field.prompt.placeholder')}
-            error={props.promptError}
-            maxLength={COMMAND_PROMPT_MAX}
-            showCountFrom={COMMAND_PROMPT_MAX - 1000}
-            disabled={props.disabled}
-            onInput={(value) => props.onPrompt(value)}
-          />
-          <p class="ura-set-section-note">{t('commands.field.prompt.note')}</p>
-        </div>
-      </PropertyGroup>
-    </section>
+      </ItemOptions>
+      <ItemText
+        field={{
+          label: t('commands.field.prompt.label'),
+          info: t('commands.field.prompt.note'),
+          value: props.values.prompt,
+          placeholder: t('commands.field.prompt.placeholder'),
+          error: props.problems.prompt,
+          onInput: (prompt) => props.onPatch({ prompt }),
+        }}
+        variables={[
+          {
+            token: '$ARGUMENTS',
+            label: t('commands.field.prompt.variable'),
+            hint: t('commands.field.prompt.note'),
+          },
+        ]}
+        disabled={props.disabled}
+        onKeyDown={saveKey}
+      />
+    </>
   );
 }
+
+const EMPTY: CommandValues = { name: '', description: '', prompt: '' };
 
 function AddCommand(props: {
   readonly rpc: AppRpc;
   readonly commands: readonly AppCommand[];
+  readonly groups: readonly GroupChoice[];
   readonly disabled: boolean;
   readonly onCreated: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [name, setName] = createSignal('');
-  const [description, setDescription] = createSignal('');
-  const [prompt, setPrompt] = createSignal('');
+  const [values, setValues] = createSignal(EMPTY);
+  const [group, setGroup] = createSignal<string>();
   const [tried, setTried] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
-  const nameError = (): string | undefined => nameProblem(t, props.commands, name());
-  const promptError = (): string | undefined => {
-    if (prompt().trim() === '') return t('commands.error.empty_prompt');
-    if (prompt().length > COMMAND_PROMPT_MAX) return t('commands.error.prompt_too_long');
-    return undefined;
-  };
+  const problems = () => fieldProblems(t, values(), props.commands);
   let alive = true;
   onCleanup(() => {
     alive = false;
   });
-  const submit = async (): Promise<void> => {
+  const submit = async (): Promise<boolean> => {
     setTried(true);
-    if (nameError() || promptError() || busy()) return;
+    if (props.disabled || busy() || Object.keys(problems()).length > 0) return false;
     setBusy(true);
     setSaveError(null);
+    const { name, description, prompt } = values();
+    const inGroup = group();
     try {
       await props.rpc.call('commands.create', {
-        name: cleanName(name()),
-        description: description().trim(),
-        prompt: prompt().trim(),
+        name: cleanName(name),
+        description: description.trim(),
+        prompt: prompt.trim(),
+        ...(inGroup ? { group: inGroup } : {}),
       });
       if (alive) props.onCreated();
+      return true;
     } catch (error) {
       if (alive) setSaveError(codeOf(error));
+      return false;
     } finally {
       if (alive) setBusy(false);
     }
   };
+  useLeaveGuard(() => Object.values(values()).some((text) => text.trim() !== ''), submit, busy);
   return (
     <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
       <CommandFields
-        savedName=""
-        description={description()}
-        prompt={prompt()}
-        nameError={tried() ? nameError() : undefined}
-        promptError={tried() ? promptError() : undefined}
+        isNew
+        values={values()}
+        problems={tried() ? problems() : {}}
         disabled={props.disabled || busy()}
-        onNameSave={() => undefined}
-        onNameDraft={setName}
-        onDescription={setDescription}
-        onPrompt={setPrompt}
+        group={group()}
+        groups={props.groups}
+        onGroup={setGroup}
+        onPatch={(patch) => {
+          setSaveError(null);
+          setValues((prev) => ({ ...prev, ...patch }));
+        }}
+        onSave={() => void submit()}
       />
       <footer class="ura-set-kb-footer">
         <p class="ura-set-kb-footer-status" role="status">
@@ -343,103 +398,119 @@ function AddCommand(props: {
 function EditCommand(props: {
   readonly command: AppCommand;
   readonly commands: readonly AppCommand[];
+  readonly groups: readonly GroupChoice[];
   readonly rpc: AppRpc;
-  readonly onRenamed: (name: string) => void;
-  readonly onChanged: () => void;
+  readonly onSaved: (from: string, command: AppCommand) => void;
+  /** The file changed or went away somewhere else. */
+  readonly onStale: () => void;
   readonly onDeleted: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [description, setDescription] = createSignal(props.command.description ?? '');
-  const [prompt, setPrompt] = createSignal(props.command.template ?? '');
-  const [savedName, setSavedName] = createSignal(props.command.name);
-  const [savedDescription, setSavedDescription] = createSignal(props.command.description ?? '');
-  const [savedPrompt, setSavedPrompt] = createSignal(props.command.template ?? '');
-  const [revision, setRevision] = createSignal(props.command.revision ?? '');
+  const saved = (): CommandValues => ({
+    name: props.command.name,
+    description: props.command.description ?? '',
+    prompt: props.command.template ?? '',
+  });
+  // The text while it differs from the file. `revision` is the file it was written from, so a save can't overwrite
+  // a change made somewhere else.
+  const [draft, setDraft] = createSignal<(CommandValues & { readonly revision: string }) | null>(
+    null,
+  );
   const [busy, setBusy] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
-  const [promptError, setPromptError] = createSignal<string | null>(null);
+  const values = (): CommandValues => draft() ?? saved();
+  const dirty = (): boolean => {
+    const now = values();
+    const file = saved();
+    return (
+      now.name !== file.name || now.description !== file.description || now.prompt !== file.prompt
+    );
+  };
+  const problems = () => fieldProblems(t, values(), props.commands, props.command.name);
+  const canSave = (): boolean => dirty() && !busy() && Object.keys(problems()).length === 0;
   let alive = true;
   onCleanup(() => {
     alive = false;
   });
-  let queue: Promise<void> = Promise.resolve();
 
-  // Keep revision and baseline in sync when disk changes or a conflict reload updates props.command.
-  createEffect(
-    () => ({
-      name: props.command.name,
-      description: props.command.description ?? '',
-      template: props.command.template ?? '',
-      rev: props.command.revision ?? '',
-    }),
-    ({ name, description: nextDesc, template, rev }) => {
-      if (rev && rev !== revision()) {
-        setRevision(rev);
-        setSavedName(name);
-        setSavedDescription(nextDesc);
-        setSavedPrompt(template);
+  const write = async (
+    next: CommandValues,
+    group: string | undefined,
+    base: string,
+  ): Promise<string | undefined> => {
+    setBusy(true);
+    setSaveError(null);
+    const from = props.command.name;
+    const fields = {
+      name: cleanName(next.name),
+      description: next.description.trim(),
+      prompt: next.prompt.trim(),
+      ...(group ? { group } : {}),
+    };
+    try {
+      const { revision } = await props.rpc.call('commands.save', {
+        from,
+        ...fields,
+        revision: base,
+      });
+      if (!alive) return revision;
+      const { group: _old, ...command } = props.command;
+      props.onSaved(from, {
+        ...command,
+        name: fields.name,
+        description: fields.description,
+        template: fields.prompt,
+        ...(group ? { group } : {}),
+        revision,
+      });
+      return revision;
+    } catch (error) {
+      if (!alive) return undefined;
+      const code = codeOf(error);
+      setSaveError(code);
+      // Load what is on disk now; the text here stays for copying.
+      if (code === 'conflict' || code === 'not_found') props.onStale();
+      return undefined;
+    } finally {
+      if (alive) {
+        setBusy(false);
+        flush();
       }
-    },
-  );
-
-  const save = (patch: { name?: string; description?: string; prompt?: string }): Promise<void> => {
-    queue = queue.then(async () => {
-      if (!alive) return;
-      const nextName = patch.name ?? savedName();
-      const nextDescription = patch.description ?? savedDescription();
-      const nextPrompt = patch.prompt ?? savedPrompt();
-      if (
-        nextName === savedName() &&
-        nextDescription === savedDescription() &&
-        nextPrompt === savedPrompt()
-      ) {
-        return;
-      }
-      if (nextPrompt.trim() === '') {
-        setPromptError(t('commands.error.empty_prompt'));
-        return;
-      }
-      if (nextPrompt.length > COMMAND_PROMPT_MAX) {
-        setPromptError(t('commands.error.prompt_too_long'));
-        return;
-      }
-      setPromptError(null);
-      setBusy(true);
-      setSaveError(null);
-      try {
-        const from = savedName();
-        const { revision: nextRevision } = await props.rpc.call('commands.save', {
-          from,
-          name: nextName,
-          description: nextDescription,
-          prompt: nextPrompt,
-          revision: revision(),
-        });
-        if (!alive) return;
-        setRevision(nextRevision);
-        setSavedName(nextName);
-        setSavedDescription(nextDescription);
-        setSavedPrompt(nextPrompt);
-        if (from !== nextName) props.onRenamed(nextName);
-        props.onChanged();
-      } catch (error) {
-        if (!alive) return;
-        const code = codeOf(error);
-        setSaveError(code);
-        // The file changed somewhere else: show what is on disk now; the text stays for copying.
-        if (code === 'conflict' || code === 'not_found') props.onChanged();
-      } finally {
-        if (alive) setBusy(false);
-      }
-    });
-    return queue;
+    }
   };
+  // One at a time: each save starts from the revision the one before it made.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T,>(run: () => Promise<T>): Promise<T> => {
+    const done = queue.then(run);
+    queue = done;
+    return done;
+  };
+
+  const saveText = (): Promise<boolean> =>
+    inTurn(async () => {
+      const sent = draft();
+      if (!alive || !sent || !canSave()) return false;
+      const revision = await write(sent, props.command.group, sent.revision);
+      if (revision === undefined) return false;
+      // Letters typed during the save go on from the new file.
+      if (alive) setDraft((now) => (now === sent || !now ? null : { ...now, revision }));
+      return true;
+    });
+  const saveGroup = (group: string | undefined): Promise<void> =>
+    inTurn(async () => {
+      const base = props.command.revision ?? '';
+      if (!alive || group === props.command.group) return;
+      const revision = await write(saved(), group, base);
+      if (!alive || revision === undefined) return;
+      setDraft((now) => (now?.revision === base ? { ...now, revision } : now));
+    });
+  useLeaveGuard(dirty, saveText, busy);
 
   const remove = async (): Promise<void> => {
     setBusy(true);
     setSaveError(null);
     try {
-      await props.rpc.call('commands.delete', { name: savedName() });
+      await props.rpc.call('commands.delete', { name: props.command.name });
       if (alive) props.onDeleted();
     } catch (error) {
       if (!alive) return;
@@ -450,43 +521,51 @@ function EditCommand(props: {
       if (alive) setBusy(false);
     }
   };
+  const errorText = (): string | undefined => {
+    const code = saveError();
+    return code === null ? undefined : t(errorKey(code));
+  };
 
   return (
     <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
       <CommandFields
-        savedName={savedName()}
-        description={description()}
-        prompt={prompt()}
-        promptError={promptError() ?? undefined}
-        validateName={(value) => nameProblem(t, props.commands, value, savedName())}
-        onNameDraft={() => setSaveError(null)}
-        onNameSave={(value) => void save({ name: cleanName(value) })}
-        onDescription={(value) => {
-          setDescription(value);
+        values={values()}
+        problems={problems()}
+        group={props.command.group}
+        groups={props.groups}
+        onGroup={(group) => void saveGroup(group)}
+        onPatch={(patch) => {
           setSaveError(null);
+          setDraft((now) => ({
+            ...(now ?? { ...saved(), revision: props.command.revision ?? '' }),
+            ...patch,
+          }));
         }}
-        onPrompt={(value) => {
-          setPrompt(value);
-          setSaveError(null);
-        }}
-        onDescriptionBlur={() => void save({ description: description().trim() })}
-        onPromptBlur={() => void save({ prompt: prompt().trim() })}
+        onSave={() => void saveText()}
       />
-      <Show when={saveError()}>
-        {(code) => (
-          <p class="ura-set-error-text" role="status">
-            {t(errorKey(code()))}
-          </p>
-        )}
+      <Show when={!dirty() && errorText()}>
+        <p class="ura-set-error-text" role="status">
+          {errorText()}
+        </p>
       </Show>
       <ResetSection
         id="command"
         action="delete"
         label={t('commands.delete.label')}
         description={t('commands.delete.description')}
-        ariaLabel={t('commands.delete.aria', { name: savedName() })}
+        ariaLabel={t('commands.delete.aria', { name: props.command.name })}
         disabled={busy()}
         onConfirm={() => void remove()}
+      />
+      <ItemSaveBar
+        dirty={dirty()}
+        canSave={canSave()}
+        error={errorText()}
+        onDiscard={() => {
+          setSaveError(null);
+          setDraft(null);
+        }}
+        onSave={() => void saveText()}
       />
     </div>
   );

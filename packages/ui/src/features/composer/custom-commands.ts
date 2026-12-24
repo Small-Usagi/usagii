@@ -23,7 +23,11 @@ export function customCommandRegistration(
   return {
     id: `custom:${def.source}:${def.name}`,
     command: def.name,
-    group: def.source === 'workflow' ? options.groups.workflow : options.groups.custom,
+    group: def.group
+      ? { id: `custom:${def.group}`, label: () => def.group ?? '', order: 19 }
+      : def.source === 'workflow'
+        ? options.groups.workflow
+        : options.groups.custom,
     glyph: def.source === 'workflow' ? '⇢' : '/',
     tone: 'accent',
     ...(def.description ? { description: () => def.description ?? '' } : {}),

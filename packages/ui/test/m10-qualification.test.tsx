@@ -117,21 +117,6 @@ describe('accessibility and CJK overrides, and backup and update IPC wiring', ()
     ).toBe(false);
     expect(
       (
-        await noop.stageUpdate({
-          updateId: 'u1',
-          targetVersion: '0.2.0',
-          protocolVersion: 1,
-          artifactBytesBase64: 'dGVzdA==',
-          artifactSha256: 'a'.repeat(64),
-          signatureBase64: 'c2ln',
-          publicKeyPem: 'key',
-          activeJobCount: 1,
-          deferUntilDrain: true,
-        })
-      ).updateState?.status,
-    ).toBe('deferred_until_drain');
-    expect(
-      (
         await noop.runBenchmark({
           benchmarkId: 'bm1',
           corpusDocs: 100,
@@ -152,8 +137,6 @@ describe('accessibility and CJK overrides, and backup and update IPC wiring', ()
           return reply('backup.create.result', await noop.createBackup(frame.payload));
         case 'backup.restore':
           return reply('backup.restore.result', await noop.restoreBackup(frame.payload));
-        case 'update.stage':
-          return reply('update.result', await noop.stageUpdate(frame.payload));
         case 'benchmark.run':
           return reply('benchmark.result', await noop.runBenchmark(frame.payload));
         default:
@@ -175,21 +158,6 @@ describe('accessibility and CJK overrides, and backup and update IPC wiring', ()
         })
       ).blocker,
     ).toBe('backup_not_found');
-    expect(
-      (
-        await engineIpc.stageUpdate({
-          updateId: 'u2',
-          targetVersion: '0.2.0',
-          protocolVersion: 1,
-          artifactBytesBase64: 'dGVzdA==',
-          artifactSha256: 'a'.repeat(64),
-          signatureBase64: 'c2ln',
-          publicKeyPem: 'key',
-          activeJobCount: 0,
-          deferUntilDrain: false,
-        })
-      ).allowed,
-    ).toBe(false);
     expect(
       (
         await engineIpc.runBenchmark({

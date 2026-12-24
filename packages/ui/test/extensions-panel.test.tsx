@@ -134,14 +134,6 @@ function createFakeExtensibilityIpc(): ExtensibilitySessionIpc {
       mcpServers.unshift(server);
       return { server };
     },
-    async invokeMcpTool(input) {
-      return {
-        allowed: true,
-        blocker: null,
-        outputSummary: `stdio:${input.toolName}:ok`,
-        envKeysPassed: ['PATH'],
-      };
-    },
     async registerPlugin(input) {
       const plugin: PluginManifestRecord = {
         pluginId: input.pluginId,
@@ -206,11 +198,9 @@ describe('ExtensionsPanel (M8)', () => {
     fireEvent.click(view.getByRole('button', { name: 'Revoke handle' }));
     await view.findByText('Staging Token (URA_MCP_SECRET) -> mcp-local-fs · revoked');
 
-    // MCP server upsert & scoped tool invoke.
+    // MCP server upsert.
     fireEvent.click(view.getByRole('button', { name: 'Register MCP server' }));
     await view.findByText('Scoped Repo FS (stdio)');
-    fireEvent.click(view.getByRole('button', { name: 'Invoke scoped tool' }));
-    await view.findByText('MCP stdio:inspect_workspace:ok · Env passed: PATH');
 
     // Register declarative plugin block & run revision-checked action.
     fireEvent.click(view.getByRole('button', { name: 'Register plugin block' }));
@@ -244,19 +234,6 @@ describe('ExtensionsPanel (M8)', () => {
           },
         });
       }
-      if (raw.type === 'mcp.tool.invoke') {
-        return encodeMessage({
-          v: PROTOCOL_VERSION,
-          id: raw.id,
-          type: 'mcp.tool.result',
-          payload: {
-            allowed: false,
-            blocker: 'server_disabled',
-            outputSummary: null,
-            envKeysPassed: [],
-          },
-        });
-      }
       throw new Error(`unexpected type ${raw.type}`);
     });
 
@@ -268,13 +245,7 @@ describe('ExtensionsPanel (M8)', () => {
       plugins: [],
       blocks: [],
     });
-    expect(await ipc.invokeMcpTool({ serverId: 'mcp-1', toolName: 'read' })).toEqual({
-      allowed: false,
-      blocker: 'server_disabled',
-      outputSummary: null,
-      envKeysPassed: [],
-    });
-    expect(calls).toEqual(['extensibility.list', 'mcp.tool.invoke']);
+    expect(calls).toEqual(['extensibility.list']);
   });
 
   test('AppShell noop M7 and M8 IPC fallbacks return safe default responses', async () => {
@@ -421,9 +392,6 @@ describe('ExtensionsPanel (M8)', () => {
         })
       ).server.serverId,
     ).toBe('s1');
-    expect((await e.invokeMcpTool({ serverId: 's1', toolName: 't' })).blocker).toBe(
-      'server_not_found',
-    );
     expect(
       (
         await e.registerPlugin({

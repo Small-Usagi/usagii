@@ -2,8 +2,18 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AppSettingValue } from '@usagii/shared';
 import { AppError, AppRouter } from '../src/app/router';
-import { attachSkills, SkillFileStore, serializeSkill, updateSkillFile } from '../src/app/skills';
+import {
+  agentSkillList,
+  attachSkills,
+  SkillFileStore,
+  serializeSkill,
+  updateSkillFile,
+} from '../src/app/skills';
+import { watchFolder } from '../src/app/watch-folder';
+import { BUILT_IN_SKILLS, writeBuiltInSkills } from '../src/skills/built-in-skills';
+import { editCodexPolicy } from '../src/skills/codex-policy';
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -14,6 +24,21 @@ function tempDir(prefix: string): string {
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+type SkillSettings = AppSettingValue<'skills'>;
+
+/** The `skills` settings, kept in memory. */
+function memorySettings() {
+  let value: SkillSettings = { enabled: {}, projectEnabled: {}, instructed: {}, groups: {} };
+  const settings = {
+    get: async () => value,
+    patch: async (_key: string, patch: Partial<SkillSettings>) => {
+      value = { ...value, ...patch };
+      return { value, projects: {} };
+    },
+  } as unknown as Parameters<typeof attachSkills>[0]['settings'];
+  return { settings, value: () => value };
+}
 
 function writeSkill(root: string, folder: string, content: string): string {
   const dir = join(root, folder);
@@ -159,6 +184,7 @@ describe('skills on the app channel', () => {
     attachSkills({
       router,
       store: new SkillFileStore(home),
+      settings: memorySettings().settings,
       openFolder: async () => {
         opened += 1;
       },
@@ -182,13 +208,165 @@ describe('skills on the app channel', () => {
       instructions: 'Summarize in three points.',
     });
     expect(saved).toMatchObject({ id, name: 'daily', instructions: 'Summarize in three points.' });
-    expect((await router.call('skills.list', {})).skills.map((skill) => skill.name)).toEqual([
-      'daily',
-    ]);
+    const own = async () =>
+      (await router.call('skills.list', {})).skills
+        .filter((skill) => skill.scope === 'user')
+        .map((skill) => skill.name);
+    expect(await own()).toEqual(['daily']);
     await router.call('skills.openFolder', {});
     expect(opened).toBe(1);
     await router.call('skills.delete', { id });
-    expect((await router.call('skills.list', {})).skills).toEqual([]);
+    expect(await own()).toEqual([]);
     expect(events).toEqual(['skills.changed', 'skills.changed', 'skills.changed']);
   });
+});
+
+describe('when a skill is used', () => {
+  function setup() {
+    const home = tempDir('usagii-skill-use-');
+    const file = writeSkill(
+      join(home, '.agents', 'skills'),
+      'pdf',
+      '---\nname: pdf\ndescription: Reads PDFs.\nallowed-tools: Read\n---\nBody.\n',
+    );
+    const router = new AppRouter();
+    const memory = memorySettings();
+    const store = new SkillFileStore(home);
+    attachSkills({ router, store, settings: memory.settings, openFolder: async () => {} });
+    const find = async (name: string) => {
+      const { skills } = await router.call('skills.list', {});
+      const skill = skills.find((entry) => entry.name === name);
+      if (!skill) throw new Error(`no ${name}`);
+      return skill;
+    };
+    return { home, file, router, store, memory, find };
+  }
+  const policyOf = (file: string) => join(file, '..', 'agents', 'openai.yaml');
+
+  test('is written into the file and for Codex, and switching off and on brings it back', async () => {
+    const { file, router, find } = setup();
+    const { id, use } = await find('pdf');
+    expect(use).toBe('auto');
+
+    const asked = await router.call('skills.setUse', { id, use: 'ask' });
+    expect((await find('pdf')).use).toBe('ask');
+    expect(readFileSync(file, 'utf8')).toContain('disable-model-invocation: true');
+    expect(readFileSync(file, 'utf8')).toContain('allowed-tools: Read');
+    expect(readFileSync(policyOf(file), 'utf8')).toBe(
+      'policy:\n  allow_implicit_invocation: false\n',
+    );
+    // The answer carries the new revision, so text being edited can still be saved.
+    expect((await router.call('skills.read', { id })).revision).toBe(asked.revision);
+
+    await router.call('skills.setUse', { id, use: 'off' });
+    expect((await find('pdf')).use).toBe('off');
+    await router.call('skills.setUse', { id, use: 'on' });
+    expect((await find('pdf')).use).toBe('ask');
+
+    await router.call('skills.setUse', { id, use: 'auto' });
+    expect((await find('pdf')).use).toBe('auto');
+    expect(readFileSync(file, 'utf8')).toBe(
+      '---\nname: pdf\ndescription: Reads PDFs.\nallowed-tools: Read\n---\nBody.\n',
+    );
+    expect(existsSync(policyOf(file))).toBe(false);
+
+    // Off keeps agents away as well, and on is automatic again.
+    await router.call('skills.setUse', { id, use: 'off' });
+    expect(readFileSync(file, 'utf8')).toContain('disable-model-invocation: true');
+    await router.call('skills.setUse', { id, use: 'on' });
+    expect((await find('pdf')).use).toBe('auto');
+  });
+
+  test('keeps the rest of a Codex file', () => {
+    const raw = 'interface:\n  display_name: "PDF"\npolicy:\n  products: [codex]\n';
+    const off = editCodexPolicy(raw, true);
+    expect(off).toContain('policy:\n  allow_implicit_invocation: false\n  products: [codex]');
+    expect(editCodexPolicy(off, true)).toBe(off);
+    expect(editCodexPolicy(off, false)).toBe(raw);
+  });
+
+  test('a renamed skill keeps its choices and its group', async () => {
+    const { router, memory, find } = setup();
+    const { id } = await find('pdf');
+    await router.call('skills.setUse', { id, use: 'off' });
+    await memory.settings.patch('skills', { groups: { pdf: 'Office' } });
+    const text = await router.call('skills.read', { id });
+    const { copies: _copies, ...fields } = text;
+    await router.call('skills.save', { ...fields, name: 'pdf-files' });
+    expect((await find('pdf-files')).use).toBe('off');
+    expect(memory.value().groups).toEqual({ 'pdf-files': 'Office' });
+  });
+
+  test('built-in skills are listed first, can be switched but not changed', async () => {
+    const { router, find } = setup();
+    const { skills } = await router.call('skills.list', {});
+    expect(skills.slice(0, BUILT_IN_SKILLS.length).every((s) => s.scope === 'builtin')).toBe(true);
+    const { id } = await find('find-the-cause');
+    await router.call('skills.setUse', { id, use: 'ask' });
+    expect((await find('find-the-cause')).use).toBe('ask');
+    const { copies: _copies, ...text } = await router.call('skills.read', { id });
+    expect(text.instructions).toContain('# Find the cause');
+    await expect(router.call('skills.save', { ...text, name: 'mine' })).rejects.toThrow(
+      new AppError('not_found'),
+    );
+    await expect(router.call('skills.delete', { id })).rejects.toThrow(new AppError('not_found'));
+  });
+});
+
+describe('the skills an agent is told about', () => {
+  test('are Usagii ones on automatic that its harness does not find itself', () => {
+    const home = tempDir('usagii-skill-agent-');
+    const own = (name: string, extra = '') =>
+      `---\nname: ${name}\ndescription: Use for ${name}.\n${extra}---\nSecret steps.\n`;
+    const usagii = join(home, '.usagii', 'skills');
+    writeSkill(usagii, 'notes', own('notes'));
+    writeSkill(usagii, 'waits', own('waits', 'disable-model-invocation: true\n'));
+    writeSkill(usagii, 'both', own('both'));
+    writeSkill(join(home, '.claude', 'skills'), 'both', own('both'));
+    writeSkill(join(home, '.claude', 'skills'), 'theirs', own('theirs'));
+    const settings: SkillSettings = {
+      enabled: { 'use-subagents': false },
+      projectEnabled: {},
+      instructed: { 'make-a-skill': true },
+      groups: {},
+    };
+    const list = (harnessId: string, root: string | null = null) =>
+      agentSkillList({
+        home,
+        root,
+        harnessId,
+        settings,
+        builtInFiles: writeBuiltInSkills(join(home, 'built-in')),
+      });
+    const names = (text: string) => [...text.matchAll(/^- ([\w-]+):/gm)].map((m) => m[1]);
+    expect(names(list('claude-code'))).toEqual([
+      'notes',
+      'review-changes',
+      'find-the-cause',
+      'change-settings',
+    ]);
+    expect(names(list('codex'))).toEqual([
+      'both',
+      'notes',
+      'review-changes',
+      'find-the-cause',
+      'change-settings',
+    ]);
+    expect(list('codex')).not.toContain('Secret steps');
+    const line =
+      list('codex')
+        .split('\n')
+        .find((l) => l.startsWith('- find-the-cause')) ?? '';
+    expect(readFileSync(/\((.*)\)$/.exec(line)?.[1] ?? '', 'utf8')).toContain('# Find the cause');
+    if (process.platform === 'win32') expect(list('codex', '/home/me/repo')).toContain('(/mnt/c/');
+  });
+});
+
+test('a skill written by another program is noticed', async () => {
+  const dir = join(tempDir('usagii-skill-watch-'), 'skills');
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const stop = watchFolder(dir, resolve);
+  writeSkill(dir, 'new', serializeSkill('new', 'New.', 'Do it.'));
+  await promise;
+  stop();
 });

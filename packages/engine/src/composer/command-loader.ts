@@ -2,6 +2,8 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import {
+  isAppGroup,
+  itemGroupSchema,
   type SlashCommandArgument,
   type SlashCommandDef,
   type SlashCommandSource,
@@ -52,11 +54,12 @@ function unquote(value: string): string {
 
 /**
  * Parses the small YAML frontmatter subset command files use:
- * `description: …`, and `arguments:` as an inline list (`[file, focus]`), a block list of names
+ * `group: Name`, `description: …`, and `arguments:` as an inline list (`[file, focus]`), a block list of names
  * (`- file`) or a block list of maps (`- name: file` / `required: true` / `default: …`).
  */
 export function parseCommandFrontmatter(raw: string): {
   readonly description?: string;
+  readonly group?: string;
   readonly arguments: readonly SlashCommandArgument[];
   readonly body: string;
 } {
@@ -65,6 +68,7 @@ export function parseCommandFrontmatter(raw: string): {
   if (!match) return { arguments: [], body: raw };
   const lines = (match[1] ?? '').split(/\r?\n/);
   let description: string | undefined;
+  let group: string | undefined;
   const args: Array<{ name: string; description?: string; required?: boolean; default?: string }> =
     [];
   let inArgs = false;
@@ -104,6 +108,10 @@ export function parseCommandFrontmatter(raw: string): {
           description = unquote(value);
         }
       }
+      if (key === 'group') {
+        const name = itemGroupSchema.safeParse(unquote(value));
+        if (name.success && !isAppGroup(name.data)) group = name.data;
+      }
       if (key === 'arguments' || key === 'args') {
         const inline = /^\[(.*)\]$/.exec(value.trim());
         if (inline) {
@@ -138,6 +146,7 @@ export function parseCommandFrontmatter(raw: string): {
   flushBlock();
   return {
     ...(description ? { description } : {}),
+    ...(group ? { group } : {}),
     arguments: args.filter((a) => /^[A-Za-z][\w-]{0,63}$/.test(a.name)),
     body: raw.slice(match[0].length),
   };
@@ -215,6 +224,7 @@ export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashComma
         source: root.source,
         ...(parsed.description ? { description: parsed.description.slice(0, 2_000) } : {}),
         template: parsed.body.trim(),
+        ...(parsed.group ? { group: parsed.group } : {}),
         ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       });
       if (candidate.success) byName.set(key, candidate.data);

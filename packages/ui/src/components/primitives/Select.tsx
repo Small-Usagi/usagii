@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { Search } from '../../primitives/icon';
+import { Plus, Search } from '../../primitives/icon';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
@@ -28,6 +28,8 @@ import {
 export interface SelectOption<T extends string = string> {
   readonly value: T;
   readonly label: string;
+  /** Small glyph before the label, drawn in the list only. */
+  readonly icon?: () => JSX.Element;
   readonly group?: string;
   readonly detail?: JSX.Element;
   readonly badge?: JSX.Element;
@@ -78,6 +80,9 @@ export interface SelectProps<T extends string = string> {
 /** Lists this long get the search field without asking for it. */
 export const SELECT_SEARCH_MIN_OPTIONS = 10;
 
+/** Value of the "create" row; no real option can hold a NUL character. */
+const CREATE_ROW = '\0create';
+
 /** Search field config for {@link Select}. */
 export interface SelectSearch {
   readonly placeholder: string;
@@ -85,6 +90,17 @@ export interface SelectSearch {
   readonly label?: string;
   /** Shown when nothing matches; defaults to the primitive's empty-list text. */
   readonly emptyLabel?: string;
+  /** Offers to make what was typed when no option has that label. */
+  readonly create?: SelectCreate;
+}
+
+/** "Create what I typed" row of a searchable {@link Select}. */
+export interface SelectCreate {
+  /** Text of the row, e.g. `Create "Git"`. */
+  readonly label: (name: string) => string;
+  /** Why the typed name can't be used; shown in place of the row. */
+  readonly problem?: (name: string) => string | undefined;
+  readonly onCreate: (name: string) => void;
 }
 
 function findFirstEnabledIndex<T extends string>(options: readonly SelectOption<T>[]): number {
@@ -129,6 +145,8 @@ function findNextEnabledIndex<T extends string>(
  * - `search`: a filter field heads the surface (it takes focus on open) and only the options scroll beneath it
  *   (`max-height: 320px`); it is outside `role="listbox"`, which then wraps just the options. On automatically at
  *   `SELECT_SEARCH_MIN_OPTIONS` (10) or more options with the catalog's "Search" / "No matches"; `search={false}` opts out.
+ * - `search.create`: a last row makes an option of the typed text (trimmed), unless a label already matches it whatever
+ *   the case; Enter picks it like any option. `problem` replaces the row with the reason it can't be made.
  * @consumers `AppearancePanel`, `DeviceEmulationBar`, composer/settings option pickers
  */
 export function Select<T extends string = string>(props: SelectProps<T>): JSX.Element {
@@ -166,7 +184,32 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         (option.group?.toLowerCase().includes(needle) ?? false),
     );
   };
-  const visible = createMemo(() => filterOptions(query()));
+  const typed = (text: string): string => text.trim().replace(/\s+/g, ' ');
+  /** The name the typed text would create, or nothing when an option already has it. */
+  const newName = (text: string): string | undefined => {
+    const name = typed(text);
+    if (!search()?.create || name === '') return undefined;
+    const known = props.options.some((option) => option.label.toLowerCase() === name.toLowerCase());
+    return known ? undefined : name;
+  };
+  const createProblem = (text: string): string | undefined => {
+    const name = newName(text);
+    return name === undefined ? undefined : search()?.create?.problem?.(name);
+  };
+  const rowsFor = (text: string): readonly SelectOption<T>[] => {
+    const found = filterOptions(text);
+    const name = newName(text);
+    if (name === undefined || createProblem(text) !== undefined) return found;
+    return [
+      ...found,
+      {
+        value: CREATE_ROW as T,
+        label: search()?.create?.label(name) ?? name,
+        icon: () => <Plus class="stroke-icon w-4 h-4" aria-hidden="true" />,
+      },
+    ];
+  };
+  const visible = createMemo(() => rowsFor(query()));
 
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
   const isIcon = (): boolean => props.variant === 'icon' && props.icon !== undefined;
@@ -208,7 +251,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     if (!open() || !option || option.disabled) {
       return;
     }
-    props.onChange(option.value);
+    const name = newName(query());
+    if (option.value === CREATE_ROW && name !== undefined) search()?.create?.onCreate(name);
+    else props.onChange(option.value);
     closeListbox(true);
   };
 
@@ -455,7 +500,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
                     const next = event.currentTarget.value;
                     setQuery(next);
                     // The memo settles after this handler; derive the new first match from the text itself.
-                    setActiveIndex(findFirstEnabledIndex(filterOptions(next)));
+                    setActiveIndex(findFirstEnabledIndex(rowsFor(next)));
                   }}
                   onKeyDown={(event) => {
                     // The field keeps Space, Home and End for editing text.
@@ -491,8 +536,8 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
       <Show
         when={visible().length > 0}
         fallback={
-          <div class="px-3 py-2 text-caption text-fg-muted">
-            {search()?.emptyLabel ?? t('primitive.emptyList')}
+          <div class="px-3 py-2 text-caption text-fg-muted whitespace-normal" role="status">
+            {createProblem(query()) ?? search()?.emptyLabel ?? t('primitive.emptyList')}
           </div>
         }
       >
@@ -542,8 +587,13 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
                     if (open()) handleKeyDown(event);
                   }}
                 >
-                  <span class="inline-flex items-center gap-2">
-                    <span>{option.label}</span>
+                  <span class="inline-flex items-center gap-2 min-w-0">
+                    <Show when={option.icon}>
+                      {(icon) => (
+                        <span class="inline-flex shrink-0 text-fg-secondary">{icon()()}</span>
+                      )}
+                    </Show>
+                    <span class="truncate">{option.label}</span>
                     <Show when={option.badge}>{option.badge}</Show>
                   </span>
                   <Show

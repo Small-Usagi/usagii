@@ -39,8 +39,8 @@ class NdjsonPipeClient {
         this.buffer = this.buffer.slice(nl + 1);
         if (line.length > 0) {
           const parsed = decodeMessage(line);
-          const next = this.waiters.shift();
-          if (next) next(parsed);
+          // An unsolicited push may arrive before the reply on the same socket.
+          if (parsed.type !== 'thread_title_updated') this.waiters.shift()?.(parsed);
         }
         nl = this.buffer.indexOf('\n');
       }

@@ -741,14 +741,6 @@ export function createNoopExtensibilityIpc(): ExtensibilitySessionIpc {
     async upsertMcpServer(input) {
       return { server: { ...input, updatedAt: 0 } };
     },
-    async invokeMcpTool() {
-      return {
-        allowed: false,
-        blocker: 'server_not_found',
-        outputSummary: null,
-        envKeysPassed: [],
-      };
-    },
     async registerPlugin(input) {
       return {
         plugin: {
@@ -897,7 +889,6 @@ export function createNoopQualificationIpc(): QualificationSessionIpc {
         schemaVersion: 11,
         protocolVersion: 1,
         backups: [],
-        updateState: null,
         latestBenchmark: null,
       };
     },
@@ -923,23 +914,6 @@ export function createNoopQualificationIpc(): QualificationSessionIpc {
         restoredFromId: null,
         allowed: false,
         blocker: 'backup_not_found',
-      };
-    },
-    async stageUpdate(input) {
-      return {
-        updateState: {
-          updateId: input.updateId,
-          targetVersion: input.targetVersion,
-          protocolVersion: input.protocolVersion,
-          artifactSha256: input.artifactSha256,
-          status: input.deferUntilDrain ? 'deferred_until_drain' : 'rejected',
-          blocker: input.deferUntilDrain ? null : 'invalid_signature',
-          activeJobCount: input.activeJobCount,
-          stagedPath: null,
-          updatedAt: 0,
-        },
-        allowed: input.deferUntilDrain,
-        blocker: input.deferUntilDrain ? null : 'invalid_signature',
       };
     },
     async runBenchmark(input) {

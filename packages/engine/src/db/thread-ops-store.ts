@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import {
   type ChecklistItem,
+  canReplaceThreadTitle,
   type HydratedMessagePart,
   type MessagePartDescriptor,
   modelIdSchema,
@@ -11,6 +12,7 @@ import {
   type SearchHitItem,
   type ThreadFilter,
   type ThreadListItem,
+  type ThreadTitleSource,
 } from '@usagii/shared';
 import { isOpaqueRef } from '../attachments/source';
 import { literalTerm, pretokenize } from '../search/tokenize';
@@ -21,6 +23,8 @@ import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-foll
 
 const FILTER_META_KEY = 'thread_list_filter';
 const SPLIT_CMD_PREFIX = 'split_cmd:';
+const AUTO_TITLES_META_KEY = 'auto_generate_thread_titles';
+const RECAP_DISMISSED_PREFIX = 'recap_dismissed:';
 
 interface RawEventRow {
   seq: string;
@@ -238,7 +242,11 @@ export interface ThreadOpsStore {
     principalId: string;
     threadId: string;
     turnId: string;
-    items: ReadonlyArray<{ readonly itemId: string; readonly label: string }>;
+    items: ReadonlyArray<{
+      readonly itemId: string;
+      readonly label: string;
+      readonly checked?: boolean;
+    }>;
   }): void;
   getChecklist(input: { principalId: string; threadId: string; turnId: string }): ChecklistItem[];
   grantIssue(input: { profile: string; refId: string; principalId: string }): void;
@@ -308,13 +316,53 @@ export interface ThreadOpsStore {
   }): { readonly blockId: string; readonly turnId: string; readonly source: string } | null;
 }
 
-export interface ThreadOpsStore extends QueuedFollowupsOps {}
+/** Journal facts the session recap reads in one indexed pass. */
+export interface ThreadProgressFacts {
+  readonly turnCount: number;
+  readonly lastTurn: {
+    readonly turnId: string;
+    readonly status: 'open' | 'completed' | 'stopped';
+    readonly needsReview: boolean;
+    /** Time of the turn's newest journal row. */
+    readonly at: number;
+    readonly prompt: string;
+  } | null;
+  /**
+   * The last turn's next open step: from its plan, or from its reply's `- [ ]` lines when it has no
+   * plan. `null` when nothing is open.
+   */
+  readonly nextStep: string | null;
+  /** Fingerprint of the last dismissed recap. */
+  readonly dismissedRecap: string | null;
+}
+
+export interface ThreadOpsStore extends QueuedFollowupsOps {
+  /**
+   * Retitles a live thread when `canReplaceThreadTitle` allows it. Automatic sources only apply to
+   * `kind = 'session'` threads; the two automatic phases also only while the thread has one turn.
+   */
+  setThreadTitle(input: {
+    principalId: string;
+    threadId: string;
+    title: string;
+    source: ThreadTitleSource;
+  }): {
+    readonly changed: boolean;
+    readonly title: string;
+    readonly titleSource: ThreadTitleSource;
+  };
+  getAutoTitles(): boolean;
+  setAutoTitles(input: { enabled: boolean }): boolean;
+  getThreadProgress(input: { principalId: string; threadId: string }): ThreadProgressFacts;
+  dismissRecap(input: { principalId: string; threadId: string; fingerprint: string }): void;
+}
 
 /** Real SQLite thread-ops store operating cleanly over migrations 0001-0005. */
 /**
  * @primitive ThreadOpsStore
  * @invariants Scopes thread reads to the principal; separates historical messages and new UI
  * answers by their journal sequence and applies the checkpoint watermark to both answer sets.
+ * `setThreadTitle` applies the monotonic `title_source` rules in one transaction (`'user'` is locked).
  * @consumers SqliteWorkerClient, DurableChatService
  */
 export function createThreadOpsStore(db: Database, now: () => number): ThreadOpsStore {
@@ -971,6 +1019,163 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       });
     },
 
+    setThreadTitle({ principalId, threadId, title, source }) {
+      const clean = truncateUtf8(title.trim(), 256);
+      if (!clean) throw new DbError('invalid_event', 'thread title is empty');
+      return db
+        .transaction(() => {
+          assertOwnedThread(principalId, threadId);
+          const row = db
+            .query<
+              { title: string; source: ThreadTitleSource; kind: string; turns: number },
+              [string]
+            >(
+              `SELECT title, title_source AS source, kind,
+                      (SELECT COUNT(*) FROM turn WHERE thread_id = thread.thread_id) AS turns
+                 FROM thread WHERE thread_id = ?1`,
+            )
+            .get(threadId);
+          if (!row) throw new DbError('not_found', 'thread not found');
+          // Later turns may run on a fresh agent session, whose title describes only that part.
+          const firstTurnOnly = source !== 'user';
+          const allowed =
+            canReplaceThreadTitle(row.source, source) &&
+            (source === 'user' || row.kind === 'session') &&
+            (!firstTurnOnly || row.turns === 1);
+          if (!allowed || (row.title === clean && row.source === source)) {
+            return { changed: false, title: row.title, titleSource: row.source };
+          }
+          // `updated_at` is left alone: a title is not activity and must not reorder the list.
+          db.run('UPDATE thread SET title = ?2, title_source = ?3 WHERE thread_id = ?1', [
+            threadId,
+            clean,
+            source,
+          ]);
+          if (row.kind === 'session') {
+            const sourceId = `th:${threadId.slice(0, 36)}`;
+            upsertSearchDocInternal({
+              sourceId,
+              kind: 'turn',
+              threadId,
+              title: clean,
+              body: clean,
+            });
+          }
+          return { changed: true, title: clean, titleSource: source };
+        })
+        .immediate();
+    },
+
+    getAutoTitles() {
+      const row = db
+        .query<{ meta_value: string }, [string]>(
+          'SELECT meta_value FROM profile_meta WHERE meta_key = ?1',
+        )
+        .get(AUTO_TITLES_META_KEY);
+      return row?.meta_value !== '0';
+    },
+
+    setAutoTitles({ enabled }) {
+      db.run(
+        `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)
+         ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value`,
+        [AUTO_TITLES_META_KEY, enabled ? '1' : '0'],
+      );
+      return enabled;
+    },
+
+    getThreadProgress({ principalId, threadId }) {
+      assertOwnedThread(principalId, threadId);
+      const last = db
+        .query<
+          {
+            turnId: string;
+            ordinal: number;
+            status: 'open' | 'completed' | 'stopped';
+            needsReview: number;
+            at: number | null;
+            prompt: string | null;
+          },
+          [string]
+        >(
+          `SELECT t.turn_id AS turnId, t.ordinal AS ordinal, t.status AS status,
+                  t.needs_review AS needsReview,
+                  (SELECT MAX(created_at) FROM event_log e
+                    WHERE e.thread_id = t.thread_id AND e.turn_id = t.turn_id) AS at,
+                  (SELECT json_extract(payload_json, '$.prompt') FROM event_log e
+                    WHERE e.thread_id = t.thread_id AND e.turn_id = t.turn_id
+                      AND e.kind = 'turn.started' LIMIT 1) AS prompt
+             FROM turn t WHERE t.thread_id = ?1 ORDER BY t.ordinal DESC LIMIT 1`,
+        )
+        .get(threadId);
+      const plan = last
+        ? db
+            .query<{ entries: string | null }, [string, string]>(
+              `SELECT json_extract(payload_json, '$.entries') AS entries FROM event_log
+                WHERE thread_id = ?1 AND turn_id = ?2 AND kind = 'plan.update'
+                ORDER BY seq DESC LIMIT 1`,
+            )
+            .get(threadId, last.turnId)?.entries
+        : null;
+      let planned: Array<{ content: string; status?: string }> = [];
+      if (plan) {
+        try {
+          const parsed: unknown = JSON.parse(plan);
+          if (Array.isArray(parsed)) {
+            planned = parsed.filter(
+              (entry): entry is { content: string; status?: string } =>
+                typeof entry === 'object' &&
+                entry !== null &&
+                typeof (entry as { content?: unknown }).content === 'string' &&
+                (entry as { content: string }).content.length > 0,
+            );
+          }
+        } catch {
+          // Malformed plan JSON falls back to the reply checklist.
+        }
+      }
+      // Same list the plan dock shows; the reply's own checklist only stands in for a missing plan.
+      const nextStep =
+        planned.length > 0
+          ? (
+              planned.find((entry) => entry.status === 'in_progress') ??
+              planned.find((entry) => entry.status !== 'completed')
+            )?.content
+          : last
+            ? this.getChecklist({ principalId, threadId, turnId: last.turnId })
+                .sort((a, b) => a.itemId.localeCompare(b.itemId, 'en', { numeric: true }))
+                .find((item) => !item.checked)?.label
+            : undefined;
+      const dismissed = db
+        .query<{ meta_value: string }, [string]>(
+          'SELECT meta_value FROM profile_meta WHERE meta_key = ?1',
+        )
+        .get(`${RECAP_DISMISSED_PREFIX}${threadId}`);
+      return {
+        turnCount: last?.ordinal ?? 0,
+        lastTurn: last
+          ? {
+              turnId: last.turnId,
+              status: last.status,
+              needsReview: last.needsReview === 1,
+              at: last.at ?? 0,
+              prompt: last.prompt ?? '',
+            }
+          : null,
+        nextStep: nextStep ?? null,
+        dismissedRecap: dismissed?.meta_value ?? null,
+      };
+    },
+
+    dismissRecap({ principalId, threadId, fingerprint }) {
+      assertOwnedThread(principalId, threadId);
+      db.run(
+        `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)
+         ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value`,
+        [`${RECAP_DISMISSED_PREFIX}${threadId}`, fingerprint],
+      );
+    },
+
     seedChecklistItems({ principalId, threadId, turnId, items }) {
       assertOwnedThread(principalId, threadId);
       if (items.length === 0) return;
@@ -978,8 +1183,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         for (const item of items) {
           db.run(
             `INSERT OR IGNORE INTO checklist_item (thread_id, turn_id, item_id, checked, revision)
-             VALUES (?1, ?2, ?3, 0, 0)`,
-            [threadId, turnId, item.itemId],
+             VALUES (?1, ?2, ?3, ?4, 0)`,
+            [threadId, turnId, item.itemId, item.checked ? 1 : 0],
           );
           db.run(
             `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)

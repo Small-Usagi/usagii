@@ -31,6 +31,7 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
     kind == "ui_spec_patch"
         || kind == "queue.updated"
         || kind == "context.compaction.state"
+        || kind == "thread_title_updated"
         || kind == "subagent.update"
         || kind == "sidechat.pane.action"
         || kind == "open_mock_preview"
@@ -791,6 +792,7 @@ impl Supervisor {
         let mut cmd = Command::new(&self.spawn.program);
         cmd.args(&self.spawn.base_args)
             .args(["--pipe", &self.pipe_name, "--lock", &self.lock_name])
+            .env("USAGII_VERSION", env!("CARGO_PKG_VERSION"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -1059,6 +1061,7 @@ mod tests {
         assert!(is_unsolicited_push_kind("ui_spec_patch"));
         assert!(is_unsolicited_push_kind("queue.updated"));
         assert!(is_unsolicited_push_kind("context.compaction.state"));
+        assert!(is_unsolicited_push_kind("thread_title_updated"));
         assert!(is_unsolicited_push_kind("subagent.update"));
         assert!(is_unsolicited_push_kind("explorer.dir.changed"));
         assert!(is_unsolicited_push_kind("shell:event"));

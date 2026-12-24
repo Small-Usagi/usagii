@@ -198,10 +198,6 @@ describe('M8 scoped computer use, zeroed vault canary, MCP isolation, plugins & 
     await worker.open(dbPath);
     const service = new ExtensibilityService({
       worker,
-      hostEnv: {
-        PATH: 'C:\\Windows\\System32',
-        AMBIENT_HOST_SECRET: 'DO_NOT_LEAK_AMBIENT',
-      },
       now: () => 20_000,
     });
 
@@ -269,54 +265,30 @@ describe('M8 scoped computer use, zeroed vault canary, MCP isolation, plugins & 
         },
       });
 
-      // Traversal outside allowedRoots fails closed without consuming vault bytes.
-      const traversalDenied = await service.handleCommand({
-        v: PROTOCOL_VERSION,
-        id: 'mcp-2',
-        type: 'mcp.tool.invoke',
-        payload: {
-          serverId: 'mcp-fs',
-          toolName: 'read_file',
-          targetPath: 'C:\\allowed\\repo\\..\\outside.txt',
-        },
-      });
-      expect(traversalDenied.type === 'mcp.tool.result' && traversalDenied.payload.blocker).toBe(
-        'root_scope_denied',
+      const handleOf = async () => {
+        const list = await service.handleCommand({
+          v: PROTOCOL_VERSION,
+          id: 'handles',
+          type: 'extensibility.list',
+          payload: {},
+        });
+        if (list.type !== 'extensibility.list.result') throw new Error(list.type);
+        return list.payload.vaultHandles.find((handle) => handle.handleId === 'vh-canary') ?? null;
+      };
+      expect(() => service.vault.consumeOnceForChildLaunch(null, 'mcp-fs', 20_000)).toThrow();
+      const handle = await handleOf();
+      expect(() => service.vault.consumeOnceForChildLaunch(handle, 'someone-else', 20_000)).toThrow(
+        'consumer_mismatch',
       );
       expect(service.vault.hasLiveBuffer('vh-canary')).toBe(true);
 
-      // Valid scoped invoke passes ONLY PATH + URA_MCP_CANARY (never AMBIENT_HOST_SECRET) and zeroes vault buffer.
-      const firstInvoke = await service.handleCommand({
-        v: PROTOCOL_VERSION,
-        id: 'mcp-3',
-        type: 'mcp.tool.invoke',
-        payload: {
-          serverId: 'mcp-fs',
-          toolName: 'read_file',
-          targetPath: 'C:\\allowed\\repo\\src\\index.ts',
-        },
-      });
-      expect(firstInvoke.type).toBe('mcp.tool.result');
-      if (firstInvoke.type === 'mcp.tool.result') {
-        expect(firstInvoke.payload.allowed).toBe(true);
-        expect(firstInvoke.payload.envKeysPassed).toEqual(['PATH', 'URA_MCP_CANARY']);
-        expect(JSON.stringify(firstInvoke)).not.toContain(CANARY_SECRET);
-        expect(JSON.stringify(firstInvoke)).not.toContain('DO_NOT_LEAK_AMBIENT');
-      }
+      // The secret comes out once, for its consumer, and is zeroed.
+      const first = service.vault.consumeOnceForChildLaunch(handle, 'mcp-fs', 20_000);
+      expect(first.env).toEqual({ URA_MCP_CANARY: CANARY_SECRET });
       expect(service.vault.hasLiveBuffer('vh-canary')).toBe(false);
-
-      // Second invoke fails closed because one-use handle is already consumed.
-      const secondInvoke = await service.handleCommand({
-        v: PROTOCOL_VERSION,
-        id: 'mcp-4',
-        type: 'mcp.tool.invoke',
-        payload: {
-          serverId: 'mcp-fs',
-          toolName: 'read_file',
-          targetPath: 'C:\\allowed\\repo\\a.ts',
-        },
-      });
-      expect(secondInvoke.type).toBe('error');
+      expect(() =>
+        service.vault.consumeOnceForChildLaunch(first.updatedHandle, 'mcp-fs', 20_000),
+      ).toThrow('handle_already_consumed');
 
       // Scrubbing redacts any canary if echoed in diagnostic strings.
       expect(service.vault.scrubText(`notice: ${CANARY_SECRET}`)).toBe('notice: [REDACTED]');

@@ -163,6 +163,7 @@ describe('SkillsImportService: skills.list', () => {
       contentHash: index.toString(16).padStart(64, '0'),
       name: `skill-${index}`,
       description: 'd',
+      manualOnly: false,
       content: 'body',
       primaryPath: `/skills/${index}/SKILL.md`,
       badge: 'Local',
@@ -261,7 +262,7 @@ describe('SkillsImportService: projects.importExternal', () => {
     expect(second.payload.projectsImported).toBe(0);
     expect(second.payload.threadsImported).toBe(0);
     expect(second.payload.turnsImported).toBe(0);
-    expect(second.payload.skippedDuplicates).toBeGreaterThanOrEqual(2);
+    expect(second.payload.skippedDuplicates).toBe(1);
     expect(opened).toBe(2);
     expect(closed).toBe(2);
 
@@ -287,8 +288,7 @@ describe('SkillsImportService: projects.importExternal', () => {
       },
       importProjects: (options) => {
         runs += 1;
-        expect(options.claudeDir).toBe(join('/home/test', '.claude'));
-        expect(options.codexDir).toBe(join('/home/test', '.codex'));
+        expect(options.home).toBe('/home/test');
         return new Promise((resolve) => {
           release = resolve;
         });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { slashCommandDefSchema } from '../composer';
+import { itemGroupSchema, slashCommandDefSchema } from '../composer';
 import { type AppEventMap, type AppMethodMap, type AppSettingMap, appMethod } from './contract';
 
 const projectRoot = z.string().min(1).max(1024);
@@ -9,6 +9,8 @@ const commandName = slashCommandDefSchema.shape.name.max(160);
 /** Characters of a prompt written in Settings; a chat message holds 16 KB, arguments included. */
 export const COMMAND_PROMPT_MAX = 12_000;
 export const COMMAND_DESCRIPTION_MAX = 2_000;
+/** Commands one list holds; the rest are left out. */
+export const COMMAND_LIST_MAX = 512;
 
 /** What a new or changed command name must look like. */
 export const COMMAND_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
@@ -38,6 +40,8 @@ const commandFields = {
   name: commandName,
   description: z.string().max(COMMAND_DESCRIPTION_MAX),
   prompt: z.string().min(1).max(65_536),
+  /** Leave out for none. */
+  group: itemGroupSchema.optional(),
 };
 
 /** The user's own slash commands: methods, events and settings on the app channel. */
@@ -45,7 +49,7 @@ export const COMMANDS_METHODS = {
   /** The user's own commands. With `project`, everything the `/` menu offers there. */
   'commands.list': appMethod(
     z.strictObject({ project: projectRoot.optional() }),
-    z.strictObject({ commands: z.array(appCommandSchema).max(512) }),
+    z.strictObject({ commands: z.array(appCommandSchema).max(COMMAND_LIST_MAX) }),
   ),
   'commands.create': appMethod(z.strictObject(commandFields), z.strictObject({ revision })),
   /** Changes, and with another `name` renames, one of the user's own commands. */

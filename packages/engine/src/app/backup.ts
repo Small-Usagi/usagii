@@ -129,6 +129,8 @@ export class BackupFileStore {
   ) {}
 
   defaultFolder(): string {
+    // A dev copy (`bun run tauri:dev:isolated`) must not count towards, or delete, the backups of the real one.
+    if (/[\\/]dev-instances[\\/]/.test(this.dbPath)) return join(dirname(this.dbPath), 'backups');
     return join(this.homeDir, 'Documents', 'Usagii backups');
   }
 
@@ -331,7 +333,8 @@ export function applyPendingRestore(dbPath: string): boolean {
   }
 }
 
-function folderFor(store: BackupFileStore, folder: string): string {
+/** The folder backups go to; an empty setting means Documents. */
+export function folderFor(store: BackupFileStore, folder: string): string {
   const trimmed = folder.trim();
   return trimmed === '' ? store.defaultFolder() : trimmed;
 }

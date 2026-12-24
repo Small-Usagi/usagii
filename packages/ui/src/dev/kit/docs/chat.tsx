@@ -943,16 +943,17 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'A dashed line in the chat under the last turn that compaction summarised, Context compacted, with a Summary pill under it. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. While compaction runs, the live row has the same pill, and the panel shows the summary as the model writes it. Run compaction plays one; a box on the right stands in for the side panel.',
+      'A dashed line in the chat under the last turn that compaction summarised, Context compacted. The label is a toggle: it opens the compacted context in place under the line, as muted text in a short area, with who wrote it, how far it shrank, and icon buttons for Copy and Open beside the chat (CompactionSummaryDoc in the side panel). While compaction runs, the live row streams the summary in the same place as the model writes it, like the thinking block. Run compaction plays one; a box on the right stands in for the side panel.',
     guidelines: {
       doUse: [
         'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
         'Show it for compaction you start from the Compact button and for compaction that runs on its own.',
-        'Open the summary in the side panel, where a long document has room.',
+        'Let the label open the summary in place; the side panel is there for a long read.',
       ],
       avoid: [
         'Hiding it after a while; it is the only mark of where the context was cut.',
-        'Putting token counts or the summary itself in the chat line; they belong in the side panel.',
+        'Putting token counts on the line itself; they belong with the opened summary.',
+        'Opening a finished summary by default; it stays folded so the chat reads on.',
       ],
     },
     importStatement:
@@ -963,18 +964,18 @@ export const chatDocs: readonly ComponentDocEntry[] = [
         name: 'compaction',
         type: '{ sourceTokens, keptTokens, pinnedTokens, summaryMd?, summaryTruncated?, stage?, modelUsed?, manual? }',
         description:
-          'Tokens before and kept, plus the checkpoint document and who wrote it. No summaryMd (older rows) hides Summary.',
+          'Tokens before and kept, plus the checkpoint document and who wrote it. No summaryMd (older rows) leaves a plain line with nothing to open.',
       },
       {
         name: 'onOpenSummary',
         type: '(compaction) => void',
         description:
-          'Opens the summary in the side panel. Without it the line shows no Summary button.',
+          'Opens the summary in the side panel. Without it the opened summary has no Open beside the chat button.',
       },
       {
         name: 'summaryActive',
         type: 'boolean',
-        description: 'The side panel shows this summary; the button stays pressed.',
+        description: 'The side panel shows this summary; its icon button stays pressed.',
       },
     ],
     playground: () => {
@@ -1089,7 +1090,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. A Summary pill under it opens the summary as it is written. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. When the first summary text arrives the row opens by itself, unless you have already opened or closed it for this compaction, and streams it under the line, following the newest lines like the thinking block; the label folds it again. When compaction finishes it goes away and the CompactionDivider appears in its place.',
     guidelines: {
       doUse: [
         'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',
@@ -1105,19 +1106,19 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     props: [
       {
         name: 'compaction',
-        type: '{ manual: boolean, startedAt: number }',
-        description: 'Whether you started it, and when, for the elapsed time.',
+        type: '{ manual: boolean, startedAt: number, summaryMd? }',
+        description: 'Whether you started it, when, for the elapsed time, and the summary so far.',
       },
       {
         name: 'onOpenSummary',
         type: '() => void',
         description:
-          'Opens the summary being written in the side panel. Without it the row has no Summary pill.',
+          'Opens the summary being written in the side panel, as an icon button under the streaming text.',
       },
       {
         name: 'summaryActive',
         type: 'boolean',
-        description: 'The side panel shows this live summary; the pill stays pressed.',
+        description: 'The side panel shows this live summary; its icon button stays pressed.',
       },
       {
         name: 'now',

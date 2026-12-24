@@ -133,6 +133,10 @@ describe('<HarnessSwitchDivider />', () => {
     const divider = container.querySelector('[data-timeline-divider="harness"]');
     expect(divider?.getAttribute('role')).toBe('separator');
     expect(container.querySelectorAll('.ura-timeline-divider-wave')).toHaveLength(2);
+    // Each side is one continuous path, so the wave can't break apart into separate arcs.
+    const paths = container.querySelectorAll('.ura-timeline-divider-wave path');
+    expect(paths).toHaveLength(2);
+    expect(paths[0]?.getAttribute('d')?.match(/[MQ]/g)).toEqual(['M', 'Q']);
     expect(container.querySelector('.ura-timeline-divider-route')?.textContent).toBe(
       'Claude CodeCodex',
     );
@@ -269,6 +273,6 @@ describe('Timeline context dividers', () => {
     expect(container.querySelectorAll('[data-timeline-divider="compaction"]')).toHaveLength(1);
     const live = container.querySelectorAll('[data-timeline-divider="compacting"]');
     expect(live).toHaveLength(1);
-    expect(live[0]?.getAttribute('role')).toBe('status');
+    expect(live[0]?.querySelector('[role="status"]')).not.toBeNull();
   });
 });

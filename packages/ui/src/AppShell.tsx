@@ -68,6 +68,8 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
+import { createClipboardErrorWatcher } from './lib/clipboard-error-watcher';
+import { bindCompactSlashCommand } from './lib/compact-slash-command';
 import { createContextSession } from './lib/context-session';
 import { bindAppCustomSlashCommands } from './lib/custom-slash-commands';
 import type { DesktopSettingsPort } from './lib/desktop-settings';
@@ -77,7 +79,7 @@ import {
   serializeTabsForDetach,
 } from './lib/detached-pane';
 import { createDraftTarget } from './lib/draft-target';
-import type { ProjectSettingsIpc } from './lib/engine-ipc';
+import type { DailyDriverIpc, ProjectSettingsIpc, ThreadTitleSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
   type AutomationSessionIpc,
@@ -121,6 +123,7 @@ import { createPreviewSession } from './lib/preview-session';
 import { createPreviewTabOwnership, createPreviewTabSession } from './lib/preview-tab-session';
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
+import { createSessionRecap } from './lib/session-recap';
 import { bindShSlashCommand } from './lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
@@ -128,6 +131,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prom
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
+import { createThreadTitleSettings } from './lib/thread-title-settings';
 import { resolveThreadTitle } from './lib/thread-titles';
 import {
   createUndoableThreadDelete,
@@ -163,6 +167,7 @@ import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import {
+  AboutPage,
   AgentsPage,
   AppearancePanel,
   BrowserPage,
@@ -257,6 +262,7 @@ import {
   GitCompare,
   Globe,
   History,
+  Info,
   Keyboard,
   Layers,
   LayoutGrid,
@@ -355,7 +361,6 @@ type DrawerPanel = LeftPanelId;
 type SettingsTab =
   | 'notifications'
   | 'computer'
-  | 'passwords'
   | 'agents'
   | 'integrations'
   | 'mcp'
@@ -373,7 +378,8 @@ type SettingsTab =
   | 'context'
   | 'subagents'
   | 'usage'
-  | 'recovery';
+  | 'recovery'
+  | 'about';
 
 export {
   createNoopAutomationIpc,
@@ -636,6 +642,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void usageRailSettings.syncFromEngine();
     void hotkeySettings.syncFromEngine();
   };
+  // An agent changed them, with the user's approval; a later save here must not bring the old values back.
+  onCleanup(
+    appRpc.on('settings.outside', ({ area }) => {
+      if (area === 'appearance') void appearanceSession.load();
+      if (area === 'subagents') void subagentSettings.syncFromEngine();
+    }),
+  );
   // The IPC port is fixed for the shell's lifetime: feature-detect it once.
   const projectSettingsIpc: ProjectSettingsIpc | undefined = untrack(() => {
     const ipc = props.ipc;
@@ -646,6 +659,42 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ? (ipc as unknown as ProjectSettingsIpc)
       : undefined;
   });
+  const threadTitleSettings = untrack(() => {
+    const ipc = props.ipc;
+    return 'getThreadTitleSettings' in ipc && typeof ipc.getThreadTitleSettings === 'function'
+      ? createThreadTitleSettings(ipc as unknown as ThreadTitleSettingsIpc)
+      : undefined;
+  });
+  // Clipboard error chip and "Where you left off": present only with an engine that answers them.
+  const dailyDriverIpc: DailyDriverIpc | undefined = untrack(() => {
+    const ipc = props.ipc;
+    return 'readClipboardSafe' in ipc && typeof ipc.readClipboardSafe === 'function'
+      ? (ipc as unknown as DailyDriverIpc)
+      : undefined;
+  });
+  const clipboardError = dailyDriverIpc
+    ? createClipboardErrorWatcher({
+        ipc: dailyDriverIpc,
+        scope: () => {
+          const project = workspaceSession
+            .projects()
+            .find((p) => p.projectId === workspaceSession.activeProjectId());
+          return {
+            rootPath: workspaceSession.activeWorktreePath(),
+            ...(project?.distro ? { distro: project.distro } : {}),
+          };
+        },
+      })
+    : undefined;
+  onCleanup(() => clipboardError?.dispose());
+  const sessionRecap = dailyDriverIpc
+    ? createSessionRecap({
+        ipc: dailyDriverIpc,
+        activeThreadId: chatSession.activeThreadId,
+        turnRunning: () =>
+          chatSession.activeThread()?.turns.some((turn) => turn.status === 'open') ?? false,
+      })
+    : undefined;
   const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
     i18n,
     timeFormat: () => appearanceSession.state().settings.timeFormat,
@@ -929,7 +978,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
     setPrimaryActiveTabId(primaryRootTabId());
   };
-  // The Summary pill shows as pressed only while its pane is the tab on screen.
+  // The summary's Open beside the chat button shows as pressed only while its pane is the tab on screen.
   const visibleCompactionSummaryTarget = (): CompactionSummaryTarget | null => {
     const shown =
       layout.splitOpen() &&
@@ -1180,10 +1229,26 @@ export function AppShell(props: AppShellProps): JSX.Element {
   });
   onCleanup(unbindShSlashCommand);
   onCleanup(
+    bindCompactSlashCommand({
+      registry: slashCommandRegistry,
+      activeThreadId: chatSession.activeThreadId,
+      compact: contextSession.compactThread,
+      busy: contextSession.compacting,
+      t: (key) => i18n.t(key),
+      notify: (tone, message) => {
+        spawnToast(tone, message);
+      },
+    }),
+  );
+  onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,
       rpc: appRpc,
-      project: () => workspaceSession.activeWorktreePath(),
+      project: chatProject.root,
+      typingCommand: () => {
+        const first = chatSession.currentDraft().parts[0];
+        return first?.kind === 'text' && /^\s*[/\uff0f]/.test(first.text);
+      },
       sendPrompt: (prompt) => {
         const replace = () => createOrderedDraft(prompt);
         const key = chatSession.currentDraftKey?.();
@@ -1866,6 +1931,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         pickFile={props.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        clipboardError={clipboardError}
+        recap={sessionRecap}
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
@@ -2413,7 +2480,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
-      component: () => <GeneralPanel session={appearanceSession} desktop={props.desktopSettings} />,
+      component: () => (
+        <GeneralPanel
+          session={appearanceSession}
+          desktop={props.desktopSettings}
+          threadTitles={threadTitleSettings}
+        />
+      ),
       get entries() {
         return [
           ...(props.desktopSettings
@@ -2472,6 +2545,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
             label: i18n.t('appearance.inlineAssistantActions.label'),
           },
           { id: 'general.visualResponses', label: i18n.t('appearance.visualResponses.label') },
+          ...(threadTitleSettings
+            ? [
+                {
+                  id: 'general.autoThreadTitles',
+                  label: i18n.t('appearance.autoThreadTitles.label'),
+                },
+              ]
+            : []),
         ];
       },
     },
@@ -3013,16 +3094,37 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return [
           { id: 'updates.check', label: i18n.t('updates.check') },
           { id: 'updates.automatic', label: i18n.t('updates.automatic.label') },
+          { id: 'updates.install', label: i18n.t('updates.install.label') },
           { id: 'updates.channel', label: i18n.t('updates.channel.label') },
           { id: 'backups.create', label: i18n.t('backups.now.label') },
           { id: 'backups.every', label: i18n.t('backups.every.label') },
           { id: 'backups.keep', label: i18n.t('backups.keep.label') },
           { id: 'backups.folder', label: i18n.t('backups.folder.label') },
-          { id: 'backups.file', label: i18n.t('backups.file.label') },
+          { id: 'backups.file', label: i18n.t('backups.file.button') },
           { id: 'recovery.report', label: i18n.t('recovery.report.label') },
           { id: 'recovery.logs', label: i18n.t('recovery.logs.label') },
           { id: 'recovery.speed', label: i18n.t('recovery.speed.label') },
           { id: 'recovery.reset', label: i18n.t('recovery.reset.label') },
+        ];
+      },
+    },
+    {
+      id: 'about',
+      get label() {
+        return i18n.t('about.title');
+      },
+      get description() {
+        return i18n.t('about.description');
+      },
+      icon: () => <Info class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      group: settingsGroups.system,
+      component: () => <AboutPage onOpenUpdates={() => openSettingsOn('recovery')} />,
+      get entries() {
+        return [
+          { id: 'about.version', label: i18n.t('about.entry') },
+          { id: 'about.report', label: i18n.t('about.report') },
+          { id: 'about.source', label: i18n.t('about.source') },
+          { id: 'about.license', label: i18n.t('about.license') },
         ];
       },
     },
@@ -3865,6 +3967,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           i18n.setLocale(appearanceSession.state().settings.locale);
         }
         void chatSession.load();
+        void threadTitleSettings?.load();
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();

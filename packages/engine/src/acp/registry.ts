@@ -45,6 +45,7 @@ export function compareSemver(a: string, b: string): number {
 /**
  * @primitive HarnessRegistry — stores versioned built-in and custom ACP manifests.
  * @invariants Unknown vendor login permits only a verified binary with a matching endpoint style.
+ * The engine answers before the first check of the installed harnesses is done; readers await `checked()`.
  * @consumers DurableChatService and probeInstalledHarnesses.
  */
 export class HarnessRegistry {
@@ -55,12 +56,23 @@ export class HarnessRegistry {
   private readonly customs = new Map<string, CustomAcpHarness>();
   private readonly installedCopies = new Map<string, InstalledCopy>();
   private readonly models = new Map<string, readonly HarnessModel[]>();
+  private firstCheck: Promise<unknown> = Promise.resolve();
 
   constructor(initialManifests: readonly HarnessManifest[] = BUILTIN_HARNESS_MANIFESTS) {
     for (const m of initialManifests) {
       this.builtins.set(m.harnessId, m);
       this.certifications.set(m.harnessId, m.certification);
     }
+  }
+
+  /** The engine starts while the installed harnesses are still being checked, which takes seconds. */
+  waitFor(check: Promise<unknown>): void {
+    this.firstCheck = check.catch(() => undefined);
+  }
+
+  /** Until this resolves every harness looks missing. Await it before telling anyone, or launching one. */
+  async checked(): Promise<void> {
+    await this.firstCheck;
   }
 
   setCertification(

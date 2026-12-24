@@ -11,16 +11,18 @@ import { Composer, type ComposerModelSource } from '../components/chat/Composer'
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
-import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
+import { WhereYouLeftOffBanner } from '../features/chat/WhereYouLeftOffBanner';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorSubagentItem } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
+import type { ClipboardErrorWatcher } from '../lib/clipboard-error-watcher';
 import type { ContextSession } from '../lib/context-session';
 import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
 import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
 import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
+import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
 
@@ -33,6 +35,10 @@ export interface ChatWorkspaceProps {
   readonly hideHeader?: boolean;
   readonly headerTrailing?: JSX.Element;
   readonly inspectorOpen: boolean;
+  /** Clipboard error offered above the composer. */
+  readonly clipboardError?: ClipboardErrorWatcher;
+  /** "Where you left off" facts for the open session. */
+  readonly recap?: SessionRecapStore;
   readonly onOpenGit?: () => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
@@ -185,6 +191,15 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     } else {
       props.session.updateCurrentDraft(appendPrompt);
     }
+  };
+
+  /** Adds text to the open draft without sending it or replacing what is already typed. */
+  const fillComposer = (text: string): void => {
+    props.session.updateCurrentDraft((prev) => {
+      if (prev.parts.length === 0) return createOrderedDraft(text);
+      const hasText = prev.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
+      return insertTextAt(prev, hasText ? `\n${text}` : text);
+    });
   };
 
   const executeRewind = async (turnId: string): Promise<void> => {
@@ -380,18 +395,31 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
           />
-          <QueuedFollowUpStrip
-            items={displayedQueued()}
-            running={isTurnRunning()}
-            onPromoteToSteer={handlePromoteToSteer}
-            onEdit={handleEditBuffered}
-            onCancel={deleteQueued}
-          />
+        </Show>
+        <Show when={props.recap}>
+          {(store) => (
+            <WhereYouLeftOffBanner
+              recap={store().recap()}
+              onResume={(prompt) => {
+                fillComposer(prompt);
+                store().hide();
+              }}
+              onReviewDiff={props.onOpenGit}
+              onDismiss={() => store().dismiss()}
+            />
+          )}
         </Show>
         <div class="relative" data-chat-composer-slot="true">
           <Composer
             session={props.session}
             models={props.composerModels}
+            queuedFollowUps={{
+              items: displayedQueued(),
+              running: isTurnRunning(),
+              onPromoteToSteer: handlePromoteToSteer,
+              onEdit: handleEditBuffered,
+              onCancel: deleteQueued,
+            }}
             contextSession={props.contextSession}
             workspaceSession={props.workspaceSession}
             pickFile={props.pickFile}
@@ -399,6 +427,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onSendMidStream={handleSendMidStream}
             onRewindTurn={canRewind() ? executeRewind : undefined}
             checkpointTurnIds={props.checkpointTurnIds}
+            clipboardError={props.clipboardError}
             quotedReferences={activeQuotedGenUiRefs()}
             onRemoveQuotedReference={(id) =>
               setQuotedGenUiRefs((prev) => prev.filter((item) => item.id !== id))

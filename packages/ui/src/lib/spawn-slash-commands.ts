@@ -10,6 +10,7 @@ import { createEffect } from 'solid-js';
 import type { ToastTone } from '../components/primitives/shared';
 import type { CatalogKey, CatalogParams } from '../i18n/types';
 import type { SlashCommandGroup, SlashCommandRegistry } from '../registries/slashCommandRegistry';
+import { usagiiSlashGroup } from './usagii-commands';
 
 export interface SpawnSlashCommandOptions {
   readonly registry: SlashCommandRegistry;
@@ -34,9 +35,9 @@ export interface SpawnSlashCommandOptions {
   readonly notify: (tone: ToastTone, message: string) => void;
 }
 
-/** Composer `/` group for subagent roles (after the built-in commands). */
+/** Subagent roles stand under the app's own commands, after the others. */
 export function spawnSlashGroup(t: SpawnSlashCommandOptions['t']): SlashCommandGroup {
-  return { id: SPAWN_SLASH_NAMESPACE, label: () => t('slash.group.spawn'), order: 10 };
+  return usagiiSlashGroup(t, 10);
 }
 
 /** Starts the `/spawn:<role> <prompt>` run described by `text`; always handled (never sent as a prompt). */

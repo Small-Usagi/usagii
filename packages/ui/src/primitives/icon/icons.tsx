@@ -9,6 +9,7 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  AiContentGenerator01Icon,
   ALargeSmallIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
@@ -24,11 +25,13 @@ import {
   ArrowRight02Icon,
   ArrowUp02Icon,
   ArrowUpDownIcon,
+  ArrowUpRight01Icon,
   Attachment01Icon,
   Bookmark01Icon,
   BookmarkAdd01Icon,
   Brain01Icon,
   BubbleChatIcon,
+  Bug01Icon,
   Cancel01Icon,
   Chat01Icon,
   ChatDownload01Icon,
@@ -78,6 +81,7 @@ import {
   GitPullRequestIcon,
   Globe02Icon,
   HandIcon,
+  HeadingIcon,
   HistoryIcon,
   Home09Icon,
   BrainIcon as HugeBrainIcon,
@@ -92,7 +96,9 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   LeftToRightListBulletIcon,
+  LeftToRightListNumberIcon,
   LeftToRightListTriangleIcon,
+  Link01Icon,
   LinkSquare01Icon,
   ListCollapseIcon,
   ListSettingIcon,
@@ -143,6 +149,7 @@ import {
   TestTube01Icon,
   TextBoldIcon,
   TextFontIcon,
+  TextItalicIcon,
   TextSmallcapsIcon,
   TextWrapIcon,
   ThumbsUpIcon,
@@ -155,6 +162,7 @@ import {
   ViewIcon,
   ViewOffSlashIcon,
   VolumeHighIcon,
+  WindowsNewIcon,
   WorkflowSquare01Icon,
   Wrench01Icon,
   ZoomInAreaIcon,
@@ -188,6 +196,9 @@ export const ArrowDataTransferVertical = makeIcon(ArrowDataTransferVerticalIcon)
 export const ArrowDown = makeIcon(ArrowDown02Icon);
 export const ArrowLeft = makeIcon(ArrowLeft02Icon);
 export const ArrowRight = makeIcon(ArrowRight02Icon);
+export const ArrowUpRight = makeIcon(ArrowUpRight01Icon);
+export const Bug = makeIcon(Bug01Icon);
+export const WindowsLogo = makeIcon(WindowsNewIcon);
 export const ArrowUp = makeIcon(ArrowUp02Icon);
 export const ArrowUpDown = makeIcon(ArrowUpDownIcon);
 /** @primitive Bookmark @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `Timeline` (turn footer checkpoint marker). */
@@ -252,6 +263,8 @@ export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
 export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
+/** @primitive AiContentGenerator @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ContextDividers` (compaction line and live compacting row). */
+export const AiContentGenerator = makeIcon(AiContentGenerator01Icon);
 /** @primitive ListCollapse @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `FileExplorerPane` (collapse all folders). */
 export const ListCollapse = makeIcon(ListCollapseIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
@@ -380,3 +393,11 @@ export const Power = makeIcon(PowerIcon);
 export const Bell = makeIcon(Notification03Icon);
 /** @primitive QueueList @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (when agent is busy). */
 export const QueueList = makeIcon(Queue02Icon);
+/** @primitive Heading @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const Heading = makeIcon(HeadingIcon);
+/** @primitive TextItalic @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const TextItalic = makeIcon(TextItalicIcon);
+/** @primitive ListNumber @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const ListNumber = makeIcon(LeftToRightListNumberIcon);
+/** @primitive Link @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers MarkdownEditor toolbar. */
+export const Link = makeIcon(Link01Icon);

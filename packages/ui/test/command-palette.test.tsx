@@ -2,11 +2,13 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
+import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import {
   CommandPalette,
   type CommandPalettePayload,
 } from '../src/features/command-palette/CommandPalette';
 import { ComposerTriggerPopover } from '../src/features/composer/ComposerTriggerPopover';
+import { createI18n } from '../src/i18n/catalog';
 import {
   type CommandController,
   CommandEmpty,
@@ -108,7 +110,7 @@ describe('Command primitives (<CommandRoot />, <CommandList />, fuzzyScore)', ()
 });
 
 describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
-  test('Ctrl+K opens command-palette through ModalHost, triggers setModalOverlayActive(true), and disables Split Right at 2 panes', () => {
+  test('Ctrl+K opens command-palette through ModalHost, triggers setModalOverlayActive(true), and disables panes beside the chat at 2', () => {
     const actions: string[] = [];
     const overlayStates: boolean[] = [];
     const [open, setOpen] = createSignal(false);
@@ -183,9 +185,21 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       expect(dialog).toBeTruthy();
       expect(dialog.getAttribute('data-size')).toBe('palette');
 
-      // Split Right options are auto-disabled at MAX_RIGHT_PANES = 2.
-      const splitBrowser = within(dialog).getByRole('option', { name: /Split Right: Browser/ });
+      // Groups run Actions, View, Open beside the chat; every row has an icon well.
+      expect(within(dialog).getByText('Actions')).toBeTruthy();
+      expect(within(dialog).getByText('Open beside the chat')).toBeTruthy();
+      const rows = Array.from(dialog.querySelectorAll('[role="option"]'));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.querySelector('.ura-palette-icon svg'))).toBe(true);
+
+      // Panes beside the chat are auto-disabled at MAX_RIGHT_PANES = 2, and say why.
+      const splitBrowser = within(dialog).getByRole('option', { name: /^Browser/ });
       expect(splitBrowser.getAttribute('aria-disabled')).toBe('true');
+      expect(splitBrowser.textContent).toContain('2 panes open');
+      fireEvent.pointerDown(splitBrowser);
+      flush();
+      expect(actions).toEqual([]);
+      expect(open()).toBe(true);
 
       // Filter to recent thread and press Enter to jump & close.
       const searchInput = within(dialog).getByRole('combobox');
@@ -202,8 +216,13 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       flush();
       const reopened = document.body.querySelector('[role="dialog"]') as HTMLElement;
-      const enabledSplit = within(reopened).getByRole('option', { name: /Split Right: Browser/ });
+      // Searching the action phrase still finds every pane row.
+      fireEvent.input(within(reopened).getByRole('combobox'), { target: { value: 'split right' } });
+      flush();
+      expect(within(reopened).getByRole('option', { name: /^Terminal/ })).toBeTruthy();
+      const enabledSplit = within(reopened).getByRole('option', { name: /^Browser/ });
       expect(enabledSplit.getAttribute('aria-disabled')).toBeNull();
+      expect(enabledSplit.textContent).toContain('Split right');
       fireEvent.pointerDown(enabledSplit);
       flush();
       expect(actions).toEqual(['thread:t-1', 'split:preview']);
@@ -211,6 +230,50 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       document.removeEventListener('keydown', onKeyDown);
       setOpen(false);
       flush();
+    }
+  });
+
+  test('complete English action phrases still match when another locale is selected', () => {
+    const i18n = createI18n('ja');
+    const payload: CommandPalettePayload = {
+      rightPaneCount: 0,
+      splitPanes: [],
+      onSplitRight: () => {},
+      onToggleBottomTerminal: () => {},
+      onOpenSettings: () => {},
+      onToggleTheme: () => {},
+      onNewThread: () => {},
+      onNewWorktreeThread: () => {},
+      onSwitchHarnessModel: () => {},
+      onCompactContext: () => {},
+      threads: [],
+      onSelectThread: () => {},
+      projects: [],
+      onSelectProject: () => {},
+    };
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <CommandPalette modalId="command-palette" onClose={() => {}} payload={payload} />
+      </PrimitiveI18nProvider>
+    ));
+    flush();
+
+    const input = view.getByRole('combobox');
+    const cases: readonly [string, string][] = [
+      ['new thread', 'thread:new'],
+      ['new worktree thread', 'thread:new-worktree'],
+      ['switch harness or model', 'harness:switch'],
+      ['compact context', 'thread:compact'],
+      ['toggle bottom terminal', 'nav:toggle-terminal'],
+      ['toggle theme', 'nav:toggle-theme'],
+      ['open settings', 'nav:open-settings'],
+    ];
+
+    for (const [query, itemId] of cases) {
+      fireEvent.input(input, { target: { value: query } });
+      flush();
+      expect(view.container.querySelector(`[data-command-item="${itemId}"]`)).toBeTruthy();
     }
   });
 });

@@ -110,10 +110,12 @@ export {
   backupScheduleSchema,
   backupSettingsSchema,
 } from './app/backup';
+export { parseChangelog, parseReleaseNotes } from './app/changelog';
 export {
   type AppCommand,
   appCommandSchema,
   COMMAND_DESCRIPTION_MAX,
+  COMMAND_LIST_MAX,
   COMMAND_NAME_PATTERN,
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
@@ -128,6 +130,13 @@ export {
   computerSettingsSchema,
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
+export {
+  IMPORT_PROJECT_MAX,
+  IMPORT_RECENT_DAYS,
+  IMPORT_SOURCES,
+  type ImportProject,
+  type ImportSource,
+} from './app/imports';
 export {
   isWebAddress,
   MCP_INTEGRATIONS,
@@ -175,11 +184,13 @@ export {
   harnessInstallErrorSchema,
   harnessInstallSchema,
 } from './app/providers';
+export * from './app/settings-change';
 export {
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
   type SkillText,
+  type SkillUse,
   skillItemSchema,
   skillKey,
   skillTextSchema,
@@ -190,14 +201,22 @@ export {
   UPDATE_SETTINGS_DEFAULTS,
   type UpdateChannel,
   type UpdateCheck,
+  type UpdateNote,
   type UpdateRelease,
   type UpdateSettings,
+  type UpdateState,
   type UpdatesCheckStatus,
   updateReleaseSchema,
   updateSettingsSchema,
+  updateStateSchema,
   updatesCheckStatusSchema,
 } from './app/updates';
-export { type AccountUsage, accountUsageSchema, type UsageWindow } from './app/usage';
+export {
+  type AccountUsage,
+  accountUsageSchema,
+  type UsageLimitKind,
+  type UsageWindow,
+} from './app/usage';
 export {
   type AlloStylisticSet,
   type AppearanceSettings,
@@ -545,10 +564,6 @@ export {
   M10_MESSAGE_TYPES,
   type M10Message,
   m10MessageSchema,
-  type UpdateStageRecord,
-  type UpdateStageStatus,
-  updateStageRecordSchema,
-  updateStageStatusSchema,
 } from './m10-protocol';
 export * from './model-controls';
 export {
@@ -580,6 +595,21 @@ export {
   toolPermissionDecisionSchema,
   toolPermissionScopeSchema,
 } from './permissions';
+export {
+  CLIPBOARD_MAX_BYTES,
+  type ClipboardErrorCandidate,
+  ClipboardErrorCandidateSchema,
+  type ClipboardErrorKind,
+  ClipboardErrorKindSchema,
+  type ClipboardSafeReadResult,
+  ClipboardSafeReadResultSchema,
+  canReplaceThreadTitle,
+  type SessionRecap,
+  SessionRecapSchema,
+  THREAD_TITLE_MAX_GRAPHEMES,
+  type ThreadTitleSource,
+  ThreadTitleSourceSchema,
+} from './polish';
 export {
   type AnnotationSendPreview,
   type AnnotationShape,

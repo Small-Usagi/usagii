@@ -9,7 +9,7 @@ import type { LocalCache } from '../cache/local-cache';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import { parseUnifiedDiff } from '../git/diff-parser';
 import { defaultGitExec, type GitExecFn } from '../git/service';
-import { resolveGit, toProcessArgv } from '../git/which-git';
+import { gitArgvFor } from '../git/which-git';
 import { redactSensitiveText } from '../preview/trace-redaction';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import type { TokenCounter } from './tokenizer';
@@ -198,17 +198,6 @@ function extractPinnedGoalAndCorrections(
   };
 }
 
-function resolveGitArgv(worktreeRoot: string, distro?: string): string[] {
-  try {
-    return toProcessArgv(resolveGit(worktreeRoot, distro));
-  } catch (err) {
-    if (process.platform !== 'win32' && distro === undefined && worktreeRoot.startsWith('/')) {
-      return ['git', '-C', worktreeRoot];
-    }
-    throw err;
-  }
-}
-
 async function runAnnotatedGitDiff(input: {
   readonly threadId: string;
   readonly worktreeRoot?: string;
@@ -223,7 +212,7 @@ async function runAnnotatedGitDiff(input: {
   }
   try {
     const argv = [
-      ...resolveGitArgv(input.worktreeRoot, input.distro),
+      ...gitArgvFor(input.worktreeRoot, input.distro),
       'diff',
       '-U3',
       '--no-color',
@@ -354,12 +343,7 @@ export class SemanticSnapshotBuilder {
     if (input.worktreeRoot) {
       try {
         const result = await (input.gitExec ?? defaultGitExec)(
-          [
-            ...resolveGitArgv(input.worktreeRoot, input.distro),
-            'rev-parse',
-            '--abbrev-ref',
-            'HEAD',
-          ],
+          [...gitArgvFor(input.worktreeRoot, input.distro), 'rev-parse', '--abbrev-ref', 'HEAD'],
           { timeoutMs: 2_500 },
         );
         if (result.exitCode === 0)

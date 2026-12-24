@@ -10,10 +10,12 @@ import { contextPageText } from './context';
 import { harnessesPageText } from './harnesses';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
+import { mdEditorText } from './md-editor';
 import { notificationsText } from './notifications';
 import { pluginsText } from './plugins';
 import { projectText } from './project';
 import { providersText } from './providers';
+import { settingsChangeText } from './settings-change';
 import { settingsSharedText } from './settingsShared';
 import { skillsText } from './skills';
 import { subagentsPageText } from './subagents';
@@ -32,10 +34,12 @@ export const SETTINGS_TEXT_EN = {
   ...harnessesPageText.en,
   ...integrationsText.en,
   ...mcpText.en,
+  ...mdEditorText.en,
   ...notificationsText.en,
   ...pluginsText.en,
   ...projectText.en,
   ...providersText.en,
+  ...settingsChangeText.en,
   ...settingsSharedText.en,
   ...skillsText.en,
   ...subagentsPageText.en,
@@ -55,10 +59,12 @@ export const SETTINGS_TEXT_JA = {
   ...harnessesPageText.ja,
   ...integrationsText.ja,
   ...mcpText.ja,
+  ...mdEditorText.ja,
   ...notificationsText.ja,
   ...pluginsText.ja,
   ...projectText.ja,
   ...providersText.ja,
+  ...settingsChangeText.ja,
   ...settingsSharedText.ja,
   ...skillsText.ja,
   ...subagentsPageText.ja,
@@ -78,10 +84,12 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...harnessesPageText['zh-Hans'],
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
+  ...mdEditorText['zh-Hans'],
   ...notificationsText['zh-Hans'],
   ...pluginsText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
+  ...settingsChangeText['zh-Hans'],
   ...settingsSharedText['zh-Hans'],
   ...skillsText['zh-Hans'],
   ...subagentsPageText['zh-Hans'],
@@ -101,10 +109,12 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...harnessesPageText['zh-Hant'],
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
+  ...mdEditorText['zh-Hant'],
   ...notificationsText['zh-Hant'],
   ...pluginsText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],
+  ...settingsChangeText['zh-Hant'],
   ...settingsSharedText['zh-Hant'],
   ...skillsText['zh-Hant'],
   ...subagentsPageText['zh-Hant'],
