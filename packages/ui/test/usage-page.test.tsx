@@ -85,6 +85,36 @@ function mount(options: {
 }
 
 describe('UsagePage', () => {
+  test('money left is written out without a bar, and single models have their own', async () => {
+    const meter = (extra: object): UsageMeterRegistration => ({
+      ...OPENROUTER,
+      id: JSON.stringify(extra),
+      meter: () => ({ id: 'm', providerId: 'deepseek', label: 'M', billing: 'credit', ...extra }),
+    });
+    const money = mount({ sources: [meter({ balance: '$4.20' })] });
+    await settle();
+    expect(money.container.textContent).toContain('Credit balance$4.20');
+    expect(money.container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(money.container.textContent).not.toContain('%');
+    money.unmount();
+
+    const models = mount({
+      sources: [
+        meter({
+          billing: 'quota',
+          monthlyLimit: { label: 'Monthly', pctLeft: 75, resetLabel: '' },
+          modelLimits: [{ label: 'Opus, Weekly', pctLeft: 60, resetLabel: '' }],
+        }),
+      ],
+    });
+    await settle();
+    expect(models.container.textContent).toContain('Opus, Weekly60% left');
+    // Only a monthly limit: it is the main arc, not a ring around an empty one.
+    const ring = models.container.querySelector('.ura-usage-meter');
+    expect(ring?.getAttribute('data-has-outer')).toBe('false');
+    expect(ring?.querySelector('[data-arc="weekly"]')?.getAttribute('opacity')).toBe('1');
+  });
+
   test('lists registered accounts with their limits and switches one off', async () => {
     const { store, calls } = makeStore();
     const view = mount({ store });

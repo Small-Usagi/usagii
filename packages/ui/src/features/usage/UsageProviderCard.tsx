@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { Button } from '../../components/primitives/Button';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
@@ -76,7 +76,7 @@ export interface UsageProviderCardProps {
 
 /**
  * The breakdown card for one provider's usage: brand row with its billing kind, a bar per window
- * (5-hour, weekly or credit, monthly) with reset time and tone-colored percent, the pay-as-you-go
+ * (5-hour, weekly or credit, monthly, single models) with reset time and tone-colored percent, the pay-as-you-go
  * note once overflow is active, and session / month spend with a 7-day trend for unbounded APIs.
  * Shown in the rail's GlassPopover by `UsageLimitRings`; renders no surface of its own.
  */
@@ -131,6 +131,16 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
 
       <Show when={props.entry.billing !== 'unbounded'}>
         <div class="flex flex-col gap-3">
+          <Show when={props.entry.balance}>
+            {(balance) => (
+              <div class="ura-usage-row-head">
+                <span class="text-caption font-label text-fg-secondary truncate">
+                  {t('shell.usage.credit')}
+                </span>
+                <span class="text-caption font-code font-heading text-fg-primary">{balance()}</span>
+              </div>
+            )}
+          </Show>
           <Show when={props.entry.shortLimit}>
             {(shortRow) =>
               renderMeterRow(shortRow().label ?? t('shell.usage.fiveHour'), shortRow())
@@ -152,6 +162,9 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
               renderMeterRow(monthlyRow().label ?? t('shell.usage.monthly'), monthlyRow())
             }
           </Show>
+          <For each={props.entry.modelLimits ?? []}>
+            {(row) => renderMeterRow(row.label ?? '', row)}
+          </For>
         </div>
       </Show>
 

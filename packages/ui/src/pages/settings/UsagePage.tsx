@@ -270,19 +270,30 @@ function Limits(props: { readonly usage: ProviderUsageMeterEntry }): JSX.Element
       props.usage.weeklyLimit,
       props.usage.creditBalance,
       props.usage.monthlyLimit,
+      ...(props.usage.modelLimits ?? []),
     ].filter((window): window is UsageMeterWindowSpec => window !== undefined);
   return (
-    <For each={windows()}>
-      {(window) => (
-        <div class="ura-set-usage-limit">
-          <span>{window.label ?? ''}</span>
-          <strong data-tone={usageMeterTone(window.pctLeft)}>
-            {t('usage.percentLeft', { pct: window.pctLeft })}
-          </strong>
-          <UsageMeterBar pctLeft={window.pctLeft} tone={usageMeterTone(window.pctLeft)} />
-          <span class="ura-set-usage-reset">{window.resetLabel}</span>
-        </div>
-      )}
-    </For>
+    <>
+      <Show when={props.usage.balance}>
+        {(balance) => (
+          <div class="ura-set-usage-limit">
+            <span>{t('shell.usage.credit')}</span>
+            <strong>{balance()}</strong>
+          </div>
+        )}
+      </Show>
+      <For each={windows()}>
+        {(window) => (
+          <div class="ura-set-usage-limit">
+            <span>{window.label ?? ''}</span>
+            <strong data-tone={usageMeterTone(window.pctLeft)}>
+              {t('usage.percentLeft', { pct: window.pctLeft })}
+            </strong>
+            <UsageMeterBar pctLeft={window.pctLeft} tone={usageMeterTone(window.pctLeft)} />
+            <span class="ura-set-usage-reset">{window.resetLabel}</span>
+          </div>
+        )}
+      </For>
+    </>
   );
 }
