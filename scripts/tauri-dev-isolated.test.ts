@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { parseArgs, sanitizeInstanceName } from './tauri-dev-isolated';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { instanceConfig, parseArgs, sanitizeInstanceName, writeConfig } from './tauri-dev-isolated';
 
 describe('tauri-dev-isolated', () => {
   test('sanitizeInstanceName normalizes and bounds slugs', () => {
@@ -17,6 +20,17 @@ describe('tauri-dev-isolated', () => {
       profileDb: 'C:\\tmp\\p.db',
       passthrough: ['-v'],
     });
+  });
+
+  test('the config is handed to Tauri as a file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-dev-'));
+    try {
+      const config = instanceConfig('wt_1', 1430);
+      expect(config.identifier).toBe('app.usagii.desktop.dev.wt-1');
+      expect(JSON.parse(readFileSync(writeConfig(dir, config), 'utf8'))).toEqual(config);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('parseArgs rejects invalid ports and missing values', () => {
