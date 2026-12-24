@@ -1,4 +1,4 @@
-import { createEffect } from 'solid-js';
+import { createEffect, untrack } from 'solid-js';
 import { bindCustomSlashCommands } from '../features/composer/custom-commands';
 import type { CatalogKey } from '../i18n/types';
 import type { SlashCommandRegistry } from '../registries/slashCommandRegistry';
@@ -7,8 +7,10 @@ import type { AppRpc } from './app-rpc';
 export interface CustomSlashCommandOptions {
   readonly registry: SlashCommandRegistry;
   readonly rpc: AppRpc;
-  /** Root of the project whose commands are listed too; null for none. */
+  /** Root of the open chat's project, not of the repo the side panels show; null for none. */
   readonly project: () => string | null;
+  /** Whether the draft starts with a slash, so the menu is about to be used. */
+  readonly typingCommand: () => boolean;
   readonly sendPrompt: (prompt: string) => unknown;
   readonly t: (key: CatalogKey) => string;
 }
@@ -16,21 +18,38 @@ export interface CustomSlashCommandOptions {
 /**
  * @primitive bindAppCustomSlashCommands
  * @invariants
- * - Reads the user's own commands and the open project's from the engine (`commands.list`) and registers them in
- *   the composer's `/` registry; reloads on `commands.changed`, after a reconnect, and when the project changes.
- * - Every reload replaces exactly its own registrations, so a command that was deleted disappears.
+ * - Reads the user's own commands and those of the open chat's project from the engine (`commands.list`) and
+ *   registers them in the composer's `/` registry; reloads on `commands.changed`, after a reconnect, and when the project changes.
+ * - Files in a repo are not watched, so the list is also read again when the user starts typing a command.
+ * - Every reload replaces exactly its own registrations, so a command that was deleted disappears. An unchanged
+ *   list is left alone, which keeps the row the user picked. Another project's commands go at once, before the
+ *   new list arrives.
  * @consumers `AppShell.tsx`
  */
 export function bindAppCustomSlashCommands(options: CustomSlashCommandOptions): () => void {
   let unbind: (() => void) | undefined;
+  let shown = '';
+  let shownFor: string | null = null;
+  const clear = (): void => {
+    unbind?.();
+    unbind = undefined;
+    shown = '';
+  };
   let alive = true;
   let seq = 0;
   const load = (project: string | null): void => {
     const mine = ++seq;
+    if (project !== shownFor) {
+      clear();
+      shownFor = project;
+    }
     void options.rpc.call('commands.list', project ? { project } : {}).then(
       ({ commands }) => {
         if (!alive || mine !== seq) return;
-        unbind?.();
+        const next = JSON.stringify(commands);
+        if (next === shown) return;
+        clear();
+        shown = next;
         unbind = bindCustomSlashCommands(options.registry, commands, {
           onSendPrompt: options.sendPrompt,
           groups: {
@@ -52,13 +71,18 @@ export function bindAppCustomSlashCommands(options: CustomSlashCommandOptions): 
       load(project);
     },
   );
+  createEffect(
+    () => options.typingCommand(),
+    (typing) => {
+      if (typing) load(untrack(options.project));
+    },
+  );
   const stopChanges = options.rpc.on('commands.changed', () => load(options.project()));
   const stopReconnect = options.rpc.onReconnect(() => load(options.project()));
   return () => {
     alive = false;
     stopChanges();
     stopReconnect();
-    unbind?.();
-    unbind = undefined;
+    clear();
   };
 }

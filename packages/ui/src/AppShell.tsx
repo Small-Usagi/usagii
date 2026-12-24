@@ -1205,7 +1205,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,
       rpc: appRpc,
-      project: () => workspaceSession.activeWorktreePath(),
+      project: chatProject.root,
+      typingCommand: () => {
+        const first = chatSession.currentDraft().parts[0];
+        return first?.kind === 'text' && /^\s*[/\uff0f]/.test(first.text);
+      },
       sendPrompt: (prompt) => {
         const replace = () => createOrderedDraft(prompt);
         const key = chatSession.currentDraftKey?.();
