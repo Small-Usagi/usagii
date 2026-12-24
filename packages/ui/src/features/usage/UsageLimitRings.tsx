@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { type Accessor, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { type Accessor, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { UsageMeter } from '../../primitives/display/UsageMeter';
@@ -92,17 +92,24 @@ export function UsageLimitRings(props: UsageLimitRingsProps): JSX.Element {
         aria-label={t('shell.usage.title')}
         class="m-0 p-0 border-0 relative flex flex-col items-center gap-1"
       >
-        <For each={entries()}>
+        {/* By id: new numbers keep the button, which is what the open card hangs on. */}
+        <For each={entries()} keyed={(entry) => entry.id}>
           {(entry) => {
-            const isOpen = () => popoverOpen() && selectedId() === entry.id;
+            const id = untrack(() => entry().id);
+            const isOpen = () => popoverOpen() && selectedId() === id;
             // Drop the trigger ref when this meter unregisters so the map never holds detached nodes.
-            onCleanup(() => triggerRefs.delete(entry.id));
+            let trigger: HTMLButtonElement | undefined;
+            onCleanup(() => {
+              if (triggerRefs.get(id) === trigger) triggerRefs.delete(id);
+            });
             const ariaLabel = () =>
-              entry.triggerAriaLabel ?? t('shell.usage.triggerProvider', { provider: entry.label });
+              entry().triggerAriaLabel ??
+              t('shell.usage.triggerProvider', { provider: entry().label });
             return (
               <UnstyledButton
                 ref={(el) => {
-                  triggerRefs.set(entry.id, el);
+                  trigger = el;
+                  triggerRefs.set(id, el);
                 }}
                 type="button"
                 aria-label={ariaLabel()}
@@ -112,7 +119,7 @@ export function UsageLimitRings(props: UsageLimitRingsProps): JSX.Element {
                 onPointerEnter={() => {
                   cancelPendingClose();
                   if (!pinned()) {
-                    openFor(entry.id);
+                    openFor(id);
                   }
                 }}
                 onPointerLeave={scheduleHoverClose}
@@ -124,31 +131,31 @@ export function UsageLimitRings(props: UsageLimitRingsProps): JSX.Element {
                 }}
                 onFocus={() => {
                   cancelPendingClose();
-                  openFor(entry.id);
+                  openFor(id);
                 }}
                 onClick={() => {
                   cancelPendingClose();
-                  if (pinned() && popoverOpen() && selectedId() === entry.id) {
+                  if (pinned() && popoverOpen() && selectedId() === id) {
                     setPinned(false);
                     setPopoverOpen(false);
                   } else {
                     setPinned(true);
-                    openFor(entry.id);
+                    openFor(id);
                   }
                 }}
               >
                 <UsageMeter
-                  billing={entry.billing}
-                  shortPctLeft={entry.shortLimit?.pctLeft ?? null}
-                  weeklyPctLeft={entry.weeklyLimit?.pctLeft}
+                  billing={entry().billing}
+                  shortPctLeft={entry().shortLimit?.pctLeft ?? null}
+                  weeklyPctLeft={entry().weeklyLimit?.pctLeft}
                   creditPctLeft={
-                    entry.billing === 'credit'
-                      ? (entry.creditBalance?.pctLeft ?? entry.weeklyLimit?.pctLeft)
+                    entry().billing === 'credit'
+                      ? (entry().creditBalance?.pctLeft ?? entry().weeklyLimit?.pctLeft)
                       : undefined
                   }
-                  monthlyPctLeft={entry.monthlyLimit?.pctLeft ?? null}
-                  overflowEnabled={entry.overflowEnabled}
-                  center={renderUsageProviderMark(entry.providerId, 'meter')}
+                  monthlyPctLeft={entry().monthlyLimit?.pctLeft ?? null}
+                  overflowEnabled={entry().overflowEnabled}
+                  center={renderUsageProviderMark(entry().providerId, 'meter')}
                 />
               </UnstyledButton>
             );

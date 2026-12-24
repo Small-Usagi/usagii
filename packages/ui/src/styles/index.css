@@ -19588,8 +19588,7 @@ span.ura-thinking-detail {
 }
 
 .ura-usage-popover {
-  width: 296px;
-  padding: 14px 15px;
+  width: 264px;
   display: flex;
   flex-direction: column;
   gap: 12px;

@@ -270,6 +270,31 @@ describe('UsageLimitRings feature', () => {
     expect(customized).toBe(1);
   });
 
+  test('after new numbers arrive, the card still opens beside its ring', async () => {
+    const meter = (pctLeft: number): ProviderUsageMeterEntry => ({
+      id: 'claude',
+      providerId: 'claude-subscription',
+      label: 'Claude',
+      billing: 'quota',
+      weeklyLimit: { pctLeft, resetLabel: '' },
+    });
+    const [meters, setMeters] = createSignal<readonly ProviderUsageMeterEntry[]>([meter(70)]);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <UsageLimitRings meters={meters} />
+      </PrimitiveI18nProvider>
+    ));
+    const ring = view.getByRole('button', { name: 'Claude usage' });
+    setMeters([meter(60)]);
+    expect(view.getByRole('button', { name: 'Claude usage' })).toBe(ring);
+    ring.getBoundingClientRect = () =>
+      ({ left: 10, top: 400, right: 50, bottom: 440, width: 40, height: 40 }) as DOMRect;
+    fireEvent.click(ring);
+    const card = await waitFor(() => view.getByRole('dialog'));
+    expect(card.style.left).toBe('58px');
+    expect(card.textContent).toContain('60%');
+  });
+
   test('triggers have no resting box (bg-transparent border-transparent) and open provider popover on click', async () => {
     const i18n = createI18n('en');
     const view = render(() => (
