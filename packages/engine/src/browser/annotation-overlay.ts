@@ -93,9 +93,10 @@ const BLOCKED_EVENTS = [
   'drop',
 ] as const;
 
+// Text styles sit on the parts: the host's `all:initial!important` beats any `:host` rule.
 const CSS = `
-:host{font:500 13px/1.4 var(--a-font);color:var(--a-text)}
 *{box-sizing:border-box}
+.bar,.pal{font:500 13px/18px var(--a-font);color:var(--a-text)}
 svg.ink{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .ink path{fill:var(--a-accent);stroke:#0006;stroke-width:.75}
 .box{position:absolute;border:1px solid var(--a-accent);outline:1px solid #0006;background:color-mix(in srgb,var(--a-accent) 16%,transparent);border-radius:2px;pointer-events:none}
@@ -109,7 +110,7 @@ button.grip{width:22px;color:var(--a-muted);cursor:grab}
 .pal[data-drag] button.grip{cursor:grabbing}
 button.grip svg{fill:currentColor;stroke:none}
 @keyframes pop{from{transform:scale(.9);opacity:0}}
-textarea{flex:1;min-width:0;height:28px;max-height:84px;padding:5px 0;border:0;outline:0;resize:none;background:none;color:inherit;font:inherit;caret-color:var(--a-accent)}
+textarea{flex:1;min-width:0;height:28px;max-height:84px;margin:0;padding:5px 0;border:0;outline:0;resize:none;overflow:hidden;scrollbar-width:none;background:none;color:inherit;font:inherit;font-weight:400;caret-color:var(--a-accent)}
 textarea::placeholder{color:var(--a-muted);opacity:1}
 button{flex:none;display:inline-grid;place-items:center;height:28px;padding:0;border:0;border-radius:9999px;background:none;color:inherit;font:inherit;cursor:pointer}
 button.icon{width:28px}
@@ -138,6 +139,10 @@ const ICONS = {
 };
 const MODES = ['element', 'area', 'draw'] as const;
 const EDGE = 8;
+
+/** Page width without its scrollbar, which would cover the controls. */
+const roomX = (): number =>
+  Math.min(window.innerWidth, document.documentElement?.clientWidth || window.innerWidth);
 
 const intersectsViewport = (box: Box): boolean =>
   box.x + box.width > 0 &&
@@ -411,7 +416,7 @@ class AnnotationOverlay {
     if (this.pal.offsetWidth === 0) return;
     const fit = (value: number, size: number, room: number): number =>
       Math.max(EDGE, Math.min(value, room - size - EDGE));
-    this.pal.style.left = `${fit(this.palette.x, this.pal.offsetWidth, window.innerWidth)}px`;
+    this.pal.style.left = `${fit(this.palette.x, this.pal.offsetWidth, roomX())}px`;
     this.pal.style.top = `${fit(this.palette.y, this.pal.offsetHeight, window.innerHeight)}px`;
   }
 
@@ -848,7 +853,7 @@ class AnnotationOverlay {
     this.tag.hidden = !name;
     if (!name) return;
     this.tag.textContent = name;
-    const left = Math.min(region.x, window.innerWidth - this.tag.offsetWidth - 4);
+    const left = Math.min(region.x, roomX() - this.tag.offsetWidth - 4);
     const above = region.y >= 24;
     const top = above ? region.y - 22 : region.y + region.height + 2;
     this.tag.style.left = `${Math.max(4, left)}px`;
@@ -874,7 +879,7 @@ class AnnotationOverlay {
     const below = region.y + region.height + 8;
     const above = region.y - height - 28;
     const top = below + height + 8 <= window.innerHeight ? below : above;
-    const left = Math.max(EDGE, Math.min(region.x, window.innerWidth - width - EDGE));
+    const left = Math.max(EDGE, Math.min(region.x, roomX() - width - EDGE));
     let y = Math.max(EDGE, Math.min(top, window.innerHeight - height - EDGE));
     const bar = { x: left, y, width, height };
     const palette = boxOf(this.pal.getBoundingClientRect());
@@ -888,9 +893,9 @@ class AnnotationOverlay {
 
   private sizeInput(): void {
     this.input.style.height = '28px';
-    if (this.input.value) {
-      this.input.style.height = `${Math.min(84, Math.max(28, this.input.scrollHeight))}px`;
-    }
+    const needed = this.input.value ? this.input.scrollHeight : 28;
+    this.input.style.height = `${Math.min(84, Math.max(28, needed))}px`;
+    this.input.style.overflowY = needed > 84 ? 'auto' : 'hidden';
   }
 
   private async commit(): Promise<void> {

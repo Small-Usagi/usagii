@@ -292,6 +292,51 @@ describe.skipIf(!BROWSER)('browser annotations on a live page', () => {
     expect(await evaluate('clicks')).toBe(1);
   }, 20_000);
 
+  test('the comment bar wears the app theme and scrolls only when its text is long', async () => {
+    await service.setAnnotation(TAB, annotationRequest());
+    await click(60, 120);
+    await until(() => service.annotations.isEditing(TAB), 'the comment bar');
+    const look = async () => {
+      type Node = { nodeName: string; backendNodeId: number } & Record<
+        'children' | 'shadowRoots',
+        Node[] | undefined
+      >;
+      const { root } = await cdp.call<{ root: Node }>('DOM.getDocument', {
+        depth: -1,
+        pierce: true,
+      });
+      const all = (node: Node): Node[] => [
+        node,
+        ...[...(node.shadowRoots ?? []), ...(node.children ?? [])].flatMap(all),
+      ];
+      const field = all(root).find((node) => node.nodeName === 'TEXTAREA');
+      const { object } = await cdp.call<{ object: { objectId: string } }>('DOM.resolveNode', {
+        backendNodeId: field?.backendNodeId,
+      });
+      const { result } = await cdp.call<{ result: { value: Record<string, string> } }>(
+        'Runtime.callFunctionOn',
+        {
+          objectId: object.objectId,
+          returnByValue: true,
+          functionDeclaration:
+            'function(){const {fontFamily,fontSize,color,overflowY,height}=getComputedStyle(this);return {fontFamily,fontSize,color,overflowY,height}}',
+        },
+      );
+      return result.value;
+    };
+    expect(await look()).toEqual({
+      fontFamily: 'Inter, system-ui, sans-serif',
+      fontSize: '13px',
+      color: 'rgb(24, 22, 20)',
+      overflowY: 'hidden',
+      height: '28px',
+    });
+    await type('Fix padding');
+    expect(await look()).toMatchObject({ overflowY: 'hidden', height: '28px' });
+    await type(' and so on'.repeat(60));
+    expect(await look()).toMatchObject({ overflowY: 'auto', height: '84px' });
+  }, 20_000);
+
   test('burns the highlight in and leaves palette and comment bar out', async () => {
     await service.setAnnotation(TAB, annotationRequest('area', true));
     await drag([30, 90], [430, 270]);
