@@ -9,6 +9,7 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  AiContentGenerator01Icon,
   ALargeSmallIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
@@ -262,6 +263,8 @@ export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
 export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
+/** @primitive AiContentGenerator @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ContextDividers` (compaction line and live compacting row). */
+export const AiContentGenerator = makeIcon(AiContentGenerator01Icon);
 /** @primitive ListCollapse @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `FileExplorerPane` (collapse all folders). */
 export const ListCollapse = makeIcon(ListCollapseIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);

@@ -26,6 +26,10 @@ import {
   triggerOptionId,
 } from '../../features/composer/ComposerTriggerPopover';
 import {
+  QueuedFollowUpStrip,
+  type QueuedFollowUpStripProps,
+} from '../../features/composer/QueuedFollowUpStrip';
+import {
   applyScopeCandidate,
   createComposerTriggerController,
   expandSnippetAt,
@@ -152,6 +156,8 @@ export interface ComposerProps {
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
    */
   readonly plan?: ComposerPlanDockProps;
+  /** Queued follow-ups, shown as an inset list at the top of the composer box, above where you type. */
+  readonly queuedFollowUps?: QueuedFollowUpStripProps;
   /** `@` `$` `#` `!` trigger providers (default: the shared `mentionProviderRegistry`). */
   readonly mentionProviders?: MentionProviderRegistry;
   /** Error found on the clipboard when the window regained focus, offered as a chip. */
@@ -1454,6 +1460,8 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPick={pickTrigger}
           onClose={() => triggers.dismiss()}
         />
+        {/* Queued follow-ups: an inset list at the top of the box, above where you type. */}
+        <Show when={props.queuedFollowUps}>{(queue) => <QueuedFollowUpStrip {...queue()} />}</Show>
         <Show when={argsCommand()}>
           {(entry) => (
             <ComposerArgumentsBar

@@ -978,7 +978,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
     setPrimaryActiveTabId(primaryRootTabId());
   };
-  // The Summary pill shows as pressed only while its pane is the tab on screen.
+  // The summary's Open beside the chat button shows as pressed only while its pane is the tab on screen.
   const visibleCompactionSummaryTarget = (): CompactionSummaryTarget | null => {
     const shown =
       layout.splitOpen() &&

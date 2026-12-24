@@ -1,7 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import type { QueuedFollowUpItem, ThreadListItem } from '@usagii/shared';
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { ComposerAttachMenu } from '../../../components/chat/composer/ComposerAttachMenu';
+import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { PendingSteersList } from '../../../components/chat/timeline/PendingSteersList';
 import { CommandPalette } from '../../../features/command-palette/CommandPalette';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../../../features/composer/ComposerArgumentsBar';
 import { ComposerTriggerPopover } from '../../../features/composer/ComposerTriggerPopover';
 import { QueuedFollowUpStrip } from '../../../features/composer/QueuedFollowUpStrip';
+import type { HydratedPlanEntry } from '../../../lib/chat-session';
 import { Button } from '../../../primitives';
 import {
   CommandEmpty,
@@ -282,24 +284,54 @@ const queueItem = (id: string, prompt: string, mode: 'queue' | 'steer'): QueuedF
   createdAt: now,
 });
 
+const QUEUE_DEMO_PLAN: readonly HydratedPlanEntry[] = [
+  { content: 'Read the login redirect', priority: 'medium', status: 'completed' },
+  { content: 'Fix the redirect loop', priority: 'medium', status: 'in_progress' },
+  { content: 'Run the checks', priority: 'medium', status: 'pending' },
+];
+
+/** The queue inside the composer box, at the top, with or without the plan dock on the box's edge. */
 function QueuedStripDemo(): JSX.Element {
-  const [items, setItems] = createSignal<readonly QueuedFollowUpItem[]>([
+  const seed = (): readonly QueuedFollowUpItem[] => [
     queueItem('q1', 'Then add a test for the redirect', 'queue'),
     queueItem('q2', 'And update the changelog', 'queue'),
-  ]);
+  ];
+  const [items, setItems] = createSignal<readonly QueuedFollowUpItem[]>(seed());
+  const [withPlan, setWithPlan] = createSignal(false);
   const drop = (id: string): void => {
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
   return (
-    <div class="flex flex-col gap-2">
-      <QueuedFollowUpStrip
-        items={items()}
-        running
-        onPromoteToSteer={drop}
-        onEdit={(item) => drop(item.id)}
-        onCancel={drop}
-      />
-      <div class="ura-chat-composer-shell px-3 py-2 text-body text-fg-muted">Composer</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant={withPlan() ? 'secondary' : 'ghost'}
+          onClick={() => setWithPlan((v) => !v)}
+        >
+          {withPlan() ? 'Hide the plan' : 'Show with a plan'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setItems(seed())}>
+          Reset queue
+        </Button>
+      </div>
+      <div>
+        <Show when={withPlan()}>
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock entries={QUEUE_DEMO_PLAN} live />
+          </div>
+        </Show>
+        <div class="ura-chat-column ura-chat-composer-shell">
+          <QueuedFollowUpStrip
+            items={items()}
+            running
+            onPromoteToSteer={drop}
+            onEdit={(item) => drop(item.id)}
+            onCancel={drop}
+          />
+          <div class="p-4 text-caption text-fg-muted">Type a message…</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -524,7 +556,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'Messages you send while a turn is running wait here, just above the composer, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. The strip folds to a one-line count.',
+      'Messages you send while a turn is running wait here, inside the composer box, at the top above where you type, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. There is no header or fold: each message is one dashed row, like a steer in the chat, and its icon buttons show when you point at it. Past three rows the list scrolls. Because it sits inside the box, it never stacks with the plan dock on the box’s top edge.',
     importStatement:
       "import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';",
     sourcePath: 'packages/ui/src/features/composer/QueuedFollowUpStrip.tsx',
@@ -532,6 +564,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Show only what the person typed: attached-context blocks are stripped from the text.',
         'Offer Steer only while a turn is running.',
+        "Pass it to the composer's queuedFollowUps prop, so it sits inside the box.",
       ],
       avoid: ['Importing it from features/chat: that path is only a re-export now.'],
     },

@@ -12,7 +12,6 @@ import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
 import { WhereYouLeftOffBanner } from '../features/chat/WhereYouLeftOffBanner';
-import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorSubagentItem } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
@@ -396,13 +395,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
           />
-          <QueuedFollowUpStrip
-            items={displayedQueued()}
-            running={isTurnRunning()}
-            onPromoteToSteer={handlePromoteToSteer}
-            onEdit={handleEditBuffered}
-            onCancel={deleteQueued}
-          />
         </Show>
         <Show when={props.recap}>
           {(store) => (
@@ -421,6 +413,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
           <Composer
             session={props.session}
             models={props.composerModels}
+            queuedFollowUps={{
+              items: displayedQueued(),
+              running: isTurnRunning(),
+              onPromoteToSteer: handlePromoteToSteer,
+              onEdit: handleEditBuffered,
+              onCancel: deleteQueued,
+            }}
             contextSession={props.contextSession}
             workspaceSession={props.workspaceSession}
             pickFile={props.pickFile}

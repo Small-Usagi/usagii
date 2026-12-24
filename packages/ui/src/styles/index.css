@@ -2926,36 +2926,35 @@ body,
 }
 
 .ura-timeline-divider-wave {
-  --ura-divider-wave-r: 4px;
-  --ura-divider-wave-w: calc(var(--ura-hairline) * 1.25);
-  height: calc(var(--ura-divider-wave-r) * 2);
-  /* Two rows of half circles, offset by half a period: upper arcs on the top half, lower arcs on the
-     bottom half, which join into one continuous wave. */
-  background:
-    radial-gradient(
-      circle at 50% 100%,
-      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
-      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
-        var(--ura-divider-wave-r),
-      transparent var(--ura-divider-wave-r)
-    )
-    0 0 / calc(var(--ura-divider-wave-r) * 4) var(--ura-divider-wave-r) repeat-x,
-    radial-gradient(
-      circle at 50% 0,
-      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
-      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
-        var(--ura-divider-wave-r),
-      transparent var(--ura-divider-wave-r)
-    )
-    calc(var(--ura-divider-wave-r) * 2) 100% / calc(var(--ura-divider-wave-r) * 4)
-    var(--ura-divider-wave-r) repeat-x;
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  color: var(--ura-border-strong);
   mask-image: var(--ura-divider-fade);
 }
 
-.ura-timeline-divider-wave[data-side="start"] {
-  background-position:
-    right 0 top 0,
-    right calc(var(--ura-divider-wave-r) * 2) bottom 0;
+/* One continuous path, wider than any timeline and clipped by the span. The start side is mirrored so the wave
+   always begins at the label and runs outward. */
+.ura-timeline-divider-wave-svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 2400px;
+  overflow: visible;
+}
+
+.ura-timeline-divider-wave[data-side="start"] .ura-timeline-divider-wave-svg {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: scaleX(-1);
+}
+
+.ura-timeline-divider-wave-svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(var(--ura-hairline) * 1.25);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .ura-timeline-divider-rule {
@@ -3038,25 +3037,140 @@ body,
   gap: var(--ura-space-2);
 }
 
-/* Compaction marker: the line, then its Summary pill centred under the title. */
+/* Compaction marker: the line, and the summary opened in place under it. The label is the toggle, with a small
+   chevron like the thinking block's header; the summary reads as muted text in the line's centred column, in a
+   short area that follows the text while it streams. */
 .ura-timeline-compaction {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
 }
 
-.ura-timeline-compaction-action {
-  display: flex;
-  justify-content: center;
-  margin-top: calc(var(--ura-space-1) * -1);
-  padding-bottom: var(--ura-space-1);
+.ura-timeline-divider-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: calc(var(--ura-space-1) * -1) calc(var(--ura-space-2) * -1);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-timeline-compaction-action-icon {
+.ura-timeline-divider-toggle:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-divider-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: 0;
+}
+
+.ura-timeline-divider-chevron {
   flex: none;
   width: var(--ura-space-3);
   height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-timeline-divider-toggle[aria-expanded="true"] .ura-timeline-divider-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-timeline-compaction-text {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: var(--ura-space-1) 0 var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  corner-shape: superellipse(1.35);
+  background: var(--ura-bg-elevated);
+  overflow: hidden;
+}
+
+.ura-timeline-compaction-scroll {
+  max-height: min(28rem, 55vh);
+  overflow-y: auto;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  line-height: 1.6;
+}
+
+/* While it streams and scrolls, the oldest lines fade out at the top, the way the thinking trail does. */
+.ura-timeline-compaction-text[data-streaming="true"]
+  .ura-timeline-compaction-scroll[data-scrolled-top="true"] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ura-space-6));
+}
+
+.ura-timeline-compaction-md {
+  font-size: inherit;
+  color: inherit;
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4) {
+  margin-block: var(--ura-space-3) var(--ura-space-1);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4):first-child {
+  margin-block-start: 0;
+}
+
+.ura-timeline-compaction-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+  padding: 0 var(--ura-space-2) 0 var(--ura-space-4);
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-timeline-compaction-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-timeline-compaction-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-timeline-divider-toggle,
+  .ura-timeline-divider-chevron {
+    transition: none;
+  }
 }
 
 .ura-compaction-summary-copy:focus-visible {
@@ -3216,7 +3330,7 @@ body,
   }
 
   .ura-timeline-compacting-glyph {
-    animation: ura-compacting-breathe 1.6s var(--ura-motion-ease) infinite;
+    animation: ura-compacting-breathe 2s ease-in-out infinite;
   }
 }
 
@@ -3226,10 +3340,10 @@ body,
   }
 }
 
+/* A soft fade, no change of shape: the glyph dims and comes back while compaction runs. */
 @keyframes ura-compacting-breathe {
   50% {
-    transform: scaleY(0.72);
-    opacity: 0.6;
+    opacity: 0.4;
   }
 }
 
@@ -3781,6 +3895,87 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ura-inline-alert-docked {
     animation: none;
+  }
+}
+
+/* <QueuedFollowUpStrip />: queued follow-ups at the top of the composer box, above where you type. No header and
+   no fold: each prompt is one quiet dashed row, like the dashed steer bubble in the chat, with its icon actions
+   showing on hover or focus. It lives inside the shell, so it never stacks with the plan dock on its top edge. */
+.ura-cmp-queue {
+  margin: var(--ura-space-2) var(--ura-space-2) 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  max-block-size: calc(30px * 3 + var(--ura-space-1) * 2);
+  overflow-y: auto;
+}
+
+.ura-cmp-queue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: 30px;
+  padding: 0 var(--ura-space-1) 0 var(--ura-space-2_5);
+  border: var(--ura-hairline) dashed var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  corner-shape: superellipse(1.35);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover,
+.ura-cmp-queue-row:focus-within {
+  background: var(--ura-element-fill-rest);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-queue-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-queue-prompt {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmp-queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover .ura-cmp-queue-actions,
+.ura-cmp-queue-row:focus-within .ura-cmp-queue-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ura-cmp-queue-actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-queue-row,
+  .ura-cmp-queue-actions {
+    transition: none;
   }
 }
 
@@ -17514,44 +17709,6 @@ span.ura-thinking-detail {
   animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
 }
 
-.ura-queued-followup-strip {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1);
-  width: min(100%, var(--ura-chat-column-width));
-  margin: 0 auto var(--ura-space-2);
-  padding: var(--ura-space-1);
-  border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  /* Flat elevated surface: glass `backdrop-filter` is reserved for primitives (AGENTS.md §2). */
-  background: var(--ura-bg-elevated);
-  animation: uraChipPop 200ms var(--ura-ease-expo-out) backwards;
-}
-
-.ura-queued-followup-row {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-height: var(--ura-space-8);
-  padding: var(--ura-space-1) var(--ura-space-2);
-  border-radius: 8px; /* stacked list-row radius (DESIGN_SYSTEM.md); no row token exists */
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-queued-followup-row:hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-queued-followup-prompt {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-primary);
-}
-
 .ura-user-steer-wrap {
   display: flex;
   flex-direction: column;
@@ -19396,9 +19553,9 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: reduce) {
   .ura-thread-status-dot,
+  .ura-cmp-queue,
+  .ura-cmp-queue-row,
   .ura-clipboard-error-chip,
-  .ura-queued-followup-strip,
-  .ura-queued-followup-row,
   .ura-subagent-pill,
   .ura-subagent-step-row,
   .ura-sa-worker-shell,
@@ -19419,9 +19576,12 @@ span.ura-thinking-detail {
 }
 
 [data-reduced-motion="true"] .ura-thread-status-dot,
+[data-reduced-motion="true"] .ura-timeline-divider-toggle,
+[data-reduced-motion="true"] .ura-timeline-divider-chevron,
+[data-reduced-motion="true"] .ura-cmp-queue,
+[data-reduced-motion="true"] .ura-cmp-queue-row,
+[data-reduced-motion="true"] .ura-cmp-queue-actions,
 [data-reduced-motion="true"] .ura-clipboard-error-chip,
-[data-reduced-motion="true"] .ura-queued-followup-strip,
-[data-reduced-motion="true"] .ura-queued-followup-row,
 [data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
 [data-reduced-motion="true"] .ura-sa-worker-shell,
@@ -20164,15 +20324,6 @@ span.ura-thinking-detail {
 .ura-cmp-args-field {
   flex: 1 1 160px;
   min-width: 0;
-}
-
-.ura-queued-followup-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  padding: 0 var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
 }
 
 @media (prefers-reduced-motion: reduce) {

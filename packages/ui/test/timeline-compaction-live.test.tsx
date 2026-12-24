@@ -110,7 +110,7 @@ describe('compaction summary hydration', () => {
   });
 });
 
-describe('CompactionDivider Summary pill and CompactionSummaryDoc', () => {
+describe('CompactionDivider in-place summary and CompactionSummaryDoc', () => {
   const base = { sourceTokens: 48200, keptTokens: 6000, pinnedTokens: 400 };
   const withSummary = {
     ...base,
@@ -120,28 +120,35 @@ describe('CompactionDivider Summary pill and CompactionSummaryDoc', () => {
     manual: true,
   };
 
-  test('no Summary pill when the row has no summary or nothing can open it', () => {
-    const none = withI18n(() => <CompactionDivider compaction={base} onOpenSummary={() => {}} />);
-    expect(none.container.querySelector('.ura-timeline-compaction-action')).toBeNull();
-    none.unmount();
-    const noHandler = withI18n(() => <CompactionDivider compaction={withSummary} />);
-    expect(noHandler.container.querySelector('.ura-timeline-compaction-action')).toBeNull();
-  });
-
-  test('the Summary pill sits under the line, with no token counts or summary in the chat', () => {
+  test('with no summary the line is a plain separator with nothing to open', () => {
     const { container } = withI18n(() => (
-      <CompactionDivider compaction={withSummary} onOpenSummary={() => {}} />
+      <CompactionDivider compaction={base} onOpenSummary={() => {}} />
     ));
-    const wrap = container.querySelector('.ura-timeline-compaction');
-    const line = wrap?.querySelector('[data-timeline-divider="compaction"]');
-    const pill = wrap?.querySelector('.ura-timeline-compaction-action');
-    expect(line?.textContent).toBe('Context compacted');
-    expect(line?.contains(pill ?? null)).toBe(false);
-    expect(pill?.textContent).toBe('Summary');
-    expect(wrap?.lastElementChild).toBe(pill ?? null);
+    expect(container.querySelector('[role="separator"]')).not.toBeNull();
+    expect(container.querySelector('.ura-timeline-divider-toggle')).toBeNull();
+    expect(container.querySelector('.ura-timeline-compaction-text')).toBeNull();
   });
 
-  test('Summary hands the compaction to the side panel and shows when it is open', () => {
+  test('the label opens the summary in place, closed at first', () => {
+    const { container, getByRole } = withI18n(() => <CompactionDivider compaction={withSummary} />);
+    const toggle = getByRole('button', { name: /Context compacted/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.textContent).not.toContain('Ship the dividers');
+    fireEvent.click(toggle);
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const text = container.querySelector('.ura-timeline-compaction-text');
+    expect(text?.textContent).toContain('Ship the dividers');
+    expect(text?.textContent).toContain('Summarised by qwen-small');
+    expect(toggle.getAttribute('aria-controls')).toBe(text?.id ?? null);
+    // Nothing that opens the side panel without a handler, but Copy is there.
+    expect(
+      text?.querySelector('[aria-label="Open the compacted context in the side panel"]'),
+    ).toBeNull();
+    expect(text?.querySelector('[aria-label="Copy summary"]')).not.toBeNull();
+  });
+
+  test('the open summary offers the side panel as an icon button that shows when it is open', () => {
     const opened: unknown[] = [];
     const [active, setActive] = createSignal(false);
     const { getByRole } = withI18n(() => (
@@ -151,7 +158,10 @@ describe('CompactionDivider Summary pill and CompactionSummaryDoc', () => {
         summaryActive={active()}
       />
     ));
+    fireEvent.click(getByRole('button', { name: /Context compacted/ }));
+    flush();
     const button = getByRole('button', { name: 'Open the compacted context in the side panel' });
+    expect(button.textContent).toBe('');
     expect(button.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(button);
     expect(opened).toEqual([withSummary]);
@@ -222,13 +232,14 @@ describe('CompactingBlock', () => {
   });
 
   test('a one-line live status row that says why it is running', () => {
-    const { getByRole, unmount } = withI18n(() => (
+    const { container, getByRole, unmount } = withI18n(() => (
       <CompactingBlock compaction={{ manual: false, startedAt: 1_000 }} now={() => 13_000} />
     ));
     const status = getByRole('status');
     expect(status.textContent).toContain('Compacting context…');
     expect(status.textContent).toContain('This chat got long');
-    expect(status.textContent).toContain('0:12');
+    expect(container.textContent).toContain('0:12');
+    expect(status.querySelector('button')).toBeNull();
     unmount();
     const manual = withI18n(() => (
       <CompactingBlock compaction={{ manual: true, startedAt: 0 }} now={() => 0} />
@@ -237,12 +248,71 @@ describe('CompactingBlock', () => {
   });
 });
 
-describe('CompactingBlock Summary pill', () => {
-  test('the live row has a Summary pill under it that opens the summary being written', () => {
-    let opened = 0;
+describe('CompactingBlock streaming summary', () => {
+  test('opens by itself when the first text arrives and streams it in place', () => {
+    const [live, setLive] = createSignal<{
+      manual: boolean;
+      startedAt: number;
+      summaryMd?: string;
+    }>({
+      manual: true,
+      startedAt: 0,
+    });
     const { container, getByRole } = withI18n(() => (
+      <CompactingBlock compaction={live()} now={() => 0} onOpenSummary={() => {}} />
+    ));
+    const toggle = getByRole('button', { name: /Compacting context/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    setLive({ manual: true, startedAt: 0, summaryMd: '## Goal\n\nShip the' });
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const text = container.querySelector('.ura-timeline-compaction-text');
+    expect(text?.getAttribute('data-streaming')).toBe('true');
+    expect(text?.textContent).toContain('Ship the');
+    expect(text?.textContent).toContain('Writing the summary…');
+  });
+
+  test('a reader who closes it keeps it closed as more text arrives', () => {
+    const [live, setLive] = createSignal<{
+      manual: boolean;
+      startedAt: number;
+      summaryMd?: string;
+    }>({
+      manual: false,
+      startedAt: 0,
+      summaryMd: 'First',
+    });
+    const { getByRole } = withI18n(() => <CompactingBlock compaction={live()} now={() => 0} />);
+    const toggle = getByRole('button', { name: /Compacting context/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    flush();
+    setLive({ manual: false, startedAt: 0, summaryMd: 'First and more' });
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('a closed choice holds for one compaction only', () => {
+    const [live, setLive] = createSignal<{
+      manual: boolean;
+      startedAt: number;
+      summaryMd?: string;
+    }>({ manual: false, startedAt: 1, summaryMd: 'First' });
+    const { getByRole } = withI18n(() => <CompactingBlock compaction={live()} now={() => 0} />);
+    const toggle = getByRole('button', { name: /Compacting context/ });
+    fireEvent.click(toggle);
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    setLive({ manual: false, startedAt: 2, summaryMd: 'Another thread' });
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  test('the side panel is an icon button under the live text', () => {
+    let opened = 0;
+    const { getByRole } = withI18n(() => (
       <CompactingBlock
-        compaction={{ manual: true, startedAt: 0 }}
+        compaction={{ manual: true, startedAt: 0, summaryMd: 'Partial' }}
         now={() => 0}
         onOpenSummary={() => {
           opened += 1;
@@ -250,23 +320,13 @@ describe('CompactingBlock Summary pill', () => {
         summaryActive
       />
     ));
-    const pill = getByRole('button', {
+    const button = getByRole('button', {
       name: 'Watch the summary being written in the side panel',
     });
-    expect(pill.getAttribute('aria-pressed')).toBe('true');
-    expect(getByRole('status').contains(pill)).toBe(false);
-    fireEvent.click(pill);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(getByRole('status').contains(button)).toBe(false);
+    fireEvent.click(button);
     expect(opened).toBe(1);
-    expect(
-      container.querySelector('.ura-timeline-compaction-action')?.getAttribute('data-live'),
-    ).toBe('true');
-  });
-
-  test('no pill when nothing can open the side panel', () => {
-    const { container } = withI18n(() => (
-      <CompactingBlock compaction={{ manual: false, startedAt: 0 }} now={() => 0} />
-    ));
-    expect(container.querySelector('.ura-timeline-compaction-action')).toBeNull();
   });
 });
 

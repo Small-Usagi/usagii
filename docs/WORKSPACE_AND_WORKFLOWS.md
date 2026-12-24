@@ -46,7 +46,7 @@ While an agent turn is actively streaming, you don't have to wait for it to fini
 
 - **Queue (`queue`):** Buffers your follow-up message to run automatically as soon as the current turn completes.
 - **Steer (`steer`):** Queues a steering note for the active run.
-- Pending items appear in the **Queued Follow-Up Strip** above the composer, where you can promote or cancel them.
+- Pending items appear in the **Queued Follow-Up Strip**, at the top of the composer box, above where you type, where you can promote, edit or cancel them.
 
 ### Checkpoint Code Rewind (`/rewind`)
 
