@@ -664,7 +664,6 @@ export const JA_CATALOG = {
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',
   'chat.composer.noRepo': 'リポジトリなし',
-  'chat.composer.noIssues': 'Issue なし',
   'chat.composer.noOtherSessions': '他のセッションなし',
   'chat.composer.mode.hintReview': '監査',
   'chat.composer.attachImage': 'サンプル PNG を添付',

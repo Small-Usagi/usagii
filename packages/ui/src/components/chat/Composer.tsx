@@ -44,6 +44,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { ClipboardErrorWatcher } from '../../lib/clipboard-error-watcher';
 import type { ContextSession } from '../../lib/context-session';
 import type { FilePickerFn } from '../../lib/file-picker';
+import { type GithubMention, openGithubAttach } from '../../lib/github-attach';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { isIMECompositionEvent } from '../../lib/ime';
 import {
@@ -100,6 +101,7 @@ import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
+import { GithubChipMenu } from './composer/GithubChipMenu';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
   type ComposerTone,
@@ -500,6 +502,35 @@ export function Composer(props: ComposerProps): JSX.Element {
       setActivePos({ partIndex: pillIndex + 1, offset: 1 });
       focusSegment(after.id, 1);
     }
+  };
+  const focusMessageBox = (): void =>
+    composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+  /** Puts pull requests and issues into the draft as chips, one after another from the caret on. */
+  const attachGithub = (mentions: readonly GithubMention[]): void => {
+    const seg = activeSegment();
+    let next = draft();
+    let at = seg
+      ? { partIndex: seg.index, start: seg.caret, end: seg.caret }
+      : { partIndex: next.parts.length, start: 0, end: 0 };
+    for (const mention of mentions) {
+      const before = next;
+      if (before.parts.some((p) => p.kind === 'mention' && p.ref === mention.ref)) continue;
+      next = insertMentionAt(before, at, mention);
+      const pillIndex = next.parts.findIndex(
+        (p) => p.kind === 'mention' && !before.parts.some((b) => b.id === p.id),
+      );
+      at = { partIndex: pillIndex + 1, start: 1, end: 1 };
+    }
+    if (next !== draft()) props.session.updateCurrentDraft(() => next);
+  };
+  /** The pull request or issue chip whose choices are open. */
+  const [githubChip, setGithubChip] = createSignal<{ partId: string; anchor: HTMLElement } | null>(
+    null,
+  );
+  const githubChipPart = () => {
+    const open = githubChip();
+    const part = open && draft().parts.find((p) => p.id === open.partId);
+    return part?.kind === 'mention' && part.github ? part : null;
   };
   /** Applies a popover pick: scope rows drill in, snippets expand inline, the rest become pills. */
   const pickTrigger = (candidate: MentionCandidate): void => {
@@ -1333,7 +1364,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     zone: () => composerShell?.closest('[data-chat-main]') ?? composerShell,
     onDrop: (paths) => {
       void attachPathsFrom(async () => paths);
-      composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+      focusMessageBox();
     },
   });
 
@@ -1497,6 +1528,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
           onUnwrapMention={unwrapMention}
+          onOpenGithubChip={(partId, anchor) => setGithubChip({ partId, anchor })}
           commandMenu={
             triggers.open()
               ? {
@@ -1512,6 +1544,32 @@ export function Composer(props: ComposerProps): JSX.Element {
                 }
           }
         />
+
+        <Show when={githubChip()} keyed>
+          {(open) => (
+            <Show when={githubChipPart()}>
+              {(part) => (
+                <GithubChipMenu
+                  mention={part()}
+                  anchor={open.anchor}
+                  onClose={() => setGithubChip(null)}
+                  onChange={(read, include) => {
+                    const github = part().github;
+                    if (!github) return;
+                    props.session.updateCurrentDraft((prev) =>
+                      setMentionResolution(prev, open.partId, {
+                        tokenCount: read.tokens,
+                        secretWarnings: read.masked,
+                        content: read.content,
+                        github: { ...github, include },
+                      }),
+                    );
+                  }}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
 
         <Show when={hasPendingOrFailedImages(draft())}>
           <p role="alert" class="ura-chat-composer-note text-safety-error-fg">
@@ -1576,19 +1634,10 @@ export function Composer(props: ComposerProps): JSX.Element {
                   ),
                 );
               }}
-              onAttachPr={() => {
-                const branch = activeRepoBranch();
-                props.session.updateCurrentDraft((prev) =>
-                  attachForgeRef(
-                    prev,
-                    {
-                      refId: `pr:${branch}`,
-                      label: `${t('chat.composer.attachPr')} (${branch})`,
-                      kindTag: 'pr',
-                    },
-                    activePos(),
-                  ),
-                );
+              onAttachGithub={(first) => {
+                // The window gives the focus back to where it was, and typing goes on in the message.
+                focusMessageBox();
+                openGithubAttach({ first, onAttach: attachGithub });
               }}
             />
 

@@ -4,6 +4,8 @@ import {
   type ComposerTriggerPrefix,
   type EnvelopePillInput,
   fitEnvelopeToBytes,
+  type GithubExtra,
+  type GithubKind,
   serializeUserTurnEnvelope,
   USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
@@ -59,6 +61,16 @@ export interface MentionDraftPart {
   readonly secretWarnings?: number;
   /** Resolved, already-masked content (absent = the engine expands the bare ref on send). */
   readonly content?: string;
+  /** Set for a pull request or issue: where it is from and what goes along with it. */
+  readonly github?: GithubSource;
+}
+
+export interface GithubSource {
+  readonly repo: string;
+  readonly kind: GithubKind;
+  readonly number: number;
+  readonly include: readonly GithubExtra[];
+  readonly available: readonly GithubExtra[];
 }
 
 export type WireMessagePartDescriptor =
@@ -489,6 +501,7 @@ export function setMentionResolution(
     readonly tokenCount: number;
     readonly secretWarnings: number;
     readonly content?: string;
+    readonly github?: GithubSource;
   },
 ): OrderedDraftState {
   let changed = false;
@@ -500,6 +513,7 @@ export function setMentionResolution(
       tokenCount: resolution.tokenCount,
       secretWarnings: resolution.secretWarnings,
       ...(resolution.content !== undefined ? { content: resolution.content } : {}),
+      ...(resolution.github ? { github: resolution.github } : {}),
     };
   };
   const parts = state.parts.map(updater);
@@ -675,7 +689,13 @@ export function midStreamDraftIdentity(state: OrderedDraftState): string {
 /** Name for a session started by this draft: the words, else what is attached. */
 export function draftTitle(state: OrderedDraftState): string {
   const words = state.parts
-    .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? `${p.prefix}${p.label}` : ' '))
+    .map((p) =>
+      p.kind === 'text'
+        ? p.text
+        : p.kind === 'mention'
+          ? `${p.github ? '' : p.prefix}${p.label}`
+          : ' ',
+    )
     .join('')
     .replace(/\s+/g, ' ')
     .trim();

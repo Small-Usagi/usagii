@@ -14,7 +14,7 @@ import {
 import { setModalOverlayActive } from './modal-overlay-bridge';
 
 export type ModalShellSize = 'sm' | 'md' | 'lg' | 'xl' | 'palette';
-export type ModalShellLayout = 'default' | 'split' | 'flush';
+export type ModalShellLayout = 'default' | 'split' | 'flush' | 'bare';
 
 /** Props for {@link ModalShell}. */
 export interface ModalShellProps {
@@ -66,6 +66,7 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - Enforces `size` (`sm | md | lg | xl | palette`) and `dismissible` guard via CSS classes (zero raw literals).
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
  * - `layout: 'flush'` keeps the visible, padded header and the width of `size`, and gives the body the rest edge to edge: it owns its padding, panes and scrolling.
+ * - `layout: 'bare'` is `flush` without the header: the title is for assistive tech only and there is no close control, so the body starts with its own field and must offer a way out (Cancel); Escape and the backdrop still close it.
  * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm), `AnnotationSendPreviewDialog`
  */
 export function ModalShell(props: ModalShellProps): JSX.Element {
@@ -74,6 +75,7 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
   const isModal = (): boolean => props.modal !== false;
   const isSplit = (): boolean => props.layout === 'split';
   const isFlush = (): boolean => props.layout === 'flush';
+  const isBare = (): boolean => props.layout === 'bare';
   modalShellIdSeq += 1;
   const fallbackId = `ura-modal-${modalShellIdSeq}`;
   const dialogId = (): string => props.id ?? fallbackId;
@@ -290,10 +292,10 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
                 event.preventDefault();
               }
             }}
-            class={isSplit() || isFlush() ? SPLIT_FRAME_CLASS : DEFAULT_FRAME_CLASS}
+            class={isSplit() || isFlush() || isBare() ? SPLIT_FRAME_CLASS : DEFAULT_FRAME_CLASS}
           >
             <Show
-              when={isSplit()}
+              when={isSplit() || isBare()}
               fallback={
                 <>
                   <div
@@ -325,7 +327,9 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
               <div data-modal-header="true" class="sr-only">
                 {titleBlock()}
               </div>
-              <Show when={dismissible()}>{closeButton('absolute top-3 right-4 z-10')}</Show>
+              <Show when={dismissible() && !isBare()}>
+                {closeButton('absolute top-3 right-4 z-10')}
+              </Show>
               <div data-modal-body="true" class="min-h-0 flex-1 flex flex-col">
                 <div class="min-h-0 flex-1 flex flex-col">{props.children}</div>
               </div>
