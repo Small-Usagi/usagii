@@ -15,6 +15,7 @@ use crate::preview_broker::{
     BrokerError, BrokerErrorCode, CdpTransportBackend, HumanInputKind, PreviewCdpBroker,
     SameUserPeerVerifier, Win32PipeBrokerServer, FORWARDED_CDP_EVENTS,
 };
+use crate::preview_device::{DeviceError, DeviceSnapshot, DeviceState};
 
 type TabBroker = PreviewCdpBroker<SameUserPeerVerifier, TabBrokerBackend>;
 
@@ -43,7 +44,20 @@ impl CdpTransportBackend for TabBrokerBackend {
         Ok(())
     }
 
+    fn device(&self) -> DeviceSnapshot {
+        self.cdp.device()
+    }
+
+    fn set_device(
+        &self,
+        device: Option<DeviceState>,
+        expected_revision: Option<u64>,
+    ) -> Result<DeviceSnapshot, DeviceError> {
+        self.cdp.set_device(device, expected_revision)
+    }
+
     fn control_changed(&self, mode: AgentControlMode) {
+        crate::preview_device::native::control_changed(&self.webview);
         if !mode.is_agent_driven() {
             return;
         }
@@ -265,6 +279,7 @@ pub fn tab_activated(app: &tauri::AppHandle, tab_id: &str) {
 }
 
 pub fn tab_closed(app: &tauri::AppHandle, tab_id: &str) {
+    crate::preview_device::device_store().forget(tab_id);
     let Some(brokers) = app.try_state::<AgentTabBrokers>() else {
         return;
     };
@@ -290,6 +305,16 @@ pub fn note_human_input(app: &tauri::AppHandle, tab_id: &str, kind: HumanInputKi
         if let Some(broker) = brokers.broker(tab_id) {
             broker.note_human_input(kind);
         }
+    }
+}
+
+/// Tells the attached engine that the user picked another device in the toolbar.
+pub fn note_device_changed(app: &tauri::AppHandle, tab_id: &str) {
+    if let Some(broker) = app
+        .try_state::<AgentTabBrokers>()
+        .and_then(|brokers| brokers.broker(tab_id))
+    {
+        broker.note_device_changed();
     }
 }
 

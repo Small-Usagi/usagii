@@ -2,6 +2,8 @@
 //! the image files it returned.
 //!
 //! The WebView never gets general filesystem access (no `tauri-plugin-fs`, no asset protocol).
+//! Files dropped on the main window count as picks too ([`AttachmentPickState::record_drop`]): the
+//! paths come from Windows, never from the page.
 //! `pick_attachment_file` opens the dialog itself, so the shell knows exactly which path the
 //! user chose. A picked png / jpg / jpeg / webp / gif is opened right away, and the open handle
 //! is recorded under its canonical path in [`AttachmentPickState`]. `read_picked_file` returns
@@ -26,7 +28,7 @@ pub const READABLE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"]
 
 /// Most picks kept readable at once; the oldest is dropped first. The composer reads right
 /// after picking, so this only bounds picks that were never read.
-pub const MAX_PENDING_PICKS: usize = 8;
+pub const MAX_PENDING_PICKS: usize = 32;
 
 /// Longest dialog title kept, in chars.
 const MAX_TITLE_CHARS: usize = 120;
@@ -158,6 +160,15 @@ pub struct AttachmentPickState {
 }
 
 impl AttachmentPickState {
+    /// Records the images among files the user dropped on the window, like picks.
+    pub fn record_drop(&self, paths: &[PathBuf]) {
+        for path in paths.iter().take(MAX_PENDING_PICKS) {
+            if let Some((canonical, file)) = open_pick(path) {
+                self.record(canonical, file);
+            }
+        }
+    }
+
     fn record(&self, canonical: PathBuf, handle: std::fs::File) {
         self.picks
             .lock()
@@ -365,6 +376,28 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    #[test]
+    fn dropped_images_are_readable_once_and_other_files_never() {
+        let dir = std::env::temp_dir().join(format!("usagii-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create dir");
+        let image = dir.join("dropped.png");
+        let text = dir.join("dropped.txt");
+        std::fs::write(&image, b"dropped-bytes").expect("write image");
+        std::fs::write(&text, b"text").expect("write text");
+        let state = AttachmentPickState::default();
+        state.record_drop(&[image.clone(), text.clone(), dir.clone()]);
+        let canonical = std::fs::canonicalize(&image).expect("canonical");
+        let file = state.take(&canonical).expect("image recorded");
+        assert_eq!(
+            read_checked(&canonical, file).expect("read"),
+            b"dropped-bytes"
+        );
+        assert!(state.take(&canonical).is_none());
+        let other = std::fs::canonicalize(&text).expect("canonical text");
+        assert!(state.take(&other).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

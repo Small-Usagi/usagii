@@ -553,7 +553,10 @@ const IMPLEMENT_TOOLS = ['read_file', 'write_file', 'edit_file', 'run_command', 
 const REVIEW_TOOLS = ['read_file', 'grep_search', 'git_diff', 'git_log'];
 const VERIFY_TOOLS = ['read_file', 'run_tests', 'typecheck', 'grep_search'];
 
-/** Built-in harness-locked role profiles (`explore`, `implement`, `review`, `verify`). */
+/**
+ * Built-in role profiles (`explore`, `implement`, `review`, `verify`). All follow the chat's harness and
+ * model, so they work whatever is installed; `modelId` only counts once a role gets its own harness.
+ */
 export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
   {
     id: 'explore',
@@ -579,7 +582,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelTier: 'flagship',
     sandboxPolicy: 'workspace',
     approvalMode: 'on-request',
-    harnessId: 'claude-code',
+    harnessId: SUBAGENT_INHERIT_HARNESS_ID,
     providerId: 'anthropic',
     modelId: 'claude-sonnet-4-5',
     reasoningEffort: 'high',
@@ -595,7 +598,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelTier: 'flagship',
     sandboxPolicy: 'read-only',
     approvalMode: 'auto',
-    harnessId: 'codex',
+    harnessId: SUBAGENT_INHERIT_HARNESS_ID,
     providerId: 'openai',
     modelId: 'gpt-5',
     reasoningEffort: 'high',
@@ -611,7 +614,7 @@ export const DEFAULT_SUBAGENT_PROFILES: readonly SubagentProfile[] = [
     modelTier: 'lightweight',
     sandboxPolicy: 'read-only',
     approvalMode: 'auto',
-    harnessId: 'opencode',
+    harnessId: SUBAGENT_INHERIT_HARNESS_ID,
     providerId: 'openai',
     modelId: 'gpt-4.1-mini',
     reasoningEffort: 'medium',

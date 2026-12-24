@@ -1829,10 +1829,13 @@ describe('S6.3 provider cards, enable switch, Configure and model rows', () => {
       'true',
     );
     expect(subArticle.queryByLabelText('API key')).toBeNull();
-    // Official Harness section shows ONLY OpenAI Codex (never OpenCode) on the OpenAI OAuth tab.
-    const officialGroup = within(subArticle.getByRole('group', { name: ASSIGNED_HARNESSES }));
-    expect(officialGroup.getByRole('button', { name: /OpenAI Codex/ })).toBeTruthy();
-    expect(officialGroup.queryByRole('button', { name: /OpenCode/ })).toBeNull();
+    // The plan starts in its own harness only; OpenCode is offered, never chosen for the user.
+    const planGroup = within(subArticle.getByRole('group', { name: 'Use your plan in' }));
+    const pressed = (name: RegExp) =>
+      planGroup.getByRole('button', { name }).getAttribute('aria-pressed');
+    expect(pressed(/OpenAI Codex/)).toBe('true');
+    expect(pressed(/OpenCode/)).toBe('false');
+    expect(planGroup.queryByRole('button', { name: /Claude/ })).toBeNull();
     fireEvent.click(subArticle.getByRole('button', { name: 'Connect' }));
     expect(commands).toEqual(['codex login']);
     // Switching to the API Key tab unlocks API key input and multi-harness selection.

@@ -1,8 +1,17 @@
-import type { DeviceDescriptor } from '@usagii/shared';
+import {
+  BROWSER_DEVICE_PRESETS,
+  type BrowserSetViewportInput,
+  CUSTOM_DEVICE_ID,
+  CUSTOM_DEVICE_LABEL_KEY,
+  type DeviceDescriptor,
+  type DeviceState,
+  RESPONSIVE_DEVICE_ID,
+} from '@usagii/shared';
+import { BrowserControlError } from './control-lease';
 
 export type DevicePreset = DeviceDescriptor;
 
-/** Built-in emulation presets; mobile/tablet presets explicitly warn they are not real-device certification. */
+/** Built-in presets of isolated E2E runs (browser tabs use `BROWSER_DEVICE_PRESETS`); mobile/tablet presets explicitly warn they are not real-device certification. */
 export const DEVICE_PRESETS: readonly DevicePreset[] = [
   {
     presetId: 'desktop-1280',
@@ -115,6 +124,78 @@ export function requiresContextRecreation(
     previous.userAgent !== next.userAgent ||
     previous.deviceScaleFactor !== next.deviceScaleFactor
   );
+}
+
+/** What a tab without any override behaves like, for comparing capabilities. */
+const NO_OVERRIDE: DeviceState = {
+  presetId: CUSTOM_DEVICE_ID,
+  labelKey: CUSTOM_DEVICE_LABEL_KEY,
+  viewportWidth: 1280,
+  viewportHeight: 720,
+  deviceScaleFactor: 1,
+  userAgent: '',
+  orientation: 'landscape',
+  hasTouch: false,
+  isMobile: false,
+};
+
+/**
+ * True when a page has to reload to notice the change: mobile mode, touch or user agent differ.
+ * Size, rotation and pixel ratio apply live, so the pixel ratio is left out of the comparison.
+ */
+export function deviceChangeRequiresReload(
+  previous: DeviceState | null,
+  next: DeviceState | null,
+): boolean {
+  const from = previous ?? NO_OVERRIDE;
+  const to = next ?? NO_OVERRIDE;
+  return requiresContextRecreation(from, { ...to, deviceScaleFactor: from.deviceScaleFactor });
+}
+
+/** Turns a `preset` or `custom` viewport request into the device to apply on top of `current`. */
+export function resolveViewportDevice(
+  input: BrowserSetViewportInput & { readonly mode: 'preset' | 'custom' },
+  current: DeviceState | null,
+): DeviceState {
+  const { orientation } = input;
+  if (input.mode === 'preset') {
+    const preset = BROWSER_DEVICE_PRESETS.find(({ presetId }) => presetId === input.presetId);
+    if (!preset) {
+      throw new BrowserControlError(
+        'INVALID_ARGUMENTS',
+        `Unknown presetId. Use one of: ${BROWSER_DEVICE_PRESETS.map((p) => p.presetId).join(', ')}.`,
+      );
+    }
+    return orientation === undefined || orientation === preset.orientation
+      ? { ...preset }
+      : rotateDeviceDescriptor(preset);
+  }
+  const sized = current !== null && current.presetId !== RESPONSIVE_DEVICE_ID;
+  if (!sized && (input.width === undefined || input.height === undefined)) {
+    throw new BrowserControlError(
+      'INVALID_ARGUMENTS',
+      'width and height are required, because the tab has no fixed device size now.',
+    );
+  }
+  const base = current ?? NO_OVERRIDE;
+  let width = input.width ?? base.viewportWidth;
+  let height = input.height ?? base.viewportHeight;
+  const natural = width > height ? 'landscape' : 'portrait';
+  if (orientation !== undefined && orientation !== natural) [width, height] = [height, width];
+  const isMobile = input.isMobile ?? base.isMobile;
+  const hasTouch = input.hasTouch ?? base.hasTouch;
+  return {
+    presetId: CUSTOM_DEVICE_ID,
+    labelKey: CUSTOM_DEVICE_LABEL_KEY,
+    viewportWidth: width,
+    viewportHeight: height,
+    deviceScaleFactor: input.deviceScaleFactor ?? base.deviceScaleFactor,
+    userAgent: input.userAgent ?? base.userAgent,
+    orientation: orientation ?? natural,
+    hasTouch,
+    isMobile,
+    ...(isMobile || hasTouch ? { certificationNotice: 'emulated_not_real_device' as const } : {}),
+  };
 }
 
 export interface MixedDpiInput {

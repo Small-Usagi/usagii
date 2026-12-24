@@ -66,6 +66,7 @@ export function isGenUiOrUserPromptTool(name: string): boolean {
 const PARENT_ONLY_BROWSER_TOOLS = new Set<string>([
   'browsernavigate',
   'browserinteract',
+  'browsersetviewport',
   'browserrequestcredentialfill',
   'browserfallbackagent',
 ]);

@@ -279,7 +279,6 @@ describe('Harnesses settings section', () => {
     const picker = within(view.getByRole('dialog', { name: 'Model' }));
     expect(picker.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
       'OpenAI Codex',
-      'Fake',
     ]);
     fireEvent.click(picker.getByRole('tab', { name: 'OpenAI Codex' }));
     fireEvent.click(picker.getByRole('option', { name: 'Default model' }));

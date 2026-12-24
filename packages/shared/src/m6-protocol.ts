@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
+import { modelModalitySchema } from './model-controls';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
+import { planAccessSchema } from './subscription-access';
 
 const PROTOCOL_VERSION = 1 as const;
 
@@ -77,9 +79,6 @@ export const OPENROUTER_BASE_URLS = {
   anthropic: 'https://openrouter.ai/api',
 } as const;
 export const OPENROUTER_MODELS_ENDPOINT = '/api/v1/models';
-
-export const modelModalitySchema = z.enum(['text', 'image', 'audio', 'video', 'pdf']);
-export type ModelModality = z.infer<typeof modelModalitySchema>;
 
 /** One manually-entered (or fetched) model id of an endpoint, with optional metadata and capabilities. */
 export const endpointModelSchema = z.strictObject({
@@ -216,27 +215,23 @@ export type NormalizedUsage = z.infer<typeof normalizedUsageSchema>;
  * Create (no `providerId`; the engine derives `custom:<slug>`) or update a custom endpoint.
  * Never carries a key: keys travel only over the native private channel (D5).
  */
-export const customProviderUpsertSchema = z
-  .strictObject({
-    providerId: z
-      .union([z.literal('openrouter'), z.string().regex(CUSTOM_PROVIDER_ID_RE)])
-      .optional(),
-    displayName: safeStr(80),
-    apiStyle: providerApiStyleSchema,
-    useWith: providerUseWithSchema,
-    useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
-    baseUrl: z.string().url().max(256),
-    models: z.array(endpointModelSchema).max(256),
-    modelsEndpoint: safeStr(128).optional(),
-    compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
-    accessMode: z.enum(['api_key', 'local']).optional(),
-    accountAlias: safeStr(80).optional(),
-    enabled: z.boolean().optional(),
-  })
-  .refine(({ providerId, models }) => providerId === 'openrouter' || models.length > 0, {
-    path: ['models'],
-    message: 'Custom endpoints require at least one model',
-  });
+export const customProviderUpsertSchema = z.strictObject({
+  providerId: z
+    .union([z.literal('openrouter'), z.string().regex(CUSTOM_PROVIDER_ID_RE)])
+    .optional(),
+  displayName: safeStr(80),
+  apiStyle: providerApiStyleSchema,
+  useWith: providerUseWithSchema,
+  useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
+  baseUrl: z.string().url().max(256),
+  /** May be empty: a server that needs a key can only list its models once the key is saved. */
+  models: z.array(endpointModelSchema).max(256),
+  modelsEndpoint: safeStr(128).optional(),
+  compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
+  accessMode: z.enum(['api_key', 'local']).optional(),
+  accountAlias: safeStr(80).optional(),
+  enabled: z.boolean().optional(),
+});
 export type CustomProviderUpsert = z.infer<typeof customProviderUpsertSchema>;
 
 /**
@@ -248,6 +243,13 @@ export const providerEnableSchema = z.strictObject({
   enabled: z.boolean(),
 });
 export type ProviderEnable = z.infer<typeof providerEnableSchema>;
+
+/** Sets only the nickname (`displayName`) of a built-in or custom record. */
+export const providerRenameSchema = z.strictObject({
+  providerId: safeStr(64),
+  displayName: safeStr(80),
+});
+export type ProviderRename = z.infer<typeof providerRenameSchema>;
 
 /** Sets the assigned real harness ids on any built-in or custom provider. */
 export const providerBindingsSetSchema = z.strictObject({
@@ -321,24 +323,6 @@ export type ProviderTestResult = z.infer<typeof providerTestResultSchema>;
 export function makeModelRouteId(harnessId: string, providerId: string, modelId: string): string {
   return `${harnessId}::${providerId}::${modelId}`;
 }
-
-/**
- * @primitive SUBSCRIPTION_ALLOWED_HARNESSES & allowedHarnessesForSubscription
- * @invariants
- * - Disjoint vendor-official allowlist mapping each consumer subscription provider to the official
- *   CLI harness(es) permitted under `OfficialBinaryRoute`.
- * - Never permits cross-vendor or third-party harnesses to consume a vendor subscription.
- * @consumers ProviderRegistryService, DurableChatService, model-catalog, ProvidersPanel, CustomEndpoints
- */
-export const SUBSCRIPTION_ALLOWED_HARNESSES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    'claude-subscription': ['claude-code'],
-    'chatgpt-subscription': ['codex'],
-    'gemini-subscription': ['antigravity'],
-    'grok-subscription': ['grok-build'],
-    'github-copilot': ['copilot-cli'],
-    'opencode-go': ['opencode'],
-  });
 
 /**
  * Providers that support both CLI OAuth and direct API key authentication
@@ -426,19 +410,6 @@ export function matchesProviderSearch(
   }
   const aliases = PROVIDER_SEARCH_ALIASES[provider.providerId];
   return aliases ? aliases.some((alias) => alias.includes(q)) : false;
-}
-
-/** Returns the official CLI harness IDs permitted to carry a consumer subscription provider. */
-export function allowedHarnessesForSubscription(providerId: string): readonly string[] {
-  return SUBSCRIPTION_ALLOWED_HARNESSES[providerId] ?? [];
-}
-
-/** Returns the consumer subscription provider ID associated with an official CLI harness, or null. */
-export function subscriptionProviderForHarness(harnessId: string): string | null {
-  for (const [providerId, harnesses] of Object.entries(SUBSCRIPTION_ALLOWED_HARNESSES)) {
-    if (harnesses.includes(harnessId)) return providerId;
-  }
-  return null;
 }
 
 const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
@@ -821,8 +792,13 @@ export const M6_MESSAGE_TYPES = [
   'provider.upsert.result',
   'provider.enable',
   'provider.enable.result',
+  'provider.rename',
+  'provider.rename.result',
   'provider.bindings.set',
   'provider.bindings.set.result',
+  'provider.plan.access.get',
+  'provider.plan.signin.start',
+  'provider.plan.access',
   'provider.delete',
   'provider.delete.result',
   'provider.models.fetch',
@@ -855,8 +831,18 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope('provider.upsert.result', z.strictObject({ provider: providerRecordSchema })),
   envelope('provider.enable', providerEnableSchema),
   envelope('provider.enable.result', z.strictObject({ provider: providerRecordSchema })),
+  envelope('provider.rename', providerRenameSchema),
+  envelope('provider.rename.result', z.strictObject({ provider: providerRecordSchema })),
   envelope('provider.bindings.set', providerBindingsSetSchema),
   envelope('provider.bindings.set.result', z.strictObject({ provider: providerRecordSchema })),
+  // `refresh` re-runs the harness sign-in checks; without it the last known states are returned.
+  envelope('provider.plan.access.get', z.strictObject({ refresh: z.boolean().optional() })),
+  // The user was sent to a harness's own sign-in; the engine re-checks that pair until it succeeds.
+  envelope(
+    'provider.plan.signin.start',
+    z.strictObject({ providerId: safeStr(64), harnessId: safeStr(64) }),
+  ),
+  envelope('provider.plan.access', z.strictObject({ access: z.array(planAccessSchema).max(16) })),
   envelope(
     'provider.delete',
     z.strictObject({ providerId: z.string().regex(CUSTOM_PROVIDER_ID_RE) }),

@@ -3,6 +3,8 @@ import { StringDecoder } from 'node:string_decoder';
 import {
   type BrowserControlMode,
   type BrowserCredentialFieldKind,
+  type DeviceSnapshot,
+  type DeviceState,
   decodePreviewBrokerMessage,
   encodePreviewBrokerMessage,
   PREVIEW_BROKER_VERSION,
@@ -150,8 +152,8 @@ interface PendingRequest {
  * @invariants
  * - Authenticated NDJSON client talking exclusively to Rust's isolated WebView2 CDP broker over
  *   its per-tab named pipe.
- * - Requires a completed `broker.attach` handshake before `callCdp`, `setControl`, or
- *   `promptCredential`; malformed JSON replies throw `BrokerClientError('malformed')` and
+ * - Requires a completed `broker.attach` handshake before `callCdp`, `setControl`,
+ *   `getDevice`, `setDevice` or `promptCredential`; malformed JSON replies throw `BrokerClientError('malformed')` and
  *   malformed push events are dropped without crashing the socket loop.
  * - `close()` fails all pending waiters, clears event listeners, and unsubscribes transport hooks.
  * @consumers `BrowserAgentService`, `packages/engine/test/preview-broker.test.ts`
@@ -262,6 +264,46 @@ export class BrokerClient {
     if (reply.type !== 'broker.control.ack') {
       throw new BrokerClientError('malformed', 'unexpected control reply type');
     }
+  }
+
+  /** The tab's device emulation as the host, its only writer, has it now. */
+  getDevice(): Promise<DeviceSnapshot> {
+    return this.requestDevice({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('dev'),
+      type: 'broker.device.get',
+      payload: { targetId: this.targetId, sessionHandle: this.sessionHandle },
+    });
+  }
+
+  /**
+   * Asks the host to emulate `device`, or nothing for `null`. With `expectedRevision` the write
+   * happens only if nobody changed the device since; otherwise the reply is not `accepted`.
+   */
+  setDevice(device: DeviceState | null, expectedRevision?: number): Promise<DeviceSnapshot> {
+    return this.requestDevice({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('dev'),
+      type: 'broker.device.set',
+      payload: {
+        targetId: this.targetId,
+        sessionHandle: this.sessionHandle,
+        device,
+        ...(expectedRevision === undefined ? {} : { expectedRevision }),
+      },
+    });
+  }
+
+  private async requestDevice(message: PreviewBrokerMessage): Promise<DeviceSnapshot> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
+    const reply = await this.sendAndWait(message);
+    if (reply.type !== 'broker.device.state') {
+      throw new BrokerClientError('malformed', 'unexpected device reply type');
+    }
+    const { device, revision, effectiveScale, accepted } = reply.payload;
+    return { device, revision, effectiveScale, accepted };
   }
 
   /**

@@ -9,6 +9,11 @@ import {
   type BrowserCredentialFieldKind,
   type BrowserFallbackAction,
   type BrowserInteractAction,
+  type BrowserSetViewportInput,
+  type BrowserSetViewportResult,
+  browserSetViewportInputSchema,
+  type DeviceSnapshot,
+  type DeviceState,
   type Message,
   PROTOCOL_VERSION,
 } from '@usagii/shared';
@@ -29,6 +34,7 @@ import {
   fillStagedCredential,
   verifyCredentialTarget,
 } from './credential-fill';
+import { deviceChangeRequiresReload, resolveViewportDevice } from './device-presets';
 import {
   type AxNode,
   diffSnapshots,
@@ -52,7 +58,14 @@ import { redactSensitiveText, TabCanaryRegistry } from './trace-redaction';
 export type BrowserHostSession = BrowserCdp &
   Pick<
     BrokerClient,
-    'attach' | 'close' | 'onClose' | 'onEvent' | 'promptCredential' | 'setControl'
+    | 'attach'
+    | 'close'
+    | 'getDevice'
+    | 'onClose'
+    | 'onEvent'
+    | 'promptCredential'
+    | 'setControl'
+    | 'setDevice'
   >;
 
 export type BrowserHostTabFrame = Extract<Message, { type: 'browser.host.tab' }>['payload'];
@@ -82,6 +95,13 @@ interface BrowserImage {
 
 type ToolOutput = string | { readonly text: string; readonly image: BrowserImage };
 
+/** What Settings allows agents to do in the browser pane. */
+export interface BrowserAgentRules {
+  readonly control: boolean;
+  readonly passwords: boolean;
+  readonly resize: boolean;
+}
+
 export interface BrowserAgentServiceOptions {
   /** Ports of dev servers running for a worktree; read on every call, so a new server counts. */
   readonly devServerPorts?: (worktreePath: string) => readonly number[];
@@ -89,6 +109,38 @@ export interface BrowserAgentServiceOptions {
   readonly credentials?: EphemeralCredentialStore;
   /** Separate headless browser behind `browser_fallback_agent`; it never reaches a preview tab. */
   readonly fallback?: AgentBrowserFallback;
+  /** Current Settings choices, read on every call. Absent means everything is allowed. */
+  readonly agentRules?: (worktreePath: string) => BrowserAgentRules | Promise<BrowserAgentRules>;
+}
+
+/**
+ * @primitive browserRuleRefusal
+ * @invariants Returns the refusal for a tool the Settings disallow, or `undefined` when the tool may run.
+ * @consumers `BrowserAgentService.callTool`, `packages/engine/test/browser-agent-rules.test.ts`
+ */
+export function browserRuleRefusal(
+  tool: BrowserBridgeToolName,
+  rules: BrowserAgentRules,
+): BrowserControlError | undefined {
+  if (!rules.control) {
+    return new BrowserControlError(
+      'CONTROL_OFF',
+      'Browser control is turned off in Settings. Ask the user to turn it on.',
+    );
+  }
+  if (tool === 'browser_request_credential_fill' && !rules.passwords) {
+    return new BrowserControlError(
+      'PASSWORD_REQUESTS_OFF',
+      'Password requests are turned off in Settings. Ask the user to fill it in.',
+    );
+  }
+  if (tool === 'browser_set_viewport' && !rules.resize) {
+    return new BrowserControlError(
+      'RESIZE_OFF',
+      'Screen size changes are turned off in Settings. Ask the user to resize the tab.',
+    );
+  }
+  return undefined;
 }
 
 interface TabState {
@@ -105,6 +157,17 @@ interface TabState {
   url: string;
   /** Last rendered snapshot, the base for `diff`. Dropped on navigation and takeover. */
   lastSnapshot: string | null;
+  /** The agent's own device change that is live now; `null` when there is nothing to undo. */
+  viewport: AgentViewport | null;
+  /** Settles when no device write of ours is on its way to the host. */
+  viewportWork: Promise<unknown>;
+}
+
+interface AgentViewport {
+  /** The user's device, touch button included, from before the agent's first change. */
+  readonly preLeaseDeviceState: DeviceState | null;
+  /** Revision of the agent's last write. A different live revision means the user changed it. */
+  readonly revision: number;
 }
 
 interface ActionContext {
@@ -113,9 +176,12 @@ interface ActionContext {
   readonly world: IsolatedWorld;
   /** Lease-gated CDP: each call re-checks the ticket and aborts on takeover. */
   readonly cdp: BrowserCdp;
+  /** The same gate for host requests other than CDP. */
+  readonly gate: <R>(request: () => Promise<R>) => Promise<R>;
 }
 
 const NAVIGATION_TIMEOUT_MS = 15_000;
+const MAX_VIEWPORT_ATTEMPTS = 3;
 const MAX_SNAPSHOT_FRAMES = 16;
 const MAX_INPUT_CHARS = 16_384;
 const MAX_BADGES = 150;
@@ -192,6 +258,9 @@ function shellOf({ pipeName, tabId }: { pipeName: string; tabId: string }): stri
  * - Subagents may only observe; read-only turns too. A subagent can never request a credential.
  * - A screenshot masks every filled field and is refused while a filled secret is shown anywhere
  *   else on the page, because pixels cannot be scrubbed. Its overlay is removed in `finally`.
+ * - `browser_set_viewport` never writes emulation itself: the host does. Its first change keeps the
+ *   user's device, and Stop, `reset` or deleting the session puts that back unless the user
+ *   changed the device since. `reset` without an own change does nothing.
  * - `browser_fallback_agent` runs a separate headless browser and never attaches to a tab. Opening a
  *   tab's address there needs a broker failure on that tab in the same turn (the engine's opt-in),
  *   is refused during `human_takeover` / `credential_fill` and once a secret was filled into the
@@ -274,6 +343,8 @@ export class BrowserAgentService {
         navigationBlocked: false,
         url: frame.openedUrl,
         lastSnapshot: null,
+        viewport: null,
+        viewportWork: Promise.resolve(),
       });
       return true;
     }
@@ -322,7 +393,9 @@ export class BrowserAgentService {
     this.stoppedTurns.delete(sessionId);
     this.brokerFailures.delete(sessionId);
     this.fallbackSources.delete(sessionId);
-    this.leases.pause(sessionId);
+    // Like Stop, also during a takeover: frees the tab for other sessions and restores its device.
+    const pinned = this.leases.pinnedTab(sessionId);
+    if (pinned !== undefined) this.leases.stopControl(pinned);
     await this.options.fallback?.close(sessionId).catch(() => undefined);
   }
 
@@ -353,6 +426,9 @@ export class BrowserAgentService {
   ): Promise<BrowserToolReply> {
     let tabId: string | undefined;
     try {
+      const rules = await this.options.agentRules?.(caller.worktreePath);
+      const refusal = rules ? browserRuleRefusal(tool, rules) : undefined;
+      if (refusal) throw refusal;
       this.authorize(caller, tool);
       if (tool === 'browser_fallback_agent') {
         tabId = stringArg(args, 'tabId');
@@ -425,7 +501,11 @@ export class BrowserAgentService {
     signal: AbortSignal | undefined,
   ): Promise<ToolOutput> {
     // Captured before queueing: a call that waited through a takeover must not run afterwards.
-    const ticket = this.leases.enter(tabId, caller.sessionId);
+    const ticket = this.leases.enter(
+      tabId,
+      caller.sessionId,
+      tool === 'browser_set_viewport' ? 'viewport' : undefined,
+    );
     const tab = this.tabs.get(tabId) as TabState;
     tab.loopback = allowedLoopbackFor(
       this.options.devServerPorts?.(caller.worktreePath) ?? [],
@@ -455,6 +535,14 @@ export class BrowserAgentService {
         const value = stringArg(args, 'value');
         // Scrolling changes no page state, but refs still have to be current.
         return act('mutate', (ctx) => this.interact(ctx, action, ref, value));
+      }
+      case 'browser_set_viewport': {
+        const parsed = browserSetViewportInputSchema.safeParse(args);
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0];
+          throw invalid(`${issue?.path.join('.') || 'arguments'}: ${issue?.message ?? 'invalid'}`);
+        }
+        return act('viewport', (ctx) => this.setViewport(ctx, parsed.data));
       }
       case 'browser_request_credential_fill': {
         const targetRef = requiredArg(args, 'targetRef');
@@ -489,21 +577,16 @@ export class BrowserAgentService {
           'The tab was redirected to a private address. Navigate somewhere else first.',
         );
       }
-      const cdp: BrowserCdp = {
-        callCdp: <R>(method: string, params?: Record<string, unknown>): Promise<R> => {
-          this.leases.assertCurrent(ticket);
-          signal.throwIfAborted();
-          return new Promise<R>((resolve, reject) => {
-            const onAbort = (): void => reject(new Error('aborted'));
-            signal.addEventListener('abort', onAbort, { once: true });
-            host
-              .callCdp<R>(method, params)
-              .then(resolve, reject)
-              .finally(() => signal.removeEventListener('abort', onAbort));
-          });
-        },
+      const gate = <R>(request: () => Promise<R>): Promise<R> => {
+        this.leases.assertCurrent(ticket);
+        signal.throwIfAborted();
+        return this.untilAborted(request(), [signal]);
       };
-      return fn({ tab, host, world, cdp });
+      const cdp: BrowserCdp = {
+        callCdp: <R>(method: string, params?: Record<string, unknown>): Promise<R> =>
+          gate(() => host.callCdp<R>(method, params)),
+      };
+      return fn({ tab, host, world, cdp, gate });
     });
   }
 
@@ -514,6 +597,23 @@ export class BrowserAgentService {
         'Only public web pages and this workspace’s running dev servers can be opened.',
       );
     }
+    await this.untilLoaded(ctx, async () => {
+      const reply = await ctx.cdp.callCdp<{ errorText?: string; loaderId?: string }>(
+        'Page.navigate',
+        { url },
+      );
+      if (reply.errorText) {
+        throw new BrowserControlError('NAVIGATION_BLOCKED', 'The page could not be opened.');
+      }
+      // No loader means a same-document navigation, which fires no load event.
+      return reply.loaderId !== undefined;
+    });
+    const landed = await this.assertLanded(ctx);
+    return `Opened ${redactSensitiveText(landed ?? url)}. Call browser_snapshot to see it.`;
+  }
+
+  /** Runs `start` and, if it says a document is loading, waits for its load event. */
+  private async untilLoaded(ctx: ActionContext, start: () => Promise<boolean>): Promise<void> {
     let onLoad: () => void = () => undefined;
     const loaded = new Promise<void>((resolve) => {
       onLoad = resolve;
@@ -523,19 +623,15 @@ export class BrowserAgentService {
     });
     const timer = setTimeout(onLoad, NAVIGATION_TIMEOUT_MS);
     try {
-      const reply = await ctx.cdp.callCdp<{ errorText?: string; loaderId?: string }>(
-        'Page.navigate',
-        { url },
-      );
-      if (reply.errorText) {
-        throw new BrowserControlError('NAVIGATION_BLOCKED', 'The page could not be opened.');
-      }
-      // No loader means a same-document navigation, which fires no load event.
-      if (reply.loaderId !== undefined) await loaded;
+      if (await start()) await loaded;
     } finally {
       clearTimeout(timer);
       unsubscribe();
     }
+  }
+
+  /** Address of the loaded page; refuses one the agent may not be on. */
+  private async assertLanded(ctx: ActionContext): Promise<string | undefined> {
     const [frame] = await ctx.world.frames(ctx.cdp);
     const landedUrl = frame?.url ?? '';
     if (
@@ -550,7 +646,91 @@ export class BrowserAgentService {
         'The page redirected to a private address.',
       );
     }
-    return `Opened ${redactSensitiveText(frame?.url ?? url)}. Call browser_snapshot to see it.`;
+    return frame?.url;
+  }
+
+  private async setViewport(ctx: ActionContext, input: BrowserSetViewportInput): Promise<string> {
+    const { tab, gate } = ctx;
+    await gate(() => tab.viewportWork);
+    const { before, after } = await this.writeViewport(ctx, input);
+    const requiresReload = deviceChangeRequiresReload(before, after.device);
+    if (requiresReload && input.reload === true) {
+      await this.untilLoaded(ctx, async () => {
+        await ctx.cdp.callCdp('Page.reload');
+        return true;
+      });
+      await this.assertLanded(ctx);
+    }
+    const result: BrowserSetViewportResult = {
+      tabId: tab.opened.tabId,
+      revision: after.revision,
+      applied: after.device,
+      effectiveScale: after.effectiveScale,
+      requiresReload,
+      dirtySinceSnapshot: true,
+    };
+    return JSON.stringify(result);
+  }
+
+  /** Writes against the revision it read, so a toolbar change in between is never overwritten. */
+  private async writeViewport(
+    { tab, host, gate }: ActionContext,
+    input: BrowserSetViewportInput,
+  ): Promise<{ readonly before: DeviceState | null; readonly after: DeviceSnapshot }> {
+    for (let attempt = 0; attempt < MAX_VIEWPORT_ATTEMPTS; attempt += 1) {
+      const live = await gate(() => host.getDevice());
+      const own = tab.viewport?.revision === live.revision ? tab.viewport : null;
+      if (input.mode === 'reset' && !own) {
+        // The live device is the user's: the agent changed nothing, or they picked one since.
+        tab.viewport = null;
+        this.layoutChanged(tab);
+        return { before: live.device, after: live };
+      }
+      const preLeaseDeviceState = own ? own.preLeaseDeviceState : live.device;
+      const undone = input.mode === 'reset';
+      const next =
+        input.mode === 'reset'
+          ? preLeaseDeviceState
+          : resolveViewportDevice({ ...input, mode: input.mode }, live.device);
+      const after = await gate(() => {
+        const write = host.setDevice(next, live.revision).then((reply) => {
+          if (reply.accepted) {
+            tab.viewport = undone ? null : { preLeaseDeviceState, revision: reply.revision };
+            this.layoutChanged(tab);
+          }
+          return reply;
+        });
+        // Recorded even if a takeover ends this action first, so that Stop can still undo it.
+        tab.viewportWork = write.catch(() => undefined);
+        return write;
+      });
+      if (after.accepted) return { before: live.device, after };
+    }
+    throw new BrowserControlError(
+      'TAB_BUSY',
+      'The user is changing the device of this tab. Try again later.',
+    );
+  }
+
+  private layoutChanged(tab: TabState): void {
+    tab.refs.invalidate();
+    tab.lastSnapshot = null;
+    this.leases.markDirty(tab.opened.tabId);
+  }
+
+  /** Puts the user's device back after the agent's changes, unless the user changed it since. */
+  private restoreViewport(tab: TabState): void {
+    tab.viewportWork = tab.viewportWork
+      .then(async () => {
+        const { viewport } = tab;
+        if (!viewport || this.tabs.get(tab.opened.tabId) !== tab) return;
+        tab.viewport = null;
+        const { host } = await this.pageFor(tab);
+        // The host refuses device writes until it knows that the user no longer holds the tab.
+        await tab.control.catch(() => undefined);
+        await host.setDevice(viewport.preLeaseDeviceState, viewport.revision);
+      })
+      .catch(() => undefined);
   }
 
   private async readTrees({ tab, world, cdp }: ActionContext, allFrames = false) {
@@ -1008,6 +1188,10 @@ export class BrowserAgentService {
       this.leases.takeOver(tabId, 'user_input');
       return;
     }
+    if (method === 'Usagii.deviceChanged') {
+      this.layoutChanged(tab);
+      return;
+    }
     if (method !== 'Page.frameNavigated') return;
     const frame = params.frame as { id?: string; parentId?: string; url?: string } | undefined;
     if (!frame?.id) return;
@@ -1046,6 +1230,8 @@ export class BrowserAgentService {
         tab.navigationBlocked = false;
       }
       if (tab.page) this.syncControl(tab);
+      // Stop, not a turn end: a paused session keeps the tab and its device.
+      if (lease.mode === 'idle' && lease.ownerSessionId === null) this.restoreViewport(tab);
     }
     this.push('browser.control.state', this.controlState());
   }

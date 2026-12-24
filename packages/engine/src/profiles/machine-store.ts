@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
@@ -9,7 +10,8 @@ import { z } from 'zod';
  * - Stores discovered CLI binaries (`HarnessRegistry` probe cache), installed optional tools/WASMs,
  *   and WSL2 distro inventory strictly at machine level so switching or creating profiles NEVER
  *   loses installed harnesses or forces re-probing/reinstallation.
- * - Uses atomic write-temp-and-rename updates; contains zero user credentials or profile-scoped data.
+ * - Uses atomic write-temp-and-rename updates (UUID temp names, so writes in the same
+ *   millisecond never collide; a failed write removes its temp file); contains zero user credentials or profile-scoped data.
  * @consumers `ProfileManager`, `ToolManager`, `HarnessRegistry`, `packages/engine/test/profiles.test.ts`
  */
 
@@ -86,9 +88,18 @@ export class MachineStore {
 
   private persist(next: MachineState): void {
     mkdirSync(dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.${process.pid}.${this.now()}.tmp`;
-    writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
-    renameSync(tmp, this.filePath);
+    const tmp = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
+      renameSync(tmp, this.filePath);
+    } catch (error) {
+      try {
+        rmSync(tmp, { force: true });
+      } catch {
+        // Best effort: the write error below is the one the caller needs.
+      }
+      throw error;
+    }
   }
 
   getState(): MachineState {

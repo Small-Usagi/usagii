@@ -2,6 +2,13 @@ export { Input, type InputProps } from '../../components/primitives/Input';
 export { Select, type SelectOption, type SelectProps } from '../../components/primitives/Select';
 export { Switch, type SwitchProps } from '../../components/primitives/Switch';
 export {
+  PropertyIcon,
+  PropertyPage,
+  type PropertyPageProps,
+  PropertySection,
+  type PropertySectionProps,
+} from './PropertyPage';
+export {
   PropertyGroup,
   type PropertyGroupProps,
   PropertyIdentity,

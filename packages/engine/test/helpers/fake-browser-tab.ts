@@ -1,4 +1,5 @@
 import { compileFunction } from 'node:vm';
+import type { DeviceSnapshot, DeviceState } from '@usagii/shared';
 import type {
   BrowserAgentCaller,
   BrowserHostSession,
@@ -87,6 +88,13 @@ export class FakeTab {
   onPrompt: (ref: string) => Promise<'staged' | 'canceled' | 'failed'> = async () => 'canceled';
   /** Decides what a point hits; default is the element under test. */
   hit: (x: number, y: number) => FakeElement | null = () => null;
+  /** Live device as the Rust store keeps it, and every write that got through. */
+  device: DeviceState | null = null;
+  revision = 0;
+  scale = 1;
+  readonly deviceWrites: (DeviceState | null)[] = [];
+  /** Runs before a device write is judged. */
+  beforeDevice: () => void | Promise<void> = () => undefined;
   private readonly handlers = new Set<
     (event: { method: string; params: Record<string, unknown> }) => void
   >();
@@ -106,7 +114,31 @@ export class FakeTab {
     this.emit('Page.frameNavigated', { frame: { id: 'main', url } });
   }
 
+  /** The user picks a device in the toolbar. */
+  pickDevice(device: DeviceState | null): void {
+    this.device = device;
+    this.revision += 1;
+    this.emit('Usagii.deviceChanged');
+  }
+
+  private snapshot(accepted: boolean): DeviceSnapshot {
+    const { device, revision, scale: effectiveScale } = this;
+    return { device, revision, effectiveScale, accepted };
+  }
+
   readonly host = {
+    getDevice: async () => this.snapshot(true),
+    setDevice: async (device: DeviceState | null, expected?: number) => {
+      await this.beforeDevice();
+      if (/^(human_takeover|credential_fill)/.test(this.controls.at(-1) ?? '')) {
+        throw new Error('automation_blocked');
+      }
+      if (expected !== undefined && expected !== this.revision) return this.snapshot(false);
+      this.device = device;
+      this.revision += 1;
+      this.deviceWrites.push(device);
+      return this.snapshot(true);
+    },
     attach: async () => {
       if (this.down) throw new Error('pipe closed');
       return { targetId: 't', sessionHandle: 's', isolationVerdict: 'proven' as const };

@@ -6,6 +6,8 @@ export interface EngineCliArgs {
   readonly version: boolean;
   /** Runs the local stdio MCP bridge for `spawn_subagent` without acquiring the engine lock (R7). */
   readonly mcpSpawnBridge?: boolean;
+  /** Runs the small program harnesses start to reach one of the user's MCP servers through the engine. */
+  readonly mcpRelay?: boolean;
 }
 
 /** Parses CLI flags for the Usagii per-user engine binary. */
@@ -15,6 +17,7 @@ export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
   let profileDb: string | undefined;
   let version = false;
   let mcpSpawnBridge = false;
+  let mcpRelay = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -22,6 +25,8 @@ export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
       version = true;
     } else if (arg === '--mcp-spawn-bridge') {
       mcpSpawnBridge = true;
+    } else if (arg === '--mcp-relay') {
+      mcpRelay = true;
     } else if (arg === '--pipe') {
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) {
@@ -52,5 +57,6 @@ export function parseEngineArgs(argv: readonly string[]): EngineCliArgs {
     ...(profileDb === undefined ? {} : { profileDb }),
     version,
     ...(mcpSpawnBridge ? { mcpSpawnBridge: true } : {}),
+    ...(mcpRelay ? { mcpRelay: true } : {}),
   };
 }

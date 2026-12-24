@@ -15,6 +15,8 @@ type ImportRequest = Extract<Message, { type: 'theme.import.file' }>['payload'];
 
 export type AppearanceOperation = 'load' | 'save' | 'scan' | 'import';
 export type SlotTarget = 'light' | 'dark';
+/** The setting that holds a picked theme. */
+export type ThemeSlotKey = 'lightSlot' | 'darkSlot' | 'codeLightSlot' | 'codeDarkSlot';
 
 /** Structural subset of `createEngineIpc` so tests can inject a fake. */
 export interface AppearanceSessionIpc {
@@ -36,7 +38,8 @@ export interface AppearanceSession {
   setSettings(patch: Partial<AppearanceSettings>): Promise<void>;
   rescan(): Promise<void>;
   importFile(path: string): Promise<void>;
-  selectDiscovery(entry: ThemeScanEntry, target: SlotTarget): Promise<void>;
+  /** Imports a scanned theme and puts it in `key`, the app's slot for `target` when left out. */
+  selectDiscovery(entry: ThemeScanEntry, target: SlotTarget, key?: ThemeSlotKey): Promise<void>;
   dispose(): void;
 }
 
@@ -180,7 +183,7 @@ export function createAppearanceSession(ipc: AppearanceSessionIpc): AppearanceSe
       });
     },
 
-    selectDiscovery: (entry, target) => {
+    selectDiscovery: (entry, target, key) => {
       if (!ready()) {
         return Promise.resolve();
       }
@@ -193,7 +196,7 @@ export function createAppearanceSession(ipc: AppearanceSessionIpc): AppearanceSe
           throw new SessionError(INVALID_SETTINGS_CODE);
         }
         phase('save');
-        await save({ [target === 'light' ? 'lightSlot' : 'darkSlot']: theme.themeId });
+        await save({ [key ?? (target === 'light' ? 'lightSlot' : 'darkSlot')]: theme.themeId });
       });
     },
 

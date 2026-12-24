@@ -2,6 +2,7 @@ import type { BrowserControlLeaseState, BrowserControlMode } from '@usagii/share
 
 export type BrowserControlErrorCode =
   | 'USER_TAKEN_OVER'
+  | 'CREDENTIAL_FILL_ACTIVE'
   | 'REOBSERVE_REQUIRED'
   | 'CONTROL_STOPPED'
   | 'TAB_BUSY'
@@ -22,6 +23,9 @@ export type BrowserControlErrorCode =
   | 'CREDENTIAL_BINDING_MISMATCH'
   | 'CREDENTIAL_CANCELED'
   | 'CREDENTIAL_FILL_REJECTED'
+  | 'CONTROL_OFF'
+  | 'PASSWORD_REQUESTS_OFF'
+  | 'RESIZE_OFF'
   | 'BROWSER_UNAVAILABLE';
 
 /** Typed refusal returned to the agent. Messages never carry page data or secret material. */
@@ -45,8 +49,11 @@ export interface BrowserControlLease {
   readonly activeActionAbort: AbortController | null;
 }
 
-/** `observe` clears the dirty flag; `mutate` needs a clean one; `navigate` needs neither. */
-export type BrowserActionKind = 'observe' | 'mutate' | 'navigate';
+/**
+ * `observe` clears the dirty flag; `mutate` needs a clean one; `navigate` and `viewport` need
+ * neither and leave the tab dirty.
+ */
+export type BrowserActionKind = 'observe' | 'mutate' | 'navigate' | 'viewport';
 
 /** Lease state captured when a tool call enters; every later step is checked against it. */
 export interface BrowserActionTicket {
@@ -128,10 +135,16 @@ export class BrowserControlLeaseManager {
   }
 
   /** Captures the epoch a tool call must still see at every later step. */
-  enter(tabId: string, sessionId: string): BrowserActionTicket {
+  enter(tabId: string, sessionId: string, kind?: BrowserActionKind): BrowserActionTicket {
     const lease = this.leases.get(tabId);
     if (!lease || lease.ownerSessionId !== sessionId) {
       throw new BrowserControlError('CONTROL_STOPPED', 'This session no longer controls the tab.');
+    }
+    if (kind === 'viewport' && lease.mode === 'credential_fill') {
+      throw new BrowserControlError(
+        'CREDENTIAL_FILL_ACTIVE',
+        'The user is filling in a credential. Change the viewport after that.',
+      );
     }
     if (lease.mode !== 'agent') throw new BrowserControlError('USER_TAKEN_OVER', TAKEN_OVER);
     return { tabId, sessionId, expectedEpoch: lease.leaseEpoch, mode: 'agent' };
@@ -164,7 +177,7 @@ export class BrowserControlLeaseManager {
     }
     const controller = new AbortController();
     lease.activeActionAbort = controller;
-    if (kind === 'navigate') lease.dirtySinceSnapshot = true;
+    if (kind === 'navigate' || kind === 'viewport') lease.dirtySinceSnapshot = true;
     try {
       const result = await fn(controller.signal);
       // The user may have intervened while the last step ran: never hand its result over.
@@ -177,6 +190,12 @@ export class BrowserControlLeaseManager {
     } finally {
       if (lease.activeActionAbort === controller) lease.activeActionAbort = null;
     }
+  }
+
+  /** The layout changed under the agent: mutating actions need a fresh observation. */
+  markDirty(tabId: string): void {
+    const lease = this.leases.get(tabId);
+    if (lease) lease.dirtySinceSnapshot = true;
   }
 
   takeOver(tabId: string, _reason: 'user_input' | 'button'): boolean {

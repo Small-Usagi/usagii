@@ -5,6 +5,7 @@ import {
   parseUserTurnEnvelope,
   type QueuedFollowUpItem,
   type ThreadListItem,
+  USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
 import { createRoot, createSignal } from 'solid-js';
 import { ComposerAttachMenu } from '../src/components/chat/composer/ComposerAttachMenu';
@@ -37,7 +38,6 @@ import {
   redo,
   replaceDraftText,
   setMentionResolution,
-  toMidStreamPrompt,
   toPlainPrompt,
   undo,
   unwrapMentionPart,
@@ -57,10 +57,7 @@ function makeRegistry(options: { hasGitRepo?: boolean } = {}) {
       { id: 'review', name: 'Reviewer' },
     ],
     threads: () => [{ threadId: 't-1', title: 'Auth Refactor Plan' }],
-    explorerEntries: () => [
-      { relPath: 'src/auth.ts', isDir: false },
-      { relPath: 'src', isDir: true },
-    ],
+    searchProject: async (kind) => (kind === 'file' ? ['src/auth.ts'] : ['src']),
     hasGitRepo: () => options.hasGitRepo ?? true,
     terminalOutput: () => 'npm ERR! token=sk-abc',
   });
@@ -76,7 +73,7 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(refs.some((r) => /^@(file|symbol|diff|terminal|errors)/.test(r))).toBe(false);
   });
 
-  test('! offers scope rows, then scoped results with a literal row', async () => {
+  test('! offers scope rows, then scoped results', async () => {
     const { registry } = makeRegistry();
     const root = await registry.search('!', '');
     const fileScope = root.find((r) => r.ref === '!file:');
@@ -84,7 +81,7 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(root.some((r) => r.ref === '!diff')).toBe(true);
 
     const files = await registry.search('!', 'file:auth');
-    expect(files.map((r) => r.ref)).toEqual(['!file:src/auth.ts', '!file:auth']);
+    expect(files.map((r) => r.ref)).toEqual(['!file:src/auth.ts']);
   });
 
   test('# lists threads by slug and references the picked thread by id', async () => {
@@ -94,15 +91,16 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(rows[0]?.ref).toBe('#thread:t-1');
   });
 
-  test('$ offers the typed skill as a literal row; projects are disabled hints; branches bind in git', async () => {
+  test('$ lists the skills that exist; projects are disabled hints; branches bind in git', async () => {
     const registry = createMentionProviderRegistry();
     bindComposerMentionProviders(registry, {
-      skills: () => [],
+      skills: async () => [{ name: 'release-notes', description: 'Writes them' }],
       projects: () => [{ name: 'Build Tools' }],
-      explorerEntries: () => [{ relPath: 'docs/Release Notes.md', isDir: false }],
+      searchProject: async () => ['docs/Release Notes.md'],
       hasGitRepo: () => true,
     });
-    expect((await registry.search('$', 'deploy')).map((r) => r.ref)).toContain('$deploy');
+    expect((await registry.search('$', '')).map((r) => r.ref)).toEqual(['$release-notes']);
+    expect(await registry.search('$', 'deploy')).toEqual([]);
     const project = (await registry.search('#', 'build')).find((r) => r.kind === 'project');
     expect(project?.disabled).toBe(true);
     expect((await registry.search('!', 'branch:feature/a')).map((r) => r.ref)).toContain(
@@ -421,7 +419,6 @@ describe('atomic mention pills in the ordered draft', () => {
     expect(prompt).toContain('<attached_context');
     const parsed = parseUserTurnEnvelope(prompt);
     expect(parsed.prompt).toBe('@explore fix !file:src/auth.ts');
-    expect(toMidStreamPrompt(draft)).toBe(prompt);
   });
 
   test('a draft without pills stays a plain prompt', () => {
@@ -464,7 +461,7 @@ describe('atomic mention pills in the ordered draft', () => {
       secretWarnings: 0,
       content: 'x',
     });
-    expect(toMidStreamPrompt(resolved)).not.toBe(toMidStreamPrompt(draft));
+    expect(toPlainPrompt(resolved)).not.toBe(toPlainPrompt(draft));
     expect(midStreamDraftIdentity(resolved)).toBe(sent);
     const edited = {
       ...resolved,
@@ -868,10 +865,10 @@ describe('review regressions (PR 9, round 4)', () => {
     const big = setMentionResolution(pill, id, {
       tokenCount: 6000,
       secretWarnings: 0,
-      content: 'あ'.repeat(6000),
+      content: 'あ'.repeat(60_000),
     });
     const wire = toPlainPrompt(big);
-    expect(new TextEncoder().encode(wire).length).toBeLessThanOrEqual(16_384);
+    expect(new TextEncoder().encode(wire).length).toBeLessThanOrEqual(USER_TURN_PROMPT_MAX_BYTES);
     const parsed = parseUserTurnEnvelope(wire);
     expect(parsed.prompt).toBe('!terminal look');
     expect(parsed.refs.map((r) => r.ref)).toEqual(['!terminal']);

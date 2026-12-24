@@ -27,6 +27,7 @@ import { waitIdle } from './helpers/timing';
 interface Launch {
   readonly harnessId: string;
   readonly args: readonly string[];
+  images?: TurnInput['images'];
   approval?: ApprovalResolution;
   execApproval?: ApprovalResolution;
 }
@@ -57,6 +58,7 @@ class CapturingAdapter implements AdapterContract {
 
   start(turn: TurnInput): AsyncIterable<AdapterEvent> {
     const { approvals, record, threadId, behaviour } = this;
+    record.images = turn.images;
     return (async function* () {
       // Non-interactive modes (allow/deny) settle immediately; `ask` stays pending.
       const pending = approvals.requestApproval({
@@ -300,6 +302,71 @@ describe('per-turn model / effort / permission', () => {
     expect(launches[1]?.approval?.reason).toBe('policy_allow');
   });
 
+  test('pictures reach the harness with their bytes, and a retry sends them again', async () => {
+    const { chat, threadId, launches } = await setup(['fail', 'ok']);
+    const contentBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const image = { mediaType: 'image/png', width: 1, height: 1 };
+    const stored = (await chat.handleCommand(
+      cmd('blob.put', { ...image, contentBase64 }),
+    )) as unknown as { payload: { digest: string } };
+    const failed = accepted(
+      await chat.handleCommand(
+        cmd('thread.send', {
+          threadId,
+          prompt: 'what is this[image: a.png]',
+          parts: [
+            { kind: 'text', text: 'what is this' },
+            { kind: 'image', digest: stored.payload.digest, ...image, label: 'a.png' },
+          ],
+          presetId: 'builder',
+          route: 'acp',
+          harnessId: 'gemini-cli',
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const expected = [{ mediaType: 'image/png', dataBase64: contentBase64, label: 'a.png' }];
+    expect(launches[0]?.images).toEqual(expected);
+    await chat.handleCommand(cmd('turn.retry', { threadId, turnId: failed.turnId }));
+    await waitIdle(chat);
+    expect(launches[1]?.images).toEqual(expected);
+  });
+
+  test('retry with controls uses those instead of the stored ones', async () => {
+    const { chat, threadId, launches } = await setup(['fail', 'ok']);
+    const failed = accepted(
+      await chat.handleCommand(
+        cmd('thread.send', {
+          threadId,
+          prompt: 'go',
+          presetId: 'builder',
+          route: 'acp',
+          harnessId: 'gemini-cli',
+          modelId: 'gemini-2.5-pro',
+          effort: 'max',
+          permission: 'full',
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const retried = accepted(
+      await chat.handleCommand(
+        cmd('turn.retry', {
+          threadId,
+          turnId: failed.turnId,
+          controls: { modelId: 'gemini-2.5-flash', effort: 'high' },
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const agent = await startedAgent(chat, threadId, retried.turnId ?? '');
+    expect(agent?.model).toBe('gemini-2.5-flash');
+    expect(agent?.effort).toBe('high');
+    expect(agent).not.toHaveProperty('permission');
+    expect(launches[1]?.args).toContain('gemini-2.5-flash');
+  });
+
   test('harness.list exposes supportsModel / supportsEffort and the built-in catalog', async () => {
     const { chat } = await setup(['ok']);
     const listed = (await chat.handleCommand(cmd('harness.list', {}))) as unknown as {
@@ -369,9 +436,9 @@ describe('turn control helpers', () => {
     // codex-acp ignores CLI flags, so nothing goes on argv.
     expect(out.args).toEqual([]);
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'read-only' },
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
-      { configId: 'mode', value: 'read-only' },
     ]);
     // Unmapped effort levels and non-read-only permissions add nothing.
     const bare = withTurnArgs(launch, { modelId: null, effort: 'max', permission: 'full' });
@@ -390,9 +457,9 @@ describe('turn control helpers', () => {
       permission: 'read_only',
     });
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'plan' },
       { configId: 'model', value: 'claude-sonnet-4-5' },
       { configId: 'effort', value: 'max' },
-      { configId: 'mode', value: 'plan' },
     ]);
     expect(
       withTurnArgs(launch, { modelId: null, effort: 'default', permission: 'full' }).sessionConfig,

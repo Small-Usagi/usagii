@@ -7,98 +7,11 @@ import {
   PROTOCOL_VERSION,
 } from '@usagii/shared';
 import { AppShell, createNoopQualificationIpc } from '../src/AppShell';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
-import {
-  createEngineIpc,
-  type PayloadOf,
-  type QualificationSessionIpc,
-} from '../src/lib/engine-ipc';
-import { createQualificationSession } from '../src/lib/qualification-session';
-import { QualificationPanel } from '../src/pages/QualificationPanel';
+import { createEngineIpc } from '../src/lib/engine-ipc';
 import { startThemeController } from '../src/theme/apply-theme';
 import type { MediaQueryPort } from '../src/theme/media-queries';
 import { createFakeAppearanceIpc } from './helpers/appearance-ipc';
-
-function createFakeQualificationIpc(options?: {
-  failDiskFullOnSecond?: boolean;
-}): QualificationSessionIpc {
-  const backups: PayloadOf<'qualification.status.result'>['backups'][number][] = [];
-  let updateState: PayloadOf<'qualification.status.result'>['updateState'] = null;
-  let latestBenchmark: PayloadOf<'qualification.status.result'>['latestBenchmark'] = null;
-  let createCalls = 0;
-
-  return {
-    async getQualificationStatus() {
-      return {
-        schemaVersion: 11,
-        protocolVersion: 1,
-        backups: [...backups],
-        updateState,
-        latestBenchmark,
-      };
-    },
-    async createBackup(input) {
-      createCalls++;
-      if (options?.failDiskFullOnSecond && createCalls > 1) {
-        return { backup: null, restoredFromId: null, allowed: false, blocker: 'disk_full' };
-      }
-      const backup = {
-        backupId: input.backupId,
-        filePath: `${input.targetDir}/${input.backupId}.sqlite`,
-        schemaVersion: 11,
-        sha256: 'd'.repeat(64),
-        byteLength: 8192,
-        createdAt: 100,
-        verified: true,
-      };
-      backups.unshift(backup);
-      return { backup, restoredFromId: null, allowed: true, blocker: null };
-    },
-    async restoreBackup(input) {
-      return {
-        backup: backups[0] ?? null,
-        restoredFromId: input.backupId,
-        allowed: true,
-        blocker: null,
-      };
-    },
-    async stageUpdate(input) {
-      updateState = {
-        updateId: input.updateId,
-        targetVersion: input.targetVersion,
-        protocolVersion: input.protocolVersion,
-        artifactSha256: input.artifactSha256,
-        status: input.deferUntilDrain ? 'deferred_until_drain' : 'staged',
-        blocker: null,
-        activeJobCount: input.activeJobCount,
-        stagedPath: input.deferUntilDrain ? null : `C:/updates/${input.updateId}.bin`,
-        updatedAt: 200,
-      };
-      return { updateState, allowed: true, blocker: null };
-    },
-    async runBenchmark(input) {
-      latestBenchmark = {
-        benchmarkId: input.benchmarkId,
-        runtimeVersion: 'bun-1.4.0',
-        platform: 'win32',
-        arch: 'x64',
-        corpusDocs: input.corpusDocs,
-        warmFtsMs: 0.25,
-        coldFtsMs: 1.4,
-        cjkChineseHits: 3,
-        cjkJapaneseHits: 3,
-        streamP50Ms: 0.12,
-        streamP95Ms: 0.34,
-        streamP99Ms: 0.45,
-        ipcBytes: 16384,
-        queuePeak: 48,
-        measuredAt: 300,
-      };
-      return { report: latestBenchmark, allowed: true, blocker: null };
-    },
-  };
-}
 
 function createFakeMediaPort(overrides?: {
   forcedColors?: boolean;
@@ -135,40 +48,7 @@ afterEach(() => {
   }
 });
 
-describe('M10 QualificationPanel, accessibility/CJK overrides, and IPC wiring', () => {
-  test('drives backup, disk-full alert, signed update defer/stage, and benchmark runs', async () => {
-    const ipc = createFakeQualificationIpc({ failDiskFullOnSecond: true });
-    const session = createQualificationSession(ipc);
-    await session.load();
-    const i18n = createI18n('en');
-
-    const view = render(() => (
-      <PrimitiveI18nProvider i18n={i18n}>
-        <QualificationPanel session={session} locale="en" />
-      </PrimitiveI18nProvider>
-    ));
-
-    fireEvent.click(view.getByRole('button', { name: 'Create backup' }));
-    await waitFor(() => expect(view.getByText(/backup-m10-manual · v11/)).toBeTruthy());
-
-    fireEvent.click(view.getByRole('button', { name: 'Verify & restore' }));
-    fireEvent.click(view.getByRole('button', { name: 'Defer until drain' }));
-    await waitFor(() => expect(view.getByText(/deferred_until_drain/)).toBeTruthy());
-
-    fireEvent.click(view.getByRole('button', { name: 'Verify & stage' }));
-    await waitFor(() => expect(view.getByText(/Status staged/)).toBeTruthy());
-
-    fireEvent.click(view.getByRole('button', { name: 'Run benchmark' }));
-    await waitFor(() =>
-      expect(view.getByText(/Warm FTS 0.25 ms · Stream p95 0.34 ms · ZH 3 · JA 3/)).toBeTruthy(),
-    );
-
-    // Second backup hits simulated disk_full blocker and displays role="alert".
-    fireEvent.click(view.getByRole('button', { name: 'Create backup' }));
-    await waitFor(() => expect(view.getByRole('alert').textContent).toContain('disk_full'));
-    session.dispose();
-  });
-
+describe('accessibility and CJK overrides, and backup and update IPC wiring', () => {
   test('verifies high-contrast, reduce-motion, reduce-transparency, forced-colors, and 4 locales in AppShell', async () => {
     const root = document.createElement('div');
     const state: AppearanceState = {
@@ -213,12 +93,10 @@ describe('M10 QualificationPanel, accessibility/CJK overrides, and IPC wiring', 
       const settingsBtn = view.getByRole('button', { name: i18n.t('shell.view.settings') });
       fireEvent.click(settingsBtn);
       await waitFor(() =>
-        expect(
-          view.getByRole('tab', { name: i18n.t('shell.settings.qualification') }),
-        ).toBeTruthy(),
+        expect(view.getByRole('tab', { name: i18n.t('updates.page.title') })).toBeTruthy(),
       );
-      fireEvent.click(view.getByRole('tab', { name: i18n.t('shell.settings.qualification') }));
-      await waitFor(() => expect(view.getByText(i18n.t('qual.title'))).toBeTruthy());
+      fireEvent.click(view.getByRole('tab', { name: i18n.t('updates.page.title') }));
+      await waitFor(() => expect(view.getByText(i18n.t('updates.page.description'))).toBeTruthy());
       view.unmount();
     }
   });

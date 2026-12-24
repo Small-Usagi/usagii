@@ -140,7 +140,8 @@ export const slashCommandDefSchema = z.strictObject({
   /** Token without `/`, namespaced like `spawn:explore`. */
   name: z.string().regex(/^[A-Za-z][\w.-]*(?::[\w.-]+)?$/),
   source: slashCommandSourceSchema,
-  description: z.string().max(400).optional(),
+  /** May have several lines; menus show it on one. */
+  description: z.string().max(2_000).optional(),
   /** Prompt template; `$ARGUMENTS` = all args, `$name` / `{{name}}` = one declared argument. */
   template: z.string().max(65_536).optional(),
   argumentsSchema: z.array(slashCommandArgumentSchema).max(16).optional(),
@@ -690,9 +691,6 @@ function truncateUtf8(text: string, maxBytes: number): string {
   while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
   return utf8Decoder.decode(bytes.subarray(0, end));
 }
-
-/** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
-export const USER_TURN_PROMPT_MAX_BYTES = 16_384;
 
 /**
  * Trims attachment content, largest entry first, until the serialized envelope fits `maxBytes`.

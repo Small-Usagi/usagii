@@ -26,7 +26,7 @@ export type SendInput = Parameters<ChatSessionIpc['sendTurn']>[0];
 export interface StoredTurn
   extends Pick<SendInput, 'modelId' | 'effort' | 'permission' | 'providerId'> {
   turnId: string;
-  presetId: 'builder' | 'reviewer';
+  presetId: string;
   route: 'fake' | 'openrouter' | 'acp';
   harnessId?: string | null;
   prompt: string;
@@ -596,6 +596,9 @@ export function createStatefulChatIpc(options?: {
       return harnesses;
     },
 
+    async removeCustomHarness() {
+      return [];
+    },
     async upsertCustomHarness(input) {
       harnesses = [
         ...harnesses.filter((h) => h.harnessId !== input.harnessId),

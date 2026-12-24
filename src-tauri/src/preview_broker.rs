@@ -20,12 +20,13 @@ pub use crate::preview::{
     production_preview_browser_args, validate_preview_data_directory, IsolationProof,
     IsolationVerdict, PREVIEW_WINDOW_LABEL,
 };
+use crate::preview_device::{DeviceError, DeviceSnapshot, DeviceState};
 
 /// Wire version shared with `packages/shared/fixtures/preview-broker-v1.json`.
 pub const PREVIEW_BROKER_VERSION: i64 = 1;
 
 /// All v1 preview broker message types.
-pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 11] = [
+pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 14] = [
     "broker.attach",
     "broker.attach.ack",
     "broker.detach",
@@ -37,6 +38,9 @@ pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 11] = [
     "broker.control.ack",
     "broker.credential.prompt",
     "broker.credential.result",
+    "broker.device.get",
+    "broker.device.set",
+    "broker.device.state",
 ];
 
 /// CDP events forwarded to the attached client as `broker.cdp.event`.
@@ -49,6 +53,19 @@ pub const FORWARDED_CDP_EVENTS: [&str; 3] = [
 /// Host-made event: the user pressed a key or mouse button in a tab an agent drives. CDP has no
 /// `Usagii` domain, so a page cannot produce it.
 pub const HUMAN_INPUT_EVENT: &str = "Usagii.humanInput";
+
+/// Host-made event: the user changed the tab's device, so what an agent saw before is stale.
+pub const DEVICE_CHANGED_EVENT: &str = "Usagii.deviceChanged";
+
+/// CDP methods only [`crate::preview_device::DeviceStore`] may send.
+const DEVICE_CDP_METHODS: [&str; 6] = [
+    "Emulation.clearDeviceMetricsOverride",
+    "Emulation.setDeviceMetricsOverride",
+    "Emulation.setEmitTouchEventsForMouse",
+    "Emulation.setPageScaleFactor",
+    "Emulation.setTouchEmulationEnabled",
+    "Emulation.setUserAgentOverride",
+];
 
 const MAX_ID_CHARS: usize = 64;
 const MAX_LOOPBACK_ENTRIES: usize = 64;
@@ -153,6 +170,20 @@ pub trait CdpTransportBackend: Send + Sync {
     fn prompt_credential(&self, _request: &BrowserCredentialPrompt) -> BrowserCredentialStatus {
         BrowserCredentialStatus::Failed
     }
+
+    /// The tab's device emulation as it is now.
+    fn device(&self) -> DeviceSnapshot {
+        DeviceSnapshot::none()
+    }
+
+    /// Changes the device for an agent. See [`crate::preview_device::DeviceStore::set`].
+    fn set_device(
+        &self,
+        _device: Option<DeviceState>,
+        _expected_revision: Option<u64>,
+    ) -> Result<DeviceSnapshot, DeviceError> {
+        Err(DeviceError::Failed)
+    }
 }
 
 #[cfg(windows)]
@@ -160,6 +191,19 @@ impl CdpTransportBackend for crate::preview::WebView2CdpBackend {
     fn call_method(&self, method: &str, params_json: &str) -> Result<String, BrokerError> {
         self.call_devtools_protocol_method(method, params_json)
             .map_err(|msg| BrokerError::new(BrokerErrorCode::CdpFailed, msg))
+    }
+
+    fn device(&self) -> DeviceSnapshot {
+        crate::preview_device::device_store().snapshot(self.webview().label())
+    }
+
+    fn set_device(
+        &self,
+        device: Option<DeviceState>,
+        expected_revision: Option<u64>,
+    ) -> Result<DeviceSnapshot, DeviceError> {
+        let agent = crate::preview_device::DeviceWriter::Agent;
+        crate::preview_device::native::set(self.webview(), device, agent, expected_revision)
     }
 }
 
@@ -271,6 +315,19 @@ const GUARDED_CDP_METHODS: [&str; 3] = [
     "Target.attachToTarget",
 ];
 
+/// `None` when nothing has to change, also for malformed input, which the caller rejects.
+fn scale_mouse_params(params_json: &str, scale: f64) -> Option<String> {
+    if scale == 1.0 {
+        return None;
+    }
+    let mut params: Value = serde_json::from_str(params_json).ok()?;
+    for axis in ["x", "y"] {
+        let value = params.get(axis)?.as_f64()?;
+        params[axis] = json!(value * scale);
+    }
+    Some(params.to_string())
+}
+
 fn is_valid_cdp_method(method: &str) -> bool {
     let Some((domain, name)) = method.split_once('.') else {
         return false;
@@ -368,6 +425,51 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         }
         let params = json!({ "kind": kind.as_str() }).to_string();
         let _ = self.event_tx.send((HUMAN_INPUT_EVENT.to_string(), params));
+    }
+
+    /// Tells the attached client that the user changed this tab's device.
+    pub fn note_device_changed(&self) {
+        if self.session_handle().is_some() {
+            let event = (DEVICE_CHANGED_EVENT.to_string(), "{}".to_string());
+            let _ = self.event_tx.send(event);
+        }
+    }
+
+    /// Reads the tab's device.
+    pub fn device(
+        &self,
+        peer: &BrokerPeer,
+        target_id: &str,
+        session_handle: &str,
+    ) -> Result<DeviceSnapshot, BrokerError> {
+        self.authorize(peer, target_id, session_handle)?;
+        Ok(self.backend.device())
+    }
+
+    /// Changes the tab's device for the attached agent.
+    pub fn set_device(
+        &self,
+        peer: &BrokerPeer,
+        target_id: &str,
+        session_handle: &str,
+        device: Option<DeviceState>,
+        expected_revision: Option<u64>,
+    ) -> Result<DeviceSnapshot, BrokerError> {
+        self.authorize(peer, target_id, session_handle)?;
+        self.backend
+            .set_device(device, expected_revision)
+            .map_err(|error| match error {
+                DeviceError::Invalid => {
+                    BrokerError::new(BrokerErrorCode::Malformed, "device is out of range")
+                }
+                DeviceError::NotAgent => BrokerError::new(
+                    BrokerErrorCode::AutomationBlocked,
+                    "the user controls this tab",
+                ),
+                DeviceError::Failed => {
+                    BrokerError::new(BrokerErrorCode::CdpFailed, "device emulation failed")
+                }
+            })
     }
 
     /// Checks isolation, peer, target and session for a request on an attached connection.
@@ -571,6 +673,20 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
                 "invalid CDP method name",
             ));
         }
+        if DEVICE_CDP_METHODS.contains(&method) {
+            return Err(BrokerError::new(
+                BrokerErrorCode::InvalidMethod,
+                "device emulation goes through broker.device.set",
+            ));
+        }
+        // Chromium takes mouse positions in pane pixels, agents send page pixels: a device that is
+        // scaled down to fit would be clicked in the wrong place.
+        let scaled = if method == "Input.dispatchMouseEvent" {
+            scale_mouse_params(params_json, self.backend.device().effective_scale)
+        } else {
+            None
+        };
+        let params_json = scaled.as_deref().unwrap_or(params_json);
         // Only the guarded methods need their parameters; the others may carry a credential that
         // must not be copied into a `Value`.
         let parsed = if GUARDED_CDP_METHODS.contains(&method) {
@@ -696,6 +812,7 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
     /// Nobody can drive the tab without a connection, so its guards must not outlive one.
     fn release_control(&self) {
         crate::preview::set_agent_control(&self.target_id, AgentControlMode::Idle, Vec::new());
+        self.backend.control_changed(AgentControlMode::Idle);
     }
 
     /// Releases an exclusive session when the pipe drops unexpectedly.
@@ -860,6 +977,8 @@ fn extra_fields(kind: &str) -> Option<&'static [&'static str]> {
             "requester",
             "reason",
         ]),
+        "broker.device.get" => Some(&[]),
+        "broker.device.set" => Some(&["device", "expectedRevision"]),
         _ => None,
     }
 }
@@ -944,6 +1063,26 @@ fn run_broker_frame<V: PeerVerifier, B: CdpTransportBackend>(
                 .ok_or_else(|| malformed("invalid allowedLoopback"))?;
             broker.set_control(peer, target_id, session_handle, mode, loopback)?;
             ("broker.control.ack", json!({}))
+        }
+        "broker.device.get" => {
+            let snapshot = broker.device(peer, target_id, session_handle)?;
+            ("broker.device.state", json!(snapshot))
+        }
+        "broker.device.set" => {
+            // `device` must be there: a missing one must not read as "remove the override".
+            let device = obj
+                .get("device")
+                .and_then(|raw| serde_json::from_value::<Option<DeviceState>>(raw.clone()).ok())
+                .ok_or_else(|| malformed("invalid device"))?;
+            let expected = match obj.get("expectedRevision") {
+                None => None,
+                Some(raw) => Some(
+                    raw.as_u64()
+                        .ok_or_else(|| malformed("invalid expectedRevision"))?,
+                ),
+            };
+            let snapshot = broker.set_device(peer, target_id, session_handle, device, expected)?;
+            ("broker.device.state", json!(snapshot))
         }
         _ => {
             let request = BrowserCredentialPrompt {
@@ -1314,6 +1453,7 @@ impl Win32PipeBrokerServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preview_device::{DeviceStore, DeviceWriter};
     use std::time::Duration;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 
@@ -1328,12 +1468,16 @@ mod tests {
         events: Mutex<Option<EventSender>>,
         release: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
         fail_subscribe: bool,
+        params: Mutex<Vec<String>>,
+        devices: DeviceStore,
+        target: std::sync::OnceLock<String>,
     }
 
     struct FakeBackend(Arc<FakeHost>);
 
     impl CdpTransportBackend for FakeBackend {
-        fn call_method(&self, method: &str, _params: &str) -> Result<String, BrokerError> {
+        fn call_method(&self, method: &str, params: &str) -> Result<String, BrokerError> {
+            self.0.params.lock().unwrap().push(params.to_string());
             self.0.calls.lock().unwrap().push(method.to_string());
             if matches!(method, "Slow.call" | "Input.dispatchKeyEvent") {
                 if let Some(release) = self.0.release.lock().unwrap().as_ref() {
@@ -1365,6 +1509,26 @@ mod tests {
             self.0.prompts.lock().unwrap().push(request.clone());
             BrowserCredentialStatus::Staged
         }
+
+        fn device(&self) -> DeviceSnapshot {
+            self.0.devices.snapshot(self.0.target.get().unwrap())
+        }
+
+        fn set_device(
+            &self,
+            device: Option<DeviceState>,
+            expected: Option<u64>,
+        ) -> Result<DeviceSnapshot, DeviceError> {
+            let call = |method: &str, params: &str| {
+                self.call_method(method, params)
+                    .map(drop)
+                    .map_err(|err| err.to_string())
+            };
+            let tab = self.0.target.get().unwrap();
+            self.0
+                .devices
+                .set(tab, device, DeviceWriter::Agent, expected, &call)
+        }
     }
 
     struct AnyPeer;
@@ -1387,6 +1551,7 @@ mod tests {
     impl Client {
         /// `target` must be unique per test: control state is process-wide and keyed by it.
         fn connect(target: &str, host: FakeHost) -> Self {
+            host.target.set(target.to_string()).unwrap();
             let host = Arc::new(host);
             let broker = Arc::new(PreviewCdpBroker::new(
                 AnyPeer,
@@ -1553,6 +1718,62 @@ mod tests {
             client.next().await["payload"]["paramsJson"],
             r#"{"kind":"key"}"#
         );
+    }
+
+    fn custom_device() -> Value {
+        json!({
+            "presetId": "custom", "labelKey": "preview.preset.custom",
+            "viewportWidth": 400, "viewportHeight": 800, "deviceScaleFactor": 2,
+            "userAgent": "", "orientation": "portrait", "hasTouch": true, "isMobile": false,
+        })
+    }
+
+    #[tokio::test]
+    async fn device_frames_share_one_revisioned_state_and_clicks_follow_its_scale() {
+        let mut client = Client::connect("preview-9010", FakeHost::default());
+        client.attach().await;
+        client.control("agent", &[]).await;
+        client.host.devices.note_pane("preview-9010", 400.0, 400.0);
+        let set = json!({ "device": custom_device(), "expectedRevision": 0 });
+        let reply = client.request("broker.device.set", set.clone()).await;
+        assert_eq!(reply["type"], "broker.device.state", "{reply}");
+        assert_eq!(reply["payload"]["effectiveScale"], 0.5);
+        assert_eq!(reply["payload"]["accepted"], true);
+        assert_eq!(client.host.calls.lock().unwrap().len(), 4);
+
+        let stale = client.request("broker.device.set", set).await;
+        assert_eq!(stale["payload"]["accepted"], false);
+        let read = client.request("broker.device.get", json!({})).await;
+        assert_eq!(read["payload"]["revision"], reply["payload"]["revision"]);
+
+        let point = json!({ "type": "mousePressed", "x": 200, "y": 300.5 });
+        client.cdp("Input.dispatchMouseEvent", point).await;
+        let sent = client.host.params.lock().unwrap().last().cloned().unwrap();
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!((&sent["x"], &sent["y"]), (&json!(100.0), &json!(150.25)));
+    }
+
+    #[tokio::test]
+    async fn device_writes_need_the_agent_and_the_device_frame() {
+        let mut client = Client::connect("preview-9011", FakeHost::default());
+        client.attach().await;
+        for mode in ["human_takeover", "credential_fill"] {
+            client.control(mode, &[]).await;
+            let set = json!({ "device": custom_device() });
+            let reply = client.request("broker.device.set", set).await;
+            assert_eq!(reply["payload"]["code"], "automation_blocked");
+        }
+        client.control("agent", &[]).await;
+        let missing = client.request("broker.device.set", json!({})).await;
+        assert_eq!(missing["payload"]["code"], "malformed");
+        for method in DEVICE_CDP_METHODS {
+            let reply = client.cdp(method, json!({})).await;
+            assert_eq!(reply["payload"]["code"], "invalid_method", "{method}");
+        }
+        assert!(client.host.calls.lock().unwrap().is_empty());
+        client.broker.note_device_changed();
+        let event = client.next().await;
+        assert_eq!(event["payload"]["method"], DEVICE_CHANGED_EVENT);
     }
 
     #[tokio::test]

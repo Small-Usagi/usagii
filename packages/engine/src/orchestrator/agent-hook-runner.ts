@@ -1,12 +1,14 @@
 import {
   type AgentHookEvent,
   type AgentHookRule,
+  ANY_SERVER_TOOL,
   inferSubagentRoleKind,
   type SandboxPolicy,
   type SubagentProfile,
   type SubagentToolPolicy,
 } from '@usagii/shared';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
+import { windowsCmdExe } from '../process/windows-cmd';
 import {
   canonicalizeToolName,
   isGenUiOrUserPromptTool,
@@ -261,7 +263,8 @@ export function withLegacyHookEnv(env: Record<string, string>): Record<string, s
 
 /**
  * @primitive defaultHookCommandExecutor
- * @invariants Runs a hook command in the platform shell (`cmd.exe /d /s /c` on Windows,
+ * @invariants Runs a hook command in the platform shell (`windowsCmdExe() /d /s /c` on
+ * Windows: the system-directory `cmd.exe`, never one found in the worktree cwd, window hidden;
  * `/bin/sh -c` elsewhere) with a minimal environment (`buildSafeChildEnv`: OS runtime keys such as
  * `PATH`, `TEMP`, `HOME` only — never provider keys, tokens or cookies) plus the hook's own
  * `USAGII_HOOK_*` variables (also mirrored as pre-rename `URAURA_HOOK_*`). The process tree is killed at `timeoutMs` or on abort; an
@@ -273,7 +276,7 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
   if (input.signal?.aborted) return { exitCode: null, timedOut: false, output: '' };
   const argv =
     process.platform === 'win32'
-      ? ['cmd.exe', '/d', '/s', '/c', input.command]
+      ? [windowsCmdExe(), '/d', '/s', '/c', input.command]
       : ['/bin/sh', '-c', input.command];
   const proc = Bun.spawn(argv, {
     cwd: input.cwd,
@@ -281,6 +284,7 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
+    windowsHide: true,
   });
   let timedOut = false;
   // Tree kill: the shell's own children (e.g. `bun test` under `cmd /c`) must die with it.
@@ -308,6 +312,47 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
     input.signal?.removeEventListener('abort', kill);
   }
 };
+
+/**
+ * @primitive toolPolicyLookup
+ * @invariants Answers for a call's candidate names (raw, lowercased and canonical id): `deny` > `ask` > `allow` >
+ * `inherit` (also for unlisted). An entry with `*` covers every tool that matches it (`mcp__notes__*`).
+ * `ANY_SERVER_TOOL` (`mcp__*`) only counts for tools no other entry names, and never for Usagii's own. Pure.
+ * @consumers `AgentHookRunner` (subagent roles), `DurableChatService` (the agent of a turn)
+ */
+export function toolPolicyLookup(
+  policies: Readonly<Record<string, SubagentToolPolicy>> | undefined,
+): (names: readonly string[]) => SubagentToolPolicy {
+  const exact = new Map<SubagentToolPolicy, Set<string>>();
+  const globs: { readonly glob: string; readonly policy: SubagentToolPolicy }[] = [];
+  for (const [rawName, policy] of Object.entries(policies ?? {})) {
+    if (rawName === ANY_SERVER_TOOL) continue;
+    if (rawName.includes('*')) globs.push({ glob: rawName, policy });
+    const set = exact.get(policy) ?? new Set<string>();
+    exact.set(policy, set);
+    set.add(rawName.toLowerCase());
+    const canonical = canonicalizeToolName(rawName);
+    if (canonical) set.add(canonical);
+  }
+  return (names) => {
+    const has = (policy: SubagentToolPolicy): boolean =>
+      names.some((name) => {
+        const canonical = canonicalizeToolName(name);
+        const set = exact.get(policy);
+        return (
+          set?.has(name.toLowerCase()) === true ||
+          (canonical !== null && set?.has(canonical) === true) ||
+          globs.some((entry) => entry.policy === policy && globMatch(entry.glob, name))
+        );
+      });
+    const named = (['deny', 'ask', 'allow'] as const).find(has);
+    if (named) return named;
+    const fromServer = names.some((name) =>
+      /^mcp__(?!(?:usagii|usagii-subagents|usagii-computer)__)/i.test(name),
+    );
+    return (fromServer && policies?.[ANY_SERVER_TOOL]) || 'inherit';
+  };
+}
 
 /**
  * @primitive AgentHookRunner
@@ -341,9 +386,7 @@ export class AgentHookRunner {
   private readonly readOnly: boolean;
   private readonly executor: HookCommandExecutor;
   private readonly signal?: AbortSignal;
-  private readonly denied: ReadonlySet<string>;
-  private readonly askTools: ReadonlySet<string>;
-  private readonly allowTools: ReadonlySet<string>;
+  private readonly policyFor: ReturnType<typeof toolPolicyLookup>;
   private readonly pending: string[] = [];
   private readonly pendingSet = new Set<string>();
   private readonly allChanged = new Set<string>();
@@ -358,23 +401,7 @@ export class AgentHookRunner {
     this.executor = options.executor ?? defaultHookCommandExecutor;
     this.signal = options.signal;
 
-    const denied = new Set<string>();
-    const ask = new Set<string>();
-    const allow = new Set<string>();
-    const policies = options.profile.toolPolicies;
-    if (policies) {
-      for (const [rawName, policy] of Object.entries(policies)) {
-        const target =
-          policy === 'deny' ? denied : policy === 'ask' ? ask : policy === 'allow' ? allow : null;
-        if (!target) continue;
-        target.add(rawName.toLowerCase());
-        const canonical = canonicalizeToolName(rawName);
-        if (canonical) target.add(canonical);
-      }
-    }
-    this.denied = denied;
-    this.askTools = ask;
-    this.allowTools = allow;
+    this.policyFor = toolPolicyLookup(options.profile.toolPolicies);
   }
 
   /**
@@ -384,15 +411,7 @@ export class AgentHookRunner {
    * a read-only child) see the same explicit-vs-inherited answer as `beforeToolCall`.
    */
   toolPolicyFor(names: readonly string[]): SubagentToolPolicy {
-    const has = (set: ReadonlySet<string>): boolean =>
-      names.some((name) => {
-        const canonical = canonicalizeToolName(name);
-        return set.has(name.toLowerCase()) || (canonical !== null && set.has(canonical));
-      });
-    if (has(this.denied)) return 'deny';
-    if (has(this.askTools)) return 'ask';
-    if (has(this.allowTools)) return 'allow';
-    return 'inherit';
+    return this.policyFor(names);
   }
 
   /** True when the built-in read-only block applies to this profile. */

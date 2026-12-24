@@ -43,6 +43,8 @@ export interface IndexSearchHit<TId extends string = string> {
   readonly sectionLabel: string;
   readonly entryId?: string;
   readonly label: string;
+  /** Opens what was found (e.g. a sub-page) after the section shows, instead of revealing a row. */
+  readonly onPick?: () => void;
 }
 
 /** Optional search above the navigation. */
@@ -157,6 +159,8 @@ export interface IndexLeaveGuardApi {
 }
 
 const FLASH_MS = 1600;
+/** How long a search hit waits for its row to appear (~1s). */
+const REVEAL_FRAMES = 60;
 
 /**
  * @primitive IndexTabsHost
@@ -240,6 +244,10 @@ export function IndexTabsHost<TId extends string = string>(
 
   // Cross-component channel: child sections write it through IndexSubpageContext, including on unmount.
   const [subpage, setSubpage] = createSignal<IndexSubpage | null>(null, EXTERNAL_STORE_SIGNAL);
+  // Returns nothing: an effect that hands back the page would have it taken for a cleanup.
+  const announceSubpage = (page: IndexSubpage | null): void => {
+    setSubpage(page);
+  };
   const [headerSearch, setHeaderSearch] = createSignal<IndexHeaderSearch | null>(
     null,
     EXTERNAL_STORE_SIGNAL,
@@ -296,14 +304,30 @@ export function IndexTabsHost<TId extends string = string>(
     if ((restoreFocus || focusInNav) && isShown(toggleEl)) toggleEl?.focus();
   };
 
+  let revealFrame: number | undefined;
+  const cancelReveal = (): void => {
+    if (revealFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(revealFrame);
+    }
+    revealFrame = undefined;
+  };
+  onCleanup(cancelReveal);
+
   const revealEntry = (entryId: string): void => {
+    cancelReveal();
+    let framesLeft = REVEAL_FRAMES;
     const run = (): void => {
+      revealFrame = undefined;
       const row = Array.from(bodyEl?.querySelectorAll<HTMLElement>('[data-setting-id]') ?? []).find(
         (node) => node.getAttribute('data-setting-id') === entryId,
       );
       // The results list that held focus is gone; never leave focus on <body>.
       if (!row) {
-        headingEl?.focus();
+        if (framesLeft === REVEAL_FRAMES) headingEl?.focus();
+        // The section may still be loading its page.
+        framesLeft -= 1;
+        if (framesLeft > 0 && typeof requestAnimationFrame === 'function')
+          revealFrame = requestAnimationFrame(run);
         return;
       }
       row.scrollIntoView?.({ block: 'center' });
@@ -315,12 +339,13 @@ export function IndexTabsHost<TId extends string = string>(
         )
         ?.focus({ preventScroll: true });
     };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    if (typeof requestAnimationFrame === 'function') revealFrame = requestAnimationFrame(run);
     else run();
   };
 
   const pick = (hit: IndexSearchHit<TId>): void => {
     requestLeave(() => {
+      cancelReveal();
       // A hit in the current section can't rely on the section-change reset: leave its sub-page first, so the
       // section's main page (where the hit's row lives) is what gets revealed.
       const page = subpage();
@@ -331,7 +356,8 @@ export function IndexTabsHost<TId extends string = string>(
       props.onChange(hit.sectionId);
       setQuery('');
       setNavOpen(false);
-      if (hit.entryId) revealEntry(hit.entryId);
+      if (hit.onPick) hit.onPick();
+      if (hit.entryId && !hit.onPick) revealEntry(hit.entryId);
       else headingEl?.focus();
     });
   };
@@ -587,7 +613,7 @@ export function IndexTabsHost<TId extends string = string>(
               onScroll();
             }}
           >
-            <IndexSubpageContext value={setSubpage}>
+            <IndexSubpageContext value={announceSubpage}>
               <IndexHeaderSearchContext value={setHeaderSearch}>
                 <IndexLeaveGuardContext value={registerGuard}>
                   {props.children}

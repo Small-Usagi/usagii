@@ -4,6 +4,7 @@ import {
   browserControlModeSchema,
   browserCredentialFieldKindSchema,
 } from './browser-control';
+import { deviceSnapshotSchema, deviceStateSchema } from './browser-device';
 import { ProtocolError } from './errors';
 
 /** Wire protocol version for the isolated preview CDP broker. */
@@ -22,6 +23,9 @@ export const PREVIEW_BROKER_MESSAGE_TYPES = [
   'broker.control.ack',
   'broker.credential.prompt',
   'broker.credential.result',
+  'broker.device.get',
+  'broker.device.set',
+  'broker.device.state',
 ] as const;
 
 export type PreviewBrokerMessageType = (typeof PREVIEW_BROKER_MESSAGE_TYPES)[number];
@@ -160,6 +164,27 @@ export const previewBrokerMessageSchema = z.discriminatedUnion('type', [
       targetId: targetIdSchema,
       sessionHandle: sessionHandleSchema,
       status: z.enum(['staged', 'canceled', 'failed']),
+    }),
+  ),
+  brokerEnvelope(
+    'broker.device.get',
+    z.strictObject({ targetId: targetIdSchema, sessionHandle: sessionHandleSchema }),
+  ),
+  // `expectedRevision` makes the write conditional, so it never replaces a newer user choice.
+  brokerEnvelope(
+    'broker.device.set',
+    z.strictObject({
+      targetId: targetIdSchema,
+      sessionHandle: sessionHandleSchema,
+      device: deviceStateSchema.nullable(),
+      expectedRevision: nonnegativeIntSchema.optional(),
+    }),
+  ),
+  brokerEnvelope(
+    'broker.device.state',
+    deviceSnapshotSchema.extend({
+      targetId: targetIdSchema,
+      sessionHandle: sessionHandleSchema,
     }),
   ),
 ]);

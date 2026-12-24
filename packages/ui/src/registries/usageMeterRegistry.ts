@@ -119,7 +119,7 @@ export function createUsageMeterRegistry(
 /**
  * @primitive usageMeterRegistry
  * @invariants
- * - Default singleton; ships with zero registrations because no real provider quota source exists yet.
- * @consumers `AppShell.tsx` (rail + Settings › Usage), future provider usage adapters
+ * - Default singleton; ships empty; `connectAccountUsage` registers the accounts the engine reads usage of.
+ * @consumers `AppShell.tsx` (rail + Settings › Usage), `lib/account-usage.ts`
  */
 export const usageMeterRegistry: UsageMeterRegistry = createUsageMeterRegistry();

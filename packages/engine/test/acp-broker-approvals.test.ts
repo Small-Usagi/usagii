@@ -10,7 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ApprovalPolicyEngine } from '../src/acp/approvals';
+import { pendingApprovalItemSchema } from '@usagii/shared';
+import { ApprovalPolicyEngine, approvalToolKey, toPendingApprovalItem } from '../src/acp/approvals';
 import {
   isAmbiguousTerminalArgv,
   resolveContainedPath,
@@ -98,6 +99,33 @@ describe('Slice 2 & 3: Worktree Path Guard & Broker (R9)', () => {
     } catch (err) {
       expect((err as WorktreeBrokerError).code).toBe('size_limit');
     }
+  });
+
+  test('terminal/create runs a bare command line in a shell, quotes and globs intact, and never as a plain rule match', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-wt-line-'));
+    tempDirs.push(dir);
+    const opaque: boolean[] = [];
+    const broker = new WorktreeBroker({
+      worktreeRoot: dir,
+      authorizeMutation: async (_kind, _title, _detail, _subject, options) => {
+        opaque.push(options?.opaqueSubject === true);
+        return true;
+      },
+      baseEnv: process.env,
+    });
+    const run = async (command: string) => {
+      const { terminalId } = await broker.terminalCreate({ command });
+      await broker.terminalWaitForExit(terminalId);
+      return broker.terminalOutput(terminalId).output.replace(/\r\n/g, '\n').trim();
+    };
+    expect(await run('echo hello')).toBe('hello');
+    expect(await run("printf '%s|' 'a  b' 'c*' > l.txt && cat l.txt && echo && ls *.txt")).toBe(
+      'a  b|c*|\nl.txt',
+    );
+    // No spaces, yet still two commands: a rule for the first word must not cover it.
+    expect(await run('pwd;ls')).toContain('l.txt');
+    expect(opaque).toEqual([true, true, true]);
+    await broker.disposeAll();
   });
 
   test('enforces mutation approvals for fs/write and terminal/create and bounds terminal output', async () => {
@@ -813,5 +841,46 @@ describe('isAmbiguousTerminalArgv', () => {
     expect(isAmbiguousTerminalArgv('wsl', ['-d', 'Ubuntu', '--', 'npm', 'test'])).toBe(false);
     expect(isAmbiguousTerminalArgv('wsl', ['-e', 'sh', '-c', 'ls'])).toBe(false);
     expect(isAmbiguousTerminalArgv('wsl', ['--unknown', 'x'])).toBe(true);
+  });
+});
+
+describe('approval list items and thread grants', () => {
+  const record = {
+    requestId: 'apr-0fa71f82-1b0a-4ea8-a779-c6451b95dac8',
+    threadId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    turnId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    sessionId: 's',
+    toolCallId: 'toolu_1',
+    toolKey: 'execute:x',
+    toolKind: 'execute',
+  };
+
+  test('a long command stays complete, and nothing can exceed the list limits', () => {
+    const command = `echo "${'long '.repeat(200)}"`;
+    const item = toPendingApprovalItem({ ...record, title: command });
+    expect(item.title).toBe(command);
+    expect(pendingApprovalItemSchema.safeParse(item).success).toBe(true);
+    const huge = toPendingApprovalItem({
+      ...record,
+      title: 'é'.repeat(9000),
+      toolKey: 'k'.repeat(500),
+      toolCallId: 'c'.repeat(500),
+    });
+    expect(pendingApprovalItemSchema.safeParse(huge).success).toBe(true);
+    expect(huge.title.endsWith('é…')).toBe(true);
+  });
+
+  test('allowing a command in the thread covers that exact command only', () => {
+    const key = (command: string, title = command) =>
+      approvalToolKey({ title, rawInput: { command } }, 'execute', title);
+    const start = 'cd "C:/a rather long project folder/app" && echo ';
+    expect(key(`${start}hi`)).not.toBe(key(`${start}hi && rm -rf .`));
+    expect(key(`${start}hi`)).toBe(key(`${start}hi`));
+    // Same readable text once the paths are hidden, different folders.
+    expect(key('rm -rf C:/one', 'rm -rf C:[path]')).not.toBe(
+      key('rm -rf C:/two', 'rm -rf C:[path]'),
+    );
+    expect(key('git push')).toBe('execute:git push');
+    expect(approvalToolKey(undefined, 'edit', 'Edit file')).toBe('edit:Edit file');
   });
 });

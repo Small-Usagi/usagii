@@ -219,7 +219,7 @@ describe('approval observer and lifecycle bridge', () => {
     bridge.onTurnFinished?.(T1, 'c', 'completed', 'completed');
     bridge.onTurnFinished?.(T1, 'd', 'stopped', 'adapter_failed');
     bridge.onTurnFinished?.(T1, 'e', 'stopped', 'interrupted');
-    bridge.onApprovalPending?.(T1, 'apr-1');
+    bridge.onApprovalPending?.(T1, 'apr-1', 'Run');
     bridge.onApprovalSettled?.(T1, 'apr-1', 'reject_once');
     bridge.onApprovalSettled?.(T1, 'apr-2', 'allow_tool_in_thread');
     expect(calls).toEqual([

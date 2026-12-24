@@ -1,4 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog';
+import type { FileDragSource } from '../primitives/controls/file-drop';
 
 /** Per-call picker options. */
 export interface FilePickerOptions {
@@ -25,6 +26,8 @@ export type FilePickerFn = ((
   options?: FilePickerOptions,
 ) => Promise<string | null>) & {
   readonly readBytes?: (path: string) => Promise<Uint8Array>;
+  /** Files dragged onto the window. The shell lets `readBytes` read each dropped image once. */
+  readonly fileDrags?: FileDragSource;
 };
 export type DirectoryPickerFn = (title: string) => Promise<string | null>;
 
@@ -63,6 +66,7 @@ function toBytes(value: unknown): Uint8Array {
 export function createFilePicker(
   openFn: NativeOpenFn = open,
   invokeFn?: AttachmentInvokeFn,
+  fileDrags?: FileDragSource,
 ): FilePickerFn {
   const pick = async (
     title: string,
@@ -88,7 +92,48 @@ export function createFilePicker(
   return Object.assign(pick, {
     readBytes: async (path: string): Promise<Uint8Array> =>
       toBytes(await invokeFn('read_picked_file', { path })),
+    ...(fileDrags ? { fileDrags } : {}),
   });
+}
+
+/** `listen` from Tauri, narrowed to what the drag source needs. */
+export type DragListenFn = (
+  event: string,
+  handler: (payload: unknown) => void,
+) => Promise<() => void>;
+
+/** The shell's `tauri://drag-*` events; their positions are device pixels. */
+export function createTauriFileDrags(listenFn: DragListenFn): FileDragSource {
+  return (listener) => {
+    let live = true;
+    const at = (payload: unknown): { x: number; y: number } => {
+      const position = (payload as { position?: { x: number; y: number } } | null)?.position;
+      const scale = window.devicePixelRatio || 1;
+      return { x: (position?.x ?? -1) / scale, y: (position?.y ?? -1) / scale };
+    };
+    const on = (event: string, handle: (payload: unknown) => void): Promise<() => void> =>
+      listenFn(event, (payload) => {
+        if (live) handle(payload);
+      });
+    const over = (payload: unknown): void => listener({ kind: 'over', ...at(payload) });
+    const stops = [
+      on('tauri://drag-enter', over),
+      on('tauri://drag-over', over),
+      on('tauri://drag-leave', () => listener({ kind: 'leave' })),
+      on('tauri://drag-drop', (payload) => {
+        const paths = (payload as { paths?: unknown } | null)?.paths;
+        listener({
+          kind: 'drop',
+          ...at(payload),
+          paths: Array.isArray(paths) ? paths.filter((path) => typeof path === 'string') : [],
+        });
+      }),
+    ];
+    return () => {
+      live = false;
+      for (const stop of stops) void stop.then((off) => off()).catch(() => undefined);
+    };
+  };
 }
 
 /** Native OS directory picker for importing or creating a project folder. */

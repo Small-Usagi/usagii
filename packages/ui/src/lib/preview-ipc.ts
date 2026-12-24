@@ -2,6 +2,11 @@ import {
   type AnnotationSendPreview,
   type AnnotationShape,
   type CssSpaceRect,
+  DEVICE_STATE_CHANGED_EVENT,
+  type DeviceSnapshot,
+  type DeviceState,
+  type DeviceStateChanged,
+  deviceStateChangedSchema,
   type FrozenFrameMetadata,
   type PreviewTabEvent,
   PreviewTabEventSchema,
@@ -100,20 +105,6 @@ export interface PreviewViewportBounds {
   readonly bottomRightRadius?: number;
 }
 
-export interface PreviewDeviceMetrics {
-  readonly width: number;
-  readonly height: number;
-  readonly scale: number;
-  readonly deviceScaleFactor: number;
-  readonly mobile: boolean;
-  readonly touch: boolean;
-  readonly landscape: boolean;
-  readonly screenWidth?: number;
-  readonly screenHeight?: number;
-  readonly positionX?: number;
-  readonly positionY?: number;
-}
-
 export interface PreviewTabList {
   readonly tabs: readonly PreviewTabSnapshot[];
   readonly activeTabId: string | null;
@@ -154,7 +145,13 @@ export interface PreviewIpcPort {
     opts: { matchCase: boolean; backwards?: boolean },
   ): Promise<string>;
   setTheme?(scheme: 'light' | 'dark' | 'system'): Promise<void>;
-  setDeviceMetrics?(tabId: string, metrics: PreviewDeviceMetrics | null): Promise<void>;
+  /** Emulates `device` in a tab, or nothing for `null`. The host computes the fit. */
+  setDevice?(tabId: string, device: DeviceState | null): Promise<DeviceSnapshot>;
+  getDevice?(tabId: string): Promise<DeviceSnapshot>;
+  /** An agent changed or reset a tab's device. */
+  subscribeDeviceState?(
+    handler: (state: DeviceStateChanged) => void,
+  ): (() => void) | Promise<() => void>;
   openExternal?(url: string): Promise<void>;
   captureTabPreview?(tabId?: string): Promise<string>;
   getTabCapabilities?(tabId: string): Promise<PreviewRuntimeCapabilities>;
@@ -299,7 +296,8 @@ export function createTauriPreviewIpc(
     clearData: () => run<void>('tab_clear_data'),
     find: (tabId, text, opts) => run<string>('tab_find', { tabId, text, opts }),
     setTheme: (scheme) => run<void>('tab_set_color_scheme', { scheme }),
-    setDeviceMetrics: (tabId, metrics) => run<void>('tab_set_device_metrics', { tabId, metrics }),
+    setDevice: (tabId, device) => run<DeviceSnapshot>('tab_set_device', { tabId, device }),
+    getDevice: (tabId) => run<DeviceSnapshot>('tab_get_device', { tabId }),
     openExternal: (url) => run<void>('open_external', { url }),
     captureTabPreview: async (tabId) => {
       const raw = await run<ArrayBuffer | Uint8Array | string>(
@@ -326,6 +324,16 @@ export function createTauriPreviewIpc(
       try {
         return await listen<unknown>('preview-tab-event', ({ payload }) => {
           const result = PreviewTabEventSchema.safeParse(payload);
+          if (result.success) handler(result.data);
+        });
+      } catch (error) {
+        throw new PreviewIpcError(extractErrorCode(error));
+      }
+    },
+    async subscribeDeviceState(handler) {
+      try {
+        return await listen<unknown>(DEVICE_STATE_CHANGED_EVENT, ({ payload }) => {
+          const result = deviceStateChangedSchema.safeParse(payload);
           if (result.success) handler(result.data);
         });
       } catch (error) {

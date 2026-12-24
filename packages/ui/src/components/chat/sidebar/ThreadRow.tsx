@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
 import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
+import { focusField } from '../../../lib/focus-field';
 import { DisclosurePill } from '../../../primitives/controls';
 import {
   Archive,
@@ -200,7 +201,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             type="text"
             value={props.renameDraft}
             aria-label={t('chat.threads.rename')}
-            autofocus
+            ref={focusField}
             onClick={(ev) => ev.stopPropagation()}
             onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
             onBlur={() => props.onCommitRename()}

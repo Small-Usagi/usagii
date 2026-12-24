@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { USER_TURN_PROMPT_MAX_BYTES } from '@usagii/shared';
 import { SqliteEventJournal } from '../src/db/event-journal';
 import { openProfileDb } from '../src/db/open';
 import { createTurnStore, type TurnStorePort } from '../src/db/turn-store';
@@ -818,7 +819,7 @@ describe('startTurn replay classification', () => {
             route: 'fake',
           });
         const first = await send('c-send', 'hi (short rewrite)');
-        const long = 'x'.repeat(20_000);
+        const long = 'x'.repeat(USER_TURN_PROMPT_MAX_BYTES + 1);
         expect(await send('c-send', long)).toMatchObject({ turnId: first.turnId, replayed: true });
         // A new turn still has to fit.
         await expect(send('c-new', long)).rejects.toMatchObject({ code: 'invalid_event' });

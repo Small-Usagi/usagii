@@ -35,7 +35,8 @@ export type WorkerRequest =
   | { op: 'usageRailOp'; method: string; input: unknown }
   | { op: 'hotkeySettingsOp'; method: string; input: unknown }
   | { op: 'projectSettingsOp'; method: string; input: unknown }
-  | { op: 'checkpointOp'; method: string; input: unknown };
+  | { op: 'checkpointOp'; method: string; input: unknown }
+  | { op: 'appOp'; method: string; input: unknown };
 
 type WorkerSuccessReply =
   | ({ ok: true; op: 'open' } & OpenedInWorker)
@@ -61,7 +62,8 @@ type WorkerSuccessReply =
   | { ok: true; op: 'usageRailOp'; result: unknown }
   | { ok: true; op: 'hotkeySettingsOp'; result: unknown }
   | { ok: true; op: 'projectSettingsOp'; result: unknown }
-  | { ok: true; op: 'checkpointOp'; result: unknown };
+  | { ok: true; op: 'checkpointOp'; result: unknown }
+  | { ok: true; op: 'appOp'; result: unknown };
 
 /** Replies from the SQLite worker. */
 export type WorkerReply =
@@ -279,6 +281,16 @@ export class SqliteWorkerClient {
    */
   async checkpointOp<T>(method: string, input?: unknown): Promise<T> {
     return (await this.request({ op: 'checkpointOp', method, input })).result as T;
+  }
+
+  /**
+   * Runs an app settings or secret operation (`AppStore` method) through the serialized worker.
+   * @primitive SqliteWorkerClient.appOp
+   * @invariants `method` is an `AppStore` method; any other rejects with `DbError('malformed')`.
+   * @consumers `AppSettingsService`, `EngineSecretStore`
+   */
+  async appOp<T>(method: string, input?: unknown): Promise<T> {
+    return (await this.request({ op: 'appOp', method, input })).result as T;
   }
 
   private request<Op extends WorkerRequest['op']>(

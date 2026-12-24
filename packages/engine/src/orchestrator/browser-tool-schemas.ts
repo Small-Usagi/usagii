@@ -1,5 +1,10 @@
 import {
+  AGENT_DPR_MAX,
+  AGENT_DPR_MIN,
+  AGENT_VIEWPORT_MAX,
+  AGENT_VIEWPORT_MIN,
   BROWSER_CREDENTIAL_FIELD_KINDS,
+  BROWSER_DEVICE_PRESETS,
   BROWSER_FALLBACK_ACTIONS,
   BROWSER_INTERACT_ACTIONS,
   type BrowserBridgeToolName,
@@ -8,6 +13,12 @@ import {
 const tabId = {
   type: 'string',
   description: 'Browser tab, e.g. preview-1. Omit to keep using your current tab.',
+} as const;
+
+const viewportSide = {
+  type: 'integer',
+  minimum: AGENT_VIEWPORT_MIN,
+  maximum: AGENT_VIEWPORT_MAX,
 } as const;
 
 function tool(
@@ -57,6 +68,36 @@ const DESCRIPTORS = {
       value: { type: 'string', maxLength: 16384 },
     },
     ['action'],
+  ),
+  browser_set_viewport: tool(
+    'browser_set_viewport',
+    'Emulates a phone, tablet or desktop viewport in the visible browser tab: size, rotation, pixel ratio, touch and user agent. mode preset needs presetId; mode custom sets single values; mode reset puts back the device the user had before your changes, and does nothing if you made none. All refs become stale, so take a browser_snapshot afterwards.',
+    {
+      tabId,
+      mode: { type: 'string', enum: ['preset', 'custom', 'reset'] },
+      presetId: { type: 'string', enum: BROWSER_DEVICE_PRESETS.map(({ presetId }) => presetId) },
+      orientation: { type: 'string', enum: ['portrait', 'landscape'] },
+      width: {
+        ...viewportSide,
+        description:
+          'For custom, in CSS pixels. Values you omit keep those of the current device; without one, width and height are required.',
+      },
+      height: viewportSide,
+      deviceScaleFactor: { type: 'number', minimum: AGENT_DPR_MIN, maximum: AGENT_DPR_MAX },
+      isMobile: { type: 'boolean' },
+      hasTouch: { type: 'boolean' },
+      userAgent: {
+        type: 'string',
+        maxLength: 512,
+        description: 'For custom. An empty string keeps the real one.',
+      },
+      reload: {
+        type: 'boolean',
+        description:
+          'Reload the page if the change needs it (requiresReload in the result). Unsaved page input is lost.',
+      },
+    },
+    ['mode'],
   ),
   browser_request_credential_fill: tool(
     'browser_request_credential_fill',

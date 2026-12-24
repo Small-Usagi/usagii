@@ -991,9 +991,9 @@ describe('turn control helpers', () => {
     // codex-acp ignores CLI flags, so nothing goes on argv.
     expect(out.args).toEqual([]);
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'read-only' },
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
-      { configId: 'mode', value: 'read-only' },
     ]);
     // Unmapped effort levels and non-read-only permissions add nothing.
     const bare = withTurnArgs(launch, { modelId: null, effort: 'max', permission: 'full' });
@@ -1012,9 +1012,9 @@ describe('turn control helpers', () => {
       permission: 'read_only',
     });
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'plan' },
       { configId: 'model', value: 'claude-sonnet-4-5' },
       { configId: 'effort', value: 'max' },
-      { configId: 'mode', value: 'plan' },
     ]);
     expect(
       withTurnArgs(launch, { modelId: null, effort: 'default', permission: 'full' }).sessionConfig,

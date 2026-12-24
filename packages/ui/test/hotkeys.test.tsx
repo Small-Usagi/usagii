@@ -202,7 +202,7 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
       </HotkeysProvider>
     ));
 
-    // Find the "Command Palette" row and click Record
+    // Find the "Command Palette" row and click its keys
     const paletteRow = container.querySelector('[data-setting-id="keybindings.palette.toggle"]');
     expect(paletteRow).not.toBeNull();
     const recordBtn = paletteRow?.querySelector('button') as HTMLButtonElement;
@@ -220,7 +220,13 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
       }),
     );
     flush();
-    expect(container.textContent).toContain('Conflicts with Toggle Sidebar');
+    expect(paletteRow?.textContent).toContain('Ctrl+B is already used by Toggle sidebar.');
+    expect(savedSnapshots.length).toBe(0);
+    const inRow = (text: string) =>
+      Array.from(paletteRow?.querySelectorAll('button') ?? []).find(
+        (button) => button.textContent?.trim() === text,
+      ) as HTMLButtonElement;
+    fireEvent.click(inRow('Cancel'));
     expect(savedSnapshots.length).toBe(0);
 
     // Now record a free chord: Ctrl+Shift+P
