@@ -14,7 +14,7 @@ import {
 import { setModalOverlayActive } from './modal-overlay-bridge';
 
 export type ModalShellSize = 'sm' | 'md' | 'lg' | 'xl' | 'palette';
-export type ModalShellLayout = 'default' | 'split';
+export type ModalShellLayout = 'default' | 'split' | 'flush' | 'bare';
 
 /** Props for {@link ModalShell}. */
 export interface ModalShellProps {
@@ -65,6 +65,8 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - The close control is always the 32×32 icon-only pill beside the title (never a text pill). `children` is optional, so a confirm dialog is title + description + `footer` actions with no empty body.
  * - Enforces `size` (`sm | md | lg | xl | palette`) and `dismissible` guard via CSS classes (zero raw literals).
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
+ * - `layout: 'flush'` keeps the visible, padded header and the width of `size`, and gives the body the rest edge to edge: it owns its padding, panes and scrolling.
+ * - `layout: 'bare'` is `flush` without the header: the title is for assistive tech only and there is no close control, so the body starts with its own field and must offer a way out (Cancel); Escape and the backdrop still close it.
  * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm)
  */
 export function ModalShell(props: ModalShellProps): JSX.Element {
@@ -72,6 +74,8 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
   const size = (): ModalShellSize => props.size ?? 'md';
   const isModal = (): boolean => props.modal !== false;
   const isSplit = (): boolean => props.layout === 'split';
+  const isFlush = (): boolean => props.layout === 'flush';
+  const isBare = (): boolean => props.layout === 'bare';
   modalShellIdSeq += 1;
   const fallbackId = `ura-modal-${modalShellIdSeq}`;
   const dialogId = (): string => props.id ?? fallbackId;
@@ -264,7 +268,7 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
             ref={bindFrame}
             data-modal-shell="true"
             data-size={size()}
-            data-layout={isSplit() ? 'split' : 'default'}
+            data-layout={props.layout ?? 'default'}
             style={
               exitingState()
                 ? { ...(isSplit() ? SPLIT_FRAME_STYLE : {}), 'pointer-events': 'none' }
@@ -288,18 +292,32 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
                 event.preventDefault();
               }
             }}
-            class={isSplit() ? SPLIT_FRAME_CLASS : DEFAULT_FRAME_CLASS}
+            class={isSplit() || isFlush() || isBare() ? SPLIT_FRAME_CLASS : DEFAULT_FRAME_CLASS}
           >
             <Show
-              when={isSplit()}
+              when={isSplit() || isBare()}
               fallback={
                 <>
-                  <div class="flex items-start justify-between gap-3">
+                  <div
+                    class={
+                      isFlush()
+                        ? 'flex items-start justify-between gap-3 p-5 pb-4'
+                        : 'flex items-start justify-between gap-3'
+                    }
+                  >
                     {titleBlock()}
                     <Show when={dismissible()}>{closeButton('shrink-0')}</Show>
                   </div>
                   <Show when={props.children !== undefined}>
-                    <div class="min-h-0 flex-1 overflow-y-auto scrollbar-ura">{props.children}</div>
+                    <div
+                      class={
+                        isFlush()
+                          ? 'min-h-0 flex-1 flex flex-col'
+                          : 'min-h-0 flex-1 overflow-y-auto scrollbar-ura'
+                      }
+                    >
+                      {props.children}
+                    </div>
                   </Show>
                 </>
               }
@@ -309,7 +327,9 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
               <div data-modal-header="true" class="sr-only">
                 {titleBlock()}
               </div>
-              <Show when={dismissible()}>{closeButton('absolute top-3 right-4 z-10')}</Show>
+              <Show when={dismissible() && !isBare()}>
+                {closeButton('absolute top-3 right-4 z-10')}
+              </Show>
               <div data-modal-body="true" class="min-h-0 flex-1 flex flex-col">
                 <div class="min-h-0 flex-1 flex flex-col">{props.children}</div>
               </div>

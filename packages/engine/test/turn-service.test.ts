@@ -995,10 +995,10 @@ describe('turn control helpers', () => {
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
     ]);
-    // Unmapped effort levels and non-read-only permissions add nothing.
+    // Unmapped effort levels add nothing. The mode is always set: Codex's own default never asks the user.
     const bare = withTurnArgs(launch, { modelId: null, effort: 'max', permission: 'full' });
     expect(bare.args).toEqual([]);
-    expect(bare.sessionConfig).toBeUndefined();
+    expect(bare.sessionConfig).toEqual([{ configId: 'mode', value: 'workspace-write' }]);
     expect(launch.sessionConfig).toBeUndefined();
   });
 

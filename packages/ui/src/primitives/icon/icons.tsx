@@ -42,6 +42,7 @@ import {
   CheckListIcon,
   CheckmarkCircle02Icon,
   CheckUnread01Icon,
+  CircleDotIcon,
   Clock01Icon,
   ClockFadingIcon,
   CloudServerIcon,
@@ -263,6 +264,8 @@ export const Menu01 = makeIcon(Menu01Icon);
 export const GitWorktree = makeIcon(GitForkIcon);
 export const GitCommitHorizontal = makeIcon(GitCommitIcon);
 export const GitPullRequest = makeIcon(GitPullRequestIcon);
+/** @primitive IssueDot @invariants Thin-stroke semantic Hugeicons glyph wrapper: a GitHub issue. @consumers `<GithubAttachWindow />`, `<ComposerAttachMenu />`, composer and message chips. */
+export const IssueDot = makeIcon(CircleDotIcon);
 export const Globe = makeIcon(Globe02Icon);
 export const History = makeIcon(HistoryIcon);
 export const Home = makeIcon(Home09Icon);

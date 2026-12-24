@@ -144,7 +144,8 @@ export async function scanChats(options: {
       return {
         folder,
         exists: folder === null || folder.startsWith('\\\\') || existsSync(folder),
-        sources: [...new Set(items.map(({ chat }) => chat.source))],
+        // Who still has something to bring in; everyone when nobody has.
+        sources: [...new Set((fresh.length > 0 ? fresh : items).map(({ chat }) => chat.source))],
         chats: fresh.length,
         recentChats: fresh.filter(({ chat }) => chat.updatedAt >= recentFrom).length,
         imported: readable.length - fresh.length,
@@ -153,6 +154,37 @@ export async function scanChats(options: {
       };
     });
   return { projects, failedSources };
+}
+
+/** The imported chats of each project. A chat in a worktree counts to its repository's project. */
+export function importedChatHomes(db: Database, principalId: string): Record<string, string[]> {
+  const projects = new Map(
+    createProjectStore(db, () => Date.now())
+      .listProjects()
+      .map((project) => [folderKey(project.rootPath), project.projectId]),
+  );
+  const rows = db
+    .query<{ thread_id: string; root_path: string }, [string]>(
+      `SELECT e.thread_id, w.root_path
+         FROM command_receipt r
+         JOIN event_log e ON e.seq = r.first_seq AND e.kind = 'thread.created'
+         JOIN thread_worktree w ON w.thread_id = e.thread_id
+        WHERE r.principal_id = ?1 AND r.cmd_id LIKE 'imp-%'`,
+    )
+    .all(principalId);
+  const byRoot = new Map<string, string | undefined>();
+  const homes: Record<string, string[]> = {};
+  for (const { thread_id: threadId, root_path: root } of rows) {
+    if (!byRoot.has(root)) {
+      const main = projects.has(folderKey(root)) ? root : (mainCheckoutOf(root) ?? root);
+      byRoot.set(root, projects.get(folderKey(main)));
+    }
+    const projectId = byRoot.get(root);
+    if (!projectId) continue;
+    homes[projectId] ??= [];
+    homes[projectId].push(threadId);
+  }
+  return homes;
 }
 
 /** The chats of a scan that were picked, oldest first. */
@@ -220,7 +252,8 @@ export async function importChats(options: {
   readonly principalId: string;
   readonly items: FoundProject['items'];
   readonly signal?: AbortSignal | undefined;
-  readonly onProgress?: (done: number) => void;
+  /** After each chat; `added` is false when it was already here, empty or failed. */
+  readonly onProgress?: (done: number, item: FoundProject['items'][number], added: boolean) => void;
 }): Promise<ChatImportResult> {
   const { db, principalId, items } = options;
   // The stores stamp what they write with this clock.
@@ -312,8 +345,10 @@ export async function importChats(options: {
     return added;
   };
 
-  for (const { chat, home } of items) {
+  for (const item of items) {
     if (options.signal?.aborted) break;
+    const { chat, home } = item;
+    const before = chats;
     try {
       const turns = receiptOf(db, principalId, commandOf(chat)) ? [] : (chat.read?.() ?? []);
       const same = turns[0] ? own.find(turns[0]) : undefined;
@@ -348,7 +383,7 @@ export async function importChats(options: {
       console.warn(`[import] a ${chat.source} chat could not be imported`, error);
     }
     done += 1;
-    options.onProgress?.(done);
+    options.onProgress?.(done, item, chats > before);
     await breathe();
   }
   const stopped = done < items.length;

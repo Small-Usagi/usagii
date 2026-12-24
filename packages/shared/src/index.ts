@@ -131,6 +131,13 @@ export {
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
+  GITHUB_EXTRAS,
+  GITHUB_ITEM_MAX,
+  type GithubExtra,
+  type GithubItem,
+  type GithubKind,
+} from './app/github';
+export {
   IMPORT_PROJECT_MAX,
   IMPORT_RECENT_DAYS,
   IMPORT_SOURCES,

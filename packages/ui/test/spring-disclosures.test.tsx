@@ -194,7 +194,7 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
 
   for (const [group, text] of [
     [/^Pinned/, 'Pinned thread'],
-    [/^Workspace/, 'Active thread'],
+    [/^Chat/, 'Active thread'],
   ] as const) {
     // Group toggles carry aria-expanded; thread-row buttons do not (and may share a prefix).
     const trigger = view.getAllByRole('button', { name: group, expanded: true })[0] as HTMLElement;

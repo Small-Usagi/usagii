@@ -8,9 +8,13 @@ import {
   type BrowserAnnotationAttachment,
   type ComposerMentionKind,
   type ComposerTriggerPrefix,
+  composerMentionKindSchema,
+  composerTriggerPrefixOf,
   type EnvelopePillInput,
   fitEnvelopeToBytes,
   formatBrowserAnnotation,
+  type GithubExtra,
+  type GithubKind,
   parseUserTurnEnvelope,
   serializeUserTurnEnvelope,
   USER_TURN_PROMPT_MAX_BYTES,
@@ -68,6 +72,23 @@ export interface MentionDraftPart {
   readonly secretWarnings?: number;
   /** Resolved, already-masked content (absent = the engine expands the bare ref on send). */
   readonly content?: string;
+  /** Set for a pull request or issue: where it is from and what goes along with it. */
+  readonly github?: GithubSource;
+}
+
+/** Whether a mention is a pull request or issue: shown by its title, never as its raw reference. */
+export function isGithubMention(
+  part: MentionDraftPart,
+): part is MentionDraftPart & { readonly mentionKind: GithubKind } {
+  return part.mentionKind === 'pr' || part.mentionKind === 'issue';
+}
+
+export interface GithubSource {
+  readonly repo: string;
+  readonly kind: GithubKind;
+  readonly number: number;
+  readonly include: readonly GithubExtra[];
+  readonly available: readonly GithubExtra[];
 }
 
 /**
@@ -235,6 +256,58 @@ export function insertTextAt(
   }
   const { id, nextSeq } = nextId(state, 'text');
   return insertPartAtPosition({ ...state, nextSeq }, { id, kind: 'text', text }, pos);
+}
+
+/**
+ * Adds an already composed message (a waiting one that is edited) to the end of the draft. What went
+ * along with it comes back as chips; a message this cannot rebuild comes back as the text it was.
+ */
+export function appendPromptToDraft(state: OrderedDraftState, message: string): OrderedDraftState {
+  const { refs, prompt, terminalRuns } = parseUserTurnEnvelope(message);
+  const added: DraftPart[] = [];
+  let { nextSeq } = state;
+  let done = 0;
+  const addText = (text: string): void => {
+    if (text) added.push({ id: `text-${nextSeq++}`, kind: 'text', text });
+  };
+  // Where a reference stands, and not a longer one that starts the same (`!pr:1` in `!pr:12`).
+  const placeOf = (ref: string): number => {
+    let at = prompt.indexOf(ref);
+    while (at >= 0 && /[\w/-]/.test(prompt.charAt(at + ref.length)))
+      at = prompt.indexOf(ref, at + 1);
+    return at;
+  };
+  const places = refs.map((ref) => ({ ref, at: placeOf(ref.ref) })).sort((a, b) => a.at - b.at);
+  for (const { ref, at } of places) {
+    const prefix = composerTriggerPrefixOf(ref.ref.charAt(0));
+    const mentionKind = composerMentionKindSchema.safeParse(ref.kind);
+    if (at < done || !prefix || !mentionKind.success) {
+      added.length = 0;
+      break;
+    }
+    addText(prompt.slice(done, at));
+    mentionInstanceSeq += 1;
+    added.push({
+      id: `mention-${nextSeq++}.${mentionInstanceSeq.toString(36)}`,
+      kind: 'mention',
+      prefix,
+      mentionKind: mentionKind.data,
+      ref: ref.ref,
+      label: ref.label ?? ref.ref.slice(1),
+      ...(ref.content !== undefined ? { content: ref.content } : {}),
+    });
+    done = at + ref.ref.length;
+  }
+  const hasText = state.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
+  if (terminalRuns || added.length === 0) {
+    if (state.parts.length === 0) return createOrderedDraft(message);
+    return insertTextAt(state, hasText ? `\n${message}` : message);
+  }
+  addText(prompt.slice(done));
+  const lineBreak: DraftPart[] = hasText
+    ? [{ id: `text-${nextSeq++}`, kind: 'text', text: '\n' }]
+    : [];
+  return pushUndoSnapshot(state, [...state.parts, ...lineBreak, ...added], nextSeq);
 }
 
 /** Keep review references distinct even when adjacent text is normalized. */
@@ -541,6 +614,7 @@ export function setMentionResolution(
     readonly tokenCount: number;
     readonly secretWarnings: number;
     readonly content?: string;
+    readonly github?: GithubSource;
   },
 ): OrderedDraftState {
   let changed = false;
@@ -552,6 +626,7 @@ export function setMentionResolution(
       tokenCount: resolution.tokenCount,
       secretWarnings: resolution.secretWarnings,
       ...(resolution.content !== undefined ? { content: resolution.content } : {}),
+      ...(resolution.github ? { github: resolution.github } : {}),
     };
   };
   const parts = state.parts.map(updater);
@@ -751,7 +826,7 @@ export function draftTitle(state: OrderedDraftState): string {
   const words = state.parts
     .map((p) => {
       if (p.kind === 'text') return p.text;
-      if (p.kind === 'mention') return `${p.prefix}${p.label}`;
+      if (p.kind === 'mention') return `${isGithubMention(p) ? '' : p.prefix}${p.label}`;
       return p.kind === 'browser_annotation' ? ` ${p.annotation.comment} ` : ' ';
     })
     .join('')

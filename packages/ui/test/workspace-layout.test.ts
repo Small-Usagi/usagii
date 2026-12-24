@@ -255,11 +255,13 @@ describe('workspace layout persistence', () => {
 });
 
 function pressed(view: ReturnType<typeof render>, name: string): string | null {
-  // Only the rail's buttons are toggles; the project picker can carry the same name.
-  const toggle = view
+  const buttons = view
     .getAllByRole('button', { name })
-    .find((button) => button.hasAttribute('aria-pressed'));
-  return toggle?.getAttribute('aria-pressed') ?? null;
+    .filter((el) => el.hasAttribute('aria-pressed'));
+  if (buttons.length !== 1) {
+    throw new Error(`Expected 1 button with aria-pressed for "${name}", found ${buttons.length}`);
+  }
+  return buttons[0]?.getAttribute('aria-pressed') ?? null;
 }
 
 describe('AppShell layout persistence', () => {

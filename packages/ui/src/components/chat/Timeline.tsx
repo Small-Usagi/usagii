@@ -670,10 +670,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               return '';
                           }
                         };
+                        // An imported turn has one time only, so how long it took is not known.
                         const elapsed = () =>
                           currentTurn.startedAt !== undefined &&
                           currentTurn.endedAt !== undefined &&
-                          currentTurn.endedAt >= currentTurn.startedAt
+                          currentTurn.endedAt > currentTurn.startedAt
                             ? duration(currentTurn.endedAt - currentTurn.startedAt)
                             : undefined;
                         let assistantBody: HTMLDivElement | undefined;
