@@ -3089,19 +3089,22 @@ body,
 .ura-timeline-compaction-text {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  width: min(36rem, 88%);
-  margin: 0 auto var(--ura-space-2);
+  width: 100%;
+  margin: var(--ura-space-1) 0 var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  corner-shape: superellipse(1.35);
+  background: var(--ura-bg-elevated);
+  overflow: hidden;
 }
 
 .ura-timeline-compaction-scroll {
-  max-height: min(16rem, 40vh);
+  max-height: min(28rem, 55vh);
   overflow-y: auto;
-  padding-inline: var(--ura-space-3);
-  border-inline-start: var(--ura-hairline) dashed var(--ura-border-strong);
-  color: var(--ura-fg-secondary);
-  font-size: var(--ura-type-caption);
-  line-height: 1.55;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  line-height: 1.6;
 }
 
 /* While it streams, the oldest lines fade out at the top, the way the thinking trail does. */
@@ -3115,10 +3118,14 @@ body,
 }
 
 .ura-timeline-compaction-md :is(h1, h2, h3, h4) {
-  margin-block: var(--ura-space-2) var(--ura-space-1);
-  font-size: var(--ura-type-caption);
+  margin-block: var(--ura-space-3) var(--ura-space-1);
+  font-size: var(--ura-type-body);
   font-weight: var(--ura-label-weight);
   color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4):first-child {
+  margin-block-start: 0;
 }
 
 .ura-timeline-compaction-wait {
@@ -3131,8 +3138,9 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  min-height: var(--ura-space-6);
-  padding-inline-start: var(--ura-space-3);
+  min-height: 32px;
+  padding: 0 var(--ura-space-2) 0 var(--ura-space-4);
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
 }
