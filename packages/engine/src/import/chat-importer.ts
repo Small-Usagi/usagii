@@ -155,6 +155,37 @@ export async function scanChats(options: {
   return { projects, failedSources };
 }
 
+/** The imported chats of each project. A chat in a worktree counts to its repository's project. */
+export function importedChatHomes(db: Database, principalId: string): Record<string, string[]> {
+  const projects = new Map(
+    createProjectStore(db, () => Date.now())
+      .listProjects()
+      .map((project) => [folderKey(project.rootPath), project.projectId]),
+  );
+  const rows = db
+    .query<{ thread_id: string; root_path: string }, [string]>(
+      `SELECT e.thread_id, w.root_path
+         FROM command_receipt r
+         JOIN event_log e ON e.seq = r.first_seq AND e.kind = 'thread.created'
+         JOIN thread_worktree w ON w.thread_id = e.thread_id
+        WHERE r.principal_id = ?1 AND r.cmd_id LIKE 'imp-%'`,
+    )
+    .all(principalId);
+  const byRoot = new Map<string, string | undefined>();
+  const homes: Record<string, string[]> = {};
+  for (const { thread_id: threadId, root_path: root } of rows) {
+    if (!byRoot.has(root)) {
+      const main = projects.has(folderKey(root)) ? root : (mainCheckoutOf(root) ?? root);
+      byRoot.set(root, projects.get(folderKey(main)));
+    }
+    const projectId = byRoot.get(root);
+    if (!projectId) continue;
+    homes[projectId] ??= [];
+    homes[projectId].push(threadId);
+  }
+  return homes;
+}
+
 /** The chats of a scan that were picked, oldest first. */
 export function pickChats(
   scan: ChatScan,

@@ -10983,6 +10983,48 @@ span.ura-thinking-detail {
   max-width: 960px;
 }
 
+/* ===== ImportDialog: chats of other agents ===== */
+.ura-import-wait {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  padding-block: var(--ura-space-6);
+}
+
+.ura-import-list {
+  height: min(44vh, 420px);
+}
+
+.ura-import-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding: var(--ura-space-1) var(--ura-space-3) var(--ura-space-1) 0;
+}
+
+.ura-import-row-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-import-result {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ura-space-2) var(--ura-space-4);
+  margin: 0;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-import-result dd {
+  margin: 0;
+  text-align: end;
+  color: var(--ura-fg-primary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ===== IndexTabsHost: grouped icon navigation (Settings hub) ===== */
 .ura-index {
   --ura-index-close-reserve: 48px;

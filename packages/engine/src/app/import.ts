@@ -1,5 +1,11 @@
 import { Database } from 'bun:sqlite';
-import { type ChatScan, importChats, pickChats, scanChats } from '../import/chat-importer';
+import {
+  type ChatScan,
+  importChats,
+  importedChatHomes,
+  pickChats,
+  scanChats,
+} from '../import/chat-importer';
 import type { ChatSource } from '../import/chat-sources';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
@@ -94,6 +100,15 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
   router.handle('import.stop', () => {
     stop.abort();
     return {};
+  });
+
+  router.handle('import.homes', () => {
+    const db = deps.openDb();
+    try {
+      return { projects: importedChatHomes(db, principalId) };
+    } finally {
+      db.close();
+    }
   });
 
   return {

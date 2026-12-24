@@ -53,6 +53,11 @@ export const IMPORT_METHODS = {
   ),
   /** Stops after the chat being written. What is already in stays. */
   'import.stop': appMethod(z.strictObject({}), z.strictObject({})),
+  /** The imported chats of each project, by project id. */
+  'import.homes': appMethod(
+    z.strictObject({}),
+    z.strictObject({ projects: z.record(z.string(), z.array(z.string())) }),
+  ),
 } as const satisfies AppMethodMap;
 
 export const IMPORT_EVENTS = {
