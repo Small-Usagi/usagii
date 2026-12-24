@@ -1153,6 +1153,30 @@ describe('AppShell settings hub integration', () => {
     await waitFor(() => expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull());
     expect(saved).toEqual(['# Rules']);
   }, 20_000);
+  test("the / menu asks for the chat's own project, not the repo the side panels show", async () => {
+    const asked: unknown[] = [];
+    const rpc = rulesRpc();
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: {
+        ...rpc,
+        call: (async (method: string, params: unknown) => {
+          if (method !== 'commands.list') return rpc.call(method as never, params as never);
+          asked.push(params);
+          return { commands: [] };
+        }) as typeof rpc.call,
+      },
+    });
+    // The side panels are on the only project, which Settings opens on; the chat has none.
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    await flush();
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
+    await flush();
+    expect(view.getByRole('button', { name: 'Create' })).toBeTruthy();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((params) => JSON.stringify(params) === '{}')).toBe(true);
+  }, 20_000);
+
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {
     const { view } = await mountShell();
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
