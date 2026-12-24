@@ -493,6 +493,13 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
       await call('rg', 'search', 'changed');
 
       expect(spawns).toHaveLength(3);
+      expect(spawns[0]?.command).toBe(
+        Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
+      );
+      expect(spawns[1]?.command).toBe(
+        Bun.which(process.platform === 'win32' ? 'git.exe' : 'git') ?? undefined,
+      );
+      expect(spawns[2]?.command).toBe(Bun.which('rg') ?? undefined);
       for (const { env } of spawns) {
         expect(env.PATH ?? env.Path).toBeTruthy();
         for (const key of Object.keys(secrets)) expect(env).not.toHaveProperty(key);
