@@ -143,8 +143,6 @@ export const M8_MESSAGE_TYPES = [
   'vault.request.result',
   'mcp.server.upsert',
   'mcp.server.result',
-  'mcp.tool.invoke',
-  'mcp.tool.result',
   'plugin.register',
   'plugin.block.action',
   'plugin.result',
@@ -252,23 +250,6 @@ export const m8MessageSchema = z.discriminatedUnion('type', [
     'mcp.server.result',
     z.strictObject({
       server: mcpServerRecordSchema,
-    }),
-  ),
-  envelope(
-    'mcp.tool.invoke',
-    z.strictObject({
-      serverId: z.string().regex(ID_RE),
-      toolName: safeStr(128),
-      targetPath: safeStr(512).optional(),
-    }),
-  ),
-  envelope(
-    'mcp.tool.result',
-    z.strictObject({
-      allowed: z.boolean(),
-      blocker: safeStr(128).nullable(),
-      outputSummary: safeStr(512).nullable(),
-      envKeysPassed: z.array(z.string().regex(ENV_VAR_RE)).max(64),
     }),
   ),
   envelope(

@@ -176,14 +176,15 @@ async function main(): Promise<void> {
     // Terminals, checks and chats all find Usagii's own copies here, before any other.
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
     rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
-    await probeInstalledHarnesses(registry);
+    // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
+    registry.waitFor(probeInstalledHarnesses(registry));
     const harnessModels = new HarnessModels({
       registry,
       file: join(dirname(path), 'harness-models.json'),
       cwd: join(dirname(path), 'harness-models'),
       facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
     });
-    harnessModels.refresh();
+    void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({

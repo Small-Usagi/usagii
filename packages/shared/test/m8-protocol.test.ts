@@ -10,8 +10,8 @@ import {
 const DIGEST_A = 'a'.repeat(64);
 
 describe('M8 scoped computer use, vault handles, MCP & plugin blocks protocol v1', () => {
-  test('exports all 17 M8 message types and round-trips every payload cleanly', () => {
-    expect(M8_MESSAGE_TYPES).toHaveLength(17);
+  test('exports all 15 M8 message types and round-trips every payload cleanly', () => {
+    expect(M8_MESSAGE_TYPES).toHaveLength(15);
 
     const grant = {
       grantId: 'g-1',
@@ -192,23 +192,6 @@ describe('M8 scoped computer use, vault handles, MCP & plugin blocks protocol v1
       },
       {
         v: 1 as const,
-        id: 'm13',
-        type: 'mcp.tool.invoke' as const,
-        payload: { serverId: 'mcp-1', toolName: 'read_tree', targetPath: 'C:\\repo\\src' },
-      },
-      {
-        v: 1 as const,
-        id: 'm14',
-        type: 'mcp.tool.result' as const,
-        payload: {
-          allowed: true,
-          blocker: null,
-          outputSummary: 'ok',
-          envKeysPassed: ['PATH', 'CANARY_VAR'],
-        },
-      },
-      {
-        v: 1 as const,
         id: 'm15',
         type: 'plugin.register' as const,
         payload: {
@@ -241,7 +224,7 @@ describe('M8 scoped computer use, vault handles, MCP & plugin blocks protocol v1
       },
     ];
 
-    expect(messages).toHaveLength(17);
+    expect(messages).toHaveLength(15);
     for (const msg of messages) {
       const decoded = decodeMessage(encodeMessage(msg));
       expect(decoded).toEqual(msg);

@@ -1748,7 +1748,7 @@ export class DurableChatService implements ContextChatDelegate {
   >();
   private displayBatchSeq = 0;
   private readonly registry: HarnessRegistry;
-  private registryHydrated = false;
+  private registryHydrated: Promise<void> | undefined;
   private readonly switchingThreads = new Set<string>();
   private readonly approvalMode: ApprovalMode;
   private readonly approvalTimeoutMs: number | undefined;
@@ -8889,6 +8889,7 @@ export class DurableChatService implements ContextChatDelegate {
   ): Promise<boolean> {
     const partner = planPartner(providerId, harnessId);
     if (!partner || !providerId) return false;
+    await this.registry.checked();
     let providers: ProviderRecord[];
     try {
       providers = await this.worker.providerOp<ProviderRecord[]>('listProviders');
@@ -9232,9 +9233,14 @@ export class DurableChatService implements ContextChatDelegate {
     return found;
   }
 
-  private async ensureRegistryHydrated(): Promise<void> {
-    if (this.registryHydrated) return;
-    this.registryHydrated = true;
+  /** Resolves once the installed harnesses are checked and the user's own ones are known. */
+  private ensureRegistryHydrated(): Promise<void> {
+    this.registryHydrated ??= this.hydrateRegistry();
+    return this.registryHydrated;
+  }
+
+  private async hydrateRegistry(): Promise<void> {
+    await this.registry.checked();
     try {
       const customs = await this.worker.acpOp<CustomAcpHarness[]>('listCustomHarnesses', undefined);
       for (const c of customs) {

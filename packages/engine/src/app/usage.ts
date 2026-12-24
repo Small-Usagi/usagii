@@ -284,6 +284,7 @@ function planUsage(
   return {
     ...source,
     async ready() {
+      await ctx.registry.checked();
       if (ctx.registry.getManifest(harnessId)?.certification.state !== 'available') return false;
       const providers = await ctx.worker.providerOp<ProviderRecord[]>('listProviders');
       return (

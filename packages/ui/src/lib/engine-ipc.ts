@@ -373,7 +373,6 @@ export interface ExtensibilitySessionIpc {
   ): Promise<PayloadOf<'vault.request.result'>>;
   revokeVaultRequest(handleId: string): Promise<PayloadOf<'vault.request.result'>>;
   upsertMcpServer(input: PayloadOf<'mcp.server.upsert'>): Promise<PayloadOf<'mcp.server.result'>>;
-  invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>>;
   registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>>;
   runPluginBlockAction(
     input: PayloadOf<'plugin.block.action'>,
@@ -1587,10 +1586,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'mcp.server.upsert'>,
     ): Promise<PayloadOf<'mcp.server.result'>> {
       return request('mcp.server.upsert', input, 'mcp.server.result');
-    },
-
-    invokeMcpTool(input: PayloadOf<'mcp.tool.invoke'>): Promise<PayloadOf<'mcp.tool.result'>> {
-      return request('mcp.tool.invoke', input, 'mcp.tool.result');
     },
 
     registerPlugin(input: PayloadOf<'plugin.register'>): Promise<PayloadOf<'plugin.result'>> {

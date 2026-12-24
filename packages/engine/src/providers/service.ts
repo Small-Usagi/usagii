@@ -314,6 +314,7 @@ export class ProviderRegistryService {
   }
 
   private async buildHarnessRoster(orderedIds?: readonly string[]): Promise<HarnessRosterEntry[]> {
+    await this.registry.checked();
     const stored = await this.worker.providerOp<StoredHarnessCertificationRow[]>(
       'listHarnessCertifications',
     );
@@ -559,6 +560,7 @@ export class ProviderRegistryService {
   }
 
   private async planAccessReply(id: string, refresh: boolean): Promise<Message> {
+    await this.registry.checked();
     const access = await this.planAccess.list(await this.listProviders(), { refresh });
     return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access } };
   }

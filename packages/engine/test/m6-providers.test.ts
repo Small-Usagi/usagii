@@ -365,6 +365,22 @@ describe('M6 discovery, telemetry, fallback, and 29-target roster service', () =
         },
       });
 
+      // The engine answers while its first check still runs: only what needs the result waits for it.
+      const firstCheck = Promise.withResolvers<void>();
+      registry.waitFor(firstCheck.promise);
+      let answered = false;
+      const early = service
+        .handleCommand({ v: PROTOCOL_VERSION, id: 'e1', type: 'provider.roster.get', payload: {} })
+        .then((reply) => {
+          answered = true;
+          return reply;
+        });
+      await Bun.sleep(20);
+      expect(answered).toBe(false);
+      // A failed check must not leave anyone waiting.
+      firstCheck.reject(new Error('no'));
+      expect((await early).type).toBe('provider.roster');
+
       const probed = await probeInstalledHarnesses(registry, {
         todayIso: () => '2026-11-22',
         resolveBinary: (_c, id) =>
