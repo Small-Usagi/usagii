@@ -403,6 +403,8 @@ describe('DurableChatService daily-driver frames', () => {
   test('drafts, then refines a low-confidence title from the first turn', async () => {
     const t = await setup([text('## Login redirect audit\n\nLooks fine.'), done]);
     await t.turn('hmm the thing');
+    // The better title is written after the turn ends, which takes longer on a busy machine.
+    for (let i = 0; t.titles.length < 2 && i < 300; i += 1) await Bun.sleep(10);
     expect(t.titles.at(-1)).toBe('auto_refined:Login redirect audit');
     await t.turn('Fix the parser in `lexer.ts`');
     expect(t.titles.filter((x) => x.includes('lexer'))).toEqual([]);

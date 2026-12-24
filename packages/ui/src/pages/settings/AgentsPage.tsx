@@ -9,6 +9,7 @@ import {
   type Agent,
   agentMenu,
   BUILTIN_AGENTS,
+  type ChatPermission,
   type HarnessModelChoice,
   isSubagentProfileEnabled,
   mcpSlug,
@@ -17,6 +18,11 @@ import {
   startAgent,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { IconPillMenu } from '../../components/chat/composer/IconPillMenu';
+import {
+  permissionIcon,
+  permissionOptions,
+} from '../../components/chat/composer/permission-options';
 import {
   Button,
   SegmentedControl,
@@ -39,6 +45,7 @@ import {
   Plus,
   Power,
   QuoteChat,
+  ShieldCheck,
   Workflow,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
@@ -67,6 +74,11 @@ const builtinOf = (id: string): Agent | undefined =>
 
 export interface AgentsPageProps {
   readonly subagents: Pick<SubagentSettingsStore, 'settings'>;
+  /** What new sessions may do without asking, while their project sets nothing else. */
+  readonly permission: {
+    readonly value: () => ChatPermission;
+    readonly set: (permission: ChatPermission) => void;
+  };
 }
 
 function createAgents() {
@@ -140,7 +152,10 @@ export function AgentsPage(props: AgentsPageProps): JSX.Element {
       : null;
   }, back);
   return (
-    <Show when={open()} fallback={<AgentList api={api} onOpen={setOpenId} />}>
+    <Show
+      when={open()}
+      fallback={<AgentList api={api} permission={props.permission} onOpen={setOpenId} />}
+    >
       {(agent) => (
         <AgentEditor
           api={api}
@@ -170,6 +185,7 @@ function SaveError(props: { readonly api: Agents }): JSX.Element {
 
 function AgentList(props: {
   readonly api: Agents;
+  readonly permission: AgentsPageProps['permission'];
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -194,6 +210,24 @@ function AgentList(props: {
               agents={props.api.menu()}
               value={props.api.startsWith()}
               onChange={(id) => props.api.setDefault(id)}
+            />
+          </PropertyRow>
+          <PropertyRow
+            label={t('agents.permission.label')}
+            description={t('agents.permission.info')}
+            settingId="agents.permission"
+            leading={rowIcon(ShieldCheck)}
+          >
+            <IconPillMenu<ChatPermission>
+              triggerMode="field"
+              icon={permissionIcon}
+              label={t('agents.permission.label')}
+              sectionLabel={t('chat.composer.permission.label')}
+              placement="down"
+              align="end"
+              value={props.permission.value()}
+              options={permissionOptions(t)}
+              onChange={(permission) => props.permission.set(permission)}
             />
           </PropertyRow>
         </PropertyGroup>

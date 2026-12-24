@@ -5,6 +5,7 @@ import {
   agentsSettingsSchema,
   BUILTIN_AGENTS,
   newAgent,
+  resolveAppSetting,
   startAgent,
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
@@ -103,4 +104,26 @@ describe("an agent's tool rules", () => {
     expect(claudeToolRules('claude-code', { read_file: 'allow' })).toBeUndefined();
     expect(claudeToolRules('codex', rules)).toBeUndefined();
   });
+});
+
+test('Builder and Reviewer saved by an older version become Build and Ask; own changes stay', () => {
+  const old = [
+    { ...newAgent('builder', 'Builder'), color: 'sky' as const },
+    {
+      ...newAgent('reviewer', 'Reviewer'),
+      icon: 'pr' as const,
+      note: 'Mine',
+      readOnly: true,
+      instructions: 'Review for defects and risks.',
+    },
+    newAgent('agent-1', 'Reviewer'),
+  ];
+  const read = resolveAppSetting('agents', { value: { agents: old }, projects: {} });
+  expect(read.agents.map((agent) => agent.name)).toEqual(['Build', 'Ask', 'Reviewer']);
+  expect(read.agents[0]?.color).toBe('sky');
+  expect(read.agents[1]).toMatchObject({ icon: 'compass', note: 'Mine', readOnly: true });
+  expect(read.agents[1]?.instructions).toStartWith('Answer questions');
+  const own = [{ ...newAgent('reviewer', 'Critic'), instructions: 'Be harsh.' }];
+  const kept = resolveAppSetting('agents', { value: { agents: own }, projects: {} });
+  expect(kept.agents[0]).toMatchObject({ name: 'Critic', instructions: 'Be harsh.' });
 });

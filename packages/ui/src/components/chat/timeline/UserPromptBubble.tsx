@@ -8,7 +8,16 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { Check, Copy, FileTypeIcon, MessageSquare } from '../../../primitives/icon';
+import { githubLabels } from '../../../lib/github-attach';
+import {
+  Check,
+  Copy,
+  FileTypeIcon,
+  GitPullRequest,
+  Globe,
+  IssueDot,
+  MessageSquare,
+} from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
@@ -24,18 +33,30 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file or session, and a `!file:` mention, into the text. */
-const REFERENCE = /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
+/** How the composer writes an attached file, session or browser annotation, a `!file:` mention and a `!pr:` or `!issue:` chip. */
+const REFERENCE =
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
 const CHIP = 'ura-chat-ref-chip';
 
-/** Message text with each attached file or session shown as a chip instead of its raw reference. */
-export function MessageText(props: { readonly text: string }): JSX.Element {
+/** Message text with each attached file, session, annotation, pull request or issue shown as a chip instead of its raw reference. */
+export function MessageText(props: {
+  readonly text: string;
+  readonly github?: ReadonlyMap<string, string>;
+}): JSX.Element {
   const pieces = createMemo(() => {
     const out: Array<string | { kind: string; target: string; label: string }> = [];
     let end = 0;
     for (const match of props.text.matchAll(REFERENCE)) {
+      const [raw, attached, attachedTarget = '', name, mentioned, ref = '', github] = match;
+      const title = github ? props.github?.get(raw) : undefined;
+      // Only what really went along is a chip; the same words typed by hand stay words.
+      if (github && !title) continue;
       if (match.index > end) out.push(props.text.slice(end, match.index));
-      const [raw, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
+      if (github && title) {
+        out.push({ kind: github, target: title, label: title });
+        end = match.index + raw.length;
+        continue;
+      }
       const target = mentioned ? decodeComposerRefArg(ref) : attachedTarget;
       const kind = mentioned ?? attached ?? '';
       out.push({ kind, target, label: name || target.split('/').at(-1) || target });
@@ -48,11 +69,26 @@ export function MessageText(props: { readonly text: string }): JSX.Element {
     <For each={pieces()}>
       {(piece) => {
         if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
-        const isFile = piece.kind !== 'session';
+        if (piece.kind === 'pr' || piece.kind === 'issue') {
+          return (
+            <span class={CHIP} title={piece.target} data-reference={piece.kind}>
+              {piece.kind === 'pr' ? (
+                <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <IssueDot class="size-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{piece.label}</span>
+            </span>
+          );
+        }
+        const isFile = piece.kind === 'file' || piece.kind === 'folder';
+        const title = isFile ? piece.target : piece.kind === 'browser' ? piece.label : undefined;
         return (
-          <span class={CHIP} title={isFile ? piece.target : undefined} data-reference={piece.kind}>
+          <span class={CHIP} title={title} data-reference={piece.kind}>
             {isFile ? (
               <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+            ) : piece.kind === 'browser' ? (
+              <Globe class="size-3 shrink-0" aria-hidden="true" />
             ) : (
               <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
             )}
@@ -111,6 +147,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
   const promptText = () => withoutSessionContext(parseUserTurnEnvelope(props.turn.prompt).prompt);
+  const github = createMemo(() => githubLabels(props.turn.prompt));
   /** What Copy puts on the clipboard: the text parts typed, or the plain prompt. */
   const messageText = () =>
     props.turn.parts.length
@@ -139,7 +176,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
         </span>
       );
     }
-    return <MessageText text={withoutSessionContext(part.text ?? '')} />;
+    return <MessageText text={withoutSessionContext(part.text ?? '')} github={github()} />;
   };
 
   return (
@@ -157,7 +194,10 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             'ura-chat-user-collapsed': isCollapsed(),
           })}
         >
-          <Show when={props.turn.parts.length > 0} fallback={<MessageText text={promptText()} />}>
+          <Show
+            when={props.turn.parts.length > 0}
+            fallback={<MessageText text={promptText()} github={github()} />}
+          >
             <For each={props.turn.parts}>{(part) => renderUserPart(part)}</For>
           </Show>
         </div>

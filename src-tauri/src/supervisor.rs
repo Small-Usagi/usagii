@@ -44,6 +44,8 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "browser.control.state"
         || kind == "browser.credential.request"
         || kind == "browser.credential.receipt"
+        || kind == "browser.annotation.state"
+        || kind == "browser.annotation.created"
         || kind == "app.event"
 }
 
@@ -1071,6 +1073,8 @@ mod tests {
         assert!(is_unsolicited_push_kind("browser.control.state"));
         assert!(is_unsolicited_push_kind("browser.credential.request"));
         assert!(is_unsolicited_push_kind("browser.credential.receipt"));
+        assert!(is_unsolicited_push_kind("browser.annotation.state"));
+        assert!(is_unsolicited_push_kind("browser.annotation.created"));
         assert!(!is_unsolicited_push_kind("browser.host.ack"));
         assert!(!is_unsolicited_push_kind("explorer.watch.result"));
         assert!(!is_unsolicited_push_kind("ui_action_result"));

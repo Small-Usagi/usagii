@@ -18,6 +18,8 @@ export interface AppSettingDef<S extends z.ZodType = z.ZodType> {
   readonly defaults: z.output<S>;
   /** Top-level fields a project may override. Empty means the document is app-wide only. */
   readonly projectFields: readonly string[];
+  /** Brings a valid value saved by an older version up to date. Runs on every read, so it must be repeatable. */
+  readonly upgrade?: (value: z.output<S>) => z.output<S>;
 }
 export type AppSettingMap = Readonly<Record<string, AppSettingDef>>;
 
@@ -33,8 +35,9 @@ export function appSetting<S extends z.ZodType<Record<string, unknown>>>(
   schema: S,
   defaults: z.output<S>,
   projectFields: readonly (keyof z.output<S> & string)[] = [],
+  upgrade?: (value: z.output<S>) => z.output<S>,
 ): AppSettingDef<S> {
-  return { schema, defaults, projectFields };
+  return { schema, defaults, projectFields, ...(upgrade ? { upgrade } : {}) };
 }
 
 /** `feature.verb`. `host.*` methods are answered by the desktop host and refused from the webview. */

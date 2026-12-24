@@ -812,6 +812,18 @@ export class EnginePipeServer {
           this.send(socket, this.handleBrowserControl(msg));
           return;
         }
+        if (msg.type === 'browser.annotation.set') {
+          const { tabId, ...request } = msg.payload;
+          const off = { tabId, mode: 'off', pinned: false, reason: 'tab_unavailable' } as const;
+          const payload = (await this.browserAgent?.setAnnotation(tabId, request)) ?? off;
+          this.send(socket, {
+            v: PROTOCOL_VERSION,
+            id: msg.id,
+            type: 'browser.annotation.state',
+            payload,
+          });
+          return;
+        }
         if (CONTEXT_INBOUND_TYPES.has(msg.type)) {
           if (this.context === undefined) {
             this.send(socket, {

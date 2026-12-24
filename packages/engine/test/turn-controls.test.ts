@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildHarnessTurnArgs, type Message } from '@usagii/shared';
+import { buildHarnessTurnArgs, type Message, type PermissionLevel } from '@usagii/shared';
 import type { ApprovalPolicyEngine, ApprovalResolution } from '../src/acp/approvals';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
 import type { AdapterContract, AdapterEvent, TurnInput } from '../src/adapters/contract';
@@ -419,6 +419,8 @@ describe('turn control helpers', () => {
   test('permission maps to approval mode; absent keeps the engine mode', () => {
     expect(approvalModeForPermission('full', 'ask')).toBe('allow');
     expect(approvalModeForPermission('ask', 'allow')).toBe('ask');
+    expect(approvalModeForPermission('always', 'allow')).toBe('always');
+    expect(approvalModeForPermission('risky', 'allow')).toBe('risky');
     expect(approvalModeForPermission('read_only', 'allow')).toBe('deny');
     expect(approvalModeForPermission(null, 'deny')).toBe('deny');
     expect(approvalModeForPermission(undefined, 'allow')).toBe('allow');
@@ -440,10 +442,17 @@ describe('turn control helpers', () => {
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
     ]);
-    // Unmapped effort levels and non-read-only permissions add nothing.
+    // Unmapped effort levels add nothing. The mode is always set: Codex's own default never asks the user.
     const bare = withTurnArgs(launch, { modelId: null, effort: 'max', permission: 'full' });
     expect(bare.args).toEqual([]);
-    expect(bare.sessionConfig).toBeUndefined();
+    const mode = (permission: PermissionLevel | null) =>
+      withTurnArgs(launch, { modelId: null, effort: null, permission }).sessionConfig;
+    expect(bare.sessionConfig).toEqual([{ configId: 'mode', value: 'workspace-write' }]);
+    expect(mode('risky')).toEqual([{ configId: 'mode', value: 'workspace-write' }]);
+    for (const level of ['always', 'ask', null] as const) {
+      expect(mode(level)).toEqual([{ configId: 'mode', value: 'read-only' }]);
+    }
+    expect(withTurnArgs(launch, undefined).sessionConfig).toEqual(mode(null));
     expect(launch.sessionConfig).toBeUndefined();
   });
 

@@ -3,6 +3,7 @@ import { Dynamic } from '@solidjs/web';
 import {
   agentMenu,
   type ChatPlace,
+  chatPermission,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -56,6 +57,7 @@ import { type AppRpc, AppRpcContext, createAppRpc } from './lib/app-rpc';
 import { AppSettingsContext, createAppSettings } from './lib/app-settings';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
+import { createBrowserAnnotator, readAnnotationTheme } from './lib/browser-annotator';
 import { createBrowserControl } from './lib/browser-control';
 import { defaultBrowserDevice } from './lib/browser-default-device';
 import { createBrowserSettings } from './lib/browser-settings';
@@ -86,7 +88,6 @@ import {
   type ChatSessionIpc,
   type ContextSessionIpc,
   type EngineIpc,
-  type ExtensibilitySessionIpc,
   type OptionalToolsSessionIpc,
   type ParallelSessionIpc,
   type ProviderSessionIpc,
@@ -94,10 +95,11 @@ import {
   type SubagentDispatchIpc,
   type WorkspaceSessionIpc,
 } from './lib/engine-ipc';
-import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { closeGithubAttach, githubAttachRequest } from './lib/github-attach';
 import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
+import { createImportSession, importHeading } from './lib/import-session';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
 import {
@@ -105,7 +107,6 @@ import {
   resolveBrowserStorage,
   resolveChatIpc,
   resolveContextIpc,
-  resolveExtensibilityIpc,
   resolveOptionalToolsIpc,
   resolveParallelIpc,
   resolvePreviewIpc,
@@ -115,7 +116,12 @@ import {
   type ShellIpcInput,
 } from './lib/noop-ipc';
 import { playSound } from './lib/notification-sounds';
-import { createOrderedDraft, insertTextAt, updateDiffComment } from './lib/ordered-draft';
+import {
+  createOrderedDraft,
+  insertAnnotationAt,
+  insertTextAt,
+  updateDiffComment,
+} from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
@@ -165,7 +171,6 @@ import { createWorkspaceSession } from './lib/workspace-session';
 import { AutomationPanel } from './pages/AutomationPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
-import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import {
   AboutPage,
   AgentsPage,
@@ -206,6 +211,12 @@ const LazyBrowserPreviewPanel = lazy(() =>
   loadBrowserPreviewPanel().then((m) => ({ default: m.BrowserPreviewPanel })),
 );
 const LazyGitWorkspace = lazy(() => loadGitWorkspace().then((m) => ({ default: m.GitWorkspace })));
+const LazyGithubAttach = lazy(() =>
+  import('./features/github/GithubAttachWindow').then((m) => ({ default: m.GithubAttachWindow })),
+);
+const LazyImportDialog = lazy(() =>
+  import('./features/import/ImportDialog').then((m) => ({ default: m.ImportDialog })),
+);
 const LazyCommandPalette = lazy(() =>
   import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
@@ -250,39 +261,43 @@ import {
 } from './primitives';
 import {
   Activity,
+  AiProgramming,
   Archive,
   Bell,
+  BookOpen,
   Bot,
+  CloudServer,
+  CollapsePane,
   Columns2,
   Comment,
+  Configuration,
+  ExpandPane,
   FolderTree,
-  FullScreen,
   Gauge,
   GitBranch,
   GitCompare,
   Globe,
   History,
   Info,
+  InstallingUpdates,
   Keyboard,
   Layers,
   LayoutGrid,
   ListCollapse,
+  McpServer,
   MessageSquare,
-  MinimizeScreen,
   Monitor,
   Palette,
   PanelLeft,
   PanelRight,
-  Plug,
+  ProjectFolder,
   Puzzle,
+  Robot,
   Settings,
-  Settings05,
-  ShieldCheck,
-  Sparkles,
   SquareTerminal,
   Terminal,
   Workflow,
-  Wrench,
+  Zsh,
 } from './primitives/icon';
 import {
   initHostViewportFreeze,
@@ -322,7 +337,6 @@ export interface AppShellProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly extensibilityIpc?: ExtensibilitySessionIpc;
   readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
@@ -529,6 +543,35 @@ export function AppShell(props: AppShellProps): JSX.Element {
     threadId: chatSession.activeThreadId,
     workspace: workspaceSession,
   });
+  const [importOpen, setImportOpen] = createSignal(false);
+  const importSession = createImportSession(appRpc, (result) => {
+    void workspaceSession.refreshProjects?.();
+    void chatSession.refreshThreads();
+    // The window shows the result itself while it is open.
+    if (untrack(importOpen) || result.chats === 0) return;
+    const key = result.chats === 1 ? 'import.chats.one' : 'import.chats.many';
+    spawnToast('success', i18n.t('import.toast', { chats: i18n.t(key, { count: result.chats }) }));
+  });
+  onCleanup(() => importSession.dispose());
+  /** The newest imported chat of a project, once the chat list knows it. */
+  const newestImported = (folder: string | null): string | undefined => {
+    const same = (path: string): string => path.replaceAll('/', '\\').toLowerCase();
+    const project = workspaceSession
+      .projects()
+      .find((item) => folder !== null && same(item.rootPath) === same(folder));
+    const homes = importSession.homes();
+    return chatSession
+      .threads()
+      .filter((item) => project && !item.archived && homes[item.threadId] === project.projectId)
+      .reduce<ReturnType<typeof chatSession.threads>[number] | undefined>(
+        (newest, item) => (newest && newest.updatedAt >= item.updatedAt ? newest : item),
+        undefined,
+      )?.threadId;
+  };
+  const openImport = (): void => {
+    importSession.scan();
+    setImportOpen(true);
+  };
   const parallelSession = createParallelSession(resolveParallelIpc(props));
   const providerSession = createProviderSession(resolveProviderIpc(props));
   // Provider hooks shared by the main composer and the side-chat model capsule.
@@ -543,7 +586,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     onOpenProviders: () => openSettingsOn('providers'),
     onOpenHarnesses: () => openSettingsOn('harnesses'),
   };
-  const extensibilitySession = createExtensibilitySession(resolveExtensibilityIpc(props));
   const automationSession = createAutomationSession(resolveAutomationIpc(props));
   const contextSession = createContextSession(resolveContextIpc(props));
   const optionalToolsIpc = resolveOptionalToolsIpc(props);
@@ -865,6 +907,52 @@ export function AppShell(props: AppShellProps): JSX.Element {
       (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
   });
   onCleanup(browserControl.dispose);
+  const browserAnnotator = createBrowserAnnotator({
+    port: {
+      setBrowserAnnotation: chatIpc.setBrowserAnnotation,
+      subscribeBrowserAnnotations: chatIpc.subscribeBrowserAnnotations,
+      subscribeEngineStatus:
+        chatIpc.subscribeEngineStatus ??
+        (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
+    },
+    theme: () => readAnnotationTheme(props.themeRoot),
+    labels: () => ({
+      comment: i18n.t('preview.annotate.comment'),
+      placeholder: i18n.t('preview.annotate.placeholder'),
+      add: i18n.t('preview.annotate.add'),
+      undo: i18n.t('preview.annotate.undo'),
+      pin: i18n.t('preview.annotate.pin'),
+      cancel: i18n.t('preview.annotate.cancel'),
+      area: i18n.t('preview.annotate.area'),
+      palette: i18n.t('preview.annotate.palette'),
+      move: i18n.t('preview.annotate.move'),
+      toolElement: i18n.t('preview.annotate.toolElement'),
+      toolArea: i18n.t('preview.annotate.toolArea'),
+      toolDraw: i18n.t('preview.annotate.toolDraw'),
+      failed: i18n.t('preview.annotate.failed'),
+    }),
+    draftKey: () => chatSession.currentDraftKey?.(),
+    // Goes to the draft that was open when the tool was opened, or the current one if that is gone.
+    onCreated: (annotation, key) => {
+      if (
+        key !== undefined &&
+        key !== chatSession.currentDraftKey?.() &&
+        chatSession.updateDraftForKey?.(key, (prev) => insertAnnotationAt(prev, annotation))
+      ) {
+        return;
+      }
+      chatSession.updateCurrentDraft((prev) =>
+        insertAnnotationAt(prev, annotation, chatSession.draftCaret?.()),
+      );
+    },
+  });
+  createEffect(
+    () => chatSession.lastNewSessionThread?.(),
+    (created) => {
+      if (created?.draftKey) browserAnnotator.followDraft(created.draftKey, created.threadId);
+    },
+  );
+  onCleanup(browserAnnotator.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);
   let focusPreviewAddress = (): void => undefined;
   // The controller applies the theme synchronously on start (inside this component's owner, where Solid 2.0
@@ -1333,6 +1421,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
     modalId: 'command-palette',
   } as const;
   const SETTINGS_MODAL_ENTRY = { instanceId: 'settings', modalId: 'settings-hub' } as const;
+  const IMPORT_ENTRY = { instanceId: 'import-chats', modalId: 'import-chats' } as const;
+  const GITHUB_ENTRY = { instanceId: 'github-attach', modalId: 'github-attach' } as const;
   const CONFIRM_LEAVE_ENTRY = { instanceId: 'confirm-leave', modalId: 'confirm-gate' } as const;
   // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
   // through ModalHost first; ModalHost also parks native WebView2 panes under the backdrop.
@@ -1774,6 +1864,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
+          onImportAgents={openImport}
+          importedProjects={importSession.homes()}
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
@@ -1799,6 +1891,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       component: () => (
         <ThreadSidebar
           mode="archive"
+          importedProjects={importSession.homes()}
           session={chatSession}
           onDeleteThread={handleDeleteThread}
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
@@ -1875,16 +1968,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
-      id: 'extensions',
-      label: i18n.t('shell.view.extensions'),
-      order: 5,
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => <ExtensionsPanel session={extensibilitySession} locale={i18n.locale()} />,
-    },
-    {
       id: 'automation',
       label: i18n.t('shell.view.automation'),
-      order: 6,
+      order: 5,
       icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => <AutomationPanel session={automationSession} locale={i18n.locale()} />,
     },
@@ -1983,6 +2069,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             workspaceSession={workspaceSession}
             target={draftTarget}
             pickDirectory={props.pickDirectory}
+            onImportAgents={openImport}
             onError={(message) => spawnToast('error', message)}
           />
         }
@@ -2051,6 +2138,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
                 control: browserControl,
+                annotator: browserAnnotator,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -2090,6 +2178,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
                 control: browserControl,
+                annotator: browserAnnotator,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -2468,7 +2557,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.general');
       },
-      icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Configuration class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
       component: () => (
         <GeneralPanel
@@ -2738,7 +2827,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('projectPage.description');
       },
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <ProjectFolder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
       component: () => (
         <ProjectPage
@@ -2805,7 +2894,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.providers');
       },
-      icon: () => <Plug class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <CloudServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
         <ProvidersPage
@@ -2833,7 +2922,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.harnesses');
       },
-      icon: () => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <AiProgramming class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
         <HarnessesPage
@@ -2905,12 +2994,25 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('agents.description');
       },
-      icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Robot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
-      component: () => <AgentsPage subagents={subagentSettings} />,
+      component: () => (
+        <AgentsPage
+          subagents={subagentSettings}
+          permission={{
+            value: () => chatPermission(chatSession.appPermission?.() ?? 'ask'),
+            set: (permission) => chatSession.setAppPermission?.(permission),
+          }}
+        />
+      ),
       get entries() {
         return [
           { id: 'agents.default', label: i18n.t('agents.default.label') },
+          {
+            id: 'agents.permission',
+            label: i18n.t('agents.permission.label'),
+            keywords: [i18n.t('chat.composer.permission.label')],
+          },
           { id: 'agents.list', label: i18n.t('agents.new') },
         ];
       },
@@ -3022,7 +3124,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('mcp.description');
       },
-      icon: () => <Wrench class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <McpServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <McpPage openLink={openInBrowser} />,
     },
@@ -3034,7 +3136,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('skills.description');
       },
-      icon: () => <Sparkles class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <BookOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <SkillsPage />,
     },
@@ -3046,7 +3148,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('commands.description');
       },
-      icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Zsh class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <CommandsPage />,
     },
@@ -3070,7 +3172,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('updates.page.description');
       },
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <InstallingUpdates class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.system,
       component: () => (
         <UpdatesPage
@@ -3333,6 +3435,56 @@ export function AppShell(props: AppShellProps): JSX.Element {
             )}
           </Show>
         </div>
+      ),
+    },
+    {
+      id: 'github-attach',
+      get title() {
+        return i18n.t('github.title');
+      },
+      size: 'palette',
+      layout: 'bare',
+      dismissible: true,
+      component: (modalProps) => (
+        <Show when={githubAttachRequest()} keyed>
+          {(request) => (
+            <Loading fallback={<div class="ura-gh" />}>
+              <LazyGithubAttach
+                chat={request.chat ?? chatPlace()}
+                first={request.first}
+                onAttach={request.onAttach}
+                onClose={modalProps.onClose}
+                openUrl={(url) => void previewIpc.openExternal?.(url)}
+              />
+            </Loading>
+          )}
+        </Show>
+      ),
+    },
+    {
+      id: 'import-chats',
+      get title() {
+        return i18n.t(importHeading(importSession.state()).title);
+      },
+      get description() {
+        return i18n.t(importHeading(importSession.state()).description);
+      },
+      size: 'lg',
+      layout: 'flush',
+      dismissible: true,
+      component: (modalProps) => (
+        <Loading fallback={<div class="ura-import-wait" />}>
+          <LazyImportDialog
+            session={importSession}
+            canOpen={(folder) => newestImported(folder) !== undefined}
+            onOpen={(folder) => {
+              const threadId = newestImported(folder);
+              modalProps.onClose();
+              if (threadId) selectThreadInMain(threadId);
+            }}
+            onClose={modalProps.onClose}
+          />
+        </Loading>
       ),
     },
     {
@@ -3956,12 +4108,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
         if (props.locale === undefined) {
           i18n.setLocale(appearanceSession.state().settings.locale);
         }
+        void importSession.loadHomes();
         void chatSession.load();
         void threadTitleSettings?.load();
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();
-        void extensibilitySession.load();
         void automationSession.load();
         void contextSession.load();
         void hotkeySettings.syncFromEngine();
@@ -3993,7 +4145,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     workspaceSession.dispose();
     parallelSession.dispose();
     providerSession.dispose();
-    extensibilitySession.dispose();
     automationSession.dispose();
     subagentSession.dispose();
     browserShortcuts.dispose();
@@ -4624,7 +4775,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         threads: 'threads',
                         explorer: 'explorer',
                         git: 'git',
-                        extensions: 'extensions',
                         automation: 'automation',
                       };
                       const target = Object.hasOwn(drawerMap, id) ? drawerMap[id] : undefined;
@@ -4942,13 +5092,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
                               <Show
                                 when={splitExpanded()}
                                 fallback={
-                                  <FullScreen
+                                  <ExpandPane
                                     class="stroke-icon w-4 h-4 shrink-0"
                                     aria-hidden="true"
                                   />
                                 }
                               >
-                                <MinimizeScreen
+                                <CollapsePane
                                   class="stroke-icon w-4 h-4 shrink-0"
                                   aria-hidden="true"
                                 />
@@ -4966,6 +5116,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       stack={[
                         ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
                         ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
+                        ...(importOpen() ? [IMPORT_ENTRY] : []),
+                        ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
                         ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
                         ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
                         ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
@@ -4974,6 +5126,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       closeLabel={i18n.t('primitive.close')}
                       onClose={(instanceId) => {
                         if (instanceId === 'command-palette') setCommandPaletteOpen(false);
+                        else if (instanceId === 'import-chats') setImportOpen(false);
+                        else if (instanceId === 'github-attach') closeGithubAttach();
                         else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
                         else if (instanceId === 'confirm-leave') setPendingLeave(null);
                         else leaveSettings(() => setSettingsOpen(false));

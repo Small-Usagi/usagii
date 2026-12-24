@@ -253,6 +253,7 @@ async function main(): Promise<void> {
     const devServers = devServer;
     const optionalTools = new OptionalToolsService({ worker });
     browserAgent = new BrowserAgentService({
+      storeImage: (image) => blobStore.put(image),
       agentRules: async (root) => {
         try {
           const browser = await appSettings.get('browser', await projectOverrides.owner(root));

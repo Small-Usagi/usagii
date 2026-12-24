@@ -586,6 +586,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
               registry={activeRegistry()}
               payload={{
                 items: unattachedApprovals(),
+                asksEveryTime: props.session.permission() === 'always',
                 onRespond: (requestId, decision) => {
                   void props.session.respondToApproval(requestId, decision);
                 },
@@ -669,10 +670,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               return '';
                           }
                         };
+                        // An imported turn has one time only, so how long it took is not known.
                         const elapsed = () =>
                           currentTurn.startedAt !== undefined &&
                           currentTurn.endedAt !== undefined &&
-                          currentTurn.endedAt >= currentTurn.startedAt
+                          currentTurn.endedAt > currentTurn.startedAt
                             ? duration(currentTurn.endedAt - currentTurn.startedAt)
                             : undefined;
                         let assistantBody: HTMLDivElement | undefined;
@@ -768,6 +770,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                           startedAt: currentTurn.startedAt,
                                           duration: currentTurn.reasoningDuration,
                                           pendingApprovals: turnPendingApprovals(),
+                                          asksEveryTime: props.session.permission() === 'always',
                                           onRespondApproval: (requestId, decision) => {
                                             void props.session.respondToApproval(
                                               requestId,

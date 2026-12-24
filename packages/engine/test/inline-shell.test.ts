@@ -162,7 +162,8 @@ describe('InlineShellRunner', () => {
       profileStore.close();
       globalStore.close();
     }
-  });
+    // Starts several real shells: 6 to 10 seconds on a CI machine that has nothing else to do.
+  }, 60_000);
 
   test('enforces allow/ask/deny wildcard rules and aborts a long-running process cleanly within <250ms', async () => {
     const root = makeTempDir('usagii-inline-shell-rules-');

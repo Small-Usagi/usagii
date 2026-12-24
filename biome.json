@@ -10,6 +10,7 @@
       "!src-tauri/target",
       "!src-tauri/gen",
       "!packages/engine/src/genui/baml_client",
+      "!packages/engine/src/browser/annotation-bundle.generated.ts",
       "!packages/ui/src/primitives/icon/material/icons.generated.ts",
       "!packages/engine/test/fixtures/themes/malformed.jsonc",
       "!docs/design/mocks",

@@ -8,11 +8,13 @@ import {
   type ToolPermissionRule,
 } from '@usagii/shared';
 import {
+  canonicalPermissionToolName,
   evaluatePermissionRules,
   isMutatingPermissionTool,
   type PermissionRuleVerdict,
   type PermissionToolCall,
 } from '../security/permission-rules';
+import { isRiskyCall } from '../security/risky-actions';
 
 const TOOL_KEY_TITLE_CHARS = 48;
 
@@ -63,7 +65,8 @@ function fitTitle(title: string): string {
     .replace(/\uFFFD$/, '')}…`;
 }
 
-export type ApprovalMode = 'deny' | 'ask' | 'allow';
+/** `always` asks for every call, `ask` unless a rule or grant allows it, `risky` only for what `isRiskyCall` names. */
+export type ApprovalMode = 'deny' | 'always' | 'ask' | 'risky' | 'allow';
 
 export interface PendingApprovalRecord {
   readonly requestId: string;
@@ -138,6 +141,8 @@ export interface ApprovalPolicyOptions {
  *      denied;
  *   3. a matching `ask` rule always opens an interactive card, ignoring Full Auto and thread grants;
  *   4. a matching `allow` rule auto-allows (`rule_allow`);
+ *   Mode `always` turns every verdict but `deny` into `ask`, reads included, so neither `allow` rules nor thread
+ *   grants answer for the user. Mode `risky` opens a card only for what `isRiskyCall` names.
  *   5. otherwise the existing thread-grant / mode policy applies unchanged.
  * - Ids resolve exactly once; unknown/stale ids fail closed.
  * - The observer's `onPending` fires only for a request still awaiting a decision after
@@ -179,8 +184,24 @@ export class ApprovalPolicyEngine {
     return this.defaultMode === 'deny';
   }
 
-  /** Evaluates the declarative rules only (no mode/grant policy). */
+  /**
+   * What the rules say about a call, before grants. A caller that only acts on `ask` and `deny` (reads, MCP tools)
+   * learns here that the mode wants a card as well.
+   */
   evaluateRules(call: PermissionToolCall): PermissionRuleVerdict {
+    const verdict = this.evaluateOwnRules(call);
+    if (verdict.decision === 'deny' || verdict.decision === 'ask') return verdict;
+    const asks =
+      this.defaultMode === 'always' ||
+      // Reads are otherwise never brought to `requestApproval`; secrets and other folders are.
+      (this.defaultMode === 'risky' &&
+        verdict.decision === null &&
+        canonicalPermissionToolName(call.toolName) === 'Read' &&
+        isRiskyCall(call));
+    return asks ? { decision: 'ask', rule: null } : verdict;
+  }
+
+  private evaluateOwnRules(call: PermissionToolCall): PermissionRuleVerdict {
     const verdict = evaluatePermissionRules(this.rules, call);
     const policy = this.toolPolicy?.(call) ?? 'inherit';
     if (policy === 'inherit' || verdict.decision === policy) return verdict;
@@ -223,7 +244,8 @@ export class ApprovalPolicyEngine {
       return Promise.resolve(res);
     };
     const call = input.permissionCall;
-    const verdict = call ? this.evaluateRules(call) : null;
+    const verdict = call ? this.evaluateOwnRules(call) : null;
+    const asksAlways = this.defaultMode === 'always';
     const mutating = !input.reads && (call ? isMutatingPermissionTool(call.toolName) : true);
 
     if (verdict?.decision === 'deny') {
@@ -236,12 +258,17 @@ export class ApprovalPolicyEngine {
       return autoResolve({ decision: 'reject_once', optionId: null, reason: 'policy_deny' });
     }
 
-    if (!input.forceAsk && verdict?.decision === 'allow') {
+    if (!input.forceAsk && !asksAlways && verdict?.decision === 'allow') {
       return autoResolve({ decision: 'allow_once', optionId: 'allow_once', reason: 'rule_allow' });
     }
 
-    const forceAsk = input.forceAsk === true || verdict?.decision === 'ask';
-    if (!forceAsk && (this.threadToolGrants.has(input.toolKey) || this.defaultMode === 'allow')) {
+    const forceAsk = input.forceAsk === true || verdict?.decision === 'ask' || asksAlways;
+    if (
+      !forceAsk &&
+      (this.threadToolGrants.has(input.toolKey) ||
+        this.defaultMode === 'allow' ||
+        (this.defaultMode === 'risky' && !isRiskyCall(call, input)))
+    ) {
       const res: ApprovalResolution = {
         decision: 'allow_once',
         optionId: 'allow_once',

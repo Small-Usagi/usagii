@@ -1,13 +1,9 @@
 import {
-  type AnnotationSendPreview,
-  type AnnotationShape,
-  type CssSpaceRect,
   DEVICE_STATE_CHANGED_EVENT,
   type DeviceSnapshot,
   type DeviceState,
   type DeviceStateChanged,
   deviceStateChangedSchema,
-  type FrozenFrameMetadata,
   type PreviewTabEvent,
   PreviewTabEventSchema,
   type PreviewTabSnapshot,
@@ -18,12 +14,10 @@ export type PreviewErrorCode =
   | 'already_attached'
   | 'forbidden_target'
   | 'unauthorized_peer'
-  | 'stale_navigation'
   | 'port_collision'
   | 'unpinned_baseline'
   | 'unredacted_export_forbidden'
   | 'invalid_url'
-  | 'not_frozen'
   | 'find_unsupported'
   | 'favicon_unsupported'
   | 'theme_unsupported'
@@ -38,12 +32,10 @@ const KNOWN_CODES = new Set<PreviewErrorCode>([
   'already_attached',
   'forbidden_target',
   'unauthorized_peer',
-  'stale_navigation',
   'port_collision',
   'unpinned_baseline',
   'unredacted_export_forbidden',
   'invalid_url',
-  'not_frozen',
   'find_unsupported',
   'favicon_unsupported',
   'theme_unsupported',
@@ -117,12 +109,6 @@ export interface PreviewIpcPort {
   setBounds?(bounds: PreviewViewportBounds): Promise<void>;
   setVisibility(visible: boolean): Promise<void>;
   focusPreview(): Promise<void>;
-  captureFrozenFrame?(): Promise<FrozenFrameMetadata>;
-  sendAnnotation?(payload: {
-    preview: AnnotationSendPreview;
-    shapes: readonly AnnotationShape[];
-    cssMapping: readonly CssSpaceRect[];
-  }): Promise<{ annotationId: string }>;
   listTabs?(): Promise<PreviewTabList>;
   openTab?(url?: string): Promise<PreviewTabSnapshot>;
   closeTab?(tabId: string): Promise<void>;

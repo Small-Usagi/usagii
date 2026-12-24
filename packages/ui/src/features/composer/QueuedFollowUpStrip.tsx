@@ -1,13 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import { type QueuedFollowUpItem, readAnnotationTokens } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { promptWithTitles } from '../../lib/github-attach';
 import { PillButton } from '../../primitives/controls/PillButton';
-import { ArrowUp, CornerDownLeft, PencilLine, Trash2 } from '../../primitives/icon';
+import { ArrowRight, PencilLine, Queue, Trash2 } from '../../primitives/icon';
 
 /** Display text of a queued prompt: the user's words without the composer envelope blocks. */
 export function queuedPromptDisplay(prompt: string): string {
-  return parseUserTurnEnvelope(prompt).prompt;
+  return readAnnotationTokens(promptWithTitles(prompt));
 }
 
 export interface QueuedFollowUpStripProps {
@@ -24,8 +25,8 @@ export interface QueuedFollowUpStripProps {
  * - Renders ONLY queued follow-up items (`mode === 'queue' && status === 'queued'`); pending steer items render inline in `<Timeline />` and consumed/cancelled items are hidden.
  * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
  * - The `aria-live="polite"` region stays mounted while the strip content comes and goes, so the first queued item is announced (a live region inserted together with its content is often missed).
- * - No header and no fold: each queued prompt is one dashed row, like the dashed steer bubble in the timeline, with a `CornerDownLeft` glyph. Its uniform `w-3 h-3` icon-only actions (`ArrowUp` one-click Promote to Steer when running, `PencilLine` edit, `Trash2` cancel) show on hover or keyboard focus, and always on touch screens. Past three rows the list scrolls.
- * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt.
+ * - No header and no fold: each queued prompt is one dashed row, like the dashed steer bubble in the timeline, with a `Queue` glyph. Its uniform `w-3 h-3` icon-only actions (`ArrowRight` one-click Promote to Steer when running, `PencilLine` edit, `Trash2` cancel) show on hover or keyboard focus, and always on touch screens. Past three rows the list scrolls.
+ * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt, and an attached pull request or issue reads as its title.
  * @consumers `<Composer />` (its `queuedFollowUps` prop, at the top of the composer box), `packages/ui/test/queued-followup-strip.test.tsx`, `packages/ui/test/composer-triggers.test.tsx`
  */
 export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Element {
@@ -48,7 +49,7 @@ export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Elemen
             <For each={queuedItems()}>
               {(item) => (
                 <div class="ura-cmp-queue-row" data-queue-item-id={item.id}>
-                  <CornerDownLeft class="ura-cmp-queue-glyph" aria-hidden="true" />
+                  <Queue class="ura-cmp-queue-glyph" aria-hidden="true" />
                   <span class="ura-cmp-queue-prompt">{queuedPromptDisplay(item.prompt)}</span>
                   <div class="ura-cmp-queue-actions">
                     <Show when={props.running}>
@@ -62,7 +63,7 @@ export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Elemen
                           void props.onPromoteToSteer(item.id);
                         }}
                       >
-                        <ArrowUp class="w-3 h-3" aria-hidden="true" />
+                        <ArrowRight class="w-3 h-3" aria-hidden="true" />
                       </PillButton>
                     </Show>
                     <Show when={props.onEdit}>

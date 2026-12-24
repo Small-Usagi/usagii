@@ -168,7 +168,7 @@ function cleanLines(prompt: string): string[] {
       // Raw mention refs (`!file:src/a.ts`, `@agent:x`): the envelope already names them.
       .replace(/(^|\s)[!@$#][a-z]+:\S+/g, '$1')
       .replace(/(^|\s)!(?:diff|staged|errors|terminal|runtime|browser|checklist|pinned)\b/g, '$1')
-      .replace(/\[(?:image|issue|pr|file|session)[ :][^\]\n]{0,200}\]/g, '')
+      .replace(/\[(?:image|issue|pr|file|session|browser)[ :][^\]\n]{0,200}\]/g, '')
       .replace(/`+([^`\n]+)`+/g, '$1')
       .replace(PATH_RE, '$1')
       .replace(/\*\*|__/g, '');
@@ -236,6 +236,9 @@ function attachmentTitle(
   text: string,
   refs: ReturnType<typeof parseUserTurnEnvelope>['refs'],
 ): string | null {
+  // An annotation is labelled `Button · "Fix padding"`: the note is the request.
+  const note = refs.find((ref) => ref.kind === 'browser')?.label?.match(/ · "(.+)"$/)?.[1];
+  if (note) return capitalize(note);
   const targets = refs.flatMap((ref) => {
     const arg = decodeComposerRefArg(ref.ref.slice(ref.ref.indexOf(':') + 1));
     const hasArg = ref.ref.includes(':');

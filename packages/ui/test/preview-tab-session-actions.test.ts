@@ -107,10 +107,10 @@ test('clears the shared profile without a tab id and opens only HTTP(S) URLs', a
 test('returns false and surfaces only a code when the port rejects', async () => {
   const { session, ipc } = await setup();
   ipc.hardReload.mockRejectedValueOnce(
-    Object.assign(new Error('private diagnostic'), { code: 'stale_navigation' }),
+    Object.assign(new Error('private diagnostic'), { code: 'unauthorized_peer' }),
   );
   expect(await session.hardReload()).toBe(false);
-  expect(session.errorCode()).toBe('stale_navigation');
+  expect(session.errorCode()).toBe('unauthorized_peer');
   ipc.clearData.mockRejectedValueOnce(new Error('private diagnostic'));
   expect(await session.clearData()).toBe(false);
   expect(session.errorCode()).toBe('operation_failed');

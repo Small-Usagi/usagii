@@ -72,7 +72,6 @@ export interface ResolvableShellIpcProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly extensibilityIpc?: ExtensibilitySessionIpc;
   readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
@@ -762,16 +761,6 @@ export function createNoopExtensibilityIpc(): ExtensibilitySessionIpc {
       return { plugin: null, block: null, allowed: false, blocker: 'plugin_revoked' };
     },
   };
-}
-
-export function resolveExtensibilityIpc(props: ResolvableShellIpcProps): ExtensibilitySessionIpc {
-  if (props.extensibilityIpc) {
-    return props.extensibilityIpc;
-  }
-  if ('listExtensibility' in props.ipc && 'upsertComputerUseGrant' in props.ipc) {
-    return props.ipc;
-  }
-  return createNoopExtensibilityIpc();
 }
 
 export function createNoopAutomationIpc(): AutomationSessionIpc {

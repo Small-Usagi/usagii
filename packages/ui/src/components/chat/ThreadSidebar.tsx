@@ -124,6 +124,10 @@ export interface ThreadSidebarProps {
   readonly workspaceSession?: WorkspaceSession;
   readonly parallelSession?: ParallelSession;
   readonly pickDirectory?: DirectoryPickerFn;
+  /** Adds "Import from other agents" to the Add project menu. */
+  readonly onImportAgents?: () => void;
+  /** Project of each imported chat, by chat id. Where the user moved a chat comes first. */
+  readonly importedProjects?: Readonly<Record<string, string>>;
   readonly onCreateProjectThread?: (
     projectId: string,
     worktree: boolean,
@@ -433,8 +437,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     () => reloadThreadTitleOverrides(),
   );
   const titleOverrides = threadTitleOverrides;
-  const [threadProjects, setThreadProjects] = createSignal<Record<string, string>>(
+  const [storedProjects, setStoredProjects] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadProjects'),
+  );
+  const threadProjects = createMemo(
+    (): Readonly<Record<string, string>> => ({ ...props.importedProjects, ...storedProjects() }),
   );
   const [threadWorktrees, setThreadWorktrees] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadWorktrees'),
@@ -550,10 +557,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     if ((folderState().threadFolders[threadId] ?? null) !== folderId) {
       updateFolders((current) => setThreadFolder(current, threadId, folderId));
     }
-    setThreadProjects((prev) => {
+    setStoredProjects((prev) => {
       const updated = { ...prev };
-      if (projectId === null) delete updated[threadId];
-      else updated[threadId] = projectId;
+      if (projectId !== null) updated[threadId] = projectId;
+      // An empty entry keeps an imported chat out of the project it came from.
+      else if (props.importedProjects?.[threadId]) updated[threadId] = '';
+      else delete updated[threadId];
       writeStoredMap('usagii.threadProjects', updated);
       return updated;
     });
@@ -1360,6 +1369,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
                 creatingProjectThread={props.creatingProjectThread}
                 onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
+                onImportAgents={props.onImportAgents}
                 onBusyChange={setAddingProject}
                 onClose={() => setAddProjectOpen(false)}
               />
@@ -1420,7 +1430,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       <div class="ura-sidebar-group-header ura-sidebar-project-header">
                         <button
                           type="button"
-                          aria-label={t('chat.threads.projectGroup')}
+                          aria-label={t('chat.threads.chatGroup')}
                           aria-expanded={groupOpen() ? 'true' : 'false'}
                           aria-controls={groupId}
                           data-icon-size="14"
@@ -1442,7 +1452,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                           onClick={() => setGroupOpen((prev) => !prev)}
                           class="flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
                         >
-                          <span class="truncate">{t('chat.threads.projectGroup')}</span>
+                          <span class="truncate">{t('chat.threads.chatGroup')}</span>
                         </button>
                         <Show when={showActive()}>
                           <div class="ura-sidebar-group-trail">
@@ -1450,10 +1460,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                               <button
                                 type="button"
                                 aria-label={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 title={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 data-icon-size="14"
                                 onClick={handleNewWorkspaceThread}
@@ -1484,7 +1494,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 />
                                 <span class="truncate">
                                   {t('chat.threads.newInProject', {
-                                    project: t('chat.threads.projectGroup'),
+                                    project: t('chat.threads.chatGroup'),
                                   })}
                                 </span>
                               </button>
@@ -1581,7 +1591,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             ? {
                 value: segmentProjectId(),
                 options: [
-                  { id: '', label: t('chat.threads.projectGroup') },
+                  { id: '', label: t('chat.threads.chatGroup') },
                   ...projectsList().map((project) => ({
                     id: project.projectId,
                     label: project.name,

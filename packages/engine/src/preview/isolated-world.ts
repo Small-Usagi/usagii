@@ -55,29 +55,52 @@ const WORLD_NAME = 'usagii-agent';
  * - `agentKeyDispatchDepth` and the pointer depth are separate, live in the page's isolated world,
  *   and are raised only while the engine dispatches that kind of input.
  * - Frames in another renderer process are not in this session's frame tree and are not reachable.
- * @consumers `BrowserAgentService`, `credential-fill.ts`
+ * @consumers `BrowserAgentService`, `AnnotationController`, `credential-fill.ts`
  */
 export class IsolatedWorld {
-  readonly bindingName = `__usagii_${randomBytes(8).toString('hex')}`;
+  private scriptId: string | undefined;
 
-  constructor(private readonly session: BrowserCdp) {}
+  /**
+   * `bindingName` must stay the same for every connection to one tab: the listener a page already
+   * carries reports through the name it was installed with.
+   */
+  constructor(
+    private readonly session: BrowserCdp,
+    readonly bindingName: string = IsolatedWorld.newBindingName(),
+  ) {}
+
+  static newBindingName(): string {
+    return `__usagii_${randomBytes(8).toString('hex')}`;
+  }
 
   /** Installs the human-input listener in the current document and in every later one. */
   async install(): Promise<void> {
     await this.session.callCdp('Page.enable');
     await this.session.callCdp('Runtime.enable');
-    await this.session.callCdp('Runtime.addBinding', {
-      name: this.bindingName,
-      executionContextName: WORLD_NAME,
-    });
+    await this.addBinding(this.bindingName);
     const source = `(${installHumanInputListener.toString()})(${JSON.stringify(this.bindingName)})`;
-    await this.session.callCdp('Page.addScriptToEvaluateOnNewDocument', {
-      source,
-      worldName: WORLD_NAME,
-    });
+    const { identifier } = await this.session.callCdp<{ identifier?: string }>(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source, worldName: WORLD_NAME },
+    );
+    this.scriptId = identifier;
     for (const frame of await this.frames(this.session)) {
       await this.evaluate(this.session, frame.frameId, source).catch(() => undefined);
     }
+  }
+
+  /** Keeps the per-document script from piling up when the same tab is connected again later. */
+  async uninstall(): Promise<void> {
+    if (this.scriptId === undefined) return;
+    await this.session.callCdp('Page.removeScriptToEvaluateOnNewDocument', {
+      identifier: this.scriptId,
+    });
+    this.scriptId = undefined;
+  }
+
+  /** Exposes one more engine callback, to this world only. */
+  async addBinding(name: string): Promise<void> {
+    await this.session.callCdp('Runtime.addBinding', { name, executionContextName: WORLD_NAME });
   }
 
   async frames(cdp: BrowserCdp): Promise<readonly PageFrame[]> {
@@ -104,6 +127,19 @@ export class IsolatedWorld {
       returnByValue: true,
     });
     return reply.result?.value;
+  }
+
+  /** Like `evaluate`, but keeps the object in the page; the caller releases it. */
+  async evaluateHandle(
+    cdp: BrowserCdp,
+    frameId: string,
+    expression: string,
+  ): Promise<string | undefined> {
+    const reply = await cdp.callCdp<{ result?: { objectId?: string } }>('Runtime.evaluate', {
+      expression,
+      contextId: await this.contextFor(cdp, frameId),
+    });
+    return reply.result?.objectId;
   }
 
   /** Calls a self-contained page function with the addressed element as `this`. */

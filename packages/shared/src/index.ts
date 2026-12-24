@@ -131,6 +131,13 @@ export {
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
+  GITHUB_EXTRAS,
+  GITHUB_ITEM_MAX,
+  type GithubExtra,
+  type GithubItem,
+  type GithubKind,
+} from './app/github';
+export {
   IMPORT_PROJECT_MAX,
   IMPORT_RECENT_DAYS,
   IMPORT_SOURCES,
@@ -254,6 +261,7 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
@@ -611,10 +619,6 @@ export {
   ThreadTitleSourceSchema,
 } from './polish';
 export {
-  type AnnotationSendPreview,
-  type AnnotationShape,
-  annotationSendPreviewSchema,
-  annotationShapeSchema,
   type BaselineKey,
   baselineKeySchema,
   type ConsoleFinding,
@@ -629,19 +633,8 @@ export {
   type E2ERunResult,
   e2eRunResultSchema,
   encodePreviewBrokerMessage,
-  type FrozenAnnotationRecord,
-  type FrozenFrameMetadata,
-  frozenAnnotationRecordSchema,
-  frozenFrameMetadataSchema,
-  type LocatorCandidate,
-  locatorCandidateSchema,
   type NetworkFinding,
-  type NormalizedPoint,
-  type NormalizedRect,
   networkFindingSchema,
-  normalizedPointSchema,
-  normalizedRectSchema,
-  type PartAnchor,
   PREVIEW_BROKER_ERROR_CODES,
   PREVIEW_BROKER_MESSAGE_TYPES,
   PREVIEW_BROKER_VERSION,
@@ -649,7 +642,6 @@ export {
   type PreviewBrokerMessage,
   type PreviewBrokerMessageType,
   type PreviewTargetInfo,
-  partAnchorSchema,
   previewBrokerMessageSchema,
   previewTargetInfoSchema,
   type RunTimings,

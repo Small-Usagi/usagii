@@ -7,7 +7,9 @@ import { commandsText } from './commands';
 import { compactionText } from './compaction';
 import { computerText } from './computer';
 import { contextPageText } from './context';
+import { githubText } from './github';
 import { harnessesPageText } from './harnesses';
+import { importText } from './import';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
 import { mdEditorText } from './md-editor';
@@ -31,7 +33,9 @@ export const SETTINGS_TEXT_EN = {
   ...compactionText.en,
   ...computerText.en,
   ...contextPageText.en,
+  ...githubText.en,
   ...harnessesPageText.en,
+  ...importText.en,
   ...integrationsText.en,
   ...mcpText.en,
   ...mdEditorText.en,
@@ -56,7 +60,9 @@ export const SETTINGS_TEXT_JA = {
   ...compactionText.ja,
   ...computerText.ja,
   ...contextPageText.ja,
+  ...githubText.ja,
   ...harnessesPageText.ja,
+  ...importText.ja,
   ...integrationsText.ja,
   ...mcpText.ja,
   ...mdEditorText.ja,
@@ -81,7 +87,9 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...compactionText['zh-Hans'],
   ...computerText['zh-Hans'],
   ...contextPageText['zh-Hans'],
+  ...githubText['zh-Hans'],
   ...harnessesPageText['zh-Hans'],
+  ...importText['zh-Hans'],
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
   ...mdEditorText['zh-Hans'],
@@ -106,7 +114,9 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...compactionText['zh-Hant'],
   ...computerText['zh-Hant'],
   ...contextPageText['zh-Hant'],
+  ...githubText['zh-Hant'],
   ...harnessesPageText['zh-Hant'],
+  ...importText['zh-Hant'],
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
   ...mdEditorText['zh-Hant'],

@@ -304,6 +304,8 @@ export function CommandRoot(props: CommandRootProps): JSX.Element {
 
 /** Props for {@link CommandInput}. */
 export interface CommandInputProps {
+  /** Shown in the field before the text, such as chips of what is already picked. */
+  readonly before?: JSX.Element;
   readonly placeholder?: string;
   readonly ariaLabel?: string;
   readonly autoFocus?: boolean;
@@ -321,7 +323,8 @@ export interface CommandInputProps {
  *   `stroke="currentColor"`, `stroke-width="2"`).
  * - Delegates `ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter`/`Escape` to `<CommandRoot />` without
  *   interfering with IME composition.
- * @consumers `<CommandPalette />`
+ * - `before` sits in front of the text; the field grows to more lines when a consumer's class lets it wrap.
+ * @consumers `<CommandPalette />`, `<GithubAttachWindow />`
  */
 export function CommandInput(props: CommandInputProps): JSX.Element {
   const ctx = useCommandContext();
@@ -351,6 +354,7 @@ export function CommandInput(props: CommandInputProps): JSX.Element {
         <circle cx="11" cy="11" r="8" />
         <path d="m21 21-4.3-4.3" />
       </svg>
+      {props.before}
       <input
         ref={(el) => {
           setInputEl(el);
@@ -463,6 +467,8 @@ export interface CommandItemProps {
   /** Custom DOM id for `aria-activedescendant` (defaults to `${listId}-opt-${id}`). */
   readonly optionId?: string;
   readonly disabled?: boolean;
+  /** For lists that pick several: whether this row is picked. `aria-selected` stays the highlighted row. */
+  readonly checked?: boolean;
   /** Optional keyboard shortcut badge(s), e.g. `'Ctrl+K'` or `['Ctrl', 'K']`. */
   readonly shortcut?: string | readonly string[];
   readonly onSelect: () => void;
@@ -530,16 +536,18 @@ export function CommandItem(props: CommandItemProps): JSX.Element {
         role="option"
         tabindex={-1}
         aria-selected={selected() ? 'true' : 'false'}
+        aria-checked={props.checked === undefined ? undefined : props.checked ? 'true' : 'false'}
         aria-disabled={props.disabled ? 'true' : undefined}
         data-command-item={props.id}
         data-selected={selected() ? 'true' : undefined}
         data-disabled={props.disabled ? 'true' : undefined}
         class={cn('ura-command-item', props.class)}
-        onPointerEnter={() => {
-          if (!props.disabled) {
-            ctx.setActiveValue(props.id);
-            props.onHover?.();
-          }
+        // A real move only: rows that open or scroll under a resting mouse must not take the highlight,
+        // or Enter would pick a row nobody pointed at.
+        onPointerMove={() => {
+          if (props.disabled || selected()) return;
+          ctx.setActiveValue(props.id);
+          props.onHover?.();
         }}
         onPointerDown={(event) => {
           event.preventDefault();

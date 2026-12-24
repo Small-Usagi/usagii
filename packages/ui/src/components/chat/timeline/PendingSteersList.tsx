@@ -1,9 +1,15 @@
 import type { JSX } from '@solidjs/web';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+  readAnnotationTokens,
+} from '@usagii/shared';
 import { For, Show } from 'solid-js';
+import { githubLabels } from '../../../lib/github-attach';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import { PencilLine, Trash2 } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { MessageText } from './UserPromptBubble';
 
 export interface PendingSteersListProps {
   readonly steers: readonly QueuedFollowUpItem[];
@@ -22,7 +28,12 @@ export function PendingSteersList(props: PendingSteersListProps): JSX.Element {
           {(steer) => (
             <div class="ura-user-steer-wrap" data-pending-steer-id={steer.id}>
               <div class="ura-chat-user-bubble ura-user-bubble-steer">
-                <span class="ura-chat-user-text">{parseUserTurnEnvelope(steer.prompt).prompt}</span>
+                <span class="ura-chat-user-text">
+                  <MessageText
+                    text={readAnnotationTokens(parseUserTurnEnvelope(steer.prompt).prompt)}
+                    github={githubLabels(steer.prompt)}
+                  />
+                </span>
               </div>
               <div class="ura-steer-meta-row">
                 <span>{t('chat.steer.pendingNote')}</span>
