@@ -405,8 +405,10 @@ describe.skipIf(!BROWSER)('browser annotations on a live page', () => {
 
   test('the palette moves, stays inside the page, and switches tools', async () => {
     await service.setAnnotation(TAB, annotationRequest('element', true));
-    // Default place: top right. Grip first, then the three tools.
-    const [left, top] = [800 - 8, 8 + 18];
+    // Default place: top right, clear of the page's scrollbar. Grip first, then the three tools.
+    const room = await evaluate<number>('document.documentElement.clientWidth');
+    expect(room).toBeLessThan(800);
+    const [left, top] = [room - 8, 8 + 18];
     const width = await paletteWidth();
     const grip: [number, number] = [left - width + 15, top];
     await drag(grip, [-200, 5000]);
