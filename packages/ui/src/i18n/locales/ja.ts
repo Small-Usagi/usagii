@@ -20,7 +20,6 @@ export const JA_CATALOG = {
   'shell.view.parallel': '並列実行',
   'shell.view.providers': 'プロバイダー',
   'shell.view.harnesses': 'ハーネス',
-  'shell.view.extensions': '拡張機能',
   'shell.view.automation': '自動化',
   'shell.view.appearance': '外観',
   'shell.view.settings': '設定',

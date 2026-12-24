@@ -19,7 +19,6 @@ export const ZH_HANS_CATALOG = {
   'shell.view.parallel': '并行',
   'shell.view.providers': '服务商',
   'shell.view.harnesses': '运行环境',
-  'shell.view.extensions': '扩展',
   'shell.view.automation': '自动化',
   'shell.view.appearance': '外观',
   'shell.view.settings': '设置',

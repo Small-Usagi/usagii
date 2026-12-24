@@ -604,10 +604,7 @@ describe('AppShell views', () => {
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
 
-    fireEvent.click(view.getByRole('button', { name: 'Extensions' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Extensions' }))).toBe(true);
-    expect(view.getByLabelText('Scoped Computer Use, Vault, MCP & Plugins')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Automation' }));
     await flush();
@@ -646,10 +643,7 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
 
-    fireEvent.click(view.getByRole('button', { name: 'Extensions' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Extensions' }))).toBe(true);
-    expect(view.getByLabelText('Scoped Computer Use, Vault, MCP & Plugins')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Automation' }));
     await flush();

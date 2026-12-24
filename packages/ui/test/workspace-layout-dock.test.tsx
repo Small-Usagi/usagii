@@ -95,7 +95,7 @@ test('switching projects restores their own split tab, openness, ratio and left 
     Number(
       view.getByRole('separator', { name: 'Resize split pane' }).getAttribute('aria-valuenow'),
     );
-  expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+  expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
   expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
   expect(ratio()).toBeCloseTo(0.35);
 
@@ -125,7 +125,7 @@ test('switching projects restores their own split tab, openness, ratio and left 
     },
     { timeout: 5000 },
   );
-  expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+  expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
   expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
   expect(ratio()).toBeCloseTo(0.35);
   expect(storage.load()).toMatchObject({

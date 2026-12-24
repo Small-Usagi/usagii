@@ -19,7 +19,6 @@ export const ZH_HANT_CATALOG = {
   'shell.view.parallel': '平行處理',
   'shell.view.providers': '服務商',
   'shell.view.harnesses': '執行環境',
-  'shell.view.extensions': '擴充功能',
   'shell.view.automation': '自動化',
   'shell.view.appearance': '外觀',
   'shell.view.settings': '設定',

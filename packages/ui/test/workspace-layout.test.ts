@@ -222,6 +222,14 @@ describe('workspace layout persistence', () => {
     });
   });
 
+  test('a layout saved with the removed Extensions panel open keeps everything else', () => {
+    const saved = { version: 1, leftPanel: 'extensions', leftWidthPx: 320 };
+    expect(parseWorkspaceLayoutSnapshot(saved)).toMatchObject({
+      leftPanel: 'threads',
+      leftWidthPx: 320,
+    });
+  });
+
   test('the last split tab is remembered while closed and restored on reopen', () => {
     const storage = createMemoryLayoutStorage();
     withStore(storage, (store) => {
@@ -247,7 +255,11 @@ describe('workspace layout persistence', () => {
 });
 
 function pressed(view: ReturnType<typeof render>, name: string): string | null {
-  return view.getByRole('button', { name }).getAttribute('aria-pressed');
+  // Only the rail's buttons are toggles; the project picker can carry the same name.
+  const toggle = view
+    .getAllByRole('button', { name })
+    .find((button) => button.hasAttribute('aria-pressed'));
+  return toggle?.getAttribute('aria-pressed') ?? null;
 }
 
 describe('AppShell layout persistence', () => {

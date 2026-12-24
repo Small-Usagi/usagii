@@ -19,7 +19,6 @@ export const EN_CATALOG = {
   'shell.view.parallel': 'Parallel',
   'shell.view.providers': 'Providers',
   'shell.view.harnesses': 'Harnesses',
-  'shell.view.extensions': 'Extensions',
   'shell.view.automation': 'Automation',
   'shell.view.appearance': 'Appearance',
   'shell.view.settings': 'Settings',

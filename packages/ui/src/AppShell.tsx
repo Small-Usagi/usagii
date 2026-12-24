@@ -88,7 +88,6 @@ import {
   type ChatSessionIpc,
   type ContextSessionIpc,
   type EngineIpc,
-  type ExtensibilitySessionIpc,
   type OptionalToolsSessionIpc,
   type ParallelSessionIpc,
   type ProviderSessionIpc,
@@ -96,7 +95,6 @@ import {
   type SubagentDispatchIpc,
   type WorkspaceSessionIpc,
 } from './lib/engine-ipc';
-import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
 import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
@@ -107,7 +105,6 @@ import {
   resolveBrowserStorage,
   resolveChatIpc,
   resolveContextIpc,
-  resolveExtensibilityIpc,
   resolveOptionalToolsIpc,
   resolveParallelIpc,
   resolvePreviewIpc,
@@ -172,7 +169,6 @@ import { createWorkspaceSession } from './lib/workspace-session';
 import { AutomationPanel } from './pages/AutomationPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
-import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import {
   AboutPage,
   AgentsPage,
@@ -257,12 +253,16 @@ import {
 } from './primitives';
 import {
   Activity,
+  AiProgramming,
   Archive,
   Bell,
+  BookOpen,
   Bot,
+  CloudServer,
   CollapsePane,
   Columns2,
   Comment,
+  Configuration,
   ExpandPane,
   FolderTree,
   Gauge,
@@ -271,25 +271,25 @@ import {
   Globe,
   History,
   Info,
+  InstallingUpdates,
   Keyboard,
   Layers,
   LayoutGrid,
   ListCollapse,
+  McpServer,
   MessageSquare,
   Monitor,
   Palette,
   PanelLeft,
   PanelRight,
-  Plug,
+  ProjectFolder,
   Puzzle,
+  Robot,
   Settings,
-  Settings05,
-  ShieldCheck,
-  Sparkles,
   SquareTerminal,
   Terminal,
   Workflow,
-  Wrench,
+  Zsh,
 } from './primitives/icon';
 import {
   initHostViewportFreeze,
@@ -329,7 +329,6 @@ export interface AppShellProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly extensibilityIpc?: ExtensibilitySessionIpc;
   readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
@@ -558,7 +557,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     onOpenProviders: () => openSettingsOn('providers'),
     onOpenHarnesses: () => openSettingsOn('harnesses'),
   };
-  const extensibilitySession = createExtensibilitySession(resolveExtensibilityIpc(props));
   const automationSession = createAutomationSession(resolveAutomationIpc(props));
   const contextSession = createContextSession(resolveContextIpc(props));
   const optionalToolsIpc = resolveOptionalToolsIpc(props);
@@ -1938,16 +1936,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
-      id: 'extensions',
-      label: i18n.t('shell.view.extensions'),
-      order: 5,
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => <ExtensionsPanel session={extensibilitySession} locale={i18n.locale()} />,
-    },
-    {
       id: 'automation',
       label: i18n.t('shell.view.automation'),
-      order: 6,
+      order: 5,
       icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => <AutomationPanel session={automationSession} locale={i18n.locale()} />,
     },
@@ -2533,7 +2524,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.general');
       },
-      icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Configuration class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
       component: () => (
         <GeneralPanel
@@ -2803,7 +2794,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('projectPage.description');
       },
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <ProjectFolder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
       component: () => (
         <ProjectPage
@@ -2870,7 +2861,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.providers');
       },
-      icon: () => <Plug class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <CloudServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
         <ProvidersPage
@@ -2898,7 +2889,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.harnesses');
       },
-      icon: () => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <AiProgramming class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
         <HarnessesPage
@@ -2970,7 +2961,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('agents.description');
       },
-      icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Robot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
         <AgentsPage
@@ -3100,7 +3091,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('mcp.description');
       },
-      icon: () => <Wrench class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <McpServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <McpPage openLink={openInBrowser} />,
     },
@@ -3112,7 +3103,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('skills.description');
       },
-      icon: () => <Sparkles class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <BookOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <SkillsPage />,
     },
@@ -3124,7 +3115,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('commands.description');
       },
-      icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Zsh class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <CommandsPage />,
     },
@@ -3148,7 +3139,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('updates.page.description');
       },
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <InstallingUpdates class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.system,
       component: () => (
         <UpdatesPage
@@ -4039,7 +4030,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();
-        void extensibilitySession.load();
         void automationSession.load();
         void contextSession.load();
         void hotkeySettings.syncFromEngine();
@@ -4071,7 +4061,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     workspaceSession.dispose();
     parallelSession.dispose();
     providerSession.dispose();
-    extensibilitySession.dispose();
     automationSession.dispose();
     subagentSession.dispose();
     browserShortcuts.dispose();
@@ -4702,7 +4691,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         threads: 'threads',
                         explorer: 'explorer',
                         git: 'git',
-                        extensions: 'extensions',
                         automation: 'automation',
                       };
                       const target = Object.hasOwn(drawerMap, id) ? drawerMap[id] : undefined;
