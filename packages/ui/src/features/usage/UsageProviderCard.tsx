@@ -195,7 +195,7 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
 
       <Show when={props.onCustomize}>
         {(onCustomize) => (
-          <div class="ura-divider-t pt-2 flex items-center">
+          <div class="ura-usage-pop-foot ura-divider-t pt-2 flex items-center">
             <Button variant="ghost" size="xs" radius="row" onClick={() => onCustomize()()}>
               {t('shell.usage.customize')}
             </Button>

@@ -3,6 +3,7 @@ import {
   type ChecklistItem,
   COMPACTION_LIVE_SUMMARY_MAX_CHARS,
   COMPACTION_SUMMARY_MAX_CHARS,
+  type CompactionModelSetting,
   type ContextPin,
   type ContextSettings,
   type ContextTokenBreakdown,
@@ -70,12 +71,41 @@ export interface CompactionOutcome {
   readonly reason?: string;
 }
 
+/** A summary model picked in the composer's own picker: a harness, and what it runs on. */
+export type CompactionHarnessChoice = Extract<CompactionModelSetting, object> & {
+  readonly harnessId: string;
+};
+
+/** Characters of chat a summary model reads at once; a longer range is summarised part by part. */
+const API_PART_CHARS = 48_000;
+const HARNESS_PART_CHARS = 200_000;
+
+/** `provider:model`, or the harness when it uses its own default model. */
+const pickedLabel = (choice: Extract<CompactionModelSetting, object>): string =>
+  `${choice.harnessId ?? choice.providerId}:${choice.modelId === 'default' ? (choice.harnessId ?? choice.providerId) : choice.modelId}`;
+
+/** Splits at line ends where it can, so every part is at most `max` characters. */
+export function splitTranscript(text: string, max: number): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const line = rest.lastIndexOf('\n', max);
+    const at = line > max / 2 ? line + 1 : max;
+    parts.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  if (rest.trim().length > 0 || parts.length === 0) parts.push(rest);
+  return parts;
+}
+
 /** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
 export interface CompactionDetails {
   readonly summaryMd: string;
   readonly checkpointId: string;
   readonly stage: 'stage1' | 'stage2';
   readonly modelUsed: string | null;
+  /** The picked model that should have written it, when it couldn't. */
+  readonly failedModel: string | null;
   readonly manual: boolean;
 }
 
@@ -95,6 +125,17 @@ export interface BackgroundCompactorOptions {
   readonly handoffCompiler: HandoffCompiler;
   readonly readThreadRows: (threadId: string) => Promise<readonly HandoffSourceRow[]>;
   readonly getWorktreeRoot: (threadId: string) => Promise<string | undefined>;
+  /**
+   * Has the harness the user picked write a text, without tools and outside every chat. Rejects when it can't run,
+   * is refused or takes too long. Omitted: a picked harness counts as unavailable.
+   */
+  readonly writeWithHarness?: (
+    choice: CompactionHarnessChoice,
+    input: { readonly instructions: string; readonly prompt: string },
+    onPartial?: (textSoFar: string) => void,
+  ) => Promise<string>;
+  /** The settings of the chat's project on top of the app's. */
+  readonly projectSettings?: (app: ContextSettings, threadId: string) => Promise<ContextSettings>;
   readonly readChecklist?: (
     threadId: string,
     rows: readonly HandoffSourceRow[],
@@ -292,6 +333,8 @@ export function pruneHistoryDeterministic(input: {
  *   deferring until the context ceiling on `cacheSensitive` models.
  * - Stage 2 (async utility model) runs only when uncompacted pruned tokens still exceed threshold (`45,000` default) and
  *   `compactionModel !== 'off'`, falling back gracefully to Stage 1 deterministic checkpointing if offline.
+ * - The whole range reaches the model: a long one goes in parts, each continuing the summary so far. A picked harness
+ *   that can't write it leaves the deterministic checkpoint, with `failedModel` naming it.
  * - Stage 2 is an internal utility call, not a chat route: it is unaffected by the removal of the `direct` /
  *   `openrouter` chat route. Keys come only from the shared in-memory `ProviderKeyStore` (the same store
  *   `provider.key` frames and the legacy v1 key frame write); with no usable local endpoint or key it uses the
@@ -304,6 +347,11 @@ export class BackgroundCompactor {
   private readonly snapshotBuilder = new SemanticSnapshotBuilder();
 
   constructor(private readonly options: BackgroundCompactorOptions) {}
+
+  private async settingsFor(threadId: string): Promise<ContextSettings> {
+    const app = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    return (await this.options.projectSettings?.(app, threadId)) ?? app;
+  }
 
   async maybeCompact(
     threadId: string,
@@ -320,7 +368,7 @@ export class BackgroundCompactor {
       };
     }
 
-    const settings = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    const settings = await this.settingsFor(threadId);
     if (settings.backgroundCompactionEnabled === false) {
       return {
         compacted: false,
@@ -412,7 +460,7 @@ export class BackgroundCompactor {
         reason: 'already_compacting',
       };
     }
-    const settings = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    const settings = await this.settingsFor(threadId);
     const rows = await this.options.readThreadRows(threadId);
     const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
       'getLatestCompactionCheckpoint',
@@ -544,6 +592,7 @@ export class BackgroundCompactor {
 
       let summaryMd: string | null = null;
       let modelUsed: string | null = null;
+      let failedModel: string | null = null;
       let stage: 'stage1' | 'stage2' = 'stage1';
 
       // Stage 2: Async utility-model checkpointing only when post-Stage-1 context tokens still
@@ -559,8 +608,8 @@ export class BackgroundCompactor {
         (forceUtilityIfConfigured ||
           (stage1.unpinnedPrunedTokens > 0 && postStage1Tokens >= stage2Threshold));
 
-      const resolved = shouldRunStage2 ? await this.resolveUtilityTarget(settings) : null;
-      if (resolved) {
+      const writer = shouldRunStage2 ? await this.resolveWriter(settings) : null;
+      if (writer) {
         try {
           // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
           const unpinnedStage1Lines = stage1.items
@@ -574,20 +623,30 @@ export class BackgroundCompactor {
             .map((item) => item.text)
             .join('\n');
           if (unpinnedStage1Lines.trim().length > 0) {
-            const llmSummary = await this.callUtilityModel(
-              resolved,
-              unpinnedStage1Lines,
-              latest?.summaryMd ?? null,
-              this.liveSummaryNotifier(threadId, manual),
-            );
+            // Every part continues the summary of the ones before it, so nothing in the range is left out.
+            const onPartial = this.liveSummaryNotifier(threadId, manual);
+            let llmSummary = latest?.summaryMd ?? '';
+            for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
+              const prompt = [
+                llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
+                `Turns to compact:\n${part}`,
+              ]
+                .filter(Boolean)
+                .join('\n\n');
+              llmSummary = await writer.write(prompt, onPartial);
+              if (!llmSummary.trim()) throw new Error('empty_summary');
+            }
             summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
-            modelUsed = `${resolved.providerId}:${resolved.modelId}`;
+            modelUsed = writer.label;
             stage = 'stage2';
           }
         } catch {
           // Graceful fallback to Stage 1 deterministic checkpoint when offline or utility call fails.
           summaryMd = null;
+          failedModel = writer.label;
         }
+      } else if (shouldRunStage2 && typeof settings.compactionModel === 'object') {
+        failedModel = pickedLabel(settings.compactionModel);
       }
 
       if (!summaryMd) {
@@ -636,7 +695,7 @@ export class BackgroundCompactor {
           tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
           history: summaryTokens,
         },
-        { summaryMd, checkpointId, stage, modelUsed, manual },
+        { summaryMd, checkpointId, stage, modelUsed, failedModel, manual },
       );
       settled = 'done';
 
@@ -706,7 +765,8 @@ export class BackgroundCompactor {
    * Resolves a local loopback or API-key utility model for Stage 2 (independent of provider harness
    * bindings, since this never runs a chat turn). Keys are read from the shared `ProviderKeyStore`;
    * `null` selects the deterministic Stage 1 fallback.
-   * Never touches subscription vendor CLI binaries or credentials.
+   * Never touches subscription vendor CLI binaries or credentials: only a harness the user picked does
+   * (`resolveWriter`), so `auto` can't spend a plan.
    */
   private async resolveUtilityTarget(settings: ContextSettings): Promise<{
     readonly providerId: string;
@@ -787,6 +847,33 @@ export class BackgroundCompactor {
     return null;
   }
 
+  /** Who writes the summary: the picked harness, or an API model. */
+  private async resolveWriter(settings: ContextSettings): Promise<{
+    readonly label: string;
+    readonly partChars: number;
+    readonly write: (prompt: string, onPartial: (text: string) => void) => Promise<string>;
+  } | null> {
+    const picked = settings.compactionModel;
+    if (typeof picked === 'object' && picked.harnessId) {
+      const run = this.options.writeWithHarness;
+      if (!run) return null;
+      const choice = { ...picked, harnessId: picked.harnessId };
+      return {
+        label: pickedLabel(picked),
+        partChars: HARNESS_PART_CHARS,
+        write: (prompt, onPartial) =>
+          run(choice, { instructions: COMPACTION_PROMPT, prompt }, onPartial),
+      };
+    }
+    const target = await this.resolveUtilityTarget(settings);
+    if (!target) return null;
+    return {
+      label: `${target.providerId}:${target.modelId}`,
+      partChars: API_PART_CHARS,
+      write: (prompt, onPartial) => this.callUtilityModel(target, prompt, onPartial),
+    };
+  }
+
   private async callUtilityModel(
     target: {
       readonly endpoint: string;
@@ -795,8 +882,7 @@ export class BackgroundCompactor {
       readonly keyOptional: boolean;
       readonly verbatimModel: boolean;
     },
-    transcript: string,
-    priorSummary: string | null,
+    prompt: string,
     onPartial?: (textSoFar: string) => void,
   ): Promise<string> {
     const adapter = createOpenRouterAdapter({
@@ -816,19 +902,12 @@ export class BackgroundCompactor {
       model: target.modelId,
       verbatimModel: target.verbatimModel,
       keyOptional: target.keyOptional,
-      timeoutMs: 25_000,
+      timeoutMs: 60_000,
     });
-
-    const promptBody = [
-      priorSummary ? `Previous checkpoint:\n${priorSummary}` : '',
-      `Turns to compact:\n${transcript.slice(0, 24_000)}`,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
 
     let out = '';
     for await (const ev of adapter.start(
-      { turnId: `cmp-${randomUUID()}`, prompt: promptBody },
+      { turnId: `cmp-${randomUUID()}`, prompt },
       { mode: 'plan', instructions: COMPACTION_PROMPT, maxTokens: 1_200 },
     )) {
       if (ev.kind === 'text') {

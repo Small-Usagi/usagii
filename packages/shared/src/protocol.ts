@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APP_MESSAGE_TYPES, appMessageSchema } from './app/contract';
 import {
   appearanceSettingsSchema,
   appearanceStateSchema,
@@ -190,6 +191,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...scriptMessageSchema.options,
   ...devServerMessageSchema.options,
   ...browserControlMessageSchema.options,
+  ...appMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -236,6 +238,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SCRIPT_MESSAGE_TYPES,
   ...DEVSERVER_MESSAGE_TYPES,
   ...BROWSER_CONTROL_MESSAGE_TYPES,
+  ...APP_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -401,6 +404,8 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     stage: z.enum(['stage1', 'stage2']).optional(),
     /** `provider:model` of the utility model, or `deterministic-snapshot`. */
     modelUsed: z.string().max(256).optional(),
+    /** The picked summary model that couldn't write this one, as `provider:model`. */
+    failedModel: z.string().max(256).optional(),
     /** True when the user started it with Compact; absent or false for background compaction. */
     manual: z.boolean().optional(),
   }),

@@ -104,6 +104,8 @@ describe('ACP CLI startup probe', () => {
     const outcomes = await probeInstalledHarnesses(registry, {
       baseEnv: {},
       todayIso: () => '2026-11-22',
+      // Don't start the harnesses that happen to be on this computer.
+      checkAcp: async () => false,
     });
     const customOutcome = outcomes.find((o) => o.harnessId === 'custom:missing-cli');
     expect(customOutcome?.state).toBe('unavailable');

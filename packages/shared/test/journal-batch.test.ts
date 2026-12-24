@@ -125,7 +125,7 @@ describe('internal journal batches', () => {
     } as const satisfies JournalBatchInput;
     expect(parseJournalBatch(reviewer, principal)).toEqual({ ...reviewer, actorId: principal });
     expectInvalid({ ...batch, actorId: privateValue });
-    expectInvalid({ ...batch, preset: { id: privateValue, version: 1 } });
+    expectInvalid({ ...batch, preset: { id: `${privateValue} `, version: 1 } });
     expectInvalid({ ...batch, preset: { id: 'builder', version: 2 } });
   });
 

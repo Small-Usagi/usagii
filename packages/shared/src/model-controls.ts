@@ -24,6 +24,9 @@ export const PERMISSION_LEVELS = ['full', 'ask', 'read_only'] as const;
 export const permissionLevelSchema = z.enum(PERMISSION_LEVELS);
 export type PermissionLevel = z.infer<typeof permissionLevelSchema>;
 
+/** Who answers in a chat: `builder`, `reviewer`, or an agent the user made. */
+export const agentIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+
 /** Sandbox policies for turn & subagent execution. */
 export const SANDBOX_POLICIES = ['read-only', 'workspace', 'full-access'] as const;
 export const sandboxPolicySchema = z.enum(SANDBOX_POLICIES);
@@ -55,6 +58,12 @@ export function openRouterModelSlug(modelId: string): string | undefined {
   return OPENROUTER_SLUG_RE.test(modelId) ? modelId : undefined;
 }
 
+export const modelModalitySchema = z.enum(['text', 'image', 'audio', 'video', 'pdf']);
+export type ModelModality = z.infer<typeof modelModalitySchema>;
+
+/** What one harness may list; Cline alone offers about 300. */
+export const MAX_HARNESS_MODELS = 512;
+
 /** One entry of a built-in harness model catalog (Q1). */
 export const harnessModelSchema = z.strictObject({
   modelId: modelIdSchema,
@@ -65,6 +74,15 @@ export const harnessModelSchema = z.strictObject({
   tag: z.string().min(1).max(32).optional(),
   default: z.boolean().optional(),
   uiTier: UiCapabilityTierSchema.optional(),
+  maxOutputTokens: z.int().positive().optional(),
+  /** Effort levels the model takes, lowest first; empty = no effort setting, missing = not known. */
+  reasoningLevels: z
+    .array(reasoningEffortSchema.exclude(['default']))
+    .max(8)
+    .optional(),
+  inputModalities: z.array(modelModalitySchema).max(8).optional(),
+  outputModalities: z.array(modelModalitySchema).max(8).optional(),
+  toolCalls: z.boolean().optional(),
 });
 export type HarnessModel = z.infer<typeof harnessModelSchema>;
 
@@ -195,17 +213,18 @@ export function buildHarnessSessionConfig(
 ): HarnessSessionConfigEntry[] {
   if (!sessionConfig) return [];
   const out: HarnessSessionConfigEntry[] = [];
+  // The mode goes first: Claude Code answers a model that can't run the user's own default mode with a notice.
+  if (sessionConfig.readOnly) {
+    const { configId, value, normalValue } = sessionConfig.readOnly;
+    const mode = input.readOnly ? value : normalValue;
+    if (mode) out.push({ configId, value: mode });
+  }
   if (input.modelId && sessionConfig.model && modelIdSchema.safeParse(input.modelId).success) {
     out.push({ configId: sessionConfig.model, value: input.modelId });
   }
   if (input.effort && input.effort !== 'default' && sessionConfig.effort) {
     const value = sessionConfig.effort.values[input.effort];
     if (value) out.push({ configId: sessionConfig.effort.configId, value });
-  }
-  if (sessionConfig.readOnly) {
-    const { configId, value, normalValue } = sessionConfig.readOnly;
-    const mode = input.readOnly ? value : normalValue;
-    if (mode) out.push({ configId, value: mode });
   }
   return out;
 }

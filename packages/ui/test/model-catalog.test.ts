@@ -36,19 +36,11 @@ const gemini = {
 } satisfies HarnessSummary;
 
 describe('composer model catalog', () => {
-  test('fake and ACP models use route-scoped local favorites', () => {
+  test('harness models use harness-scoped local favorites', () => {
     const isLocalFavorite = (id: string, target: { harnessId?: string | null }) =>
       id === 'fake-v1' || target.harnessId === 'gemini-cli';
-    expect(modelCatalog({ route: 'fake', isLocalFavorite })).toEqual([
-      {
-        modelId: 'fake-v1',
-        displayName: 'Fake v1',
-        provider: 'Local',
-        default: true,
-        favorite: true,
-        reasoningEffort: 'unsupported',
-      },
-    ]);
+    // The engine's test adapter is never offered.
+    expect(modelCatalog({ route: 'fake', isLocalFavorite })).toEqual([]);
     const acp = { route: 'acp', harnesses: [gemini], isLocalFavorite } as const;
     expect(modelCatalog({ ...acp, harnessId: 'gemini-cli' })).toEqual([
       { ...geminiModel, favorite: true, reasoningEffort: 'unsupported' },
@@ -454,11 +446,10 @@ describe('composer model catalog', () => {
     });
   });
 
-  test('lists fake and every ACP harness, including unavailable ones (never OpenRouter direct)', () => {
+  test('lists every ACP harness, including unavailable ones (never a test or direct route)', () => {
     expect(
       harnessTabs([gemini, { ...gemini, harnessId: 'other', availability: 'unavailable' }]),
     ).toEqual([
-      { id: 'fake', name: 'Fake', route: 'fake', available: true },
       {
         id: 'gemini-cli',
         name: 'Gemini CLI',
@@ -477,17 +468,17 @@ describe('composer model catalog', () => {
       { ...gemini, harnessId: 'blocked', availability: 'unavailable' },
       { ...gemini, harnessId: 'offline', availability: 'unavailable' },
     ]);
-    const preferences = { order: ['blocked', 'gemini-cli', 'fake'], hidden: ['blocked', 'fake'] };
+    const preferences = { order: ['blocked', 'gemini-cli'], hidden: ['blocked'] };
     const visible = visibleHarnessTabs(tabs, preferences, 'blocked');
     expect(visible.map(({ id, available }) => [id, available])).toEqual([
       ['blocked', false],
       ['gemini-cli', true],
       ['new', true],
     ]);
-    expect(visibleHarnessTabs(tabs, preferences, 'fake').map((tab) => tab.id)).toEqual([
+    expect(visibleHarnessTabs(tabs, preferences, 'gone').map((tab) => tab.id)).toEqual([
       'gemini-cli',
-      'fake',
       'new',
+      'gone',
     ]);
   });
 });

@@ -143,7 +143,8 @@ export function resolveWindowsCliShim(
     readonly userHome?: string;
   } = {},
 ): ResolvedCliShim | null {
-  const whichFn = options.whichFn ?? ((c) => Bun.which(c));
+  // Given the PATH, because on its own `Bun.which` keeps using the one the engine started with.
+  const whichFn = options.whichFn ?? ((c) => Bun.which(c, { PATH: process.env.PATH ?? '' }));
   const existsFn = options.existsFn ?? existsSync;
   const platform = options.platform ?? process.platform;
   const home = options.userHome ?? options.baseEnv?.USERPROFILE ?? homedir();

@@ -115,7 +115,9 @@ describe('bindSpawnSlashCommands', () => {
       'spawn:review',
       'spawn:verify',
     ]);
-    expect(rows.find((m) => m.entry.command === 'spawn:review')?.entry.detail?.()).toBe('Codex');
+    expect(rows.find((m) => m.entry.command === 'spawn:review')?.entry.detail?.()).toBe(
+      'Inherit current',
+    );
     expect(registry.match('/rewind')).toEqual([]); // top-level commands untouched
 
     const hit = registry.resolve('/spawn:review check the diff');

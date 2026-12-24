@@ -67,6 +67,13 @@ export {
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
 export {
+  createFileDropTarget,
+  type FileDragEvent,
+  type FileDragSource,
+  FileDropHint,
+  type FileDropTargetOptions,
+} from './file-drop';
+export {
   HoldToConfirmButton,
   type HoldToConfirmButtonProps,
   type HoldToConfirmVariant,

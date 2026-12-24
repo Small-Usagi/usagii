@@ -5,6 +5,7 @@ import {
   type HarnessBlockerCode,
   type HarnessCertification,
   type HarnessManifest,
+  type HarnessModel,
   type HarnessSessionConfigEntry,
   harnessCertificationSchema,
 } from '@usagii/shared';
@@ -19,6 +20,13 @@ export interface LaunchResolution {
   readonly envAllowlist: readonly string[];
   /** ACP `session/set_config_option` calls the adapter makes once the session opens (per turn). */
   readonly sessionConfig?: readonly HarnessSessionConfigEntry[];
+}
+
+/** A harness Usagii installed itself; it is used before any other copy on the computer. */
+export interface InstalledCopy {
+  readonly binaryPath: string;
+  /** Replaces the manifest's `acpArgs` when this build starts ACP mode another way. */
+  readonly args?: readonly string[];
 }
 
 export function compareSemver(a: string, b: string): number {
@@ -45,6 +53,8 @@ export class HarnessRegistry {
   private readonly certifications = new Map<string, HarnessCertification>();
   private readonly resolvedBinaries = new Map<string, string>();
   private readonly customs = new Map<string, CustomAcpHarness>();
+  private readonly installedCopies = new Map<string, InstalledCopy>();
+  private readonly models = new Map<string, readonly HarnessModel[]>();
 
   constructor(initialManifests: readonly HarnessManifest[] = BUILTIN_HARNESS_MANIFESTS) {
     for (const m of initialManifests) {
@@ -71,6 +81,41 @@ export class HarnessRegistry {
     }
   }
 
+  setInstalledCopy(harnessId: string, copy: InstalledCopy | null): void {
+    if (copy) this.installedCopies.set(harnessId, copy);
+    else this.installedCopies.delete(harnessId);
+  }
+
+  installedCopy(harnessId: string): InstalledCopy | undefined {
+    return this.installedCopies.get(harnessId);
+  }
+
+  /** Replaces the manifest's models with what the harness itself reported. */
+  setModels(harnessId: string, models: readonly HarnessModel[]): void {
+    this.models.set(harnessId, models);
+  }
+
+  /** The manifest's own models, whatever the harness reported. */
+  builtInModels(harnessId: string): readonly HarnessModel[] {
+    return this.builtins.get(harnessId)?.models ?? [];
+  }
+
+  /** The manifest's own ACP arguments, whatever copy is installed. */
+  builtInArgs(harnessId: string): readonly string[] {
+    return this.builtins.get(harnessId)?.acpArgs ?? [];
+  }
+
+  private currentBuiltin(base: HarnessManifest): HarnessManifest {
+    const args = this.installedCopies.get(base.harnessId)?.args;
+    const models = this.models.get(base.harnessId);
+    return {
+      ...base,
+      ...(args ? { acpArgs: [...args] } : {}),
+      ...(models ? { models: [...models] } : {}),
+      certification: this.certifications.get(base.harnessId) ?? base.certification,
+    };
+  }
+
   upsertCustomHarness(raw: unknown): HarnessManifest {
     const custom = customAcpHarnessSchema.parse(raw);
     this.customs.set(custom.harnessId, custom);
@@ -86,11 +131,18 @@ export class HarnessRegistry {
     return this.customToManifest(custom);
   }
 
+  /** Forgets a user-added harness; chats that used it then fail as "not installed". Built-ins stay. */
+  removeCustomHarness(harnessId: string): void {
+    if (!this.customs.delete(harnessId)) return;
+    this.certifications.delete(harnessId);
+    this.resolvedBinaries.delete(harnessId);
+    this.endpointOnly.delete(harnessId);
+  }
+
   list(): HarnessManifest[] {
     const out: HarnessManifest[] = [];
     for (const base of this.builtins.values()) {
-      const cert = this.certifications.get(base.harnessId) ?? base.certification;
-      out.push({ ...base, certification: cert });
+      out.push(this.currentBuiltin(base));
     }
     for (const custom of this.customs.values()) {
       out.push(this.customToManifest(custom));
@@ -101,10 +153,7 @@ export class HarnessRegistry {
   getManifest(harnessId: string): HarnessManifest | undefined {
     const base = this.builtins.get(harnessId);
     if (base) {
-      return {
-        ...base,
-        certification: this.certifications.get(harnessId) ?? base.certification,
-      };
+      return this.currentBuiltin(base);
     }
     const custom = this.customs.get(harnessId);
     return custom ? this.customToManifest(custom) : undefined;

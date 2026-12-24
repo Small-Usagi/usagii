@@ -235,8 +235,14 @@ export class WorkspaceService {
     readonly header?: string;
   }) => Promise<void>;
 
+  /** Environment variables of the project a terminal opens in. */
+  private readonly projectEnv?: (
+    root: string | undefined,
+  ) => Promise<Readonly<Record<string, string>>>;
+
   constructor(options: {
     readonly worker: SqliteWorkerClient;
+    readonly projectEnv?: (root: string | undefined) => Promise<Readonly<Record<string, string>>>;
     readonly git?: GitService;
     readonly pty?: PtyTerminalManager;
     readonly isDir?: (path: string) => boolean;
@@ -251,6 +257,7 @@ export class WorkspaceService {
     }) => Promise<void>;
   }) {
     this.worker = options.worker;
+    this.projectEnv = options.projectEnv;
     this.git = options.git ?? new GitService();
     this.pty = options.pty ?? new PtyTerminalManager();
     this.isDir = options.isDir ?? defaultIsDir;
@@ -709,9 +716,10 @@ export class WorkspaceService {
       }
 
       case 'terminal.open': {
+        const projectEnv = await this.projectEnv?.(msg.payload.worktreeRoot);
         let opened: ReturnType<PtyTerminalManager['open']>;
         try {
-          opened = this.pty.open(msg.payload);
+          opened = this.pty.open({ ...msg.payload, projectEnv });
         } catch (error) {
           throw new WorkspaceServiceError(
             error instanceof Error && error.message === 'profile_unavailable'

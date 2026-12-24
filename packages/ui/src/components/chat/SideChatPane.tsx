@@ -9,7 +9,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
+import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
 import { decodeImageDimensionsFromBase64 } from '../../lib/image-dimensions';
@@ -23,6 +23,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -46,6 +47,7 @@ import {
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
+import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
@@ -55,6 +57,8 @@ import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
+import { turnModelName } from './timeline/turn-model-name';
+import { MessageImage, MessageText } from './timeline/UserPromptBubble';
 
 type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
 
@@ -228,9 +232,9 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const displayPrompt = (turn: HydratedTurn): string => {
     const prefix = quotePrefix();
     if (prefix && turn.turnId === firstTurnId() && turn.prompt.startsWith(prefix)) {
-      return turn.prompt.slice(prefix.length);
+      return withoutSessionContext(turn.prompt.slice(prefix.length));
     }
-    return turn.prompt;
+    return withoutSessionContext(turn.prompt);
   };
   const harnessName = (id: string | null): string | undefined => {
     if (!id || !props.session) return undefined;
@@ -349,30 +353,44 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     addRefAttachment(`file:${file.name}`, file.name, 'file');
   };
 
+  const attachPath = async (pickedPath: string): Promise<void> => {
+    const label = pickedPath.split(/[\\/]/).pop() || pickedPath;
+    const mediaType = imageMediaTypeForPath(pickedPath);
+    if (mediaType && props.pickFile?.readBytes) {
+      try {
+        const bytes = await props.pickFile.readBytes(pickedPath);
+        if (bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+          spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+          return;
+        }
+        attachImageBase64(mediaType, bytesToBase64(bytes), label);
+        return;
+      } catch {
+        // Fall through to attaching as a file reference if image bytes cannot be read.
+      }
+    }
+    addRefAttachment(`file:${pickedPath}`, label, 'file');
+  };
+
   const handleAttachFileClick = async (): Promise<void> => {
     if (props.pickFile) {
-      const pickedPath = await props.pickFile(t('sideChat.attach'), t('sideChat.attach'));
-      if (!pickedPath) return;
-      const label = pickedPath.split(/[\\/]/).pop() || pickedPath;
-      const mediaType = imageMediaTypeForPath(pickedPath);
-      if (mediaType && props.pickFile.readBytes) {
-        try {
-          const bytes = await props.pickFile.readBytes(pickedPath);
-          if (bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
-            spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
-            return;
-          }
-          attachImageBase64(mediaType, bytesToBase64(bytes), label);
-          return;
-        } catch {
-          // Fall through to attaching as a file reference if image bytes cannot be read.
-        }
-      }
-      addRefAttachment(`file:${pickedPath}`, label, 'file');
+      const pickedPath = await props.pickFile(t('sideChat.attach'), '*', { extensions: [] });
+      if (pickedPath) await attachPath(pickedPath);
       return;
     }
     fileInputRef?.click();
   };
+
+  let paneEl: HTMLElement | undefined;
+  const draggingFiles = createFileDropTarget({
+    source: () => props.pickFile?.fileDrags,
+    zone: () => paneEl,
+    onDrop: (paths) => {
+      void (async () => {
+        for (const path of paths) await attachPath(path);
+      })();
+    },
+  });
 
   const handlePaste = (event: ClipboardEvent): void => {
     const items = event.clipboardData?.items;
@@ -585,10 +603,14 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         return t('chat.error.notFound');
       case 'harness_unavailable':
         return t('chat.error.harnessUnavailable');
+      case 'plan_disabled':
+        return t('chat.error.planDisabled');
       case 'prompt_blocked':
         return t('chat.error.promptBlocked');
       case 'thread_busy':
         return t('chat.error.threadBusy');
+      case 'prompt_too_long':
+        return t('chat.error.tooLong');
       case 'send_stopped':
         return t('chat.error.sendStopped');
       default:
@@ -619,6 +641,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
   return (
     <section
+      ref={(el) => (paneEl = el)}
       class="ura-sidechat"
       data-sidechat-quote={props.anchor ? 'true' : undefined}
       aria-label={t('chat.sideChat.title')}
@@ -726,6 +749,14 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                     store={props.store}
                     copy={copy}
                     harnessName={harnessName}
+                    modelName={(sent) =>
+                      turnModelName(
+                        props.session?.harnesses() ?? [],
+                        sent,
+                        t('chat.composer.model.default'),
+                      )
+                    }
+                    readImage={props.session?.readImage}
                   />
                 )}
               </For>
@@ -781,6 +812,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           void props.store.stop();
         }}
         note={t('sideChat.quoteNote')}
+        dropLabel={draggingFiles() ? t('chat.composer.dropFiles') : undefined}
         attachments={
           attachments().length > 0 ? (
             <For keyed={false} each={attachments()}>
@@ -959,6 +991,8 @@ function SideChatTurnView(props: {
   readonly store: SideThreadStore;
   readonly copy: CopyFeedback;
   readonly harnessName: (id: string | null) => string | undefined;
+  readonly modelName: (turn: HydratedTurn) => string;
+  readonly readImage?: ChatSession['readImage'];
 }): JSX.Element {
   const t = usePrimitiveTranslate();
 
@@ -997,8 +1031,6 @@ function SideChatTurnView(props: {
 
   const statusLabel = (): string => {
     switch (status()) {
-      case 'open':
-        return t('chat.timeline.status.live');
       case 'stopped':
         return t('chat.timeline.status.stopped');
       case 'failed':
@@ -1008,12 +1040,24 @@ function SideChatTurnView(props: {
     }
   };
 
+  const chatDetail = useChatDetail();
   const copyKey = (): string => `reply:${props.turn.turnId}`;
 
   return (
     <article class="ura-sidechat-turn">
       <div class="ura-chat-user">
-        <div class="ura-chat-user-bubble">{props.prompt}</div>
+        <div class="ura-chat-user-bubble">
+          <For each={props.turn.parts.filter((part) => part.kind === 'image')}>
+            {(part) => (
+              <MessageImage
+                digest={part.digest}
+                label={part.label ?? 'image'}
+                read={props.readImage}
+              />
+            )}
+          </For>
+          <MessageText text={props.prompt} />
+        </div>
         <Show when={startedTime()}>
           {(time) => <span class="ura-chat-user-meta ura-chat-user-time">{time()}</span>}
         </Show>
@@ -1050,9 +1094,13 @@ function SideChatTurnView(props: {
         <footer class="ura-chat-footer">
           <div class="ura-chat-meta">
             <span class="ura-chat-meta-stack">
-              <span class="ura-chat-meta-field ura-chat-model">{props.turn.model}</span>
+              <Show when={chatDetail().showReplyModel}>
+                <span class="ura-chat-meta-field ura-chat-model">
+                  {props.modelName(props.turn)}
+                </span>
+              </Show>
               <span class="ura-chat-meta-line">
-                <Show when={props.harnessName(props.turn.harnessId)}>
+                <Show when={chatDetail().showReplyModel && props.harnessName(props.turn.harnessId)}>
                   {(name) => (
                     <span class="ura-chat-harness">
                       <HarnessIcon id={props.turn.harnessId ?? ''} />
@@ -1062,15 +1110,7 @@ function SideChatTurnView(props: {
                 </Show>
                 <Show when={statusLabel().length > 0}>
                   <span class="ura-chat-status" data-status={status()}>
-                    <Show when={status() === 'open'}>
-                      <span aria-hidden="true" class="ura-chat-status-dot" data-status="open" />
-                    </Show>
-                    <span
-                      class="ura-chat-meta-field ura-shimmer-text"
-                      data-shimmer={status() === 'open' ? 'true' : undefined}
-                    >
-                      {statusLabel()}
-                    </span>
+                    <span class="ura-chat-meta-field">{statusLabel()}</span>
                   </span>
                 </Show>
               </span>
@@ -1078,7 +1118,7 @@ function SideChatTurnView(props: {
           </div>
           <div class="ura-chat-footer-controls">
             <div class="ura-chat-rail">
-              <Show when={startedTime()}>
+              <Show when={chatDetail().showReplyTime && startedTime()}>
                 {(time) => <span class="ura-chat-meta-field ura-chat-time">{time()}</span>}
               </Show>
               <div class="ura-chat-hover-actions">

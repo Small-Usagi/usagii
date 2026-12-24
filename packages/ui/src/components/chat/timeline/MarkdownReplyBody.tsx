@@ -1,5 +1,7 @@
 import type { JSX } from '@solidjs/web';
+import { createMemo } from 'solid-js';
 import { MarkdownStream, type MarkdownStreamProps } from '../../../primitives/markdown';
+import { createPacedText } from '../../../primitives/motion';
 
 export interface MarkdownReplyBodyProps {
   readonly turnId: string;
@@ -12,12 +14,15 @@ export interface MarkdownReplyBodyProps {
 
 /** Assistant markdown reply container backed by the streaming-safe `<MarkdownStream />` primitive. */
 export function MarkdownReplyBody(props: MarkdownReplyBodyProps): JSX.Element {
+  const text = createMemo(() => props.text);
+  const live = createMemo(() => props.isStreaming === true);
+  const shown = createPacedText(text, live);
   return (
     <MarkdownStream
       ref={props.ref}
       turnId={props.turnId}
-      content={props.text}
-      isStreaming={props.isStreaming}
+      content={shown()}
+      isStreaming={live() || shown() !== text()}
       class="ura-chat-markdown"
       codeBlockAddon={props.codeBlockAddon}
     />

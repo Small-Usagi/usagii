@@ -60,7 +60,24 @@ const read = (style: CSSStyleDeclaration, name: string, fallback: string): strin
  * var(--ura-bg-canvas)`) are already resolved by `getComputedStyle` on custom properties that are registered;
  * for unregistered ones we resolve them through a probe element so xterm always gets a real color.
  */
-export function readTerminalTheme(root: HTMLElement = document.documentElement): TerminalTheme {
+export function readTerminalTheme(root?: HTMLElement): TerminalTheme {
+  if (root) return themeAt(root);
+  if (!document.documentElement.hasAttribute('data-code-theme')) {
+    return themeAt(document.documentElement);
+  }
+  // Code has a theme of its own: its tokens exist only inside code surfaces.
+  const scope = document.createElement('span');
+  scope.className = 'ura-code-scope';
+  scope.hidden = true;
+  document.body.append(scope);
+  try {
+    return themeAt(scope);
+  } finally {
+    scope.remove();
+  }
+}
+
+function themeAt(root: HTMLElement): TerminalTheme {
   const style = getComputedStyle(root);
   const resolve = (name: string, fallback: string): string => {
     const raw = read(style, name, fallback);

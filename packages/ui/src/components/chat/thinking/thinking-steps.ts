@@ -22,6 +22,8 @@ export interface ThinkingStep {
   readonly count?: number;
   readonly toolCallCount?: number;
   readonly durationMs?: number;
+  /** When the first tool of the step began. */
+  readonly startedAt?: number;
   readonly durationTier?: 1 | 2 | 3 | 4 | 5;
   readonly chips: readonly ThinkingChip[];
   readonly summary?: string;
@@ -180,14 +182,55 @@ const toolKind = (tool: Tool) =>
       ? tool.toolKind
       : 'other';
 
+/** Adds thinking text that streamed in after the saved activity. */
+export function mergeLiveThought(
+  activity: readonly HydratedActivity[],
+  liveThought: string,
+): readonly HydratedActivity[] {
+  const saved = joinThoughts(activity);
+  if (liveThought.length <= saved.length || !liveThought.startsWith(saved)) return activity;
+  const text = liveThought.slice(saved.length);
+  if (!text.trim()) return activity;
+  const id = activity.length === 0 ? 'thought-fallback' : 'thought-live';
+  return [...activity, { kind: 'thought', id, text }];
+}
+
+export function joinThoughts(activity: readonly HydratedActivity[]): string {
+  let text = '';
+  for (const item of activity) if (item.kind === 'thought') text += item.text;
+  return text;
+}
+
+/** Activity as it was when the first `length` characters of thinking had been written. */
+export function cutActivityAtThought(
+  activity: readonly HydratedActivity[],
+  length: number,
+): readonly HydratedActivity[] {
+  const out: HydratedActivity[] = [];
+  let left = length;
+  for (const item of activity) {
+    if (item.kind !== 'thought') {
+      out.push(item);
+    } else if (item.text.length <= left) {
+      out.push(item);
+      left -= item.text.length;
+    } else {
+      if (left > 0) out.push({ ...item, text: item.text.slice(0, left) });
+      break;
+    }
+  }
+  return out;
+}
+
 export function mapThinkingSteps(
   activity: readonly HydratedActivity[],
   plan: readonly HydratedPlanEntry[],
   live: boolean,
 ): ThinkingStep[] {
-  const latestTool = activity.findLast(
-    (item) => item.kind === 'tool' && item.status === 'in_progress',
-  );
+  const latestTool =
+    activity.findLast((item) => item.kind === 'tool' && item.status === 'in_progress') ??
+    // Announced but not started, e.g. waiting for a permission.
+    activity.findLast((item) => item.kind === 'tool' && item.status === 'pending');
   const lastMeaningful = activity.findLast(
     (item) => item.kind === 'tool' || (item.kind === 'thought' && item.text.trim().length > 0),
   );
@@ -305,6 +348,7 @@ export function mapThinkingSteps(
       count: kind === 'read' ? paths.length || undefined : undefined,
       toolCallCount: tools.length,
       durationMs,
+      startedAt: firstTs,
       chips,
       summary: summary || undefined,
       ...(fullOutput ? { fullOutput } : {}),

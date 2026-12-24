@@ -64,7 +64,7 @@ describe('prependTerminalRunsToPrompt', () => {
     expect(parsed.terminalRuns).toHaveLength(1);
   });
 
-  test('fits multiple large or spilled runs within the 16 KB turn prompt limit', () => {
+  test('fits multiple large or spilled runs within the turn prompt limit', () => {
     const largeRun1 = run({
       runId: 'r-big-1',
       command: 'npm test',
@@ -78,8 +78,9 @@ describe('prependTerminalRunsToPrompt', () => {
       llmExcerpt: `${'H'.repeat(16_000)}\n${'T'.repeat(16_000)}`,
       spilledArtifactId: 'art_2',
     });
-    const combined = prependTerminalRunsToPrompt('fix the build', [largeRun1, largeRun2]);
-    expect(Buffer.byteLength(combined, 'utf8')).toBeLessThanOrEqual(16_384);
+    const MAX = 16_384;
+    const combined = prependTerminalRunsToPrompt('fix the build', [largeRun1, largeRun2], MAX);
+    expect(Buffer.byteLength(combined, 'utf8')).toBeLessThanOrEqual(MAX);
     expect(combined).toContain('artifact_id="art_1"');
     expect(combined).toContain('artifact_id="art_2"');
     const parsed = parseUserTurnEnvelope(combined);

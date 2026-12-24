@@ -23,6 +23,9 @@ export type BrowserControlErrorCode =
   | 'CREDENTIAL_BINDING_MISMATCH'
   | 'CREDENTIAL_CANCELED'
   | 'CREDENTIAL_FILL_REJECTED'
+  | 'CONTROL_OFF'
+  | 'PASSWORD_REQUESTS_OFF'
+  | 'RESIZE_OFF'
   | 'BROWSER_UNAVAILABLE';
 
 /** Typed refusal returned to the agent. Messages never carry page data or secret material. */

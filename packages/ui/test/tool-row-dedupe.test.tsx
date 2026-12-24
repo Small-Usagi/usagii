@@ -126,11 +126,7 @@ describe('tool rows render once, at their chronological place', () => {
     registerDefaultChatInlineBlocks(registry);
     const view = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
-        <Timeline
-          session={makeSession(makeTurn())}
-          inlineBlocks={registry}
-          onOpenParallel={() => {}}
-        />
+        <Timeline session={makeSession(makeTurn())} inlineBlocks={registry} />
       </PrimitiveI18nProvider>
     ));
 
@@ -194,26 +190,5 @@ describe('tool rows render once, at their chronological place', () => {
     expect(runButton()).toBe(button);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(view.getByText('Updated output')).toBeTruthy();
-  });
-
-  test('Walkthrough stays only on the edit row and is not repeated', () => {
-    const registry = createInlineBlockRegistry();
-    registerDefaultChatInlineBlocks(registry);
-    const view = render(() => (
-      <PrimitiveI18nProvider i18n={createI18n('en')}>
-        <Timeline
-          session={makeSession(makeTurn())}
-          inlineBlocks={registry}
-          onOpenParallel={() => {}}
-        />
-      </PrimitiveI18nProvider>
-    ));
-
-    const walkthroughs = [...view.container.querySelectorAll('button')].filter(
-      (button) => button.textContent?.trim() === 'Walkthrough →',
-    );
-    expect(walkthroughs.length).toBe(1);
-    const editRow = walkthroughs[0]?.closest<HTMLElement>('.ura-tool-row');
-    expect(visibleText(editRow)).toContain('Edited app.ts');
   });
 });

@@ -62,7 +62,7 @@ const VARIANT_CLASS: Readonly<Record<ChromeIconButtonVariant, string>> = {
  * @primitive ChromeIconButton
  * @invariants
  * - Shared icon-only chrome button with three closed visual recipes (`rail`, `nav`, `toolbar`) and `sm` (28px), `md` (40px via `--ura-control-height`), and `lg` (38px) sizes (`data-size`; pre-existing `md = 40px` vs `lg = 38px` heights are preserved to keep rail/shell density intact).
- * - Implements the 4-node DOM split: stationary outer `<button>`, `.ura-btn-visual` surface layer (resting `1px solid transparent` border, hover/pressed fills), and inner `<Icon />` (`.ura-icon-frame` + `.ura-icon-glyph`) driven by `data-press-mode="glyph"` (or `"none"` when disabled / `nav`).
+ * - Implements the 4-node DOM split: stationary outer `<button>`, `.ura-btn-visual` surface layer (resting `1px solid transparent` border, hover/pressed fills), and inner `<Icon />` (`.ura-icon-frame` + `.ura-icon-glyph`) driven by `data-press-mode="glyph"` (surface and icon shrink together on press, the icon grows on hover; `nav` uses `"surface"`, press only; `"none"` when disabled).
  * - `pressed` sets `aria-pressed`; it paints `--ura-element-fill-selected` + `fg-primary` unless `quietPressed`, which keeps `aria-pressed` semantics without a persistent active fill.
  * - Requires `ariaLabel`; renders one native button with no outer wrapper so layout and drag regions stay unchanged.
  * @consumers `<ActivityRailItem />`, `AppShell.tsx`, `<ThreadSidebar />`, `<InspectorTitlebarButton />`, `<WindowControls />`
@@ -70,8 +70,8 @@ const VARIANT_CLASS: Readonly<Record<ChromeIconButtonVariant, string>> = {
 export function ChromeIconButton(props: ChromeIconButtonProps): JSX.Element {
   const resolvedSize = (): StandardButtonSize =>
     props.size ?? DEFAULT_SIZE_BY_VARIANT[props.variant];
-  const pressMode = (): 'glyph' | 'none' =>
-    props.disabled || props.variant === 'nav' ? 'none' : 'glyph';
+  const pressMode = (): 'surface' | 'glyph' | 'none' =>
+    props.disabled ? 'none' : props.variant === 'nav' ? 'surface' : 'glyph';
 
   return (
     <button

@@ -34,7 +34,7 @@ export interface GateMcpServersResult {
 export function gateMcpServersForTurn(input: {
   readonly servers: readonly McpServerRecord[];
   readonly transitionKind: TransitionKind;
-  readonly presetId?: 'builder' | 'reviewer';
+  readonly presetId?: string;
   readonly pinnedServerIds?: ReadonlySet<string>;
 }): GateMcpServersResult {
   const enabled = input.servers.filter((s) => s.enabled);

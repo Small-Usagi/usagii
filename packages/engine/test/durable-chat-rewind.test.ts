@@ -23,6 +23,7 @@ import type { GitRoute } from '../src/git/which-git';
 import { canonicalWorktreeKey } from '../src/git/worktree-key';
 import type { TurnQueue } from '../src/orchestrator/turn-queue';
 import { DurableChatService, subagentProfileRunsHookCommands } from '../src/turns/durable-chat';
+import { builtinAgent } from '../src/turns/presets';
 import { memoryDb } from './helpers/db';
 import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
 import { isolatedNativeGitExec } from './helpers/isolated-git';
@@ -954,6 +955,7 @@ describe('DurableChatService rewind reservations & exclusion', () => {
     priv.rewindingRoots.add(canonicalWorktreeKey(rootB));
     expect(() =>
       priv.launchTurnExecution({
+        agent: builtinAgent('builder'),
         threadId: THREAD,
         turnId: T1,
         prompt: 'hi',

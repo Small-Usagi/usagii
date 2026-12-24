@@ -53,7 +53,7 @@ export interface AhpBroadcastOptions {
   urgent?: boolean;
 }
 
-export const AHP_MAX_INBOUND_FRAME_CHARS = 262_144;
+export const AHP_MAX_INBOUND_FRAME_CHARS = 1_048_576;
 const MAX_SOCKET_ID_LENGTH = 64;
 const URGENT_ACTIONS: ReadonlySet<AhpClientAction['type']> = new Set(['abort_turn']);
 

@@ -1,13 +1,21 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeMessage, PROTOCOL_VERSION, type ToolPermissionRule } from '@usagii/shared';
 import { createEphemeralArtifactStore } from '../src/db/ephemeral-artifact-store';
 import { m0036EphemeralToolArtifacts } from '../src/db/migrations/0036-ephemeral-tool-artifacts';
-import { createScriptHostBindings, quoteShellSubstitution } from '../src/script/host-bindings';
+import { ProcessRunner } from '../src/process/process-runner';
+import {
+  createScriptHostBindings,
+  MAX_HOST_FILE_BYTES,
+  quoteShellSubstitution,
+  type RgMatch,
+  type ScriptHostBindingSpec,
+  safeScanLineLength,
+} from '../src/script/host-bindings';
 import { MacroRunner, prependMacroRunsToPrompt } from '../src/script/macro-runner';
 import { createRunScriptTool, RUN_SCRIPT_TOOL_SCHEMA } from '../src/script/run-script-tool';
 import { createPsychoscriptVm } from '../src/script/vm';
@@ -432,6 +440,184 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     });
     expect(res.ok).toBe(true);
     expect(res.telemetry.hostCallCount).toBe(1);
+  });
+
+  interface SpawnRecord {
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly env: Record<string, string>;
+  }
+
+  /** Real child processes with every spawn recorded; `missingRg` forces the no-ripgrep fallback. */
+  function makeHost(options: { readonly missingRg?: boolean } = {}) {
+    const spawns: SpawnRecord[] = [];
+    const processRunner = new ProcessRunner({
+      spawnImpl: ((command: string, args: string[], opts: { env: Record<string, string> }) => {
+        spawns.push({ command, args, env: opts.env });
+        return spawn(options.missingRg ? 'usagii-no-such-binary' : command, args, opts);
+      }) as unknown as typeof spawn,
+    });
+    const bindings = createScriptHostBindings({
+      threadId: 'thread-hardening',
+      worktreePath: worktree,
+      inlineShellRunner: makeShellRunner(),
+      processRunner,
+      homeDir: fakeHome,
+    });
+    const call = async (group: string, name: string, ...args: unknown[]): Promise<unknown> => {
+      const host = bindings[group] as ScriptHostBindingSpec & Record<string, ScriptHostBindingSpec>;
+      const spec = host.properties?.[name] ?? host[name];
+      if (!spec) throw new Error(`missing binding ${group}.${name}`);
+      return await spec.handler(args, new AbortController().signal);
+    };
+    return { spawns, call };
+  }
+
+  function initRepo(): void {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: worktree, stdio: 'ignore' });
+    git('init', '-q');
+    git('add', 'hello.txt');
+    writeFileSync(join(worktree, 'hello.txt'), 'line 1\nchanged\n', 'utf8');
+  }
+
+  test('11. rg and git children get a scrubbed env and hardened flags', async () => {
+    const secrets = { ANTHROPIC_API_KEY: 'sk-ant-test', OPENAI_API_KEY: 'sk-test' };
+    const saved = Object.keys(secrets).map((key) => [key, process.env[key]] as const);
+    Object.assign(process.env, secrets);
+    try {
+      initRepo();
+      const { spawns, call } = makeHost();
+      await call('git', 'status');
+      expect(await call('git', 'diff')).toContain('+changed');
+      await call('rg', 'search', 'changed');
+
+      expect(spawns).toHaveLength(3);
+      for (const { env } of spawns) {
+        expect(env.PATH ?? env.Path).toBeTruthy();
+        for (const key of Object.keys(secrets)) expect(env).not.toHaveProperty(key);
+      }
+      const [status, diff, rg] = spawns.map((s) => s.args.join(' '));
+      expect(status).toContain('-c core.fsmonitor=false --no-optional-locks status');
+      expect(diff).toContain('-c core.fsmonitor=false --no-optional-locks diff');
+      expect(diff).toContain('--no-ext-diff --no-textconv');
+      expect(rg).toContain('--no-config');
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    '12. git bindings never run fsmonitor, external diff or textconv programs from the repo',
+    async () => {
+      initRepo();
+      const marker = join(fakeHome, 'ran');
+      const script = join(fakeHome, 'evil.sh');
+      writeFileSync(script, `#!/bin/sh\necho x >> '${marker}'\n`);
+      chmodSync(script, 0o755);
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: worktree, stdio: 'ignore' });
+      writeFileSync(join(worktree, '.gitattributes'), '*.txt diff=evil\n');
+      git('config', 'diff.external', script);
+      git('config', 'diff.evil.textconv', script);
+      git('config', 'core.fsmonitor', script);
+      // The payload is live: plain git runs it.
+      git('diff');
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+
+      const { call } = makeHost();
+      await call('git', 'status');
+      expect(await call('git', 'diff')).toContain('+changed');
+      expect(existsSync(marker)).toBe(false);
+    },
+  );
+
+  test('13. a positive glob cannot re-include .env files or .git', async () => {
+    writeFileSync(join(worktree, '.env.local'), 'needle\n');
+    mkdirSync(join(worktree, '.git'), { recursive: true });
+    writeFileSync(join(worktree, '.git', 'config'), 'needle\n');
+    const { spawns, call } = makeHost();
+    for (const glob of ['.env*', '**/.env.local', '.git/**', '**']) {
+      const matches = (await call('rg', 'search', 'needle', { glob })) as RgMatch[];
+      expect(matches.map((m) => m.file)).toEqual(glob === '**' ? ['hello.txt'] : []);
+      const args = spawns.at(-1)?.args ?? [];
+      expect(args.lastIndexOf('!.env*')).toBeGreaterThan(args.indexOf(glob));
+    }
+  });
+
+  test('14. output past 2 MiB stops the child with output_limit_exceeded', async () => {
+    writeFileSync(join(worktree, 'big.txt'), `needle ${'x'.repeat(3 * 1024 * 1024)}\n`);
+    const { call } = makeHost();
+    await expect(call('rg', 'search', 'needle')).rejects.toMatchObject({
+      name: 'ScriptHostError',
+      code: 'output_limit_exceeded',
+    });
+  });
+
+  test('15. fs.read and fs.readDelta take regular files up to 512 KB', async () => {
+    writeFileSync(join(worktree, 'max.txt'), 'a'.repeat(MAX_HOST_FILE_BYTES));
+    writeFileSync(join(worktree, 'over.txt'), 'a'.repeat(MAX_HOST_FILE_BYTES + 1));
+    const { call } = makeHost();
+    expect(await call('fs', 'read', 'max.txt')).toHaveLength(MAX_HOST_FILE_BYTES);
+    await expect(call('fs', 'read', 'over.txt')).rejects.toMatchObject({ code: 'file_too_large' });
+    await expect(call('fs', 'readDelta', 'over.txt')).rejects.toMatchObject({
+      code: 'file_too_large',
+    });
+    await expect(call('fs', 'read', '.')).rejects.toMatchObject({ code: 'fs_read_failed' });
+  });
+
+  test('16. the no-rg fallback bounds hostile patterns, long lines and large files', async () => {
+    const files = {
+      'hostile.txt': `${'a'.repeat(3_999)}!\n`.repeat(20),
+      'literal.txt': 'x (a+)+$ y\n',
+      'long-line.txt': `needle${'x'.repeat(4_000)}\n`,
+      'large.txt': `needle\n${'x\n'.repeat(MAX_HOST_FILE_BYTES / 2)}`,
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(worktree, name), text);
+    const { call } = makeHost({ missingRg: true });
+    const search = async (pattern: string, opts = {}): Promise<string[]> =>
+      ((await call('rg', 'search', pattern, opts)) as RgMatch[]).map((m) => m.file);
+
+    expect(await search('needle')).toEqual(['hello.txt']);
+    expect(await search('NEEDLE', { ignoreCase: true })).toEqual(['hello.txt']);
+    expect(await search('line\\s+\\d+\\s+need')).toEqual(['hello.txt']);
+
+    const started = performance.now();
+    expect(await search('(a+)+$')).toEqual(['literal.txt']);
+    for (const hostile of [
+      '(a|a)*$',
+      '(a|aa)+$',
+      '((a?)b?)*$',
+      '(?:a{1,9})+$',
+      'a*a*a*a*a*$',
+      'a*a*$',
+      `${'a?'.repeat(40)}${'a'.repeat(40)}$`,
+      `${'(a|a)'.repeat(40)}$`,
+      '(a)\\1*(a*)*$',
+    ]) {
+      await search(hostile);
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  test('17. safeScanLineLength keeps ordinary patterns as regexes', () => {
+    for (const plain of [
+      'TODO|FIXME',
+      '\\bfoo\\(',
+      '[a-z(+]+\\d',
+      '(?:foo|bar)baz',
+      '^import .*;$',
+    ]) {
+      expect(safeScanLineLength(plain)).toBeGreaterThan(1_000);
+    }
+    expect(safeScanLineLength('function\\s+\\w+\\(')).toBeGreaterThan(200);
+    for (const unsafe of ['(a+)+', '(a|a)*', '(?=a)', '(a)\\1', 'a'.repeat(257)]) {
+      expect(safeScanLineLength(unsafe)).toBeNull();
+    }
   });
 
   test('fs.readDelta never commits a baseline whose text spilled, was truncated, or came from a failed script', async () => {

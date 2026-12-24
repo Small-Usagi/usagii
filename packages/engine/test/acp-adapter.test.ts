@@ -13,7 +13,12 @@ import {
   isGeminiSignInLine,
   OPENCODE_ACP_DIALECT,
 } from '../src/acp/dialects';
-import { extractUsageReport, normalizeSessionUpdate, sanitizeToolText } from '../src/acp/normalize';
+import {
+  extractUsageReport,
+  normalizeSessionUpdate,
+  sanitizeToolText,
+  toolTitle,
+} from '../src/acp/normalize';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
 import {
   AcpAgentError,
@@ -369,7 +374,11 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
         },
         counters,
       ),
-    ).toMatchObject({ kind: 'tool_call', title: 'Read [path]' });
+    ).toMatchObject({ kind: 'tool_call', title: 'Read file.ts' });
+    // Two paths, or a command, never shrink to one name.
+    expect(toolTitle('Delete C:\\a\\b.txt and /home/x')).toBe('Delete [path] and [path]');
+    expect(toolTitle('rm -rf /home/alice/x')).toBe('rm -rf [path]');
+    expect(toolTitle('Read `C:\\My Work\\my notes.txt`')).toBe('Read my notes.txt');
     expect(
       normalizeSessionUpdate(
         {
@@ -573,6 +582,12 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
     expect(acpAuthRes.errorCode).toBe('auth_expired');
     expect(acpAuthRes.errorMessage).not.toContain(secret);
 
+    const limit = classifyTurnError(
+      new Error("You've hit your 5-hour limit · resets 6am (Australia/Brisbane)"),
+    );
+    expect(limit.errorCode).toBe('rate_limited');
+    expect(limit.errorMessage).toContain('It resets 6am (Australia/Brisbane).');
+
     // Bare "expired" unrelated to auth must not misclassify as auth_expired.
     const nonAuthRes = classifyTurnError(new Error(`local cache entry expired ${secret}`));
     expect(nonAuthRes.errorCode).toBe('adapter_failed');
@@ -615,6 +630,75 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     ToolPermissionRuleSchema.parse({ id: matcher, scope: 'user', decision, matcher });
 
   const settle = () => settleMs(15);
+
+  test('a command allowed once in the harness runs here without a second question, exactly once', async () => {
+    const root = tempDir('usagii-one-question-');
+    const asked: string[] = [];
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-one-question',
+      approvals: {
+        requestApproval: async (request: { title: string }) => {
+          asked.push(request.title);
+          return { decision: 'allow_once', reason: 'user_decision' };
+        },
+        cancelAllPending: () => undefined,
+      } as unknown as ApprovalPolicyEngine,
+    });
+    // What the call said it was, before CodeBuddy asks with only its id.
+    (
+      adapter as unknown as { announcedTools: Map<string, { title: string; kind: string }> }
+    ).announcedTools.set('call-1', { title: 'echo hi', kind: 'execute' });
+    const callback = callbackOf(adapter);
+    const signal = new AbortController().signal;
+    await callback(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: { toolCallId: 'call-1', rawInput: { command: 'echo hi' } },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      signal,
+    );
+    expect(asked).toEqual(['echo hi']);
+    const run = { sessionId: 's', command: 'echo hi' };
+    await callback('terminal/create', run, signal).catch(() => undefined);
+    expect(asked).toHaveLength(1);
+    await callback('terminal/create', run, signal).catch(() => undefined);
+    await callback('terminal/create', { ...run, command: 'echo other' }, signal).catch(
+      () => undefined,
+    );
+    expect(asked.slice(1)).toEqual([
+      'Execute worktree command: echo hi',
+      'Execute worktree command: echo other',
+    ]);
+    // The same for a file; the write itself may carry `_meta`, which ACP allows anywhere.
+    const path = join(root, 'a.txt');
+    await callback(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: {
+          toolCallId: 'call-2',
+          title: 'Write',
+          kind: 'other',
+          rawInput: { file_path: path },
+        },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      signal,
+    );
+    const before = asked.length;
+    const write = { sessionId: 's', path, content: 'hi', _meta: { 'codebuddy.ai/x': 1 } };
+    await callback('fs/write_text_file', write, signal);
+    expect(readFileSync(path, 'utf8')).toBe('hi');
+    expect(asked).toHaveLength(before);
+    await callback('fs/write_text_file', write, signal);
+    expect(asked).toHaveLength(before + 1);
+    await adapter.dispose();
+  });
 
   test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
     const root = tempDir('usagii-r4-adapter-');

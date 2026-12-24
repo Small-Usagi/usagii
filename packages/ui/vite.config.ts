@@ -6,8 +6,12 @@ import { defineConfig } from 'vite';
 // via VITE_PORT for side-by-side isolated dev instances.
 const port = Number(process.env.VITE_PORT ?? 1420);
 
+// Solid's Chrome Performance tracks write a timing record for every component and effect, which more than doubles
+// the time a page takes to draw. Off unless asked for: `SOLID_TRACKS=1 bun run dev`.
+const performanceTracks = process.env.SOLID_TRACKS === '1';
+
 export default defineConfig({
-  plugins: [tailwindcss(), solid()],
+  plugins: [tailwindcss(), solid({ performanceTracks })],
   clearScreen: false,
   server: { port, strictPort: true },
   build: { target: 'chrome120' },

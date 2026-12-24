@@ -191,6 +191,9 @@ export function createNoopChatIpc(): ChatSessionIpc {
     async upsertCustomHarness() {
       return [];
     },
+    async removeCustomHarness() {
+      return [];
+    },
     async setThreadWorktree(threadId, rootPath) {
       return { threadId, rootPath, envKind: 'windows', distro: null };
     },
@@ -422,6 +425,9 @@ export function createNoopProviderIpc(): ProviderSessionIpc {
       };
     },
     async setProviderEnabled(providerId) {
+      throw Object.assign(new Error('unknown_provider'), { code: 'unknown_provider', providerId });
+    },
+    async renameProvider(providerId) {
       throw Object.assign(new Error('unknown_provider'), { code: 'unknown_provider', providerId });
     },
     async setProviderBindings(providerId) {

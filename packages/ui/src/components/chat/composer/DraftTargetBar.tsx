@@ -3,6 +3,7 @@ import { createSignal, For, Show } from 'solid-js';
 import type { ChatSession } from '../../../lib/chat-session';
 import type { DraftTarget } from '../../../lib/draft-target';
 import type { DirectoryPickerFn } from '../../../lib/file-picker';
+import { focusField } from '../../../lib/focus-field';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { Button } from '../../../primitives/controls/Button';
 import {
@@ -196,7 +197,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
               <Plus class={CHIP_ICON} aria-hidden="true" />
               <input
                 type="text"
-                autofocus
+                ref={focusField}
                 aria-label={t('chat.draftTarget.newBranchPlaceholder')}
                 placeholder={t('chat.draftTarget.newBranchPlaceholder')}
                 value={branchDraft()}
