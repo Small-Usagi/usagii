@@ -3698,6 +3698,7 @@ button.ura-chat-ref-chip-label {
   flex-direction: column;
   width: min(320px, calc(100vw - var(--ura-space-8)));
   padding: 0;
+  --ura-r-pad: 0;
   overflow: hidden;
 }
 
