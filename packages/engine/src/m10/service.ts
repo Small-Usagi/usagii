@@ -6,41 +6,32 @@ import {
 } from '@usagii/shared';
 import { BackupManager } from './backup';
 import { runQualificationBenchmark } from './benchmark';
-import { UpdateStager } from './updates';
 
 export const QUALIFICATION_INBOUND_TYPES = new Set<string>([
   'qualification.status',
   'backup.create',
   'backup.restore',
-  'update.stage',
   'benchmark.run',
 ]);
 
 export type QualificationInboundMessage = Extract<
   Message,
   {
-    readonly type:
-      | 'qualification.status'
-      | 'backup.create'
-      | 'backup.restore'
-      | 'update.stage'
-      | 'benchmark.run';
+    readonly type: 'qualification.status' | 'backup.create' | 'backup.restore' | 'benchmark.run';
   }
 >;
 
 export interface QualificationServiceOptions {
   readonly dbPath: string;
   readonly schemaVersion: number;
-  readonly stageDir: string;
   readonly checkFreeBytes?: (dir: string) => number;
   readonly now?: () => number;
 }
 
-/** Coordinates M10 backup/restore recovery, signed update staging, and reproducible benchmarks. */
+/** Coordinates M10 backup/restore recovery and reproducible benchmarks. */
 export class QualificationService {
   private readonly schemaVersion: number;
   private readonly backupManager: BackupManager;
-  private readonly updateStager: UpdateStager;
   private latestBenchmark: BenchmarkReport | null = null;
 
   constructor(options: QualificationServiceOptions) {
@@ -49,10 +40,6 @@ export class QualificationService {
       dbPath: options.dbPath,
       schemaVersion: options.schemaVersion,
       checkFreeBytes: options.checkFreeBytes,
-      now: options.now,
-    });
-    this.updateStager = new UpdateStager({
-      stageDir: options.stageDir,
       now: options.now,
     });
   }
@@ -68,7 +55,6 @@ export class QualificationService {
             schemaVersion: this.schemaVersion,
             protocolVersion: PROTOCOL_VERSION,
             backups: [...this.backupManager.listBackups()],
-            updateState: this.updateStager.getState(),
             latestBenchmark: this.latestBenchmark,
           },
         };
@@ -90,16 +76,6 @@ export class QualificationService {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'backup.restore.result',
-          payload: result,
-        };
-      }
-
-      case 'update.stage': {
-        const result = this.updateStager.stage(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'update.result',
           payload: result,
         };
       }

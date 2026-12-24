@@ -108,6 +108,7 @@ const CHOICES: Readonly<Record<string, string>> = {
   'project.switchReplayMode': 'contextPage.switchMode',
   'project.compactionModel': 'contextPage.summaryModel',
   'updates.channel': 'updates.channel',
+  'updates.install': 'updates.install',
   'backup.every': 'backups.every',
   'computer.rest': 'computer.rest',
   'subagents.sandboxPolicy': 'chat.composer.permission',

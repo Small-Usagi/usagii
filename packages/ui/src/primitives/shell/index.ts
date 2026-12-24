@@ -1,4 +1,5 @@
-export { AppLogo, type AppLogoProps } from './AppLogo';
+export { AppLogo, type AppLogoProps, AppWordmark } from './AppLogo';
+export { litMoonPath, MoonProgress, type MoonProgressProps } from './MoonProgress';
 export {
   ShellTitleBar,
   type ShellTitleBarPlatform,

@@ -331,7 +331,6 @@ async function main(): Promise<void> {
     const qualification = new QualificationService({
       dbPath: path,
       schemaVersion: opened.schemaVersion,
-      stageDir: join(dirname(path), 'updates'),
     });
     const browserTabs = new BrowserTabsService({ worker });
     const skillsImport = new SkillsImportService({

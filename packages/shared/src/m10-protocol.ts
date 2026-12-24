@@ -27,27 +27,6 @@ export const backupRecordSchema = z.strictObject({
 });
 export type BackupRecord = z.infer<typeof backupRecordSchema>;
 
-export const updateStageStatusSchema = z.enum([
-  'idle',
-  'deferred_until_drain',
-  'staged',
-  'rejected',
-]);
-export type UpdateStageStatus = z.infer<typeof updateStageStatusSchema>;
-
-export const updateStageRecordSchema = z.strictObject({
-  updateId: z.string().regex(ID_RE),
-  targetVersion: safeStr(32),
-  protocolVersion: z.int().positive(),
-  artifactSha256: z.string().regex(SHA256_RE),
-  status: updateStageStatusSchema,
-  blocker: safeStr(128).nullable(),
-  activeJobCount: z.int().nonnegative(),
-  stagedPath: safeStr(512).nullable(),
-  updatedAt: z.int().nonnegative(),
-});
-export type UpdateStageRecord = z.infer<typeof updateStageRecordSchema>;
-
 export const benchmarkReportSchema = z.strictObject({
   benchmarkId: z.string().regex(ID_RE),
   runtimeVersion: safeStr(64),
@@ -82,7 +61,6 @@ export const m10MessageSchema = z.discriminatedUnion('type', [
       schemaVersion: z.int().nonnegative(),
       protocolVersion: z.int().positive(),
       backups: z.array(backupRecordSchema).max(100),
-      updateState: updateStageRecordSchema.nullable(),
       latestBenchmark: benchmarkReportSchema.nullable(),
     }),
   ),
@@ -105,28 +83,6 @@ export const m10MessageSchema = z.discriminatedUnion('type', [
     }),
   ),
   envelope('backup.restore.result', backupResultPayloadSchema),
-  envelope(
-    'update.stage',
-    z.strictObject({
-      updateId: z.string().regex(ID_RE),
-      targetVersion: safeStr(32),
-      protocolVersion: z.int().positive(),
-      artifactBytesBase64: safeStr(65536),
-      artifactSha256: z.string().regex(SHA256_RE),
-      signatureBase64: safeStr(512),
-      publicKeyPem: safeStr(2048),
-      activeJobCount: z.int().nonnegative(),
-      deferUntilDrain: z.boolean(),
-    }),
-  ),
-  envelope(
-    'update.result',
-    z.strictObject({
-      updateState: updateStageRecordSchema.nullable(),
-      allowed: z.boolean(),
-      blocker: safeStr(128).nullable(),
-    }),
-  ),
   envelope(
     'benchmark.run',
     z.strictObject({
@@ -155,8 +111,6 @@ export const M10_MESSAGE_TYPES = [
   'backup.create.result',
   'backup.restore',
   'backup.restore.result',
-  'update.stage',
-  'update.result',
   'benchmark.run',
   'benchmark.result',
 ] as const;

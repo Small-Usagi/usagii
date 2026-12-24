@@ -420,7 +420,6 @@ export interface QualificationSessionIpc {
   getQualificationStatus(): Promise<PayloadOf<'qualification.status.result'>>;
   createBackup(input: PayloadOf<'backup.create'>): Promise<PayloadOf<'backup.create.result'>>;
   restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>>;
-  stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>>;
   runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>>;
 }
 
@@ -1684,10 +1683,6 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     restoreBackup(input: PayloadOf<'backup.restore'>): Promise<PayloadOf<'backup.restore.result'>> {
       return request('backup.restore', input, 'backup.restore.result');
-    },
-
-    stageUpdate(input: PayloadOf<'update.stage'>): Promise<PayloadOf<'update.result'>> {
-      return request('update.stage', input, 'update.result');
     },
 
     runBenchmark(input: PayloadOf<'benchmark.run'>): Promise<PayloadOf<'benchmark.result'>> {

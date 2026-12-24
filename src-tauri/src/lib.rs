@@ -30,6 +30,7 @@ pub mod protocol;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
+mod updater;
 pub mod user;
 pub mod webview2_bridge;
 pub mod window_state;
@@ -2447,6 +2448,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             let identifier = app.config().identifier.clone();
@@ -2559,6 +2561,7 @@ pub fn run() {
         })
         .manage(EngineStatusState::default())
         .manage(host_bridge::HostBridgeState::default())
+        .manage(updater::UpdaterState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
         .manage(PreviewRuntimeState::new())

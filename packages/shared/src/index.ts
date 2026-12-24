@@ -110,6 +110,7 @@ export {
   backupScheduleSchema,
   backupSettingsSchema,
 } from './app/backup';
+export { parseChangelog, parseReleaseNotes } from './app/changelog';
 export {
   type AppCommand,
   appCommandSchema,
@@ -192,11 +193,14 @@ export {
   UPDATE_SETTINGS_DEFAULTS,
   type UpdateChannel,
   type UpdateCheck,
+  type UpdateNote,
   type UpdateRelease,
   type UpdateSettings,
+  type UpdateState,
   type UpdatesCheckStatus,
   updateReleaseSchema,
   updateSettingsSchema,
+  updateStateSchema,
   updatesCheckStatusSchema,
 } from './app/updates';
 export {
@@ -552,10 +556,6 @@ export {
   M10_MESSAGE_TYPES,
   type M10Message,
   m10MessageSchema,
-  type UpdateStageRecord,
-  type UpdateStageStatus,
-  updateStageRecordSchema,
-  updateStageStatusSchema,
 } from './m10-protocol';
 export * from './model-controls';
 export {

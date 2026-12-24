@@ -198,8 +198,6 @@
     "backup.create.result",
     "backup.restore",
     "backup.restore.result",
-    "update.stage",
-    "update.result",
     "benchmark.run",
     "benchmark.result",
     "browser.tabs.load",
