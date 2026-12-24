@@ -21,6 +21,7 @@ import { TokenCounter } from '../context/tokenizer';
 import type { EventStoreRouter } from '../db/event-store-router';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { type ManagedChildHandle, ProcessRunner } from '../process/process-runner';
+import { addProjectEnv } from '../process/project-env';
 import { windowsPowerShellExe } from '../process/windows-cmd';
 import { evaluatePermissionRules } from '../security/permission-rules';
 import { DisplayBatchScheduler } from '../stream/scheduler';
@@ -338,7 +339,9 @@ function isWslPath(cwd: string, distro?: string): boolean {
 
 function buildSanitizedEnv(
   baseEnv: NodeJS.ProcessEnv,
-  profileEnv?: Readonly<Record<string, string>>,
+  profileEnv: Readonly<Record<string, string>> | undefined,
+  cwd: string,
+  distro?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(baseEnv)) {
@@ -348,11 +351,7 @@ function buildSanitizedEnv(
   }
   env.TERM = 'dumb';
   env.NO_COLOR = '1';
-  if (profileEnv) {
-    for (const [key, value] of Object.entries(profileEnv)) {
-      env[key] = value;
-    }
-  }
+  addProjectEnv(env, profileEnv, cwd, distro);
   return env;
 }
 
@@ -869,7 +868,7 @@ export class InlineShellRunner {
     }
     this.pendingApprovals.delete(runId);
 
-    const env = buildSanitizedEnv(process.env, this.getProfileEnv?.(input.threadId));
+    const env = buildSanitizedEnv(process.env, this.getProfileEnv?.(input.threadId), cwd, distro);
 
     // 2. Simple `cd <path>` per-thread working directory continuity.
     const cdTarget = parseSimpleCdCommand(command);

@@ -9,7 +9,7 @@
  * once and cached.
  * @consumers `ProcessRunner.spawnManaged` (`.cmd`/`.bat` shims), `createProcessRunnerExec`
  * (Auto-Verify on Windows roots), `InlineShellRunner` (Windows PowerShell target), `acp/probe.ts`
- * (`runCliCommand` shims), `packages/engine/test/windows-cmd.test.ts`
+ * (`runCliCommand` shims), `defaultHookCommandExecutor` (agent hooks), `packages/engine/test/windows-cmd.test.ts`
  */
 import { dlopen, FFIType, ptr } from 'bun:ffi';
 

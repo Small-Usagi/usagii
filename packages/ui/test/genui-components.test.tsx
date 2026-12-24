@@ -472,6 +472,7 @@ describe('GenUI frontend macro components', () => {
         contentBase64: '',
       }),
       listHarnesses: async () => [],
+      removeCustomHarness: async () => [],
       upsertCustomHarness: async () => [],
       setThreadWorktree: async (threadId, rootPath) => ({
         threadId,

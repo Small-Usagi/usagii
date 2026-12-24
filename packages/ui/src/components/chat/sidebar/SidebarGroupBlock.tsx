@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
+import { focusField } from '../../../lib/focus-field';
 import { isIMECompositionEvent } from '../../../lib/ime';
 import { ChevronRight, Ellipsis, Folders, Pencil, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
@@ -98,10 +99,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               type="text"
               value={props.renameDraft}
               aria-label={t('chat.threads.groupNameLabel')}
-              autofocus
-              ref={(el) => {
-                queueMicrotask(() => el.select());
-              }}
+              ref={focusField}
               onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
               onBlur={() => props.onCommitRename()}
               onKeyDown={(ev) => {

@@ -156,12 +156,15 @@ export function createPreviewTabOwnership(): PreviewTabOwnership {
 export function createPreviewTabSession({
   ipc,
   homepage = () => browserSettingsSchema.parse({}).homepage,
+  defaultDevice = () => null,
   isolated = false,
   ownership,
   onAfterSwitch,
 }: {
   readonly ipc: PreviewTabSessionPort;
   readonly homepage?: () => string;
+  /** Device a new tab starts with; null fits the pane. */
+  readonly defaultDevice?: () => DeviceState | null;
   /** When true, this session owns only tabs it opens itself (for independent split browser panes). */
   readonly isolated?: boolean;
   /** Shared with sibling sessions on the same port so none adopts or moves another's tabs. */
@@ -787,7 +790,7 @@ export function createPreviewTabSession({
       }
 
       if (bounds) void sendTabBounds(tab.tabId, bounds);
-      devices.place(tab.tabId, options?.device);
+      devices.place(tab.tabId, options?.device ?? defaultDevice());
       await syncVisibility();
       // Native tab_open hid the previously selected tab; suspend it like switchTab does, unless
       // the caller is recreating a background tab and will immediately re-select it.

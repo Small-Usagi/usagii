@@ -1,6 +1,7 @@
-/** Fixed v1 chat-only presets. No parent/group/child execution; no tools. */
+import { type Agent, BUILTIN_AGENTS, newAgent } from '@usagii/shared';
 
-export type PresetId = 'builder' | 'reviewer';
+/** An agent's id: `builder`, `reviewer`, or one the user made. */
+export type PresetId = string;
 export type Route = 'fake' | 'openrouter' | 'acp';
 
 export interface PresetSnapshot {
@@ -28,17 +29,17 @@ async function sha256(text: string): Promise<string> {
 
 const cache = new Map<PresetId, Promise<PresetSnapshot>>();
 
-/** Returns a frozen snapshot; computed once per preset (exact UTF-8 hash). */
+/** Chat-only snapshot for `TurnService`; live chats use the agent's own settings. Returns a frozen snapshot; computed once per preset (exact UTF-8 hash). */
 export function presetSnapshot(id: PresetId): Promise<PresetSnapshot> {
   const existing = cache.get(id);
   if (existing) return existing;
   const snapshot = (async (): Promise<PresetSnapshot> => {
-    const instructions = id === 'builder' ? BUILDER_INSTRUCTIONS : REVIEWER_INSTRUCTIONS;
+    const instructions = id === 'reviewer' ? REVIEWER_INSTRUCTIONS : BUILDER_INSTRUCTIONS;
     return {
       id,
       instructions,
       instructionsSha256: await sha256(instructions),
-      mode: id === 'builder' ? 'build' : 'review',
+      mode: id === 'reviewer' ? 'review' : 'build',
       model: 'fake-v1',
       permissions: 'chat-only',
       maxSteps: 1,
@@ -49,6 +50,10 @@ export function presetSnapshot(id: PresetId): Promise<PresetSnapshot> {
   cache.set(id, snapshot);
   return snapshot;
 }
+
+/** The agent as it comes with Usagii; an unknown one is a plain agent without instructions. */
+export const builtinAgent = (id: PresetId): Agent =>
+  BUILTIN_AGENTS.find((agent) => agent.id === id) ?? newAgent(id, id);
 
 /** Model pinned to the route; openrouter uses the fixed direct model. */
 export function modelForRoute(route: Route, harnessId?: string | null): string {

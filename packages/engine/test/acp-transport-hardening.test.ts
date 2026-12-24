@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { AcpAdapter } from '../src/acp/adapter';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import {
+  dialectForHarness,
   GEMINI_ACP_DIALECT,
   GENERIC_CUSTOM_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
@@ -151,6 +152,13 @@ describe('1. per-dialect auth and quota classification', () => {
         new AcpAgentError(-32603, 'x', { errorName: 'ProviderAuthError' }),
       ),
     ).toBe(false);
+  });
+
+  test('Cline: the sign-in reason sits in the details of an internal error', () => {
+    const cline = dialectForHarness('cline');
+    const failed = (details: string) => new AcpAgentError(-32603, 'Internal error', { details });
+    expect(cline.isAuthRequired(failed('cline requires re-authentication.'))).toBe(true);
+    expect(cline.isAuthRequired(failed('model not found'))).toBe(false);
   });
 
   test('quota registry: codes, HTTP status in data, provider kinds, retry hints, messages last', () => {

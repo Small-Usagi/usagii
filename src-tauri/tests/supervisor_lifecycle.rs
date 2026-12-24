@@ -127,8 +127,13 @@ fn test_bun_executable() -> PathBuf {
         .unwrap_or_else(|err| panic!("{err}; or set USAGII_TEST_BUN for tests"))
 }
 
+/// Serialize tests that spawn real Bun engine processes so concurrent JIT startups do not
+/// saturate CI runners and trip the 8s named-pipe listen timeout.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn start_reattach_detach_and_quit_lifecycle() {
+    let _serial = SERIAL.lock().await;
     let tag = unique_suffix("life");
     let scratch = Scratch::new(&tag);
     let pipe = format!(r"\\.\pipe\usagii-test-{tag}");
@@ -163,6 +168,7 @@ async fn start_reattach_detach_and_quit_lifecycle() {
 
 #[tokio::test]
 async fn legacy_engine_is_quit_and_replaced_before_reattach() {
+    let _serial = SERIAL.lock().await;
     let tag = unique_suffix("stale");
     let scratch = Scratch::new(&tag);
     let pipe = format!(r"\\.\pipe\usagii-test-{tag}");
@@ -227,6 +233,7 @@ const server = createServer(socket => {
 
 #[tokio::test]
 async fn per_user_lock_prevents_second_engine_instance() {
+    let _serial = SERIAL.lock().await;
     let tag = unique_suffix("lock");
     let scratch = Scratch::new(&tag);
     let pipe = format!(r"\\.\pipe\usagii-test-{tag}");
@@ -267,6 +274,7 @@ async fn per_user_lock_prevents_second_engine_instance() {
 
 #[tokio::test]
 async fn dead_pipe_after_crash_restarts_fresh_engine() {
+    let _serial = SERIAL.lock().await;
     let tag = unique_suffix("crash");
     let scratch = Scratch::new(&tag);
     let pipe = format!(r"\\.\pipe\usagii-test-{tag}");
@@ -290,6 +298,7 @@ async fn dead_pipe_after_crash_restarts_fresh_engine() {
 
 #[tokio::test]
 async fn reconnect_event_fires_only_after_a_lost_connection() {
+    let _serial = SERIAL.lock().await;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -406,6 +415,7 @@ async fn appearance_reply(sup: &Supervisor, request: &str, id: &str, kind: &str)
 
 #[tokio::test]
 async fn appearance_dead_pipe_relay() {
+    let _serial = SERIAL.lock().await;
     let tag = unique_suffix("appearance-relay");
     let scratch = Scratch::new(&tag);
     let profile = scratch.0.join("profile.db");

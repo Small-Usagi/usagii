@@ -60,6 +60,7 @@
     "harness.list",
     "harness.list.result",
     "harness.custom.upsert",
+    "harness.custom.remove",
     "harness.switch",
     "harness.switched",
     "thread.worktree.set",
@@ -117,8 +118,13 @@
     "provider.upsert.result",
     "provider.enable",
     "provider.enable.result",
+    "provider.rename",
+    "provider.rename.result",
     "provider.bindings.set",
     "provider.bindings.set.result",
+    "provider.plan.access.get",
+    "provider.plan.signin.start",
+    "provider.plan.access",
     "provider.delete",
     "provider.delete.result",
     "provider.models.fetch",
@@ -327,7 +333,10 @@
     "browser.control.state",
     "browser.credential.request",
     "browser.credential.cancel",
-    "browser.credential.receipt"
+    "browser.credential.receipt",
+    "app.call",
+    "app.result",
+    "app.event"
   ],
   "cases": [
     {
@@ -1027,9 +1036,21 @@
       "expectEnvelope": "ok"
     },
     {
-      "name": "provider-upsert-no-models-rejected",
-      "raw": "{\"v\":1,\"id\":\"ce-002\",\"type\":\"provider.upsert\",\"payload\":{\"displayName\":\"Acme\",\"apiStyle\":\"openai\",\"useWith\":\"direct\",\"baseUrl\":\"https://llm.acme.example/v1\",\"models\":[]}}",
+      "name": "provider-rename-valid",
+      "raw": "{\"v\":1,\"id\":\"ce-008\",\"type\":\"provider.rename\",\"payload\":{\"providerId\":\"openai\",\"displayName\":\"Work OpenAI\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "provider-rename-empty-rejected",
+      "raw": "{\"v\":1,\"id\":\"ce-009\",\"type\":\"provider.rename\",\"payload\":{\"providerId\":\"openai\",\"displayName\":\"\"}}",
       "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "provider-upsert-no-models-valid",
+      "raw": "{\"v\":1,\"id\":\"ce-002\",\"type\":\"provider.upsert\",\"payload\":{\"displayName\":\"Acme\",\"apiStyle\":\"openai\",\"useWith\":\"direct\",\"baseUrl\":\"https://llm.acme.example/v1\",\"models\":[]}}",
+      "expect": "ok",
       "expectEnvelope": "ok"
     },
     {

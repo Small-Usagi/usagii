@@ -11,6 +11,7 @@ import {
   type ThemeColorMap,
 } from '@usagii/shared';
 import { setActiveSyntaxThemeFromResolved } from '../lib/syntax-theme';
+import { applyCodeTheme } from './code-theme';
 import {
   type MediaPreferences,
   type MediaQueryPort,
@@ -97,13 +98,22 @@ function collectInlineColorVars(resolved: ResolvedAppearance): Map<ColorTokenVar
   return nextVars;
 }
 
-const INTERFACE_FONT_FAMILIES: Record<AppearanceSettings['interfaceFont'], string | null> = {
+type BundledFont = Exclude<AppearanceSettings['interfaceFont'], `device:${string}`>;
+
+const INTERFACE_FONT_FAMILIES: Record<BundledFont, string | null> = {
   // Allo is the tokens.css default (and leads the CJK stacks), so it needs no override.
   allo: null,
   inter: '"Inter", "Segoe UI Variable", system-ui, sans-serif',
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   segoe: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
 };
+
+/** The font stack of an interface font; `null` for the default one. */
+export function interfaceFontFamily(font: AppearanceSettings['interfaceFont']): string | null {
+  // The schema keeps quotes, backslashes and control characters out of device font names.
+  if (font.startsWith('device:')) return `"${font.slice(7)}", system-ui, sans-serif`;
+  return INTERFACE_FONT_FAMILIES[font as BundledFont];
+}
 
 const CODE_FONT_FAMILIES: Record<AppearanceSettings['codeFont'], string | null> = {
   'jetbrains-mono': null,
@@ -135,7 +145,7 @@ function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSetti
   root.setAttribute('data-font-weight', settings.interfaceFontWeight);
   root.setAttribute('data-button-ripple', String(settings.buttonRipple));
 
-  setOrClearVar(root, '--ura-font-ui', INTERFACE_FONT_FAMILIES[settings.interfaceFont]);
+  setOrClearVar(root, '--ura-font-ui', interfaceFontFamily(settings.interfaceFont));
   setOrClearVar(root, '--ura-font-code', CODE_FONT_FAMILIES[settings.codeFont]);
   // Custom (Allo) style, only while Allo is the interface font (index.css body reads both).
   const allo = settings.interfaceFont === 'allo';
@@ -202,6 +212,12 @@ function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSetti
   setOrClearVar(root, '--ura-chat-column-width', CHAT_WIDTH_VALUES[settings.chatWidth]);
 }
 
+const MORE_CONTRAST_VARS: readonly ColorTokenVar[] = [
+  '--ura-border-subtle',
+  '--ura-fg-muted',
+  '--ura-fg-secondary',
+];
+
 function applyResolvedAppearance(
   root: HTMLElement,
   resolved: ResolvedAppearance,
@@ -215,6 +231,10 @@ function applyResolvedAppearance(
   applyAppearancePreferences(root, settings);
 
   const nextVars = collectInlineColorVars(resolved);
+  const moreContrast = settings.increasedContrast && resolved.mode !== 'hc';
+  root.setAttribute('data-increased-contrast', String(moreContrast));
+  // The stylesheet mixes these from the theme's own colours; an inline value would win over it.
+  if (moreContrast) for (const tokenVar of MORE_CONTRAST_VARS) nextVars.delete(tokenVar);
   for (const ownedVar of ownedVars) {
     if (!nextVars.has(ownedVar)) {
       root.style.removeProperty(ownedVar);
@@ -226,7 +246,8 @@ function applyResolvedAppearance(
     root.style.setProperty(tokenVar, value);
     ownedVars.add(tokenVar);
   }
-  setActiveSyntaxThemeFromResolved(resolved);
+  applyCodeTheme(root, resolved.code);
+  setActiveSyntaxThemeFromResolved(resolved.code ?? resolved);
 }
 
 /**

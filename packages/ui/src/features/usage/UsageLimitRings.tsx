@@ -116,6 +116,12 @@ export function UsageLimitRings(props: UsageLimitRingsProps): JSX.Element {
                   }
                 }}
                 onPointerLeave={scheduleHoverClose}
+                onBlur={(event: FocusEvent) => {
+                  // Tabbing into the card keeps it open.
+                  const next = event.relatedTarget;
+                  if (next instanceof Element && next.closest('.ura-usage-popover')) return;
+                  scheduleHoverClose();
+                }}
                 onFocus={() => {
                   cancelPendingClose();
                   openFor(entry.id);

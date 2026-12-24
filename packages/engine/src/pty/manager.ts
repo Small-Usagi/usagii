@@ -7,6 +7,7 @@ import {
   buildWorktreeSpawnSpec,
   type ProcessTreeGuard,
 } from '../acp/transport/process-tree';
+import { addProjectEnv } from '../process/project-env';
 import {
   defaultShellProbe,
   listAvailableProfiles,
@@ -172,6 +173,8 @@ export class PtyTerminalManager {
     readonly rows: number;
     readonly distro?: string;
     readonly profile?: TerminalProfileId;
+    /** The project's own environment variables. */
+    readonly projectEnv?: Readonly<Record<string, string>>;
   }): {
     readonly terminalId: string;
     readonly envKind: 'windows' | 'wsl';
@@ -218,6 +221,7 @@ export class PtyTerminalManager {
           ]
         : [...shell.command];
     const safeEnv = buildSafeChildEnv(this.baseEnv, []);
+    addProjectEnv(safeEnv, input.projectEnv, input.worktreeRoot, input.distro);
     const terminalId = `pty-${randomUUID().slice(0, 12)}`;
 
     let sessionRef: TerminalSession | undefined;

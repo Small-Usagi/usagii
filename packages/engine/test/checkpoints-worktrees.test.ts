@@ -51,6 +51,7 @@ import {
 } from '../src/git/worktree-key';
 import { WorktreeManager } from '../src/git/worktree-manager';
 import { DurableChatService } from '../src/turns/durable-chat';
+import { builtinAgent } from '../src/turns/presets';
 import { memoryDb } from './helpers/db';
 import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
 import { isolatedNativeGitExec } from './helpers/isolated-git';
@@ -1073,6 +1074,7 @@ describe('PR #6 review hardening regressions', () => {
     };
     const launch = registry.resolveLaunchable('gemini-cli');
     priv.launchTurnExecution({
+      agent: builtinAgent('builder'),
       threadId: THREAD,
       turnId: TURN_1,
       prompt: 'hi',

@@ -1,8 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import {
+  BUILTIN_AGENTS,
   composerMentionKindSchema,
   type ModelRouteRecord,
   type PermissionLevel,
+  type PlanAccess,
   type ProviderRecord,
   type SendQueueMode,
 } from '@usagii/shared';
@@ -47,6 +49,7 @@ import {
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
+  draftHasWords,
   hasPendingOrFailedImages,
   insertMentionAt,
   insertTextAt,
@@ -56,13 +59,14 @@ import {
   replaceDraftText,
   setMentionResolution,
   setTextPart,
-  toMidStreamPrompt,
+  toPlainPrompt,
   undo,
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
+import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
@@ -79,6 +83,7 @@ import {
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
@@ -87,7 +92,6 @@ import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
   type ComposerTone,
-  EFFORT_LEVEL_IDS,
   effortIdAt,
   effortIndexOf,
   HarnessIcon,
@@ -97,6 +101,7 @@ import {
   nextEffortLevel,
   type PickerHarness,
   useDictation,
+  withEfforts,
 } from './composer/index';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
@@ -104,6 +109,7 @@ import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/Slash
 export interface ComposerModelSource {
   readonly registry?: () => readonly ModelRouteRecord[];
   readonly providers?: () => readonly ProviderRecord[];
+  readonly planAccess?: () => readonly PlanAccess[];
   readonly toggleRegistryFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
   readonly onOpenProviders?: () => void;
@@ -120,6 +126,7 @@ export interface ComposerProps {
   readonly onSendMidStream?: (
     mode: SendQueueMode,
     prompt: string,
+    draft?: OrderedDraftState,
   ) => Promise<boolean | undefined> | boolean | undefined;
   readonly onRewindTurn?: (turnId: string) => Promise<void> | void;
   /** Turns with captured pre-edit files (from `checkpoint.list`); unset = unknown, allow any. */
@@ -149,12 +156,6 @@ const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
   full: 'amber',
   ask: 'sky',
   read_only: 'emerald',
-};
-
-const PRESET_TONES: Readonly<Record<string, ComposerTone>> = {
-  builder: 'amber',
-  planner: 'sky',
-  reviewer: 'emerald',
 };
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
@@ -236,8 +237,9 @@ export function Composer(props: ComposerProps): JSX.Element {
               row.modelId === props.session.modelId(),
           )),
     ) ?? null;
+  // The engine always lists every harness it knows, so an empty list only means it hasn't answered yet.
   const noHarnessEnabled = () =>
-    props.session.route() !== 'fake' && availableHarnesses().length === 0;
+    props.session.harnesses().length > 0 && availableHarnesses().length === 0;
   const isAcpUnavailable = () =>
     props.session.route() === 'acp' && selectedAvailableHarness() === null;
   const canSendCurrent = () => canSendDraft(draft()) && !isAcpUnavailable();
@@ -302,6 +304,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           harnesses: props.session.harnesses(),
           models: props.models?.registry?.() ?? [],
           providers: providers(),
+          planAccess: props.models?.planAccess?.() ?? [],
           defaultModelId: HARNESS_DEFAULT_MODEL,
           defaultLabel: t('chat.composer.model.default'),
           isLocalFavorite: (id, target) => props.session.isLocalFavorite(id, target),
@@ -717,25 +720,27 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Registered `/` commands (e.g. `/spawn:<role>`) never go out as steer/queue prompts.
     if (runRegisteredCommand()) return;
     if (midStreamSending()) return;
-    // Text plus mention pills (serialized into the user turn envelope); attachments stay.
-    const text = toMidStreamPrompt(draft());
+    const sent = draft();
+    const text = toPlainPrompt(sent);
     if (!text) return;
-    const sentIdentity = midStreamDraftIdentity(draft());
+    const sentIdentity = midStreamDraftIdentity(sent);
+    const sentIds = new Set(sent.parts.map((part) => part.id));
     // Resolve the draft's thread before awaiting: a thread switch mid-flight must not edit
     // another thread's draft.
     const threadId = props.session.activeThreadId();
     setMidStreamSending(true);
     try {
-      const ok = await props.onSendMidStream?.(mode, text);
+      const ok = await props.onSendMidStream?.(mode, text, sent);
       if (ok !== false) {
-        // Queued/steer items carry text only; attachments (images, forge refs) stay in the
-        // draft so they are not silently dropped and can go with the next regular send. Text
-        // is cleared only if it is still exactly what was sent (edits made meanwhile survive).
+        // Cleared only if the words are still exactly what was sent (edits made meanwhile
+        // survive); an attachment added while the send was in flight stays too.
         const clearSent = (prev: OrderedDraftState): OrderedDraftState => {
           // Compared without resolution metadata: a pill resolving while the send was in flight
           // must not keep the sent text in the draft (a resend would duplicate it).
           if (midStreamDraftIdentity(prev) !== sentIdentity) return prev;
-          const kept = prev.parts.filter((p) => p.kind !== 'text' && p.kind !== 'mention');
+          const kept = prev.parts.filter(
+            (p) => p.kind !== 'text' && p.kind !== 'mention' && !sentIds.has(p.id),
+          );
           if (kept.length === 0) return createOrderedDraft('');
           return {
             ...prev,
@@ -850,11 +855,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     return tab.id === currentTabId() ? currentCatalog() : catalogFor(tab);
   });
   // Models whose harness or route takes a reasoning level offer every level beside the picker.
-  const pickerRows = createMemo(() =>
-    pickerModels().map((model) =>
-      model.reasoningEffort === 'supported' ? { ...model, efforts: EFFORT_LEVEL_IDS } : model,
-    ),
-  );
+  const pickerRows = createMemo(() => pickerModels().map(withEfforts));
   const pickerHarnesses = createMemo<readonly PickerHarness[]>(() =>
     visibleTabs().map((tab) => ({
       id: tab.id,
@@ -933,7 +934,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     props.session.route() === 'acp' &&
     selectedAvailableHarness() !== null &&
     selectedAvailableHarness()?.enforceableReadOnly === false;
-  type AgentPreset = ReturnType<ChatSession['preset']>;
   const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
     get sectionLabel() {
       return t('chat.composer.permission.label');
@@ -969,7 +969,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
     onChange: (value) => props.session.setPermission(value),
   };
-  const presetMenu: IconPillMenuGroup<AgentPreset> = {
+  const presetMenu: IconPillMenuGroup<string> = {
     get sectionLabel() {
       return t('chat.composer.presetLabel');
     },
@@ -977,22 +977,16 @@ export function Composer(props: ComposerProps): JSX.Element {
       return props.session.preset();
     },
     get options() {
-      return [
-        { value: 'builder', label: t('chat.composer.preset.builder'), tone: 'amber' },
-        {
-          value: 'reviewer',
-          label: t('chat.composer.preset.reviewer'),
-          hint: t('chat.composer.mode.hintReview'),
-          tone: 'emerald',
-        },
-      ] as const;
+      return (props.session.agents?.() ?? BUILTIN_AGENTS).map((agent) => ({
+        value: agent.id,
+        label: agent.name,
+        tone: AGENT_TONES[agent.color],
+        ...(agent.note ? { hint: agent.note } : {}),
+      }));
     },
     onChange: (value) => props.session.setPreset(value),
   };
-  const overflowGroups: readonly IconPillMenuGroup<PermissionLevel | AgentPreset>[] = [
-    permissionMenu,
-    presetMenu,
-  ];
+  const overflowGroups: readonly IconPillMenuGroup<string>[] = [permissionMenu, presetMenu];
 
   // Mod+T opens the effort popover, and steps to the next level while it is open (spec Q4).
   createHotkey(
@@ -1132,9 +1126,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       }
       if (activeOpenTurn() && canSendDraft(draft())) {
         event.preventDefault();
-        // Mid-stream sends carry text and mention pills only: an image-only draft waits for the
-        // turn to end (the send button is disabled in that state too).
-        if (!toMidStreamPrompt(draft())) return;
+        // Attachments alone don't interrupt a running turn: the button is still Stop then.
+        if (!draftHasWords(draft())) return;
         const mode =
           event.ctrlKey || event.metaKey ? alternateMidStreamMode() : defaultMidStreamMode();
         void sendMidStreamDraft(mode);
@@ -1218,7 +1211,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
 
   /**
-   * Attach file: the native picker (any file) when the host passes one, else the hidden input.
+   * Attaches chosen files (picked or dropped) by path.
    * A picked png / jpeg / webp / gif becomes the same image part a paste makes when the picker can
    * read its bytes (`pickFile.readBytes`); every other file, or an image it cannot read, is a
    * `file:<path>` reference.
@@ -1228,12 +1221,9 @@ export function Composer(props: ComposerProps): JSX.Element {
    * sessions meanwhile. When that draft is gone, or the session cannot address it by key (a
    * test double) and another draft is showing, nothing is attached.
    */
-  const handleAttachFileClick = async (): Promise<void> => {
+  const attachPathsFrom = async (choose: () => Promise<readonly string[]>): Promise<void> => {
     const pickFile = props.pickFile;
-    if (!pickFile) {
-      fileInputRef?.click();
-      return;
-    }
+    if (!pickFile) return;
     const session = props.session;
     const targetKey = session.currentDraftKey?.();
     const targetThreadId = session.activeThreadId();
@@ -1253,41 +1243,65 @@ export function Composer(props: ComposerProps): JSX.Element {
       }
     };
 
-    // No extension filter: Attach file takes any file (the picker's default is theme JSON).
-    const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
-    if (!picked) return;
-    const base = picked.split(/[\\/]/).pop() || picked;
-    const mediaType = imageMediaTypeForPath(picked);
-    if (mediaType && pickFile.readBytes) {
-      let bytes: Uint8Array | null = null;
-      try {
-        bytes = await pickFile.readBytes(picked);
-      } catch {
-        bytes = null;
+    const attachPath = async (picked: string): Promise<void> => {
+      const base = picked.split(/[\\/]/).pop() || picked;
+      const mediaType = imageMediaTypeForPath(picked);
+      if (mediaType && pickFile.readBytes) {
+        let bytes: Uint8Array | null = null;
+        try {
+          bytes = await pickFile.readBytes(picked);
+        } catch {
+          bytes = null;
+        }
+        if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+          spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+          return;
+        }
+        if (bytes && bytes.byteLength > 0) {
+          if (targetKey === undefined && !targetIsShowing()) return;
+          void session.attachImageAsync({
+            mediaType,
+            width: 1,
+            height: 1,
+            contentBase64: bytesToBase64(bytes),
+            label: base,
+            pos: targetCaret(),
+            ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
+          });
+          return;
+        }
       }
-      if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
-        spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
-        return;
-      }
-      if (bytes && bytes.byteLength > 0) {
-        if (targetKey === undefined && !targetIsShowing()) return;
-        void session.attachImageAsync({
-          mediaType,
-          width: 1,
-          height: 1,
-          contentBase64: bytesToBase64(bytes),
-          label: base,
-          pos: targetCaret(),
-          ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
-        });
-        return;
-      }
-    }
-    const pos = targetCaret();
-    updateTarget((prev) =>
-      attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
-    );
+      const pos = targetCaret();
+      updateTarget((prev) =>
+        attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
+      );
+    };
+    // One after the other, so they land in the order they were chosen.
+    for (const path of await choose()) await attachPath(path);
   };
+
+  const handleAttachFileClick = async (): Promise<void> => {
+    const pickFile = props.pickFile;
+    if (!pickFile) {
+      fileInputRef?.click();
+      return;
+    }
+    await attachPathsFrom(async () => {
+      // No extension filter: Attach file takes any file (the picker's default is theme JSON).
+      const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
+      return picked ? [picked] : [];
+    });
+  };
+
+  /** Files dropped anywhere on the main chat go into its draft, at the caret. */
+  const draggingFiles = createFileDropTarget({
+    source: () => props.pickFile?.fileDrags,
+    zone: () => composerShell?.closest('[data-chat-main]') ?? composerShell,
+    onDrop: (paths) => {
+      void attachPathsFrom(async () => paths);
+      composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+    },
+  });
 
   /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */
   const planDock = createMemo((): ComposerPlanDockProps | null => {
@@ -1391,6 +1405,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
       <div class="ura-chat-column ura-chat-composer-shell" ref={(el) => (composerShell = el)}>
+        <FileDropHint show={draggingFiles()} label={t('chat.composer.dropFiles')} />
         <ComposerTriggerPopover
           open={triggers.open()}
           prefix={triggers.active()?.prefix ?? null}
@@ -1548,10 +1563,9 @@ export function Composer(props: ComposerProps): JSX.Element {
               dashOffset={contextStats().dashOffset}
             />
             <div class="ura-chat-composer-mode">
-              <IconPillMenu<AgentPreset>
+              <IconPillMenu<string>
                 {...presetMenu}
                 icon={<span aria-hidden="true" />}
-                iconTone={(value) => PRESET_TONES[value]}
                 triggerMode="text"
                 tintedTrigger
                 label={presetMenu.sectionLabel}
@@ -1620,7 +1634,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               activeOpenTurnId={activeOpenTurn()?.turnId ?? null}
               isAcpUnavailable={isAcpUnavailable()}
               canSendCurrent={canSendCurrent()}
-              canSendMidStream={Boolean(toMidStreamPrompt(draft())) && canSendDraft(draft())}
+              canSendMidStream={draftHasWords(draft()) && canSendDraft(draft())}
               effectiveMidStreamMode={effectiveMidStreamMode()}
               midStreamSending={midStreamSending()}
               onSendDraft={() => {

@@ -97,6 +97,8 @@ interface ManagedPtyRef {
 
 export interface DevServerManagerOptions {
   readonly pty: PtyTerminalManager;
+  /** The environment variables of the project a server starts in. */
+  readonly projectEnv?: (root: string) => Promise<Readonly<Record<string, string>>>;
   readonly detector?: ProjectDetector;
   readonly probeReady?: (port: number, signal?: AbortSignal) => Promise<boolean>;
   readonly excludedPorts?: Iterable<number>;
@@ -106,6 +108,7 @@ export interface DevServerManagerOptions {
 
 export class DevServerManager {
   private readonly pty: PtyTerminalManager;
+  private readonly projectEnv: DevServerManagerOptions['projectEnv'];
   private readonly detector: ProjectDetector;
   private readonly probeReady: (port: number, signal?: AbortSignal) => Promise<boolean>;
   private readonly excludedPorts: Set<number>;
@@ -129,6 +132,7 @@ export class DevServerManager {
 
   constructor(options: DevServerManagerOptions) {
     this.pty = options.pty;
+    this.projectEnv = options.projectEnv;
     this.detector = options.detector ?? new ProjectDetector();
     this.probeReady = options.probeReady ?? ((port, signal) => probeLoopbackReady(port, signal));
     this.excludedPorts = new Set(options.excludedPorts ?? []);
@@ -233,6 +237,8 @@ export class DevServerManager {
     threadId?: string,
     distro?: string,
   ): Promise<DevTarget> {
+    // Read first: nothing may wait between finding no running server and starting one.
+    const projectEnv = await this.projectEnv?.(worktreePath);
     if (distro) {
       this.distroByWorktree.set(worktreePath, distro);
     }
@@ -259,6 +265,7 @@ export class DevServerManager {
       ...(effectiveDistro ? { distro: effectiveDistro } : {}),
       cols: 120,
       rows: 36,
+      ...(projectEnv ? { projectEnv } : {}),
     });
 
     const rt: TargetRuntimeState = {

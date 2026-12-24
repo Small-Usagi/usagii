@@ -9,6 +9,7 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  ALargeSmallIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
   ArchiveIcon,
@@ -30,6 +31,8 @@ import {
   BubbleChatIcon,
   Cancel01Icon,
   Chat01Icon,
+  ChatDownload01Icon,
+  ChatQuestion01Icon,
   CheckListIcon,
   CheckmarkCircle02Icon,
   CheckUnread01Icon,
@@ -43,17 +46,21 @@ import {
   ComputerTerminal01Icon,
   Copy01Icon,
   CpuIcon,
+  CursorPointer01Icon,
   DashboardSpeed01Icon,
   DashboardSquare01Icon,
   Delete02Icon,
   Download01Icon,
+  Download02Icon,
   DragDropVerticalIcon,
   Edit02Icon,
   Eraser01Icon,
+  ExpandParagraphIcon,
   File01Icon,
   File02Icon,
   FilterHorizontalIcon,
   FilterIcon,
+  FitToScreenIcon,
   FlashIcon,
   Folder01Icon,
   Folder02Icon,
@@ -78,11 +85,14 @@ import {
   Image01Icon,
   InformationCircleIcon,
   KeyboardIcon,
+  LanguagesIcon,
   LaptopIcon,
+  LaptopProgrammingIcon,
   Layers01Icon,
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   LeftToRightListBulletIcon,
+  LeftToRightListTriangleIcon,
   LinkSquare01Icon,
   ListCollapseIcon,
   ListSettingIcon,
@@ -97,6 +107,7 @@ import {
   MinusSignIcon,
   Moon02Icon,
   MoreHorizontalIcon,
+  Notification03Icon,
   PackageIcon,
   PaintBoardIcon,
   PanelLeftIcon,
@@ -107,8 +118,10 @@ import {
   PencilLineIcon,
   PinIcon,
   Plug01Icon,
+  PowerIcon,
   Pulse01Icon,
   PuzzleIcon,
+  Queue02Icon,
   QuoteDownIcon,
   RefreshCwIcon,
   RefreshIcon,
@@ -128,11 +141,14 @@ import {
   Sun01Icon,
   Target01Icon,
   TestTube01Icon,
+  TextBoldIcon,
   TextFontIcon,
+  TextSmallcapsIcon,
   TextWrapIcon,
   ThumbsUpIcon,
   Tick01Icon,
   Tick02Icon,
+  TransparencyIcon,
   Undo02Icon,
   UnfoldMoreIcon,
   Video01Icon,
@@ -332,3 +348,35 @@ export const X = makeIcon(Cancel01Icon);
 export const Zap = makeIcon(FlashIcon);
 export const ZoomIn = makeIcon(ZoomInAreaIcon);
 export const ZoomOut = makeIcon(ZoomOutAreaIcon);
+/** @primitive ALargeSmall @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (interface font size). */
+export const ALargeSmall = makeIcon(ALargeSmallIcon);
+/** @primitive CursorPointer @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (button ripple). */
+export const CursorPointer = makeIcon(CursorPointer01Icon);
+/** @primitive ExpandParagraph @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (spacing density). */
+export const ExpandParagraph = makeIcon(ExpandParagraphIcon);
+/** @primitive FitToScreen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (chat width). */
+export const FitToScreen = makeIcon(FitToScreenIcon);
+/** @primitive LaptopProgramming @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (code theme). */
+export const LaptopProgramming = makeIcon(LaptopProgrammingIcon);
+/** @primitive TextSmallcaps @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (chat font size). */
+export const TextSmallcaps = makeIcon(TextSmallcapsIcon);
+/** @primitive Transparency @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (reduce transparency). */
+export const Transparency = makeIcon(TransparencyIcon);
+/** @primitive TextBold @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (interface font weight). */
+export const TextBold = makeIcon(TextBoldIcon);
+/** @primitive ChatDownload @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (auto-scroll). */
+export const ChatDownload = makeIcon(ChatDownload01Icon);
+/** @primitive ChatQuestion @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (reply buttons). */
+export const ChatQuestion = makeIcon(ChatQuestion01Icon);
+/** @primitive DownloadTray @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings General (close to tray). */
+export const DownloadTray = makeIcon(Download02Icon);
+/** @primitive Languages @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (language). */
+export const Languages = makeIcon(LanguagesIcon);
+/** @primitive ListTriangle @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (jump to messages). */
+export const ListTriangle = makeIcon(LeftToRightListTriangleIcon);
+/** @primitive Power @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings General (open at startup). */
+export const Power = makeIcon(PowerIcon);
+/** @primitive Bell @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (notifications). */
+export const Bell = makeIcon(Notification03Icon);
+/** @primitive QueueList @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (when agent is busy). */
+export const QueueList = makeIcon(Queue02Icon);

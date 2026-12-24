@@ -1,10 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import { type HydratedMessagePart, parseUserTurnEnvelope } from '@usagii/shared';
-import { createMemo, For, Show } from 'solid-js';
-import type { HydratedTurn } from '../../../lib/chat-session';
+import {
+  decodeComposerRefArg,
+  type HydratedMessagePart,
+  parseUserTurnEnvelope,
+} from '@usagii/shared';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { Check, Copy } from '../../../primitives/icon';
+import { Check, Copy, FileTypeIcon, MessageSquare } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
@@ -17,6 +21,86 @@ export interface UserPromptBubbleProps {
   readonly expanded: boolean;
   readonly is12HourTime: boolean;
   readonly onToggleExpanded: () => void;
+  readonly readImage?: (digest: string) => Promise<string | undefined>;
+}
+
+/** How the composer writes an attached file or session, and a `!file:` mention, into the text. */
+const REFERENCE = /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
+const CHIP = 'ura-chat-ref-chip';
+
+/** Message text with each attached file or session shown as a chip instead of its raw reference. */
+export function MessageText(props: { readonly text: string }): JSX.Element {
+  const pieces = createMemo(() => {
+    const out: Array<string | { kind: string; target: string; label: string }> = [];
+    let end = 0;
+    for (const match of props.text.matchAll(REFERENCE)) {
+      if (match.index > end) out.push(props.text.slice(end, match.index));
+      const [raw, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
+      const target = mentioned ? decodeComposerRefArg(ref) : attachedTarget;
+      const kind = mentioned ?? attached ?? '';
+      out.push({ kind, target, label: name || target.split('/').at(-1) || target });
+      end = match.index + raw.length;
+    }
+    if (end < props.text.length) out.push(props.text.slice(end));
+    return out;
+  });
+  return (
+    <For each={pieces()}>
+      {(piece) => {
+        if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
+        const isFile = piece.kind !== 'session';
+        return (
+          <span class={CHIP} title={isFile ? piece.target : undefined} data-reference={piece.kind}>
+            {isFile ? (
+              <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+            ) : (
+              <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
+            )}
+            <span>{piece.label}</span>
+          </span>
+        );
+      }}
+    </For>
+  );
+}
+
+/** A sent picture; its name shows until the picture is there, and stays when it can't be read. */
+export function MessageImage(props: {
+  readonly digest: string | undefined;
+  readonly label: string;
+  readonly read: UserPromptBubbleProps['readImage'];
+}): JSX.Element {
+  const [src, setSrc] = createSignal<string>();
+  createEffect(
+    () => ({ digest: props.digest, read: props.read }),
+    ({ digest, read }) => {
+      setSrc(undefined);
+      if (!digest || !read) return undefined;
+      let current = true;
+      void read(digest)
+        .then((url) => {
+          if (current) setSrc(url);
+        })
+        .catch(() => undefined);
+      return () => {
+        current = false;
+      };
+    },
+  );
+  return (
+    <Show
+      when={src()}
+      fallback={
+        <span class={CHIP}>
+          <span>{props.label}</span>
+        </span>
+      }
+    >
+      {(url) => (
+        <img class="ura-chat-user-image" src={url()} alt={props.label} title={props.label} />
+      )}
+    </Show>
+  );
 }
 
 /** User prompt bubble with attachment pills, long-prompt collapse disclosure, and timestamp. */
@@ -26,11 +110,13 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   const copied = () => copyFeedback.copiedKey() === 'message';
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
-  const promptText = () => parseUserTurnEnvelope(props.turn.prompt).prompt;
+  const promptText = () => withoutSessionContext(parseUserTurnEnvelope(props.turn.prompt).prompt);
   /** What Copy puts on the clipboard: the text parts typed, or the plain prompt. */
   const messageText = () =>
     props.turn.parts.length
-      ? props.turn.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('')
+      ? props.turn.parts
+          .map((part) => (part.kind === 'text' ? withoutSessionContext(part.text ?? '') : ''))
+          .join('')
       : promptText();
   const canCollapse = createMemo(() => {
     if (!props.collapseLongMessages) return false;
@@ -43,23 +129,17 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   const renderUserPart = (part: HydratedMessagePart): JSX.Element => {
     if (part.kind === 'image') {
       return (
-        <span class="inline-flex items-center gap-1 rounded-pill border border-solid border-border-subtle bg-element-fill-rest px-2 py-1 text-caption text-fg-secondary">
-          <span>[image: {part.label ?? 'image'}]</span>
-        </span>
+        <MessageImage digest={part.digest} label={part.label ?? 'image'} read={props.readImage} />
       );
     }
     if (part.kind === 'forge_ref') {
       return (
-        <span
-          data-forge-ref={part.refId}
-          data-denied={part.denied ? 'true' : 'false'}
-          class="inline-flex items-center gap-1 rounded-pill border border-solid border-border-subtle bg-element-fill-rest px-2 py-1 text-caption text-fg-secondary"
-        >
+        <span data-forge-ref={part.refId} data-denied={part.denied ? 'true' : 'false'} class={CHIP}>
           <span>{part.denied ? t('chat.timeline.deniedAttachment') : part.label}</span>
         </span>
       );
     }
-    return <span class="whitespace-pre-wrap">{part.text}</span>;
+    return <MessageText text={withoutSessionContext(part.text ?? '')} />;
   };
 
   return (
@@ -77,7 +157,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             'ura-chat-user-collapsed': isCollapsed(),
           })}
         >
-          <Show when={props.turn.parts.length > 0} fallback={promptText()}>
+          <Show when={props.turn.parts.length > 0} fallback={<MessageText text={promptText()} />}>
             <For each={props.turn.parts}>{(part) => renderUserPart(part)}</For>
           </Show>
         </div>

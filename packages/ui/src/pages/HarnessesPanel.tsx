@@ -261,7 +261,6 @@ export function HarnessesPanel(props: HarnessesPanelProps): JSX.Element {
     });
 
     for (const tab of ordered) {
-      if (tab.id === 'fake') continue;
       const entry = rosterById.get(tab.id);
       if (entry) {
         included.add(tab.id);

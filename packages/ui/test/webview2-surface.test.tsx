@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 import { GlassPopover } from '../src/primitives/overlay/GlassPopover';
 import {
@@ -229,9 +229,10 @@ describe('OverlayBoundsRegistry, PopoverPortal & WebView2Surface', () => {
         kind: 'popover',
         element: pop,
       });
-      await new Promise((r) => setTimeout(r, 15));
-      expect(calls.filter((c) => c.cmd === 'webview2_bridge_capture_frame')).toHaveLength(1);
-      expect(pop.getAttribute('data-webview-pending')).toBe('true');
+      await waitFor(() => {
+        expect(calls.filter((c) => c.cmd === 'webview2_bridge_capture_frame')).toHaveLength(1);
+        expect(pop.getAttribute('data-webview-pending')).toBe('true');
+      });
 
       // Cancel session 1 before capture resolves, then open session 2 immediately.
       unreg1();
@@ -241,10 +242,13 @@ describe('OverlayBoundsRegistry, PopoverPortal & WebView2Surface', () => {
         kind: 'popover',
         element: pop,
       });
-      await new Promise((r) => setTimeout(r, 45));
+      await waitFor(() =>
+        expect(calls.filter((c) => c.cmd === 'webview2_bridge_capture_frame')).toHaveLength(2),
+      );
 
       // Resolve stale session 1 capture late; it must never hijack session 2.
       pendingCaptures[0]?.(new Uint8Array([1, 2, 3, 4]).buffer);
+      await waitFor(() => expect(pop.getAttribute('data-webview-pending')).toBeNull());
       await new Promise((r) => setTimeout(r, 30));
 
       expect(calls.filter((c) => c.cmd === 'webview2_bridge_capture_frame')).toHaveLength(2);
@@ -281,7 +285,13 @@ describe('OverlayBoundsRegistry, PopoverPortal & WebView2Surface', () => {
 
       // Close session 2 -> atomic swap-out clears cutouts BEFORE stop_screencast.
       unreg2();
-      await new Promise((r) => setTimeout(r, 45));
+      await waitFor(() =>
+        expect(
+          calls.some(
+            (c) => c.cmd === 'webview2_bridge_stop_screencast' && c.args.generation === activeGen,
+          ),
+        ).toBe(true),
+      );
       const clearIdx = calls.findIndex(
         (c) =>
           c.cmd === 'webview2_bridge_set_cutouts' &&
@@ -301,17 +311,11 @@ describe('OverlayBoundsRegistry, PopoverPortal & WebView2Surface', () => {
         kind: 'modal',
         element: null,
       });
-      await new Promise((r) => setTimeout(r, 45));
-      const hideCalls = calls.filter(
-        (c) => c.cmd === 'webview2_bridge_set_visible' && c.args.visible === false,
-      );
-      expect(hideCalls).toHaveLength(1);
+      const visibleCalls = (visible: boolean) =>
+        calls.filter((c) => c.cmd === 'webview2_bridge_set_visible' && c.args.visible === visible);
+      await waitFor(() => expect(visibleCalls(false)).toHaveLength(1));
       unregModal();
-      await new Promise((r) => setTimeout(r, 45));
-      const showCalls = calls.filter(
-        (c) => c.cmd === 'webview2_bridge_set_visible' && c.args.visible === true,
-      );
-      expect(showCalls).toHaveLength(1);
+      await waitFor(() => expect(visibleCalls(true)).toHaveLength(1));
 
       pop.remove();
     } finally {

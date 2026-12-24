@@ -43,6 +43,7 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "browser.control.state"
         || kind == "browser.credential.request"
         || kind == "browser.credential.receipt"
+        || kind == "app.event"
 }
 
 /// True when a frame read while waiting on `outstanding_id` is an unsolicited push rather than
@@ -69,7 +70,9 @@ fn observe_mock_preview_ready(env: &crate::protocol::Envelope) {
 fn reject_webview_forbidden(raw_json: &str) -> Result<(), SupervisorError> {
     let env = crate::protocol::parse_envelope(raw_json)
         .map_err(|e| SupervisorError::Pipe(PipeError::Protocol(e)))?;
-    if crate::protocol::is_webview_forbidden_request(&env.kind) {
+    if crate::protocol::is_webview_forbidden_request(&env.kind)
+        || crate::protocol::is_webview_forbidden_app_call(&env.kind, &env.payload)
+    {
         return Err(SupervisorError::Pipe(PipeError::Protocol(
             crate::protocol::ProtocolError::Malformed(format!(
                 "{} cannot be sent from the shell",
@@ -606,6 +609,30 @@ impl Supervisor {
                 }
             }
         }
+    }
+
+    /// [`Self::request_host_frame`] over a connection of its own. A webview request may be waiting for this
+    /// very answer while it holds the shared connection, so sharing it would deadlock. Pushes read here are
+    /// dropped: the other connections deliver them.
+    pub(crate) async fn request_side_frame(
+        &self,
+        raw_json: &str,
+    ) -> Result<String, SupervisorError> {
+        let request_id = crate::protocol::parse_envelope(raw_json)
+            .map_err(|e| SupervisorError::Pipe(PipeError::Protocol(e)))?
+            .id;
+        let (mut client, hello) = self.try_connect_and_hello().await?;
+        self.require_compatible(&hello)?;
+        client
+            .send_line(raw_json)
+            .await
+            .map_err(SupervisorError::Pipe)?;
+        while let Some((line, env)) = client.read_line().await.map_err(SupervisorError::Pipe)? {
+            if env.id == request_id {
+                return Ok(line);
+            }
+        }
+        Err(SupervisorError::Pipe(PipeError::Closed))
     }
 
     /// Sends a stream-starting frame and collects all messages until `stream.settled` or `error`.

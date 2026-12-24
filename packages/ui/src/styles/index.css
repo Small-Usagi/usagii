@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./tokens.css";
 @import "./motion.css";
+@import "./settings-pages.css";
 
 .ura-emulation-bar {
   container-type: inline-size;
@@ -195,8 +196,11 @@
   background-color: var(--ura-element-fill-rest);
 }
 
-/* Mutually exclusive press mode: surface shrink on .ura-btn-visual only. */
-[data-press-mode="surface"] > .ura-btn-visual {
+/*
+ * Press: every button gives as a whole. Its surface and its content shrink together to 0.95 and spring back; the
+ * button itself keeps its size, so the hit area and focus ring stay put.
+ */
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-visual {
   transform: translate3d(0, 0, 0) scale(1);
   backface-visibility: hidden;
   transition:
@@ -206,12 +210,43 @@
     box-shadow 180ms var(--ura-ease-expo-out);
 }
 
-[data-press-mode="surface"]:not(:disabled):not([aria-disabled="true"]):not(
-    [data-loading="true"]
-  ):active
-  > .ura-btn-visual {
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-content {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+:is([data-press-mode="surface"], [data-press-mode="glyph"]):not(:disabled):not(
+    [aria-disabled="true"]
+  ):not([data-loading="true"]):active
+  > :is(.ura-btn-visual, .ura-btn-content) {
   transform: translate3d(0, 0, 0) scale(0.95);
   transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* Split pill: the shared surface shrinks above, and what sits in both halves shrinks with it. */
+.ura-split-menu > button > * {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-split-menu[data-press-mode="surface"]:active > button > * {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
+}
+
+/* Tab-bar buttons paint their own surface, so the button itself shrinks. */
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *) {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    color 150ms var(--ura-ease-expo-out);
+}
+
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *):not(
+  :disabled
+):active {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
 }
 
 /* Persistent compositor promotion strictly on interactive button glyphs (never on static feed/virtual icons). */
@@ -221,40 +256,33 @@
   backface-visibility: hidden;
 }
 
-/* Mutually exclusive press mode: glyph hover/press scale on .ura-icon-glyph only. */
+/* Icon-only buttons also grow their icon on hover. */
 [data-press-mode="glyph"] {
   --ura-glyph-hover-scale: 1.125;
-  --ura-glyph-active-scale: 0.9375;
 }
 
 [data-press-mode="glyph"][data-icon-size="12"] {
   --ura-glyph-hover-scale: 1.1667;
-  --ura-glyph-active-scale: 0.8333;
 }
 
 [data-press-mode="glyph"][data-icon-size="14"] {
   --ura-glyph-hover-scale: 1.1428;
-  --ura-glyph-active-scale: 0.857;
 }
 
 [data-press-mode="glyph"][data-icon-size="16"] {
   --ura-glyph-hover-scale: 1.125;
-  --ura-glyph-active-scale: 0.9375;
 }
 
 [data-press-mode="glyph"][data-icon-size="18"] {
   --ura-glyph-hover-scale: 1.1111;
-  --ura-glyph-active-scale: 0.8889;
 }
 
 [data-press-mode="glyph"][data-icon-size="20"] {
   --ura-glyph-hover-scale: 1.1;
-  --ura-glyph-active-scale: 0.9;
 }
 
 [data-press-mode="glyph"][data-icon-size="24"] {
   --ura-glyph-hover-scale: 1.0833;
-  --ura-glyph-active-scale: 0.9167;
 }
 
 [data-press-mode="glyph"] .ura-icon-glyph {
@@ -274,7 +302,7 @@
     [data-loading="true"]
   ):active
   .ura-icon-glyph {
-  transform: translate3d(0, 0, 0) scale(var(--ura-glyph-active-scale));
+  transform: translate3d(0, 0, 0) scale(1);
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
@@ -381,6 +409,69 @@
   border-color: var(--ura-border-subtle);
   font-size: var(--ura-type-caption);
   line-height: 1;
+}
+
+/*
+ * Select search: the field heads the surface and only the options scroll under it, so nothing slides behind the
+ * (translucent) field and the scrollbar stays beside the options.
+ */
+.ura-popover-portal-surface[data-searchable="true"] {
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+}
+
+.ura-select-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  height: 36px;
+  padding: 0 var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ura-select-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+}
+
+.ura-select-search-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ura-select-search:focus-within {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-select-search-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-height: 0;
+  max-height: 320px;
+  padding: var(--ura-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ura-select-chevron svg {
@@ -1277,8 +1368,9 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-press-mode="surface"] > .ura-btn-visual,
-  [data-press-mode="surface"]:active > .ura-btn-visual,
+  [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+  [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+    > :is(.ura-btn-visual, .ura-btn-content),
   [data-press-mode="glyph"] .ura-icon-glyph,
   [data-press-mode="glyph"]:hover .ura-icon-glyph,
   [data-press-mode="glyph"]:active .ura-icon-glyph,
@@ -1295,8 +1387,9 @@ body,
 
 :is([data-reduced-motion="true"], [data-instant-motion="true"])
   :is(
-    [data-press-mode="surface"] > .ura-btn-visual,
-    [data-press-mode="surface"]:active > .ura-btn-visual,
+    [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+    [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+      > :is(.ura-btn-visual, .ura-btn-content),
     [data-press-mode="glyph"] .ura-icon-glyph,
     [data-press-mode="glyph"]:hover .ura-icon-glyph,
     [data-press-mode="glyph"]:active .ura-icon-glyph,
@@ -1309,6 +1402,18 @@ body,
   ) {
   transform: none;
   transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-press-mode]:not(:disabled):active,
+  .ura-split-menu[data-press-mode]:active > button > * {
+    scale: none !important;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is([data-press-mode]:active, .ura-split-menu[data-press-mode]:active > button > *) {
+  scale: none !important;
 }
 
 @keyframes uraKineticBurst {
@@ -2248,7 +2353,8 @@ body,
   --ura-prompt-nav-top-inset: calc(var(--ura-control-height) + var(--ura-space-3));
   position: absolute;
   inset-block-start: calc(50% + (var(--ura-prompt-nav-top-inset) - var(--ura-space-3)) / 2);
-  inset-inline-start: var(--ura-space-2);
+  /* At the edge, so the dots stay clear of the tool cards, which reach past the reply. */
+  inset-inline-start: 0;
   transform: translateY(
     max(-50%, calc((var(--ura-prompt-nav-top-inset) + var(--ura-space-3)) / 2 - 50cqh))
   );
@@ -2324,6 +2430,42 @@ body,
   font-size: var(--ura-chat-body-size);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+/* An attached file, chat or picture inside a sent message: a tag no taller than its line of text. */
+.ura-chat-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  max-inline-size: min(100%, 32ch);
+  block-size: 20px;
+  margin-inline-end: var(--ura-space-1);
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.ura-chat-ref-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.ura-chat-ref-chip .ura-file-icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-chat-user-image {
+  max-width: min(100%, 280px);
+  max-height: 200px;
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
 }
 
 .ura-chat-user-meta {
@@ -2406,29 +2548,43 @@ body,
   margin-top: calc(var(--ura-space-1) * 1.5);
 }
 
+.ura-chat-markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-block: var(--ura-space-3);
+  overflow-x: auto;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+.ura-chat-markdown :is(th, td) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  text-align: start;
+  vertical-align: top;
+}
+
+.ura-chat-markdown th {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+}
+
+.ura-chat-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .ura-chat-markdown strong {
   font-weight: 600;
 }
 
+/* How fast the reply is being written: a quiet note under it. */
 .ura-chat-tps {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ura-chat-compact-height);
-  gap: var(--ura-space-2);
-  padding-inline: calc(var(--ura-space-2) * 1.25);
-  border-radius: var(--ura-radius-pill);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  background: color-mix(in srgb, var(--ura-element-fill-rest) 55%, transparent);
+  align-self: flex-start;
   color: var(--ura-fg-muted);
   font-size: var(--ura-chat-meta-size);
-}
-
-.ura-chat-tps {
-  font-family: var(--ura-font-code);
   font-variant-numeric: tabular-nums;
-  color: var(--ura-status-success-fg);
-  background: var(--ura-status-success-bg);
-  border-color: color-mix(in srgb, var(--ura-status-success-border) 50%, transparent);
 }
 
 .ura-chat-footer,
@@ -2719,25 +2875,6 @@ body,
 
 .ura-chat-status[data-status="failed"] {
   color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
-}
-
-.ura-chat-status-dot {
-  width: var(--ura-cmp-dot-size);
-  height: var(--ura-cmp-dot-size);
-  flex: none;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-fg-muted);
-}
-
-.ura-chat-status-dot[data-status="open"] {
-  background: var(--ura-accent-fg);
-  animation: uraChatPulse var(--ura-chat-pulse-duration) ease-in-out infinite;
-}
-
-@keyframes uraChatPulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .ura-chat-harness {
@@ -3314,7 +3451,37 @@ body,
   padding-block: var(--ura-space-2) var(--ura-space-5);
 }
 
+.ura-file-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--ura-hairline) dashed var(--ura-accent-solid);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ura-accent-solid) 8%, var(--ura-bg-elevated));
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  pointer-events: none;
+  animation: ura-file-drop-in var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+@keyframes ura-file-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-file-drop-hint {
+    animation: none;
+  }
+}
+
 .ura-chat-composer-shell {
+  position: relative;
   container: chat-composer / inline-size;
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-panel);
@@ -3722,16 +3889,6 @@ body,
   color: var(--ura-accent-on-solid);
 }
 
-[data-reduced-motion="true"] .ura-chat-status-dot[data-status="open"] {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ura-chat-status-dot[data-status="open"] {
-    animation: none;
-  }
-}
-
 /* ===================================================================== */
 /* COMPOSER CONTROLS: icon pills, glass popovers, model picker, effort   */
 /* slider, mic (docs/specs/composer-model-effort-permissions.md).         */
@@ -3859,6 +4016,18 @@ body,
   color: var(--ura-cmp-violet);
 }
 
+.ura-cmp-tone-coral {
+  color: var(--ura-role-coral-fg);
+}
+
+.ura-cmp-tone-orange {
+  color: var(--ura-role-amber-fg);
+}
+
+.ura-cmp-tone-rose {
+  color: var(--ura-role-rose-fg);
+}
+
 .ura-cmp-tone-accent {
   color: var(--ura-accent-fg);
 }
@@ -3980,6 +4149,34 @@ body,
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
+}
+
+/* The same menu as a settings field, sized like <Select />. */
+.ura-cmp-menu-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 32px;
+  padding: 0 var(--ura-space-2_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ura-cmp-menu-field:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-menu-field:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
 }
 
 .ura-cmp-agent-pill:hover:not(:disabled, .ura-cmp-pill-tinted),
@@ -6837,7 +7034,22 @@ aside[data-dragging] * {
   border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
   max-block-size: 240px;
   overflow-y: auto;
-  padding: 10px 14px 12px;
+  padding: 10px 16px 12px;
+}
+
+/* Thought, the tool card and its rows share columns: 16px, a 22px icon, 8px, text. */
+.ura-thinking-header .ura-orbital-spinner {
+  margin-inline: -3px;
+}
+
+.ura-thinking-trail-wrap .ura-thinking-step {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+/* The cards reach 17px past the reply (border, margin, padding), so their icons start where its text does. */
+.ura-chat-assistant .ura-thinking-stack {
+  width: calc(100% + 34px);
+  margin-inline: -17px;
 }
 
 .ura-thinking-trail-wrap[data-capped="true"] {
@@ -6955,20 +7167,22 @@ aside[data-dragging] * {
   flex-direction: column;
 }
 
-.ura-tool-overflow-badge {
+.ura-tool-icon-stack {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  height: 19px;
-  padding-inline: 5px;
-  border-radius: 5px;
-  background: var(--ura-bg-elevated);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-tool-icon-stack > .ura-tool-icon-badge + .ura-tool-icon-badge {
+  margin-inline-start: -4px;
+}
+
+/* The kinds of tools behind a mixed card, after its label. */
+.ura-tool-kinds {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--ura-fg-muted);
-  font-family: var(--font-code);
-  font-size: 10px;
-  font-weight: 600;
-  margin-inline-start: 3px;
+  font-size: var(--ura-chat-detail-size);
 }
 
 .ura-tool-dur-track {
@@ -7025,8 +7239,12 @@ aside[data-dragging] * {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-3);
-  padding: var(--ura-space-2) var(--ura-space-3);
+  padding: var(--ura-space-2) 16px;
   background: var(--ura-bg-elevated);
+}
+
+.ura-tool-approval-info > svg {
+  margin-inline: 3px;
 }
 
 .ura-tool-approval-info {
@@ -7035,6 +7253,16 @@ aside[data-dragging] * {
   gap: var(--ura-space-2);
   min-width: 0;
   flex: 1;
+}
+
+.ura-tool-approval-title {
+  min-width: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ura-tool-approval-actions {
@@ -7136,11 +7364,6 @@ aside[data-dragging] * {
   outline-offset: var(--ura-focus-ring-offset);
 }
 
-.ura-tool-icon-stack {
-  display: inline-flex;
-  align-items: center;
-}
-
 .ura-tool-icon-badge {
   display: inline-flex;
   align-items: center;
@@ -7152,11 +7375,6 @@ aside[data-dragging] * {
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   box-shadow: none;
   color: var(--ura-fg-secondary);
-  margin-inline-start: -4px;
-}
-
-.ura-tool-icon-badge:first-child {
-  margin-inline-start: 0;
 }
 
 .ura-tool-group-label {
@@ -7251,6 +7469,48 @@ aside[data-dragging] * {
   padding: 0;
   gap: 0;
   border-inline-start: 0;
+}
+
+/* Rows share the card header's columns: 22px icon, 8px gap, text; then time, 12px status, 16px chevron. */
+.ura-tools-body .ura-tool-row-left {
+  gap: var(--ura-space-2);
+}
+
+.ura-tool-row-icon,
+.ura-tool-status-slot,
+.ura-tool-chevron-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ura-tools-body .ura-tool-row-icon {
+  inline-size: 22px;
+}
+
+.ura-tool-status-slot {
+  inline-size: 12px;
+}
+
+.ura-tool-chevron-slot {
+  inline-size: 16px;
+}
+
+.ura-tools-body .ura-tool-row-btn {
+  font-size: var(--ura-type-caption);
+}
+
+.ura-tools-body .ura-tool-row-verb {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-tools-body .ura-tool-row-detail {
+  padding-inline-start: 46px;
+}
+
+.ura-tools-hdr-right .ura-thinking-time {
+  font-size: var(--ura-chat-detail-size);
 }
 
 .ura-tool-row-btn[data-expandable="false"] {
@@ -7472,12 +7732,6 @@ aside[data-dragging] * {
 
 .ura-tool-row-detail {
   padding: 4px 16px 12px 44px;
-}
-
-.ura-tool-row-action {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 var(--ura-space-2) var(--ura-space-1);
 }
 
 .ura-tool-spinner,
@@ -8624,22 +8878,26 @@ button.ura-cg-row:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--ura-space-1) * 1.5);
-  margin-block-start: var(--ura-space-2);
+  gap: var(--ura-space-1);
+  margin-block-start: var(--ura-space-1);
 }
 
 .ura-thinking-chip {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--ura-space-1) * 1.5);
+  gap: var(--ura-space-1);
   max-inline-size: min(100%, 36ch);
-  min-block-size: calc(var(--ura-space-6) + var(--ura-space-1));
-  padding-inline: var(--ura-space-2);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-thinking-chip-radius);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-primary);
+  block-size: 22px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
   font-size: var(--ura-chat-meta-size);
+}
+
+.ura-thinking-chip .ura-file-icon {
+  inline-size: 12px;
+  block-size: 12px;
 }
 
 .ura-thinking-quiet,
@@ -11331,6 +11589,8 @@ span.ura-thinking-detail {
 }
 
 .ura-index-sheet-body {
+  /* Settings pages read as one dense list: 32px controls (2026-12-22 redesign) instead of the 40px app default. */
+  --ura-control-height: 32px;
   padding: var(--ura-space-5) var(--ura-index-sheet-pad-x) var(--ura-space-8);
 }
 
@@ -11528,7 +11788,9 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
+/* Grid controls start at the left edge, so the reset stays trailing there, in line with the selects' resets. */
 .ura-prop-rows[data-layout="grid"] .ura-stepper-wrap > .ura-prop-reset-btn {
+  order: 1;
   margin-inline-start: auto;
 }
 
@@ -11592,7 +11854,8 @@ span.ura-thinking-detail {
   padding-block: var(--ura-space-3);
 }
 
-.ura-prop-row[data-setting-flash="true"] {
+.ura-prop-row[data-setting-flash="true"],
+.ura-harness-item[data-setting-flash="true"] .ura-harness-card {
   background: var(--ura-element-fill-selected);
   transition: none;
 }
@@ -11684,11 +11947,24 @@ span.ura-thinking-detail {
   height: 14px;
 }
 
-/* NumberStepper: pill - [value] + track with unit and optional reset trigger. */
+/* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
 .ura-stepper-wrap {
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-2);
+}
+
+/* Nothing to reset: leave the space, drop the ghost icon. */
+.ura-stepper-wrap > .ura-prop-reset-btn {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-wrap > .ura-prop-reset-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .ura-stepper-track {
@@ -11762,18 +12038,24 @@ span.ura-thinking-detail {
   height: 13px;
 }
 
+/* Wide enough for "100 %", so the buttons stay put as digits come and go. */
 .ura-stepper-value-wrap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  min-width: 56px;
   height: 28px;
   overflow: hidden;
+  cursor: text;
 }
 
 .ura-stepper-value {
-  width: 48px;
+  box-sizing: content-box;
+  width: calc(var(--ura-stepper-chars, 3) * 1ch);
+  max-width: 12ch;
   height: 100%;
-  padding-inline: var(--ura-space-1_5);
+  padding: 0 1px;
   border: 0;
   background: transparent;
   outline: none;
@@ -11793,7 +12075,7 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
-  min-width: 18px;
+  user-select: none;
 }
 
 .ura-prop-row-description {
@@ -12116,22 +12398,496 @@ span.ura-thinking-detail {
   background: var(--sw-accent-fg);
 }
 
-/* Appearance: main Theme row thumbnail, Color Themes sub-page (toolbar, hero, slot sections). */
-.ura-appearance-theme-thumb {
-  width: 40px;
-  height: 40px;
-  flex: none;
+/* ---------- Section tabs and property pages (Settings) ---------- */
+
+.ura-section-tabs {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--ura-space-5));
+  /* Above button labels, which sit at 1. */
+  z-index: 2;
+  margin-block: calc(-1 * var(--ura-space-5)) var(--ura-space-5);
+  padding-block-start: var(--ura-space-3);
+  background: var(--ura-bg-canvas);
 }
 
-.ura-appearance-theme-thumb > .ura-swatch {
+/* Below a notice the strip keeps clear of it instead of filling the page's top padding. */
+.ura-prop-page:not(:first-child) .ura-section-tabs {
+  margin-block-start: 0;
+  padding-block-start: 0;
+}
+
+.ura-section-tabs .ura-tabs-list {
+  padding-bottom: var(--ura-space-1_5);
+}
+
+.ura-section-tabs .ura-tabs-tab[aria-current="true"] {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-section-tabs-line {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-start: 0;
+  height: 2px;
+  width: 1px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transition:
+    transform 420ms var(--ura-ease-expo-out),
+    width 420ms var(--ura-ease-expo-out);
+  pointer-events: none;
+}
+
+[data-reduced-motion="true"] .ura-section-tabs-line {
+  transition: none;
+}
+
+.ura-prop-page {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Controls layer their own labels; isolation keeps those under the sticky tabs. */
+.ura-prop-page-body {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  max-width: 760px;
+}
+
+.ura-prop-page-body[data-aside="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 30cqi, 300px);
+  gap: var(--ura-space-6);
+  align-items: start;
+  max-width: none;
+}
+
+.ura-prop-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-8);
+  min-width: 0;
+}
+
+.ura-prop-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  scroll-margin-block-start: var(--ura-space-10);
+}
+
+.ura-prop-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.ura-prop-section-title {
+  margin: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-prop-section-note {
+  margin: 2px 0 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* The section heading names the first group; its own small label would repeat it. */
+.ura-prop-section-head + .ura-prop-group .ura-prop-group-head {
+  display: none;
+}
+
+.ura-prop-aside {
+  position: sticky;
+  inset-block-start: var(--ura-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+@container (max-width: 760px) {
+  .ura-prop-page-body[data-aside="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ura-prop-aside {
+    position: static;
+    order: -1;
+  }
+}
+
+.ura-prop-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-surface);
   border: 1px solid var(--ura-border-subtle);
-  border-radius: 10px;
+  color: var(--ura-fg-secondary);
 }
 
+/* Rows that belong to the setting above them (Allo's options under Interface font) line up under its label. Rows only
+   draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
+.ura-prop-nested {
+  --ura-prop-nested-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.ura-prop-nested .ura-prop-row {
+  padding-inline-start: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-prop-row + .ura-prop-row::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-prop-row-label {
+  font-weight: 500;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-prop-nested .ura-prop-row:first-child::before,
+.ura-prop-nested + .ura-prop-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+.ura-prop-nested .ura-prop-row:first-child::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+/* ---------- Settings: Keybindings ---------- */
+
+/* Search rides the tab strip, so it stays reachable down the long list. */
+.ura-keybindings-search {
+  position: absolute;
+  inset-block-end: var(--ura-space-1_5);
+  inset-inline-end: 0;
+  width: 200px;
+}
+
+@container (max-width: 860px) {
+  .ura-keybindings-search {
+    position: static;
+    width: auto;
+    padding-block: var(--ura-space-2);
+  }
+}
+
+.ura-keybindings-empty {
+  margin: var(--ura-space-8) 0;
+  text-align: center;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-keybindings-clash {
+  color: var(--ura-safety-error-fg);
+}
+
+/* The keys are the button: quiet at rest, a filled row on hover, accent while listening. */
+.ura-keys-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  min-height: 32px;
+  min-width: 56px;
+  margin-inline-end: calc(-1 * var(--ura-space-1_5));
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: inherit;
+  font-size: var(--ura-type-caption);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-keys-button:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-keys-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ura-keys-button:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-keys-button[data-unset="true"] {
+  border: 1px dashed var(--ura-border-subtle);
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+}
+
+.ura-keys-button[data-recording="true"] {
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  outline: none;
+}
+
+.ura-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-block-end-width: 2px;
+  border-radius: 6px;
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ura-key-or {
+  padding-inline: 2px;
+  color: var(--ura-fg-muted);
+}
+
+/* ---------- Settings: Appearance ---------- */
+
+.ura-appearance-active {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding-inline-end: var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.ura-appearance-active-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--ura-swatch-a) 0 50%, var(--ura-swatch-b) 50% 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ura-fg-primary) 18%, transparent);
+}
+
+.ura-appearance-active-name {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-appearance-active-locked {
+  color: var(--ura-fg-muted);
+}
+
+.ura-appearance-active-locked::before {
+  content: "\00B7\00A0";
+}
+
+.ura-appearance-aside-label,
+.ura-appearance-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* A small copy of the workspace. It reads the live tokens, so every change on the page shows here too. */
+.ura-preview {
+  --pv-ui: calc(12px * var(--ura-ui-font-scale, 1));
+  --pv-small: calc(11px * var(--ura-ui-font-scale, 1));
+  overflow: hidden;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-size: var(--pv-ui);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-height: 26px;
+  padding-inline: var(--ura-space-2_5);
+  background: var(--ura-bg-subtle);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: var(--pv-small);
+}
+
+.ura-preview-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-subtle);
+}
+
+.ura-preview-title {
+  margin-inline-start: var(--ura-space-1_5);
+}
+
+.ura-preview-body {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  min-height: 228px;
+}
+
+.ura-preview-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ura-space-1_5);
+  background: var(--ura-bg-surface);
+  border-inline-end: 1px solid var(--ura-border-subtle);
+  font-size: var(--pv-small);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-preview-nav span {
+  padding: 3px var(--ura-space-1_5);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-preview-nav span[data-active="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-preview-chat {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
+  width: 100%;
+  max-width: 86%;
+  margin-inline: auto;
+  padding-block: var(--ura-space-2_5);
+  font-size: calc(var(--ura-chat-body-size, 13.5px) * 0.89);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.ura-preview-chat[data-width="wider"] {
+  max-width: 92%;
+}
+
+.ura-preview-chat[data-width="full"] {
+  max-width: none;
+  padding-inline: var(--ura-space-1_5);
+}
+
+.ura-preview-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: var(--ura-space-1_5) var(--ura-space-2_5);
+  border-radius: 10px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+}
+
+.ura-preview-inline-code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--ura-font-code);
+  font-size: 0.92em;
+}
+
+.ura-preview-code {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  overflow: hidden;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-subtle);
+  font-family: var(--ura-font-code);
+  font-size: 0.92em;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.ura-preview-code[data-terminal="true"] {
+  font-size: calc(var(--ura-terminal-font-size, 14px) * 0.8);
+}
+
+.ura-preview-accent {
+  color: var(--ura-accent-solid);
+}
+
+.ura-preview-muted {
+  color: var(--ura-fg-muted);
+}
+
+.ura-appearance-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ura-space-3);
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-appearance-summary dt,
+.ura-appearance-summary dd {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-appearance-summary dt {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-appearance-summary dd {
+  overflow: hidden;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Above the controls it would only repeat them and push them down. */
+@container (max-width: 760px) {
+  .ura-appearance-summary {
+    display: none;
+  }
+}
+
+/* Browse themes sub-page. */
 .ura-appearance-themes {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-5);
+  gap: var(--ura-space-4);
   animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
 }
 
@@ -12166,39 +12922,6 @@ span.ura-thinking-detail {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ura-space-2);
-}
-
-.ura-appearance-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-}
-
-.ura-appearance-section > .ura-segmented-compact,
-.ura-appearance-section > fieldset {
-  align-self: flex-start;
-}
-
-.ura-appearance-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1);
-}
-
-.ura-appearance-hero {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  margin: 0;
-}
-
-.ura-appearance-hero > .ura-swatch {
-  border-radius: var(--ura-radius-control);
-}
-
-.ura-appearance-hero-caption {
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-secondary);
 }
 
 .ura-appearance-slot-error {
@@ -13617,6 +14340,11 @@ span.ura-thinking-detail {
   background: var(--ura-border-subtle);
 }
 
+/* xterm paints this layer black; it shows as a strip below the last whole row. */
+.ura-terminal-screen .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 .ura-terminal-screen .xterm {
   height: 100%;
 }
@@ -14165,10 +14893,110 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
-.ura-harness-select-sub {
-  font-family: var(--ura-font-code);
+/* "Use your plan in": a harness card with its sign-in state, and a mark that turns from plus to check. */
+.ura-plan-harness-card[data-locked="true"] {
+  cursor: default;
+}
+
+.ura-plan-harness-card[data-locked="true"]:hover {
+  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-plan-harness-card[data-selected="true"] {
+  color: var(--ura-fg-primary);
+}
+
+/* Stays accented under the pointer, so a harness just clicked reads as chosen. */
+.ura-plan-harness-card[data-selected="true"]:hover:not(:disabled) {
+  border-color: var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+}
+
+.ura-plan-harness-card[aria-disabled="true"] {
+  cursor: default;
+}
+
+.ura-plan-harness-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   color: var(--ura-fg-muted);
+}
+
+.ura-plan-harness-caption {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-plan-harness-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+.ura-plan-harness-notes:empty {
+  display: none;
+}
+
+.ura-plan-harness-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2) var(--ura-space-3);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-plan-harness-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.ura-plan-harness-card[data-selected="true"] .ura-plan-harness-mark {
+  color: var(--ura-accent-fg);
+}
+
+.ura-plan-harness-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-plan-harness-mark > [data-for] {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.3) rotate(-90deg);
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.ura-plan-harness-mark[data-mark="off"] > [data-for="off"],
+.ura-plan-harness-mark[data-mark="on"] > [data-for="on"],
+.ura-plan-harness-mark[data-mark="install"] > [data-for="install"],
+.ura-plan-harness-mark[data-mark="locked"] > [data-for="locked"],
+.ura-plan-harness-mark[data-mark="busy"] > [data-for="busy"] {
+  opacity: 1;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .ura-plan-harness-mark > [data-for] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-plan-harness-mark > [data-for] {
+    transition: none;
+  }
 }
 
 .ura-models-search .ura-input-field {
@@ -16219,18 +17047,6 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.ura-approval-recorded {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--ura-radius-control);
-  background: var(--ura-element-fill-rest);
-  font-family: var(--ura-font-ui);
 }
 
 /* InlineDiffBlock — Recessed IDE Code-Diff Surface */
@@ -18820,6 +19636,11 @@ span.ura-thinking-detail {
   background: color-mix(in srgb, var(--ura-status-info-fg) 15%, transparent);
 }
 
+/* The button's label starts where the rows above do. */
+.ura-usage-pop-foot > button {
+  margin-inline-start: calc(-1 * 14px);
+}
+
 .ura-usage-row-head {
   display: grid;
   grid-template-columns: 1fr auto auto;
@@ -19747,14 +20568,13 @@ span.ura-thinking-detail {
 }
 
 .ura-subagent-appearance-pop {
-  width: 316px;
+  width: 284px;
 }
 
 .ura-subagent-appearance-body {
-  padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--ura-space-3);
 }
 
 /* Shared <DashedAddButton /> primitive (packages/ui/src/primitives/controls/DashedAddButton.tsx) */
@@ -19920,10 +20740,6 @@ span.ura-thinking-detail {
 .ura-subagent-desc-textarea .ura-textarea-field {
   min-height: 76px;
   max-height: 180px;
-}
-
-[data-subagents-settings="true"] {
-  --ura-control-height: 36px;
 }
 
 .ura-subagent-fallback-row {
@@ -20268,6 +21084,26 @@ span.ura-thinking-detail {
   border-radius: var(--ura-radius-pill);
   background: var(--ura-status-info-border);
   transition: width var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-progress-fill[data-indeterminate] {
+  width: 35%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-progress-fill[data-indeterminate] {
+    animation: ura-progress-slide 1.4s var(--ura-ease-expo-out) infinite;
+  }
+}
+
+@keyframes ura-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(290%);
+  }
 }
 
 .ura-progress-fill[data-tone="accent"] {

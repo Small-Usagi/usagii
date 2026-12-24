@@ -19,6 +19,14 @@ import { computeThemeDigest } from './digest';
 
 const THEME_SLOT_KINDS: readonly ThemeSlotKind[] = ['light', 'dark', 'hc-light', 'hc-dark'];
 
+/** The settings that name a theme, with the kind of theme each takes. */
+const SLOTS = [
+  { key: 'lightSlot', kind: 'light' },
+  { key: 'darkSlot', kind: 'dark' },
+  { key: 'codeLightSlot', kind: 'light' },
+  { key: 'codeDarkSlot', kind: 'dark' },
+] as const;
+
 function isThemeSlotKind(value: unknown): value is ThemeSlotKind {
   return typeof value === 'string' && (THEME_SLOT_KINDS as readonly string[]).includes(value);
 }
@@ -185,8 +193,10 @@ export class SqliteAppearanceStore implements AppearanceStore {
       const themes = this.readThemes();
       const themesById = new Map(themes.map((theme) => [theme.themeId, theme]));
       if (
-        !isCompatibleSlotValue('light', validated.lightSlot, themesById) ||
-        !isCompatibleSlotValue('dark', validated.darkSlot, themesById)
+        SLOTS.some(({ key, kind }) => {
+          const value = validated[key];
+          return value !== null && !isCompatibleSlotValue(kind, value, themesById);
+        })
       ) {
         throw new AppearanceStoreError(
           'invalid_settings',
@@ -228,28 +238,10 @@ export class SqliteAppearanceStore implements AppearanceStore {
         ],
       );
 
-      const currentSettings = this.readSettings();
-      const repairedLight =
-        currentSettings.lightSlot === normalized.themeId &&
-        !isCompatibleSlotKind('light', normalized.slotKind)
-          ? DEFAULT_APPEARANCE_SETTINGS.lightSlot
-          : currentSettings.lightSlot;
-      const repairedDark =
-        currentSettings.darkSlot === normalized.themeId &&
-        !isCompatibleSlotKind('dark', normalized.slotKind)
-          ? DEFAULT_APPEARANCE_SETTINGS.darkSlot
-          : currentSettings.darkSlot;
-
-      if (
-        repairedLight !== currentSettings.lightSlot ||
-        repairedDark !== currentSettings.darkSlot
-      ) {
-        this.writeSettings({
-          ...currentSettings,
-          lightSlot: repairedLight,
-          darkSlot: repairedDark,
-        });
-      }
+      this.repairSlots(
+        (kind, value) =>
+          value === normalized.themeId && !isCompatibleSlotKind(kind, normalized.slotKind),
+      );
 
       const row = this.db
         .query<ThemeSnapshotRow, [string]>(
@@ -280,28 +272,20 @@ export class SqliteAppearanceStore implements AppearanceStore {
     return this.runInTransaction(() => {
       this.db.run('DELETE FROM theme_snapshots WHERE theme_id = ?1', [themeId]);
 
-      const currentSettings = this.readSettings();
-      const repairedLight =
-        currentSettings.lightSlot === themeId
-          ? DEFAULT_APPEARANCE_SETTINGS.lightSlot
-          : currentSettings.lightSlot;
-      const repairedDark =
-        currentSettings.darkSlot === themeId
-          ? DEFAULT_APPEARANCE_SETTINGS.darkSlot
-          : currentSettings.darkSlot;
-
-      if (
-        repairedLight !== currentSettings.lightSlot ||
-        repairedDark !== currentSettings.darkSlot
-      ) {
-        this.writeSettings({
-          ...currentSettings,
-          lightSlot: repairedLight,
-          darkSlot: repairedDark,
-        });
-      }
+      this.repairSlots((_kind, value) => value === themeId);
 
       return this.readValidatedState();
+    });
+  }
+
+  /** Puts every slot whose value is `broken` back to its default. */
+  private repairSlots(broken: (kind: 'light' | 'dark', value: string | null) => boolean): void {
+    const current = this.readSettings();
+    const resets = SLOTS.filter(({ key, kind }) => broken(kind, current[key]));
+    if (resets.length === 0) return;
+    this.writeSettings({
+      ...current,
+      ...Object.fromEntries(resets.map(({ key }) => [key, DEFAULT_APPEARANCE_SETTINGS[key]])),
     });
   }
 

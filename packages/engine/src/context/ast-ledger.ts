@@ -834,17 +834,28 @@ function extractCandidatePaths(text: string): string[] {
   return [...found];
 }
 
+/** Bare file name, glob metacharacters included (`[id].tsx`); anything with a separator is not. */
+const BARE_FILE_NAME_RE = /^[\w.\-*?[\]{}!]+$/;
+
+/** Escapes glob metacharacters so `rg --glob` matches the literal name, not a pattern. */
+function escapeGlobLiteral(name: string): string {
+  return name.replace(/[*?[\]{}!]/g, '\\$&');
+}
+
 async function locateTouchedPath(root: string, path: string): Promise<string> {
-  if (!/^[\w.-]+$/.test(path) || (await Bun.file(resolve(root, path)).exists())) return path;
+  if (!BARE_FILE_NAME_RE.test(path) || (await Bun.file(resolve(root, path)).exists())) return path;
   const rg = ToolManager.resolveRipgrep();
   if (!rg) return path;
   try {
-    const process = Bun.spawn([rg, '--no-config', '--files', '--sort', 'path', '--glob', path], {
-      cwd: root,
-      stdout: 'pipe',
-      stderr: 'ignore',
-      signal: AbortSignal.timeout(350),
-    });
+    const process = Bun.spawn(
+      [rg, '--no-config', '--files', '--sort', 'path', '--glob', escapeGlobLiteral(path)],
+      {
+        cwd: root,
+        stdout: 'pipe',
+        stderr: 'ignore',
+        signal: AbortSignal.timeout(350),
+      },
+    );
     const result = (await new Response(process.stdout).text()).trim().split(/\r?\n/);
     return (await process.exited) === 0 && result.length === 1 && result[0] ? result[0] : path;
   } catch {

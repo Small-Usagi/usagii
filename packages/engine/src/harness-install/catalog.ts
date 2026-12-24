@@ -1,0 +1,105 @@
+/** How Usagii installs one harness into its own folder. */
+export interface HarnessSource {
+  /** Its id in the official ACP registry, which has the vendor's downloads and how to start each agent. */
+  readonly registryId?: string;
+  /** npm packages, for harnesses without a checked Windows download or when that download fails. */
+  readonly packages?: readonly string[];
+  /** The program that speaks ACP. */
+  readonly bin: string;
+  /** Measured on Windows; shown as "about". */
+  readonly approxMb: number;
+}
+
+/**
+ * @primitive HARNESS_SOURCES
+ * @invariants
+ * - The first package has the ACP program. An adapter that starts another CLI lists that CLI too;
+ *   `claude-agent-acp` and `codex-acp` bring theirs along.
+ * - Harnesses that are missing here can't be installed by Usagii: the vendor publishes no checksum for its Windows
+ *   download (Cursor, Devin, Junie), has no Windows build (Kiro), or it needs Python (Aider).
+ * @consumers `HarnessInstaller`
+ */
+export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
+  'claude-code': {
+    registryId: 'claude-acp',
+    packages: ['@agentclientprotocol/claude-agent-acp'],
+    bin: 'claude-agent-acp',
+    approxMb: 390,
+  },
+  codex: {
+    registryId: 'codex-acp',
+    packages: ['@agentclientprotocol/codex-acp'],
+    bin: 'codex-acp',
+    approxMb: 520,
+  },
+  'gemini-cli': {
+    registryId: 'gemini',
+    packages: ['@google/gemini-cli'],
+    bin: 'gemini',
+    approxMb: 140,
+  },
+  opencode: { registryId: 'opencode', packages: ['opencode-ai'], bin: 'opencode', approxMb: 270 },
+  'copilot-cli': {
+    registryId: 'github-copilot-cli',
+    packages: ['@github/copilot'],
+    bin: 'copilot',
+    approxMb: 220,
+  },
+  pi: {
+    registryId: 'pi-acp',
+    packages: ['pi-acp', '@earendil-works/pi-coding-agent'],
+    bin: 'pi-acp',
+    approxMb: 130,
+  },
+  'oh-my-pi': { packages: ['@oh-my-pi/pi-coding-agent'], bin: 'omp', approxMb: 370 },
+  antigravity: { registryId: 'antigravity-acp', bin: 'agy', approxMb: 330 },
+  'grok-build': {
+    registryId: 'grok-build',
+    packages: ['@xai-official/grok'],
+    bin: 'grok',
+    approxMb: 250,
+  },
+  'kimi-code': {
+    registryId: 'kimi-code',
+    packages: ['@moonshot-ai/kimi-code'],
+    bin: 'kimi',
+    approxMb: 60,
+  },
+  'qwen-code': {
+    registryId: 'qwen-code',
+    packages: ['@qwen-code/qwen-code'],
+    bin: 'qwen',
+    approxMb: 220,
+  },
+  goose: { registryId: 'goose', bin: 'goose', approxMb: 180 },
+  'codebuddy-code': {
+    registryId: 'codebuddy-code',
+    packages: ['@tencent-ai/codebuddy-code'],
+    bin: 'codebuddy',
+    approxMb: 420,
+  },
+  'factory-droid': {
+    registryId: 'factory-droid',
+    packages: ['droid'],
+    bin: 'droid',
+    approxMb: 190,
+  },
+  'mistral-vibe': { registryId: 'mistral-vibe', bin: 'vibe-acp', approxMb: 260 },
+  kilo: { registryId: 'kilo', packages: ['@kilocode/cli'], bin: 'kilo', approxMb: 340 },
+  cline: { registryId: 'cline', packages: ['cline'], bin: 'cline', approxMb: 320 },
+  // Not the registry's download: the adapter alone can't work without the Amp CLI.
+  amp: { packages: ['amp-acp', '@sourcegraph/amp'], bin: 'amp-acp', approxMb: 280 },
+  qoder: {
+    registryId: 'qoder',
+    packages: ['@qoder-ai/qodercli'],
+    bin: 'qodercli',
+    approxMb: 130,
+  },
+  auggie: {
+    registryId: 'auggie',
+    packages: ['@augmentcode/auggie'],
+    bin: 'auggie',
+    approxMb: 50,
+  },
+  'deepseek-harness': { packages: ['@deepseek-ai/dsh'], bin: 'dsh', approxMb: 670 },
+};

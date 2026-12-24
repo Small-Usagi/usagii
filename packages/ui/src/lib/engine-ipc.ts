@@ -89,7 +89,7 @@ export interface ChatSessionIpc {
   sendTurn(input: {
     readonly threadId: string;
     readonly prompt: string;
-    readonly presetId: 'builder' | 'reviewer';
+    readonly presetId: string;
     readonly route: 'fake' | 'openrouter' | 'acp';
     readonly harnessId?: string | null;
     readonly parts?: readonly MessagePartDescriptor[];
@@ -102,7 +102,12 @@ export interface ChatSessionIpc {
     readonly renderMode?: 'auto' | 'cards' | 'text-only';
   }): Promise<PayloadOf<'thread.accepted'>>;
   stopTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
-  retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
+  /** `controls` replaces the settings the turn was sent with. */
+  retryTurn(
+    threadId: string,
+    turnId: string,
+    controls?: PayloadOf<'turn.retry'>['controls'],
+  ): Promise<PayloadOf<'thread.accepted'>>;
   getTurnDisplay(
     threadId: string,
     turnId: string,
@@ -152,6 +157,7 @@ export interface ChatSessionIpc {
   upsertCustomHarness(
     input: PayloadOf<'harness.custom.upsert'>,
   ): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
+  removeCustomHarness(harnessId: string): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
   setThreadWorktree(
     threadId: string,
     rootPath: string,
@@ -288,11 +294,23 @@ export interface ProviderSessionIpc {
     providerId: string,
     enabled: boolean,
   ): Promise<PayloadOf<'provider.enable.result'>['provider']>;
+  /** Persists only the nickname of a built-in or custom record; resolves to the saved record. */
+  renameProvider?(
+    providerId: string,
+    displayName: string,
+  ): Promise<PayloadOf<'provider.rename.result'>['provider']>;
   /** Updates assigned harnesses (`useWiths`) on any built-in or custom provider. */
   setProviderBindings?(
     providerId: string,
     useWiths: readonly string[],
   ): Promise<PayloadOf<'provider.bindings.set.result'>['provider']>;
+  /** Where each plan may run and its sign-in state per harness; `refresh` re-asks every harness. */
+  getPlanAccess?(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>>;
+  /** Marks a pair as signing in, so its state is re-checked until the harness confirms it. */
+  startPlanSignIn?(
+    providerId: string,
+    harnessId: string,
+  ): Promise<PayloadOf<'provider.plan.access'>>;
   deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>>;
   fetchProviderModels(providerId: string): Promise<PayloadOf<'provider.models.fetch.result'>>;
   /** Probes an endpoint URL for models before saving a custom provider. */
@@ -639,8 +657,12 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('turn.stop', { threadId, turnId }, 'thread.accepted');
     },
 
-    retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>> {
-      return request('turn.retry', { threadId, turnId }, 'thread.accepted');
+    retryTurn(threadId, turnId, controls): Promise<PayloadOf<'thread.accepted'>> {
+      return request(
+        'turn.retry',
+        { threadId, turnId, ...(controls ? { controls } : {}) },
+        'thread.accepted',
+      );
     },
 
     getTurnDisplay(
@@ -768,6 +790,11 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'harness.custom.upsert'>,
     ): Promise<PayloadOf<'harness.list.result'>['harnesses']> {
       return (await request('harness.custom.upsert', input, 'harness.list.result')).harnesses;
+    },
+
+    async removeCustomHarness(harnessId: string) {
+      return (await request('harness.custom.remove', { harnessId }, 'harness.list.result'))
+        .harnesses;
     },
 
     setThreadWorktree(
@@ -1396,6 +1423,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return reply.provider;
     },
 
+    async renameProvider(providerId: string, displayName: string) {
+      const reply = await request(
+        'provider.rename',
+        { providerId, displayName },
+        'provider.rename.result',
+      );
+      return reply.provider;
+    },
+
     async setProviderBindings(providerId: string, useWiths: readonly string[]) {
       const reply = await request(
         'provider.bindings.set',
@@ -1403,6 +1439,21 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         'provider.bindings.set.result',
       );
       return reply.provider;
+    },
+
+    getPlanAccess(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>> {
+      return request('provider.plan.access.get', { refresh }, 'provider.plan.access');
+    },
+
+    startPlanSignIn(
+      providerId: string,
+      harnessId: string,
+    ): Promise<PayloadOf<'provider.plan.access'>> {
+      return request(
+        'provider.plan.signin.start',
+        { providerId, harnessId },
+        'provider.plan.access',
+      );
     },
 
     deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>> {

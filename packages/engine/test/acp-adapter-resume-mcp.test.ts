@@ -106,16 +106,16 @@ describe('AcpAdapter mcpServers on session resume (bridge token freshness)', () 
           (l) =>
             JSON.parse(l) as {
               method: string;
-              params: { mcpServers?: Array<{ env?: Record<string, string> }> };
+              params: { mcpServers?: Array<{ env?: unknown }> };
             },
         );
       expect(records.map((r) => r.method)).toEqual(['session/new', `session/${method}`]);
-      expect(records[0]?.params.mcpServers?.[0]?.env?.USAGII_SUBAGENT_BRIDGE_TOKEN).toBe(
-        'token-turn-1',
-      );
-      expect(records[1]?.params.mcpServers?.[0]?.env?.USAGII_SUBAGENT_BRIDGE_TOKEN).toBe(
-        'token-turn-2',
-      );
+      expect(records[0]?.params.mcpServers?.[0]?.env).toEqual([
+        { name: 'USAGII_SUBAGENT_BRIDGE_TOKEN', value: 'token-turn-1' },
+      ]);
+      expect(records[1]?.params.mcpServers?.[0]?.env).toEqual([
+        { name: 'USAGII_SUBAGENT_BRIDGE_TOKEN', value: 'token-turn-2' },
+      ]);
     },
   );
 });

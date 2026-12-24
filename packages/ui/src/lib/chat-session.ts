@@ -1,4 +1,5 @@
 import {
+  type Agent,
   type AhpEnvelope,
   type AhpErrorCode,
   type ApprovalDecision,
@@ -6,9 +7,11 @@ import {
   type AutoVerifyStatus,
   autoVerifyResultPayloadSchema,
   type BlobMediaType,
+  BUILTIN_AGENTS,
   type ChecklistItem,
   COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
+  type HarnessModelChoice,
   type HarnessSummary,
   type HydratedMessagePart,
   type InlineShellRun,
@@ -17,7 +20,6 @@ import {
   modelIdSchema,
   type PendingApprovalItem,
   type PermissionLevel,
-  parseUserTurnEnvelope,
   permissionLevelSchema,
   type QueuedFollowUpItem,
   type ReasoningEffort,
@@ -33,6 +35,7 @@ import {
   toolOutputRefSchema,
   UiCapabilityTierSchema,
   UiSpecPatchWirePayloadSchema,
+  USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import type { AhpClient, AhpDispatchResult } from './ahp-client';
@@ -58,6 +61,7 @@ import {
   mergeGenUiBlocks,
   readBlockStateAt,
 } from './genui-store';
+import { decodeImageDimensionsFromBase64 } from './image-dimensions';
 import { trimMarkdownHighlightCache } from './markdown';
 import {
   jsonByteLength,
@@ -68,6 +72,7 @@ import {
 import {
   createOrderedDraft,
   type DraftPosition,
+  draftTitle,
   failImageSlot,
   type OrderedDraftState,
   reserveImageSlotAt,
@@ -173,6 +178,7 @@ export interface HydratedCompaction {
   readonly stage?: 'stage1' | 'stage2';
   /** `provider:model`, or `deterministic-snapshot`. */
   readonly modelUsed?: string;
+  readonly failedModel?: string;
   /** True when the user started it with Compact. */
   readonly manual?: boolean;
 }
@@ -199,7 +205,7 @@ export interface HydratedAutoVerifyReceipt {
 
 export interface HydratedTurn {
   readonly turnId: string;
-  readonly presetId: 'builder' | 'reviewer';
+  readonly presetId: string;
   readonly presetVersion: number;
   readonly route: 'fake' | 'openrouter' | 'acp';
   readonly harnessId: string | null;
@@ -310,6 +316,12 @@ export interface ChatSessionOptions {
    * and every other case falls back to v1.
    */
   readonly ahp?: AhpClient;
+  /** The permission level of the open chat's project, when it sets its own. */
+  readonly projectPermission?: () => PermissionLevel | null;
+  /** The model new chats of a project start with, when it sets its own. */
+  readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
+  /** The agents a chat can use. Omitted: Builder and Reviewer. */
+  readonly agents?: SessionAgents;
   /** Optional dynamic render mode resolver (`auto` vs `text-only` when visual responses are disabled). */
   readonly renderMode?: () => 'auto' | 'cards' | 'text-only';
   /**
@@ -430,8 +442,21 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
 
 /** Folds committed journal rows into hydrated turns (exported for tests). */
 /** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
-const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+const THREAD_SEND_PROMPT_MAX_BYTES = USER_TURN_PROMPT_MAX_BYTES;
+/** Attached sessions together, so one attachment can't fill the model's context by itself. */
+const SESSION_CONTEXT_MAX_BYTES = 32_768;
 const CONTEXT_SEPARATOR = '\n\n---\n\n';
+const CONTEXT_HEADER = 'Context from the attached session "';
+
+/** First line of an attached session's transcript, as the model reads it. */
+export const sessionContextHeader = (title: string, refId: string): string =>
+  `${CONTEXT_HEADER}${title}" (${refId}):\n\n`;
+
+/** The person's own words: a sent prompt without the attached transcripts only the model needs. */
+export function withoutSessionContext(prompt: string): string {
+  const start = prompt.indexOf(`${CONTEXT_SEPARATOR}${CONTEXT_HEADER}`);
+  return start < 0 ? prompt : prompt.slice(0, start);
+}
 /** Pages of 16 rows read from an attached session: far past any real session, still bounded. */
 const ATTACHED_SESSION_MAX_PAGES = 4_096;
 const CONTEXT_ELLIPSIS = '…';
@@ -467,7 +492,7 @@ export function fitSessionContext(
         sum + utf8Length(CONTEXT_SEPARATOR) + utf8Length(s.header) + utf8Length(CONTEXT_ELLIPSIS),
       0,
     );
-  let left = THREAD_SEND_PROMPT_MAX_BYTES - fixed;
+  let left = Math.min(THREAD_SEND_PROMPT_MAX_BYTES - fixed, SESSION_CONTEXT_MAX_BYTES);
   if (left <= 0) return prompt;
   const sizes = sessions.map((s) => utf8Length(s.transcript));
   const budget = new Array<number>(sessions.length).fill(0);
@@ -571,6 +596,9 @@ function readCompaction(payload: Record<string, unknown>): HydratedCompaction | 
     ...(typeof payload.modelUsed === 'string' && payload.modelUsed.length > 0
       ? { modelUsed: payload.modelUsed.slice(0, 256) }
       : {}),
+    ...(typeof payload.failedModel === 'string' && payload.failedModel.length > 0
+      ? { failedModel: payload.failedModel.slice(0, 256) }
+      : {}),
     ...(typeof payload.manual === 'boolean' ? { manual: payload.manual } : {}),
   };
 }
@@ -582,7 +610,7 @@ export function parseRowsIntoTurns(
 ): HydratedTurn[] {
   interface MutableTurn {
     turnId: string;
-    presetId: 'builder' | 'reviewer';
+    presetId: string;
     presetVersion: number;
     route: 'fake' | 'openrouter' | 'acp';
     harnessId: string | null;
@@ -1008,6 +1036,16 @@ export interface CompactionInProgress {
 /** How long a `running` compaction stays shown without its settle push. */
 export const COMPACTION_STALE_MS = 5 * 60_000;
 
+/** Where a chat session gets its agents from. */
+export interface SessionAgents {
+  /** Every agent, also those not in the menu. */
+  readonly all: () => readonly Agent[];
+  /** The menu of the open chat's project. */
+  readonly menu: () => readonly Agent[];
+  /** The agent new sessions of a project start with; without `projectId`, the open chat's project. */
+  readonly start: (projectId?: string | null) => string;
+}
+
 export interface ChatSession {
   readonly threads: Accessor<readonly ThreadListItem[]>;
   readonly filter: Accessor<ThreadFilter>;
@@ -1017,8 +1055,10 @@ export interface ChatSession {
   readonly streamingReasoningByTurn?: Accessor<Readonly<Record<string, string>>>;
   readonly searchQuery: Accessor<string>;
   readonly searchHits: Accessor<readonly SearchHitItem[]>;
-  readonly preset: Accessor<'builder' | 'reviewer'>;
-  readonly setPreset: (preset: 'builder' | 'reviewer') => void;
+  readonly preset: Accessor<string>;
+  readonly setPreset: (preset: string) => void;
+  /** The agents in this chat's menu, with the one it uses. */
+  readonly agents?: Accessor<readonly Agent[]>;
   readonly route: Accessor<ComposerRoute>;
   readonly setRoute: (route: ComposerRoute) => void;
   readonly harnesses: Accessor<readonly HarnessSummary[]>;
@@ -1042,6 +1082,10 @@ export interface ChatSession {
   readonly setEffort: (effort: ReasoningEffort) => void;
   readonly permission: Accessor<PermissionLevel | null>;
   readonly setPermission: (permission: PermissionLevel | null) => void;
+  /** The app-wide permission level, whatever the open chat's project says. */
+  readonly appPermission?: Accessor<PermissionLevel | null>;
+  /** What new sessions start with when their project does not set a model. */
+  readonly appModel?: Accessor<HarnessModelChoice | null>;
   readonly isLocalFavorite: (modelId: string, target?: ComposerTarget) => boolean;
   readonly setLocalFavorite: (modelId: string, favorite: boolean, target?: ComposerTarget) => void;
   readonly pendingApprovals: Accessor<readonly PendingApprovalItem[]>;
@@ -1166,7 +1210,15 @@ export interface ChatSession {
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
   ) => Promise<'accepted' | 'rejected' | 'unknown' | undefined>;
-  readonly sendMidStream: (mode: SendQueueMode, prompt: string) => Promise<boolean>;
+  /**
+   * Sends while a turn runs. `draft` adds its attachments; pictures can't join a running turn, so a
+   * steer with one is queued as the next message instead.
+   */
+  readonly sendMidStream: (
+    mode: SendQueueMode,
+    prompt: string,
+    draft?: OrderedDraftState,
+  ) => Promise<boolean>;
   readonly queuedItems: () => readonly QueuedFollowUpItem[];
   /** Set while the active thread's context is being compacted; null otherwise. */
   readonly compactionInProgress: () => CompactionInProgress | null;
@@ -1208,6 +1260,8 @@ export interface ChatSession {
    * `undefined` when the engine/IPC cannot serve it; callers keep showing `summary`.
    */
   readonly fetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
+  /** A sent picture as a `data:` URL; `undefined` when it can't be read. */
+  readonly readImage?: (digest: string) => Promise<string | undefined>;
   readonly openSideChat: (anchor: PassageAnchor) => void;
   readonly hideSideChat: () => void;
   readonly discardSideChat: () => void;
@@ -1354,14 +1408,41 @@ export function createChatSession(
   let genUiActionSeq = 0;
   const [searchQuery, setSearchQuery] = createSyncedSignal('');
   const [searchHits, setSearchHits] = createSyncedSignal<readonly SearchHitItem[]>([]);
-  const [preset, setPreset] = createSyncedSignal<'builder' | 'reviewer'>('builder');
+  /** Agents picked per chat. A chat without a pick goes on with its last turn's, a new one starts with the default. */
+  const [agentPicks, setAgentPicks] = createSyncedSignal<Readonly<Record<string, string>>>({});
+  const agentSource: SessionAgents = options.agents ?? {
+    all: () => BUILTIN_AGENTS,
+    menu: () => BUILTIN_AGENTS,
+    start: () => 'builder',
+  };
+  const preset = (): string => {
+    const picked = agentPicks()[draftKey()];
+    const thread = activeThreadId();
+    const wanted =
+      picked ??
+      (activeThread()?.threadId === thread ? activeThread()?.turns.at(-1)?.presetId : undefined);
+    // An agent that left the menu stays with the chats that use it.
+    const offered = thread ? agentSource.all() : agentSource.menu();
+    return wanted !== undefined && offered.some((agent) => agent.id === wanted)
+      ? wanted
+      : agentSource.start(thread ? undefined : newSessionProjectId());
+  };
+  const chatAgents = (): readonly Agent[] => {
+    const menu = agentSource.menu();
+    const used = agentSource.all().find((agent) => agent.id === preset());
+    return !used || menu.some((agent) => agent.id === used.id) ? menu : [...menu, used];
+  };
+  const setPreset = (id: string): void => {
+    setAgentPicks((prev) => ({ ...prev, [draftKey()]: id }));
+    applyModelChoice(agentSource.all().find((agent) => agent.id === id)?.model ?? null);
+  };
   const composerStorage = options.composerStorage ?? createLocalStorageComposerPort();
   const initialComposer = readComposerPreferences(composerStorage);
   const [composer, setComposer] = createSyncedSignal(initialComposer);
   // readComposerPreferences turns a saved legacy `openrouter` target into `acp` with no harness,
   // and applyHarnesses() then auto-selects the first available harness.
   const [route, setRouteSignal] = createSyncedSignal<ComposerRoute>(
-    initialComposer.lastTarget?.route ?? 'fake',
+    initialComposer.lastTarget?.route ?? 'acp',
   );
   const [harnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
   const [selectedHarnessId, setSelectedHarnessIdSignal] = createSyncedSignal<string | null>(
@@ -1395,7 +1476,19 @@ export function createChatSession(
   const modelId = () => composer().models[composerTargetKey(currentTarget())] ?? null;
   const providerId = () => composer().providers?.[composerTargetKey(currentTarget())] ?? null;
   const effort = () => composer().effort ?? 'default';
-  const permission = () => composer().permission;
+  /** Permissions changed inside a chat of a project that sets its own; they never leave that chat. */
+  const [chatPermissions, setChatPermissions] = createSyncedSignal<
+    Readonly<Record<string, PermissionLevel | null>>
+  >({});
+  const permission = () =>
+    Object.hasOwn(chatPermissions(), draftKey())
+      ? (chatPermissions()[draftKey()] ?? null)
+      : (options.projectPermission?.() ?? composer().permission);
+  const setPermission = (value: PermissionLevel | null): void => {
+    if (options.projectPermission?.()) {
+      setChatPermissions((prev) => ({ ...prev, [draftKey()]: value }));
+    } else saveComposer({ ...composer(), permission: value });
+  };
   const saveComposer = (next: ComposerPreferences): void => {
     setComposer(next);
     composerStorage.save(next);
@@ -1800,6 +1893,9 @@ export function createChatSession(
       shellRuns: parseShellRunRows(rows),
     };
     setActiveThreadId(threadId);
+    if (composer().lastThreadId !== threadId) {
+      saveComposer({ ...composer(), lastThreadId: threadId });
+    }
     setActiveThread(hydrated);
     rememberHotThread(hydrated);
     setChecklistTurnId(nextChecklistTurnId);
@@ -2120,7 +2216,9 @@ export function createChatSession(
       setThreads(list.items);
       applyHarnesses(harnessList);
 
-      const firstId = list.items[0]?.threadId;
+      const last = composer().lastThreadId;
+      const firstId = (list.items.find((item) => item.threadId === last) ?? list.items[0])
+        ?.threadId;
       if (firstId && !activeThreadId()) {
         await hydrateThread(firstId);
       }
@@ -2140,8 +2238,62 @@ export function createChatSession(
     }
   };
 
+  /** What the composer had picked before a project's own model replaced it. */
+  let beforeProject: {
+    readonly target: ComposerTarget;
+    readonly modelId: string | null;
+    readonly providerId: string | null;
+    readonly effort: ReasoningEffort | null;
+  } | null = null;
+  /** The model a new chat has to start with: its project's, else its agent's. */
+  const newSessionChoice = (projectId: string | null): HarnessModelChoice | null => {
+    const own = projectId ? options.projectModel?.(projectId) : null;
+    if (own) return own;
+    const agent = agentSource.start(projectId);
+    return agentSource.all().find((entry) => entry.id === agent)?.model ?? null;
+  };
+  /** Puts the chat on a project's or an agent's model; false when there is none or it can't run now. */
+  const applyModelChoice = (choice: HarnessModelChoice | null): boolean => {
+    const usable =
+      choice &&
+      harnesses().some(
+        (h) =>
+          h.harnessId === choice.harnessId &&
+          (h.availability === 'available' || (h.endpointOnly && !!choice.providerId)),
+      );
+    if (choice && usable) {
+      beforeProject ??= {
+        target: currentTarget(),
+        modelId: modelId(),
+        providerId: providerId(),
+        effort: composer().effort,
+      };
+      const target: ComposerTarget = { route: 'acp', harnessId: choice.harnessId };
+      setRouteSignal('acp');
+      setSelectedHarnessIdSignal(choice.harnessId);
+      setModelSelection({ modelId: choice.modelId, providerId: choice.providerId }, target);
+      saveComposer({ ...composer(), effort: choice.effort });
+      return true;
+    }
+    return false;
+  };
+  /** Starts a new chat on the model it has to use, or gives back what was picked before one did. */
+  const applyProjectModel = (projectId: string | null): boolean => {
+    if (applyModelChoice(newSessionChoice(projectId))) return true;
+    const before = beforeProject;
+    beforeProject = null;
+    if (before) {
+      setRouteSignal(before.target.route);
+      setSelectedHarnessIdSignal(before.target.harnessId ?? null);
+      setModelSelection({ modelId: before.modelId, providerId: before.providerId }, before.target);
+      saveComposer({ ...composer(), effort: before.effort });
+    }
+    return false;
+  };
+
   /** Applies the pinned default route, harness and model for a fresh session, when one is set and usable. */
-  const applyDefaultNewSession = (): void => {
+  const applyDefaultNewSession = (projectId: string | null = null): void => {
+    if (applyProjectModel(projectId)) return;
     const pinnedDefault = defaultNewSession();
     if (
       pinnedDefault &&
@@ -2176,7 +2328,7 @@ export function createChatSession(
     hydrationSelection += 1;
     requestedThreadId = null;
     setErrorCode(null);
-    applyDefaultNewSession();
+    applyDefaultNewSession(projectId);
     setActiveThreadId(null);
     setActiveThread(null);
     setChecklistTurnId(null);
@@ -2200,6 +2352,9 @@ export function createChatSession(
       }
     }
     setNewSessionProjectId(projectId);
+    if (beforeProject || newSessionChoice(projectId)) {
+      applyDefaultNewSession(projectId);
+    }
   };
 
   const releaseProjectDraft = (projectId: string): 'kept' | 'empty' => {
@@ -2332,10 +2487,11 @@ export function createChatSession(
       if (!base64) {
         throw new AppearanceIpcError('decode_failed');
       }
+      const size = decodeImageDimensionsFromBase64(input.mediaType, base64) ?? input;
       const stored = await ipc.putBlob({
         mediaType: input.mediaType,
-        width: input.width,
-        height: input.height,
+        width: size.width,
+        height: size.height,
         contentBase64: base64,
       });
       if (disposed) return;
@@ -2391,7 +2547,7 @@ export function createChatSession(
           .join('\n\n');
         if (!transcript) continue;
         found.push({
-          header: `Context from the attached session "${title || part.label}" (${part.refId}):\n\n`,
+          header: sessionContextHeader(title || part.label, part.refId),
           transcript,
         });
       } catch {
@@ -2407,6 +2563,10 @@ export function createChatSession(
     const draft = getDraftForKey(keyBefore);
     const prompt = toPlainPrompt(draft);
     if (!prompt) return 'rejected';
+    if (utf8Length(prompt) > THREAD_SEND_PROMPT_MAX_BYTES) {
+      setErrorCode('prompt_too_long');
+      return 'rejected';
+    }
 
     let parts: ReturnType<typeof toWireParts>;
     try {
@@ -2444,10 +2604,7 @@ export function createChatSession(
       }
       if (!targetThreadId) {
         const draftProjectId = newSessionProjectId();
-        // Title from what the user typed, never the leading attachment envelope markup.
-        const accepted = await ipc.createThread(
-          (parseUserTurnEnvelope(prompt).prompt.trim() || prompt).slice(0, 64),
-        );
+        const accepted = await ipc.createThread(truncateToGraphemes(draftTitle(draft), 64));
         targetThreadId = accepted.threadId;
         // Bind the thread to the draft's project before its first turn runs. If that fails, the
         // turn must not run somewhere else: drop the empty thread and keep the draft to retry.
@@ -2463,6 +2620,19 @@ export function createChatSession(
           }
           void refreshThreads();
           return 'rejected';
+        }
+        const createdFor = targetThreadId;
+        setAgentPicks(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+          ...rest,
+          [createdFor]: selection.presetId,
+        }));
+        const draftPermission = chatPermissions()[blankDraftKey(draftProjectId)];
+        if (draftPermission !== undefined) {
+          const createdId = targetThreadId;
+          setChatPermissions(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+            ...rest,
+            [createdId]: draftPermission,
+          }));
         }
         setLastNewSessionThread({
           threadId: targetThreadId,
@@ -2541,18 +2711,27 @@ export function createChatSession(
     }
   };
 
-  const sendMidStream: ChatSession['sendMidStream'] = async (mode, prompt) => {
+  const sendMidStream: ChatSession['sendMidStream'] = async (mode, prompt, draft) => {
     const clean = prompt.trim();
     const tid = activeThreadId();
     if (!clean || !tid) return false;
+    if (utf8Length(clean) > THREAD_SEND_PROMPT_MAX_BYTES) {
+      setErrorCode('prompt_too_long');
+      return false;
+    }
     try {
       setErrorCode(null);
+      const attached = draft?.parts.some(
+        (part) => part.kind === 'image' || part.kind === 'forge_ref',
+      );
+      const hasImage = draft?.parts.some((part) => part.kind === 'image');
       const selection = turnSelection();
       const accepted = await ipc.sendTurn({
         threadId: tid,
-        prompt: clean,
+        prompt: draft && attached ? await withSessionContext(clean, draft) : clean,
+        ...(draft && attached ? { parts: toWireParts(draft) } : {}),
         ...selection,
-        queueMode: mode,
+        queueMode: hasImage ? 'queue' : mode,
       });
       // The turn can end just before this send lands; the engine then starts a fresh turn
       // instead of buffering (no `queue.updated`, `firstSeq` past the `'0'` buffered marker).
@@ -2644,7 +2823,27 @@ export function createChatSession(
     if (!threadId) return;
     try {
       setErrorCode(null);
-      const res = await ipc.retryTurn(threadId, turnId);
+      // A retry runs with what the composer shows now, unless that is for another harness.
+      const turn = activeThread()?.turns.find((entry) => entry.turnId === turnId);
+      const {
+        harnessId,
+        modelId: model,
+        providerId: provider,
+        effort: level,
+        permission: access,
+      } = turnSelection();
+      const res = await ipc.retryTurn(
+        threadId,
+        turnId,
+        turn?.route === 'acp' && turn.harnessId === harnessId
+          ? {
+              ...(model ? { modelId: model } : {}),
+              ...(provider ? { providerId: provider } : {}),
+              ...(level ? { effort: level } : {}),
+              ...(access ? { permission: access } : {}),
+            }
+          : undefined,
+      );
       if (res.turnId) {
         displayBytes.set(res.turnId, 0);
         thoughtDisplayBytes.set(res.turnId, 0);
@@ -3902,23 +4101,47 @@ export function createChatSession(
     searchHits,
     preset,
     setPreset,
+    agents: chatAgents,
     route,
     setRoute,
     harnesses,
     harnessPicker: () => composer().harnessPicker,
     setHarnessPicker: (harnessPicker) => saveComposer({ ...composer(), harnessPicker }),
     selectedHarnessId,
-    setSelectedHarnessId,
+    setSelectedHarnessId: (id) => {
+      beforeProject = null;
+      setSelectedHarnessId(id);
+    },
     modelId,
-    setModelId,
+    setModelId: (id, target) => {
+      beforeProject = null;
+      setModelId(id, target);
+    },
     providerId,
-    setModelSelection,
+    setModelSelection: (selection, target) => {
+      beforeProject = null;
+      setModelSelection(selection, target);
+    },
     defaultNewSession,
     setDefaultNewSession,
     effort,
     setEffort: (value) => saveComposer({ ...composer(), effort: value }),
     permission,
-    setPermission: (value) => saveComposer({ ...composer(), permission: value }),
+    setPermission,
+    appPermission: () => composer().permission,
+    appModel: () => {
+      const pinned = defaultNewSession();
+      const before = beforeProject;
+      const target = pinned ?? before?.target ?? currentTarget();
+      if (target.route !== 'acp' || !target.harnessId) return null;
+      const key = composerTargetKey(target);
+      return {
+        harnessId: target.harnessId,
+        modelId: pinned?.modelId ?? before?.modelId ?? composer().models[key] ?? null,
+        providerId: pinned?.providerId ?? before?.providerId ?? composer().providers?.[key] ?? null,
+        effort: before?.effort ?? composer().effort ?? 'default',
+      };
+    },
     isLocalFavorite,
     setLocalFavorite,
     pendingApprovals,
@@ -3991,6 +4214,14 @@ export function createChatSession(
       try {
         const loaded = await ipc.getTextBlob?.(ref.digest);
         return loaded?.contentText;
+      } catch {
+        return undefined;
+      }
+    },
+    readImage: async (digest) => {
+      try {
+        const image = await ipc.getBlob(digest);
+        return `data:${image.mediaType};base64,${image.contentBase64}`;
       } catch {
         return undefined;
       }

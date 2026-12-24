@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 327] = [
+pub const MESSAGE_TYPES: [&str; 336] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -72,6 +72,7 @@ pub const MESSAGE_TYPES: [&str; 327] = [
     "harness.list",
     "harness.list.result",
     "harness.custom.upsert",
+    "harness.custom.remove",
     "harness.switch",
     "harness.switched",
     "thread.worktree.set",
@@ -129,8 +130,13 @@ pub const MESSAGE_TYPES: [&str; 327] = [
     "provider.upsert.result",
     "provider.enable",
     "provider.enable.result",
+    "provider.rename",
+    "provider.rename.result",
     "provider.bindings.set",
     "provider.bindings.set.result",
+    "provider.plan.access.get",
+    "provider.plan.signin.start",
+    "provider.plan.access",
     "provider.delete",
     "provider.delete.result",
     "provider.models.fetch",
@@ -340,6 +346,9 @@ pub const MESSAGE_TYPES: [&str; 327] = [
     "browser.credential.request",
     "browser.credential.cancel",
     "browser.credential.receipt",
+    "app.call",
+    "app.result",
+    "app.event",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -491,6 +500,18 @@ fn is_identifier(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'+' | b'-'))
 }
 
+/// Mirrors `agentIdSchema` in `packages/shared`.
+fn is_agent_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.starts_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Longest user message in UTF-8 bytes (mirrors `USER_TURN_PROMPT_MAX_BYTES` in `packages/shared`).
+const USER_TURN_PROMPT_MAX_BYTES: usize = 131_072;
+
 fn is_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -523,6 +544,29 @@ fn is_bounded_base64_image(s: &str) -> bool {
     decoded > 0 && decoded <= MAX_BYTES
 }
 
+fn validate_turn_controls(obj: &serde_json::Map<String, Value>) -> Result<(), ProtocolError> {
+    let ok = obj
+        .get("modelId")
+        .is_none_or(|v| v.as_str().is_some_and(is_model_id))
+        && obj
+            .get("providerId")
+            .is_none_or(|v| v.as_str().is_some_and(is_identifier))
+        && obj.get("effort").is_none_or(|v| {
+            matches!(
+                v.as_str(),
+                Some("default" | "low" | "medium" | "high" | "xhigh" | "max")
+            )
+        })
+        && obj
+            .get("permission")
+            .is_none_or(|v| matches!(v.as_str(), Some("full" | "ask" | "read_only")));
+    if ok {
+        Ok(())
+    } else {
+        Err(durable_rejected())
+    }
+}
+
 fn validate_send_part(part: &Value) -> Result<(), ProtocolError> {
     let obj = part.as_object().ok_or_else(durable_rejected)?;
     match require_str(obj, "kind")? {
@@ -531,7 +575,7 @@ fn validate_send_part(part: &Value) -> Result<(), ProtocolError> {
             let Some(text) = obj.get("text").and_then(Value::as_str) else {
                 return Err(durable_rejected());
             };
-            if text.is_empty() || text.len() > 16_384 {
+            if text.is_empty() || text.len() > USER_TURN_PROMPT_MAX_BYTES {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -649,6 +693,15 @@ pub fn is_webview_forbidden_request(kind: &str) -> bool {
     WEBVIEW_FORBIDDEN_REQUEST_TYPES.contains(&kind)
 }
 
+/// True for an `app.call` the webview must not send: `host.*` methods are the shell's own answers.
+pub fn is_webview_forbidden_app_call(kind: &str, payload: &Value) -> bool {
+    kind == "app.call"
+        && !payload
+            .get("method")
+            .and_then(Value::as_str)
+            .is_some_and(|method| !method.starts_with("host."))
+}
+
 /// Payload contract of `subagent.spawn` (mirror of the TS schema). Not reachable through
 /// `validate_durable_request`, which rejects the type outright for webview callers.
 pub fn validate_subagent_spawn_payload(payload: &Value) -> Result<(), ProtocolError> {
@@ -751,7 +804,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 ],
             )?;
             require_uuid(obj, "threadId")?;
-            if !bounded_text(obj.get("prompt"), 1, 16_384) {
+            if !bounded_text(obj.get("prompt"), 1, USER_TURN_PROMPT_MAX_BYTES) {
                 return Err(durable_rejected());
             }
             if let Some(skills) = obj.get("activeSkillPaths") {
@@ -766,9 +819,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     return Err(durable_rejected());
                 }
             }
-            match require_str(obj, "presetId")? {
-                "builder" | "reviewer" => {}
-                _ => return Err(durable_rejected()),
+            if !is_agent_id(require_str(obj, "presetId")?) {
+                return Err(durable_rejected());
             }
             match require_str(obj, "route")? {
                 "fake" | "openrouter" | "acp" => {}
@@ -790,29 +842,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     validate_send_part(item)?;
                 }
             }
-            if let Some(model) = obj.get("modelId") {
-                if !model.as_str().is_some_and(is_model_id) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(provider) = obj.get("providerId") {
-                if !provider.as_str().is_some_and(is_identifier) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(effort) = obj.get("effort") {
-                if !matches!(
-                    effort.as_str(),
-                    Some("default" | "low" | "medium" | "high" | "xhigh" | "max")
-                ) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(permission) = obj.get("permission") {
-                if !matches!(permission.as_str(), Some("full" | "ask" | "read_only")) {
-                    return Err(durable_rejected());
-                }
-            }
+            validate_turn_controls(obj)?;
             if let Some(render_mode) = obj.get("renderMode") {
                 if !matches!(render_mode.as_str(), Some("auto" | "cards" | "text-only")) {
                     return Err(durable_rejected());
@@ -993,9 +1023,22 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         "hotkeys.settings.set" => validate_hotkeys_settings_set(obj),
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
-                require_only(obj, &["threadId", "turnId", "afterByte"])?;
-                if as_nonnegative_int(obj.get("afterByte")).is_none() {
+                require_only(
+                    obj,
+                    &["threadId", "turnId", "afterByte", "afterThoughtByte"],
+                )?;
+                if as_nonnegative_int(obj.get("afterByte")).is_none()
+                    || (obj.contains_key("afterThoughtByte")
+                        && as_nonnegative_int(obj.get("afterThoughtByte")).is_none())
+                {
                     return Err(durable_rejected());
+                }
+            } else if kind == "turn.retry" {
+                require_only(obj, &["threadId", "turnId", "controls"])?;
+                if let Some(controls) = obj.get("controls") {
+                    let controls = controls.as_object().ok_or_else(durable_rejected)?;
+                    require_only(controls, &["modelId", "providerId", "effort", "permission"])?;
+                    validate_turn_controls(controls)?;
                 }
             } else {
                 require_only(obj, &["threadId", "turnId"])?;
@@ -1580,10 +1623,27 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             }
             Ok(())
         }
+        "harness.custom.remove" => {
+            require_only(obj, &["harnessId"])?;
+            let hid = require_str(obj, "harnessId")?;
+            if !hid.starts_with("custom:") || !is_identifier(hid) {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
         "harness.switch" => {
             require_only(
                 obj,
-                &["threadId", "targetRoute", "targetHarnessId", "budgetBytes"],
+                &[
+                    "threadId",
+                    "targetRoute",
+                    "targetHarnessId",
+                    "budgetBytes",
+                    "replayMode",
+                    "budgetTokens",
+                    "targetModelId",
+                    "targetProviderId",
+                ],
             )?;
             require_uuid(obj, "threadId")?;
             match require_str(obj, "targetRoute")? {
@@ -1600,6 +1660,30 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             if let Some(budget) = obj.get("budgetBytes") {
                 match as_nonnegative_int(Some(budget)) {
                     Some(1024..=64_000) => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
+            if let Some(mode) = obj.get("replayMode") {
+                match mode.as_str() {
+                    Some("lean" | "full") => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
+            if let Some(tokens) = obj.get("budgetTokens") {
+                match as_nonnegative_int(Some(tokens)) {
+                    Some(2_000..=64_000) => {}
+                    _ => return Err(durable_rejected()),
+                }
+            }
+            if let Some(model_id) = obj.get("targetModelId") {
+                if !bounded_text(Some(model_id), 1, 256) {
+                    return Err(durable_rejected());
+                }
+            }
+            if let Some(pid) = obj.get("targetProviderId") {
+                match pid {
+                    Value::Null => {}
+                    Value::String(s) if is_identifier(s) => {}
                     _ => return Err(durable_rejected()),
                 }
             }
@@ -1850,11 +1934,9 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     "enabled",
                 ],
             )?;
-            let mut openrouter = false;
             if let Some(pid) = obj.get("providerId") {
                 let pid = pid.as_str().ok_or_else(durable_rejected)?;
-                openrouter = pid == "openrouter";
-                if !openrouter && (!pid.starts_with("custom:") || !is_identifier(pid)) {
+                if pid != "openrouter" && (!pid.starts_with("custom:") || !is_identifier(pid)) {
                     return Err(durable_rejected());
                 }
             }
@@ -1888,7 +1970,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 .get("models")
                 .and_then(Value::as_array)
                 .ok_or_else(durable_rejected)?;
-            if (!openrouter && models.is_empty()) || models.len() > 256 {
+            if models.len() > 256 {
                 return Err(durable_rejected());
             }
             for model in models {
@@ -1928,6 +2010,15 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             }
             Ok(())
         }
+        "provider.rename" => {
+            require_only(obj, &["providerId", "displayName"])?;
+            if !bounded_text(obj.get("providerId"), 1, 64)
+                || !bounded_text(obj.get("displayName"), 1, 80)
+            {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
         "provider.bindings.set" => {
             require_only(obj, &["providerId", "useWiths"])?;
             if !bounded_text(obj.get("providerId"), 1, 64) {
@@ -1944,6 +2035,22 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 if !item.as_str().is_some_and(is_identifier) {
                     return Err(durable_rejected());
                 }
+            }
+            Ok(())
+        }
+        "provider.plan.access.get" => {
+            require_only(obj, &["refresh"])?;
+            if !matches!(obj.get("refresh"), None | Some(Value::Bool(_))) {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
+        "provider.plan.signin.start" => {
+            require_only(obj, &["providerId", "harnessId"])?;
+            if !bounded_text(obj.get("providerId"), 1, 64)
+                || !bounded_text(obj.get("harnessId"), 1, 64)
+            {
+                return Err(durable_rejected());
             }
             Ok(())
         }
@@ -2111,7 +2218,9 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "provider.roster"
         | "provider.upsert.result"
         | "provider.enable.result"
+        | "provider.rename.result"
         | "provider.bindings.set.result"
+        | "provider.plan.access"
         | "provider.delete.result"
         | "provider.models.fetch.result"
         | "provider.models.probe.result"
@@ -3092,11 +3201,13 @@ mod tests {
             "models": [],
         });
         assert!(validate_durable_request("provider.upsert", &draft).is_ok());
-        for id in ["openai", "custom:example"] {
-            let mut invalid = draft.clone();
-            invalid["providerId"] = serde_json::json!(id);
-            assert!(validate_durable_request("provider.upsert", &invalid).is_err());
-        }
+        let mut invalid = draft.clone();
+        invalid["providerId"] = serde_json::json!("openai");
+        assert!(validate_durable_request("provider.upsert", &invalid).is_err());
+        // A custom endpoint may be saved before its models are known.
+        let mut custom = draft.clone();
+        custom["providerId"] = serde_json::json!("custom:example");
+        assert!(validate_durable_request("provider.upsert", &custom).is_ok());
     }
 
     #[test]
@@ -3524,6 +3635,22 @@ mod tests {
             r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","targetRoute":"acp","targetHarnessId":"opencode","budgetBytes":16000}"#,
         );
         accepts(
+            "harness.switch",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","targetRoute":"acp","targetHarnessId":"codex","replayMode":"lean","targetModelId":"gpt-5"}"#,
+        );
+        accepts(
+            "turn.display.get",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","afterByte":0,"afterThoughtByte":4}"#,
+        );
+        accepts(
+            "turn.retry",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","controls":{"modelId":"haiku","effort":"high","permission":"ask"}}"#,
+        );
+        rejects(
+            "turn.retry",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","controls":{"effort":"extreme"}}"#,
+        );
+        accepts(
             "thread.worktree.set",
             r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","rootPath":"C:/work/repo"}"#,
         );
@@ -3543,6 +3670,8 @@ mod tests {
             "harness.custom.upsert",
             r#"{"harnessId":"bad-prefix","displayName":"X","command":"x","args":["--acp"],"envAllowlist":[]}"#,
         );
+        accepts("harness.custom.remove", r#"{"harnessId":"custom:mine"}"#);
+        rejects("harness.custom.remove", r#"{"harnessId":"claude-code"}"#);
         rejects(
             "blob.put",
             r#"{"mediaType":"image/svg+xml","width":4,"height":4,"contentBase64":"AQIDBA=="}"#,
@@ -4241,7 +4370,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 327);
+        assert_eq!(MESSAGE_TYPES.len(), 336);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

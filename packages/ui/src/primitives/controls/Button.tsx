@@ -40,9 +40,9 @@ export type ButtonSize = 'xs' | StandardButtonSize;
 export type ButtonRadius = 'pill' | 'row';
 
 /**
- * Mutually exclusive press-shrink mode for the 4-node button architecture:
- * - `surface`: `.ura-btn-visual` scales on `:active` (labeled buttons, pills, rounded-rect).
- * - `glyph`: `.ura-icon-glyph` scales on hover/`:active` while outer `<button>` and `.ura-btn-visual` stay stationary (icon-only buttons).
+ * What moves with the pointer. On `:active`, surface and content always shrink together to `0.95`.
+ * - `surface`: press only (labeled buttons, pills, rounded-rect).
+ * - `glyph`: press, and the icon grows on hover (icon-only buttons).
  * - `none`: disables press scale (used automatically when disabled or loading).
  */
 export type ButtonPressMode = 'surface' | 'glyph' | 'none';
@@ -133,10 +133,12 @@ function opticalPaddingClass(
  * - Canonical home in `packages/ui/src/primitives/controls/Button.tsx` (`components/primitives/Button.tsx` re-exports it).
  * - Implements the 4-node optical centering DOM split:
  *   1. Stationary outer `<button>` (`position: relative; flex-shrink: 0`) with unclipped `:focus-visible` outline and badge anchor.
- *   2. `.ura-btn-visual` carrying background, resting `1px solid transparent` border (transitioning `border-color` only), border-radius, optional shine, and `data-press-mode="surface"` press shrink.
+ *   2. `.ura-btn-visual` carrying background, resting `1px solid transparent` border (transitioning `border-color` only), border-radius, optional shine, and the press shrink it shares with `.ura-btn-content`.
  *   3. `.ura-icon-frame` (`data-ura-icon="true"`) inside `<Icon />` carrying static optical offset and atomic RTL mirroring.
- *   4. `.ura-icon-glyph` (`<svg>`) carrying pixel-aligned hover/press scale exclusively when `data-press-mode="glyph"`.
+ *   4. `.ura-icon-glyph` (`<svg>`) carrying pixel-aligned hover scale exclusively when `data-press-mode="glyph"`.
+ * - Presses as a whole: `.ura-btn-visual` and `.ura-btn-content` shrink together to `0.95`, whatever the button holds.
  * - Enforces mutually exclusive `data-press-mode="surface" | "glyph" | "none"` (`none` when `:disabled`, `aria-disabled="true"`, or `data-loading="true"`).
+ * - `loading` puts a spinner in the leading slot beside the label; with `iconOnly` it replaces the icon, so the button keeps its size.
  * - Pill-shaped action trigger (`rounded-pill` default, `rounded-control` when `radius="row"`) with `xs` (24px / 12px icon), `sm` (28px / 14px icon), `md` (32px / 16px icon, strict mod-4/mod-8), and `lg` (38px / 18px icon) scale.
  * - Logical RTL-safe optical padding (`ps-2.5 pe-3.5` / `ps-3 pe-4` leading icon, `ps-3.5 pe-2.5` / `ps-4 pe-3` trailing icon, `px-2.5` / `px-3` dual icon, `px-3.5` / `px-4` text-only, `p-0` icon-only) with `gap-1.5` and `leading-none`, merged via `cn()`.
  * @consumers `<PillButton />`, `<IconButton />`, dialogs, onboarding/setup actions, inspector actions, confirmation prompts
@@ -282,7 +284,8 @@ export function Button(props: ButtonProps): JSX.Element {
             {props.leadingIcon}
           </span>
         </Show>
-        <Show when={props.children !== undefined}>
+        {/* An icon-only button has room for one glyph: the spinner takes the icon's place. */}
+        <Show when={props.children !== undefined && !(props.iconOnly && props.loading)}>
           <span class="ura-btn-content inline-flex items-center justify-center gap-1.5 leading-none">
             {props.children}
           </span>

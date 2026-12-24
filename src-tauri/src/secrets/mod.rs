@@ -4,6 +4,10 @@
 //! @invariants
 //! - Uses a single 256-bit master key stored in the OS keychain (`keyring` on Windows); fails closed
 //!   when the keychain is unavailable (never falls back to plaintext on disk).
+//! - The keychain service is the app identifier and the data root comes from [`resolve_data_root`],
+//!   so isolated dev builds never touch production secrets. An unresolved root fails closed with
+//!   `storage_failed` before any keychain access; the shared temp directory is never used.
+//! - Waits up to 5 s for the engine's (`bun:sqlite`) write lock on the same file.
 //! - Encrypts every secret with RustCrypto `XChaCha20Poly1305`, a fresh 24-byte CSPRNG nonce, and
 //!   AAD `"usagii:v1:<profile_id>:<secret_id>"` so ciphertext cannot be transplanted across profiles.
 //! - Stores ciphertext strictly in `<data_root>/profiles/<profile_id>/profile.db` (`encrypted_secrets`
@@ -25,7 +29,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::preview::sanitize_profile_id;
 
-/// OS keychain service name for the profile envelope master key.
+/// OS keychain service name for the profile envelope master key: the production app identifier.
+/// Other identifiers use their own name as the service.
 pub const MASTER_KEY_SERVICE: &str = "app.usagii.desktop";
 /// OS keychain entry name for the single 256-bit envelope master key.
 pub const MASTER_KEY_USER: &str = "profile-vault-master-key-v1";
@@ -75,13 +80,35 @@ pub trait MasterKeyBackend: Send + Sync {
 }
 
 /// Production OS keychain backend (`keyring` on Windows; fails closed on unsupported hosts).
-#[derive(Default)]
-pub struct OsKeychainMasterKeyBackend;
+///
+/// The service name is the app identifier, so an isolated dev build never reads or replaces the
+/// production master key.
+pub struct OsKeychainMasterKeyBackend {
+    service: String,
+}
+
+impl OsKeychainMasterKeyBackend {
+    pub fn new(service: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+        }
+    }
+
+    pub fn service(&self) -> &str {
+        &self.service
+    }
+}
+
+impl Default for OsKeychainMasterKeyBackend {
+    fn default() -> Self {
+        Self::new(MASTER_KEY_SERVICE)
+    }
+}
 
 #[cfg(windows)]
 impl MasterKeyBackend for OsKeychainMasterKeyBackend {
     fn get_master_key(&self) -> Result<Option<Zeroizing<[u8; 32]>>, SecretVaultError> {
-        let entry = keyring::Entry::new(MASTER_KEY_SERVICE, MASTER_KEY_USER)
+        let entry = keyring::Entry::new(&self.service, MASTER_KEY_USER)
             .map_err(|_| SecretVaultError::KeychainUnavailable)?;
         match entry.get_password() {
             Ok(mut hex_str) => {
@@ -95,7 +122,7 @@ impl MasterKeyBackend for OsKeychainMasterKeyBackend {
     }
 
     fn set_master_key(&self, key: &[u8; 32]) -> Result<(), SecretVaultError> {
-        let entry = keyring::Entry::new(MASTER_KEY_SERVICE, MASTER_KEY_USER)
+        let entry = keyring::Entry::new(&self.service, MASTER_KEY_USER)
             .map_err(|_| SecretVaultError::KeychainUnavailable)?;
         let mut hex_str = encode_hex_32(key);
         let res = entry
@@ -195,9 +222,27 @@ pub fn profile_db_path(data_root: &Path, profile_id: &str) -> Result<PathBuf, Se
     Ok(data_root.join("profiles").join(safe).join("profile.db"))
 }
 
+/// Picks the vault's data root for an app `identifier`.
+///
+/// Production uses `<local_data_dir>/Usagii`, the root whose `profile.db` files the engine opens.
+/// Any other identifier (`tauri:dev:isolated`) uses its own `app_local_data_dir`. `None` when the
+/// needed directory did not resolve; there is no fallback location.
+pub fn resolve_data_root(
+    identifier: &str,
+    local_data_dir: Option<PathBuf>,
+    app_local_data_dir: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if identifier == MASTER_KEY_SERVICE {
+        local_data_dir.map(|dir| dir.join("Usagii"))
+    } else {
+        app_local_data_dir
+    }
+}
+
 /// Envelope-encrypted per-profile secret vault backed by 1 OS-keychain master key and SQLite.
 pub struct ProfileSecretVault<B: MasterKeyBackend> {
-    data_root: PathBuf,
+    /// `None` when no data directory resolved: every operation then fails with `StorageFailed`.
+    data_root: Option<PathBuf>,
     backend: B,
     lock: Mutex<()>,
 }
@@ -206,12 +251,20 @@ pub struct ProfileSecretVault<B: MasterKeyBackend> {
 pub type SystemProfileSecretVault = ProfileSecretVault<OsKeychainMasterKeyBackend>;
 
 impl<B: MasterKeyBackend> ProfileSecretVault<B> {
-    pub fn new(data_root: PathBuf, backend: B) -> Self {
+    pub fn new(data_root: impl Into<Option<PathBuf>>, backend: B) -> Self {
         Self {
-            data_root,
+            data_root: data_root.into(),
             backend,
             lock: Mutex::new(()),
         }
+    }
+
+    fn db_path(&self, profile_id: &str) -> Result<PathBuf, SecretVaultError> {
+        let root = self
+            .data_root
+            .as_deref()
+            .ok_or(SecretVaultError::StorageFailed)?;
+        profile_db_path(root, profile_id)
     }
 
     fn get_or_create_master_key(&self) -> Result<Zeroizing<[u8; 32]>, SecretVaultError> {
@@ -230,7 +283,7 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
     }
 
     fn open_profile_db(&self, profile_id: &str) -> Result<Connection, SecretVaultError> {
-        let db_path = profile_db_path(&self.data_root, profile_id)?;
+        let db_path = self.db_path(profile_id)?;
         if let Some(parent) = db_path.parent() {
             fs::create_dir_all(parent).map_err(|_| SecretVaultError::StorageFailed)?;
         }
@@ -276,6 +329,8 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
                 .lock
                 .lock()
                 .map_err(|_| SecretVaultError::StorageFailed)?;
+            // Before touching the keychain: an unresolved root must not create a master key.
+            self.db_path(&safe_profile)?;
             let master_key = self.get_or_create_master_key()?;
             let cipher = XChaCha20Poly1305::new((&*master_key).into());
 
@@ -328,7 +383,7 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
             .lock
             .lock()
             .map_err(|_| SecretVaultError::StorageFailed)?;
-        let db_path = profile_db_path(&self.data_root, &safe_profile)?;
+        let db_path = self.db_path(&safe_profile)?;
         if !db_path.exists() {
             return Ok(false);
         }
@@ -357,7 +412,7 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
             .lock
             .lock()
             .map_err(|_| SecretVaultError::StorageFailed)?;
-        let db_path = profile_db_path(&self.data_root, &safe_profile)?;
+        let db_path = self.db_path(&safe_profile)?;
         if !db_path.exists() {
             return Ok(false);
         }
@@ -388,7 +443,7 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
             .lock
             .lock()
             .map_err(|_| SecretVaultError::StorageFailed)?;
-        let db_path = profile_db_path(&self.data_root, &safe_profile)?;
+        let db_path = self.db_path(&safe_profile)?;
         if !db_path.exists() {
             return Ok(None);
         }
@@ -537,6 +592,72 @@ mod tests {
             vault.secret_set("work", "provider:x", "   ".to_string()),
             Err(SecretVaultError::InvalidSecretValue)
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn keychain_service_and_data_root_are_isolated_per_identifier() {
+        const DEV: &str = "app.usagii.desktop.dev.wt";
+        assert_eq!(
+            OsKeychainMasterKeyBackend::default().service(),
+            MASTER_KEY_SERVICE
+        );
+        assert_eq!(OsKeychainMasterKeyBackend::new(DEV).service(), DEV);
+
+        let local = PathBuf::from("local");
+        let prod = resolve_data_root(
+            MASTER_KEY_SERVICE,
+            Some(local.clone()),
+            Some(local.join(MASTER_KEY_SERVICE)),
+        );
+        let dev = resolve_data_root(DEV, Some(local.clone()), Some(local.join(DEV)));
+        assert_eq!(prod, Some(local.join("Usagii")));
+        assert_eq!(dev, Some(local.join(DEV)));
+        // Never falls back to the other directory.
+        assert_eq!(
+            resolve_data_root(MASTER_KEY_SERVICE, None, Some(local.clone())),
+            None
+        );
+        assert_eq!(resolve_data_root(DEV, Some(local), None), None);
+    }
+
+    #[test]
+    fn unresolved_data_root_fails_closed_without_creating_a_master_key() {
+        let vault = ProfileSecretVault::new(None::<PathBuf>, InMemoryMasterKeyBackend::default());
+        assert_eq!(
+            vault.secret_set("work", "provider:x", "value".to_string()),
+            Err(SecretVaultError::StorageFailed)
+        );
+        assert_eq!(
+            vault.secret_has("work", "provider:x"),
+            Err(SecretVaultError::StorageFailed)
+        );
+        assert_eq!(
+            vault.secret_delete("work", "provider:x"),
+            Err(SecretVaultError::StorageFailed)
+        );
+        assert!(vault.backend.get_master_key().expect("backend").is_none());
+    }
+
+    #[test]
+    fn open_profile_db_waits_for_a_concurrent_writer() {
+        let root = temp_root("busy");
+        let vault = ProfileSecretVault::new(root.clone(), InMemoryMasterKeyBackend::default());
+        let conn = vault.open_profile_db("work").expect("open");
+        let timeout: i64 = conn
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .expect("pragma");
+        assert_eq!(timeout, 5_000);
+
+        conn.execute_batch("BEGIN IMMEDIATE").expect("take lock");
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            conn.execute_batch("COMMIT").expect("release lock");
+        });
+        vault
+            .secret_set("work", "provider:x", "value".to_string())
+            .expect("waits instead of failing with SQLITE_BUSY");
+        writer.join().expect("writer");
         let _ = fs::remove_dir_all(&root);
     }
 

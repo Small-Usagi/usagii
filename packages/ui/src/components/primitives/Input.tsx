@@ -135,7 +135,8 @@ export function Input(props: InputProps): JSX.Element {
           aria-describedby={describedBy()}
           class={cn(
             'ura-input-field w-full min-h-control-height px-control-padding-inline py-control-padding-block rounded-control bg-bg-canvas border border-solid text-body text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
-            props.monospace && 'font-code',
+            // Form fields don't inherit the page font, so name it either way.
+            props.monospace ? 'font-code' : 'font-ui',
             hasError() ? 'border-safety-error-border' : 'border-border-subtle',
             showClear() && canReveal() ? 'pr-14' : (showClear() || canReveal()) && 'pr-8',
           )}

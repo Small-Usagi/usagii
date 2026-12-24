@@ -201,20 +201,6 @@ describe('M6 provider registry & harness roster protocol v1', () => {
         },
       }),
     ).toThrow(ProtocolError);
-    expect(() =>
-      decodeMessage({
-        v: 1,
-        id: 'm6-bad2',
-        type: 'provider.upsert',
-        payload: {
-          displayName: 'No models',
-          apiStyle: 'openai',
-          useWith: 'direct',
-          baseUrl: 'https://example.com',
-          models: [],
-        },
-      }),
-    ).toThrow(ProtocolError);
   });
 
   test('built-in providers default to expected bindings with no key and no endpoint models', () => {

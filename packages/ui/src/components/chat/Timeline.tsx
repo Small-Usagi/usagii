@@ -66,8 +66,11 @@ import {
   inlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
 import { usePrimitiveTranslate } from '../primitives/shared';
+import { useChatDetail } from './chat-detail';
+import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import { createTurnPacing } from './thinking/turn-pacing';
 import {
   CompactingBlock,
   CompactionDivider,
@@ -78,13 +81,13 @@ import {
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
+import { turnModelName } from './timeline/turn-model-name';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
 
 export interface TimelineProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
   readonly onOpenGit?: () => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
@@ -216,11 +219,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const isStickyUserHeader = (): boolean => Boolean(props.stickyUserHeader);
   const showPromptNavigator = (): boolean => props.promptNavigator !== false;
   const showInlineAssistantActions = (): boolean => props.inlineAssistantActions !== false;
+  const chatDetail = useChatDetail();
   const is12HourTime = (): boolean => props.timeFormat === '12h';
 
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
+  const modelName = (turn: HydratedTurn): string =>
+    turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'));
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
@@ -579,7 +585,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
               kind="approval-gate"
               registry={activeRegistry()}
               payload={{
-                mode: 'pending',
                 items: unattachedApprovals(),
                 onRespond: (requestId, decision) => {
                   void props.session.respondToApproval(requestId, decision);
@@ -621,8 +626,19 @@ export function Timeline(props: TimelineProps): JSX.Element {
                           currentTurn.activity.some(
                             (item) => item.kind === 'tool' && item.status === 'in_progress',
                           );
+                        const paced = createTurnPacing({
+                          activity: () => currentTurn.activity,
+                          thoughtText: () => effectiveThoughtText(currentTurn),
+                          replyText,
+                          open: () => currentTurn.status === 'open',
+                          instant: () =>
+                            awaitingApproval() ||
+                            (currentTurn.status !== 'open' && currentTurn.status !== 'completed'),
+                        });
+                        const replyWaiting = () => Boolean(replyText()) && !paced.replyText();
                         const thinkingLive = () =>
-                          currentTurn.status === 'open' && (!replyText() || hasInProgressTool());
+                          replyWaiting() ||
+                          (currentTurn.status === 'open' && (!replyText() || hasInProgressTool()));
                         const outputTools = () =>
                           currentTurn.tools.filter(
                             (tool) =>
@@ -649,8 +665,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               return currentTurn.needsReview
                                 ? t('chat.timeline.status.needsReview')
                                 : t('chat.timeline.status.stopped');
-                            case 'open':
-                              return t('chat.timeline.status.live');
                             default:
                               return '';
                           }
@@ -715,6 +729,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                 collapseLongMessages={shouldCollapseUser()}
                                 expanded={isUserExpanded()}
                                 is12HourTime={is12HourTime()}
+                                readImage={props.session.readImage}
                                 onToggleExpanded={() =>
                                   setExpandedUserTurns((prev) => ({
                                     ...prev,
@@ -747,9 +762,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         registry={activeRegistry()}
                                         payload={{
                                           live: thinkingLive(),
-                                          activity: currentTurn.activity,
+                                          activity: paced.activity(),
                                           plan: inlinePlan(currentTurn),
-                                          thoughtText: effectiveThoughtText(currentTurn),
+                                          thoughtText: paced.thoughtText(),
                                           startedAt: currentTurn.startedAt,
                                           duration: currentTurn.reasoningDuration,
                                           pendingApprovals: turnPendingApprovals(),
@@ -759,7 +774,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                               decision,
                                             );
                                           },
-                                          onOpenParallel: props.onOpenParallel,
                                           onOpenFile: props.onOpenFile,
                                           onFetchToolOutput: props.session.fetchToolOutput,
                                         }}
@@ -767,14 +781,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     </Show>
                                   );
                                 })()}
-                                <Show when={live() && throughput()}>
-                                  {(tps) => (
-                                    <span class="ura-chat-tps">
-                                      {t('chat.timeline.tps', { tps: tps() })}
-                                    </span>
-                                  )}
-                                </Show>
-
                                 <Show
                                   when={
                                     isGitWorkflowTurn(currentTurn) &&
@@ -812,28 +818,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             title: tool.title || undefined,
                                             summary: tool.summary,
                                             exitCode: tool.exitCode,
-                                            onOpenParallel: props.onOpenParallel,
-                                          }}
-                                        />
-                                      )}
-                                    </For>
-                                  </div>
-                                </Show>
-
-                                <Show when={currentTurn.approvals.length > 0}>
-                                  <div class="flex flex-col gap-1">
-                                    <For each={currentTurn.approvals}>
-                                      {(ap) => (
-                                        <InlineBlockHost<ApprovalGatePayload>
-                                          id={`approval-${currentTurn.turnId}-${ap.requestId}`}
-                                          kind="approval-gate"
-                                          registry={activeRegistry()}
-                                          payload={{
-                                            mode: 'recorded',
-                                            requestId: ap.requestId,
-                                            title: ap.title,
-                                            toolKey: ap.toolKey,
-                                            decision: ap.decision,
                                           }}
                                         />
                                       )}
@@ -862,10 +846,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     assistantBody = el;
                                   }}
                                   turnId={currentTurn.turnId}
-                                  text={replyText()}
-                                  isStreaming={currentTurn.status === 'open'}
+                                  text={paced.replyText()}
+                                  isStreaming={currentTurn.status === 'open' || replyWaiting()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
+                                <Show when={chatDetail().showReplySpeed && live() && throughput()}>
+                                  {(tps) => (
+                                    <span class="ura-chat-tps">
+                                      {t('chat.timeline.tps', { tps: tps() })}
+                                    </span>
+                                  )}
+                                </Show>
 
                                 {(() => {
                                   const genUiBlocks = () =>
@@ -1090,11 +1081,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                 <footer class="ura-chat-footer">
                                   <div class="ura-chat-meta" data-turn-meta={currentTurn.turnId}>
                                     <span class="ura-chat-meta-stack">
-                                      <span class="ura-chat-meta-field ura-chat-model">
-                                        {currentTurn.model}
-                                      </span>
+                                      <Show when={chatDetail().showReplyModel}>
+                                        <span class="ura-chat-meta-field ura-chat-model">
+                                          {modelName(currentTurn)}
+                                        </span>
+                                      </Show>
                                       <span class="ura-chat-meta-line">
-                                        <Show when={harnessName(currentTurn)}>
+                                        <Show
+                                          when={
+                                            chatDetail().showReplyModel && harnessName(currentTurn)
+                                          }
+                                        >
                                           {(name) => (
                                             <span class="ura-chat-harness">
                                               <HarnessIcon id={currentTurn.harnessId ?? ''} />
@@ -1104,10 +1101,16 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         </Show>
                                         <Show
                                           when={
-                                            currentTurn.effort && currentTurn.effort !== 'default'
+                                            chatDetail().showReplyModel &&
+                                            currentTurn.effort &&
+                                            currentTurn.effort !== 'default'
                                           }
                                         >
-                                          <span class="ura-chat-effort">{currentTurn.effort}</span>
+                                          <span class="ura-chat-effort">
+                                            {t(
+                                              effortMeta(currentTurn.effort ?? 'default').labelKey,
+                                            )}
+                                          </span>
                                         </Show>
                                         <Show
                                           when={Boolean(
@@ -1131,21 +1134,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         <Show when={statusText()}>
                                           {(text) => (
                                             <span class="ura-chat-status" data-status={status()}>
-                                              <Show when={status() === 'open'}>
-                                                <span
-                                                  aria-hidden="true"
-                                                  class="ura-chat-status-dot"
-                                                  data-status="open"
-                                                />
-                                              </Show>
-                                              <span
-                                                class="ura-chat-meta-field ura-shimmer-text"
-                                                data-shimmer={
-                                                  status() === 'open' ? 'true' : undefined
-                                                }
-                                              >
-                                                {text()}
-                                              </span>
+                                              <span class="ura-chat-meta-field">{text()}</span>
                                             </span>
                                           )}
                                         </Show>
@@ -1155,7 +1144,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
                                   <div class="ura-chat-footer-controls">
                                     <div class="ura-chat-rail">
-                                      <Show when={elapsed()}>
+                                      <Show when={chatDetail().showReplyTime && elapsed()}>
                                         {(time) => (
                                           <span class="ura-chat-meta-field ura-chat-time">
                                             {time()}

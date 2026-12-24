@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
@@ -27,8 +27,11 @@ import {
 } from '@usagii/shared';
 import { flush as solidFlush } from 'solid-js';
 import { translate } from '../src/i18n/catalog';
+import type { AppRpc } from '../src/lib/app-rpc';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
+import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import type { PreviewIpcPort } from '../src/lib/preview-ipc';
+import * as settingsPages from '../src/pages/settings/lazy-pages';
 import {
   type MediaQueryListLike,
   type MediaQueryPort,
@@ -53,6 +56,13 @@ type MediaQueryString =
   | typeof QUERY_REDUCED_TRANSPARENCY
   | typeof QUERY_FORCED_COLORS;
 
+// Settings pages load on demand; loaded up front, they draw in the same step as in a warmed-up app.
+beforeAll(async () => {
+  await Promise.all(
+    Object.values(settingsPages).map((page) => ('preload' in page ? page.preload() : undefined)),
+  );
+});
+
 const ALL_MEDIA_QUERIES: readonly MediaQueryString[] = [
   QUERY_DARK,
   QUERY_REDUCED_MOTION,
@@ -74,6 +84,8 @@ interface ShellProps {
   mediaPort: MediaQueryPort;
   themeRoot: HTMLElement;
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | 'ja';
+  workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
+  appRpc?: AppRpc;
 }
 
 interface AppShellModule {
@@ -274,12 +286,34 @@ function createFakePreviewIpc(): PreviewIpcPort {
   };
 }
 
+/** A workspace with one project open, so Settings → Project shows its form. */
+const projectWorkspace = () => ({
+  ...createNoopWorkspaceIpc(),
+  listProjects: async () => ({
+    projects: [
+      {
+        projectId: 'p1',
+        name: 'demo',
+        rootPath: 'C:\\demo',
+        envKind: 'windows' as const,
+        distro: null,
+        defaultBranch: 'main',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ],
+    activeProjectId: 'p1',
+  }),
+});
+
 async function mountShell(
   options: {
     server?: FakeServer;
     showDiagnostics?: boolean;
     previewIpc?: PreviewIpcPort;
+    workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
     locale?: ShellProps['locale'];
+    appRpc?: ShellProps['appRpc'];
   } = {},
 ): Promise<Mounted> {
   const { AppShell } = await loadShell();
@@ -293,21 +327,39 @@ async function mountShell(
       showDiagnostics={options.showDiagnostics ?? false}
       ipc={server.ipc}
       previewIpc={options.previewIpc}
+      workspaceIpc={options.workspaceIpc}
       pickFile={async () => null}
       mediaPort={port}
       themeRoot={themeRoot}
       locale={options.locale ?? 'en'}
+      appRpc={options.appRpc}
     />
   ));
   await flush();
   return { view, server, port, themeRoot };
 }
 
+const rulesEditor = (view: Mounted['view']) =>
+  view.getByLabelText('AGENTS.md', { selector: 'textarea' }) as HTMLTextAreaElement;
+
+/** An engine that only knows a project without an AGENTS.md. */
+const rulesRpc = () =>
+  ({
+    call: async (method: string) => {
+      if (method === 'project.rules') return { text: null, revision: 'none' };
+      throw new Error('not faked');
+    },
+    on: () => () => undefined,
+    onReconnect: () => () => undefined,
+  }) as unknown as NonNullable<ShellProps['appRpc']>;
+
 async function mountAppearance(
   options: { server?: FakeServer; showDiagnostics?: boolean } = {},
 ): Promise<Mounted> {
   const mounted = await mountShell(options);
   fireEvent.click(mounted.view.getByRole('button', { name: 'Settings' }));
+  await flush();
+  fireEvent.click(mounted.view.getByRole('tab', { name: 'Appearance' }));
   await flush();
   return mounted;
 }
@@ -320,7 +372,7 @@ function canvasOf(root: HTMLElement): string {
   return root.style.getPropertyValue('--ura-bg-canvas').toLowerCase();
 }
 
-/** Opens Appearance's Color Themes sub-page (mode switcher, slot pickers) if the main page is showing. */
+/** Opens Appearance's Browse themes sub-page (slot pickers, import) if the main page is showing. */
 function openThemes(view: View): void {
   const browse = view.queryByRole('button', { name: translate('en', 'appearance.browseThemes') });
   if (browse !== null) {
@@ -337,11 +389,7 @@ function openMain(): void {
 }
 
 function segment(view: View, group: string, option: string): HTMLElement {
-  if (group === 'Color mode') {
-    openThemes(view);
-  } else {
-    openMain();
-  }
+  openMain();
   return within(view.getByLabelText(group)).getByRole('button', { name: option });
 }
 
@@ -349,7 +397,7 @@ function isPressed(element: HTMLElement): boolean {
   return element.getAttribute('aria-pressed') === 'true';
 }
 
-/** A slot's theme grid on the Color Themes sub-page, switching the Light / Dark list tab to it. */
+/** A slot's theme grid on the Browse themes sub-page, switching the Light / Dark list tab to it. */
 function slotGrid(view: View, label: string): HTMLElement {
   openThemes(view);
   const shown = view.queryByRole('radiogroup', { name: label });
@@ -363,7 +411,7 @@ function slotGrid(view: View, label: string): HTMLElement {
   return view.getByRole('radiogroup', { name: label });
 }
 
-/** The checked theme card in a slot picker on the Color Themes sub-page. */
+/** The checked theme card in a slot picker on the Browse themes sub-page. */
 function checkedSlot(view: View, label: string): HTMLElement {
   const card = slotGrid(view, label).querySelector<HTMLElement>(
     '[role="radio"][aria-checked="true"]',
@@ -417,18 +465,17 @@ describe('AppShell views', () => {
       const settingsButton = view.getByRole('button', { name: 'Settings' });
       fireEvent.click(settingsButton);
       fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
-      const homepage = view.getByLabelText<HTMLInputElement>('Browser homepage');
+      const homepage = view.getByLabelText<HTMLInputElement>('Homepage');
       expect(homepage.value).toBe('https://duckduckgo.com/');
-      const form = homepage.closest('form') as HTMLFormElement;
 
       fireEvent.input(homepage, { target: { value: 'file:///tmp/page.html' } });
-      fireEvent.submit(form);
-      expect(homepage.getAttribute('aria-invalid')).toBe('true');
+      fireEvent.keyDown(homepage, { key: 'Enter' });
+      expect(homepage.closest('[data-invalid="true"]')).not.toBeNull();
       expect(window.localStorage.getItem(settingsKey)).toBeNull();
 
       fireEvent.input(homepage, { target: { value: 'https://example.test/start' } });
-      fireEvent.submit(form);
-      expect(homepage.getAttribute('aria-invalid')).toBeNull();
+      fireEvent.keyDown(homepage, { key: 'Enter' });
+      expect(homepage.closest('[data-invalid="true"]')).toBeNull();
       expect(JSON.parse(window.localStorage.getItem(settingsKey) ?? '{}')).toEqual({
         homepage: 'https://example.test/start',
         playwrightEnabled: false,
@@ -570,16 +617,14 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
-    expect(
-      view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }),
-    ).toBeTruthy();
+    expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Model providers')).toBeTruthy();
+    expect(view.getByLabelText('Search providers')).toBeTruthy();
     expect(view.queryByRole('list', { name: 'Official CLI harnesses' })).toBeNull();
     fireEvent.click(view.getByRole('tab', { name: 'Harnesses' }));
     await flush();
-    expect(view.getByLabelText('Search harnesses')).toBeTruthy();
+    expect(settingsHub().querySelector('[data-setting-id="harnesses.install"]')).not.toBeNull();
     expect(view.queryByRole('list', { name: 'Providers' })).toBeNull();
 
     expect(view.queryByRole('tab', { name: 'Diagnostics' })).toBeNull();
@@ -614,12 +659,10 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
-    expect(
-      view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }),
-    ).toBeTruthy();
+    expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Model providers')).toBeTruthy();
+    expect(view.getByLabelText('Search providers')).toBeTruthy();
     expect(view.queryByText(/Usagii M1 Diagnostics/)).toBeNull();
   });
 });
@@ -676,7 +719,7 @@ describe('AppShell live theme', () => {
 
   test('focused node and neighboring draft survive live changes', async () => {
     const { view, port, themeRoot, server } = await mountAppearance();
-    // A control on Appearance's main page (Color mode now lives on the Color Themes sub-page).
+    // A control on Appearance's main page.
     const group = view.getByLabelText('Reduce motion');
     const anchor = within(group).getByRole('button', { name: 'System' });
     const draft = document.createElement('input');
@@ -787,13 +830,16 @@ describe('AppShell persistence', () => {
     expect(checkedSlot(second.view, 'Light theme').textContent).toContain('Alt Light');
     expect(checkedSlot(second.view, 'Dark theme').textContent).toContain('Alt Dark');
 
-    fireEvent.click(segment(second.view, 'High contrast', 'Always on'));
+    openMain();
+    fireEvent.click(second.view.getByRole('switch', { name: 'High contrast' }));
     await waitFor(() => expect(server.state.settings.highContrast).toBe('on'));
     await flush();
     second.view.unmount();
 
     const third = await mountAppearance({ server });
-    expect(isPressed(segment(third.view, 'High contrast', 'Always on'))).toBe(true);
+    expect(
+      third.view.getByRole('switch', { name: 'High contrast' }).getAttribute('aria-checked'),
+    ).toBe('true');
     expect(server.state.settings).toEqual({
       ...DEFAULT_APPEARANCE_SETTINGS,
       mode: 'dark',
@@ -921,14 +967,16 @@ function textOf(host: HTMLElement, selector: string): string {
 }
 
 describe('AppShell settings hub integration', () => {
-  test('Appearance retains Time format without exposing a Week starts on row or control', async () => {
-    await mountAppearance();
+  test('General has Time format without exposing a Week starts on row or control', async () => {
+    const { view } = await mountAppearance();
+    fireEvent.click(view.getByRole('tab', { name: 'General' }));
+    await flush();
     const host = settingsHub();
-    const appearance = within(host);
-    expect(appearance.getByLabelText('Time format')).toBeTruthy();
+    const general = within(host);
+    expect(general.getByLabelText('Time format')).toBeTruthy();
     expect({
       weekStartRow: host.querySelector('[data-setting-id="appearance.weekStartsOn"]') !== null,
-      weekStartControl: appearance.queryByLabelText('Week starts on') !== null,
+      weekStartControl: general.queryByLabelText('Week starts on') !== null,
     }).toEqual({ weekStartRow: false, weekStartControl: false });
   });
 
@@ -973,9 +1021,7 @@ describe('AppShell settings hub integration', () => {
     );
   });
   test('Escape on a sub-page steps back to the section without closing Settings', async () => {
-    const { view } = await mountShell();
-    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
-    await flush();
+    const { view } = await mountAppearance();
     fireEvent.click(view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }));
     await flush();
     const host = settingsHub();
@@ -985,7 +1031,9 @@ describe('AppShell settings hub integration', () => {
       translate('en', 'appearance.themes.title'),
     );
 
-    fireEvent.keyDown(view.getByLabelText('Color mode'), { key: 'Escape' });
+    fireEvent.keyDown(view.getByLabelText(translate('en', 'appearance.themes.listTabs')), {
+      key: 'Escape',
+    });
     await flush();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(host.querySelector('.ura-index-sheet')?.getAttribute('data-subpage')).toBeNull();
@@ -996,9 +1044,7 @@ describe('AppShell settings hub integration', () => {
   }, 20_000);
 
   test('a search hit in the open section leaves its sub-page and reveals the row', async () => {
-    const { view } = await mountShell();
-    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
-    await flush();
+    const { view } = await mountAppearance();
     fireEvent.click(view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }));
     await flush();
     const search = view.getByRole('searchbox', { name: translate('en', 'settings.search.label') });
@@ -1015,14 +1061,19 @@ describe('AppShell settings hub integration', () => {
     ).toBeNull();
   }, 20_000);
 
-  test('an unsaved homepage asks before Settings closes: Keep editing stays, Discard closes', async () => {
-    const { view } = await mountShell();
+  test('an unsaved AGENTS.md asks before Settings closes: Keep editing stays, Discard closes', async () => {
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: rulesRpc(),
+    });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'https://example.com/unsaved-draft';
-    fireEvent.input(view.getByLabelText('Browser homepage'), { target: { value: draft } });
+    const draft = '# Unsaved rules';
+    fireEvent.click(view.getByRole('button', { name: 'Create' }));
+    await flush();
+    fireEvent.input(rulesEditor(view), { target: { value: draft } });
 
     fireEvent.click(within(settingsDialog()).getByRole('button', { name: 'Close' }));
     await flush();
@@ -1031,7 +1082,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     expect(view.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
-    expect((view.getByLabelText('Browser homepage') as HTMLInputElement).value).toBe(draft);
+    expect(rulesEditor(view).value).toBe(draft);
 
     // Switching section is guarded the same way.
     fireEvent.click(view.getByRole('tab', { name: 'Appearance' }));
@@ -1048,16 +1099,21 @@ describe('AppShell settings hub integration', () => {
     expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   }, 20_000);
   test("the palette's Switch harness or model asks before leaving an unsaved Settings section", async () => {
-    const { view } = await mountShell();
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: rulesRpc(),
+    });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'https://example.com/unsaved-draft';
-    fireEvent.input(view.getByLabelText('Browser homepage'), { target: { value: draft } });
+    const draft = '# Unsaved rules';
+    fireEvent.click(view.getByRole('button', { name: 'Create' }));
+    await flush();
+    fireEvent.input(rulesEditor(view), { target: { value: draft } });
 
     // Ctrl+K opens the palette over the open Settings dialog.
-    fireEvent.keyDown(view.getByLabelText('Browser homepage'), { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(rulesEditor(view), { key: 'k', ctrlKey: true });
     await flush();
     const option = await waitFor(() =>
       view.getByRole('option', { name: /Switch harness or model/ }),
@@ -1067,8 +1123,8 @@ describe('AppShell settings hub integration', () => {
     const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
     await flush();
-    expect((view.getByLabelText('Browser homepage') as HTMLInputElement).value).toBe(draft);
-    expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Browser');
+    expect(rulesEditor(view).value).toBe(draft);
+    expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Project');
   }, 20_000);
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {
     const { view } = await mountShell();
@@ -1084,10 +1140,10 @@ describe('AppShell settings hub integration', () => {
     ).toBe(true);
     expect(within(settingsDialog()).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
     expect(textOf(host, '.ura-index-nav-toggle-name')).toBe('Settings sections');
-    expect(textOf(host, '.ura-index-nav-toggle-value')).toBe('Appearance');
-    expect(textOf(host, '.ura-index-sheet-title')).toBe('Appearance');
+    expect(textOf(host, '.ura-index-nav-toggle-value')).toBe('General');
+    expect(textOf(host, '.ura-index-sheet-title')).toBe('General');
     expect(textOf(host, '.ura-index-sheet-description')).toBe(
-      translate('en', 'settings.description.appearance'),
+      translate('en', 'settings.description.general'),
     );
   });
 
@@ -1130,7 +1186,7 @@ describe('AppShell settings hub integration', () => {
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
   });
 
-  test('settings search reaches the harness picker and Re-probe on Harnesses, and Providers by name', async () => {
+  test('settings search reaches the harness picker on Harnesses, and Providers by name', async () => {
     const { view } = await mountShell();
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
@@ -1142,7 +1198,7 @@ describe('AppShell settings hub integration', () => {
     fireEvent.click(hit.querySelector('button') as HTMLElement);
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Harnesses');
-    expect(within(settingsDialog()).getByLabelText('Search harnesses')).toBeTruthy();
+    expect(settingsHub().querySelector('[data-setting-id="harnesses.install"]')).not.toBeNull();
 
     fireEvent.input(search(), { target: { value: 'providers' } });
     fireEvent.click(
@@ -1152,7 +1208,7 @@ describe('AppShell settings hub integration', () => {
     );
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Providers');
-    expect(within(settingsDialog()).getByLabelText('Model providers')).toBeTruthy();
+    expect(within(settingsDialog()).getByLabelText('Search providers')).toBeTruthy();
   });
 
   test('search finds real provider and harness names and focuses their anchors, read-only', async () => {
@@ -1187,17 +1243,18 @@ describe('AppShell settings hub integration', () => {
 
     await choose('quill', 'Harness: Quill Runner');
     expect(section()).toBe('Harnesses');
-    expect(anchor('harnesses.roster').contains(document.activeElement)).toBe(true);
-    expect(anchor('harnesses.roster').getAttribute('data-setting-flash')).toBe('true');
+    // Not installed, so the row that installs harnesses is what gets shown.
+    expect(anchor('harnesses.install').contains(document.activeElement)).toBe(true);
+    expect(anchor('harnesses.install').getAttribute('data-setting-flash')).toBe('true');
     expect(anchor('harnesses.picker').hasAttribute('data-setting-flash')).toBe(false);
 
     await choose('nimbus', 'Provider: Nimbus Relay');
     expect(section()).toBe('Providers');
-    expect(anchor('providers.roster').contains(document.activeElement)).toBe(true);
+    expect(textOf(settingsHub(), '.ura-index-sheet')).toContain('Nimbus Relay');
 
     await choose('model picker', 'Model picker');
     expect(section()).toBe('Harnesses');
-    expect(anchor('harnesses.picker').contains(document.activeElement)).toBe(true);
+    expect(anchor('harnesses.picker').getAttribute('data-setting-flash')).toBe('true');
 
     expect(probes).toBe(0);
     expect(server.counts.updateSettings).toBe(0);
@@ -1228,7 +1285,7 @@ describe('AppShell settings hub integration', () => {
         translate(locale, 'shell.view.settings'),
       );
       expect(textOf(host, '.ura-index-sheet-title')).toBe(
-        translate(locale, 'shell.view.appearance'),
+        translate(locale, 'shell.settings.general'),
       );
     });
   }

@@ -1,7 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { Search } from '../../primitives/icon';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
@@ -65,7 +66,25 @@ export interface SelectProps<T extends string = string> {
    * `rounded-concentric` is concentric in both modes.
    */
   readonly corners?: 'token' | 'concentric';
+  /**
+   * Filter field above the options. Typing narrows them by label and group, case-insensitively; arrows, Enter and
+   * Escape keep working from the field. On by default once there are {@link SELECT_SEARCH_MIN_OPTIONS} or more
+   * options (with the generic "Search" placeholder); pass a config to word it, or `false` to keep it off.
+   */
+  readonly search?: SelectSearch | false;
   readonly onChange: (value: T) => void;
+}
+
+/** Lists this long get the search field without asking for it. */
+export const SELECT_SEARCH_MIN_OPTIONS = 10;
+
+/** Search field config for {@link Select}. */
+export interface SelectSearch {
+  readonly placeholder: string;
+  /** Accessible name of the field; defaults to `placeholder`. */
+  readonly label?: string;
+  /** Shown when nothing matches; defaults to the primitive's empty-list text. */
+  readonly emptyLabel?: string;
 }
 
 function findFirstEnabledIndex<T extends string>(options: readonly SelectOption<T>[]): number {
@@ -107,6 +126,9 @@ function findNextEnabledIndex<T extends string>(
  * - `corners="token" | "concentric"` (default `"token"`): concentric options follow the listbox corner, `14 - 6 - 1 = 7px`, instead of the 8px row token.
  * - Uses the retained origin bloom of `<PopoverPortal bloom />` and registers with `OverlayBoundsRegistry` through exit so `<WebView2Surface />` swaps atomically without layout shifts or clipping.
  * - Supports optional `compact` sizing, `displayValue`, and grouped/detailed option items (`group`, `detail`) while preserving full ARIA combobox semantics.
+ * - `search`: a filter field heads the surface (it takes focus on open) and only the options scroll beneath it
+ *   (`max-height: 320px`); it is outside `role="listbox"`, which then wraps just the options. On automatically at
+ *   `SELECT_SEARCH_MIN_OPTIONS` (10) or more options with the catalog's "Search" / "No matches"; `search={false}` opts out.
  * @consumers `AppearancePanel`, `DeviceEmulationBar`, composer/settings option pickers
  */
 export function Select<T extends string = string>(props: SelectProps<T>): JSX.Element {
@@ -121,8 +143,30 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const bloom = createPopoverBloom(open);
   const [activeIndex, setActiveIndex] = createSignal(-1);
   const [listboxEl, setListboxEl] = createSignal<HTMLDivElement>();
+  const [searchEl, setSearchEl] = createSignal<HTMLInputElement>();
+  const [query, setQuery] = createSignal('');
   let rootEl: HTMLDivElement | undefined;
   let triggerEl: HTMLButtonElement | undefined;
+
+  const search = createMemo((): SelectSearch | undefined => {
+    if (props.search === false) return undefined;
+    if (props.search) return props.search;
+    return props.options.length >= SELECT_SEARCH_MIN_OPTIONS
+      ? { placeholder: t('primitive.search'), emptyLabel: t('primitive.noMatches') }
+      : undefined;
+  });
+
+  // The options on screen: all of them, or those matching the search field.
+  const filterOptions = (text: string): readonly SelectOption<T>[] => {
+    const needle = search() ? text.trim().toLowerCase() : '';
+    if (!needle) return props.options;
+    return props.options.filter(
+      (option) =>
+        option.label.toLowerCase().includes(needle) ||
+        (option.group?.toLowerCase().includes(needle) ?? false),
+    );
+  };
+  const visible = createMemo(() => filterOptions(query()));
 
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
   const isIcon = (): boolean => props.variant === 'icon' && props.icon !== undefined;
@@ -131,10 +175,10 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const triggerLabel = (): string => props.displayValue ?? selectedOption()?.label ?? '';
 
   const initialActiveIndex = (): number => {
-    const currentIdx = props.options.findIndex(
+    const currentIdx = visible().findIndex(
       (option) => option.value === props.value && !option.disabled,
     );
-    return currentIdx >= 0 ? currentIdx : findFirstEnabledIndex(props.options);
+    return currentIdx >= 0 ? currentIdx : findFirstEnabledIndex(visible());
   };
 
   const activeDescendantId = (): string | undefined => {
@@ -153,13 +197,14 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const closeListbox = (restoreFocus: boolean): void => {
     setOpen(false);
     setActiveIndex(-1);
+    setQuery('');
     if (restoreFocus) {
       triggerEl?.focus();
     }
   };
 
   const commitIndex = (index: number): void => {
-    const option = props.options[index];
+    const option = visible()[index];
     if (!open() || !option || option.disabled) {
       return;
     }
@@ -185,7 +230,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         if (!open()) {
           openListbox();
         } else {
-          setActiveIndex(findNextEnabledIndex(props.options, activeIndex(), 1));
+          setActiveIndex(findNextEnabledIndex(visible(), activeIndex(), 1));
         }
         break;
       }
@@ -194,21 +239,21 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         if (!open()) {
           openListbox();
         } else {
-          setActiveIndex(findNextEnabledIndex(props.options, activeIndex(), -1));
+          setActiveIndex(findNextEnabledIndex(visible(), activeIndex(), -1));
         }
         break;
       }
       case 'Home': {
         if (open()) {
           event.preventDefault();
-          setActiveIndex(findFirstEnabledIndex(props.options));
+          setActiveIndex(findFirstEnabledIndex(visible()));
         }
         break;
       }
       case 'End': {
         if (open()) {
           event.preventDefault();
-          setActiveIndex(findLastEnabledIndex(props.options));
+          setActiveIndex(findLastEnabledIndex(visible()));
         }
         break;
       }
@@ -278,6 +323,16 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         document.removeEventListener('pointerdown', handlePointerDown);
         window.removeEventListener('blur', handleWindowBlur);
       };
+    },
+  );
+
+  // A searchable list takes focus in its field once it is on screen, so typing filters at once.
+  createEffect(
+    () => [bloom.present(), searchEl()] as const,
+    ([isPresent, el]) => {
+      if (!isPresent || !el || typeof requestAnimationFrame !== 'function') return undefined;
+      const rafId = requestAnimationFrame(() => el.focus({ preventScroll: true }));
+      return () => cancelAnimationFrame(rafId);
     },
   );
 
@@ -368,9 +423,10 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
             setListboxEl(el);
             clampFloatingPopover(el);
           }}
-          id={listboxId}
-          role="listbox"
+          id={search() ? `${listboxId}-surface` : listboxId}
+          role={search() ? undefined : 'listbox'}
           data-corners={props.corners === 'concentric' ? 'concentric' : undefined}
+          data-searchable={search() ? 'true' : undefined}
           aria-hidden={!open() ? 'true' : undefined}
           class={cn(
             'ura-popover-portal-surface whitespace-nowrap',
@@ -379,82 +435,45 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           )}
           style={props.menuMinWidth ? { 'min-width': `${props.menuMinWidth}px` } : undefined}
         >
-          <Show
-            when={props.options.length > 0}
-            fallback={
-              <div class="px-3 py-2 text-caption text-fg-muted">{t('primitive.emptyList')}</div>
-            }
-          >
-            <For each={props.options}>
-              {(option, index) => {
-                const isSelected = (): boolean => option.value === props.value;
-                const isActive = (): boolean => index() === activeIndex();
-                const prevGroup = (): string | undefined =>
-                  index() > 0 ? props.options[index() - 1]?.group : undefined;
-                const showGroupHeader = (): boolean =>
-                  Boolean(option.group && option.group !== prevGroup());
-                return (
-                  <>
-                    <Show when={showGroupHeader()}>
-                      <div
-                        role="presentation"
-                        class={cn(
-                          POPOVER_SECTION_LABEL_CLASS,
-                          index() > 0 && 'ura-divider-t mt-1 pt-2',
-                        )}
-                      >
-                        {option.group}
-                      </div>
-                    </Show>
-                    {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
-                    <div
-                      id={optionId(index())}
-                      role="option"
-                      tabindex={-1}
-                      aria-selected={isSelected() ? 'true' : 'false'}
-                      aria-disabled={option.disabled ? 'true' : undefined}
-                      style={{ '--ura-row-i': String(index()) }}
-                      class={cn(
-                        'ura-cascade-row',
-                        POPOVER_ITEM_BASE_CLASS,
-                        isSelected() && 'bg-element-fill-selected text-fg-primary',
-                        !isSelected() && isActive() && 'bg-element-fill-hover text-fg-primary',
-                        !isSelected() &&
-                          !isActive() &&
-                          !option.disabled &&
-                          'bg-transparent text-fg-primary hover:bg-element-fill-hover',
-                        Boolean(option.disabled) &&
-                          'bg-transparent text-fg-disabled cursor-not-allowed',
-                      )}
-                      onClick={() => commitIndex(index())}
-                      onKeyDown={(event) => {
-                        if (open()) handleKeyDown(event);
-                      }}
-                    >
-                      <span class="inline-flex items-center gap-2">
-                        <span>{option.label}</span>
-                        <Show when={option.badge}>{option.badge}</Show>
-                      </span>
-                      <Show
-                        when={option.detail !== undefined}
-                        fallback={
-                          <Show when={isSelected()}>
-                            <span class="inline-flex items-center gap-1 text-caption text-fg-secondary">
-                              <CheckIcon />
-                              <span>{t('primitive.selected')}</span>
-                            </span>
-                          </Show>
-                        }
-                      >
-                        <span class="ml-auto font-code text-caption text-fg-muted shrink-0">
-                          {option.detail}
-                        </span>
-                      </Show>
-                    </div>
-                  </>
-                );
-              }}
-            </For>
+          <Show when={search()}>
+            {(config) => (
+              <div class="ura-select-search">
+                <Search class="ura-select-search-icon stroke-icon" aria-hidden="true" />
+                <input
+                  ref={setSearchEl}
+                  type="search"
+                  class="ura-select-search-input"
+                  placeholder={config().placeholder}
+                  aria-label={config().label ?? config().placeholder}
+                  aria-controls={listboxId}
+                  aria-activedescendant={activeDescendantId()}
+                  aria-autocomplete="list"
+                  spellcheck="false"
+                  autocomplete="off"
+                  value={query()}
+                  onInput={(event) => {
+                    const next = event.currentTarget.value;
+                    setQuery(next);
+                    // The memo settles after this handler; derive the new first match from the text itself.
+                    setActiveIndex(findFirstEnabledIndex(filterOptions(next)));
+                  }}
+                  onKeyDown={(event) => {
+                    // The field keeps Space, Home and End for editing text.
+                    if (event.key === ' ' || event.key === 'Home' || event.key === 'End') return;
+                    handleKeyDown(event);
+                  }}
+                />
+              </div>
+            )}
+          </Show>
+          <Show when={search()} fallback={optionRows()}>
+            <div
+              id={listboxId}
+              role="listbox"
+              class="ura-select-search-list scrollbar-ura smart-scroll"
+            >
+              {optionRows()}
+            </div>
           </Show>
         </div>
       </PopoverPortal>
@@ -466,4 +485,88 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
       </Show>
     </div>
   );
+
+  function optionRows(): JSX.Element {
+    return (
+      <Show
+        when={visible().length > 0}
+        fallback={
+          <div class="px-3 py-2 text-caption text-fg-muted">
+            {search()?.emptyLabel ?? t('primitive.emptyList')}
+          </div>
+        }
+      >
+        <For each={visible()}>
+          {(option, index) => {
+            const isSelected = (): boolean => option.value === props.value;
+            const isActive = (): boolean => index() === activeIndex();
+            const prevGroup = (): string | undefined =>
+              index() > 0 ? visible()[index() - 1]?.group : undefined;
+            const showGroupHeader = (): boolean =>
+              Boolean(option.group && option.group !== prevGroup());
+            return (
+              <>
+                <Show when={showGroupHeader()}>
+                  <div
+                    role="presentation"
+                    class={cn(
+                      POPOVER_SECTION_LABEL_CLASS,
+                      index() > 0 && 'ura-divider-t mt-1 pt-2',
+                    )}
+                  >
+                    {option.group}
+                  </div>
+                </Show>
+                {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
+                <div
+                  id={optionId(index())}
+                  role="option"
+                  tabindex={-1}
+                  aria-selected={isSelected() ? 'true' : 'false'}
+                  aria-disabled={option.disabled ? 'true' : undefined}
+                  style={{ '--ura-row-i': String(index()) }}
+                  class={cn(
+                    'ura-cascade-row',
+                    POPOVER_ITEM_BASE_CLASS,
+                    isSelected() && 'bg-element-fill-selected text-fg-primary',
+                    !isSelected() && isActive() && 'bg-element-fill-hover text-fg-primary',
+                    !isSelected() &&
+                      !isActive() &&
+                      !option.disabled &&
+                      'bg-transparent text-fg-primary hover:bg-element-fill-hover',
+                    Boolean(option.disabled) &&
+                      'bg-transparent text-fg-disabled cursor-not-allowed',
+                  )}
+                  onClick={() => commitIndex(index())}
+                  onKeyDown={(event) => {
+                    if (open()) handleKeyDown(event);
+                  }}
+                >
+                  <span class="inline-flex items-center gap-2">
+                    <span>{option.label}</span>
+                    <Show when={option.badge}>{option.badge}</Show>
+                  </span>
+                  <Show
+                    when={option.detail !== undefined}
+                    fallback={
+                      <Show when={isSelected()}>
+                        <span class="inline-flex items-center gap-1 text-caption text-fg-secondary">
+                          <CheckIcon />
+                          <span>{t('primitive.selected')}</span>
+                        </span>
+                      </Show>
+                    }
+                  >
+                    <span class="ml-auto font-code text-caption text-fg-muted shrink-0">
+                      {option.detail}
+                    </span>
+                  </Show>
+                </div>
+              </>
+            );
+          }}
+        </For>
+      </Show>
+    );
+  }
 }

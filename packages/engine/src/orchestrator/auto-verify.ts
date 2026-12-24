@@ -8,6 +8,7 @@ import {
 import { isSecretEnvName } from '../acp/transport/process-tree';
 import { redactSensitiveText } from '../preview/trace-redaction';
 import { ProcessRunner } from '../process/process-runner';
+import { addProjectEnv } from '../process/project-env';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { collapsePassingCheckOutput, stripAnsiSafe } from '../tools/output-collapser';
 import { classifyPath } from '../wsl/paths';
@@ -62,6 +63,8 @@ export interface AutoVerifyExecInput {
   readonly distro?: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  /** The project's own environment variables. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
 }
 
 export interface AutoVerifyExecResult {
@@ -90,6 +93,8 @@ export interface AutoVerifyRunInput {
   readonly worktreeRoot: string;
   readonly distro?: string;
   readonly signal?: AbortSignal;
+  /** The project's own environment variables; secret-looking values are cut from the output. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
 }
 
 export type AutoVerifyOutcome =
@@ -207,7 +212,7 @@ export function createProcessRunnerExec(
   const runWsl = options.runWsl ?? defaultRunWsl;
   const wslSweepRetryDelaysMs = options.wslSweepRetryDelaysMs ?? [250, 500, 1_000, 2_000, 4_000];
   const maxUnknownJobCountPolls = options.maxUnknownJobCountPolls ?? 20;
-  return ({ command, worktreeRoot, distro, timeoutMs, signal }) =>
+  return ({ command, worktreeRoot, distro, timeoutMs, signal, projectEnv }) =>
     new Promise<AutoVerifyExecResult>((resolve) => {
       // The command may run code the turn just edited: never hand it the engine's secrets.
       const env: Record<string, string> = {};
@@ -220,6 +225,10 @@ export function createProcessRunnerExec(
           env[k] = v;
         }
       }
+      for (const [k, v] of Object.entries(projectEnv ?? {})) {
+        if (isSecretEnvEntry(k, v) && isRedactableSecretValue(v)) secretValues.push(v.trim());
+      }
+      addProjectEnv(env, projectEnv, worktreeRoot, distro);
       // Classify the root so both `C:\...` and extended `\\?\C:\...` Windows roots run natively.
       const pathInfo = classifyPath(worktreeRoot);
       const isWindowsRoot = pathInfo.kind === 'windows';
@@ -524,6 +533,7 @@ export class AutoVerifyRunner {
         ...(input.distro ? { distro: input.distro } : {}),
         timeoutMs: config.timeoutMs,
         ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.projectEnv ? { projectEnv: input.projectEnv } : {}),
       });
     } catch {
       result = {
