@@ -25,6 +25,130 @@ export interface AttachmentChipPreview {
   readonly imageAlt?: string;
   /** A passage of text, such as a quote, a comment or a session's last message. */
   readonly body?: string;
+  /** The start of a text file, shown in an inset box that fades out when it is cut short. */
+  readonly excerpt?: AttachmentExcerpt;
+}
+
+/** The start of a text file for a chip's preview. */
+export interface AttachmentExcerpt {
+  readonly text: string;
+  /** True when the file goes on past this text: the box fades out at the bottom. */
+  readonly truncated?: boolean;
+  /** Draws the text in the code font, for source files and data. */
+  readonly mono?: boolean;
+}
+
+const EXCERPT_MAX_LINES = 12;
+const EXCERPT_MAX_CHARS = 700;
+const PROSE_EXTENSIONS = new Set(['md', 'mdx', 'markdown', 'txt', 'text', 'rst', 'adoc', 'log']);
+const CODE_EXTENSIONS = new Set([
+  'ts',
+  'tsx',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'json',
+  'jsonc',
+  'yaml',
+  'yml',
+  'toml',
+  'ini',
+  'env',
+  'css',
+  'scss',
+  'html',
+  'htm',
+  'xml',
+  'svg',
+  'py',
+  'rb',
+  'rs',
+  'go',
+  'java',
+  'kt',
+  'swift',
+  'c',
+  'h',
+  'cpp',
+  'hpp',
+  'cs',
+  'php',
+  'sh',
+  'bash',
+  'zsh',
+  'ps1',
+  'sql',
+  'csv',
+  'tsv',
+  'lua',
+  'vue',
+  'svelte',
+  'dockerfile',
+  'gitignore',
+]);
+
+/** Which kind of text a file holds, from its type and name: `prose`, `code`, or `undefined` when it is not text. */
+export function attachmentTextKind(mimeType: string, name: string): 'prose' | 'code' | undefined {
+  const ext = name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : name.toLowerCase();
+  if (PROSE_EXTENSIONS.has(ext)) return 'prose';
+  if (CODE_EXTENSIONS.has(ext)) return 'code';
+  if (mimeType === 'text/markdown' || mimeType === 'text/plain') return 'prose';
+  if (mimeType.startsWith('text/') || /(json|xml|javascript|yaml|toml)$/.test(mimeType))
+    return 'code';
+  return undefined;
+}
+
+/** Cuts text to the preview's size: at most 12 lines and 700 characters, trailing blank lines dropped. */
+export function clipAttachmentExcerpt(
+  text: string,
+  mono: boolean,
+  more = false,
+): AttachmentExcerpt | undefined {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let clipped = lines.slice(0, EXCERPT_MAX_LINES).join('\n');
+  let truncated = more || lines.length > EXCERPT_MAX_LINES;
+  if (clipped.length > EXCERPT_MAX_CHARS) {
+    clipped = clipped.slice(0, EXCERPT_MAX_CHARS);
+    truncated = true;
+  }
+  clipped = clipped.replace(/\s+$/, '');
+  if (!clipped) return undefined;
+  return { text: clipped, truncated, mono };
+}
+
+/** The start of a text file held as a `data:` URL, for its chip's preview; `undefined` when it is not text. */
+export function textExcerptFromDataUrl(
+  dataUrl: string | undefined,
+  mimeType: string,
+  name: string,
+): AttachmentExcerpt | undefined {
+  const kind = attachmentTextKind(mimeType, name);
+  if (!kind || !dataUrl) return undefined;
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return undefined;
+  const head = dataUrl.slice(0, comma);
+  const payload = dataUrl.slice(comma + 1);
+  try {
+    let text: string;
+    let more = false;
+    if (head.endsWith(';base64')) {
+      // Decode only the start: 4 KB of text is far more than the preview shows.
+      const take = Math.min(payload.length, 5464);
+      const bytes = Uint8Array.from(atob(payload.slice(0, take - (take % 4))), (c) =>
+        c.charCodeAt(0),
+      );
+      text = new TextDecoder('utf-8').decode(bytes);
+      more = take < payload.length;
+    } else {
+      text = decodeURIComponent(payload.slice(0, 8000));
+      more = payload.length > 8000;
+    }
+    if (text.includes('\u0000')) return undefined;
+    return clipAttachmentExcerpt(text, kind === 'code', more);
+  } catch {
+    return undefined;
+  }
 }
 
 export interface AttachmentChipProps {
@@ -61,8 +185,8 @@ export interface AttachmentChipProps {
 /**
  * @primitive AttachmentPreviewCard
  * @invariants
- * - The body of a chip's preview: the kind and the name on top, then a picture, the facts and a passage, each
- *   only when given. Holds no controls.
+ * - The body of a chip's preview: the kind on top, the full name (wrapping to three lines), the facts, then a
+ *   picture, the start of a text file in an inset box, or a passage, each only when given. Holds no controls.
  * @consumers `AttachmentChip`
  */
 export function AttachmentPreviewCard(props: {
@@ -77,15 +201,26 @@ export function AttachmentPreviewCard(props: {
         <span class="ura-attach-preview-kind">{props.preview.kind}</span>
       </div>
       <p class="ura-attach-preview-title">{props.preview.title ?? props.label}</p>
+      <Show when={(props.preview.meta?.length ?? 0) > 0}>
+        <p class="ura-attach-preview-meta">
+          <For each={props.preview.meta}>{(line) => <span>{line}</span>}</For>
+        </p>
+      </Show>
       <Show when={props.preview.imageUrl}>
         {(url) => (
           <img class="ura-attach-preview-image" src={url()} alt={props.preview.imageAlt ?? ''} />
         )}
       </Show>
-      <Show when={(props.preview.meta?.length ?? 0) > 0}>
-        <p class="ura-attach-preview-meta">
-          <For each={props.preview.meta}>{(line) => <span>{line}</span>}</For>
-        </p>
+      <Show when={props.preview.excerpt}>
+        {(excerpt) => (
+          <pre
+            class="ura-attach-preview-excerpt"
+            data-mono={excerpt().mono ? 'true' : undefined}
+            data-truncated={excerpt().truncated ? 'true' : undefined}
+          >
+            {excerpt().text}
+          </pre>
+        )}
       </Show>
       <Show when={props.preview.body?.trim()}>
         {(body) => <p class="ura-attach-preview-body">{body()}</p>}

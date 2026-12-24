@@ -4,9 +4,11 @@ import { Checkbox } from '../../../components/primitives/Checkbox';
 import { Textarea } from '../../../components/primitives/Textarea';
 import {
   AttachmentChip,
+  type AttachmentChipPreview,
   Button,
   CheckboxRowList,
   ColorPicker,
+  clipAttachmentExcerpt,
   DatePicker,
   DetentSlider,
   InlineAttachmentBar,
@@ -43,6 +45,11 @@ import {
   StaticFloatingSurface,
 } from '../concentric';
 import type { ComponentDocEntry } from '../types';
+
+const SPEC_MD =
+  '# Design spec\n\nThe composer keeps one chip style for every attachment: files, pictures, sessions, pull requests, quotes and browser annotations.\n\n## Chips\n\n- Soft pill, no border\n- File-type icon, name, X\n- Pressing a chip opens a preview\n\n## Previews\n\nText files show their first lines. Long files fade out at the bottom.';
+const QUEUE_TS =
+  "import { createSignal } from 'solid-js';\n\nexport function useComposerQueue() {\n  const [items, setItems] = createSignal<string[]>([]);\n  const push = (text: string) => setItems((prev) => [...prev, text]);\n  const steer = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index));\n  return { items, push, steer };\n}";
 
 const EFFORT_OPTIONS = [
   { id: 'low', label: 'Low', tickLabel: 'Low' },
@@ -1132,20 +1139,28 @@ export const formDocs: readonly ComponentDocEntry[] = [
         readonly id: string;
         readonly label: string;
         readonly icon: () => JSX.Element;
-        readonly preview: {
-          kind: string;
-          title?: string;
-          meta?: readonly string[];
-          imageUrl?: string;
-          body?: string;
-        };
+        readonly preview: AttachmentChipPreview;
         readonly failed?: boolean;
       }> = [
         {
           id: 'file',
           label: 'design-spec.md',
           icon: () => <FileTypeIcon path="design-spec.md" class="w-3 h-3 shrink-0" />,
-          preview: { kind: 'File', meta: ['docs/design-spec.md', '4.7 KB'] },
+          preview: {
+            kind: 'File',
+            meta: ['docs/design-spec.md', '4.7 KB'],
+            excerpt: clipAttachmentExcerpt(SPEC_MD, false, true),
+          },
+        },
+        {
+          id: 'code',
+          label: 'useComposerQueue.ts',
+          icon: () => <FileTypeIcon path="useComposerQueue.ts" class="w-3 h-3 shrink-0" />,
+          preview: {
+            kind: 'File',
+            meta: ['src/lib/useComposerQueue.ts', '1.2 KB'],
+            excerpt: clipAttachmentExcerpt(QUEUE_TS, true),
+          },
         },
         {
           id: 'image',
@@ -1282,7 +1297,13 @@ export const formDocs: readonly ComponentDocEntry[] = [
       const [files, setFiles] = createSignal<
         Array<{ id: string; name: string; mimeType: string; sizeBytes: number; dataUrl?: string }>
       >([
-        { id: 'f1', name: 'design-spec.md', mimeType: 'text/markdown', sizeBytes: 4820 },
+        {
+          id: 'f1',
+          name: 'design-spec.md',
+          mimeType: 'text/markdown',
+          sizeBytes: 4820,
+          dataUrl: `data:text/markdown;charset=utf-8,${encodeURIComponent(SPEC_MD)}`,
+        },
         { id: 'f2', name: 'screenshot.png', mimeType: 'image/png', sizeBytes: 128400 },
       ]);
       return (

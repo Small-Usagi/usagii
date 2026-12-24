@@ -3,7 +3,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { FileTypeIcon, Image, Plus } from '../icon';
 import { Collapse, createFlipList } from '../motion';
-import { AttachmentChip } from './AttachmentChip';
+import { AttachmentChip, textExcerptFromDataUrl } from './AttachmentChip';
 import { Button } from './Button';
 
 /** Compact file/image attachment captured via clipboard paste or file picker inside an inline prompt. */
@@ -264,6 +264,9 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
                       meta: [formatAttachmentSize(item.sizeBytes)],
                       imageUrl: isImage ? item.dataUrl : undefined,
                       imageAlt: item.name,
+                      excerpt: isImage
+                        ? undefined
+                        : textExcerptFromDataUrl(item.dataUrl, item.mimeType, item.name),
                     }}
                     onRemove={props.disabled ? undefined : () => props.onRemove(item.id)}
                     removeLabel={`Remove ${item.name}`}

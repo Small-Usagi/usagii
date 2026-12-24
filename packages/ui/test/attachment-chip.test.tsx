@@ -2,7 +2,11 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
-import { AttachmentChip } from '../src/primitives/controls/AttachmentChip';
+import {
+  AttachmentChip,
+  clipAttachmentExcerpt,
+  textExcerptFromDataUrl,
+} from '../src/primitives/controls/AttachmentChip';
 
 describe('<AttachmentChip />', () => {
   afterEach(() => cleanup());
@@ -51,5 +55,47 @@ describe('<AttachmentChip />', () => {
     const chip = container.querySelector('.ura-chat-ref-chip');
     expect(chip?.getAttribute('data-failed')).toBe('true');
     expect(container.querySelector('button')).toBeNull();
+  });
+});
+
+describe('AttachmentChip text previews', () => {
+  afterEach(() => cleanup());
+  test('a text file attached as a data URL previews its first lines, cut short with a fade', () => {
+    const body = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n');
+    const excerpt = textExcerptFromDataUrl(
+      `data:text/markdown;charset=utf-8,${encodeURIComponent(body)}`,
+      'text/markdown',
+      'notes.md',
+    );
+    expect(excerpt?.text.split('\n')).toHaveLength(12);
+    expect(excerpt?.truncated).toBe(true);
+    expect(excerpt?.mono).toBe(false);
+  });
+
+  test('base64 code files use the code font, and binary files get no excerpt', () => {
+    const code = btoa('const a = 1;\nexport default a;\n');
+    const excerpt = textExcerptFromDataUrl(`data:text/typescript;base64,${code}`, '', 'a.ts');
+    expect(excerpt).toEqual({
+      text: 'const a = 1;\nexport default a;',
+      truncated: false,
+      mono: true,
+    });
+    expect(
+      textExcerptFromDataUrl('data:image/png;base64,AAAA', 'image/png', 'a.png'),
+    ).toBeUndefined();
+  });
+
+  test('the preview shows the excerpt in its inset box', () => {
+    const { getByRole } = render(() => (
+      <AttachmentChip
+        label="notes.md"
+        previewLabel="Preview notes.md"
+        preview={{ kind: 'File', excerpt: clipAttachmentExcerpt('# Notes\n\nHello', false) }}
+      />
+    ));
+    fireEvent.click(getByRole('button', { name: 'Preview notes.md' }));
+    const box = document.querySelector('.ura-attach-preview-excerpt');
+    expect(box?.textContent).toBe('# Notes\n\nHello');
+    expect(box?.hasAttribute('data-truncated')).toBe(false);
   });
 });
