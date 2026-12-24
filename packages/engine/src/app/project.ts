@@ -6,7 +6,12 @@ import type { ProjectRecord } from '@usagii/shared';
 import { createFileSource, createFolderSource } from '../composer/mention-resolver';
 import type { DurableChatService } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
-import { isFolder, type ProjectOverridesService, projectFolder } from './project-overrides';
+import {
+  folderKey,
+  isFolder,
+  type ProjectOverridesService,
+  projectFolder,
+} from './project-overrides';
 import { AppError, type AppRouter } from './router';
 
 type ProjectSources = Record<'file' | 'folder', ReturnType<typeof createFileSource>>;
@@ -92,10 +97,12 @@ export function attachProject(deps: AttachProjectDeps): void {
 
   router.handle('project.ofChat', async ({ chat }) => {
     const root = await deps.chat.chatRoot(chat);
-    if (!root) return { project: null };
+    if (!root) return { project: null, folder: null };
     const owner = await overrides.owner(root);
     const isProject = (await deps.projects()).some((item) => item.rootPath === owner);
-    return { project: isProject ? owner : null };
+    if (!isProject) return { project: null, folder: null };
+    // The project's own spelling of its folder, so the window can compare the two.
+    return { project: owner, folder: folderKey(root) === folderKey(owner) ? owner : root };
   });
   router.handle('project.rules', async ({ project }) => {
     const { text, revision } = await readRules(await folderOf(project));

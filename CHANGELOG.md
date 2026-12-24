@@ -16,3 +16,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### Better
 
 - Updates & Backup has a new look, with your backups on a calendar strip.
+
+### Fixed
+
+- **Side panels follow the open chat.** Files, Git and the project panel now switch to the project or worktree of the chat you open.
