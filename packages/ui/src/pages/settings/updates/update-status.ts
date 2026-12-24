@@ -81,11 +81,16 @@ export function createUpdateStatus() {
   };
   const stops = [
     rpc.on('updates.checked', () => {
+      setBackupFailed(false);
       stopChecking();
       load();
     }),
-    rpc.on('updates.state', (next) => setState(next)),
+    rpc.on('updates.state', (next) => {
+      setBackupFailed(false);
+      setState(next);
+    }),
     rpc.onReconnect(() => {
+      setBackupFailed(false);
       stopChecking();
       load();
     }),
@@ -131,6 +136,7 @@ export function createUpdateStatus() {
       releases().find((entry) => entry.version === which),
     check(): void {
       if (checking()) return;
+      setBackupFailed(false);
       setChecking(true);
       timer = setTimeout(stopChecking, CHECK_TIMEOUT_MS);
       void rpc.call('updates.check', {}).catch(() => {
@@ -141,11 +147,13 @@ export function createUpdateStatus() {
     },
     /** Downloads inside Usagii, or opens the download page where this copy can't update itself. */
     download(): void {
+      setBackupFailed(false);
       const url = last()?.url;
       if (canInstall()) void rpc.call('updates.download', {}).catch(load);
       else if (url) void rpc.call('updates.open', { url }).catch(() => undefined);
     },
     cancel(): void {
+      setBackupFailed(false);
       void rpc.call('updates.cancel', {}).catch(load);
     },
     install(when: 'now' | 'idle', stopAgents = false): void {

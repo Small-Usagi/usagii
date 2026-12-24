@@ -100,8 +100,8 @@ export class UpdateInstaller {
     };
   }
 
-  /** A check found `version`: a different one that was downloaded before is out of date. */
-  found(version: string): void {
+  /** A check found `version` (or nothing when current): a different one that was downloaded before is out of date. */
+  found(version?: string): void {
     if (this.version === version || this.busy()) return;
     this.set('none');
   }
@@ -171,7 +171,7 @@ export class UpdateInstaller {
 
   dispose(): void {
     this.stopNotice();
-    this.abort = undefined;
+    if (this.abort) this.stopDownload();
     clearTimeout(this.stall);
     clearInterval(this.poll);
   }

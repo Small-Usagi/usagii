@@ -272,7 +272,7 @@ export function stampChangelog(root: string, version: string, date: string): boo
   const file = join(root, 'CHANGELOG.md');
   if (!existsSync(file)) return false;
   const text = readFileSync(file, 'utf8');
-  const next = text.replace(/^## Unreleased[ \t]*$/m, `## ${version} - ${date}`);
+  const next = text.replace(/^## Unreleased[ \t]*(?=\r?$)/m, `## ${version} - ${date}`);
   if (next !== text) writeFileSync(file, next, 'utf8');
   return next !== text;
 }

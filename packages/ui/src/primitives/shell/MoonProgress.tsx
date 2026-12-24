@@ -73,7 +73,9 @@ export function MoonProgress(props: MoonProgressProps): JSX.Element {
       aria-label={props.label}
       aria-valuemin={props.progress ? 0 : undefined}
       aria-valuemax={props.progress ? 100 : undefined}
-      aria-valuenow={props.progress ? Math.round(props.value * 100) : undefined}
+      aria-valuenow={
+        props.progress ? Math.round(Math.max(0, Math.min(1, props.value)) * 100) : undefined
+      }
       class={cn('ura-moon', props.class)}
     >
       <clipPath id={clip}>

@@ -13,7 +13,7 @@
 //! @consumers `host_bridge.rs`, `packages/engine/src/app/update-installer.ts`
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -26,8 +26,7 @@ const RELEASES: &str = "https://github.com/Small-Usagi/usagii/releases/download"
 
 #[derive(Default)]
 pub struct UpdaterState {
-    downloading: AtomicBool,
-    cancel: tokio::sync::Notify,
+    cancel: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Value, String> {
@@ -43,20 +42,26 @@ pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Val
         "update.download" => {
             let version = version_arg(args)?;
             let state = app.state::<UpdaterState>();
-            if state.downloading.swap(true, Ordering::SeqCst) {
-                return Err("busy".to_string());
-            }
+            let rx = {
+                let mut guard = state.cancel.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.is_some() {
+                    return Err("busy".to_string());
+                }
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                *guard = Some(tx);
+                rx
+            };
             let result = tokio::select! {
                 result = download(app, version) => result,
-                () = state.cancel.notified() => Err("cancelled".to_string()),
+                _ = rx => Err("cancelled".to_string()),
             };
-            state.downloading.store(false, Ordering::SeqCst);
+            *state.cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
             result.map(|()| json!({}))
         }
         "update.cancel" => {
             let state = app.state::<UpdaterState>();
-            if state.downloading.load(Ordering::SeqCst) {
-                state.cancel.notify_one();
+            if let Some(tx) = state.cancel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = tx.send(());
             }
             Ok(json!({}))
         }

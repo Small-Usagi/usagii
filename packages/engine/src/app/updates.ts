@@ -115,8 +115,10 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
     state: installer.state(),
     ...(deps.updatedFrom ? { updatedFrom: deps.updatedFrom } : {}),
   }));
+  let checkSeq = 0;
   const check = () => {
     const checkId = crypto.randomUUID();
+    const mine = ++checkSeq;
     void (async () => {
       await Promise.resolve();
       let result: UpdateCheckResult;
@@ -128,6 +130,7 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
       } catch {
         result = { status: 'offline' };
       }
+      if (mine !== checkSeq) return;
       if (result.releases) releases = result.releases;
       last = {
         status: result.status,
@@ -136,6 +139,10 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
         checkedAt: Date.now(),
       };
       router.emit('updates.checked', { checkId, ...last });
+      if (last.status === 'current') {
+        installer.found(undefined);
+        return;
+      }
       if (last.status !== 'available' || !last.version) return;
       installer.found(last.version);
       if (automatic && installer.canInstall && installer.state().phase === 'none') {
@@ -146,8 +153,9 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
   };
   router.handle('updates.check', check);
   router.handle('updates.download', () => {
-    if (last?.status !== 'available' || !last.version) throw new AppError('not_found');
-    installer.download(last.version);
+    const version = last?.status === 'available' ? last.version : installer.state().version;
+    if (!version) throw new AppError('not_found');
+    installer.download(version);
     return {};
   });
   router.handle('updates.cancel', () => {

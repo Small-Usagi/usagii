@@ -156,7 +156,9 @@ export function UpdateStatusCard(props: {
               <Button
                 variant="primary"
                 leadingIcon={icon(RefreshCw)}
-                onClick={() => props.status.download()}
+                onClick={() =>
+                  props.status.target() ? props.status.download() : props.status.check()
+                }
               >
                 {t('updates.tryAgain')}
               </Button>

@@ -57,6 +57,7 @@ export function BackupsSection(props: {
   const [restored, setRestored] = createSignal(false);
   const [restoreNote, setRestoreNote] = createSignal(false);
   const [picked, setPicked] = createSignal<string>();
+  const [busy, setBusy] = createSignal(false);
   let alive = true;
   let backupsSeq = 0;
 
@@ -155,6 +156,8 @@ export function BackupsSection(props: {
   };
 
   const restore = async (call: () => Promise<{ readonly restarting: boolean }>): Promise<void> => {
+    if (busy()) return;
+    setBusy(true);
     setBackupsError(null);
     setRestoreNote(false);
     try {
@@ -169,10 +172,14 @@ export function BackupsSection(props: {
       setAsking(null);
       setFile(null);
       setBackupsError(restoreError(error));
+    } finally {
+      if (alive) setBusy(false);
     }
   };
 
   const deleteBackup = async (id: string): Promise<void> => {
+    if (busy()) return;
+    setBusy(true);
     setBackupsError(null);
     try {
       await rpc.call('backups.delete', { id });
@@ -183,6 +190,8 @@ export function BackupsSection(props: {
       if (!alive) return;
       setAsking(null);
       setBackupsError('backups.error.delete');
+    } finally {
+      if (alive) setBusy(false);
     }
   };
 
@@ -304,11 +313,12 @@ export function BackupsSection(props: {
                 description={<span role="status">{restoreInfo()}</span>}
                 leading={rowIcon(File)}
               >
-                <Button variant="ghost" onClick={() => setFile(null)}>
+                <Button variant="ghost" disabled={busy()} onClick={() => setFile(null)}>
                   {t('backups.cancel')}
                 </Button>
                 <Button
                   variant="primary"
+                  loading={busy()}
                   onClick={() =>
                     void restore(() => rpc.call('backups.restoreFile', { path: path() }))
                   }
@@ -359,6 +369,7 @@ export function BackupsSection(props: {
                   entry={entry()}
                   locale={props.locale}
                   asking={asking()?.id === entry().id ? asking()?.what : undefined}
+                  busy={busy()}
                   restoreInfo={restoreInfo()}
                   onAsk={(what) => ask(what ? { id: entry().id, what } : null)}
                   onRestore={() =>
@@ -437,6 +448,7 @@ function BackupRow(props: {
   readonly entry: BackupEntry;
   readonly locale: SupportedLocale;
   readonly asking: 'restore' | 'delete' | undefined;
+  readonly busy: boolean;
   readonly restoreInfo: string;
   readonly onAsk: (what: 'restore' | 'delete' | undefined) => void;
   readonly onRestore: () => void;
@@ -483,18 +495,18 @@ function BackupRow(props: {
           </>
         }
       >
-        <Button variant="ghost" onClick={() => props.onAsk(undefined)}>
+        <Button variant="ghost" disabled={props.busy} onClick={() => props.onAsk(undefined)}>
           {t('backups.cancel')}
         </Button>
         <Show
           when={props.asking === 'restore'}
           fallback={
-            <Button variant="destructive" onClick={() => props.onDelete()}>
+            <Button variant="destructive" loading={props.busy} onClick={() => props.onDelete()}>
               {t('backups.deleteConfirm')}
             </Button>
           }
         >
-          <Button variant="primary" onClick={() => props.onRestore()}>
+          <Button variant="primary" loading={props.busy} onClick={() => props.onRestore()}>
             {t('backups.restoreConfirm')}
           </Button>
         </Show>
