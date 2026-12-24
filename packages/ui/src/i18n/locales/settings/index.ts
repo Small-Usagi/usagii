@@ -1,0 +1,113 @@
+﻿/** Text of the Settings features, one file per feature with all four languages side by side. */
+import { agentsText } from './agents';
+import { appearanceText } from './appearance';
+import { backupText } from './backup';
+import { browserText } from './browser';
+import { commandsText } from './commands';
+import { compactionText } from './compaction';
+import { computerText } from './computer';
+import { contextPageText } from './context';
+import { harnessesPageText } from './harnesses';
+import { integrationsText } from './integrations';
+import { mcpText } from './mcp';
+import { notificationsText } from './notifications';
+import { pluginsText } from './plugins';
+import { projectText } from './project';
+import { providersText } from './providers';
+import { settingsSharedText } from './settingsShared';
+import { skillsText } from './skills';
+import { subagentsPageText } from './subagents';
+import { updatesText } from './updates';
+import { usageText } from './usage';
+
+export const SETTINGS_TEXT_EN = {
+  ...agentsText.en,
+  ...appearanceText.en,
+  ...backupText.en,
+  ...browserText.en,
+  ...commandsText.en,
+  ...compactionText.en,
+  ...computerText.en,
+  ...contextPageText.en,
+  ...harnessesPageText.en,
+  ...integrationsText.en,
+  ...mcpText.en,
+  ...notificationsText.en,
+  ...pluginsText.en,
+  ...projectText.en,
+  ...providersText.en,
+  ...settingsSharedText.en,
+  ...skillsText.en,
+  ...subagentsPageText.en,
+  ...updatesText.en,
+  ...usageText.en,
+} as const;
+
+export const SETTINGS_TEXT_JA = {
+  ...agentsText.ja,
+  ...appearanceText.ja,
+  ...backupText.ja,
+  ...browserText.ja,
+  ...commandsText.ja,
+  ...compactionText.ja,
+  ...computerText.ja,
+  ...contextPageText.ja,
+  ...harnessesPageText.ja,
+  ...integrationsText.ja,
+  ...mcpText.ja,
+  ...notificationsText.ja,
+  ...pluginsText.ja,
+  ...projectText.ja,
+  ...providersText.ja,
+  ...settingsSharedText.ja,
+  ...skillsText.ja,
+  ...subagentsPageText.ja,
+  ...updatesText.ja,
+  ...usageText.ja,
+} as const;
+
+export const SETTINGS_TEXT_ZH_HANS = {
+  ...agentsText['zh-Hans'],
+  ...appearanceText['zh-Hans'],
+  ...backupText['zh-Hans'],
+  ...browserText['zh-Hans'],
+  ...commandsText['zh-Hans'],
+  ...compactionText['zh-Hans'],
+  ...computerText['zh-Hans'],
+  ...contextPageText['zh-Hans'],
+  ...harnessesPageText['zh-Hans'],
+  ...integrationsText['zh-Hans'],
+  ...mcpText['zh-Hans'],
+  ...notificationsText['zh-Hans'],
+  ...pluginsText['zh-Hans'],
+  ...projectText['zh-Hans'],
+  ...providersText['zh-Hans'],
+  ...settingsSharedText['zh-Hans'],
+  ...skillsText['zh-Hans'],
+  ...subagentsPageText['zh-Hans'],
+  ...updatesText['zh-Hans'],
+  ...usageText['zh-Hans'],
+} as const;
+
+export const SETTINGS_TEXT_ZH_HANT = {
+  ...agentsText['zh-Hant'],
+  ...appearanceText['zh-Hant'],
+  ...backupText['zh-Hant'],
+  ...browserText['zh-Hant'],
+  ...commandsText['zh-Hant'],
+  ...compactionText['zh-Hant'],
+  ...computerText['zh-Hant'],
+  ...contextPageText['zh-Hant'],
+  ...harnessesPageText['zh-Hant'],
+  ...integrationsText['zh-Hant'],
+  ...mcpText['zh-Hant'],
+  ...notificationsText['zh-Hant'],
+  ...pluginsText['zh-Hant'],
+  ...projectText['zh-Hant'],
+  ...providersText['zh-Hant'],
+  ...settingsSharedText['zh-Hant'],
+  ...skillsText['zh-Hant'],
+  ...subagentsPageText['zh-Hant'],
+  ...updatesText['zh-Hant'],
+  ...usageText['zh-Hant'],
+} as const;

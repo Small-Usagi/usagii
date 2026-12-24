@@ -22,6 +22,8 @@ const messageId = z.string().min(1).max(64);
 const nonEmptyId = z.string().min(1).max(128);
 
 /** Safe UI memory ceiling for inline shell output kept on a card (256 KB). */
+/** Longest user message in UTF-8 bytes, attached context included (mirrored in `src-tauri/src/protocol.rs`). */
+export const USER_TURN_PROMPT_MAX_BYTES = 131_072;
 export const INLINE_SHELL_MAX_UI_OUTPUT_BYTES = 256 * 1024;
 
 /** Token threshold above which final output spills into ephemeral FTS5 artifact storage. */

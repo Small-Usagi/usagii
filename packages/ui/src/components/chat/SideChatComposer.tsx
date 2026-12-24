@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
+import { FileDropHint } from '../../primitives/controls/file-drop';
 import { ArrowUp, Paperclip, Square } from '../../primitives/icon';
 import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
@@ -17,6 +18,8 @@ export interface SideChatComposerProps {
   readonly hint?: string;
   /** Note under the shell (e.g. "side answers stay in this thread"). */
   readonly note?: string;
+  /** Set while files are dragged over the side chat. */
+  readonly dropLabel?: string;
   /** Attachment chips rendered above the textarea inside the composer shell. */
   readonly attachments?: JSX.Element;
   /** Leading toolbar controls (attach menu, sandboxed permission selector, context view). */
@@ -68,6 +71,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
       }}
     >
       <div class="ura-chat-composer-shell ura-sidechat-composer-shell">
+        <FileDropHint show={props.dropLabel !== undefined} label={props.dropLabel ?? ''} />
         <Show when={props.attachments}>
           <div class="ura-sidechat-draft-chips">{props.attachments}</div>
         </Show>

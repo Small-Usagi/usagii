@@ -2,11 +2,11 @@ import type { JSX } from '@solidjs/web';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
-import { Badge, Button } from '../../components/primitives';
+import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
-import { FileTypeIcon, GitCommitHorizontal, ShieldAlert } from '../../primitives/icon';
+import { FileTypeIcon, GitCommitHorizontal } from '../../primitives/icon';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,
@@ -81,26 +81,17 @@ export interface ReasoningPillPayload {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ApprovalGateDecision) => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
 
 export type ApprovalGateDecision = 'allow_once' | 'allow_tool_in_thread' | 'reject_once';
 
-export type ApprovalGatePayload =
-  | {
-      readonly mode: 'pending';
-      readonly items: readonly PendingApprovalItem[];
-      readonly onRespond: (requestId: string, decision: ApprovalGateDecision) => void;
-    }
-  | {
-      readonly mode: 'recorded';
-      readonly requestId: string;
-      readonly title: string;
-      readonly toolKey: string;
-      readonly decision?: string;
-    };
+/** Open requests that belong to no visible tool card; an answered one leaves no trace: the call is a normal tool row. */
+export interface ApprovalGatePayload {
+  readonly items: readonly PendingApprovalItem[];
+  readonly onRespond: (requestId: string, decision: ApprovalGateDecision) => void;
+}
 
 export interface InlineDiffHunkItem {
   readonly hunkId: string;
@@ -119,7 +110,6 @@ export interface InlineDiffPayload {
   readonly hunks?: readonly InlineDiffHunkItem[];
   readonly onRevertHunk?: (filePath: string, hunkPatch: string, hunkId: string) => void;
   readonly onAskHunk?: (reference: string) => void;
-  readonly onOpenParallel?: () => void;
 }
 
 export interface GitGraphBlockPayload {
@@ -171,7 +161,6 @@ export function ReasoningPillBlock(
       duration={props.payload.duration}
       pendingApprovals={props.payload.pendingApprovals}
       onRespondApproval={props.payload.onRespondApproval}
-      onOpenParallel={props.payload.onOpenParallel}
       onOpenFile={props.payload.onOpenFile}
       onFetchToolOutput={props.payload.onFetchToolOutput}
     />
@@ -234,97 +223,65 @@ export function ApprovalGateBlock(
   const t = usePrimitiveTranslate();
 
   return (
-    <Show
-      when={props.payload.mode === 'pending' ? props.payload : undefined}
-      keyed
-      fallback={
-        <Show when={props.payload.mode === 'recorded' ? props.payload : undefined} keyed>
-          {(ap) => (
-            <div data-recorded-approval={ap.requestId} class="ura-approval-recorded">
-              <div class="inline-flex items-center gap-2 min-w-0">
-                <ShieldAlert
-                  class="stroke-icon w-4 h-4 shrink-0 text-fg-muted"
-                  aria-hidden="true"
-                />
-                <span class="text-caption font-label text-fg-primary truncate">{ap.title}</span>
-                <Show when={ap.toolKey.length > 0}>
-                  <span class="text-caption font-code text-fg-muted">{ap.toolKey}</span>
+    <div class="flex flex-col gap-3 max-w-message-max w-full">
+      <For each={props.payload.items}>
+        {(item) => {
+          const isShell = () => item.toolKind === 'execute';
+          const codeText = () => item.title.replace(/^Run\s+/i, '');
+          const metaTag = () =>
+            [isShell() ? 'bash' : item.toolKind, item.toolKey].filter(Boolean).join(' · ');
+          return (
+            <div data-pending-approval={item.requestId} class="ura-approval-sheet">
+              <div class="ura-approval-sheet-head">
+                <span class="ura-approval-sheet-title">{item.title}</span>
+                <Show when={metaTag().length > 0}>
+                  <span class="ura-approval-sheet-tag">{metaTag()}</span>
                 </Show>
               </div>
-              <Show when={ap.decision}>
-                {(dec) => (
-                  <Badge size="xs" tone={dec() === 'reject_once' ? 'warning' : 'success'}>
-                    {t('chat.timeline.approvalResolved', { decision: dec() })}
-                  </Badge>
-                )}
-              </Show>
-            </div>
-          )}
-        </Show>
-      }
-    >
-      {(pending) => (
-        <div class="flex flex-col gap-3 max-w-message-max w-full">
-          <For each={pending.items}>
-            {(item) => {
-              const isShell = () => item.toolKind === 'execute';
-              const codeText = () => item.title.replace(/^Run\s+/i, '');
-              const metaTag = () =>
-                [isShell() ? 'bash' : item.toolKind, item.toolKey].filter(Boolean).join(' · ');
-              return (
-                <div data-pending-approval={item.requestId} class="ura-approval-sheet">
-                  <div class="ura-approval-sheet-head">
-                    <span class="ura-approval-sheet-title">{item.title}</span>
-                    <Show when={metaTag().length > 0}>
-                      <span class="ura-approval-sheet-tag">{metaTag()}</span>
-                    </Show>
-                  </div>
-                  <pre class="ura-approval-code">
-                    <Show when={isShell()}>
-                      <span class="ura-approval-code-prompt" aria-hidden="true">
-                        ${' '}
-                      </span>
-                    </Show>
-                    {codeText()}
-                  </pre>
-                  <div class="ura-approval-sheet-footer">
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => {
-                        pending.onRespond(item.requestId, 'reject_once');
-                      }}
-                    >
-                      <span>{t('chat.timeline.approvalReject')}</span>
-                    </Button>
-                    <div class="inline-flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          pending.onRespond(item.requestId, 'allow_tool_in_thread');
-                        }}
-                      >
-                        <span>{t('chat.timeline.approvalAllowThread')}</span>
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          pending.onRespond(item.requestId, 'allow_once');
-                        }}
-                      >
-                        <span>{t('chat.timeline.approvalAllowOnce')}</span>
-                      </Button>
-                    </div>
-                  </div>
+              <pre class="ura-approval-code">
+                <Show when={isShell()}>
+                  <span class="ura-approval-code-prompt" aria-hidden="true">
+                    ${' '}
+                  </span>
+                </Show>
+                {codeText()}
+              </pre>
+              <div class="ura-approval-sheet-footer">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    props.payload.onRespond(item.requestId, 'reject_once');
+                  }}
+                >
+                  <span>{t('chat.timeline.approvalReject')}</span>
+                </Button>
+                <div class="inline-flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      props.payload.onRespond(item.requestId, 'allow_tool_in_thread');
+                    }}
+                  >
+                    <span>{t('chat.timeline.approvalAllowThread')}</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      props.payload.onRespond(item.requestId, 'allow_once');
+                    }}
+                  >
+                    <span>{t('chat.timeline.approvalAllowOnce')}</span>
+                  </Button>
                 </div>
-              );
-            }}
-          </For>
-        </div>
-      )}
-    </Show>
+              </div>
+            </div>
+          );
+        }}
+      </For>
+    </div>
   );
 }
 
@@ -354,13 +311,6 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               </span>
             </Show>
           </div>
-          <Show when={props.payload.onOpenParallel}>
-            {(onOpenParallel) => (
-              <Button variant="ghost" size="xs" onClick={() => onOpenParallel()()}>
-                {t('chat.timeline.walkthroughAction')}
-              </Button>
-            )}
-          </Show>
         </div>
       }
     >
@@ -396,13 +346,6 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               <span class="ura-tool-exit-chip font-code" data-ok="false">
                 {t('chat.thinking.exitChip', { code: props.payload.exitCode ?? 0 })}
               </span>
-            </Show>
-            <Show when={props.payload.onOpenParallel}>
-              {(onOpenParallel) => (
-                <Button variant="ghost" size="xs" onClick={() => onOpenParallel()()}>
-                  {t('chat.timeline.walkthroughAction')}
-                </Button>
-              )}
             </Show>
           </div>
         </div>

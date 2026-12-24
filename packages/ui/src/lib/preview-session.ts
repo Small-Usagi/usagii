@@ -3,10 +3,17 @@ import {
   type AnnotationShape,
   annotationSendPreviewSchema,
   annotationShapeSchema,
+  BROWSER_DEVICE_PRESET_GROUPS,
   type CssSpaceRect,
+  CUSTOM_DEVICE_ID,
+  CUSTOM_DEVICE_LABEL_KEY,
+  DEVICE_SIDE_MAX,
+  DEVICE_SIDE_MIN,
   type DeviceDescriptor,
   type FrozenFrameMetadata,
   type NormalizedRect,
+  RESPONSIVE_DEVICE,
+  RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import {
@@ -51,10 +58,18 @@ export interface PreviewSessionOptions {
   readonly onNativeVisibilityChange?: (visible: boolean) => void;
 }
 
-export interface PreviewSession {
+/** The device a toolbar shows, and the edits it offers. */
+export interface DeviceControl {
+  device: Accessor<DeviceDescriptor>;
+  selectDevice(presetId: string): void;
+  setDeviceSize(width: number, height: number): boolean;
+  rotateDevice(): void;
+  toggleTouch(): void;
+}
+
+export interface PreviewSession extends DeviceControl {
   status: Accessor<PreviewBrokerStatusSnapshot>;
   urlInput: Accessor<string>;
-  device: Accessor<DeviceDescriptor>;
   mixedDpi: Accessor<MixedDpiSummary>;
   frozenFrame: Accessor<FrozenFrameMetadata | null>;
   tool: Accessor<PreviewAnnotationTool>;
@@ -72,10 +87,6 @@ export interface PreviewSession {
   loadStatus(): Promise<void>;
   setUrlInput(url: string): void;
   navigateTo(url?: string): Promise<boolean>;
-  selectDevice(presetId: string): void;
-  setDeviceSize(width: number, height: number): boolean;
-  rotateDevice(): void;
-  toggleTouch(): void;
   toggleFreeze(): Promise<void>;
   freezeFrame(): Promise<boolean>;
   unfreezeFrame(): void;
@@ -93,106 +104,17 @@ export interface PreviewSession {
   focusPreview(): Promise<void>;
 }
 
-export const RESPONSIVE_PREVIEW_ID = 'responsive';
-export const PREVIEW_SIZE_MIN = 160;
+export const RESPONSIVE_PREVIEW_ID = RESPONSIVE_DEVICE_ID;
+export const PREVIEW_SIZE_MIN = DEVICE_SIDE_MIN;
 // A square limit keeps every accepted size valid after rotation.
-export const PREVIEW_SIZE_MAX = 4320;
-
-const DESKTOP: DeviceDescriptor = {
-  presetId: 'desktop-1280',
-  labelKey: 'preview.preset.desktop1280',
-  viewportWidth: 1280,
-  viewportHeight: 720,
-  deviceScaleFactor: 1,
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/140.0.0.0',
-  orientation: 'landscape',
-  hasTouch: false,
-  isMobile: false,
-};
-const IPAD: DeviceDescriptor = {
-  presetId: 'tablet-ipad',
-  labelKey: 'preview.preset.tabletIpad',
-  viewportWidth: 820,
-  viewportHeight: 1180,
-  deviceScaleFactor: 2,
-  userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
-  orientation: 'portrait',
-  hasTouch: true,
-  isMobile: true,
-  certificationNotice: 'emulated_not_real_device',
-};
-const IPHONE: DeviceDescriptor = {
-  presetId: 'mobile-iphone-emulated',
-  labelKey: 'preview.preset.mobileIphone',
-  viewportWidth: 390,
-  viewportHeight: 844,
-  deviceScaleFactor: 3,
-  userAgent:
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
-  orientation: 'portrait',
-  hasTouch: true,
-  isMobile: true,
-  certificationNotice: 'emulated_not_real_device',
-};
-const PIXEL: DeviceDescriptor = {
-  presetId: 'android-pixel-emulated',
-  labelKey: 'preview.preset.androidPixel',
-  viewportWidth: 412,
-  viewportHeight: 915,
-  deviceScaleFactor: 2.625,
-  userAgent:
-    'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36',
-  orientation: 'portrait',
-  hasTouch: true,
-  isMobile: true,
-  certificationNotice: 'emulated_not_real_device',
-};
-
-function sizePreset(
-  profile: DeviceDescriptor,
-  presetId: string,
-  labelKey: string,
-  viewportWidth: number,
-  viewportHeight: number,
-  deviceScaleFactor = profile.deviceScaleFactor,
-): DeviceDescriptor {
-  return { ...profile, presetId, labelKey, viewportWidth, viewportHeight, deviceScaleFactor };
-}
-
-const RESPONSIVE = sizePreset(
-  DESKTOP,
-  RESPONSIVE_PREVIEW_ID,
-  'preview.preset.responsive',
-  1280,
-  720,
-);
+export const PREVIEW_SIZE_MAX = DEVICE_SIDE_MAX;
 
 export const UI_DEVICE_PRESET_GROUPS = [
   {
     labelKey: 'preview.device.groupResponsive',
-    presets: [RESPONSIVE],
+    presets: [RESPONSIVE_DEVICE],
   },
-  {
-    labelKey: 'preview.device.groupPhones',
-    presets: [
-      sizePreset(IPHONE, 'iphone-se', 'preview.preset.iphoneSe', 375, 667, 2),
-      IPHONE,
-      sizePreset(IPHONE, 'iphone-14-pro-max', 'preview.preset.iphone14ProMax', 430, 932),
-      PIXEL,
-    ],
-  },
-  {
-    labelKey: 'preview.device.groupTablets',
-    presets: [
-      sizePreset(IPAD, 'ipad-mini', 'preview.preset.ipadMini', 744, 1133),
-      sizePreset(IPAD, 'ipad-pro', 'preview.preset.ipadPro', 1024, 1366),
-      IPAD,
-    ],
-  },
-  {
-    labelKey: 'preview.device.groupDesktop',
-    presets: [sizePreset(DESKTOP, 'laptop', 'preview.preset.laptop', 1440, 900), DESKTOP],
-  },
+  ...BROWSER_DEVICE_PRESET_GROUPS,
 ] as const;
 
 export const UI_DEVICE_PRESETS: readonly DeviceDescriptor[] = UI_DEVICE_PRESET_GROUPS.flatMap(
@@ -257,6 +179,43 @@ export function rotatePreviewDevice(device: DeviceDescriptor): DeviceDescriptor 
     viewportWidth: device.viewportHeight,
     viewportHeight: device.viewportWidth,
     orientation: device.orientation === 'portrait' ? 'landscape' : 'portrait',
+  };
+}
+
+/** Builds the toolbar's device edits on any owner of a device. */
+export function createDeviceControl(
+  device: Accessor<DeviceDescriptor>,
+  apply: (next: DeviceDescriptor) => void,
+): DeviceControl {
+  return {
+    device,
+    selectDevice(presetId) {
+      const found = UI_DEVICE_PRESETS.find((d) => d.presetId === presetId);
+      // Re-selecting a preset also lets a live tab retry a failed native override.
+      if (found) apply({ ...found });
+    },
+    rotateDevice() {
+      if (device().presetId !== RESPONSIVE_PREVIEW_ID) apply(rotatePreviewDevice(device()));
+    },
+    toggleTouch() {
+      apply({ ...device(), hasTouch: !device().hasTouch });
+    },
+    setDeviceSize(width, height) {
+      if (!isPreviewDimension(width) || !isPreviewDimension(height)) return false;
+      const current = device();
+      const same = current.viewportWidth === width && current.viewportHeight === height;
+      if (!same || current.presetId === RESPONSIVE_PREVIEW_ID) {
+        apply({
+          ...current,
+          presetId: CUSTOM_DEVICE_ID,
+          labelKey: CUSTOM_DEVICE_LABEL_KEY,
+          viewportWidth: width,
+          viewportHeight: height,
+          orientation: width >= height ? 'landscape' : 'portrait',
+        });
+      }
+      return true;
+    },
   };
 }
 
@@ -418,7 +377,7 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
   const defaultLabel = options.defaultTextLabel ?? 'UI annotation';
   const [status, setStatus] = createSyncedSignal<PreviewBrokerStatusSnapshot>(INITIAL_STATUS);
   const [urlInput, setUrlInput] = createSyncedSignal(INITIAL_STATUS.url);
-  const [device, setDevice] = createSyncedSignal<DeviceDescriptor>(RESPONSIVE);
+  const [device, setDevice] = createSyncedSignal<DeviceDescriptor>(RESPONSIVE_DEVICE);
   const [frozenFrame, setFrozenFrame] = createSyncedSignal<FrozenFrameMetadata | null>(null);
   const [tool, setTool] = createSyncedSignal<PreviewAnnotationTool>('box');
   const [shapes, setShapes] = createSyncedSignal<readonly AnnotationShape[]>([]);
@@ -527,45 +486,10 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     }
   }
 
-  function selectDevice(presetId: string): void {
-    const found = UI_DEVICE_PRESETS.find((d) => d.presetId === presetId);
-    if (!found) {
-      return;
-    }
-    // Re-selecting a preset also lets the live tab retry a failed native override.
-    setDevice({ ...found });
-  }
-
-  function rotateDevice(): void {
-    setDevice((curr) =>
-      curr.presetId === RESPONSIVE_PREVIEW_ID ? curr : rotatePreviewDevice(curr),
-    );
-  }
-
-  function toggleTouch(): void {
-    setDevice((curr) => ({ ...curr, hasTouch: !curr.hasTouch }));
-  }
-
-  function setDeviceSize(width: number, height: number): boolean {
-    if (!isPreviewDimension(width) || !isPreviewDimension(height)) return false;
-    setDevice((current) => {
-      if (
-        current.viewportWidth === width &&
-        current.viewportHeight === height &&
-        current.presetId !== RESPONSIVE_PREVIEW_ID
-      )
-        return current;
-      return {
-        ...current,
-        presetId: 'custom',
-        labelKey: 'preview.preset.custom',
-        viewportWidth: width,
-        viewportHeight: height,
-        orientation: width >= height ? 'landscape' : 'portrait',
-      };
-    });
-    return true;
-  }
+  const { selectDevice, rotateDevice, toggleTouch, setDeviceSize } = createDeviceControl(
+    device,
+    setDevice,
+  );
 
   async function freezeFrame(): Promise<boolean> {
     if (status().isolationVerdict === 'blocked') {

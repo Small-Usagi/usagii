@@ -27,7 +27,7 @@ pub const AHP_FRAMES_EVENT: &str = "ahp://frames";
 /// Webview event carrying `true`/`false` connection state.
 pub const AHP_STATUS_EVENT: &str = "ahp://status";
 /// Largest outbound line, matching the engine's inbound frame cap.
-pub const MAX_OUTBOUND_BYTES: usize = 262_144;
+pub const MAX_OUTBOUND_BYTES: usize = 1_048_576;
 /// Largest inbound line (a replay burst), including any newline; anything longer closes the relay.
 pub const MAX_INBOUND_BYTES: usize = 64 * 1024 * 1024;
 

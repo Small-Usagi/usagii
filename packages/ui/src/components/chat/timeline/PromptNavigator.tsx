@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
-import type { HydratedTurn } from '../../../lib/chat-session';
+import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -23,7 +23,7 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
                 type="button"
                 class="ura-prompt-nav-btn"
                 aria-label={t('chat.timeline.jumpPrompt', { index: index() + 1 })}
-                data-tooltip={navTurn.prompt.slice(0, 60)}
+                data-tooltip={withoutSessionContext(navTurn.prompt).slice(0, 60)}
                 onClick={() => props.onJumpToIndex(index())}
               />
             )}

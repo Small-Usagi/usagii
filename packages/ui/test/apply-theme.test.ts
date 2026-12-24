@@ -810,4 +810,69 @@ describe('live theme controller and root apply contract', () => {
     expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('');
     expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('');
   });
+
+  test('a code theme colours code surfaces only, and is off under high contrast', async () => {
+    const { startThemeController } = await loadApplyThemeModule();
+    const root = createTestRoot();
+    const port = createFakeMediaQueryPort();
+    const night = makeSnapshot({
+      themeId: makeImportedId('b'),
+      label: 'Night',
+      slotKind: 'dark',
+      colorOverrides: { '--ura-bg-surface': '#010203' },
+    });
+    const controller = startThemeController(root, makeState({ mode: 'dark' }, [night]), port);
+    activeControllers.push(controller);
+    // Not picked yet: code looks like the app.
+    expect(root.hasAttribute('data-code-theme')).toBe(false);
+
+    controller.update(makeState({ mode: 'dark', codeDarkSlot: night.themeId }, [night]));
+    expect(root.getAttribute('data-code-polarity')).toBe('dark');
+    expect(root.getAttribute('data-code-theme')).toContain(night.themeId);
+    // The app itself keeps its own surface colour.
+    expect(root.style.getPropertyValue('--ura-bg-surface')).toBe('');
+    const css = document.adoptedStyleSheets
+      .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+      .join('');
+    expect(css).toContain('#010203');
+    expect(css).toContain('.ura-terminal-screen');
+
+    controller.update(
+      makeState({ mode: 'dark', codeDarkSlot: night.themeId, highContrast: 'on' }, [night]),
+    );
+    expect(root.hasAttribute('data-code-theme')).toBe(false);
+    // The same theme for the app and for code needs no rule of its own.
+    controller.update(
+      makeState({ mode: 'dark', darkSlot: night.themeId, codeDarkSlot: night.themeId }, [night]),
+    );
+    expect(root.hasAttribute('data-code-theme')).toBe(false);
+  });
+
+  test('more contrast lets the stylesheet mix borders and secondary text', async () => {
+    const { startThemeController } = await loadApplyThemeModule();
+    const root = createTestRoot();
+    const port = createFakeMediaQueryPort();
+    const plum = makeSnapshot({ themeId: makeImportedId('c'), label: 'Plum', slotKind: 'dark' });
+    const settings = { mode: 'dark', darkSlot: plum.themeId } as const;
+    const controller = startThemeController(root, makeState(settings, [plum]), port);
+    activeControllers.push(controller);
+    expect(root.style.getPropertyValue('--ura-fg-muted')).not.toBe('');
+    controller.update(makeState({ ...settings, increasedContrast: true }, [plum]));
+    expect(root.getAttribute('data-increased-contrast')).toBe('true');
+    expect(root.style.getPropertyValue('--ura-fg-muted')).toBe('');
+    expect(root.style.getPropertyValue('--ura-fg-primary')).not.toBe('');
+    controller.update(makeState({ ...settings, increasedContrast: true, highContrast: 'on' }));
+    expect(root.getAttribute('data-increased-contrast')).toBe('false');
+  });
+
+  test('a font of this computer is quoted, and names that could break out are refused', async () => {
+    const { startThemeController } = await loadApplyThemeModule();
+    const root = createTestRoot();
+    const state = makeState({ interfaceFont: 'device:Segoe Print' });
+    activeControllers.push(startThemeController(root, state, createFakeMediaQueryPort()));
+    expect(root.style.getPropertyValue('--ura-font-ui')).toContain('"Segoe Print"');
+    for (const bad of ['device:', 'device:a"b', 'device:a;b', 'device:a\\b', 'comic']) {
+      expect(() => makeState({ interfaceFont: bad as never })).toThrow();
+    }
+  });
 });

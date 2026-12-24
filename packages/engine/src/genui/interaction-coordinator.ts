@@ -36,6 +36,8 @@ export type PendingInteractiveMacro = Extract<
 
 export interface GenUiInteractionCoordinatorOptions {
   readonly onActionResult?: (threadId: string, result: UiActionResult) => void;
+  /** A card now waits for the user; `question` is its heading. */
+  readonly onPending?: (threadId: string, question: string) => void;
 }
 
 interface PendingEntry {
@@ -147,6 +149,16 @@ function parseOptionalCustomAnswer(
  * Whether a card's note drawer offers files. Only a `Choice` with `allowCustomAnswer` does (the UI
  * turns the note's attachment strip on for it alone); `PagedPrompt` takes files per text page.
  */
+/** The heading of a card, whatever its kind calls it. */
+function macroQuestion(macro: PendingInteractiveMacro): string {
+  const props = macro.props as Readonly<Record<string, unknown>>;
+  for (const key of ['question', 'title', 'label', 'prompt']) {
+    const text = props[key];
+    if (typeof text === 'string' && text.trim()) return text.trim();
+  }
+  return '';
+}
+
 function cardOffersNoteFiles(macro: PendingInteractiveMacro): boolean {
   return macro.type === 'Choice' && macro.props.allowCustomAnswer === true;
 }
@@ -471,6 +483,7 @@ function extractComponentKey(value: unknown): string | null {
  */
 export class GenUiInteractionCoordinator {
   private readonly onActionResult?: (threadId: string, result: UiActionResult) => void;
+  private readonly onPending?: (threadId: string, question: string) => void;
   private readonly pendingByBlock = new Map<string, PendingEntry>();
   private readonly settledBlocks = new Set<string>();
   private readonly persistingBlocks = new Set<string>();
@@ -498,6 +511,7 @@ export class GenUiInteractionCoordinator {
 
   constructor(options: GenUiInteractionCoordinatorOptions = {}) {
     this.onActionResult = options.onActionResult;
+    this.onPending = options.onPending;
   }
 
   /** Records a non-blocking or active block ID so local state patches can correlate cleanly. */
@@ -588,6 +602,7 @@ export class GenUiInteractionCoordinator {
 
       this.pendingByBlock.set(blockKey, entry);
       input.signal?.addEventListener('abort', onAbort, { once: true });
+      this.onPending?.(input.threadId, macroQuestion(input.macro));
     });
   }
 

@@ -1,5 +1,10 @@
 import net from 'node:net';
+import { StringDecoder } from 'node:string_decoder';
 import {
+  type BrowserControlMode,
+  type BrowserCredentialFieldKind,
+  type DeviceSnapshot,
+  type DeviceState,
   decodePreviewBrokerMessage,
   encodePreviewBrokerMessage,
   PREVIEW_BROKER_VERSION,
@@ -17,6 +22,9 @@ export class BrokerClientError extends Error {
   }
 }
 
+/** How long the user may take in the native credential prompt. */
+const CREDENTIAL_PROMPT_TIMEOUT_MS = 5 * 60_000;
+
 export interface BrokerLineTransport {
   connect(): Promise<void>;
   sendLine(line: string): Promise<void>;
@@ -28,7 +36,10 @@ export interface BrokerLineTransport {
 /** Creates an NDJSON Windows named-pipe transport to the Rust preview CDP broker. */
 export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTransport {
   let socket: net.Socket | null = null;
+  let connecting: Promise<void> | null = null;
   let buffer = '';
+  // Keeps a multi-byte character that is split across two reads intact.
+  let decoder = new StringDecoder('utf8');
   const lineHandlers = new Set<(line: string) => void>();
   const closeHandlers = new Set<() => void>();
 
@@ -43,17 +54,24 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
       if (socket && !socket.destroyed) {
         return Promise.resolve();
       }
-      return new Promise((resolve, reject) => {
+      if (connecting) {
+        return connecting;
+      }
+      const attempt = new Promise<void>((resolve, reject) => {
         const client = net.createConnection(pipeName);
         const onError = (err: Error): void => {
           client.off('connect', onConnect);
+          if (connecting === attempt) connecting = null;
           reject(new BrokerClientError('disconnected', err.message));
         };
         const onConnect = (): void => {
           client.off('error', onError);
+          if (connecting === attempt) connecting = null;
           socket = client;
+          buffer = '';
+          decoder = new StringDecoder('utf8');
           client.on('data', (chunk) => {
-            buffer += chunk.toString('utf8');
+            buffer += decoder.write(chunk);
             let idx = buffer.indexOf('\n');
             while (idx !== -1) {
               const line = buffer.slice(0, idx).trim();
@@ -67,18 +85,19 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
             }
           });
           client.on('close', () => {
-            socket = null;
+            if (socket === client) socket = null;
             emitClose();
           });
           client.on('error', () => {
-            socket = null;
-            emitClose();
+            if (socket === client) socket = null;
           });
           resolve();
         };
         client.once('error', onError);
         client.once('connect', onConnect);
       });
+      connecting = attempt;
+      return attempt;
     },
     async sendLine(line: string): Promise<void> {
       if (!socket || socket.destroyed || !socket.writable) {
@@ -105,6 +124,7 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
     async close(): Promise<void> {
       const active = socket;
       socket = null;
+      connecting = null;
       if (active && !active.destroyed) {
         active.end();
         active.destroy();
@@ -128,7 +148,15 @@ interface PendingRequest {
 }
 
 /**
- * Authenticated NDJSON client talking exclusively to Rust's isolated WebView2 CDP broker.
+ * @primitive BrokerClient
+ * @invariants
+ * - Authenticated NDJSON client talking exclusively to Rust's isolated WebView2 CDP broker over
+ *   its per-tab named pipe.
+ * - Requires a completed `broker.attach` handshake before `callCdp`, `setControl`,
+ *   `getDevice`, `setDevice` or `promptCredential`; malformed JSON replies throw `BrokerClientError('malformed')` and
+ *   malformed push events are dropped without crashing the socket loop.
+ * - `close()` fails all pending waiters, clears event listeners, and unsubscribes transport hooks.
+ * @consumers `BrowserAgentService`, `packages/engine/test/preview-broker.test.ts`
  */
 export class BrokerClient {
   private readonly transport: BrokerLineTransport;
@@ -143,6 +171,8 @@ export class BrokerClient {
   private attached = false;
   private reqCounter = 0;
   private subscribed = false;
+  private unsubLine: (() => void) | null = null;
+  private unsubClose: (() => void) | null = null;
 
   constructor(options: BrokerClientOptions) {
     this.transport = options.transport;
@@ -204,7 +234,106 @@ export class BrokerClient {
     if (reply.type !== 'broker.cdp.result') {
       throw new BrokerClientError('malformed', 'unexpected cdp reply type');
     }
-    return JSON.parse(reply.payload.resultJson) as T;
+    try {
+      return JSON.parse(reply.payload.resultJson) as T;
+    } catch {
+      throw new BrokerClientError('malformed', 'malformed cdp result json');
+    }
+  }
+
+  onClose(handler: () => void): () => void {
+    return this.transport.onClose(handler);
+  }
+
+  /** Tells the host who drives the tab and which loopback `host:port` pairs an agent may reach. */
+  async setControl(mode: BrowserControlMode, allowedLoopback: readonly string[]): Promise<void> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
+    const reply = await this.sendAndWait({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('ctl'),
+      type: 'broker.control.set',
+      payload: {
+        targetId: this.targetId,
+        sessionHandle: this.sessionHandle,
+        mode,
+        allowedLoopback: [...allowedLoopback],
+      },
+    });
+    if (reply.type !== 'broker.control.ack') {
+      throw new BrokerClientError('malformed', 'unexpected control reply type');
+    }
+  }
+
+  /** The tab's device emulation as the host, its only writer, has it now. */
+  getDevice(): Promise<DeviceSnapshot> {
+    return this.requestDevice({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('dev'),
+      type: 'broker.device.get',
+      payload: { targetId: this.targetId, sessionHandle: this.sessionHandle },
+    });
+  }
+
+  /**
+   * Asks the host to emulate `device`, or nothing for `null`. With `expectedRevision` the write
+   * happens only if nobody changed the device since; otherwise the reply is not `accepted`.
+   */
+  setDevice(device: DeviceState | null, expectedRevision?: number): Promise<DeviceSnapshot> {
+    return this.requestDevice({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('dev'),
+      type: 'broker.device.set',
+      payload: {
+        targetId: this.targetId,
+        sessionHandle: this.sessionHandle,
+        device,
+        ...(expectedRevision === undefined ? {} : { expectedRevision }),
+      },
+    });
+  }
+
+  private async requestDevice(message: PreviewBrokerMessage): Promise<DeviceSnapshot> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
+    const reply = await this.sendAndWait(message);
+    if (reply.type !== 'broker.device.state') {
+      throw new BrokerClientError('malformed', 'unexpected device reply type');
+    }
+    const { device, revision, effectiveScale, accepted } = reply.payload;
+    return { device, revision, effectiveScale, accepted };
+  }
+
+  /**
+   * Opens the host's native masked prompt. The secret goes to the engine's private pipe under
+   * `credentialRef`; this reply only says whether that happened.
+   */
+  async promptCredential(request: {
+    readonly credentialRef: string;
+    readonly origin: string;
+    readonly fieldKind: BrowserCredentialFieldKind;
+    readonly fieldLabel: string;
+    readonly requester: string;
+    readonly reason: string;
+  }): Promise<'staged' | 'canceled' | 'failed'> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
+    const reply = await this.sendAndWait(
+      {
+        v: PREVIEW_BROKER_VERSION,
+        id: this.nextId('crd'),
+        type: 'broker.credential.prompt',
+        payload: { targetId: this.targetId, sessionHandle: this.sessionHandle, ...request },
+      },
+      CREDENTIAL_PROMPT_TIMEOUT_MS,
+    );
+    if (reply.type !== 'broker.credential.result') {
+      throw new BrokerClientError('malformed', 'unexpected credential reply type');
+    }
+    return reply.payload.status;
   }
 
   async detach(): Promise<void> {
@@ -229,6 +358,12 @@ export class BrokerClient {
   async close(): Promise<void> {
     this.failAllPending(new BrokerClientError('disconnected', 'broker client closed'));
     this.attached = false;
+    this.unsubLine?.();
+    this.unsubClose?.();
+    this.unsubLine = null;
+    this.unsubClose = null;
+    this.subscribed = false;
+    this.eventListeners.clear();
     await this.transport.close();
   }
 
@@ -237,8 +372,8 @@ export class BrokerClient {
       return;
     }
     this.subscribed = true;
-    this.transport.onLine((line) => this.handleIncomingLine(line));
-    this.transport.onClose(() => {
+    this.unsubLine = this.transport.onLine((line) => this.handleIncomingLine(line));
+    this.unsubClose = this.transport.onClose(() => {
       this.attached = false;
       this.failAllPending(new BrokerClientError('disconnected', 'broker connection closed'));
     });
@@ -252,7 +387,12 @@ export class BrokerClient {
       return;
     }
     if (msg.type === 'broker.cdp.event') {
-      const params = JSON.parse(msg.payload.paramsJson) as Record<string, unknown>;
+      let params: Record<string, unknown>;
+      try {
+        params = JSON.parse(msg.payload.paramsJson) as Record<string, unknown>;
+      } catch {
+        return;
+      }
       for (const listener of [...this.eventListeners]) {
         listener({ method: msg.payload.method, params });
       }
@@ -271,13 +411,16 @@ export class BrokerClient {
     waiter.resolve(msg);
   }
 
-  private sendAndWait(msg: PreviewBrokerMessage): Promise<PreviewBrokerMessage> {
+  private sendAndWait(
+    msg: PreviewBrokerMessage,
+    timeoutMs = this.requestTimeoutMs,
+  ): Promise<PreviewBrokerMessage> {
     const encoded = encodePreviewBrokerMessage(msg);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(msg.id);
         reject(new BrokerClientError('disconnected', 'broker request timed out'));
-      }, this.requestTimeoutMs);
+      }, timeoutMs);
       this.pending.set(msg.id, { resolve, reject, timer });
       void this.transport.sendLine(encoded).catch((err) => {
         const entry = this.pending.get(msg.id);

@@ -31,6 +31,9 @@ export const compactionModelSchema = z.union([
   z.strictObject({
     providerId: z.string().min(1).max(64),
     modelId: z.string().min(1).max(256),
+    /** Set when picked with the composer's model field; `providerId: 'default'` means the harness's own sign-in. */
+    harnessId: z.string().min(1).max(64).optional(),
+    effort: z.enum(['default', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
   }),
 ]);
 export type CompactionModelSetting = z.infer<typeof compactionModelSchema>;

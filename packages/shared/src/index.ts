@@ -71,6 +71,134 @@ export {
   AhpTurnStatusPayloadSchema,
 } from './ahp/envelope';
 export {
+  APP_EVENTS,
+  APP_METHODS,
+  APP_SETTINGS,
+  type AppEventData,
+  type AppEventTopic,
+  type AppMethodArgs,
+  type AppMethodName,
+  type AppMethodParams,
+  type AppMethodResult,
+  type AppSettingKey,
+  type AppSettingValue,
+  appSettingDef,
+  resolveAppSetting,
+  type StoredAppSetting,
+} from './app';
+export {
+  AGENT_NOTE_MAX,
+  AGENTS_MAX,
+  type Agent,
+  type AgentsSettings,
+  ANY_SERVER_TOOL,
+  agentMenu,
+  agentSchema,
+  agentsSettingsSchema,
+  BUILTIN_AGENTS,
+  newAgent,
+  startAgent,
+} from './app/agents';
+export {
+  BACKUP_REASONS,
+  BACKUP_SETTINGS_DEFAULTS,
+  type BackupEntry,
+  type BackupReason,
+  type BackupSchedule,
+  type BackupSettings,
+  backupEntrySchema,
+  backupScheduleSchema,
+  backupSettingsSchema,
+} from './app/backup';
+export {
+  type AppCommand,
+  appCommandSchema,
+  COMMAND_DESCRIPTION_MAX,
+  COMMAND_NAME_PATTERN,
+  COMMAND_PROMPT_MAX,
+  RESERVED_COMMAND_NAMES,
+} from './app/commands';
+export {
+  COMPUTER_APP_POLICIES,
+  COMPUTER_SETTINGS_DEFAULTS,
+  type ComputerAppPolicy,
+  type ComputerAppRule,
+  type ComputerSettings,
+  computerAppRuleSchema,
+  computerSettingsSchema,
+} from './app/computer';
+export { type ChatPlace, chatPlaceSchema } from './app/contract';
+export {
+  isWebAddress,
+  MCP_INTEGRATIONS,
+  MCP_MAX_SERVERS,
+  type McpAccount,
+  type McpApproval,
+  type McpConfigServer,
+  type McpServer,
+  type McpState,
+  type McpStoredServer,
+  type McpTool,
+  type McpVendor,
+  mcpServersFrom,
+  mcpSlug,
+  mcpStoredServerSchema,
+  parseMcpConfig,
+  splitCommandLine,
+} from './app/mcp';
+export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
+export {
+  NOTIFICATION_CONTENT,
+  NOTIFICATION_EVENT_IDS,
+  NOTIFICATION_SETTINGS_DEFAULTS,
+  NOTIFICATION_SOUNDS,
+  NOTIFICATION_WHEN,
+  type NotificationContent,
+  type NotificationEventId,
+  type NotificationSettings,
+  type NotificationSound,
+  type NotificationWhen,
+  notificationSettingsSchema,
+} from './app/notifications';
+export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
+export {
+  PROJECT_ENV_MAX,
+  PROJECT_OVERRIDES_DEFAULTS,
+  type ProjectOverrides,
+  projectContextSettings,
+  projectEnvNameProblem,
+  projectOverridesSchema,
+} from './app/project';
+export {
+  type HarnessInstall,
+  type HarnessInstallError,
+  harnessInstallErrorSchema,
+  harnessInstallSchema,
+} from './app/providers';
+export {
+  SKILL_NAME_MAX,
+  SKILL_NAME_PATTERN,
+  type SkillItem,
+  type SkillText,
+  skillItemSchema,
+  skillKey,
+  skillTextSchema,
+} from './app/skills';
+export { isSwitchedOn, type SwitchList, switchListSchema } from './app/switches';
+export {
+  UPDATE_CHANNELS,
+  UPDATE_SETTINGS_DEFAULTS,
+  type UpdateChannel,
+  type UpdateCheck,
+  type UpdateRelease,
+  type UpdateSettings,
+  type UpdatesCheckStatus,
+  updateReleaseSchema,
+  updateSettingsSchema,
+  updatesCheckStatusSchema,
+} from './app/updates';
+export { type AccountUsage, accountUsageSchema, type UsageWindow } from './app/usage';
+export {
   type AlloStylisticSet,
   type AppearanceSettings,
   type AppearanceSettingsInput,
@@ -79,8 +207,10 @@ export {
   appearanceLocaleSchema,
   appearanceSettingsSchema,
   appearanceStateSchema,
+  type ChatDetail,
   type ChatWidth,
   type CodeFont,
+  chatDetailSchema,
   chatWidthSchema,
   codeFontSchema,
   DEFAULT_APPEARANCE_SETTINGS,
@@ -105,6 +235,8 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './browser-control';
+export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
 export * from './composer';
 export {
@@ -244,7 +376,6 @@ export {
   terminalProfileIdSchema,
 } from './m4-protocol';
 export {
-  allowedHarnessesForSubscription,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
   type CustomProviderUpsert,
@@ -261,7 +392,6 @@ export {
   type M6Message,
   type ModelCapabilities,
   type ModelCapabilityState,
-  type ModelModality,
   type ModelProvenance,
   type ModelRouteRecord,
   m6MessageSchema,
@@ -269,7 +399,6 @@ export {
   matchesProviderSearch,
   modelCapabilitiesSchema,
   modelCapabilityStateSchema,
-  modelModalitySchema,
   modelProvenanceSchema,
   modelRouteRecordSchema,
   type NormalizedUsage,
@@ -289,6 +418,7 @@ export {
   type ProviderModelsProbe,
   type ProviderModelsProbeResult,
   type ProviderRecord,
+  type ProviderRename,
   type ProviderTestResult,
   providerAccessModeSchema,
   providerBindingsOf,
@@ -301,10 +431,9 @@ export {
   providerModelsProbeResultSchema,
   providerModelsProbeSchema,
   providerRecordSchema,
+  providerRenameSchema,
   providerTestResultSchema,
   providerUseWithSchema,
-  SUBSCRIPTION_ALLOWED_HARNESSES,
-  subscriptionProviderForHarness,
   UNIFIED_PROVIDER_PAIRS,
   unifiedApiPeerId,
   unifiedOAuthPeerId,
@@ -621,6 +750,27 @@ export {
   type UsagiiCanonicalToolId,
 } from './subagents';
 export {
+  allowedHarnessesForSubscription,
+  isPlanPartnerModel,
+  ownHarnessForSubscription,
+  type PlanAccess,
+  type PlanHarnessAccess,
+  type PlanHarnessEntry,
+  type PlanModel,
+  type PlanPartnerSignIn,
+  type PlanSignInState,
+  planAccessSchema,
+  planHarnessAccessSchema,
+  planHarnessEntries,
+  planLockReason,
+  planModelSchema,
+  planPartner,
+  planSignInStateSchema,
+  SUBSCRIPTION_ALLOWED_HARNESSES,
+  SUBSCRIPTION_HARNESS_ENTRIES,
+  subscriptionProviderForHarness,
+} from './subscription-access';
+export {
   BUILTIN_THEME_IDS,
   BUILTIN_THEMES,
   type BuiltinThemeId,
@@ -668,6 +818,7 @@ export {
   optionalToolsMessageSchema,
 } from './tools';
 export {
+  APPROVAL_TITLE_MAX_BYTES,
   type BlobMediaType,
   blobMediaTypeSchema,
   CHECKPOINT_TURN_LIST_CAP,

@@ -22,9 +22,20 @@ describe('readComposerPreferences: removed direct route', () => {
     );
     // No harness chosen yet: the chat session auto-selects the first available one.
     expect(prefs.lastTarget).toEqual({ route: 'acp', harnessId: null });
-    expect(prefs.models).toEqual({ 'acp:opencode': 'oc-model', fake: 'fake-v1' });
+    expect(prefs.models).toEqual({ 'acp:opencode': 'oc-model' });
     expect(prefs.providers).toEqual({ 'acp:opencode': 'custom:oc' });
     expect(Object.keys(prefs.favorites)).toEqual([JSON.stringify(['acp:opencode', 'oc-model'])]);
+    expect(prefs.defaultNewSession).toBeUndefined();
+  });
+
+  test('a saved test-adapter target resumes on a real harness', () => {
+    const prefs = readComposerPreferences(
+      portWith({
+        lastTarget: { route: 'fake', harnessId: null },
+        defaultNewSession: { route: 'fake' },
+      }),
+    );
+    expect(prefs.lastTarget).toEqual({ route: 'acp', harnessId: null });
     expect(prefs.defaultNewSession).toBeUndefined();
   });
 

@@ -398,7 +398,9 @@ async function runRipgrepParameterized(
 
   try {
     const rg = Bun.which('rg');
-    if (!rg) throw new Error('Executable not found: rg');
+    if (!rg) {
+      throw new Error('Executable not found: rg');
+    }
     const res = await runManagedProcess(runner, {
       command: rg,
       args: rgArgs,

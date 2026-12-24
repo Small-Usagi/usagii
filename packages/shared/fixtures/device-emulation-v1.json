@@ -1,0 +1,349 @@
+{
+  "protocolVersion": 1,
+  "cases": [
+    {
+      "name": "preset",
+      "input": {
+        "mode": "preset",
+        "presetId": "mobile-iphone-emulated"
+      },
+      "pane": {
+        "width": 420,
+        "height": 600
+      },
+      "device": {
+        "presetId": "mobile-iphone-emulated",
+        "labelKey": "preview.preset.mobileIphone",
+        "viewportWidth": 390,
+        "viewportHeight": 844,
+        "deviceScaleFactor": 3,
+        "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        "orientation": "portrait",
+        "hasTouch": true,
+        "isMobile": true,
+        "certificationNotice": "emulated_not_real_device"
+      },
+      "effectiveScale": 0.7109004739336493,
+      "calls": [
+        {
+          "method": "Emulation.setDeviceMetricsOverride",
+          "params": {
+            "width": 390,
+            "height": 844,
+            "screenWidth": 390,
+            "screenHeight": 844,
+            "positionX": 72,
+            "positionY": 0,
+            "scale": 0.7109004739336493,
+            "deviceScaleFactor": 3,
+            "mobile": true,
+            "screenOrientation": {
+              "type": "portraitPrimary",
+              "angle": 0
+            }
+          }
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": true
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "preset rotated to landscape",
+      "input": {
+        "mode": "preset",
+        "presetId": "mobile-iphone-emulated",
+        "orientation": "landscape"
+      },
+      "pane": {
+        "width": 422,
+        "height": 600
+      },
+      "device": {
+        "presetId": "mobile-iphone-emulated",
+        "labelKey": "preview.preset.mobileIphone",
+        "viewportWidth": 844,
+        "viewportHeight": 390,
+        "deviceScaleFactor": 3,
+        "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        "orientation": "landscape",
+        "hasTouch": true,
+        "isMobile": true,
+        "certificationNotice": "emulated_not_real_device"
+      },
+      "effectiveScale": 0.5,
+      "calls": [
+        {
+          "method": "Emulation.setDeviceMetricsOverride",
+          "params": {
+            "width": 844,
+            "height": 390,
+            "screenWidth": 844,
+            "screenHeight": 390,
+            "positionX": 0,
+            "positionY": 203,
+            "scale": 0.5,
+            "deviceScaleFactor": 3,
+            "mobile": true,
+            "screenOrientation": {
+              "type": "landscapePrimary",
+              "angle": 90
+            }
+          }
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": true
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "custom, larger than the pane",
+      "input": {
+        "mode": "custom",
+        "width": 4096,
+        "height": 2048
+      },
+      "pane": {
+        "width": 512,
+        "height": 600
+      },
+      "device": {
+        "presetId": "custom",
+        "labelKey": "preview.preset.custom",
+        "viewportWidth": 4096,
+        "viewportHeight": 2048,
+        "deviceScaleFactor": 1,
+        "userAgent": "",
+        "orientation": "landscape",
+        "hasTouch": false,
+        "isMobile": false
+      },
+      "effectiveScale": 0.125,
+      "calls": [
+        {
+          "method": "Emulation.setDeviceMetricsOverride",
+          "params": {
+            "width": 4096,
+            "height": 2048,
+            "screenWidth": 4096,
+            "screenHeight": 2048,
+            "positionX": 0,
+            "positionY": 172,
+            "scale": 0.125,
+            "deviceScaleFactor": 1,
+            "mobile": false,
+            "screenOrientation": {
+              "type": "landscapePrimary",
+              "angle": 90
+            }
+          }
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": false
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "custom, smaller than the pane",
+      "input": {
+        "mode": "custom",
+        "width": 300,
+        "height": 400
+      },
+      "pane": {
+        "width": 500,
+        "height": 600
+      },
+      "device": {
+        "presetId": "custom",
+        "labelKey": "preview.preset.custom",
+        "viewportWidth": 300,
+        "viewportHeight": 400,
+        "deviceScaleFactor": 1,
+        "userAgent": "",
+        "orientation": "portrait",
+        "hasTouch": false,
+        "isMobile": false
+      },
+      "effectiveScale": 1,
+      "calls": [
+        {
+          "method": "Emulation.setDeviceMetricsOverride",
+          "params": {
+            "width": 300,
+            "height": 400,
+            "screenWidth": 300,
+            "screenHeight": 400,
+            "positionX": 100,
+            "positionY": 100,
+            "scale": 1,
+            "deviceScaleFactor": 1,
+            "mobile": false,
+            "screenOrientation": {
+              "type": "portraitPrimary",
+              "angle": 0
+            }
+          }
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": false
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "pane never measured",
+      "input": {
+        "mode": "custom",
+        "width": 300,
+        "height": 400
+      },
+      "pane": null,
+      "device": {
+        "presetId": "custom",
+        "labelKey": "preview.preset.custom",
+        "viewportWidth": 300,
+        "viewportHeight": 400,
+        "deviceScaleFactor": 1,
+        "userAgent": "",
+        "orientation": "portrait",
+        "hasTouch": false,
+        "isMobile": false
+      },
+      "effectiveScale": 1,
+      "calls": [
+        {
+          "method": "Emulation.setDeviceMetricsOverride",
+          "params": {
+            "width": 300,
+            "height": 400,
+            "screenWidth": 300,
+            "screenHeight": 400,
+            "positionX": 0,
+            "positionY": 0,
+            "scale": 1,
+            "deviceScaleFactor": 1,
+            "mobile": false,
+            "screenOrientation": {
+              "type": "portraitPrimary",
+              "angle": 0
+            }
+          }
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": false
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "reset",
+      "input": {
+        "mode": "reset"
+      },
+      "pane": {
+        "width": 420,
+        "height": 600
+      },
+      "device": null,
+      "effectiveScale": 1,
+      "calls": [
+        {
+          "method": "Emulation.clearDeviceMetricsOverride",
+          "params": {}
+        },
+        {
+          "method": "Emulation.setPageScaleFactor",
+          "params": {
+            "pageScaleFactor": 1
+          }
+        },
+        {
+          "method": "Emulation.setTouchEmulationEnabled",
+          "params": {
+            "enabled": false
+          }
+        },
+        {
+          "method": "Emulation.setUserAgentOverride",
+          "params": {
+            "userAgent": ""
+          }
+        }
+      ]
+    }
+  ]
+}

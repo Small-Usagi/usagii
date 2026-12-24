@@ -35,7 +35,10 @@ describe('NumberStepper primitive', () => {
     // The value is an editable field now, so it is read from the input, not the text.
     const field = view.getByRole('textbox', { name: 'Interface font size' }) as HTMLInputElement;
     expect(field.value).toBe('100');
-    expect(view.container.textContent).toContain('%');
+    // The unit sits inside the pill with the number; the reset leads the pill.
+    const track = view.container.querySelector('.ura-stepper-track') as HTMLElement;
+    expect(track.textContent).toBe('%');
+    expect(reset.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((reset as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(inc);

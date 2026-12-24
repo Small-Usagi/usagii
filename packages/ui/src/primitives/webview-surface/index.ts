@@ -1,3 +1,9 @@
+export {
+  BrowserControlPill,
+  type BrowserControlPillLabels,
+  type BrowserControlPillProps,
+  type BrowserControlPillStatus,
+} from './BrowserControlPill';
 export { type CanvasFramePresenter, createCanvasFramePresenter } from './canvas-presenter';
 export {
   activeWebViewDragFreezeGeneration,
@@ -14,7 +20,9 @@ export {
   subscribeOsScaleFactor,
 } from './scale-factor';
 export {
+  WEBVIEW2_SURFACE_FRAME_PX,
   WebView2Surface,
+  type WebView2SurfaceFrameTone,
   type WebView2SurfaceMode,
   type WebView2SurfaceProps,
 } from './WebView2Surface';

@@ -264,10 +264,15 @@ function resolvePackageFromDir(packageRoot: string): { version: string; entryPat
     const raw = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
       version?: string;
       main?: string;
+      bin?: string | Record<string, string>;
     };
     const version =
       typeof raw.version === 'string' && raw.version.length > 0 ? raw.version : '0.0.0';
-    const relMain = typeof raw.main === 'string' && raw.main.length > 0 ? raw.main : 'index.js';
+    // CLI-only packages (`agent-browser`) declare no module entry; their launcher stands in for it.
+    const rawBin = typeof raw.bin === 'string' ? raw.bin : Object.values(raw.bin ?? {})[0];
+    const relBin = typeof rawBin === 'string' && rawBin.length > 0 ? rawBin : undefined;
+    const relMain =
+      typeof raw.main === 'string' && raw.main.length > 0 ? raw.main : (relBin ?? 'index.js');
     const candidate = resolve(packageRoot, relMain);
     const entryPath = existsSync(candidate) ? candidate : resolve(packageRoot, 'index.js');
     if (!existsSync(entryPath) || !isPathContainedWithin(packageRoot, entryPath)) {

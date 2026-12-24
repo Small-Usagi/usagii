@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../motion/animate';
 import {
@@ -422,6 +422,12 @@ export interface WebView2ViewportInset {
 /** Lifecycle state of the native-to-canvas mirror handoff. */
 export type WebView2SurfaceMode = 'native' | 'priming' | 'mirrored' | 'restoring';
 
+/** Tone of the frame a {@link WebView2Surface} draws around the native view. */
+export type WebView2SurfaceFrameTone = 'idle' | 'active';
+
+/** Width of that frame in CSS px; the native view's corner radii shrink by it. */
+export const WEBVIEW2_SURFACE_FRAME_PX = 2;
+
 /** Props for {@link WebView2Surface}. */
 export interface WebView2SurfaceProps {
   readonly surfaceId: string;
@@ -430,6 +436,13 @@ export interface WebView2SurfaceProps {
   readonly hiddenNative?: boolean;
   readonly viewportInset?: WebView2ViewportInset | null;
   readonly dataNativePreviewSlot?: boolean;
+  /**
+   * Draws a permanent 2px frame around the native view: blended into the canvas when `idle`, lit in
+   * the accent colour when `active`. Set once per surface; only the tone may change.
+   */
+  readonly frameTone?: WebView2SurfaceFrameTone;
+  /** Outer bottom-corner radii (CSS px) of the frame, matching the card it sits in. */
+  readonly frameRadii?: { readonly bl: number; readonly br: number };
   readonly refSlot?: (el: HTMLDivElement) => void;
   readonly class?: string;
   readonly classList?: Record<string, boolean | undefined>;
@@ -462,6 +475,7 @@ export interface WebView2SurfaceProps {
  * - Atomic swap-out: restores `WRY_WEBVIEW` region/position first, waits one `requestAnimationFrame`, calls `Page.stopScreencast`, and only then clears/hides `<canvas>`.
  * - Syncs active `--ura-bg-canvas` RGB to `ICoreWebView2Controller2::SetDefaultBackgroundColor`; the swap `<canvas>` (`.ura-webview2-surface-canvas`) paints `background-color: var(--ura-bg-canvas)` so an undrawn frame never shows through as transparent.
  * - Bottom-corner rounding of the native view is the host's job: `<BrowserPreviewPanel />` `resolveBottomRadii` reads the bottom-left/right radii (minus the `1px` border) of the enclosing `[data-right-pane-id]` / `[data-right-pane-group]` card when the slot sits flush (within `6px`) with its bottom corners, and sends them with the bounds.
+ * - `frameTone` wraps the slot in a host-drawn 2px frame that always takes its space, so switching between `idle` and `active` recolours it without moving or resizing the native view. It is never drawn into the page and never appears in page screenshots.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `<BrowserPreviewPanel />`, `SEP-1865` `ui://` embedded surfaces, embedded plugin WebViews
  */
@@ -1539,7 +1553,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     mirrorPump?.wake();
   });
 
-  return (
+  const slot = (): JSX.Element => (
     <div
       ref={(el) => {
         slotRef = el;
@@ -1581,5 +1595,22 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
       </div>
       {props.children}
     </div>
+  );
+
+  // Whether a frame exists is fixed at mount: re-parenting the slot would remount its content.
+  const framed = untrack(() => props.frameTone !== undefined);
+  return (
+    <Show when={framed} fallback={slot()}>
+      <div
+        class="ura-webview-frame flex flex-1 min-h-0 min-w-0 flex-col"
+        data-frame-tone={props.frameTone}
+        style={{
+          'border-bottom-left-radius': `${props.frameRadii?.bl ?? 0}px`,
+          'border-bottom-right-radius': `${props.frameRadii?.br ?? 0}px`,
+        }}
+      >
+        {slot()}
+      </div>
+    </Show>
   );
 }

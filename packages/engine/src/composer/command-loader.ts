@@ -19,6 +19,8 @@ export interface LoadCommandsOptions {
   readonly userHomeDir?: string;
   readonly extraRoots?: readonly CommandRootSpec[];
   readonly maxFileBytes?: number;
+  /** Read the user's own roots too (default true); `false` lists one project only. */
+  readonly includeUserRoots?: boolean;
 }
 
 const DEFAULT_MAX_COMMAND_BYTES = 64 * 1024;
@@ -32,9 +34,11 @@ export function resolveCommandRoots(options: LoadCommandsOptions = {}): CommandR
     roots.push({ dir: join(options.worktreeRoot, '.usagii', 'commands'), source: 'custom' });
     roots.push({ dir: join(options.worktreeRoot, '.usagii', 'workflows'), source: 'workflow' });
   }
-  const home = options.userHomeDir ?? homedir();
-  roots.push({ dir: join(home, '.usagii', 'commands'), source: 'custom' });
-  roots.push({ dir: join(home, '.usagii', 'workflows'), source: 'workflow' });
+  if (options.includeUserRoots !== false) {
+    const home = options.userHomeDir ?? homedir();
+    roots.push({ dir: join(home, '.usagii', 'commands'), source: 'custom' });
+    roots.push({ dir: join(home, '.usagii', 'workflows'), source: 'workflow' });
+  }
   return [...roots, ...(options.extraRoots ?? [])];
 }
 
@@ -64,13 +68,42 @@ export function parseCommandFrontmatter(raw: string): {
   const args: Array<{ name: string; description?: string; required?: boolean; default?: string }> =
     [];
   let inArgs = false;
+  let block: string[] | null = null;
+  let blockFolded = false;
+  const flushBlock = (): void => {
+    if (!block) return;
+    const text = (blockFolded ? block.join(' ') : block.join('\n')).replace(/^\n+|\s+$/g, '');
+    if (text) description = text;
+    block = null;
+    blockFolded = false;
+  };
   for (const line of lines) {
+    if (block) {
+      if (line.trim() === '') {
+        block.push('');
+        continue;
+      }
+      const indented = /^[ \t]+(.*)$/.exec(line);
+      if (indented) {
+        block.push(indented[1] ?? '');
+        continue;
+      }
+      flushBlock();
+    }
     const top = /^([A-Za-z_-]+):\s*(.*)$/.exec(line);
     if (top) {
       const key = top[1] ?? '';
       const value = top[2] ?? '';
       inArgs = false;
-      if (key === 'description') description = unquote(value);
+      if (key === 'description') {
+        const marker = value.trim();
+        if (marker === '|' || marker === '>') {
+          block = [];
+          blockFolded = marker === '>';
+        } else {
+          description = unquote(value);
+        }
+      }
       if (key === 'arguments' || key === 'args') {
         const inline = /^\[(.*)\]$/.exec(value.trim());
         if (inline) {
@@ -102,6 +135,7 @@ export function parseCommandFrontmatter(raw: string): {
       if (prop[1] === 'default') last.default = value;
     }
   }
+  flushBlock();
   return {
     ...(description ? { description } : {}),
     arguments: args.filter((a) => /^[A-Za-z][\w-]{0,63}$/.test(a.name)),
@@ -179,7 +213,7 @@ export function loadSlashCommands(options: LoadCommandsOptions = {}): SlashComma
       const candidate = slashCommandDefSchema.safeParse({
         name,
         source: root.source,
-        ...(parsed.description ? { description: parsed.description.slice(0, 400) } : {}),
+        ...(parsed.description ? { description: parsed.description.slice(0, 2_000) } : {}),
         template: parsed.body.trim(),
         ...(parsed.arguments.length > 0 ? { argumentsSchema: parsed.arguments.slice(0, 16) } : {}),
       });

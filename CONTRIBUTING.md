@@ -9,7 +9,7 @@ Thank you for your interest in contributing to Usagii! This guide outlines our d
 ### Prerequisites
 
 - **Windows 10 or Windows 11 (x64)** with Microsoft Edge WebView2 Runtime
-- **Bun `1.4+`**
+- **Bun `1.5+`**
 - **Rust `1.90+`** with MSVC C++ Build Tools (required for `src-tauri`)
 
 ### Getting Started
@@ -42,10 +42,10 @@ bun run verify
 `bun run verify` executes:
 
 1. **`bun run check:ui-tokens`** — Verifies UI token usage (`scripts/check-ui-tokens.ts`) and motion boundary rules (`scripts/check-motion-boundaries.ts`).
-2. **`oxlint --type-aware`** — Type-aware linting including `@shadcn/lint` rules on `packages/ui/src/features/**`.
+2. **`oxlint --type-aware`** — Type-aware linting (Oxlint 1.99+ with the Rust `tsrs` 7.1 backend) including `@shadcn/lint` rules on `packages/ui/src/features/**`.
 3. **`biome check .`** — Formatting and lint rules across TypeScript, JSON, and CSS.
-4. **`tsc -b`** — Strict TypeScript project-reference compilation.
-5. **`bun test`** — Unit, protocol, contrast, and architecture tests (enforcing the coverage threshold in `bunfig.toml`).
+4. **`tsc -b`** — Strict TypeScript 7.1.2 project-reference compilation. This is the canonical typecheck; Oxlint runs with `typeCheck: false`. On a 16 GB machine, `bun run typecheck:low-mem` runs the same check with less memory.
+5. **`bun run test:all`** — Unit, protocol, contrast, and architecture tests, then the integration suite (enforcing the coverage threshold in `bunfig.toml`).
 
 If you also modify Rust code under `src-tauri/`, run:
 

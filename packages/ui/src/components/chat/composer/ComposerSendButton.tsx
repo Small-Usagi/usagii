@@ -35,7 +35,7 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
           data-shortcut="Enter"
           disabled={!props.canSendCurrent}
           onClick={() => props.onSendDraft()}
-          class="ura-chat-send ura-btn-kinetic ura-btn-shine w-8 h-8 shrink-0 rounded-pill border-0 bg-fg-primary hover:bg-accent-solid text-bg-elevated hover:text-accent-on-solid inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+          class="ura-chat-send ura-btn-kinetic w-8 h-8 shrink-0 rounded-pill border-0 bg-fg-primary hover:bg-accent-solid text-bg-elevated hover:text-accent-on-solid inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
         >
           <ArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
           <span class="sr-only">{t('chat.composer.send')}</span>
@@ -74,7 +74,7 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
             disabled={props.midStreamSending}
             aria-busy={props.midStreamSending ? 'true' : 'false'}
             onClick={() => props.onSendMidStream(props.effectiveMidStreamMode)}
-            class="ura-chat-send ura-btn-kinetic ura-btn-shine w-8 h-8 shrink-0 rounded-pill border-0 bg-accent-solid hover:bg-accent-solid-hover text-accent-on-solid inline-flex items-center justify-center cursor-pointer transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+            class="ura-chat-send ura-btn-kinetic w-8 h-8 shrink-0 rounded-pill border-0 bg-accent-solid hover:bg-accent-solid-hover text-accent-on-solid inline-flex items-center justify-center cursor-pointer transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
           >
             <Show
               when={props.effectiveMidStreamMode === 'steer'}

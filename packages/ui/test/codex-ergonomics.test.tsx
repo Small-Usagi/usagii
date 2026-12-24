@@ -284,7 +284,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     ]);
   });
 
-  test('mid-stream send keeps image attachments in the draft and /rewind never becomes a steer', async () => {
+  test('mid-stream send takes image attachments along and /rewind never becomes a steer', async () => {
     const midStreamCalls: Array<{ mode: SendQueueMode; prompt: string }> = [];
     const rewound: string[] = [];
     const base = {
@@ -342,7 +342,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     expect(midStreamCalls).toEqual([]);
     expect(getDraftText()).toBe('/rewind');
 
-    // Text + image draft: only the text is queued; the image part stays.
+    // Text + image draft: both go with the queued message.
     session.updateCurrentDraft(() => ({
       parts: [
         { id: 'text-1', kind: 'text', text: 'look at this' },
@@ -360,9 +360,9 @@ describe('Codex-inspired ergonomics & execution UI', () => {
       nextSeq: 3,
     }));
     fireEvent.click(view.getByRole('button', { name: 'Queue follow-up' }));
-    expect(midStreamCalls).toEqual([{ mode: 'queue', prompt: 'look at this' }]);
-    await waitForCondition(() => session.currentDraft().parts.every((p) => p.kind !== 'text'));
-    expect(session.currentDraft().parts.map((p) => p.kind)).toEqual(['image']);
+    expect(midStreamCalls).toEqual([{ mode: 'queue', prompt: 'look at this[image: shot.png]' }]);
+    await waitForCondition(() => session.currentDraft().parts.every((p) => p.kind !== 'image'));
+    expect(getDraftText()).toBe('');
   });
 
   test('DiffHunkActions & InlineDiffBlock format file:Lstart-Lend and inject into composer or revert', () => {

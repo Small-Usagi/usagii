@@ -23,7 +23,7 @@ import { createSyncedSignal, withoutSyncFlush } from './sync-signal';
 export interface SideChatSessionBridge {
   /** Main's open session, recorded as a new side thread's parent. */
   readonly activeThreadId?: Accessor<string | null>;
-  readonly preset: Accessor<'builder' | 'reviewer'>;
+  readonly preset: Accessor<string>;
   readonly route: Accessor<ComposerRoute>;
   readonly selectedHarnessId: Accessor<string | null>;
   readonly modelId: Accessor<string | null>;

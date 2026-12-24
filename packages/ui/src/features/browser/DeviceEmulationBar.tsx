@@ -8,9 +8,9 @@ import {
 } from '../../components/primitives/shared';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import {
+  type DeviceControl,
   PREVIEW_SIZE_MAX,
   PREVIEW_SIZE_MIN,
-  type PreviewSession,
   RESPONSIVE_PREVIEW_ID,
   UI_DEVICE_PRESET_GROUPS,
 } from '../../lib/preview-session';
@@ -24,7 +24,7 @@ type Dimension = 'width' | 'height';
 /** Viewport controls for the browser pane. Built-in Select & SegmentedControl own dropdown & scheme styling. */
 export function DeviceEmulationBar(props: {
   readonly id: string;
-  readonly session: PreviewSession;
+  readonly control: DeviceControl;
   readonly locale?: SupportedLocale;
   readonly paneSize?: { readonly width: number; readonly height: number };
   readonly fitScale: number;
@@ -34,7 +34,7 @@ export function DeviceEmulationBar(props: {
   readonly onSchemeChange: (scheme: Scheme) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
-  const device = () => props.session.device();
+  const device = () => props.control.device();
   const responsive = () => device().presetId === RESPONSIVE_PREVIEW_ID;
   const presetLabel = () => t(device().labelKey as CatalogKey);
   const dimension = (axis: Dimension) => {
@@ -66,7 +66,7 @@ export function DeviceEmulationBar(props: {
         const other = dimension(input.axis === 'width' ? 'height' : 'width');
         const bounded = Math.max(PREVIEW_SIZE_MIN, Math.min(PREVIEW_SIZE_MAX, other));
         const measured = field.valueAsNumber;
-        props.session.setDeviceSize(
+        props.control.setDeviceSize(
           input.axis === 'width' ? measured : bounded,
           input.axis === 'height' ? measured : bounded,
         );
@@ -119,7 +119,7 @@ export function DeviceEmulationBar(props: {
           options={presetOptions()}
           disabled={props.disabled}
           locale={props.locale}
-          onChange={(presetId) => props.session.selectDevice(presetId)}
+          onChange={(presetId) => props.control.selectDevice(presetId)}
         />
       </div>
       <div class={`ura-emulation-size ${UNIVERSAL_PILL_FIELD_CLASS} border-border-subtle`}>
@@ -136,7 +136,7 @@ export function DeviceEmulationBar(props: {
         ariaLabel={t('preview.device.rotate')}
         title={t('preview.device.rotate')}
         disabled={props.disabled || responsive()}
-        onClick={() => props.session.rotateDevice()}
+        onClick={() => props.control.rotateDevice()}
       >
         <RotateCwSquare aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
       </PillButton>
@@ -148,7 +148,7 @@ export function DeviceEmulationBar(props: {
         title={t('preview.device.touch')}
         ariaPressed={device().hasTouch}
         disabled={props.disabled}
-        onClick={() => props.session.toggleTouch()}
+        onClick={() => props.control.toggleTouch()}
       >
         <Hand aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
       </PillButton>

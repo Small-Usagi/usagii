@@ -13,6 +13,7 @@ import {
   modelCapabilitiesSchema,
   OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  ownHarnessForSubscription,
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
   providerBindingsOf,
@@ -91,10 +92,10 @@ function parseUseWiths(raw: string, fallback: string): string[] {
 }
 
 /**
- * A vendor subscription is read as bound to its official harness only
- * (`SUBSCRIPTION_ALLOWED_HARNESSES`). Rows saved before that rule may still name another
- * harness; dropping it here keeps the UI's selection, its model lists and the engine on the
- * same binding, matching what `provider.bindings.set` accepts for a subscription.
+ * A vendor subscription is read as bound only to harnesses its vendor allows
+ * (`SUBSCRIPTION_ALLOWED_HARNESSES`). Any other stored id is dropped, so the UI's selection, its
+ * model lists and the engine agree on what `provider.bindings.set` accepts. With nothing left it
+ * falls back to the plan's own harness, never to a partner the user did not choose.
  */
 function subscriptionUseWiths(
   providerId: string,
@@ -104,7 +105,9 @@ function subscriptionUseWiths(
   const allowed = allowedHarnessesForSubscription(providerId);
   if (accessMode !== 'subscription' || allowed.length === 0) return [...useWiths];
   const kept = useWiths.filter((id) => allowed.includes(id));
-  return kept.length > 0 ? kept : [...allowed];
+  if (kept.length > 0) return kept;
+  const own = ownHarnessForSubscription(providerId);
+  return own ? [own] : [];
 }
 
 function toProviderRecord(row: ProviderRow): ProviderRecord {
@@ -178,6 +181,11 @@ export interface ProviderStore {
   setProviderEnabled(input: {
     readonly providerId: string;
     readonly enabled: boolean;
+  }): ProviderRecord | null;
+  /** Changes only `display_name` and `updated_at`; null when no record has the id. */
+  renameProvider(input: {
+    readonly providerId: string;
+    readonly displayName: string;
   }): ProviderRecord | null;
   /** Updates assigned harnesses (`use_with` + `use_withs_json`) on any built-in or custom record. */
   setProviderBindings(input: {
@@ -395,6 +403,20 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
       const changed = db
         .query('UPDATE provider_config SET enabled = ?2, updated_at = ?3 WHERE provider_id = ?1')
         .run(input.providerId, input.enabled ? 1 : 0, now());
+      if (changed.changes === 0) return null;
+      const row = db
+        .query<ProviderRow, [string]>(`${PROVIDER_SELECT} WHERE provider_id = ?1`)
+        .get(input.providerId);
+      return row ? toProviderRecord(row) : null;
+    },
+
+    renameProvider(input) {
+      this.seedDefaults();
+      const changed = db
+        .query(
+          'UPDATE provider_config SET display_name = ?2, updated_at = ?3 WHERE provider_id = ?1',
+        )
+        .run(input.providerId, input.displayName, now());
       if (changed.changes === 0) return null;
       const row = db
         .query<ProviderRow, [string]>(`${PROVIDER_SELECT} WHERE provider_id = ?1`)

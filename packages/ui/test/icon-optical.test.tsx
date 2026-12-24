@@ -148,6 +148,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
         <Download class="w-3 h-3" data-testid="css-12" />
         <Download class="w-3.5 h-3.5" data-testid="css-14" />
         <Download class="w-[18px] h-[18px]" data-testid="css-arbitrary" />
+        <Download class="size-4 shrink-0" data-testid="css-size-16" />
       </div>
     ));
 
@@ -157,6 +158,10 @@ describe('Hugeicons 4-layer optical centering system', () => {
     expect(view.getByTestId('css-14').getAttribute('stroke-width')).toBe(
       String(computeDampedStrokeWidth(14)),
     );
+    // Without a sized frame the glyph falls back to `width: 100%` and fills its button.
+    const size16 = view.getByTestId('css-size-16').closest<HTMLElement>('.ura-icon-frame');
+    expect(size16?.getAttribute('data-sized')).toBe('true');
+    expect(size16?.style.getPropertyValue('--ura-icon-size')).toBe('16px');
     expect(view.getByTestId('css-arbitrary').getAttribute('stroke-width')).toBe(
       String(computeDampedStrokeWidth(18)),
     );
@@ -265,7 +270,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
     );
   });
 
-  test('press modes are mutually exclusive, disabled/loading suppress scale, and static icons have no translate3d promotion', () => {
+  test('every press shrinks surface and content together, disabled/loading suppress scale, and static icons have no translate3d promotion', () => {
     const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
 
     // Persistent translate3d promotion is scoped strictly to interactive buttons, not bare .ura-icon-glyph
@@ -276,7 +281,11 @@ describe('Hugeicons 4-layer optical centering system', () => {
       /\[data-press-mode="glyph"\]:not\(:disabled\):not\(\s*\[aria-disabled="true"\]\s*\):not\(\s*\[data-loading="true"\]\s*\):hover/,
     );
     expect(indexCss).toContain('--ura-glyph-hover-scale: 1.1111;');
-    expect(indexCss).toContain('--ura-glyph-active-scale: 0.8889;');
+    // One press for labeled and icon-only buttons; no separate icon shrink.
+    expect(indexCss).toMatch(
+      /:is\(\[data-press-mode="surface"\], \[data-press-mode="glyph"\]\)[^{]*:active\s*> :is\(\.ura-btn-visual, \.ura-btn-content\) \{\s*transform: translate3d\(0, 0, 0\) scale\(0\.95\)/,
+    );
+    expect(indexCss).not.toContain('--ura-glyph-active-scale');
 
     const view = render(() => (
       <div>

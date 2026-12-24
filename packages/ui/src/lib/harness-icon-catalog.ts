@@ -72,6 +72,8 @@ export function harnessIconTint(spec: HarnessIconSpec): string {
 
 /**
  * Official install & sign-in CLI commands launched in Usagii's terminal when the user clicks Install / Connect.
+ * Settings installs harnesses in the engine (`HarnessInstaller`) and uses `install` only for the ones that can't be
+ * installed that way.
  * An ACP adapter's install also installs the vendor CLI its Connect command runs: a global npm
  * install links only a package's own bins, so the adapter alone leaves `claude` / `codex` / `pi`
  * off PATH.
@@ -79,16 +81,20 @@ export function harnessIconTint(spec: HarnessIconSpec): string {
 export interface HarnessCliCommands {
   readonly install?: string;
   readonly connect?: string;
+  /** Signs the harness out; only for CLIs that document it. */
+  readonly disconnect?: string;
 }
 
 const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'claude-code': {
     install: 'npm install -g @agentclientprotocol/claude-agent-acp @anthropic-ai/claude-code',
     connect: 'claude auth login',
+    disconnect: 'claude auth logout',
   },
   codex: {
     install: 'npm install -g @agentclientprotocol/codex-acp @openai/codex',
     connect: 'codex login',
+    disconnect: 'codex logout',
   },
   'gemini-cli': {
     install: 'npm install -g @google/gemini-cli',
@@ -179,7 +185,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'auggie auth login',
   },
   junie: {
-    install: 'npm install -g @jetbrains/junie',
+    // No install: its npm package doesn't support Windows.
     connect: 'junie',
   },
   blackbox: {
@@ -191,7 +197,26 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   },
 };
 
-export function getHarnessCliCommands(harnessId: string): HarnessCliCommands {
+/** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */
+const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
+  'claude-code': {
+    connect: 'claude-agent-acp.cmd --cli auth login',
+    disconnect: 'claude-agent-acp.cmd --cli auth logout',
+  },
+  codex: { connect: 'codex-acp.cmd cli login', disconnect: 'codex-acp.cmd cli logout' },
+  // Only the ACP program is installed, which has no sign-in of its own.
+  'mistral-vibe': {},
+};
+
+/** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */
+export function getHarnessCliCommands(harnessId: string, ownCopy = false): HarnessCliCommands {
   const key = canonicalHarnessIconId(harnessId);
-  return Object.hasOwn(HARNESS_CLI_COMMANDS, key) ? (HARNESS_CLI_COMMANDS[key] ?? {}) : {};
+  const commands = Object.hasOwn(HARNESS_CLI_COMMANDS, key)
+    ? (HARNESS_CLI_COMMANDS[key] ?? {})
+    : {};
+  if (!ownCopy) return commands;
+  const adapter = Object.hasOwn(ADAPTER_COMMANDS, key) ? ADAPTER_COMMANDS[key] : undefined;
+  // With the extension, so Git Bash finds the command file too.
+  const own = (command?: string) => command?.replace(/^\S+/, '$&.cmd');
+  return adapter ?? { connect: own(commands.connect), disconnect: own(commands.disconnect) };
 }

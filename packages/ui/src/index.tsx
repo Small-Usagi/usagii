@@ -15,10 +15,12 @@ import { AppShell } from './AppShell';
 import { DetachedPaneShell } from './DetachedPaneShell';
 import { resolveLocale } from './i18n/catalog';
 import { createAppCloseBridge } from './lib/app-close';
+import { createAppRpc } from './lib/app-rpc';
+import { createDesktopSettingsPort } from './lib/desktop-settings';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
 import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
-import { createDirectoryPicker, createFilePicker } from './lib/file-picker';
+import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
 import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
@@ -99,7 +101,9 @@ const pendingDeleteStore = (() => {
 
 const LazyComponentKitShowcase = isComponentKitFixture
   ? lazy(() =>
-      import('./dev/ComponentKitShowcase').then((mod) => ({ default: mod.ComponentKitShowcase })),
+      import('./dev/ComponentKitShowcase').then((mod) => ({
+        default: mod.ComponentKitShowcase,
+      })),
     )
   : undefined;
 
@@ -158,11 +162,25 @@ async function bootstrap(): Promise<() => void> {
           }
           previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
           detachedPaneIpc={DETACHED_PANES_ENABLED ? detachedPaneIpc : undefined}
+          appRpc={createAppRpc(
+            (cmd, args) => invoke(cmd, args),
+            inTauri
+              ? (event, handler) => listen<unknown>(event, (e) => handler(e.payload))
+              : undefined,
+          )}
           appClose={appClose}
+          desktopSettings={
+            inTauri ? createDesktopSettingsPort((cmd, args) => invoke(cmd, args)) : undefined
+          }
           pendingDeleteStore={pendingDeleteStore}
           pickFile={createFilePicker(
             undefined,
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
+            inTauri
+              ? createTauriFileDrags((event, handler) =>
+                  listen<unknown>(event, (e) => handler(e.payload)),
+                )
+              : undefined,
           )}
           pickDirectory={createDirectoryPicker()}
           mediaPort={window}

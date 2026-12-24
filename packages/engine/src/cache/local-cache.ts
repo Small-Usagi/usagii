@@ -119,6 +119,8 @@ export class LocalCache {
     readonly namespace: string;
     readonly ttlMs?: number;
     readonly estimateTokensSaved?: (value: T) => number;
+    /** Return false for results worth asking for again, such as failures. */
+    readonly shouldCache?: (value: T) => boolean;
     readonly compute: () => Promise<T> | T;
   }): Promise<{ readonly value: T; readonly hit: boolean }> {
     const cached = await this.get<T>(input.key);
@@ -136,6 +138,7 @@ export class LocalCache {
       return { value: cached, hit: true };
     }
     const computed = await input.compute();
+    if (input.shouldCache?.(computed) === false) return { value: computed, hit: false };
     const initialSavings = input.estimateTokensSaved
       ? Math.max(0, Math.floor(input.estimateTokensSaved(computed)))
       : 0;

@@ -136,6 +136,22 @@ describe('Button primitive', () => {
     expect(clicks).toBe(0);
   });
 
+  test('icon-only: the spinner replaces the icon while loading, and the icon returns', () => {
+    const [loading, setLoading] = createSignal(false);
+    const { getByRole, queryByTestId } = render(() => (
+      <Button iconOnly ariaLabel="Refresh" loading={loading()}>
+        <svg data-testid="icon" aria-hidden="true" />
+      </Button>
+    ));
+    const button = getByRole('button', { name: 'Refresh' });
+    expect(button.querySelectorAll('.ura-btn-content')).toHaveLength(1);
+    setLoading(true);
+    expect(queryByTestId('icon')).toBeNull();
+    expect(button.querySelectorAll('.ura-btn-content')).toHaveLength(1);
+    setLoading(false);
+    expect(queryByTestId('icon')).not.toBeNull();
+  });
+
   test('localizes loading status fallback via locale prop and PrimitiveI18nProvider', () => {
     const { getByRole, unmount } = render(() => (
       <Button loading locale="ja">

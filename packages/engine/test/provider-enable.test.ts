@@ -163,3 +163,33 @@ describe('provider.enable', () => {
     expect(rejected.payload.code).toBe('unknown_provider');
   });
 });
+
+describe('provider.rename', () => {
+  test('a built-in keeps its nickname across a new service and nothing else changes', async () => {
+    const { dir, providers } = await setup();
+    const before = (await rosterById(providers)).get('openai');
+    const reply = await providers.handleCommand(
+      pcmd('provider.rename', { providerId: 'openai', displayName: 'Work OpenAI' }),
+    );
+    if (reply.type !== 'provider.rename.result') throw new Error(JSON.stringify(reply));
+    const after = (await rosterById(await openService(dir))).get('openai');
+    expect(after?.displayName).toBe('Work OpenAI');
+    expect(after?.baseUrl).toBe(before?.baseUrl as string);
+    expect(after?.enabled).toBe(before?.enabled as boolean);
+  });
+
+  test('an unknown id is refused', async () => {
+    const { providers } = await setup();
+    const reply = await providers.handleCommand(
+      pcmd('provider.rename', { providerId: 'custom:ghost', displayName: 'Ghost' }),
+    );
+    expect(reply).toMatchObject({ type: 'error', payload: { code: 'unknown_provider' } });
+  });
+
+  test('a custom endpoint can be saved before its models are known', async () => {
+    const { providers } = await setup();
+    const reply = await providers.handleCommand(pcmd('provider.upsert', { ...direct, models: [] }));
+    if (reply.type !== 'provider.upsert.result') throw new Error(JSON.stringify(reply));
+    expect(reply.payload.provider.models).toEqual([]);
+  });
+});

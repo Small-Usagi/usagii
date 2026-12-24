@@ -63,6 +63,30 @@ export function isGenUiOrUserPromptTool(name: string): boolean {
   return GENUI_AND_USER_PROMPT_EXACT.has(c) || GENUI_AND_USER_PROMPT_EXACT.has(base);
 }
 
+const PARENT_ONLY_BROWSER_TOOLS = new Set<string>([
+  'browsernavigate',
+  'browserinteract',
+  'browsersetviewport',
+  'browserrequestcredentialfill',
+  'browserfallbackagent',
+]);
+
+/**
+ * True for a browser tool that changes a page, asks the user for a credential or starts the
+ * fallback browser, bare or MCP-qualified. Subagents may never call one: only the parent turn may
+ * act in the user's browser. Reading (`browser_snapshot`, `browser_screenshot`) is not matched.
+ */
+export function isParentOnlyBrowserTool(name: string): boolean {
+  const base =
+    name
+      .trim()
+      .split(/__|[./:]/)
+      .at(-1) ?? name;
+  return (
+    PARENT_ONLY_BROWSER_TOOLS.has(compact(name)) || PARENT_ONLY_BROWSER_TOOLS.has(compact(base))
+  );
+}
+
 /**
  * Maps a canonical, foreign or MCP-qualified (`mcp__server__tool`) tool name to a canonical usagii
  * tool id, or `null` when it has no equivalent. Uses the shared alias table

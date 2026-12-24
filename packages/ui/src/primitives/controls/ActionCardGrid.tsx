@@ -1,7 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { For, Show } from 'solid-js';
+import { For, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { Plus } from '../icon';
+import { createFlipList } from '../motion';
 import type { ChoiceCardBadge } from './ChoiceCardGrid';
 
 /** One openable card in an {@link ActionCardGrid}. */
@@ -49,6 +50,11 @@ export interface ActionCardGridProps {
   readonly empty?: JSX.Element;
   /** `tall` gives each card the taller height that fits a footer; `default` keeps the one-row height. */
   readonly density?: 'default' | 'tall';
+  /**
+   * Cards glide to their new place, fade in and fade out when `items` changes. Pass the same item objects between
+   * updates (getters for values that change): a card is matched by its item's identity. Read once.
+   */
+  readonly animated?: boolean;
   readonly class?: string;
 }
 
@@ -77,11 +83,14 @@ function isSplit(item: ActionCardItem): boolean {
  * - `error` marks a card surface with `data-error="true"` (safety-error outline) while keeping the card openable so users can
  *   inspect and fix the issue. `title` is the surface's tooltip. Both land on the split surface for a split card and on the
  *   single button otherwise, so a plain card shows the same error and tooltip as a split one.
+ * - `animated` is opt-in motion through `createFlipList`: moves glide, added cards rise in, removed cards leave an inert
+ *   ghost. It needs stable item objects; rebuilt ones read as every card leaving and entering. No-op under reduced motion.
  * - Takes plain items only; zero `features/*`, `adapters/*` or domain-schema imports.
  * @consumers Settings Providers grid and Add provider catalog (`ProvidersPanel`); planned Extensions and Subagent preset grids. The
  *   Harnesses roster is not a consumer: its rows expand in place.
  */
 export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
+  const flip = untrack(() => props.animated) ? createFlipList({ spring: 'soft' }) : undefined;
   const classes = () =>
     cn(
       'ura-choice-grid ura-action-grid',
@@ -131,7 +140,12 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
 
   return (
     <Show when={props.items.length > 0 || props.leadingAction !== undefined} fallback={props.empty}>
-      <ul aria-label={props.ariaLabel} class={classes()} data-narrow-columns="1">
+      <ul
+        ref={(element) => flip?.(element)}
+        aria-label={props.ariaLabel}
+        class={classes()}
+        data-narrow-columns="1"
+      >
         <Show when={props.leadingAction}>
           {(action) => (
             <li class="ura-action-grid-item">
@@ -156,7 +170,7 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
         </Show>
         <For each={props.items}>
           {(item) => (
-            <li class="ura-action-grid-item">
+            <li class="ura-action-grid-item" data-flip-item={flip ? '' : undefined}>
               <Show when={isSplit(item)} fallback={openTarget(item, false)}>
                 <div
                   class="ura-action-card-split"

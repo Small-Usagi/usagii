@@ -7,6 +7,7 @@ import { defaultGitExec, type GitExecFn } from '../git/service';
 import { aggregateSkills } from '../skills/skill-aggregator';
 import {
   ComposerMentionResolver,
+  type ComposerSkill,
   createDiffSources,
   createFileSource,
   createFolderSource,
@@ -95,6 +96,8 @@ export function createDefaultComposerResolver(input: {
   readonly readThreadRows: (threadId: string) => Promise<readonly HandoffSourceRow[]>;
   readonly gitExec?: GitExecFn;
   readonly userHomeDir?: string;
+  /** The skills `$name` may use (default: every one found on disk). */
+  readonly skills?: readonly ComposerSkill[];
 }): ComposerMentionResolver {
   const resolver = new ComposerMentionResolver(
     input.tokenCounter ? { tokenCounter: input.tokenCounter } : {},
@@ -127,7 +130,7 @@ export function createDefaultComposerResolver(input: {
     }),
   );
   const root = input.root ?? undefined;
-  let skills: ReturnType<typeof aggregateSkills> | undefined;
+  let skills: readonly ComposerSkill[] | undefined = input.skills;
   resolver.register(
     createSkillSource(() => {
       skills ??= (() => {

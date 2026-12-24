@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentIdSchema } from './model-controls';
 
 const identifierSchema = z.string().min(1).max(64);
 const nonnegativeIntegerSchema = z.int().nonnegative();
@@ -49,7 +50,7 @@ const journalBatchSchema = z.strictObject({
   commandId: identifierSchema,
   threadId: identifierSchema,
   preset: z.strictObject({
-    id: z.enum(['builder', 'reviewer']),
+    id: agentIdSchema,
     version: z.literal(1),
   }),
   entries: z

@@ -11,7 +11,7 @@ import {
 import type { SideModelSelection } from '../../lib/side-thread';
 import { usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
-import { EFFORT_LEVEL_IDS, effortIdAt, effortIndexOf } from './composer/effort-levels';
+import { effortIdAt, effortIndexOf, withEfforts } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { ModelEffortCapsule } from './composer/ModelEffortCapsule';
 import type { PickerHarness } from './composer/ModelHarnessStrip';
@@ -50,6 +50,7 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
           harnesses: props.session.harnesses(),
           models: props.models?.registry?.() ?? [],
           providers: providers(),
+          planAccess: props.models?.planAccess?.() ?? [],
           defaultModelId: HARNESS_DEFAULT_MODEL,
           defaultLabel: t('chat.composer.model.default'),
           isLocalFavorite: (id, target) => props.session.isLocalFavorite(id, target),
@@ -86,11 +87,7 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
     if (!tab?.available) return [];
     return tab.id === currentTabId() ? currentCatalog() : catalogFor(tab);
   });
-  const pickerRows = createMemo(() =>
-    pickerModels().map((model) =>
-      model.reasoningEffort === 'supported' ? { ...model, efforts: EFFORT_LEVEL_IDS } : model,
-    ),
-  );
+  const pickerRows = createMemo(() => pickerModels().map(withEfforts));
   const pickerHarnesses = createMemo<readonly PickerHarness[]>(() =>
     visibleTabs().map((tab) => ({
       id: tab.id,
