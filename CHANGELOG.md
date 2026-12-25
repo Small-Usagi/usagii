@@ -18,6 +18,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### Better
 
 - Updates & Backup has a new look, with your backups on a calendar strip.
+- The Skills page tells you when you have more automatic skills than agents are told about.
 - **See why a check failed.** The result of your check command now sits under the reply it belongs to. Click it for the output.
 
 ### Fixed

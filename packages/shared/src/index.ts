@@ -193,6 +193,7 @@ export {
 } from './app/providers';
 export * from './app/settings-change';
 export {
+  AGENT_SKILLS_MAX,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
