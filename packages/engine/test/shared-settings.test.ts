@@ -25,7 +25,17 @@ function computer() {
     const worker = new SqliteWorkerClient();
     workers.push(worker);
     await worker.open(join(dir, `${name}.db`));
-    const shared = new SharedSettings({ worker, path, isDefault: name === 'default' });
+    const shared = new SharedSettings({
+      worker,
+      path,
+      isDefault: name === 'default',
+      sessions: () => ({
+        me: name,
+        profiles: ['default', 'work'],
+        blobsDir: join(dir, name, 'blobs'),
+        sharedBlobsDir: join(dir, 'shared-blobs'),
+      }),
+    });
     if (how) await shared.open(how);
     const settings = new AppSettingsService(worker, new AppRouter());
     return {

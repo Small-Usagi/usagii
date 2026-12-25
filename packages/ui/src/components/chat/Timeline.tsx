@@ -12,6 +12,7 @@ import {
   For,
   onCleanup,
   Show,
+  useContext,
 } from 'solid-js';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
@@ -40,6 +41,7 @@ import {
   type PassageAnchor,
   passageContentRevision,
 } from '../../lib/passage-anchor';
+import { ProfileSessionContext } from '../../lib/profile-session';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -81,6 +83,7 @@ import {
   type CompactionSummaryTarget,
   HarnessSwitchDivider,
   harnessSwitchBetween,
+  ProfileSwitchDivider,
 } from './timeline/ContextDividers';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
@@ -231,6 +234,19 @@ export function Timeline(props: TimelineProps): JSX.Element {
     turn.harnessId;
   const modelName = (turn: HydratedTurn): string =>
     turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'));
+  const profiles = useContext(ProfileSessionContext);
+  const profileName = (id: string): string | undefined =>
+    profiles?.list().find((profile) => profile.id === id)?.name;
+  /** The profile a turn was written in, when the turn before it was written in another one. */
+  const newProfile = (
+    previous: HydratedTurn | undefined,
+    turn: HydratedTurn,
+  ): string | undefined => {
+    if (!previous || previous.profile === turn.profile) return undefined;
+    const here = profiles?.open()?.id;
+    const now = turn.profile ?? here;
+    return now === (previous.profile ?? here) ? undefined : now;
+  };
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
@@ -718,6 +734,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               data-highlighted={isHighlighted() ? 'true' : 'false'}
                               class="flex flex-col gap-6 w-full"
                             >
+                              <Show
+                                when={newProfile(rendered.turns[virtualRow.index - 1], currentTurn)}
+                              >
+                                {(id) => <ProfileSwitchDivider name={profileName(id())} />}
+                              </Show>
                               <Show
                                 when={harnessSwitchBetween(
                                   rendered.turns[virtualRow.index - 1],

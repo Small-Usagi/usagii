@@ -234,6 +234,8 @@ export interface HydratedTurn {
   readonly effort: ReasoningEffort | null;
   readonly permission: PermissionLevel | null;
   readonly prompt: string;
+  /** The profile a shared session's turn was written in; left out for the open one. */
+  readonly profile?: string;
   readonly parts: readonly HydratedMessagePart[];
   readonly assistantText: string;
   readonly thoughtText: string;
@@ -642,6 +644,7 @@ export function parseRowsIntoTurns(
     effort: ReasoningEffort | null;
     permission: PermissionLevel | null;
     prompt: string;
+    profile?: string;
     textChunks: Array<{ startByte: number; text: string }>;
     thoughtChunks: Array<{ startByte: number; text: string }>;
     toolOrder: string[];
@@ -711,6 +714,7 @@ export function parseRowsIntoTurns(
         effort: effort.success ? effort.data : null,
         permission: permission.success ? permission.data : null,
         prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
+        ...(typeof payload.profile === 'string' ? { profile: payload.profile } : {}),
         textChunks: existing?.textChunks ?? [],
         thoughtChunks: existing?.thoughtChunks ?? [],
         toolOrder: existing?.toolOrder ?? [],
@@ -1019,6 +1023,7 @@ export function parseRowsIntoTurns(
       effort: t.effort,
       permission: t.permission,
       prompt: t.prompt,
+      ...(t.profile === undefined ? {} : { profile: t.profile }),
       parts: partsByTurn.get(t.turnId) ?? [],
       assistantText,
       thoughtText,

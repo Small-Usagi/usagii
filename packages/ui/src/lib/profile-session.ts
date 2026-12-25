@@ -5,6 +5,7 @@ import type {
   ProfileList,
   ProfileSwitchWhen,
   ProfileWork,
+  ProjectSharing,
   SettingsGroup,
 } from '@usagii/shared';
 import { createContext, useContext } from 'solid-js';
@@ -92,10 +93,12 @@ export interface ProfileSession {
   ownSettings(group: SettingsGroup): boolean | undefined;
   /** Rejects with `AppCallError`. */
   setOwnSettings(group: SettingsGroup, own: boolean): Promise<void>;
-  /** Whether all profiles have this project; `undefined` while there is nobody to share with. */
-  projectShared(projectId: string): boolean | undefined;
+  /** What all profiles have of this project; `undefined` while there is nobody to share with. */
+  projectSharing(projectId: string): ProjectSharing | undefined;
   /** Rejects with `AppCallError`. */
-  shareProject(projectId: string, shared: boolean): Promise<void>;
+  shareProject(projectId: string, share: ProjectSharing): Promise<void>;
+  /** After sessions of other profiles came in. Returns how to stop listening. */
+  onSessionsArrived(run: () => void): () => void;
   /** True once after "Create and switch", in the profile that was created. */
   takeOpenProviders(): boolean;
   dispose(): void;
@@ -207,13 +210,16 @@ export function createProfileSession(
     setOwnSettings: async (group, own) => {
       await rpc.call('profiles.setOwnSettings', { group, own });
     },
-    projectShared: (projectId) =>
-      (state()?.profiles.length ?? 0) > 1
-        ? state()?.sharedProjects?.includes(projectId)
-        : undefined,
-    shareProject: async (projectId, shared) => {
-      await rpc.call('profiles.shareProject', { projectId, shared });
+    projectSharing: (projectId) => {
+      const now = state();
+      if (!now?.sharedProjects || now.profiles.length < 2) return undefined;
+      if (now.sharedSessions?.includes(projectId)) return 'sessions';
+      return now.sharedProjects.includes(projectId) ? 'project' : 'nothing';
     },
+    shareProject: async (projectId, share) => {
+      await rpc.call('profiles.shareProject', { projectId, share });
+    },
+    onSessionsArrived: (run) => rpc.on('profiles.sessionsArrived', run),
     takeOpenProviders: () => {
       if (arrivedFor === undefined || arrivedFor !== state()?.openId) return false;
       arrivedFor = undefined;
