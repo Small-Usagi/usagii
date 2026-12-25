@@ -581,28 +581,168 @@
   animation: uraErrorShake 320ms var(--ura-ease-expo-out);
 }
 
-@keyframes uraToastShrink {
+/* Toasts: tone icon, message, and a close button ringed by its countdown. */
+.ura-toast-stack {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.ura-toast-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+}
+
+.ura-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+.ura-toast-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-toast-card[data-tone="success"] .ura-toast-icon {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-toast-card[data-tone="warning"] .ura-toast-icon {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-toast-card[data-tone="error"] .ura-toast-icon {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-toast-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-top: 5px;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  line-height: 1.4;
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.ura-toast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ura-toast-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-toast-close:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-toast-close:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-toast-close-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.ura-toast-timer {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  /* Starts at 12 o'clock and empties clockwise. */
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.ura-toast-timer-track,
+.ura-toast-timer-ring {
+  fill: none;
+  stroke-width: 2;
+}
+
+.ura-toast-timer-track {
+  stroke: var(--ura-element-fill-rest);
+}
+
+.ura-toast-timer-ring {
+  stroke: var(--ura-accent-solid);
+  stroke-linecap: round;
+  stroke-dashoffset: 0;
+  animation: uraToastRing var(--ura-toast-duration, 4200ms) linear forwards;
+}
+
+.ura-toast-card[data-tone="success"] .ura-toast-timer-ring {
+  stroke: var(--ura-status-success-fg);
+}
+
+.ura-toast-card[data-tone="warning"] .ura-toast-timer-ring {
+  stroke: var(--ura-safety-warning-fg);
+}
+
+.ura-toast-card[data-tone="error"] .ura-toast-timer-ring {
+  stroke: var(--ura-safety-error-solid);
+}
+
+.ura-toast-card:hover .ura-toast-timer-ring,
+.ura-toast-card:focus-within .ura-toast-timer-ring {
+  animation-play-state: paused;
+}
+
+@keyframes uraToastRing {
   from {
-    transform: scaleX(1);
+    stroke-dashoffset: 0;
   }
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: var(--ura-toast-ring-length, 62.83);
   }
 }
 
-.ura-toast-progress-track {
-  height: 2px;
-}
+@media (prefers-reduced-motion: reduce) {
+  .ura-toast-timer-ring {
+    animation: none;
+  }
 
-.ura-toast-progress {
-  height: 2px;
-  background-color: var(--ura-accent-solid);
-  transform-origin: left center;
-  animation: uraToastShrink 4.2s linear forwards;
-}
-
-.ura-toast-card:hover .ura-toast-progress {
-  animation-play-state: paused;
+  .ura-toast-close {
+    transition: none;
+  }
 }
 
 .ura-custom-scrollbar-thumb:hover,

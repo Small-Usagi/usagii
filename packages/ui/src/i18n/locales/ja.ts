@@ -768,7 +768,7 @@ export const JA_CATALOG = {
   'chat.inspector.backgroundRunning': '{count} 件実行中',
   'chat.inspector.backgroundStatus.running': '実行中',
   'chat.inspector.backgroundStatus.done': '完了',
-  'chat.inspector.backgroundStatus.failed': '失敗（終了コード {code}）',
+  'chat.inspector.backgroundStatus.failed': '失敗',
   'chat.inspector.backgroundStatus.stopped': '停止済み',
   'chat.inspector.backgroundShowOutput': '出力を表示',
   'chat.inspector.backgroundHideOutput': '出力を隠す',

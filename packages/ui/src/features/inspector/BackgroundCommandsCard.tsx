@@ -131,9 +131,7 @@ function BackgroundCommandRow(props: BackgroundCommandRowProps): JSX.Element {
     const cmd = props.command;
     if (cmd.status === 'running') return t('chat.inspector.backgroundStatus.running');
     if (cmd.status === 'stopped') return t('chat.inspector.backgroundStatus.stopped');
-    if (cmd.status === 'failed') {
-      return t('chat.inspector.backgroundStatus.failed', { code: String(cmd.exitCode ?? '?') });
-    }
+    if (cmd.status === 'failed') return t('chat.inspector.backgroundStatus.failed');
     return t('chat.inspector.backgroundStatus.done');
   };
   const tail = (): readonly string[] => props.command.output.slice(-props.tailLines);

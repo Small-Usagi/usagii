@@ -738,7 +738,7 @@ export const ZH_HANS_CATALOG = {
   'chat.inspector.backgroundRunning': '{count} 个运行中',
   'chat.inspector.backgroundStatus.running': '运行中',
   'chat.inspector.backgroundStatus.done': '已完成',
-  'chat.inspector.backgroundStatus.failed': '失败（退出码 {code}）',
+  'chat.inspector.backgroundStatus.failed': '失败',
   'chat.inspector.backgroundStatus.stopped': '已停止',
   'chat.inspector.backgroundShowOutput': '显示输出',
   'chat.inspector.backgroundHideOutput': '隐藏输出',

@@ -755,7 +755,7 @@ export const EN_CATALOG = {
   'chat.inspector.backgroundRunning': '{count} running',
   'chat.inspector.backgroundStatus.running': 'Running',
   'chat.inspector.backgroundStatus.done': 'Finished',
-  'chat.inspector.backgroundStatus.failed': 'Failed, exit {code}',
+  'chat.inspector.backgroundStatus.failed': 'Failed',
   'chat.inspector.backgroundStatus.stopped': 'Stopped',
   'chat.inspector.backgroundShowOutput': 'Show output',
   'chat.inspector.backgroundHideOutput': 'Hide output',

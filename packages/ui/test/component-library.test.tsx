@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { TOAST_DURATION_MS } from '../src/components/primitives/shared';
 import { ComponentKitShowcase } from '../src/dev/ComponentKitShowcase';
 import { DiffHunkActions } from '../src/features/diff/DiffHunkActions';
 import { cn } from '../src/lib/cn';
@@ -301,6 +302,32 @@ describe('@usagii/ui premade component library', () => {
     expect(view.getByText('Component kit saved')).toBeTruthy();
     toast.dismiss(id);
     expect(view.queryByText('Component kit saved')).toBeNull();
+  });
+
+  test('a toast shows its tone icon and a ring timer that pauses while hovered', () => {
+    jest.useFakeTimers();
+    try {
+      const view = render(() => <GlassToastHost />);
+      toast.error('Sidecar exited');
+      const card = view.getByRole('status');
+      expect(card.getAttribute('data-tone')).toBe('error');
+      expect(card.querySelector('.ura-toast-icon svg')).not.toBeNull();
+      expect(card.querySelector('.ura-toast-timer-ring')).not.toBeNull();
+      expect(card.querySelector('.ura-toast-progress')).toBeNull();
+
+      jest.advanceTimersByTime(TOAST_DURATION_MS - 1000);
+      fireEvent.pointerEnter(card);
+      jest.advanceTimersByTime(TOAST_DURATION_MS * 2);
+      // Paused: it stays up however long the pointer rests on it.
+      expect(view.queryByText('Sidecar exited')).not.toBeNull();
+      fireEvent.pointerLeave(card);
+      jest.advanceTimersByTime(900);
+      expect(view.queryByText('Sidecar exited')).not.toBeNull();
+      jest.advanceTimersByTime(200);
+      expect(view.queryByText('Sidecar exited')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('DetentSlider updates CSS custom property smoothly on selection change', () => {

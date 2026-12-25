@@ -739,7 +739,7 @@ export const ZH_HANT_CATALOG = {
   'chat.inspector.backgroundRunning': '{count} 個執行中',
   'chat.inspector.backgroundStatus.running': '執行中',
   'chat.inspector.backgroundStatus.done': '已完成',
-  'chat.inspector.backgroundStatus.failed': '失敗（結束代碼 {code}）',
+  'chat.inspector.backgroundStatus.failed': '失敗',
   'chat.inspector.backgroundStatus.stopped': '已停止',
   'chat.inspector.backgroundShowOutput': '顯示輸出',
   'chat.inspector.backgroundHideOutput': '隱藏輸出',

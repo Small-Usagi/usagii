@@ -89,7 +89,7 @@ describe('kit Inspector pages', () => {
       'failed',
     ]);
     expect(view.getByText('2 running')).toBeTruthy();
-    expect(view.getByText('Failed, exit 101')).toBeTruthy();
+    expect(rows[2]?.querySelector('.ura-sa-badge')?.textContent).toBe('Failed');
     // The failed build opens onto its error; the running ones stay folded.
     expect(rows[2]?.querySelector('.ura-bg-cmd-output')?.textContent).toContain('error[E0425]');
     expect(rows[0]?.querySelector('.ura-bg-cmd-output')).toBeNull();

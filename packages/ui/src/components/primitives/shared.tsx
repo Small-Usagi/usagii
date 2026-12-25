@@ -5,7 +5,9 @@ import {
   createEffect,
   createSignal,
   For,
+  Match,
   Show,
+  Switch,
   useContext,
 } from 'solid-js';
 import { type I18nInstance, resolveLocale, translate } from '../../i18n/catalog';
@@ -14,6 +16,7 @@ import { cn } from '../../lib/cn';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
 // Direct-file import (not the `primitives/controls` barrel) so shared <-> ErrorBoundaryCard never cycles.
 import { ErrorIcon, InlineAlert, WarningIcon } from '../../primitives/controls/InlineAlert';
+import { CircleCheck, Info, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 
 /**
@@ -857,7 +860,7 @@ interface ToastEntry {
   readonly onAction?: () => void;
 }
 
-/** How long a toast stays up before it closes itself (its progress bar runs this long). */
+/** How long a toast stays up before it closes itself (its ring timer runs this long). */
 export const TOAST_DURATION_MS = 4200;
 
 let nextToastId = 0;
@@ -867,14 +870,34 @@ const [globalToasts, rawSetGlobalToasts] = createSignal<readonly ToastEntry[]>(
 );
 const setGlobalToasts: typeof rawSetGlobalToasts = (next) =>
   syncFlush(() => rawSetGlobalToasts(next));
-const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+/** Each toast's close timer: paused while the pointer or focus is on the toast, like its ring. */
+interface ToastTimer {
+  handle: ReturnType<typeof setTimeout> | undefined;
+  remainingMs: number;
+  startedAt: number;
+}
+const toastTimers = new Map<number, ToastTimer>();
 
 function clearToastTimer(id: number): void {
-  const existingTimer = toastTimers.get(id);
-  if (existingTimer !== undefined) {
-    clearTimeout(existingTimer);
-    toastTimers.delete(id);
-  }
+  const timer = toastTimers.get(id);
+  if (timer?.handle !== undefined) clearTimeout(timer.handle);
+  toastTimers.delete(id);
+}
+
+function startToastTimer(id: number): void {
+  const timer = toastTimers.get(id);
+  if (!timer || timer.handle !== undefined) return;
+  timer.startedAt = Date.now();
+  timer.handle = setTimeout(() => dismissToast(id), timer.remainingMs);
+}
+
+function pauseToastTimer(id: number): void {
+  const timer = toastTimers.get(id);
+  if (!timer || timer.handle === undefined) return;
+  clearTimeout(timer.handle);
+  timer.handle = undefined;
+  timer.remainingMs = Math.max(0, timer.remainingMs - (Date.now() - timer.startedAt));
 }
 
 export function dismissToast(id: number): void {
@@ -898,13 +921,35 @@ export function spawnToast(
     if (prev.length >= 3 && oldest) clearToastTimer(oldest.id);
     return [...prev.slice(-2), { id, tone, message, actionLabel, onAction }];
   });
-  const timer = setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
-  toastTimers.set(id, timer);
+  toastTimers.set(id, { handle: undefined, remainingMs: TOAST_DURATION_MS, startedAt: 0 });
+  startToastTimer(id);
   return id;
 }
 
+function ToastToneIcon(props: { readonly tone: ToastTone }): JSX.Element {
+  const cls = 'stroke-icon w-4 h-4 shrink-0';
+  return (
+    <Switch fallback={<Info class={cls} aria-hidden="true" />}>
+      <Match when={props.tone === 'success'}>
+        <CircleCheck class={cls} aria-hidden="true" />
+      </Match>
+      <Match when={props.tone === 'warning'}>
+        <WarningIcon />
+      </Match>
+      <Match when={props.tone === 'error'}>
+        <ErrorIcon />
+      </Match>
+    </Switch>
+  );
+}
+
+/** Circumference of the close button's countdown ring (r = 10). */
+const TOAST_RING_LENGTH = 2 * Math.PI * 10;
+
 /**
- * Global bottom-right stacked frosted-glass toast viewport.
+ * Global bottom-right stacked frosted-glass toast viewport. Each toast has a tone icon, the message
+ * (up to three lines) and a close button ringed by a countdown that pauses while it is hovered or
+ * focused.
  */
 export function GlobalToastStack(): JSX.Element {
   const flipRef = createFlipList();
@@ -913,62 +958,70 @@ export function GlobalToastStack(): JSX.Element {
       ref={flipRef}
       data-toast-stack="true"
       aria-live="polite"
-      class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-sidebar pointer-events-none"
+      class="ura-toast-stack fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"
     >
       <For each={globalToasts()}>
         {(toast) => (
           <div
             data-flip-item={toast.id}
+            data-tone={toast.tone}
             role="status"
+            onPointerEnter={() => pauseToastTimer(toast.id)}
+            onPointerLeave={() => startToastTimer(toast.id)}
+            onFocusIn={() => pauseToastTimer(toast.id)}
+            onFocusOut={(event) => {
+              const next = event.relatedTarget;
+              if (!(next instanceof Node && event.currentTarget.contains(next))) {
+                startToastTimer(toast.id);
+              }
+            }}
             class={cn(
-              'ura-toast-card pointer-events-auto rounded-control bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid shadow-floating overflow-hidden relative',
+              'ura-toast-card pointer-events-auto rounded-floating bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid shadow-floating relative',
               (toast.tone === 'info' || toast.tone === 'action') && 'border-border-subtle',
               toast.tone === 'success' && 'border-status-success-border',
               toast.tone === 'warning' && 'border-safety-warning-border',
               toast.tone === 'error' && 'border-safety-error-border',
             )}
+            style={{ '--ura-toast-duration': `${TOAST_DURATION_MS}ms` }}
           >
-            <div class="px-3 py-2 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  aria-hidden="true"
-                  class={cn(
-                    'size-2 rounded-pill shrink-0',
-                    (toast.tone === 'info' || toast.tone === 'action') && 'bg-accent-solid',
-                    toast.tone === 'success' && 'bg-status-success-fg',
-                    toast.tone === 'warning' && 'bg-safety-warning-fg',
-                    toast.tone === 'error' && 'bg-safety-error-solid',
-                  )}
-                />
-                <span class="text-caption font-ui text-fg-primary truncate">{toast.message}</span>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <Show when={toast.actionLabel}>
-                  {(label) => (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toast.onAction?.();
-                        dismissToast(toast.id);
-                      }}
-                      class="px-2 py-1 rounded-pill border-0 bg-element-fill-rest hover:bg-element-fill-hover text-caption font-label text-fg-primary cursor-pointer"
-                    >
-                      {label()}
-                    </button>
-                  )}
-                </Show>
-                <button
-                  type="button"
-                  aria-label="Dismiss notification"
-                  onClick={() => dismissToast(toast.id)}
-                  class="size-5 rounded-pill border-0 bg-transparent hover:bg-element-fill-hover text-fg-secondary hover:text-fg-primary flex items-center justify-center cursor-pointer"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-            <div class="w-full bg-element-fill-rest ura-toast-progress-track">
-              <div class="ura-toast-progress w-full" />
+            <span class="ura-toast-icon" aria-hidden="true">
+              <ToastToneIcon tone={toast.tone} />
+            </span>
+            <p class="ura-toast-message">{toast.message}</p>
+            <div class="ura-toast-actions">
+              <Show when={toast.actionLabel}>
+                {(label) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toast.onAction?.();
+                      dismissToast(toast.id);
+                    }}
+                    class="ura-toast-action px-3 h-7 rounded-pill border-0 bg-element-fill-rest hover:bg-element-fill-hover text-caption font-label text-fg-primary cursor-pointer"
+                  >
+                    {label()}
+                  </button>
+                )}
+              </Show>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => dismissToast(toast.id)}
+                class="ura-toast-close"
+              >
+                <svg class="ura-toast-timer" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="ura-toast-timer-track" cx="12" cy="12" r="10" />
+                  <circle
+                    class="ura-toast-timer-ring"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke-dasharray={String(TOAST_RING_LENGTH)}
+                    style={{ '--ura-toast-ring-length': String(TOAST_RING_LENGTH) }}
+                  />
+                </svg>
+                <X class="stroke-icon ura-toast-close-icon" aria-hidden="true" />
+              </button>
             </div>
           </div>
         )}
