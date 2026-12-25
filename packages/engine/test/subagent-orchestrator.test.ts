@@ -107,6 +107,26 @@ describe('SubagentOrchestrator two-tier routing & prefix cache parity', () => {
     expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cut)).toBe(false);
   });
 
+  test('names the chats whose subagents are at work, not those whose are done', () => {
+    const orchestrator = new SubagentOrchestrator({});
+    for (const [runId, status] of [
+      ['busy', 'running'],
+      ['next', 'pending'],
+      ['done', 'completed'],
+    ] as const) {
+      orchestrator.trackRun({
+        runId,
+        profileId: 'sub-1',
+        parentThreadId: `chat-${runId}`,
+        status,
+        currentStep: 1,
+        totalSteps: 1,
+        steps: [{ index: 1, label: 'Explore', status: 'running' }],
+      });
+    }
+    expect(orchestrator.activeParentThreadIds()).toEqual(['chat-busy', 'chat-next']);
+  });
+
   test('planRun reserves parallel slots; tracking consumes, release frees, TTL expires', () => {
     let now = 0;
     const orchestrator = new SubagentOrchestrator({ now: () => now });

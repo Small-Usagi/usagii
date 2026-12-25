@@ -1125,6 +1125,13 @@ export class SubagentOrchestrator {
     return [...byId.values()].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
   }
 
+  /** Chats whose subagents are at work, also when the chat's own turn is over. */
+  activeParentThreadIds(): string[] {
+    return [...this.activeRuns.values()]
+      .filter((run) => isActiveStatus(run.status))
+      .map((run) => run.parentThreadId ?? run.runId);
+  }
+
   listRuns(): readonly SubagentRunState[] {
     return [...this.activeRuns.values()];
   }

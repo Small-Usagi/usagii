@@ -89,6 +89,10 @@ export function createUpdateStatus() {
       setBackupFailed(false);
       setState(next);
     }),
+    // Another channel forgets what the last check found.
+    rpc.on('settings.changed', ({ key }) => {
+      if (key === 'updates') load();
+    }),
     rpc.onReconnect(() => {
       setBackupFailed(false);
       stopChecking();

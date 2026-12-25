@@ -119,6 +119,7 @@ function mount(
   const emit = (topic: string, data: unknown): void => {
     if (topic === 'updates.checked') info.last = data as UpdateCheck;
     if (topic === 'updates.state') info.state = data as UpdateState;
+    if (topic === 'settings.changed') info.last = undefined;
     for (const listener of listeners.get(topic) ?? []) listener(data);
   };
   const makeSetting = <T extends object>(
@@ -232,6 +233,18 @@ describe('UpdatesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Download' }));
     await settle();
     expect(page.calls.at(-1)).toEqual({ method: 'updates.open', params: { url: FOUND.url } });
+  });
+
+  test('another channel takes back the update that was found', async () => {
+    const page = mount();
+    await settle();
+    page.emit('updates.checked', { checkId: 'check-1', ...FOUND });
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Download' })).not.toBeNull();
+    page.emit('settings.changed', { key: 'updates', value: { channel: 'stable' }, projects: {} });
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Download' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Check for updates' })).not.toBeNull();
   });
 
   test('welcomes after an update, and saves how updates work', async () => {

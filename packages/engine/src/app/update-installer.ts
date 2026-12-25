@@ -36,6 +36,8 @@ const codeOf = (error: unknown): string => (error instanceof AppError ? error.co
  *   signature; this decides when.
  * - A download never touches a running agent. Installing does, so it needs either no agent at work, or a clear yes.
  * - A backup is made right before every install; without one nothing is installed.
+ * - Installing first gets everything slow done (`update.prepare`, the backup), then looks for working agents again: one
+ *   that started meanwhile is waited for or asked about, never stopped.
  * - `waiting` installs only after two looks in a row without a working agent, so a queued message isn't cut off.
  * @consumers `attachUpdates`, `packages/engine/test/app-updates.test.ts`
  */
@@ -102,7 +104,8 @@ export class UpdateInstaller {
 
   /** A check found `version` (or nothing when current): a different one that was downloaded before is out of date. */
   found(version?: string): void {
-    if (this.version === version || this.busy()) return;
+    // "Restart when done" is a promise about the version that waits; a newer one is found again after the restart.
+    if (this.version === version || this.phase === 'waiting' || this.busy()) return;
     this.set('none');
   }
 
@@ -140,6 +143,14 @@ export class UpdateInstaller {
     }
   }
 
+  /** Forgets a download and deletes it, so it isn't offered or installed at the next start either. */
+  discard(): void {
+    if (this.phase === 'installing') return;
+    if (this.phase === 'downloading') this.stopDownload();
+    void this.deps.host.request('update.discard').catch(() => undefined);
+    this.set('none');
+  }
+
   async install(when: 'now' | 'idle', stopAgents = false): Promise<void> {
     const version = this.version;
     if (!version || (this.phase !== 'ready' && this.phase !== 'waiting')) {
@@ -155,10 +166,25 @@ export class UpdateInstaller {
     }
     this.set('installing', version);
     try {
+      await this.deps.host.request('update.prepare', { version }, { timeoutMs: 120_000 });
+    } catch (error) {
+      this.set(codeOf(error) === 'host_refused' ? 'refused' : 'failed', version);
+      return;
+    }
+    try {
       await this.deps.backup();
     } catch {
+      this.release();
       this.set('ready', version);
       throw new AppError('backup_failed');
+    }
+    // Preparing took a while: an agent may have started since the first look.
+    if (this.deps.working() > 0 && !stopAgents) {
+      this.release();
+      this.quietLooks = 0;
+      this.set(when === 'idle' ? 'waiting' : 'ready', version);
+      if (when === 'idle') return;
+      throw new AppError('agents_working');
     }
     try {
       // Usagii closes when this works, so an answer means it didn't.
@@ -185,6 +211,11 @@ export class UpdateInstaller {
     this.abort = undefined;
     clearTimeout(this.stall);
     abort?.abort();
+    this.release();
+  }
+
+  /** The desktop side stops a download and lets go of a prepared installer. */
+  private release(): void {
     void this.deps.host.request('update.cancel').catch(() => undefined);
   }
 

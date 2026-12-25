@@ -504,7 +504,7 @@ export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle 
     speedTest: async () => {
       await ctx.worker.contextOp('getContextSettings');
     },
-    working: () => ctx.chat.activeTurnCount(),
+    working: () => ctx.profileWork().chats.length,
   });
   // Looked at every hour, so a computer that was asleep at the due time still gets its backup.
   const run = (): void => {
