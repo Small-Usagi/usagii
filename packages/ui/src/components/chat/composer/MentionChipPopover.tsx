@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
-import type { ComposerTriggerPrefix } from '@usagii/shared';
+
 import { createMemo, Show } from 'solid-js';
 import { formatTokenBadge } from '../../../features/composer/trigger-controller';
 import type { MentionDraftPart } from '../../../lib/ordered-draft';
+import { referenceTarget } from '../../../lib/sent-references';
 import {
   AttachmentPreviewCard,
   attachmentTextKind,
@@ -10,6 +11,7 @@ import {
 } from '../../../primitives/controls/AttachmentChip';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { referenceKindLabel } from '../reference-kinds';
 
 export interface MentionChipPopoverProps {
   /** The chip whose preview is open; nothing closes it. */
@@ -17,14 +19,6 @@ export interface MentionChipPopoverProps {
   readonly anchor: () => HTMLElement | undefined;
   readonly onClose: () => void;
 }
-
-const GROUP = {
-  '@': 'composer.trigger.group.agents',
-  '/': 'composer.trigger.group.commands',
-  $: 'composer.trigger.group.skills',
-  '#': 'composer.trigger.group.knowledge',
-  '!': 'composer.trigger.group.workspace',
-} as const satisfies Record<ComposerTriggerPrefix, string>;
 
 /**
  * What a context chip in the message box sends along.
@@ -42,11 +36,14 @@ export function MentionChipPopover(props: MentionChipPopoverProps): JSX.Element 
   const shown = createMemo<MentionDraftPart | undefined>((prev) => props.part ?? prev);
 
   const kind = (part: MentionDraftPart): string =>
-    part.mentionKind === 'file' || part.mentionKind === 'folder'
-      ? t(`chat.composer.attachments.kind.${part.mentionKind}`)
-      : t(GROUP[part.prefix]);
+    referenceKindLabel(t, part.prefix, part.mentionKind);
+  /** A file's path or a commit's id, unless the chip already says it. A session's id tells nobody anything. */
+  const target = (part: MentionDraftPart): string => {
+    const value = part.mentionKind === 'thread' ? '' : referenceTarget(part.ref);
+    return value === part.label ? '' : value;
+  };
   const facts = (part: MentionDraftPart): string[] => [
-    ...(part.label === part.ref ? [] : [part.ref]),
+    ...(target(part) ? [target(part)] : []),
     ...(part.tokenCount
       ? [t('github.chip.tokens', { tokens: formatTokenBadge(part.tokenCount) })]
       : []),

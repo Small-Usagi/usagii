@@ -59,7 +59,7 @@ function mount(change?: SettingsChange, asksEveryTime = false) {
 test('a card offers to remember the answer, unless every call asks', () => {
   const names = ({ view }: ReturnType<typeof mount>) =>
     view.getAllByRole('button').map((button) => button.textContent);
-  expect(names(mount())).toContain('Allow in thread');
+  expect(names(mount())).toContain('Allow in session');
   cleanup();
   expect(names(mount(undefined, true))).toEqual(['Reject', 'Allow once']);
 });
@@ -82,7 +82,7 @@ describe('settings change card', () => {
       ['add', 'Check the tests.'],
       ['same', 'Be kind.'],
     ]);
-    expect(view.queryByRole('button', { name: 'Allow in thread' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Allow in session' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Allow once' }));
     expect(answers).toEqual(['allow_once']);
   });
@@ -99,7 +99,7 @@ describe('settings change card', () => {
 
   test('other approvals keep their card', () => {
     const { view } = mount();
-    expect(view.getByRole('button', { name: 'Allow in thread' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Allow in session' })).toBeTruthy();
     expect(view.container.querySelector('.ura-change-list')).toBeNull();
   });
 

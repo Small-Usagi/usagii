@@ -1,19 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { annotationLabel } from '@usagii/shared';
-import { createEffect, onCleanup, untrack } from 'solid-js';
+import { createEffect, For, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
 import { isGithubMention, removePart, replaceDraftParts } from '../../../lib/ordered-draft';
-import {
-  FileText,
-  GitPullRequest,
-  Globe,
-  Image,
-  IssueDot,
-  MessageSquare,
-  X,
-} from '../../../primitives/icon';
+import { Globe, Image, X } from '../../../primitives/icon';
 import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 import {
   CHIP_ATTR,
   linearLength,
@@ -69,6 +62,7 @@ const withoutSpaces = (text: string): string => text.replace(/\s+/g, '');
  *   in the line where it was attached, and text wraps around it.
  * - Attaching or pasting goes in at the caret. Backspace or Delete next to a chip removes it, as
  *   does its own remove button; undo brings it back.
+ * - A chip shows a name (a session's title, a file's path), never the reference it sends.
  * - Chips are not editable text. The draft keeps them as their own parts, so a session chip still
  *   sends as a session reference and an image chip as an image.
  * - Browser annotation and mention chips are also buttons that open their preview, by mouse or keyboard.
@@ -100,9 +94,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       : part.kind === 'forge_ref'
         ? t(`chat.composer.attachments.kind.${part.kindTag}`)
         : part.kind === 'mention'
-          ? isGithubMention(part)
-            ? t(`chat.composer.attachments.kind.${part.mentionKind}`)
-            : part.prefix
+          ? referenceKindLabel(t, part.prefix, part.mentionKind)
           : part.kind === 'browser_annotation'
             ? t('chat.composer.attachments.kind.browser')
             : '';
@@ -127,11 +119,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       part.kind === 'image'
         ? 'image'
         : part.kind === 'mention'
-          ? isGithubMention(part)
-            ? part.mentionKind
-            : part.prefix === '#'
-              ? 'session'
-              : 'file'
+          ? referenceIcon(part.mentionKind)
           : part.kind === 'browser_annotation'
             ? 'browser'
             : part.kindTag === 'session'
@@ -175,11 +163,9 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.label} · ${t('chat.composer.partDecoding')}`
         : part.kind === 'image' && part.status === 'error'
           ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
-          : part.kind === 'mention' && !isGithubMention(part)
-            ? part.ref
-            : part.kind === 'browser_annotation'
-              ? annotationText(part)
-              : part.label;
+          : part.kind === 'browser_annotation'
+            ? annotationText(part)
+            : part.label;
     const isAnnotation = part.kind === 'browser_annotation';
     el.title = isAnnotation ? label : `${kind}: ${label}`;
     const removeLabel =
@@ -299,8 +285,11 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const read = readEditor(box, props.draft.parts, selectionInBox());
     if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
     const before = read.parts[read.caret.partIndex - 1];
-    // A pull request or issue has no text worth editing: Backspace removes it like any other chip.
-    return before?.kind === 'mention' && !isGithubMention(before) ? before.id : null;
+    // The reference of a pull request, issue or session is not worth editing (a session's is an
+    // internal id): Backspace removes it like any other chip.
+    return before?.kind === 'mention' && !isGithubMention(before) && before.mentionKind !== 'thread'
+      ? before.id
+      : null;
   };
 
   const onFocus = (): void => {
@@ -625,21 +614,17 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
           iconBank = el;
         }}
       >
-        <span data-icon="session">
-          <MessageSquare class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
-        <span data-icon="file">
-          <FileText class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
-        <span data-icon="pr">
-          <GitPullRequest class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
+        <For each={Object.entries(REFERENCE_ICONS)}>
+          {([name, Icon]) => (
+            <span data-icon={name}>
+              <Icon class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </span>
+          )}
+        </For>
         <span data-icon="browser">
           <Globe class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
-        <span data-icon="issue">
-          <IssueDot class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
+
         <span data-icon="image">
           <Image class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>

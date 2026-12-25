@@ -23,7 +23,11 @@ import {
 import { ChatDetailContext } from './components/chat/chat-detail';
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
-import { ThreadSidebar, type ThreadSidebarSubagents } from './components/chat/ThreadSidebar';
+import {
+  readStoredMap,
+  ThreadSidebar,
+  type ThreadSidebarSubagents,
+} from './components/chat/ThreadSidebar';
 import {
   CompactionSummaryDoc,
   type CompactionSummaryTarget,
@@ -836,12 +840,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
         })
       ).paths,
   };
-  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
+  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` sessions/projects, `!`
   // workspace context) over live session data; pills carry refs the engine expands and masks on send.
   onCleanup(
     bindComposerMentionProviders(mentionProviderRegistry, {
       agents: () => subagentSettings.settings().profiles,
-      threads: () => chatSession.threads().filter((t) => !t.archived),
+      threads: () => {
+        const homes = readStoredMap('usagii.threadProjects');
+        const names = new Map(workspaceSession.projects().map((p) => [p.projectId, p.name]));
+        return chatSession
+          .threads()
+          .filter((t) => !t.archived)
+          .map(({ threadId, title }) => ({
+            threadId,
+            title,
+            detail: names.get(homes[threadId] ?? ''),
+          }));
+      },
       projects: () => workspaceSession.projects(),
       searchProject: async (kind, query) =>
         (

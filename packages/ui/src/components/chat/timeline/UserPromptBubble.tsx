@@ -8,7 +8,12 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { githubLabels } from '../../../lib/github-attach';
+import {
+  referencePattern,
+  referenceTarget,
+  type SentReference,
+  sentReferences,
+} from '../../../lib/sent-references';
 import { AttachmentChip } from '../../../primitives/controls/AttachmentChip';
 import {
   Check,
@@ -21,6 +26,7 @@ import {
   MessageSquare,
 } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
 const LONG_PROMPT_LINE_LIMIT = 4;
@@ -35,27 +41,38 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file, session or browser annotation, a `!file:` mention and a `!pr:` or `!issue:` chip. */
+/** How the composer writes an attached file, session or browser annotation, and a `!file:` mention. */
 const REFERENCE =
-  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)|(?<!\S)!(pr|issue):((?:[\w.-]+\/){0,2}\d+)/g;
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/;
 
-/** Message text with each attached file, session, annotation, pull request or issue shown as a chip instead of its raw reference. */
+/**
+ * Message text with everything attached to it shown as a chip under its name instead of its raw
+ * reference. `references` is what went along (`sentReferences`); the same words typed by hand stay words.
+ */
 export function MessageText(props: {
   readonly text: string;
-  readonly github?: ReadonlyMap<string, string>;
+  readonly references?: ReadonlyMap<string, SentReference>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const pieces = createMemo(() => {
     const out: Array<string | { kind: string; target: string; label: string; ref?: string }> = [];
     let end = 0;
-    for (const match of props.text.matchAll(REFERENCE)) {
-      const [raw, attached, attachedTarget = '', name, mentioned, ref = '', github] = match;
-      const title = github ? props.github?.get(raw) : undefined;
-      // Only what really went along is a chip; the same words typed by hand stay words.
-      if (github && !title) continue;
+    const sent = referencePattern(props.references?.keys() ?? []);
+    const pattern = new RegExp(`(${sent ?? '(?!)'})|${REFERENCE.source}`, 'g');
+    for (const match of props.text.matchAll(pattern)) {
+      const [raw, known, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
+      const reference = known ? props.references?.get(known) : undefined;
       if (match.index > end) out.push(props.text.slice(end, match.index));
-      if (github && title) {
-        out.push({ kind: github, target: title, label: title, ref });
+      if (reference && reference.kind !== 'file' && reference.kind !== 'folder') {
+        const label = reference.label || t('chat.composer.attachments.kind.session');
+        out.push({ kind: reference.kind, target: label, label, ref: raw });
+        end = match.index + raw.length;
+        continue;
+      }
+      if (reference) {
+        const path = referenceTarget(raw);
+        const last = path.split('/').filter(Boolean).at(-1) || path;
+        out.push({ kind: reference.kind, target: path, label: last });
         end = match.index + raw.length;
         continue;
       }
@@ -71,23 +88,19 @@ export function MessageText(props: {
     <For each={pieces()}>
       {(piece) => {
         if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
-        if (piece.kind === 'pr' || piece.kind === 'issue') {
+        if (piece.ref) {
+          const Icon = REFERENCE_ICONS[referenceIcon(piece.kind)];
+          const target = piece.kind === 'thread' ? '' : referenceTarget(piece.ref);
           return (
             <AttachmentChip
               title={piece.target}
               data={{ 'data-reference': piece.kind }}
               preview={{
-                kind: t(`chat.composer.attachments.kind.${piece.kind as 'pr' | 'issue'}`),
+                kind: referenceKindLabel(t, piece.ref.charAt(0), piece.kind),
                 title: piece.label,
-                meta: piece.ref ? [piece.ref] : undefined,
+                meta: target && target !== piece.label ? [target] : undefined,
               }}
-              icon={
-                piece.kind === 'pr' ? (
-                  <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <IssueDot class="size-3 shrink-0" aria-hidden="true" />
-                )
-              }
+              icon={<Icon class="size-3 shrink-0" aria-hidden="true" />}
               label={piece.label}
             />
           );
@@ -178,7 +191,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
   const promptText = () => withoutSessionContext(parseUserTurnEnvelope(props.turn.prompt).prompt);
-  const github = createMemo(() => githubLabels(props.turn.prompt));
+  const references = createMemo(() => sentReferences(props.turn.prompt));
   /** What Copy puts on the clipboard: the text parts typed, or the plain prompt. */
   const messageText = () =>
     props.turn.parts.length
@@ -223,7 +236,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
         />
       );
     }
-    return <MessageText text={withoutSessionContext(part.text ?? '')} github={github()} />;
+    return <MessageText text={withoutSessionContext(part.text ?? '')} references={references()} />;
   };
 
   return (
@@ -243,7 +256,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
         >
           <Show
             when={props.turn.parts.length > 0}
-            fallback={<MessageText text={promptText()} github={github()} />}
+            fallback={<MessageText text={promptText()} references={references()} />}
           >
             <For each={props.turn.parts}>{(part) => renderUserPart(part)}</For>
           </Show>

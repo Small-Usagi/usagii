@@ -101,7 +101,7 @@ const ICON = 'stroke-icon w-3.5 h-3.5 shrink-0';
  * - Reuses `<CommandRoot />`, `<CommandInput />`, `<CommandList />`, `<CommandGroup />`,
  *   `<CommandItem />`, and `<CommandEmpty />` with zero custom modal chrome, backdrops, or scrollbars.
  * - Every row is an icon well, a label, an optional muted detail and an optional end note
- *   (`.ura-palette-*`); groups run Actions, View, Open beside the chat, Recent threads, Projects.
+ *   (`.ura-palette-*`); groups run Actions, View, Open beside the chat, Recent sessions, Projects.
  * - All text comes from the i18n catalog (`palette.*`).
  * - Auto-disables every pane under Open beside the chat when `rightPaneCount >= maxRightPanes` (2).
  * @consumers `ModalRegistry` (`'command-palette'`), `AppShell.tsx` (`Ctrl+K` / `Cmd+K`), `command-palette.test.tsx`

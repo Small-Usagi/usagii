@@ -280,7 +280,7 @@ function readStoredSort(): ThreadSortMode {
   }
 }
 
-function readStoredMap(key: string): Record<string, string> {
+export function readStoredMap(key: string): Record<string, string> {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return {};
