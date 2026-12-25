@@ -95,7 +95,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
 
   const step = (number: number, done: boolean): JSX.Element => (
     <span class="ura-set-step" data-done={done ? 'true' : undefined}>
-      {done ? <Check class="stroke-icon w-3.5 h-3.5" /> : number}
+      {done ? <Check class="stroke-icon w-3.5 h-3.5" aria-hidden="true" /> : number}
     </span>
   );
 
@@ -140,7 +140,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
             <Button
               variant="secondary"
               ariaLabel={t('harnessesPage.install.ariaRow', { name: props.name })}
-              disabled={!place().distro || !props.onRunCommand}
+              disabled={!place().distro || !commands().install || !props.onRunCommand}
               onClick={() => run(commands().install)}
             >
               {t('harnessesPage.install.button')}
@@ -155,7 +155,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
           <Button
             variant="secondary"
             ariaLabel={t('harnessesPage.signInAria', { name: props.name })}
-            disabled={!place().works || !props.onRunCommand}
+            disabled={!place().works || !commands().connect || !props.onRunCommand}
             onClick={() => run(commands().connect)}
           >
             {t('harnessesPage.signIn')}

@@ -39,7 +39,7 @@ export const WSL_LOOKUP_SCRIPT = [
   '    /*) [ -f "$name" ] && [ -x "$name" ] && printf \'%s\\t%s\\n\' "$name" "$name"; continue ;;',
   '  esac',
   '  for dir in $paths; do',
-  '    case $dir in /mnt/[a-z]/*) continue ;; esac',
+  '    case $dir in /mnt/[a-z]|/mnt/[a-z]/*) continue ;; esac',
   '    if [ -f "$dir/$name" ] && [ -x "$dir/$name" ]; then',
   '      printf \'%s\\t%s\\n\' "$name" "$dir/$name"',
   '      break',
@@ -254,7 +254,7 @@ export class WslHarnesses {
     // Without an answer nothing is known: not the PATH, and not where the profile's sign-ins are.
     if (found?.exitCode !== 0)
       throw new AcpUnavailableError('binary_not_found', `${distro} did not answer`);
-    const [home = '', engine = '', path = '', ...lines] = found.stdout.split('\n');
+    const [home = '', engine = '', path = '', ...lines] = found.stdout.split(/\r?\n/);
     const accounts = wslAccounts(
       home,
       registry

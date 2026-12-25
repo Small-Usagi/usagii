@@ -244,7 +244,8 @@ export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
  */
 export function wslCommand(command: string, commandDir?: string): string {
   const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-  return `"$SHELL" -lic ${quoted(commandDir ? `PATH="${commandDir}:$PATH" ${command}` : command)}`;
+  const inner = commandDir ? `export PATH=${quoted(commandDir)}:"$PATH"; ${command}` : command;
+  return `"\${SHELL:-/bin/sh}" -lic ${quoted(inner)}`;
 }
 
 /** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */

@@ -216,9 +216,9 @@ describe('HarnessesPage', () => {
     expect(page.view.container.textContent).toContain('You have a project in Ubuntu.');
     fireEvent.click(page.view.getByRole('button', { name: 'Sign in to fx' }));
     expect(page.commands).toEqual([
-      `"$SHELL" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
-      `"$SHELL" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
-      `"$SHELL" -lic 'fx login'`,
+      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
+      `"\${SHELL:-/bin/sh}" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
+      `"\${SHELL:-/bin/sh}" -lic 'fx login'`,
     ]);
     expect(page.places).toEqual(['Ubuntu', 'Ubuntu', 'Ubuntu']);
     expect(page.engine.calls).toEqual([]);

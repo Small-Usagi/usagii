@@ -6,6 +6,7 @@ import {
   getHarnessCliCommands,
   getHarnessIconSpec,
   HARNESS_ICON_CATALOG,
+  wslCommand,
 } from '../src/lib/harness-icon-catalog';
 import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
 
@@ -132,6 +133,13 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('codex').install?.split(' ')).toContain('@openai/codex');
     expect(getHarnessCliCommands('pi').install?.split(' ')).toContain(
       '@earendil-works/pi-coding-agent',
+    );
+  });
+
+  test('wslCommand safely quotes commandDir, exports PATH across pipelines, and falls back when SHELL is unset', () => {
+    expect(wslCommand('fx login')).toBe(`"\${SHELL:-/bin/sh}" -lic 'fx login'`);
+    expect(wslCommand('curl -fsSL https://fx.sh/setup.sh | bash', '/home/a"b$(id)/.bin')).toBe(
+      `"\${SHELL:-/bin/sh}" -lic 'export PATH='\\''/home/a"b$(id)/.bin'\\'':"$PATH"; curl -fsSL https://fx.sh/setup.sh | bash'`,
     );
   });
 });
