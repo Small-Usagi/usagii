@@ -161,9 +161,11 @@ describe('SideChatPane with a quote', () => {
       expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Side Chat');
       expect(container.querySelector('.ura-sidechat-quote-text')?.textContent).toBe(ANCHOR.text);
       expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
-      expect(container.textContent).toContain('Ask a side question. Answers stay in this thread.');
+      expect(container.textContent).toContain(
+        'Ask a side question. Answers stay in this side chat.',
+      );
       // The full composer either way: the note and a two-row box, no compact variant.
-      expect(container.textContent).toContain('Side answers stay in this thread');
+      expect(container.textContent).toContain('Side answers stay in this side chat');
       const box = container.querySelector('.ura-sidechat-composer-input');
       expect(box?.getAttribute('rows')).toBe('2');
       expect(box?.hasAttribute('data-compact')).toBe(false);
@@ -331,10 +333,10 @@ describe('SideChatPane without a quote', () => {
         true,
       );
 
-      // Switch sandboxed permission to Read-only.
+      // Switch sandboxed permission to Ask every time.
       fireEvent.click(getByRole('button', { name: 'Permissions' }));
-      fireEvent.click(getByRole('menuitemradio', { name: /Read-only/i }));
-      expect(modelSelection.permission()).toBe('read_only');
+      fireEvent.click(getByRole('menuitemradio', { name: /Ask every time/i }));
+      expect(modelSelection.permission()).toBe('always');
 
       // Attach a file via the composer attach menu.
       fireEvent.click(getByRole('button', { name: 'Attach or link' }));
@@ -351,7 +353,7 @@ describe('SideChatPane without a quote', () => {
       fireEvent.input(input, { target: { value: 'Review auth.ts' } });
       fireEvent.click(getByRole('button', { name: 'Send' }));
       await waitFor(() => expect(state.sent).toHaveLength(1));
-      expect(state.sent[0]?.permission).toBe('read_only');
+      expect(state.sent[0]?.permission).toBe('always');
       expect(state.sent[0]?.parts?.length).toBeGreaterThanOrEqual(2);
 
       // Promote and Clear become enabled once the sent turn hydrates.

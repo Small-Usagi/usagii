@@ -2,19 +2,20 @@
 
 pub mod ahp_relay;
 pub mod attachment_picker;
+pub mod attention;
 pub mod clipboard_guard;
+pub mod computer;
+pub mod desktop_settings;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod fonts;
-pub mod attention;
-pub mod computer;
 pub mod host_bridge;
 pub mod hotkey;
-pub mod desktop_settings;
 pub mod legacy_migration;
 pub mod memory_governance;
 pub mod native_key_prompt;
+pub mod open_profile;
 pub mod pipe;
 pub mod platform;
 pub mod preview;
@@ -27,6 +28,7 @@ pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_tabs;
 pub mod private_key;
+pub mod profile_switch;
 pub mod protocol;
 pub mod provider_keys;
 pub mod secrets;
@@ -165,7 +167,7 @@ fn resolve_engine_spawn() -> (EngineSpawnConfig, bool) {
     (cfg, cfg!(debug_assertions))
 }
 
-/// Tauri event emitted to `"main"` with the engine link state: `"reconnecting"` or `"online"`.
+/// Tauri event emitted to `"main"` with the engine link state: `"reconnecting"`, `"switching"` or `"online"`.
 pub const ENGINE_STATUS_EVENT: &str = "usagii:engine-status";
 /// Engine (re)start attempts before the shell gives up and quits ("no engine = no shell").
 const ENGINE_START_ATTEMPTS: u32 = 3;
@@ -178,6 +180,8 @@ const WATCHDOG_RESTART_WINDOW: std::time::Duration = std::time::Duration::from_s
 #[derive(Default)]
 struct EngineStatusState {
     reconnecting: std::sync::atomic::AtomicBool,
+    /// The user opened another profile: the engine stops on purpose and comes back with that one.
+    switching: std::sync::atomic::AtomicBool,
 }
 
 impl EngineStatusState {
@@ -186,8 +190,26 @@ impl EngineStatusState {
             .store(reconnecting, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// `false` when a switch is already under way.
+    fn begin_switch(&self) -> bool {
+        !self
+            .switching
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn end_switch(&self) -> bool {
+        self.switching
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn is_switching(&self) -> bool {
+        self.switching.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn as_str(&self) -> &'static str {
-        if self.reconnecting.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.is_switching() {
+            "switching"
+        } else if self.reconnecting.load(std::sync::atomic::Ordering::SeqCst) {
             "reconnecting"
         } else {
             "online"
@@ -368,10 +390,13 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     continue;
                 }
             }
-            if sup.engine_pid() != Some(pid) {
+            let switching = app
+                .try_state::<EngineStatusState>()
+                .is_some_and(|status| status.is_switching());
+            if !switching && sup.engine_pid() != Some(pid) {
                 continue; // replaced by a newer engine (stale restart): watch that one
             }
-            if sup.exit_was_expected() {
+            if !switching && sup.exit_was_expected() {
                 return; // the shell is quitting the engine itself
             }
 
@@ -382,7 +407,7 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
             {
                 recent_restarts.pop_front();
             }
-            if recent_restarts.len() >= WATCHDOG_MAX_RESTARTS {
+            if !switching && recent_restarts.len() >= WATCHDOG_MAX_RESTARTS {
                 let app = app.clone();
                 let detail = format!(
                     "The engine crashed {WATCHDOG_MAX_RESTARTS} times within {} seconds.",
@@ -391,13 +416,14 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                 let _ = tokio::task::spawn_blocking(move || engine_fatal(&app, &detail)).await;
                 return;
             }
-            recent_restarts.push_back(now);
-
-            eprintln!("usagii: engine {pid} exited unexpectedly; restarting");
-            if let Some(status) = app.try_state::<EngineStatusState>() {
-                status.set_reconnecting(true);
+            if !switching {
+                recent_restarts.push_back(now);
+                eprintln!("usagii: engine {pid} exited unexpectedly; restarting");
+                if let Some(status) = app.try_state::<EngineStatusState>() {
+                    status.set_reconnecting(true);
+                }
+                let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "reconnecting");
             }
-            let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "reconnecting");
             match start_engine_with_retries(&sup).await {
                 Ok(info) => {
                     if let Some(vault) = app.try_state::<provider_keys::SystemKeyVault>() {
@@ -406,7 +432,16 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     if let Some(status) = app.try_state::<EngineStatusState>() {
                         status.set_reconnecting(false);
                     }
-                    let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "online");
+                    let switching_now = switching
+                        || app
+                            .try_state::<EngineStatusState>()
+                            .is_some_and(|status| status.is_switching());
+                    if switching_now {
+                        profile_switch::finish(&app).await;
+                    } else {
+                        let _ =
+                            tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "online");
+                    }
                 }
                 Err(err) => {
                     let app = app.clone();
@@ -430,6 +465,23 @@ async fn engine_attach(
     push_stored_keys(&info.pipe_name, &vault).await;
     supervisor.start_genui_listener();
     Ok(info)
+}
+
+/// The open profile. `wait` starts the engine first when that hasn't happened; without it the answer is `None` then.
+#[tauri::command]
+async fn open_profile_id(
+    webview: tauri::Webview,
+    supervisor: State<'_, Supervisor>,
+    wait: bool,
+) -> Result<Option<String>, String> {
+    require_main_window(&webview)?;
+    if wait && open_profile::get().is_none() {
+        supervisor
+            .attach_or_start()
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(open_profile::get())
 }
 
 #[tauri::command]
@@ -628,9 +680,15 @@ async fn provider_key_set_inner(
     if !native_key_prompt::is_valid_provider_id(provider_id) {
         return Err("invalid_provider".to_string());
     }
+    let profile = open_profile::get();
     let Some(mut secret) = native_key_prompt::prompt_provider_key(locale, title).await? else {
         return Ok(false);
     };
+    // The key was meant for the profile that asked for it.
+    if open_profile::get() != profile {
+        native_key_prompt::zeroize(&mut secret);
+        return Ok(false);
+    }
     if vault.set(provider_id, &secret).is_err() {
         native_key_prompt::zeroize(&mut secret);
         return Err(native_key_prompt::safe_failure(locale).to_string());
@@ -944,6 +1002,9 @@ pub mod preview_ipc {
 
 use preview_ipc::{build_preview_status_dto, PreviewBrokerStatusDto, TabFindOpts};
 
+/// What the preview's address is before anything is opened.
+const FIRST_PREVIEW_URL: &str = "http://127.0.0.1:4173/";
+
 struct PreviewRuntimeState {
     attach_nonce: std::sync::Mutex<String>,
     active_target: std::sync::Mutex<Option<String>>,
@@ -1007,7 +1068,7 @@ impl PreviewRuntimeState {
                 preview_tabs::random_nonce("nonce-").unwrap_or_default(),
             ),
             active_target: std::sync::Mutex::new(None),
-            current_url: std::sync::Mutex::new("http://127.0.0.1:4173/".to_string()),
+            current_url: std::sync::Mutex::new(FIRST_PREVIEW_URL.to_string()),
             navigation_generation: std::sync::atomic::AtomicU64::new(1),
             #[cfg(windows)]
             broker_pipe: std::sync::Mutex::new(None),
@@ -1098,14 +1159,19 @@ fn apply_preview_bounds(
                 )
             }
         };
+        let radii = match (bounds.bottom_left_radius, bounds.bottom_right_radius) {
+            (None, None) => (0.0, 0.0),
+            (bl, br) => (bl.unwrap_or(23.0), br.unwrap_or(23.0)),
+        };
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
             bridge.set_target_bounds(preview_wv.label(), px, py, pw, ph);
+            bridge.set_target_corner_radii(preview_wv.label(), radii);
             if bridge.is_target_swapped(preview_wv.label()) {
                 let _ = webview2_bridge::resize_parked_webview(preview_wv, app);
                 return Ok(());
             }
         }
-        preview_com::apply_direct_physical_bounds(app, preview_wv, px, py, pw, ph)
+        webview2_bridge::move_webview_with_region(app, preview_wv, (px, py, pw, ph), radii)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1140,7 +1206,7 @@ async fn preview_open(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (proof, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         if verdict != preview::IsolationVerdict::Proven {
             return Err("automation_blocked".to_string());
@@ -1253,7 +1319,7 @@ async fn preview_navigate(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let state = app
             .try_state::<PreviewRuntimeState>()
@@ -1298,19 +1364,6 @@ async fn preview_set_bounds(
     }
     if let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) {
         apply_preview_bounds(&preview_wv, &bounds)?;
-        #[cfg(windows)]
-        if bounds.bottom_left_radius.is_some() || bounds.bottom_right_radius.is_some() {
-            let radii = (
-                bounds.bottom_left_radius.unwrap_or(23.0),
-                bounds.bottom_right_radius.unwrap_or(23.0),
-            );
-            preview_tabs::apply_preview_corner_clip(
-                &app,
-                &preview_wv,
-                (bounds.x, bounds.y, bounds.width, bounds.height),
-                radii,
-            );
-        }
     }
     Ok(())
 }
@@ -1383,7 +1436,7 @@ async fn preview_broker_status(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let sid = user::current_user_sid().unwrap_or_else(|_| "local".to_string());
         let pipe_name = state
@@ -1473,13 +1526,56 @@ async fn tab_close(
     tab_id: String,
 ) -> Result<(), String> {
     require_main_caller(&webview)?;
-    if !preview_tabs::is_preview_tab_label(&tab_id) {
+    close_preview_tab(&app, &state, &tab_id)
+}
+
+/// Closes the single `"preview"` browser and the automation pipe that holds on to it, so neither its page nor its
+/// cookies reach the next profile. The next `preview_open` makes both again.
+pub(crate) async fn close_single_preview(app: &tauri::AppHandle) {
+    let label = preview::PREVIEW_WINDOW_LABEL;
+    #[cfg(windows)]
+    {
+        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.stop_for_target(app, label);
+        }
+        if let Some(state) = app.try_state::<PreviewRuntimeState>() {
+            let server = state.broker_server.lock().await.take();
+            if let Some(server) = server {
+                let limit = std::time::Duration::from_secs(1);
+                let _ = tokio::time::timeout(limit, server.shutdown()).await;
+            }
+            if let Ok(mut pipe) = state.broker_pipe.lock() {
+                *pipe = None;
+            }
+        }
+    }
+    if let Some(state) = app.try_state::<PreviewRuntimeState>() {
+        if let Ok(mut target) = state.active_target.lock() {
+            *target = None;
+        }
+        if let Ok(mut url) = state.current_url.lock() {
+            *url = FIRST_PREVIEW_URL.to_string();
+        }
+    }
+    if let Some(webview) = app.get_webview(label) {
+        if let Err(err) = webview.close() {
+            eprintln!("usagii: the preview stayed open after a profile switch: {err}");
+        }
+    }
+}
+
+pub(crate) fn close_preview_tab(
+    app: &tauri::AppHandle,
+    state: &TabRuntimeState,
+    tab_id: &str,
+) -> Result<(), String> {
+    if !preview_tabs::is_preview_tab_label(tab_id) {
         return Err("forbidden_target".to_string());
     }
     #[cfg(windows)]
     {
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
-            bridge.stop_for_target(&app, &tab_id);
+            bridge.stop_for_target(app, tab_id);
         }
         let base_dir = app
             .path()
@@ -1491,8 +1587,8 @@ async fn tab_close(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())
-            .and_then(|mut registry| manager.close_tab(&mut registry, &tab_id));
-        state.remove_suspend_lock(&tab_id);
+            .and_then(|mut registry| manager.close_tab(&mut registry, tab_id));
+        state.remove_suspend_lock(tab_id);
         closed?;
     }
     #[cfg(not(windows))]
@@ -1502,8 +1598,8 @@ async fn tab_close(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())
-            .and_then(|mut registry| preview_tabs::tab_close(&mut registry, &tab_id));
-        state.remove_suspend_lock(&tab_id);
+            .and_then(|mut registry| preview_tabs::tab_close(&mut registry, tab_id));
+        state.remove_suspend_lock(tab_id);
         closed?;
     }
     Ok(())
@@ -2590,6 +2686,7 @@ pub fn run() {
             bootstrap_snapshot,
             engine_link_status,
             engine_attach,
+            open_profile_id,
             engine_detach,
             engine_send,
             engine_stream,
@@ -2661,9 +2758,7 @@ pub fn run() {
                 return;
             }
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                if let Some(picks) =
-                    webview.try_state::<attachment_picker::AttachmentPickState>()
-                {
+                if let Some(picks) = webview.try_state::<attachment_picker::AttachmentPickState>() {
                     picks.record_drop(paths);
                 }
             }

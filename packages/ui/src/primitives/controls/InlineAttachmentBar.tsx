@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { FileTypeIcon, Image, Plus, X } from '../icon';
+import { FileTypeIcon, Image, Plus } from '../icon';
 import { Collapse, createFlipList } from '../motion';
+import { AttachmentChip, textExcerptFromDataUrl } from './AttachmentChip';
 import { Button } from './Button';
 
 /** Compact file/image attachment captured via clipboard paste or file picker inside an inline prompt. */
@@ -35,6 +36,13 @@ export interface AttachmentReadTracker {
   readonly reading: () => boolean;
   /** Tracks `read` until it settles (a failed read counts as finished) and returns it. */
   readonly track: <T>(read: Promise<T>) => Promise<T>;
+}
+
+/** `4.7 KB`, `1.2 MB`: an attachment's size for its preview. */
+export function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** Creates an {@link AttachmentReadTracker}. Call it inside a component. */
@@ -197,7 +205,7 @@ export function serializeInlineAttachments(
  * - Owns the hidden `<input type="file" />` inside `primitives/controls/*` so feature modules never render raw inputs.
  * - Caps attached items (`MAX_INLINE_ATTACHMENT_COUNT` in total, enforced by `appendInlineAttachments`) and inline
  *   data URLs (by encoded length) to stay inside GenUI JSON payload bounds. Chips show only the type icon, the
- *   file name and a remove button (no size, no "name only" note). Uses Warm Usagi tokens only.
+ *   file name and a remove button (no size, no "name only" note), each an `<AttachmentChip />`. Uses Warm Usagi tokens only.
  * @consumers `GenUiChoice`, `GenUiResponseBar`, `GenUiPagedPrompt`
  */
 export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Element {
@@ -238,24 +246,31 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
             {(item) => {
               const isImage = item.mimeType.startsWith('image/');
               return (
-                <li class="ura-inline-attach-chip" data-flip-item={item.id}>
-                  <Show
-                    when={isImage}
-                    fallback={<FileTypeIcon path={item.name} class="w-3 h-3 shrink-0" />}
-                  >
-                    <Image class="w-3 h-3 stroke-icon shrink-0 text-fg-muted" aria-hidden="true" />
-                  </Show>
-                  <span class="ura-inline-attach-name truncate">{item.name}</span>
-                  <Show when={!props.disabled}>
-                    <button
-                      type="button"
-                      class="ura-inline-attach-remove"
-                      aria-label={`Remove ${item.name}`}
-                      onClick={() => props.onRemove(item.id)}
-                    >
-                      <X class="w-3 h-3 stroke-icon" aria-hidden="true" />
-                    </button>
-                  </Show>
+                <li class="ura-inline-attach-item" data-flip-item={item.id}>
+                  <AttachmentChip
+                    icon={
+                      isImage ? (
+                        <Image class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />
+                      ) : (
+                        <FileTypeIcon path={item.name} class="w-3 h-3 shrink-0" />
+                      )
+                    }
+                    label={item.name}
+                    title={item.name}
+                    previewLabel={`Preview ${item.name}`}
+                    preview={{
+                      kind: isImage ? 'Image' : 'File',
+                      title: item.name,
+                      meta: [formatAttachmentSize(item.sizeBytes)],
+                      imageUrl: isImage ? item.dataUrl : undefined,
+                      imageAlt: item.name,
+                      excerpt: isImage
+                        ? undefined
+                        : textExcerptFromDataUrl(item.dataUrl, item.mimeType, item.name),
+                    }}
+                    onRemove={props.disabled ? undefined : () => props.onRemove(item.id)}
+                    removeLabel={`Remove ${item.name}`}
+                  />
                 </li>
               );
             }}

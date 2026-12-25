@@ -18,11 +18,11 @@ import { createAppCloseBridge } from './lib/app-close';
 import { createAppRpc } from './lib/app-rpc';
 import { createDesktopSettingsPort } from './lib/desktop-settings';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
-import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
+import { openProfileStorage, storageProfile } from './lib/profile-storage';
 import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
 import { installSpringTokens } from './primitives/motion/springs';
 import { paneRegistry } from './registries';
@@ -46,10 +46,6 @@ try {
 
 // One spring model for CSS and motion/mini: publish --ura-spring-* easings before first paint.
 installSpringTokens(document.documentElement);
-
-const showDiagnostics = shouldShowDiagnostics({
-  DEV: import.meta.env.DEV,
-});
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -116,7 +112,23 @@ function clearBootShell(): void {
   root.replaceChildren();
 }
 
+/**
+ * Gives the window the open profile's stored state before the app reads it. Only someone with more than one profile
+ * waits for the engine here; a switch reloads the window when the engine is already up.
+ */
+async function openStoredProfile(): Promise<void> {
+  if (!inTauri || detachedWindowLabel) return;
+  try {
+    const wait = storageProfile(localStorage) !== undefined;
+    const profileId = await invoke<string | null>('open_profile_id', { wait });
+    if (profileId) openProfileStorage(localStorage, profileId);
+  } catch (error) {
+    console.warn("the profile's window state could not be opened", error);
+  }
+}
+
 async function bootstrap(): Promise<() => void> {
+  await openStoredProfile();
   if (detachedWindowLabel && detachedPaneIpc) {
     const payload: DetachedWindowPayload | null = await detachedPaneIpc
       .getDetachedPayload(detachedWindowLabel)
@@ -145,7 +157,6 @@ async function bootstrap(): Promise<() => void> {
         </Loading>
       ) : (
         <AppShell
-          showDiagnostics={showDiagnostics}
           ipc={createEngineIpc(
             (cmd, args) => invoke(cmd, args),
             inTauri

@@ -139,8 +139,8 @@ function seqGreater(a: string, b: string): boolean {
  *   watchdog (5 s) or a failed send also rolls back. When not live it returns `not_connected`
  *   without side effects so callers can fall back to v1.
  * - Disconnects reconnect with exponential backoff until `disconnect`/`dispose`.
- * @consumers `createChatSession` (AHP-first actions, v1 refresh on frames); `AppShell`
- *   (development Diagnostics engine-link status); packages/ui/test/ahp-client.test.ts.
+ * @consumers `createChatSession` (AHP-first actions, v1 refresh on frames); `AppShell`;
+ *   packages/ui/test/ahp-client.test.ts.
  */
 export function createAhpClient(port: AhpClientPort, options: AhpClientOptions = {}): AhpClient {
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));

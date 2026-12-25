@@ -1,23 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { encodeMessage, PROTOCOL_VERSION, ProtocolError } from '@usagii/shared';
-import { shouldShowDiagnostics } from '../src/lib/diagnostics-gate';
 import { createEngineIpc, type InvokeFn } from '../src/lib/engine-ipc';
-
-describe('shouldShowDiagnostics (R12 gating)', () => {
-  test('shows in DEV mode even without the build flag', () => {
-    expect(shouldShowDiagnostics({ DEV: true })).toBe(true);
-  });
-
-  test('ignores the legacy flag in packaged builds', () => {
-    expect(shouldShowDiagnostics({ DEV: false, VITE_USAGII_DIAGNOSTICS: '1' })).toBe(false);
-  });
-
-  test('hidden by default in packaged builds', () => {
-    expect(shouldShowDiagnostics({ DEV: false })).toBe(false);
-    expect(shouldShowDiagnostics({ DEV: false, VITE_USAGII_DIAGNOSTICS: '0' })).toBe(false);
-    expect(shouldShowDiagnostics({})).toBe(false);
-  });
-});
 
 describe('createEngineIpc (R4 UI-side decode validation)', () => {
   test('encodes outbound status request and decodes valid engine.status reply', async () => {

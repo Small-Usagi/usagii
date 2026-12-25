@@ -17,6 +17,7 @@ import {
   ActionCardGrid,
   type ActionCardItem,
   DashedAddButton,
+  ExpandingSearch,
   IconButton,
 } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -33,8 +34,9 @@ import {
   ToolsSection,
   useMcpServers,
 } from './mcp/McpParts';
-import { useSubpage } from './shared/ItemList';
-import { ResetSection, rowIcon, SearchField } from './shared/SettingsRows';
+import { ListHead, useSubpage } from './shared/ItemList';
+import { ResetSection, rowIcon } from './shared/SettingsRows';
+import { CardSkeleton } from './shared/Skeletons';
 
 const VENDORS = Object.keys(MCP_INTEGRATIONS) as McpVendor[];
 /** Services that know no sign-in for other apps: the login of their own command line tool is used. */
@@ -187,16 +189,16 @@ function IntegrationList(props: {
   });
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-int ura-set-page-in">
+    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-int">
       <CallError api={props.api} />
       <Show when={connected().length > 0}>
         <section class="ura-set-section" aria-labelledby="ura-set-h-connected">
-          <div class="ura-set-section-head">
-            <h3 id="ura-set-h-connected" class="ura-set-section-title">
-              {t('integrations.connected')}
-            </h3>
-            <p class="ura-set-section-note">{t('mcp.list.note')}</p>
-          </div>
+          <ListHead
+            first
+            id="ura-set-h-connected"
+            title={t('integrations.connected')}
+            note={t('mcp.list.note')}
+          />
           <ActionCardGrid
             ariaLabel={t('integrations.connected')}
             animated
@@ -206,17 +208,27 @@ function IntegrationList(props: {
           />
         </section>
       </Show>
+      <Show when={!props.api.ready() && !props.api.loadFailed()}>
+        <section class="ura-set-section">
+          <ListHead
+            first
+            id="ura-set-h-loading"
+            title={t('integrations.available')}
+            note={t('integrations.available.note')}
+          />
+          <CardSkeleton />
+        </section>
+      </Show>
       <Show when={props.api.ready() && connected().length < VENDORS.length}>
         <section class="ura-set-section" aria-labelledby="ura-set-h-available" data-flip-item="">
-          <div class="ura-set-section-head ura-set-role-head">
-            <div>
-              <h3 id="ura-set-h-available" class="ura-set-section-title">
-                {t('integrations.available')}
-              </h3>
-              <p class="ura-set-section-note">{t('integrations.available.note')}</p>
-            </div>
-            <SearchField label={t('integrations.search')} value={query()} onInput={setQuery} />
-          </div>
+          <ListHead
+            first={connected().length === 0}
+            id="ura-set-h-available"
+            title={t('integrations.available')}
+            note={t('integrations.available.note')}
+          >
+            <ExpandingSearch label={t('integrations.search')} value={query()} onInput={setQuery} />
+          </ListHead>
           <ActionCardGrid
             ariaLabel={t('integrations.available')}
             animated
@@ -261,7 +273,7 @@ function IntegrationPage(props: {
     logins().filter((login) => !server().accounts.some((account) => account.login === login)),
   );
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('integrations.sections')}
         tabs={TABS.map((id) => ({

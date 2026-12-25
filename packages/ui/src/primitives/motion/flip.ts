@@ -15,6 +15,8 @@ export interface FlipListOptions {
   readonly enterFrom?: string;
   /** Animate removed items out with a positioned ghost (default true). */
   readonly exitGhosts?: boolean;
+  /** Items something else moves right now, e.g. a pointer: they are tracked but not animated. */
+  readonly held?: (item: HTMLElement) => boolean;
 }
 
 interface Box {
@@ -45,8 +47,9 @@ function boxOf(el: HTMLElement): Box {
  * - Added items fade/rise in; removed items leave an inert, absolutely positioned ghost that fades out.
  * - Layout positions use `offsetLeft/Top` (transform-free) and in-flight transforms are folded in, so
  *   interrupted moves never jump.
+ * - `held` items keep their position up to date but never animate, so a dragged item can follow the pointer.
  * - No-op under reduced motion or without WAAPI.
- * @consumers `PaneTabBar`, `BrowserTabStrip`, `Tabs`, `ModelHarnessStrip`, `ThreadSidebar`, `ProjectThreadGroup`, `SidebarGroupBlock`
+ * @consumers `createListDrag`, `PaneTabBar`, `BrowserTabStrip`, `Tabs`, `ModelHarnessStrip`, `ThreadSidebar`, `ProjectThreadGroup`, `SidebarGroupBlock`
  */
 export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement) => void {
   const spring = options.spring ?? 'soft';
@@ -135,6 +138,7 @@ export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement)
         const prev = boxes.get(item);
         const next = boxOf(item);
         boxes.set(item, next);
+        if (options.held?.(item)) continue;
         if (!prev) {
           void motionAnimate(item, { opacity: [0, 1], transform: [enterFrom, 'none'] }, { spring });
           continue;

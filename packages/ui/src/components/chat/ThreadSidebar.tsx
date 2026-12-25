@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type {
+  ProjectSharing,
   SearchHitItem,
   SubagentRunState,
   ThreadFilter,
@@ -124,6 +125,10 @@ export interface ThreadSidebarProps {
   readonly workspaceSession?: WorkspaceSession;
   readonly parallelSession?: ParallelSession;
   readonly pickDirectory?: DirectoryPickerFn;
+  /** Adds "Import from other agents" to the Add project menu. */
+  readonly onImportAgents?: () => void;
+  /** Project of each imported chat, by chat id. Where the user moved a chat comes first. */
+  readonly importedProjects?: Readonly<Record<string, string>>;
   readonly onCreateProjectThread?: (
     projectId: string,
     worktree: boolean,
@@ -145,6 +150,10 @@ export interface ThreadSidebarProps {
   readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
+  /** What all profiles have of a project; `undefined` while there is nobody to share with. */
+  readonly projectSharing?: (projectId: string) => ProjectSharing | undefined;
+  /** Sharing sessions is confirmed here first. */
+  readonly onShareProject?: (projectId: string, share: ProjectSharing) => void;
   /**
    * `'archive'` shows the archived sessions pane: the archived sessions filed by project, under a
    * back button, with no new-session actions. Defaults to `'sessions'`.
@@ -271,7 +280,7 @@ function readStoredSort(): ThreadSortMode {
   }
 }
 
-function readStoredMap(key: string): Record<string, string> {
+export function readStoredMap(key: string): Record<string, string> {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return {};
@@ -433,8 +442,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     () => reloadThreadTitleOverrides(),
   );
   const titleOverrides = threadTitleOverrides;
-  const [threadProjects, setThreadProjects] = createSignal<Record<string, string>>(
+  const [storedProjects, setStoredProjects] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadProjects'),
+  );
+  const threadProjects = createMemo(
+    (): Readonly<Record<string, string>> => ({ ...props.importedProjects, ...storedProjects() }),
   );
   const [threadWorktrees, setThreadWorktrees] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadWorktrees'),
@@ -457,6 +469,24 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     readonly id: string;
     readonly label: string;
   } | null>(null);
+  const [pendingShare, setPendingShare] = createSignal<{
+    readonly id: string;
+    readonly label: string;
+  } | null>(null);
+  const confirmShare = (): void => {
+    const pending = pendingShare();
+    setPendingShare(null);
+    if (pending) props.onShareProject?.(pending.id, 'sessions');
+  };
+  const shareTitle = (): string => {
+    const name = pendingShare()?.label ?? '';
+    const count = (props.session.threads() ?? []).filter(
+      (item) => threadProjects()[item.threadId] === pendingShare()?.id,
+    ).length;
+    if (count === 0) return t('chat.threads.shareSessionsTitle.none', { name });
+    if (count === 1) return t('chat.threads.shareSessionsTitle.one', { name });
+    return t('chat.threads.shareSessionsTitle.many', { name, count });
+  };
   const confirmRemoval = (): void => {
     const pending = pendingRemoval();
     setPendingRemoval(null);
@@ -550,10 +580,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     if ((folderState().threadFolders[threadId] ?? null) !== folderId) {
       updateFolders((current) => setThreadFolder(current, threadId, folderId));
     }
-    setThreadProjects((prev) => {
+    setStoredProjects((prev) => {
       const updated = { ...prev };
-      if (projectId === null) delete updated[threadId];
-      else updated[threadId] = projectId;
+      if (projectId !== null) updated[threadId] = projectId;
+      // An empty entry keeps an imported chat out of the project it came from.
+      else if (props.importedProjects?.[threadId]) updated[threadId] = '';
+      else delete updated[threadId];
       writeStoredMap('usagii.threadProjects', updated);
       return updated;
     });
@@ -1085,6 +1117,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
               ? () => setPendingRemoval({ id: projectId, label: proj().name })
               : undefined
           }
+          sharing={props.projectSharing?.(projectId)}
+          onShare={
+            props.onShareProject
+              ? (share) =>
+                  share === 'sessions'
+                    ? setPendingShare({ id: projectId, label: proj().name })
+                    : props.onShareProject?.(projectId, share)
+              : undefined
+          }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
           onCreateThread={(worktree) => void createProjectThread(projectId, worktree)}
           renderThreadRow={renderThreadRow}
@@ -1360,6 +1401,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
                 creatingProjectThread={props.creatingProjectThread}
                 onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
+                onImportAgents={props.onImportAgents}
                 onBusyChange={setAddingProject}
                 onClose={() => setAddProjectOpen(false)}
               />
@@ -1420,7 +1462,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       <div class="ura-sidebar-group-header ura-sidebar-project-header">
                         <button
                           type="button"
-                          aria-label={t('chat.threads.projectGroup')}
+                          aria-label={t('chat.threads.chatGroup')}
                           aria-expanded={groupOpen() ? 'true' : 'false'}
                           aria-controls={groupId}
                           data-icon-size="14"
@@ -1442,7 +1484,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                           onClick={() => setGroupOpen((prev) => !prev)}
                           class="flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
                         >
-                          <span class="truncate">{t('chat.threads.projectGroup')}</span>
+                          <span class="truncate">{t('chat.threads.chatGroup')}</span>
                         </button>
                         <Show when={showActive()}>
                           <div class="ura-sidebar-group-trail">
@@ -1450,10 +1492,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                               <button
                                 type="button"
                                 aria-label={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 title={t('chat.threads.newInProject', {
-                                  project: t('chat.threads.projectGroup'),
+                                  project: t('chat.threads.chatGroup'),
                                 })}
                                 data-icon-size="14"
                                 onClick={handleNewWorkspaceThread}
@@ -1484,7 +1526,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 />
                                 <span class="truncate">
                                   {t('chat.threads.newInProject', {
-                                    project: t('chat.threads.projectGroup'),
+                                    project: t('chat.threads.chatGroup'),
                                   })}
                                 </span>
                               </button>
@@ -1581,7 +1623,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             ? {
                 value: segmentProjectId(),
                 options: [
-                  { id: '', label: t('chat.threads.projectGroup') },
+                  { id: '', label: t('chat.threads.chatGroup') },
                   ...projectsList().map((project) => ({
                     id: project.projectId,
                     label: project.name,
@@ -1594,11 +1636,38 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       />
 
       <ModalShell
+        open={pendingShare() !== null}
+        size="sm"
+        closeLabel={t('primitive.close')}
+        title={shareTitle()}
+        onClose={() => setPendingShare(null)}
+        footer={
+          <>
+            <Button size="xs" variant="secondary" onClick={() => setPendingShare(null)}>
+              {t('chat.threads.removalCancel')}
+            </Button>
+            <Button size="xs" variant="primary" onClick={confirmShare}>
+              {t('chat.threads.shareSessionsConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <ul class="m-0 flex list-disc flex-col gap-2 pl-4 text-caption text-fg-secondary">
+          <li>{t('chat.threads.shareSessionsPoint.all')}</li>
+          <li>{t('chat.threads.shareSessionsPoint.secrets')}</li>
+          <li>{t('chat.threads.shareSessionsPoint.signIns')}</li>
+        </ul>
+      </ModalShell>
+      <ModalShell
         open={pendingRemoval() !== null}
         size="sm"
         closeLabel={t('primitive.close')}
         title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
-        description={t('chat.threads.removeProjectConfirmBody')}
+        description={t(
+          (props.projectSharing?.(pendingRemoval()?.id ?? '') ?? 'nothing') !== 'nothing'
+            ? 'chat.threads.removeSharedProjectConfirmBody'
+            : 'chat.threads.removeProjectConfirmBody',
+        )}
         onClose={() => setPendingRemoval(null)}
         footer={
           <>

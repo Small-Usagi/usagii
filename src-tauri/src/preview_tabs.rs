@@ -580,7 +580,7 @@ impl TabWindowManager {
             return Err("forbidden_target".to_string());
         }
         let main_dir = self.base_dir.join("main-webview2");
-        let preview_dir = crate::preview::preview_data_directory(&self.base_dir);
+        let preview_dir = crate::open_profile::open_browser_dir(&self.base_dir)?;
         crate::preview::validate_preview_data_directory(&main_dir, &preview_dir)?;
         let parsed = tauri::Url::parse(url).map_err(|_| "forbidden_target".to_string())?;
         let main_window = self
@@ -597,6 +597,7 @@ impl TabWindowManager {
         let builder = tauri::WebviewBuilder::new(label, tauri::WebviewUrl::External(parsed))
             .data_directory(preview_dir.clone())
             .additional_browser_args(&crate::preview::production_preview_browser_args())
+            .scroll_bar_style(crate::preview::PREVIEW_SCROLL_BAR_STYLE)
             .devtools(false)
             .initialization_script(crate::preview_events::key_relay_script(&relay_token))
             .on_navigation(move |target| {
@@ -733,9 +734,12 @@ impl TabWindowManager {
                     return Ok(());
                 }
             }
-            crate::preview_com::apply_direct_physical_bounds(&self.app, &webview, px, py, pw, ph)?;
-            apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
-            Ok(())
+            crate::webview2_bridge::move_webview_with_region(
+                &self.app,
+                &webview,
+                (px, py, pw, ph),
+                corner_radii,
+            )
         }
         #[cfg(not(target_os = "windows"))]
         {

@@ -1,3 +1,4 @@
+import type { BrowserAnnotationAttachment } from '../src/browser-annotation';
 import type {
   JsonPatchOp,
   McpUiResourceDescriptor,
@@ -24,11 +25,9 @@ import type {
   VaultHandleRecord,
 } from '../src/m8-protocol';
 import type {
-  AnnotationSendPreview,
   BaselineKey,
   DeviceDescriptor,
   E2ERunResult,
-  FrozenAnnotationRecord,
   PreviewBrokerMessage,
 } from '../src/preview-protocol';
 import type { Message } from '../src/protocol';
@@ -85,8 +84,7 @@ export type NoSecretKeysPreview = AssertNever<
   Offending<
     DeepKeys<
       | PreviewBrokerMessage
-      | FrozenAnnotationRecord
-      | AnnotationSendPreview
+      | BrowserAnnotationAttachment
       | E2ERunResult
       | DeviceDescriptor
       | BaselineKey

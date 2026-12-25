@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  annotationLabelsSchema,
+  annotationModeSchema,
+  annotationStateSchema,
+  annotationThemeSchema,
+  browserAnnotationAttachmentSchema,
+} from './browser-annotation';
 
 const PROTOCOL_VERSION = 1 as const;
 const messageId = z.string().min(1).max(64);
@@ -83,7 +90,7 @@ function envelope<T extends string, P extends z.ZodType>(type: T, payload: P) {
 
 /**
  * @primitive Browser control & credential frames (`browser.bridge.*`, `browser.host.*`,
- * `browser.control.*`, `browser.credential.*`)
+ * `browser.control.*`, `browser.credential.*`, `browser.annotation.*`)
  * @invariants
  * - No frame has a field that can carry a secret: every payload is a strict object, a credential
  *   request/receipt names only the origin, the field and an opaque id, and a receipt never reports
@@ -92,6 +99,9 @@ function envelope<T extends string, P extends z.ZodType>(type: T, payload: P) {
  *   nonce) are webview-forbidden in `src-tauri/src/protocol.rs`; neither is ever broadcast.
  * - `browser.control.state`, `browser.credential.request` and `browser.credential.receipt` are
  *   pushes; a reply to `browser.control.get` / `.action` reuses the request id.
+ * - `browser.annotation.set` is answered by `browser.annotation.state`, which is also pushed whenever
+ *   the tool changes on its own; `browser.annotation.created` is a push and carries a blob digest,
+ *   never image bytes.
  * @consumers `BrowserAgentService`, `mcp-spawn-bridge.ts`, `EnginePipeServer`, `engine-ipc.ts`,
  * `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`
  */
@@ -165,6 +175,21 @@ export const browserControlMessageSchema = z.discriminatedUnion('type', [
       origin,
     }),
   ),
+  envelope(
+    'browser.annotation.set',
+    z.strictObject({
+      tabId,
+      mode: annotationModeSchema,
+      pinned: z.boolean(),
+      theme: annotationThemeSchema,
+      labels: annotationLabelsSchema,
+    }),
+  ),
+  envelope('browser.annotation.state', annotationStateSchema),
+  envelope(
+    'browser.annotation.created',
+    z.strictObject({ tabId, annotation: browserAnnotationAttachmentSchema }),
+  ),
 ]);
 export type BrowserControlMessage = z.infer<typeof browserControlMessageSchema>;
 
@@ -179,4 +204,7 @@ export const BROWSER_CONTROL_MESSAGE_TYPES = [
   'browser.credential.request',
   'browser.credential.cancel',
   'browser.credential.receipt',
+  'browser.annotation.set',
+  'browser.annotation.state',
+  'browser.annotation.created',
 ] as const;

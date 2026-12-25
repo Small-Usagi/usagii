@@ -15,6 +15,7 @@ import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import type { ContextSession } from '../src/lib/context-session';
 import { createProjectSettings } from '../src/lib/project-settings';
+import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { ProjectPage } from '../src/pages/settings/ProjectPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
 import { parseEnvLines } from '../src/pages/settings/shared/VariableList';
@@ -50,7 +51,13 @@ const APP: Record<string, Record<string, unknown>> = {
   agents: { defaultId: 'builder', agents: [...BUILTIN_AGENTS] },
 };
 
-function mount(options: { readonly projects?: boolean; readonly rulesFail?: boolean } = {}) {
+function mount(
+  options: {
+    readonly projects?: boolean;
+    readonly rulesFail?: boolean;
+    readonly missing?: readonly string[];
+  } = {},
+) {
   const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>({});
   const settings = {
     setting: (key: string) => ({
@@ -83,6 +90,7 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
 
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   let names: string[] = ['API_URL'];
+  const missingNow = () => (options.missing ?? []).filter((name) => !names.includes(name));
   const rpc = {
     call: async (method: string, params: Record<string, unknown>) => {
       calls.push({ method, params });
@@ -93,13 +101,13 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
           if (options.rulesFail) throw new AppCallError('changed_on_disk', 'changed');
           return { text: params.text, revision: 'r2' };
         case 'project.env':
-          return { names };
+          return { names, missing: missingNow() };
         case 'project.setEnv':
           names = [...names.filter((name) => name !== params.from), params.name as string];
-          return { names };
+          return { names, missing: missingNow() };
         case 'project.removeEnv':
           names = names.filter((name) => name !== params.name);
-          return { names };
+          return { names, missing: missingNow() };
         case 'mcp.list':
           return {
             servers: [
@@ -132,6 +140,7 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
           <PrimitiveI18nProvider i18n={createI18n('en')}>
             <ProjectPage
               projects={() => (options.projects === false ? [] : all)}
+              workspace={{} as WorkspaceSession}
               activeProjectId={() => '2'}
               appearance={() => ({ activeTurnSendMode: 'steer', visualResponses: true })}
               newSession={() => ({ model: null, permission: 'ask' })}
@@ -171,7 +180,10 @@ describe('ProjectPage', () => {
   test('says how to begin when there is no project', async () => {
     const page = mount({ projects: false });
     await settle();
-    expect(page.view.container.textContent).toContain('Add a project from the sidebar');
+    expect(page.view.container.textContent).toContain('A project can have its own model');
+    fireEvent.click(page.view.getByRole('button', { name: 'Add project' }));
+    await settle();
+    expect(document.body.textContent).toContain('Import from local folder');
   });
 
   test('a row follows the app until changed here, names the app value and goes back to it', async () => {
@@ -206,13 +218,13 @@ describe('ProjectPage', () => {
   test('agents and MCP servers can be switched for this project', async () => {
     const page = mount();
     await settle();
-    fireEvent.click(page.view.getByRole('switch', { name: 'Use Reviewer in Two' }));
+    fireEvent.click(page.view.getByRole('switch', { name: 'Use Ask in Two' }));
     fireEvent.click(page.view.getByRole('switch', { name: 'Use Notes in Two' }));
     await settle();
     expect(page.own()[`project@${TWO}`]).toEqual({ agents: { reviewer: false } });
     expect(page.row('reset').textContent).toContain('(2)');
     // The last agent in the menu stays; a service nobody signed in to isn't listed.
-    const last = page.view.getByRole('switch', { name: 'Use Builder in Two' });
+    const last = page.view.getByRole('switch', { name: 'Use Build in Two' });
     expect(last.hasAttribute('disabled')).toBe(true);
     expect(page.view.queryByRole('switch', { name: 'Use Linear in Two' })).toBeNull();
   });
@@ -274,6 +286,27 @@ describe('ProjectPage', () => {
       params: { project: TWO, name: 'STAGE', value: 'x' },
     });
     expect((page.view.getByLabelText('Value of STAGE') as HTMLInputElement).value).toBe('');
+  });
+
+  test('a variable only another profile has asks for its value, and leaves the row alone until then', async () => {
+    const page = mount({ missing: ['TOKEN'] });
+    await settle();
+    const value = page.view.getByLabelText('Value of TOKEN') as HTMLInputElement;
+    expect(value.placeholder).toBe('Set in another profile. Enter a value');
+    fireEvent.keyDown(value, { key: 'Enter' });
+    await settle();
+    expect(page.view.queryByRole('alert')).toBeNull();
+    expect(page.calls.some((call) => call.method === 'project.setEnv')).toBe(false);
+    fireEvent.input(value, { target: { value: 'x' } });
+    fireEvent.keyDown(value, { key: 'Enter' });
+    await settle();
+    expect(page.calls).toContainEqual({
+      method: 'project.setEnv',
+      params: { project: TWO, name: 'TOKEN', value: 'x' },
+    });
+    expect((page.view.getByLabelText('Value of TOKEN') as HTMLInputElement).placeholder).toBe(
+      'Saved. Type to replace',
+    );
   });
 
   test('checks need a command first and are saved for the shown project', async () => {

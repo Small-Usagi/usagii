@@ -1,6 +1,7 @@
 import {
+  type ChatPermission,
+  chatPermission,
   modelIdSchema,
-  type PermissionLevel,
   permissionLevelSchema,
   type ReasoningEffort,
   reasoningEffortSchema,
@@ -46,7 +47,8 @@ export interface ComposerPreferences {
   readonly providers?: Readonly<Record<string, string>>;
   readonly favorites: Readonly<Record<string, true>>;
   readonly effort: ReasoningEffort | null;
-  readonly permission: PermissionLevel | null;
+  /** What new sessions start with, set in Settings; `null` asks on writes. A chat keeps its own choice. */
+  readonly defaultPermission: ChatPermission | null;
   readonly harnessPicker: HarnessPickerPreferences;
   /** Last active route + harness so reopening Usagii resumes where you left off. */
   readonly lastTarget?: ComposerTarget;
@@ -140,7 +142,7 @@ export function readComposerPreferences(port: ComposerStoragePort): ComposerPref
     models: {},
     favorites: {},
     effort: null,
-    permission: null,
+    defaultPermission: null,
     harnessPicker: EMPTY_HARNESS_PICKER,
   };
   try {
@@ -148,7 +150,9 @@ export function readComposerPreferences(port: ComposerStoragePort): ComposerPref
     if (!raw) return empty;
     const value = JSON.parse(raw) as Record<string, unknown> | null;
     const effort = reasoningEffortSchema.safeParse(value?.effort);
-    const permission = permissionLevelSchema.safeParse(value?.permission);
+    const permission = permissionLevelSchema.safeParse(value?.defaultPermission);
+    // Older versions kept the last pick as `permission`. Only its strictest level carries over as a default.
+    const wasReadOnly = value?.permission === 'read_only';
     const harnessPicker = Object.fromEntries(entries(value?.harnessPicker));
     const models = entries(value?.models).flatMap(([key, id]) => {
       const parsed = modelIdSchema.safeParse(id);
@@ -172,7 +176,11 @@ export function readComposerPreferences(port: ComposerStoragePort): ComposerPref
         ),
       ),
       effort: effort.success ? effort.data : null,
-      permission: permission.success ? permission.data : null,
+      defaultPermission: permission.success
+        ? chatPermission(permission.data)
+        : wasReadOnly
+          ? 'always'
+          : null,
       harnessPicker: {
         order: harnessIds(harnessPicker.order),
         hidden: harnessIds(harnessPicker.hidden),

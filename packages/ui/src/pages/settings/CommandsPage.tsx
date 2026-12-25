@@ -22,6 +22,7 @@ import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './s
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type View =
   | { readonly kind: 'list' }
@@ -181,10 +182,13 @@ export function CommandsPage(): JSX.Element {
                 <Show when={sorted().rest.length > 0}>
                   <CommandList label={t('commands.list.title')} items={sorted().rest} />
                 </Show>
+                <Show when={!ready()}>
+                  <ListSkeleton />
+                </Show>
                 <DashedAddButton
                   bare
                   label={t('commands.add.label')}
-                  empty={ownCommands().length === 0}
+                  empty={ready() && ownCommands().length === 0}
                   emptyTitle={t('commands.empty.title')}
                   emptyDescription={t('commands.empty.description')}
                   onClick={() => setView({ kind: 'add' })}
@@ -366,7 +370,7 @@ function AddCommand(props: {
   };
   useLeaveGuard(() => Object.values(values()).some((text) => text.trim() !== ''), submit, busy);
   return (
-    <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+    <div class="ura-set-sections ura-set-sections-single ura-set-form">
       <CommandFields
         isNew
         values={values()}
@@ -527,7 +531,7 @@ function EditCommand(props: {
   };
 
   return (
-    <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+    <div class="ura-set-sections ura-set-sections-single">
       <CommandFields
         values={values()}
         problems={problems()}

@@ -5,6 +5,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
+  AGENT_SKILLS_MAX,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
@@ -25,6 +26,7 @@ import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './s
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
 type SkillOrigin = SkillItem['origins'][number];
@@ -271,6 +273,15 @@ export function SkillsPage(): JSX.Element {
     const { [key]: _dropped, ...rest } = groups();
     void setting.save({ groups: group ? { ...rest, [key]: group } : rest });
   };
+  /** Automatic skills past what an agent is told about; those of other apps' folders are found by those apps. */
+  const leftOut = createMemo(
+    () =>
+      skills().filter(
+        (skill) =>
+          skill.use === 'auto' && skill.scope !== 'plugin' && skill.origins.includes('usagii'),
+      ).length - AGENT_SKILLS_MAX,
+  );
+  const loading = (): boolean => !ready() && loadError() === null;
   const builtIn = createMemo(() => skills().filter((skill) => skill.scope === 'builtin'));
   const sorted = createMemo(() =>
     groupItems(
@@ -331,14 +342,22 @@ export function SkillsPage(): JSX.Element {
                 {t('skills.error.use')}
               </p>
             </Show>
-            <Show when={builtIn().length > 0}>
+            <Show when={leftOut() > 0}>
+              <p class="ura-set-section-note" role="status">
+                {t('skills.leftOut', { max: AGENT_SKILLS_MAX, count: leftOut() })}
+              </p>
+            </Show>
+            <Show when={loading() || builtIn().length > 0}>
               <section class="ura-set-section" aria-labelledby="ura-set-h-usagii-skills">
                 <ListHead
+                  first
                   id="ura-set-h-usagii-skills"
                   title={t('slash.group.usagii')}
                   note={t('settingsShared.group.builtIn')}
                 />
-                <SkillList label={t('slash.group.usagii')} items={builtIn()} />
+                <Show when={!loading()} fallback={<ListSkeleton />}>
+                  <SkillList label={t('slash.group.usagii')} items={builtIn()} />
+                </Show>
               </section>
             </Show>
             <For each={sorted().groups} keyed={(group) => group.name}>
@@ -351,6 +370,7 @@ export function SkillsPage(): JSX.Element {
             </For>
             <section class="ura-set-section" aria-labelledby="ura-set-h-skills">
               <ListHead
+                first={!loading() && builtIn().length === 0}
                 id="ura-set-h-skills"
                 title={t('skills.list.title')}
                 note={t('skills.list.note')}
@@ -374,6 +394,9 @@ export function SkillsPage(): JSX.Element {
                 <p class="ura-set-error-text" role="status">
                   {t('skills.error.open_folder')}
                 </p>
+              </Show>
+              <Show when={loading()}>
+                <ListSkeleton />
               </Show>
               <Show when={sorted().rest.length > 0}>
                 <SkillList label={t('skills.list.title')} items={sorted().rest} />
@@ -543,7 +566,7 @@ function AddSkill(props: {
   const saveKey = onSaveKey(() => void submit());
   useLeaveGuard(() => Object.values(values()).some((text) => text.trim() !== ''), submit, busy);
   return (
-    <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+    <div class="ura-set-sections ura-set-sections-single ura-set-form">
       <SkillIdentity
         isNew
         values={values()}
@@ -638,7 +661,7 @@ function SkillEditor(props: {
     props.saveError === null ? undefined : t(errorKey(props.saveError));
 
   return (
-    <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+    <div class="ura-set-sections ura-set-sections-single">
       <Show
         when={props.draft}
         fallback={
@@ -653,9 +676,7 @@ function SkillEditor(props: {
               </div>
             }
           >
-            <p class="ura-set-section-note" role="status">
-              {t('skills.loading')}
-            </p>
+            <ListSkeleton count={2} />
           </Show>
         }
       >

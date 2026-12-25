@@ -158,6 +158,8 @@ export interface EnginePipeDevServerPort {
 /** Configuration options for {@link EnginePipeServer}. */
 export interface EnginePipeServerOptions {
   readonly pipeName: string;
+  /** The open profile. The desktop host uses its keys and browser data. */
+  readonly profileId?: string;
   /** Called after engine.quit has drained active streams and closed the server. */
   readonly onQuit?: () => void;
   /** Optional appearance service handling profile theme and settings commands. */
@@ -214,6 +216,7 @@ interface ActiveStream {
  */
 export class EnginePipeServer {
   private readonly pipeName: string;
+  private readonly profileId: string | undefined;
   private readonly onQuit?: () => void;
   private readonly appearance?: EnginePipeAppearancePort;
   private readonly chat?: EnginePipeChatPort;
@@ -248,6 +251,7 @@ export class EnginePipeServer {
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
+    this.profileId = options.profileId;
     this.onQuit = options.onQuit;
     this.appearance = options.appearance;
     this.chat = options.chat;
@@ -444,7 +448,7 @@ export class EnginePipeServer {
 
     switch (msg.type) {
       case 'hello':
-        this.send(socket, helloAck(msg.id, process.pid));
+        this.send(socket, helloAck(msg.id, process.pid, this.profileId));
         return;
 
       case 'engine.status.get':
@@ -810,6 +814,18 @@ export class EnginePipeServer {
           msg.type === 'browser.credential.cancel'
         ) {
           this.send(socket, this.handleBrowserControl(msg));
+          return;
+        }
+        if (msg.type === 'browser.annotation.set') {
+          const { tabId, ...request } = msg.payload;
+          const off = { tabId, mode: 'off', pinned: false, reason: 'tab_unavailable' } as const;
+          const payload = (await this.browserAgent?.setAnnotation(tabId, request)) ?? off;
+          this.send(socket, {
+            v: PROTOCOL_VERSION,
+            id: msg.id,
+            type: 'browser.annotation.state',
+            payload,
+          });
           return;
         }
         if (CONTEXT_INBOUND_TYPES.has(msg.type)) {

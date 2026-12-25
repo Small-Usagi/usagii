@@ -170,6 +170,32 @@ export function trackLayoutMotion(): () => void {
   };
 }
 
+/**
+ * Where `el` will be once the animations running around it (on its siblings, ancestors and their siblings) end.
+ *
+ * @primitive measureSettledRect
+ * @invariants Seeks those animations to their end, reads the layout and puts them back in the same task, so
+ *   nothing is painted and no animation finishes. Returns `null` when nothing animates around `el`.
+ * @consumers `<BrowserPreviewPanel />`
+ */
+export function measureSettledRect(el: HTMLElement): DOMRect | null {
+  if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return null;
+  const seeked: { animation: Animation; time: CSSNumberish }[] = [];
+  for (const animation of document.getAnimations()) {
+    const effect = animation.effect;
+    if (animation.playState !== 'running' || !(effect instanceof KeyframeEffect)) continue;
+    if (!effect.target?.parentElement?.contains(el)) continue;
+    const end = Number(effect.getComputedTiming().endTime);
+    if (!Number.isFinite(end) || end <= 0) continue;
+    seeked.push({ animation, time: animation.currentTime ?? 0 });
+    animation.currentTime = Math.max(0, end - 0.01);
+  }
+  if (seeked.length === 0) return null;
+  const rect = el.getBoundingClientRect();
+  for (const { animation, time } of seeked) animation.currentTime = time;
+  return rect;
+}
+
 function emitLayoutMotion(type: string): void {
   if (typeof document === 'undefined' || typeof CustomEvent === 'undefined') return;
   document.dispatchEvent(new CustomEvent(type));

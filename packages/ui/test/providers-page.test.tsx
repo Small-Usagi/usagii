@@ -136,7 +136,7 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
     await settle();
   };
   const type = async (label: string, value: string, commit = false): Promise<void> => {
-    const input = view.getByLabelText(label);
+    const input = view.getByLabelText(label, { selector: 'input,textarea' });
     fireEvent.input(input, { target: { value } });
     if (commit) fireEvent.keyDown(input, { key: 'Enter' });
     await settle();

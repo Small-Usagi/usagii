@@ -213,7 +213,7 @@ const threadSend = durableEnvelope(
     effort: reasoningEffortSchema.optional(),
     /**
      * @primitive `thread.send.permission` (additive durable v1 wire field)
-     * @invariants Optional strict `'full' | 'ask' | 'read_only'`; omitted means the thread/harness default (`full` = allow, `ask` = ask on writes, `read_only` = deny writes). Never carries credentials.
+     * @invariants Optional strict `'always' | 'ask' | 'risky' | 'full' | 'read_only'`; omitted means the thread/harness default (`always` = ask for every call, `ask` = ask on writes, `risky` = ask on risky actions, `full` = allow, `read_only` = deny writes). Never carries credentials.
      * @consumers `DurableChatService` (`approvalModeForPermission`), `<Composer />`, `chat-session.ts`, `engine-ipc.ts`, `packages/shared/test/protocol.test.ts`
      */
     permission: permissionLevelSchema.optional(),

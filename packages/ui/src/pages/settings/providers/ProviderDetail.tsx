@@ -19,6 +19,7 @@ import {
 } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import { SpinnerIcon } from '../../../components/primitives/shared';
+import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
@@ -148,7 +149,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
   };
 
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('providersPage.detail.sections', { name: name() })}
         tabs={[
@@ -402,7 +403,13 @@ function PlanRows(
         </Show>
       );
     }
-    if (state() === 'signed_out') return t('providersPage.plan.signIn', { name: name() });
+    if (state() === 'signed_out') {
+      return (
+        <>
+          {t('providersPage.plan.signIn', { name: name() })} <SignInNote harnessId={own()} />
+        </>
+      );
+    }
     if (state() === 'unknown') return t('providersPage.plan.unknown', { name: name() });
     return (
       <span class="ura-set-status-line">

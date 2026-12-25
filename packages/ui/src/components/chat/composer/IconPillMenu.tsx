@@ -14,6 +14,7 @@ export type ComposerTone =
   | 'coral'
   | 'orange'
   | 'rose'
+  | 'red'
   | 'accent'
   | 'muted';
 
@@ -23,6 +24,8 @@ export interface IconPillOption<T extends string> {
   description?: string;
   hint?: string;
   tone?: ComposerTone;
+  /** Shown before the label, in the option's tone. */
+  icon?: () => JSX.Element;
   /** Unselectable row; the reason is shown as its tooltip. */
   disabledReason?: string;
 }
@@ -221,6 +224,19 @@ export function IconPillMenu<T extends string>(props: IconPillMenuProps<T>): JSX
                       trigger.focus();
                     }}
                   >
+                    <Show when={option.icon}>
+                      {(icon) => (
+                        <span
+                          class={cn(
+                            'ura-cmp-option-glyph',
+                            option.tone && `ura-cmp-tone-${option.tone}`,
+                          )}
+                          aria-hidden="true"
+                        >
+                          {icon()()}
+                        </span>
+                      )}
+                    </Show>
                     <span class="flex flex-col">
                       <span
                         class={

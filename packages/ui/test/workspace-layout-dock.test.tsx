@@ -95,7 +95,7 @@ test('switching projects restores their own split tab, openness, ratio and left 
     Number(
       view.getByRole('separator', { name: 'Resize split pane' }).getAttribute('aria-valuenow'),
     );
-  expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+  expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
   expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
   expect(ratio()).toBeCloseTo(0.35);
 
@@ -125,7 +125,7 @@ test('switching projects restores their own split tab, openness, ratio and left 
     },
     { timeout: 5000 },
   );
-  expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+  expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
   expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
   expect(ratio()).toBeCloseTo(0.35);
   expect(storage.load()).toMatchObject({
@@ -242,6 +242,14 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     await expectVisibility(uncovered);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
     expect(view.getByRole('separator', { name: 'Resize split pane' })).toBeTruthy();
+    // Dragging the divider keeps the browser on screen: it follows the pane instead of hiding until release.
+    const divider = view.getByRole('separator', { name: 'Resize split pane' });
+    fireEvent.pointerDown(divider, { pointerId: 1, button: 0 });
+    expect(document.querySelector('[data-resizing="true"]')).not.toBeNull();
+    await Bun.sleep(50);
+    expect(visibility).toEqual([]);
+    fireEvent.pointerUp(divider, { pointerId: 1, button: 0 });
+    expect(document.querySelector('[data-resizing="true"]')).toBeNull();
     const writes = storage.saveCount();
 
     resize(899);

@@ -22,11 +22,16 @@ function resolveBuildStamp(): string {
 const buildStamp = resolveBuildStamp();
 
 /** The engine's reply to a client `hello`. */
-export function helloAck(id: string, pid: number): Message {
+export function helloAck(id: string, pid: number, profileId?: string): Message {
   return {
     v: PROTOCOL_VERSION,
     id,
     type: 'hello.ack',
-    payload: { engineVersion: ENGINE_VERSION, pid, buildStamp },
+    payload: {
+      engineVersion: ENGINE_VERSION,
+      pid,
+      buildStamp,
+      ...(profileId ? { profileId } : {}),
+    },
   };
 }

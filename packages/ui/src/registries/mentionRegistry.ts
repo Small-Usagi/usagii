@@ -23,6 +23,8 @@ export interface MentionCandidate {
   /** Canonical token inserted on pick (`!file:src/a.ts`); ends with `:` for a scope row. */
   readonly ref: string;
   readonly label: string;
+  /** Another way to type it, matched like the label: `auth-refactor` for "Auth refactor". */
+  readonly keyword?: string;
   readonly detail?: string;
   readonly estimatedTokens?: number;
   /** Scope row: picking it opens the second step instead of inserting a pill. */
@@ -40,6 +42,8 @@ export interface MentionResolvedContext {
   readonly tokenCount: number;
   /** Count of masked secrets (`{{API_KEY_<hash>}}`) in `content`. */
   readonly secretWarnings?: number;
+  /** Start of the masked text, only to show; `content` is what gets sent. */
+  readonly preview?: { readonly text: string; readonly truncated: boolean };
 }
 
 /** Registration descriptor for one `(prefix, kind)` context provider. */
@@ -184,7 +188,10 @@ export function createMentionProviderRegistry(
       );
       rows.push(...named.flat());
       return rows
-        .map((row) => ({ row, s: score(row.label, query) }))
+        .map((row) => ({
+          row,
+          s: Math.max(score(row.label, query), row.keyword ? score(row.keyword, query) : 0),
+        }))
         .filter((e) => e.s > 0)
         .sort((a, b) => b.s - a.s)
         .slice(0, limit)

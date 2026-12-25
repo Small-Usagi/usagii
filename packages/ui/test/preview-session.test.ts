@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type {
-  AnnotationSendPreview,
-  AnnotationShape,
-  CssSpaceRect,
-  DeviceDescriptor,
-  FrozenFrameMetadata,
-  NormalizedRect,
-} from '@usagii/shared';
+import type { DeviceDescriptor } from '@usagii/shared';
 
 const IPC_MODULE = '../src/lib/preview-ipc';
 const SESSION_MODULE = '../src/lib/preview-session';
@@ -24,10 +17,6 @@ interface FakeBrokerStatus {
   readonly blockedReasonCode?: string;
 }
 
-function makeHash(fill: string): string {
-  return fill.repeat(64);
-}
-
 function makeFakeIpc(initialStatus?: Partial<FakeBrokerStatus>) {
   let status: FakeBrokerStatus = {
     targetId: 'preview-1',
@@ -42,24 +31,15 @@ function makeFakeIpc(initialStatus?: Partial<FakeBrokerStatus>) {
     ...initialStatus,
   };
   const visibilityCalls: boolean[] = [];
-  const sentPayloads: Array<{ preview: AnnotationSendPreview }> = [];
   const openCalls: string[] = [];
   const navigateCalls: string[] = [];
   let focusCalls = 0;
 
   return {
     visibilityCalls,
-    sentPayloads,
     openCalls,
     navigateCalls,
     getFocusCalls: () => focusCalls,
-    bumpGeneration(nextUrl = 'http://127.0.0.1:4173/next'): void {
-      status = {
-        ...status,
-        url: nextUrl,
-        navigationGeneration: status.navigationGeneration + 1,
-      };
-    },
     port: {
       async getStatus(): Promise<FakeBrokerStatus> {
         return status;
@@ -83,33 +63,6 @@ function makeFakeIpc(initialStatus?: Partial<FakeBrokerStatus>) {
       },
       async focusPreview(): Promise<void> {
         focusCalls += 1;
-      },
-      async captureFrozenFrame(): Promise<FrozenFrameMetadata> {
-        return {
-          targetId: status.targetId,
-          frameId: `frame-${status.navigationGeneration}`,
-          navigationGeneration: status.navigationGeneration,
-          pageUrl: status.url,
-          viewportWidthCss: 1280,
-          viewportHeightCss: 720,
-          imageWidthPx: 2560,
-          imageHeightPx: 1440,
-          scrollX: 100,
-          scrollY: 200,
-          zoom: 1,
-          deviceScaleFactor: 2,
-          hostDpiScale: 1.5,
-          screenshotHash: makeHash('a'),
-          capturedAt: 1_795_000_000_000,
-        };
-      },
-      async sendAnnotation(payload: {
-        preview: AnnotationSendPreview;
-        shapes: readonly AnnotationShape[];
-        cssMapping: readonly CssSpaceRect[];
-      }): Promise<{ annotationId: string }> {
-        sentPayloads.push({ preview: payload.preview });
-        return { annotationId: `ann-${sentPayloads.length}` };
       },
     },
   };
@@ -215,7 +168,6 @@ describe('S5.18 preview IPC port and reactive preview session (RED until S5.21)'
           loadStatus(): Promise<void>;
           selectDevice(id: string): void;
           rotateDevice(): void;
-          freezeFrame(): Promise<boolean>;
         };
       };
 
@@ -233,7 +185,6 @@ describe('S5.18 preview IPC port and reactive preview session (RED until S5.21)'
     expect(blockedSession.status().isWebView2Certification).toBe(false);
     expect(blockedSession.status().isRealDeviceCertification).toBe(false);
     expect(blockedSession.errorCode()).toBe('isolation_blocked');
-    expect(await blockedSession.freezeFrame()).toBe(false);
 
     const mobile = UI_DEVICE_PRESETS.find((d) => d.presetId === 'mobile-iphone-emulated');
     expect(mobile).toBeDefined();
@@ -282,139 +233,34 @@ describe('S5.18 preview IPC port and reactive preview session (RED until S5.21)'
     expect(session.errorCode()).toBeNull();
   });
 
-  test('supports all 4 annotation tools, keyboard workflow, stale rejection and zero auto-forward', async () => {
-    const { createPreviewSession, normalizedRectToCss, shapeToNormalizedRect } = (await import(
-      SESSION_MODULE
-    )) as {
-      normalizedRectToCss: (rect: NormalizedRect, frame: FrozenFrameMetadata) => CssSpaceRect;
-      shapeToNormalizedRect: (shape: AnnotationShape) => NormalizedRect;
+  test('rejects trusted-shell targets and hides the native view under an overlay', async () => {
+    const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
-        frozenFrame(): FrozenFrameMetadata | null;
-        tool(): string;
-        shapes(): readonly AnnotationShape[];
-        cursor(): { active: boolean; x: number; y: number; width: number; height: number };
-        noteText(): string;
-        sendPreview(): AnnotationSendPreview | null;
-        sendOpen(): boolean;
         nativeVisible(): boolean;
         errorCode(): string | null;
-        sentCount(): number;
         loadStatus(): Promise<void>;
         navigateTo(url: string): Promise<boolean>;
-        freezeFrame(): Promise<boolean>;
-        unfreezeFrame(): void;
-        selectTool(tool: 'box' | 'freehand' | 'arrow' | 'text'): void;
-        setNoteText(text: string): void;
-        startKeyboardPlacement(): void;
-        handleAnnotationKey(key: string, shiftKey?: boolean): boolean;
-        addShape(shape: AnnotationShape): void;
-        clearShapes(): void;
-        openSendPreview(): Promise<AnnotationSendPreview | null>;
-        closeSendPreview(): void;
-        confirmSend(): Promise<boolean>;
         setCoveredByOverlay(covered: boolean): void;
       };
     };
-
     const fake = makeFakeIpc();
     const visibilityChanges: boolean[] = [];
     const session = createPreviewSession({
       ipc: fake.port,
-      hostDpiScale: 1.5,
       onNativeVisibilityChange: (visible: boolean) => visibilityChanges.push(visible),
     });
     await session.loadStatus();
 
-    // Forbidden trusted-shell navigation must fail closed before IPC!
     expect(await session.navigateTo('http://localhost:1420/app')).toBe(false);
     expect(session.errorCode()).toBe('forbidden_target');
     expect(await session.navigateTo('tauri://localhost/index.html')).toBe(false);
     expect(session.errorCode()).toBe('forbidden_target');
 
-    expect(await session.freezeFrame()).toBe(true);
-    const frame = session.frozenFrame();
-    expect(frame).not.toBeNull();
-
-    // Keyboard placement + nudge + resize + commit across box tool.
-    session.selectTool('box');
-    session.startKeyboardPlacement();
-    expect(session.cursor().active).toBe(true);
-    const startX = session.cursor().x;
-    const startW = session.cursor().width;
-    expect(session.handleAnnotationKey('ArrowRight', false)).toBe(true);
-    expect(session.cursor().x).toBeGreaterThan(startX);
-    expect(session.handleAnnotationKey('ArrowRight', true)).toBe(true);
-    expect(session.cursor().width).toBeGreaterThan(startW);
-    expect(session.handleAnnotationKey('Enter', false)).toBe(true);
-    expect(session.shapes()).toHaveLength(1);
-    expect(session.cursor().active).toBe(false);
-
-    // Escape cancels active placement without adding another shape.
-    session.selectTool('arrow');
-    session.startKeyboardPlacement();
-    expect(session.handleAnnotationKey('Escape', false)).toBe(true);
-    expect(session.shapes()).toHaveLength(1);
-    expect(session.cursor().active).toBe(false);
-
-    // Commit keyboard shapes for freehand, arrow and text as well.
-    for (const toolName of ['freehand', 'arrow', 'text'] as const) {
-      session.selectTool(toolName);
-      session.startKeyboardPlacement();
-      expect(session.handleAnnotationKey('ArrowDown', false)).toBe(true);
-      expect(session.handleAnnotationKey('Enter', false)).toBe(true);
-    }
-    expect(session.shapes().map((s) => s.tool)).toEqual(['box', 'freehand', 'arrow', 'text']);
-
-    if (frame) {
-      const boxRect = shapeToNormalizedRect(session.shapes()[0] as AnnotationShape);
-      const css = normalizedRectToCss(boxRect, frame);
-      expect(css.x).toBeCloseTo(frame.scrollX + boxRect.x * frame.viewportWidthCss, 4);
-      expect(css.y).toBeCloseTo(frame.scrollY + boxRect.y * frame.viewportHeightCss, 4);
-    }
-
-    // Never auto-forward before explicit dialog open + confirmSend.
-    session.setNoteText('Inspect header alignment with Bearer sk-secret-12345678');
-    expect(fake.sentPayloads).toHaveLength(0);
-
-    const preview = await session.openSendPreview();
-    expect(preview).not.toBeNull();
-    expect(preview?.autoForwardToProvider).toBe(false);
-    expect(preview?.redactedText).not.toContain('sk-secret-12345678');
-    expect(preview?.redactedText).toContain('[REDACTED]');
-    expect(session.sendOpen()).toBe(true);
+    session.setCoveredByOverlay(true);
     expect(session.nativeVisible()).toBe(false);
     expect(fake.visibilityCalls.at(-1)).toBe(false);
-    expect(visibilityChanges.at(-1)).toBe(false);
-    expect(fake.sentPayloads).toHaveLength(0);
-
-    // Overlay cover keeps native hidden even if dialog closes.
-    session.setCoveredByOverlay(true);
-    session.closeSendPreview();
-    expect(session.nativeVisible()).toBe(false);
     session.setCoveredByOverlay(false);
     expect(session.nativeVisible()).toBe(true);
-
-    // Confirming while current sends exactly once.
-    await session.openSendPreview();
-    expect(await session.confirmSend()).toBe(true);
-    expect(fake.sentPayloads).toHaveLength(1);
-    expect(session.sentCount()).toBe(1);
-
-    // Stale navigation rejection on confirm / openSendPreview after target navigates away.
-    expect(await session.freezeFrame()).toBe(true);
-    session.addShape({
-      tool: 'box',
-      rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
-    });
-    fake.bumpGeneration('http://127.0.0.1:4173/changed');
-    const staleOpen = await session.openSendPreview();
-    expect(staleOpen).toBeNull();
-    expect(session.errorCode()).toBe('stale_navigation');
-    expect(fake.sentPayloads).toHaveLength(1);
-
-    session.unfreezeFrame();
-    expect(session.frozenFrame()).toBeNull();
-    session.clearShapes();
-    expect(session.shapes()).toHaveLength(0);
+    expect(visibilityChanges).toEqual([false, true]);
   });
 });

@@ -7,12 +7,15 @@ import { commandsText } from './commands';
 import { compactionText } from './compaction';
 import { computerText } from './computer';
 import { contextPageText } from './context';
+import { githubText } from './github';
 import { harnessesPageText } from './harnesses';
+import { importText } from './import';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
 import { mdEditorText } from './md-editor';
 import { notificationsText } from './notifications';
 import { pluginsText } from './plugins';
+import { profilesText } from './profiles';
 import { projectText } from './project';
 import { providersText } from './providers';
 import { settingsChangeText } from './settings-change';
@@ -31,12 +34,15 @@ export const SETTINGS_TEXT_EN = {
   ...compactionText.en,
   ...computerText.en,
   ...contextPageText.en,
+  ...githubText.en,
   ...harnessesPageText.en,
+  ...importText.en,
   ...integrationsText.en,
   ...mcpText.en,
   ...mdEditorText.en,
   ...notificationsText.en,
   ...pluginsText.en,
+  ...profilesText.en,
   ...projectText.en,
   ...providersText.en,
   ...settingsChangeText.en,
@@ -56,12 +62,15 @@ export const SETTINGS_TEXT_JA = {
   ...compactionText.ja,
   ...computerText.ja,
   ...contextPageText.ja,
+  ...githubText.ja,
   ...harnessesPageText.ja,
+  ...importText.ja,
   ...integrationsText.ja,
   ...mcpText.ja,
   ...mdEditorText.ja,
   ...notificationsText.ja,
   ...pluginsText.ja,
+  ...profilesText.ja,
   ...projectText.ja,
   ...providersText.ja,
   ...settingsChangeText.ja,
@@ -81,12 +90,15 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...compactionText['zh-Hans'],
   ...computerText['zh-Hans'],
   ...contextPageText['zh-Hans'],
+  ...githubText['zh-Hans'],
   ...harnessesPageText['zh-Hans'],
+  ...importText['zh-Hans'],
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
   ...mdEditorText['zh-Hans'],
   ...notificationsText['zh-Hans'],
   ...pluginsText['zh-Hans'],
+  ...profilesText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
   ...settingsChangeText['zh-Hans'],
@@ -106,12 +118,15 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...compactionText['zh-Hant'],
   ...computerText['zh-Hant'],
   ...contextPageText['zh-Hant'],
+  ...githubText['zh-Hant'],
   ...harnessesPageText['zh-Hant'],
+  ...importText['zh-Hant'],
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
   ...mdEditorText['zh-Hant'],
   ...notificationsText['zh-Hant'],
   ...pluginsText['zh-Hant'],
+  ...profilesText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],
   ...settingsChangeText['zh-Hant'],

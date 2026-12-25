@@ -1,5 +1,11 @@
 import { Database } from 'bun:sqlite';
-import { type ChatScan, importChats, pickChats, scanChats } from '../import/chat-importer';
+import {
+  type ChatScan,
+  importChats,
+  importedChatHomes,
+  pickChats,
+  scanChats,
+} from '../import/chat-importer';
 import type { ChatSource } from '../import/chat-sources';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
@@ -7,6 +13,8 @@ import { AppError, type AppRouter } from './router';
 export interface ImportDeps {
   readonly router: AppRouter;
   readonly principalId: string;
+  /** Projects of the sessions other profiles share, by project id. */
+  readonly sharedHomes?: () => Promise<Record<string, string[]>>;
   /** A connection of its own, closed after each scan or import. */
   readonly openDb: () => Database;
   readonly home?: string;
@@ -63,7 +71,16 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
   router.handle('import.start', (pick) => {
     if (running) throw new AppError('busy');
     const items = scan ? pickChats(scan, pick) : [];
-    if (items.length === 0) throw new AppError('not_found');
+    if (!scan || items.length === 0) throw new AppError('not_found');
+    const picked = new Set(items);
+    const progress = new Map(
+      scan.projects.flatMap((project) => {
+        const own = project.items.filter((item) => picked.has(item));
+        const { folder, sources } = project;
+        const state = { folder, sources, done: 0, total: own.length, added: 0 };
+        return own.map((item) => [item, state] as const);
+      }),
+    );
     run(async (db) => {
       let result = {
         projects: 0,
@@ -79,7 +96,13 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
           principalId,
           items,
           signal: stop.signal,
-          onProgress: (done) => router.emit('import.progress', { done, total: items.length }),
+          onProgress: (done, item, added) => {
+            const project = progress.get(item);
+            if (!project) return;
+            project.done += 1;
+            if (added) project.added += 1;
+            router.emit('import.progress', { done, total: items.length, project: { ...project } });
+          },
         });
       } finally {
         const { turns: _turns, ...summary } = result;
@@ -96,6 +119,20 @@ export function attachImport(deps: ImportDeps): AppFeatureHandle {
     return {};
   });
 
+  router.handle('import.homes', async () => {
+    const shared = (await deps.sharedHomes?.()) ?? {};
+    const db = deps.openDb();
+    try {
+      const projects: Record<string, string[]> = { ...shared };
+      for (const [id, chats] of Object.entries(importedChatHomes(db, principalId))) {
+        projects[id] = [...new Set([...chats, ...(projects[id] ?? [])])];
+      }
+      return { projects };
+    } finally {
+      db.close();
+    }
+  });
+
   return {
     async dispose() {
       stop.abort();
@@ -109,6 +146,7 @@ export function registerImportFeature(ctx: AppFeatureContext): AppFeatureHandle 
   return attachImport({
     router: ctx.router,
     principalId: ctx.principalId,
+    sharedHomes: () => ctx.sharedSettings.sessionHomes().catch(() => ({})),
     openDb: () => {
       // The worker already migrated the schema.
       const db = new Database(ctx.dbPath, { strict: true });

@@ -8,7 +8,7 @@ import type { ModalShellLayout, ModalShellSize } from '../primitives/modal/Modal
  */
 export type ModalSize = ModalShellSize;
 
-/** `default` pads and scrolls the body; `split` gives the body edge-to-edge ownership of its layout. */
+/** `default` pads and scrolls the body; `split` gives the body edge-to-edge ownership of its layout; `flush` does so below a visible header; `bare` has neither header nor close control. */
 export type ModalLayout = ModalShellLayout;
 
 /** Built-in and extensible modal identifiers. */

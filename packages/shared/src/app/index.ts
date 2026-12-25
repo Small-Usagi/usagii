@@ -27,6 +27,7 @@ import {
   appMethod,
   appMethodNameSchema,
 } from './contract';
+import { GITHUB_EVENTS, GITHUB_METHODS, GITHUB_SETTINGS } from './github';
 import { IMPORT_EVENTS, IMPORT_METHODS, IMPORT_SETTINGS } from './imports';
 import { INTEGRATIONS_EVENTS, INTEGRATIONS_METHODS, INTEGRATIONS_SETTINGS } from './integrations';
 import { MCP_EVENTS, MCP_METHODS, MCP_SETTINGS } from './mcp';
@@ -36,6 +37,7 @@ import {
   NOTIFICATIONS_SETTINGS,
 } from './notifications';
 import { PLUGINS_EVENTS, PLUGINS_METHODS, PLUGINS_SETTINGS } from './plugins';
+import { PROFILES_EVENTS, PROFILES_METHODS, PROFILES_SETTINGS } from './profiles';
 import { PROJECT_EVENTS, PROJECT_METHODS, PROJECT_SETTINGS } from './project';
 import { PROVIDERS_EVENTS, PROVIDERS_METHODS, PROVIDERS_SETTINGS } from './providers';
 import { AGENT_SETTINGS_AREAS } from './settings-change';
@@ -112,11 +114,13 @@ export const APP_METHODS = {
   ...COMMANDS_METHODS,
   ...COMPACTION_METHODS,
   ...COMPUTER_METHODS,
+  ...GITHUB_METHODS,
   ...IMPORT_METHODS,
   ...INTEGRATIONS_METHODS,
   ...MCP_METHODS,
   ...NOTIFICATIONS_METHODS,
   ...PLUGINS_METHODS,
+  ...PROFILES_METHODS,
   ...PROJECT_METHODS,
   ...PROVIDERS_METHODS,
   ...SKILLS_METHODS,
@@ -133,11 +137,13 @@ export const APP_EVENTS = {
   ...COMMANDS_EVENTS,
   ...COMPACTION_EVENTS,
   ...COMPUTER_EVENTS,
+  ...GITHUB_EVENTS,
   ...IMPORT_EVENTS,
   ...INTEGRATIONS_EVENTS,
   ...MCP_EVENTS,
   ...NOTIFICATIONS_EVENTS,
   ...PLUGINS_EVENTS,
+  ...PROFILES_EVENTS,
   ...PROJECT_EVENTS,
   ...PROVIDERS_EVENTS,
   ...SKILLS_EVENTS,
@@ -153,11 +159,13 @@ export const APP_SETTINGS = {
   ...COMMANDS_SETTINGS,
   ...COMPACTION_SETTINGS,
   ...COMPUTER_SETTINGS,
+  ...GITHUB_SETTINGS,
   ...IMPORT_SETTINGS,
   ...INTEGRATIONS_SETTINGS,
   ...MCP_SETTINGS,
   ...NOTIFICATIONS_SETTINGS,
   ...PLUGINS_SETTINGS,
+  ...PROFILES_SETTINGS,
   ...PROJECT_SETTINGS,
   ...PROVIDERS_SETTINGS,
   ...SKILLS_SETTINGS,
@@ -214,5 +222,5 @@ export function resolveAppSetting<K extends AppSettingKey>(
       if (one.success) current = one.data as Record<string, unknown>;
     }
   }
-  return current as AppSettingValue<K>;
+  return (def.upgrade ? def.upgrade(current) : current) as AppSettingValue<K>;
 }

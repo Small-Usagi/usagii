@@ -27,7 +27,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
-import { ActionCardGrid, type ActionCardItem } from '../../primitives/controls';
+import { ActionCardGrid, type ActionCardItem, ExpandingSearch } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
 import { duplicateDisplayName, endpointError } from '../CustomEndpoints';
@@ -51,7 +51,8 @@ import {
   toEndpointModel,
   usedIn,
 } from './providers/provider-data';
-import { SearchField } from './shared/SettingsRows';
+import { ListHead } from './shared/ItemList';
+import { CardSkeleton } from './shared/Skeletons';
 
 const ADDED_KEY = 'usagii.providers.added.v1';
 const REMOVED_KEY = 'usagii.providers.removed.v1';
@@ -478,14 +479,11 @@ function ProviderList(props: {
   const inactive = createMemo(() => cards(false));
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-page-in">
+    <div ref={flip} class="ura-set-sections ura-set-cards">
       <section class="ura-set-section" aria-labelledby="ura-set-h-providers">
-        <div class="ura-set-toolbar">
-          <h3 id="ura-set-h-providers" class="ura-set-section-title">
-            {t('providersPage.list.active')}
-          </h3>
-          <SearchField label={t('providersPage.search')} value={query()} onInput={setQuery} />
-        </div>
+        <ListHead first id="ura-set-h-providers" title={t('providersPage.list.active')}>
+          <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
+        </ListHead>
         <Show when={error()}>
           {(message) => (
             <p class="ura-set-error-text" role="alert">
@@ -493,19 +491,24 @@ function ProviderList(props: {
             </p>
           )}
         </Show>
-        <ActionCardGrid
-          ariaLabel={t('providersPage.list.activeLabel')}
-          density="tall"
-          animated
-          items={active()}
-          leadingAction={{
-            label: t('providersPage.add'),
-            description: t('providersPage.add.info'),
-            ariaLabel: t('providersPage.add'),
-            onClick: () => props.onBrowse(),
-          }}
-          onOpen={(id) => props.onOpen(id)}
-        />
+        <Show
+          when={props.session.providers().length > 0 || !props.session.loading()}
+          fallback={<CardSkeleton />}
+        >
+          <ActionCardGrid
+            ariaLabel={t('providersPage.list.activeLabel')}
+            density="tall"
+            animated
+            items={active()}
+            leadingAction={{
+              label: t('providersPage.add'),
+              description: t('providersPage.add.info'),
+              ariaLabel: t('providersPage.add'),
+              onClick: () => props.onBrowse(),
+            }}
+            onOpen={(id) => props.onOpen(id)}
+          />
+        </Show>
         <Show when={query().trim() !== '' && hits().length === 0}>
           <p class="ura-set-kb-empty">{t('providersPage.list.none')}</p>
         </Show>
@@ -602,16 +605,14 @@ function BrowseProviders(props: {
   const groups = createMemo(() => GROUPS.filter((group) => inGroup(group).length > 0));
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('providersPage.browse.filter')}
         tabs={FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
         value={filter()}
         onChange={setFilter}
-        trailing={
-          <div class="ura-set-kb-tools">
-            <SearchField label={t('providersPage.search')} value={query()} onInput={setQuery} />
-          </div>
+        tools={
+          <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
         }
       />
       <div ref={flip} class="ura-set-sections ura-set-cards">

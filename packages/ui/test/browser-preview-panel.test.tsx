@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import {
+  type AnnotationLabels,
   BROWSER_DEVICE_PRESETS,
   type DeviceState,
-  type FrozenFrameMetadata,
   type PreviewTabSnapshot,
 } from '@usagii/shared';
 import { type Component, flush } from 'solid-js';
@@ -11,9 +11,11 @@ import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
+import { createBrowserAnnotator, readAnnotationTheme } from '../src/lib/browser-annotator';
 import { createPreviewHistory } from '../src/lib/preview-history';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { trackLayoutMotion } from '../src/primitives/motion/animate';
 import {
   registerOverlayBounds,
   setSurfacePending,
@@ -43,7 +45,6 @@ function createFakeIpc(overrides?: {
 
   const visibilityLog: boolean[] = [];
   const focusLog: number[] = [];
-  const sentLog: unknown[] = [];
   let generation = 1;
   let currentUrl = 'http://127.0.0.1:4173/';
 
@@ -63,7 +64,6 @@ function createFakeIpc(overrides?: {
   return {
     visibilityLog,
     focusLog,
-    sentLog,
     port: {
       async getStatus() {
         return statusSnapshot();
@@ -82,29 +82,6 @@ function createFakeIpc(overrides?: {
       },
       async focusPreview() {
         focusLog.push(Date.now());
-      },
-      async captureFrozenFrame(): Promise<FrozenFrameMetadata> {
-        return {
-          targetId: 'preview-1',
-          frameId: `frame-${generation}`,
-          navigationGeneration: generation,
-          pageUrl: currentUrl,
-          viewportWidthCss: 1280,
-          viewportHeightCss: 720,
-          imageWidthPx: 2560,
-          imageHeightPx: 1440,
-          scrollX: 0,
-          scrollY: 0,
-          zoom: 1,
-          deviceScaleFactor: 2,
-          hostDpiScale: 1.5,
-          screenshotHash: 'b'.repeat(64),
-          capturedAt: 1_795_000_000_000,
-        };
-      },
-      async sendAnnotation(payload: unknown) {
-        sentLog.push(payload);
-        return { annotationId: `ann-${sentLog.length}` };
       },
     },
   };
@@ -208,11 +185,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     }
   }, 15_000);
 
-  test('disables freeze/send on blocked verdict and supports full keyboard annotation + explicit send flow', async () => {
+  test('disables controls on blocked verdict and moves focus into the preview and back', async () => {
     const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
         loadStatus(): Promise<void>;
-        frozenFrame(): FrozenFrameMetadata | null;
       };
     };
     const { BrowserPreviewPanel } = (await import(PANEL_MODULE)) as {
@@ -239,20 +215,14 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       </PrimitiveI18nProvider>
     ));
     expect(blockedView.container.textContent).toContain(i18n.t('preview.status.blocked' as never));
-    const blockedFreeze = blockedView.getByRole('button', {
-      name: i18n.t('preview.freeze.start' as never),
+    const blockedOpen = blockedView.getByRole('button', {
+      name: i18n.t('preview.url.open' as never),
     }) as HTMLButtonElement;
-    expect(blockedFreeze.disabled).toBe(true);
+    expect(blockedOpen.disabled).toBe(true);
     cleanup();
 
-    // Proven target supports keyboard placement, send dialog preview and focus traversal.
     const fake = createFakeIpc({ isolationVerdict: 'proven' });
-    const nativeStates: boolean[] = [];
-    const session = createPreviewSession({
-      ipc: fake.port,
-      hostDpiScale: 1.5,
-      onNativeVisibilityChange: (visible: boolean) => nativeStates.push(visible),
-    });
+    const session = createPreviewSession({ ipc: fake.port, hostDpiScale: 1.5 });
     await session.loadStatus();
 
     const view = render(() => (
@@ -269,86 +239,63 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     await Promise.resolve();
     expect(fake.focusLog).toHaveLength(1);
 
-    // Freeze frame, place a box via keyboard, commit with Enter.
-    const freezeBtn = view.getByRole('button', {
-      name: i18n.t('preview.freeze.start' as never),
-    });
-    fireEvent.click(freezeBtn);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(session.frozenFrame()).not.toBeNull();
-
-    const startKeyboardBtn = view.getByRole('button', {
-      name: i18n.t('preview.overlay.keyboardStart' as never),
-    });
-    fireEvent.click(startKeyboardBtn);
-
-    const canvas = view.container.querySelector('[data-annotation-canvas="true"]') as HTMLElement;
-    expect(canvas).not.toBeNull();
-    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
-    fireEvent.keyDown(canvas, { key: 'ArrowDown', shiftKey: true });
-    fireEvent.keyDown(canvas, { key: 'Enter' });
-
-    const noteInput = view.getByLabelText(
-      i18n.t('preview.note.label' as never),
-    ) as HTMLInputElement;
-    fireEvent.input(noteInput, { target: { value: 'Align mobile button' } });
-
-    for (const toolKey of [
-      'preview.tools.freehand',
-      'preview.tools.arrow',
-      'preview.tools.text',
-    ] as const) {
-      fireEvent.click(view.getByRole('button', { name: i18n.t(toolKey as never) }));
-      fireEvent.click(startKeyboardBtn);
-      fireEvent.keyDown(canvas, { key: 'Enter' });
-    }
-
-    fireEvent.click(startKeyboardBtn);
-    fireEvent.click(
-      view.getByRole('button', { name: i18n.t('preview.overlay.keyboardCancel' as never) }),
-    );
-
-    const renderedShapes = view.container.querySelectorAll('[data-annotation-shape]');
-    expect(renderedShapes.length).toBe(4);
-    expect(view.container.querySelector('[data-annotation-shape="box"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="freehand"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="arrow"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-annotation-shape="text"]')).not.toBeNull();
-
     // Rotate device and exercise explicit focus return to toolbar.
     fireEvent.click(view.getByRole('button', { name: i18n.t('preview.device.rotate' as never) }));
     fireEvent.click(
       view.getByRole('button', { name: i18n.t('preview.focus.returnToShell' as never) }),
     );
 
-    // Open send preview dialog: hides native preview and requires explicit confirm.
-    const reviewSendBtn = view.getByRole('button', {
-      name: i18n.t('preview.send.review' as never),
-    });
-    fireEvent.click(reviewSendBtn);
-    await Promise.resolve();
-    expect(fake.sentLog).toHaveLength(0);
-    expect(nativeStates.at(-1)).toBe(false);
-
-    const viewport = view.container.querySelector('[data-native-preview-slot="true"]');
-    expect(viewport?.getAttribute('aria-hidden')).toBe('true');
-    expect(viewport?.getAttribute('data-native-preview-hidden')).toBe('true');
-
-    const confirmBtn = screen.getByRole('button', {
-      name: i18n.t('preview.dialog.confirm' as never),
-    });
-    fireEvent.click(confirmBtn);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(fake.sentLog).toHaveLength(1);
-
-    fireEvent.click(view.getByRole('button', { name: i18n.t('preview.overlay.clear' as never) }));
-    expect(view.container.querySelectorAll('[data-annotation-shape]').length).toBe(0);
-
     fireEvent.click(view.getByRole('button', { name: i18n.t('preview.url.open' as never) }));
     await Promise.resolve();
     cleanup();
+  });
+
+  test('the native view follows a layout animation on every frame, except inside a clipping slide', async () => {
+    const { BrowserPreviewPanel } = await import('../src/pages/BrowserPreviewPanel');
+    const { createPreviewSession } = await import('../src/lib/preview-session');
+    const session = createPreviewSession({ ipc: createFakeIpc().port as never, hostDpiScale: 1 });
+    const sent: number[] = [];
+    const recording = { ...session, setBounds: (b: { x: number }) => void sent.push(b.x) };
+    let left = 100;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: left,
+        y: 0,
+        left,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: left + 400,
+        bottom: 300,
+      }) as DOMRect;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    try {
+      const view = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <BrowserPreviewPanel session={recording as never} locale="en" />
+        </PrimitiveI18nProvider>
+      ));
+      await frame();
+      await frame();
+      const end = trackLayoutMotion();
+      sent.length = 0;
+      for (left of [90, 80, 70]) await frame();
+      await frame();
+      expect(sent).toEqual([90, 80, 70]);
+
+      view.container.setAttribute('data-motion-clip', 'true');
+      for (left of [60, 50]) await frame();
+      await frame();
+      expect(sent).toEqual([90, 80, 70]);
+      view.container.removeAttribute('data-motion-clip');
+      end();
+      await frame();
+      await frame();
+      expect(sent.at(-1)).toBe(50);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original;
+    }
   });
 
   test('hides native preview surface when coveredBySheet is true or inspector sheet opens', async () => {
@@ -410,7 +357,6 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
         loadStatus(): Promise<void>;
-        frozenFrame(): FrozenFrameMetadata | null;
       };
     };
     const { BrowserPreviewPanel } = (await import(PANEL_MODULE)) as {
@@ -462,6 +408,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     ) {
       throw new Error('Recording IPC is missing preview tab commands');
     }
+    let captures = 0;
     const tabSession = createPreviewTabSession({
       ipc: {
         ...recording.port,
@@ -472,6 +419,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         setZoom,
         setTheme,
         subscribeTabEvents,
+        captureTabPreview: async () => {
+          captures += 1;
+          return 'data:image/jpeg;base64,AA==';
+        },
       },
     });
     await tabSession.loadTabs();
@@ -486,6 +437,18 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       },
     });
     const [findOpen, setFindOpen] = createSignal(false);
+    const annotationModes: string[] = [];
+    const annotator = createBrowserAnnotator({
+      port: {
+        setBrowserAnnotation: async ({ tabId, mode, pinned }) => {
+          annotationModes.push(mode);
+          return { tabId, mode, pinned };
+        },
+      },
+      theme: () => readAnnotationTheme(document.documentElement),
+      labels: () => ({}) as AnnotationLabels,
+      onCreated: () => undefined,
+    });
     const i18n = createI18n('en');
 
     try {
@@ -497,6 +460,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
             chrome={{
               session: tabSession,
               history,
+              annotator,
               get findOpen() {
                 return findOpen();
               },
@@ -715,19 +679,111 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       );
       await tabSession.captureSnapshot();
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
-      expect(view.container.querySelector('[data-preview-snapshot="true"]')).toBeNull();
+      const picture = () => view.container.querySelector('[data-preview-snapshot="true"]');
+      await waitFor(() => expect(picture()).toBeNull());
 
-      // Freeze/Annotate icon button freezes the frame and reveals Review & send feedback.
-      const freezeToggle = view.getByRole('button', {
-        name: i18n.t('preview.freeze.start' as never),
+      // While the pane slides in its clipping box, the page picture slides with it and the native view waits.
+      view.container.setAttribute('data-motion-clip', 'true');
+      const endSlide = trackLayoutMotion();
+      flush();
+      expect(slot.getAttribute('data-native-preview-hidden')).toBe('true');
+      expect(picture()).not.toBeNull();
+      view.container.removeAttribute('data-motion-clip');
+      endSlide();
+      await waitFor(() => expect(slot.getAttribute('data-native-preview-hidden')).toBe('false'));
+      expect(picture()).not.toBeNull();
+      await waitFor(() => expect(picture()).toBeNull());
+
+      // When the split expands, the native view goes off-screen at its final size at once and the picture moves
+      // instead; interrupting it re-aims the view, and the end brings it back.
+      const originalImage = globalThis.Image;
+      const originalAnimations = document.getAnimations;
+      const originalEffect = globalThis.KeyframeEffect;
+      const restingRect = slot.getBoundingClientRect;
+      class FakeEffect {
+        target = view.container.querySelector('section');
+        getComputedTiming = () => ({ endTime: 650 });
+      }
+      const animation = { playState: 'running', effect: new FakeEffect(), currentTime: 0 };
+      let targetLeft = 20;
+      const lastBounds = () => {
+        const args = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)?.args;
+        return (args as { bounds: unknown } | undefined)?.bounds;
+      };
+      Object.assign(globalThis, {
+        KeyframeEffect: FakeEffect,
+        Image: class {
+          src = '';
+          naturalWidth = 400;
+          decode = async () => undefined;
+        },
       });
-      fireEvent.click(freezeToggle);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(session.frozenFrame()).not.toBeNull();
+      document.getAnimations = () => [animation as unknown as Animation];
+      slot.getBoundingClientRect = () => {
+        const left = animation.currentTime > 600 ? targetLeft : 100;
+        return new window.DOMRect(left, 40, 420 - left, 600);
+      };
+      try {
+        let endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 400 }),
+        );
+        expect(animation.currentTime).toBe(0);
+        expect(picture()).not.toBeNull();
+        expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
+
+        targetLeft = 220;
+        endMotion();
+        endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 200 }),
+        );
+        endMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: 100, physicalWidth: 320 }),
+        );
+        await waitFor(() => expect(picture()).toBeNull());
+
+        // An animation that leaves the pane where it is does not touch the native view.
+        targetLeft = 100;
+        const sent = recording.calls.length;
+        endMotion = trackLayoutMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        endMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(
+          recording.calls.slice(sent).filter(({ cmd }) => cmd === 'tab_set_bounds'),
+        ).toHaveLength(0);
+      } finally {
+        Object.assign(globalThis, { KeyframeEffect: originalEffect, Image: originalImage });
+        document.getAnimations = originalAnimations;
+        slot.getBoundingClientRect = restingRect;
+      }
+
+      // Its edge colours stand behind the native view, and one resize refreshes them once.
       expect(
-        view.getByRole('button', { name: i18n.t('preview.send.review' as never) }),
-      ).toBeTruthy();
+        view.container.querySelector('[data-preview-resize-underlay="true"] canvas'),
+      ).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const capturesBefore = captures;
+      const slotRect = slot.getBoundingClientRect;
+      for (const width of [400, 380, 360]) {
+        slot.getBoundingClientRect = () => new window.DOMRect(420 - width, 40, width, 600);
+        window.dispatchEvent(new window.Event('resize'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      expect(captures).toBe(capturesBefore + 1);
+      slot.getBoundingClientRect = slotRect;
+
+      // The annotate button mirrors the tool of the active tab.
+      const annotate = view.getByRole('button', { name: i18n.t('preview.annotate.toggle') });
+      expect(annotate.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(annotate);
+      await waitFor(() => expect(annotate.getAttribute('aria-pressed')).toBe('true'));
+      expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
+      fireEvent.keyDown(annotate, { key: 'Escape' });
+      await waitFor(() => expect(annotate.getAttribute('aria-pressed')).toBe('false'));
+      expect(annotationModes).toEqual(['element', 'off']);
 
       // The toolbar has no inspector button.
       expect(

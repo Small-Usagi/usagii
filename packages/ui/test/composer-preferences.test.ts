@@ -45,7 +45,7 @@ describe('readComposerPreferences: removed direct route', () => {
       providers: { 'acp:codex': 'custom:acme' },
       favorites: { [JSON.stringify(['acp:codex', 'gpt-5-codex'])]: true },
       effort: 'high',
-      permission: 'read_only',
+      defaultPermission: 'risky',
       harnessPicker: { order: ['codex'], hidden: [] },
       lastTarget: { route: 'acp', harnessId: 'codex' },
       defaultNewSession: {
@@ -56,5 +56,12 @@ describe('readComposerPreferences: removed direct route', () => {
       },
     };
     expect(readComposerPreferences(portWith(saved))).toEqual(saved as never);
+  });
+
+  test('the last pick of an older version is no default, except read-only, which asks every time', () => {
+    const saved = (prefs: object) => readComposerPreferences(portWith(prefs)).defaultPermission;
+    expect(saved({ permission: 'full' })).toBeNull();
+    expect(saved({ permission: 'read_only' })).toBe('always');
+    expect(saved({ defaultPermission: 'full', permission: 'read_only' })).toBe('full');
   });
 });

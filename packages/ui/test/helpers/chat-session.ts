@@ -1,4 +1,4 @@
-import type { PendingApprovalItem, ThreadListItem } from '@usagii/shared';
+import type { PendingApprovalItem, PermissionLevel, ThreadListItem } from '@usagii/shared';
 import type { ChatSession, HydratedTurn } from '../../src/lib/chat-session';
 import type { PayloadOf } from '../../src/lib/engine-ipc';
 import { createOrderedDraft, type OrderedDraftState } from '../../src/lib/ordered-draft';
@@ -81,6 +81,7 @@ export function makeFakeChatSession(options: FakeChatSessionOptions = {}): ChatS
       turns,
     }),
     streamingTextByTurn: () => ({}),
+    permission: () => null,
     pendingApprovals: () => options.pendingApprovals ?? [],
     checklistItems: () => [],
     checklistStale: () => false,
@@ -125,18 +126,18 @@ export function makeBaseChatSession(
   options: {
     readonly threads?: readonly ThreadListItem[];
     readonly activeTurns?: readonly HydratedTurn[];
-    readonly permission?: 'full' | 'ask' | 'read_only';
+    readonly permission?: PermissionLevel;
     readonly initialDraftText?: string;
   } = {},
 ): {
   session: ChatSession;
   getDraftText: () => string;
-  setPermissionSignal: (p: 'full' | 'ask' | 'read_only') => void;
+  setPermissionSignal: (p: PermissionLevel) => void;
 } {
   const [draft, setDraft] = createSignal<OrderedDraftState>(
     createOrderedDraft(options.initialDraftText ?? ''),
   );
-  const [permission, setPermission] = createSignal<'full' | 'ask' | 'read_only' | null>(
+  const [permission, setPermission] = createSignal<PermissionLevel | null>(
     options.permission ?? 'ask',
   );
 
@@ -165,7 +166,7 @@ export function makeBaseChatSession(
       updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => {
         setDraft((prev) => updater(prev));
       },
-      setPermission: (next: 'full' | 'ask' | 'read_only' | null) => setPermission(next),
+      setPermission: (next: PermissionLevel | null) => setPermission(next),
       setEffort: () => {},
       setRoute: () => {},
       setSelectedHarnessId: () => {},

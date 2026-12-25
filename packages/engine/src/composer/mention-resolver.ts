@@ -104,6 +104,8 @@ const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set([
   'staged',
   'commit',
   'branch',
+  'pr',
+  'issue',
 ]);
 
 function fuzzyScore(label: string, query: string): number {
@@ -428,7 +430,11 @@ export class ComposerMentionResolver {
           prefix: resolved.prefix,
           kind: resolved.kind,
           ref: resolved.ref,
-          label: resolved.label,
+          // An agent's or commit's own label is its id; the name it was picked by says more.
+          label:
+            (ref.kind === 'agent' || ref.kind === 'commit') && ref.label
+              ? redactSensitiveText(ref.label)
+              : resolved.label,
           tokenCount: resolved.tokenCount,
           ...(resolved.content !== undefined ? { content: resolved.content } : {}),
         });
@@ -605,7 +611,7 @@ export function createThreadSource(input: {
     prefix: '#',
     kind: 'thread',
     mode: 'named',
-    label: 'Threads',
+    label: 'Sessions',
     maxTokens: 399,
     search: (query) =>
       rankByQuery(input.listThreads(), query, slugOf).map((t) => ({

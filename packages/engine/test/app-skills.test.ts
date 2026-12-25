@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppSettingValue } from '@usagii/shared';
+import { AGENT_SKILLS_MAX, type AppSettingValue } from '@usagii/shared';
 import { AppError, AppRouter } from '../src/app/router';
 import {
   agentSkillList,
@@ -359,6 +359,13 @@ describe('the skills an agent is told about', () => {
         .find((l) => l.startsWith('- find-the-cause')) ?? '';
     expect(readFileSync(/\((.*)\)$/.exec(line)?.[1] ?? '', 'utf8')).toContain('# Find the cause');
     if (process.platform === 'win32') expect(list('codex', '/home/me/repo')).toContain('(/mnt/c/');
+
+    // Past the limit it says how many are missing instead of dropping them silently.
+    expect(list('codex')).not.toContain('Not listed');
+    for (let i = 0; i < AGENT_SKILLS_MAX; i += 1)
+      writeSkill(usagii, `extra-${i}`, own(`extra-${i}`));
+    expect(names(list('codex'))).toHaveLength(AGENT_SKILLS_MAX);
+    expect(list('codex')).toContain('Not listed for space: 5 more.');
   });
 });
 

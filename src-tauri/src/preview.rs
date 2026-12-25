@@ -23,7 +23,8 @@ pub const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSma
 pub const OCCLUSION_SAFE_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
-/// Distinct user-data directory for the preview WebView2 environment (never shared with `main`).
+/// Distinct user-data directory for the preview WebView2 environment (never shared with `main`). It is the Default
+/// profile's; `open_profile::open_browser_dir` gives the open profile's.
 pub fn preview_data_directory(base_dir: &Path) -> PathBuf {
     base_dir.join("preview-webview2")
 }
@@ -264,6 +265,12 @@ pub fn preview_browser_args(debug_port: Option<u16>) -> String {
 pub fn production_preview_browser_args() -> String {
     preview_browser_args(None)
 }
+
+/// Overlay scrollbars for every preview webview (they share one data directory, so the value must match).
+/// Chromium draws a frame after its window moves, so a classic scrollbar on the right edge jumps while the
+/// pane is resized from the left.
+pub const PREVIEW_SCROLL_BAR_STYLE: tauri::webview::ScrollBarStyle =
+    tauri::webview::ScrollBarStyle::FluentOverlay;
 
 /// Logical and optional integer physical coordinates placing the embedded preview child webview inside the main window.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -919,7 +926,7 @@ fn ensure_preview_preconditions(
     let parsed_url = tauri::Url::parse(initial_url)
         .map_err(|_| "forbidden_target".to_string())?
         .to_string();
-    let preview_dir = preview_data_directory(preview_base_dir);
+    let preview_dir = crate::open_profile::open_browser_dir(preview_base_dir)?;
     validate_preview_data_directory(main_data_dir, &preview_dir)?;
     let args = production_preview_browser_args();
     if args.contains("--remote-debugging-port") {
@@ -973,6 +980,7 @@ pub fn ensure_isolated_preview_window(
     )
     .data_directory(preview_dir)
     .additional_browser_args(&args)
+    .scroll_bar_style(PREVIEW_SCROLL_BAR_STYLE)
     .devtools(false)
     .on_navigation(|target| preview_navigation_allowed(PREVIEW_WINDOW_LABEL, target.as_str()));
     let resolved = bounds.unwrap_or(PreviewBounds {
@@ -1479,6 +1487,7 @@ mod tests {
     }
 
     fn main_and_preview_dirs() -> (PathBuf, PathBuf) {
+        crate::open_profile::set(None);
         let base = PathBuf::from(r"C:\app");
         (base.join("main-webview2"), base)
     }

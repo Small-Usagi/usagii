@@ -131,6 +131,13 @@ export {
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
+  GITHUB_EXTRAS,
+  GITHUB_ITEM_MAX,
+  type GithubExtra,
+  type GithubItem,
+  type GithubKind,
+} from './app/github';
+export {
   IMPORT_PROJECT_MAX,
   IMPORT_RECENT_DAYS,
   IMPORT_SOURCES,
@@ -171,6 +178,21 @@ export {
 } from './app/notifications';
 export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
 export {
+  MAX_PROFILES,
+  PROFILE_COLORS,
+  PROFILE_ICONS,
+  type ProfileColor,
+  type ProfileIcon,
+  type ProfileList,
+  type ProfileSwitchResult,
+  type ProfileSwitchWhen,
+  type ProfileWork,
+  type ProjectSharing,
+  SETTINGS_GROUPS,
+  type SettingsGroup,
+} from './app/profiles';
+export {
+  type ContextPreview,
   PROJECT_ENV_MAX,
   PROJECT_OVERRIDES_DEFAULTS,
   type ProjectOverrides,
@@ -186,6 +208,7 @@ export {
 } from './app/providers';
 export * from './app/settings-change';
 export {
+  AGENT_SKILLS_MAX,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
@@ -254,6 +277,7 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
@@ -569,6 +593,7 @@ export * from './model-controls';
 export {
   AUTO_VERIFY_DEFAULT_MAX_RETRIES,
   AUTO_VERIFY_DEFAULT_TIMEOUT_MS,
+  AUTO_VERIFY_PROMPT_PREFIX,
   AUTO_VERIFY_ROW_KIND,
   AUTO_VERIFY_STATUSES,
   type AutoVerifyConfig,
@@ -611,10 +636,6 @@ export {
   ThreadTitleSourceSchema,
 } from './polish';
 export {
-  type AnnotationSendPreview,
-  type AnnotationShape,
-  annotationSendPreviewSchema,
-  annotationShapeSchema,
   type BaselineKey,
   baselineKeySchema,
   type ConsoleFinding,
@@ -629,19 +650,8 @@ export {
   type E2ERunResult,
   e2eRunResultSchema,
   encodePreviewBrokerMessage,
-  type FrozenAnnotationRecord,
-  type FrozenFrameMetadata,
-  frozenAnnotationRecordSchema,
-  frozenFrameMetadataSchema,
-  type LocatorCandidate,
-  locatorCandidateSchema,
   type NetworkFinding,
-  type NormalizedPoint,
-  type NormalizedRect,
   networkFindingSchema,
-  normalizedPointSchema,
-  normalizedRectSchema,
-  type PartAnchor,
   PREVIEW_BROKER_ERROR_CODES,
   PREVIEW_BROKER_MESSAGE_TYPES,
   PREVIEW_BROKER_VERSION,
@@ -649,7 +659,6 @@ export {
   type PreviewBrokerMessage,
   type PreviewBrokerMessageType,
   type PreviewTargetInfo,
-  partAnchorSchema,
   previewBrokerMessageSchema,
   previewTargetInfoSchema,
   type RunTimings,

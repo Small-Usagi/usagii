@@ -1,7 +1,13 @@
 import type { JSX } from '@solidjs/web';
-import type { ThreadListItem } from '@usagii/shared';
+import type { GithubKind, ThreadListItem } from '@usagii/shared';
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
-import { CirclePlus, File, GitPullRequest, Info, MessageSquare } from '../../../primitives/icon';
+import {
+  CirclePlus,
+  File,
+  GitPullRequest,
+  IssueDot,
+  MessageSquare,
+} from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
@@ -11,7 +17,8 @@ export interface ComposerAttachMenuProps {
   readonly activeRepoBranch: string;
   readonly onAttachFileClick: () => void | Promise<void>;
   readonly onAttachSession: (item: ThreadListItem) => void;
-  readonly onAttachPr: () => void;
+  /** Opens the window for pull requests and issues, with that kind first. */
+  readonly onAttachGithub: (first: GithubKind) => void;
 }
 
 /**
@@ -23,8 +30,8 @@ export interface ComposerAttachMenuProps {
  *   (portaled, `placement="up"`, `align="start"`) with two sections: Context (Attach file, Session
  *   with an inline sub-list of up to 6 other sessions) and Git (Pull Request on the active branch,
  *   Git Issue — always disabled).
- * - Disabled rows use `aria-disabled="true"` plus a hint (`No other sessions`, `No repo`,
- *   `No issues`) and never act on click.
+ * - Disabled rows use `aria-disabled="true"` plus a hint (`No other sessions`, `No repo`) and never act
+ *   on click.
  * - Keyboard: opening focuses the first enabled row (ArrowUp on the trigger: the last);
  *   ArrowDown / ArrowUp move through enabled rows and wrap, Home / End jump to the ends, and
  *   Escape (or choosing a row) closes and returns focus to the `+` trigger. Rows are
@@ -212,8 +219,8 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
           aria-disabled={!props.hasGitRepo ? 'true' : undefined}
           onClick={() => {
             if (!props.hasGitRepo) return;
-            props.onAttachPr();
             closeToTrigger();
+            props.onAttachGithub('pr');
           }}
         >
           <GitPullRequest class="ura-cmp-option-icon" aria-hidden="true" />
@@ -228,11 +235,19 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
           tabindex={-1}
           class="ura-cmp-option ura-cmp-row-in"
           style={{ '--i': 3 }}
-          aria-disabled="true"
+          onKeyDown={moveFocus}
+          aria-disabled={!props.hasGitRepo ? 'true' : undefined}
+          onClick={() => {
+            if (!props.hasGitRepo) return;
+            closeToTrigger();
+            props.onAttachGithub('issue');
+          }}
         >
-          <Info class="ura-cmp-option-icon" aria-hidden="true" />
+          <IssueDot class="ura-cmp-option-icon" aria-hidden="true" />
           <span class="ura-cmp-option-label">{t('chat.composer.attachIssue')}</span>
-          <span class="ura-cmp-option-hint">{t('chat.composer.noIssues')}</span>
+          <Show when={!props.hasGitRepo}>
+            <span class="ura-cmp-option-hint">{t('chat.composer.noRepo')}</span>
+          </Show>
         </button>
       </ComposerPopover>
     </div>

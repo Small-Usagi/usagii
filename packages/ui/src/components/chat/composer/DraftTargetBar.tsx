@@ -25,6 +25,7 @@ export interface DraftTargetBarProps {
   readonly workspaceSession: WorkspaceSession;
   readonly target: DraftTarget;
   readonly pickDirectory?: DirectoryPickerFn;
+  readonly onImportAgents?: () => void;
   /** Reports a failed action (a branch that could not be created). */
   readonly onError?: (message: string) => void;
 }
@@ -134,7 +135,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
         }
         trailingIcon={<ChevronDown class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
       >
-        <span class="truncate">{project()?.name ?? t('chat.threads.projectGroup')}</span>
+        <span class="truncate">{project()?.name ?? t('chat.threads.chatGroup')}</span>
       </Button>
       <ContextMenu
         open={menu() === 'project'}
@@ -160,7 +161,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
             hint={t('chat.draftTarget.workspaceHint')}
             onSelect={() => pickProject(null)}
           >
-            {t('chat.threads.projectGroup')}
+            {t('chat.threads.chatGroup')}
           </ContextMenuItem>
           <For each={props.workspaceSession.projects()}>
             {(rec) => (
@@ -184,6 +185,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
         activeProjectId={projectId()}
         hasCreateProjectThread={false}
         onCreateWorktree={() => {}}
+        onImportAgents={props.onImportAgents}
         onBusyChange={setAddingProject}
         onClose={closeAddProject}
       />

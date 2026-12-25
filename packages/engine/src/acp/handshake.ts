@@ -1,5 +1,5 @@
-﻿import { windowsCmdExe } from '../process/windows-cmd';
-import { terminateProcessTree } from './transport/process-tree';
+import { windowsCmdExe } from '../process/windows-cmd';
+import { attachProcessTreeGuard, terminateProcessTree } from './transport/process-tree';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -25,7 +25,7 @@ type Request = (method: string, params: unknown) => Promise<unknown>;
  * - Starts the program, sends one ACP `initialize` request (protocol v1) and stops the program again. No session
  *   is opened and nothing else is sent.
  * - `null` means it does not speak ACP here: it failed to start, answered something else, or stayed silent.
- * - Resolves only after the process is gone, so its folder can be deleted.
+ * - Resolves only after the process is gone, so its folder can be deleted. The process also ends with the engine.
  * @consumers `probeInstalledHarnesses`, `HarnessInstaller`
  */
 export async function acpHandshake(
@@ -120,9 +120,12 @@ async function converse<T>(
       stderr: 'ignore',
       windowsHide: true,
     });
+    // Without it, a program behind a `.cmd` file would go on when the engine stops in the middle of this.
+    const guard = attachProcessTreeGuard(child.pid);
     stop = async () => {
       await terminateProcessTree(child.pid).catch(() => false);
       child.kill();
+      guard?.close();
       await Promise.race([child.exited, Bun.sleep(2_000)]);
     };
     const messages = readMessages(child.stdout);

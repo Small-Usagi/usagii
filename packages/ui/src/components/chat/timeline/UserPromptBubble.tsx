@@ -8,8 +8,25 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { createCopyFeedback } from '../../../lib/copy-feedback';
-import { Check, Copy, FileTypeIcon, MessageSquare } from '../../../primitives/icon';
+import {
+  referencePattern,
+  referenceTarget,
+  type SentReference,
+  sentReferences,
+} from '../../../lib/sent-references';
+import { AttachmentChip } from '../../../primitives/controls/AttachmentChip';
+import {
+  Check,
+  Copy,
+  FileTypeIcon,
+  GitPullRequest,
+  Globe,
+  Image,
+  IssueDot,
+  MessageSquare,
+} from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
 const LONG_PROMPT_LINE_LIMIT = 4;
@@ -24,18 +41,41 @@ export interface UserPromptBubbleProps {
   readonly readImage?: (digest: string) => Promise<string | undefined>;
 }
 
-/** How the composer writes an attached file or session, and a `!file:` mention, into the text. */
-const REFERENCE = /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
-const CHIP = 'ura-chat-ref-chip';
+/** How the composer writes an attached file, session or browser annotation, and a `!file:` mention. */
+const REFERENCE =
+  /\[(file|session|browser) (?:file|session|annotation):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/;
 
-/** Message text with each attached file or session shown as a chip instead of its raw reference. */
-export function MessageText(props: { readonly text: string }): JSX.Element {
+/**
+ * Message text with everything attached to it shown as a chip under its name instead of its raw
+ * reference. `references` is what went along (`sentReferences`); the same words typed by hand stay words.
+ */
+export function MessageText(props: {
+  readonly text: string;
+  readonly references?: ReadonlyMap<string, SentReference>;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
   const pieces = createMemo(() => {
-    const out: Array<string | { kind: string; target: string; label: string }> = [];
+    const out: Array<string | { kind: string; target: string; label: string; ref?: string }> = [];
     let end = 0;
-    for (const match of props.text.matchAll(REFERENCE)) {
+    const sent = referencePattern(props.references?.keys() ?? []);
+    const pattern = new RegExp(`(${sent ?? '(?!)'})|${REFERENCE.source}`, 'g');
+    for (const match of props.text.matchAll(pattern)) {
+      const [raw, known, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
+      const reference = known ? props.references?.get(known) : undefined;
       if (match.index > end) out.push(props.text.slice(end, match.index));
-      const [raw, attached, attachedTarget = '', name, mentioned, ref = ''] = match;
+      if (reference && reference.kind !== 'file' && reference.kind !== 'folder') {
+        const label = reference.label || t('chat.composer.attachments.kind.session');
+        out.push({ kind: reference.kind, target: label, label, ref: raw });
+        end = match.index + raw.length;
+        continue;
+      }
+      if (reference) {
+        const path = referenceTarget(raw);
+        const last = path.split('/').filter(Boolean).at(-1) || path;
+        out.push({ kind: reference.kind, target: path, label: last });
+        end = match.index + raw.length;
+        continue;
+      }
       const target = mentioned ? decodeComposerRefArg(ref) : attachedTarget;
       const kind = mentioned ?? attached ?? '';
       out.push({ kind, target, label: name || target.split('/').at(-1) || target });
@@ -48,16 +88,55 @@ export function MessageText(props: { readonly text: string }): JSX.Element {
     <For each={pieces()}>
       {(piece) => {
         if (typeof piece === 'string') return <span class="whitespace-pre-wrap">{piece}</span>;
-        const isFile = piece.kind !== 'session';
+        if (piece.ref) {
+          const Icon = REFERENCE_ICONS[referenceIcon(piece.kind)];
+          const target = piece.kind === 'thread' ? '' : referenceTarget(piece.ref);
+          return (
+            <AttachmentChip
+              title={piece.target}
+              data={{ 'data-reference': piece.kind }}
+              preview={{
+                kind: referenceKindLabel(t, piece.ref.charAt(0), piece.kind),
+                title: piece.label,
+                meta: target && target !== piece.label ? [target] : undefined,
+              }}
+              icon={<Icon class="size-3 shrink-0" aria-hidden="true" />}
+              label={piece.label}
+            />
+          );
+        }
+        const isFile = piece.kind === 'file' || piece.kind === 'folder';
+        const title = isFile ? piece.target : piece.kind === 'browser' ? piece.label : undefined;
         return (
-          <span class={CHIP} title={isFile ? piece.target : undefined} data-reference={piece.kind}>
-            {isFile ? (
-              <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
-            ) : (
-              <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
-            )}
-            <span>{piece.label}</span>
-          </span>
+          <AttachmentChip
+            title={title}
+            data={{ 'data-reference': piece.kind }}
+            preview={{
+              kind: t(
+                `chat.composer.attachments.kind.${
+                  piece.kind === 'folder'
+                    ? 'folder'
+                    : piece.kind === 'browser'
+                      ? 'browser'
+                      : piece.kind === 'session'
+                        ? 'session'
+                        : 'file'
+                }`,
+              ),
+              title: piece.label,
+              meta: isFile && piece.target !== piece.label ? [piece.target] : undefined,
+            }}
+            icon={
+              isFile ? (
+                <FileTypeIcon path={piece.label} class="size-3 shrink-0" />
+              ) : piece.kind === 'browser' ? (
+                <Globe class="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
+              )
+            }
+            label={piece.label}
+          />
         );
       }}
     </For>
@@ -91,9 +170,10 @@ export function MessageImage(props: {
     <Show
       when={src()}
       fallback={
-        <span class={CHIP}>
-          <span>{props.label}</span>
-        </span>
+        <AttachmentChip
+          icon={<Image class="size-3 shrink-0" aria-hidden="true" />}
+          label={props.label}
+        />
       }
     >
       {(url) => (
@@ -111,6 +191,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
   const promptText = () => withoutSessionContext(parseUserTurnEnvelope(props.turn.prompt).prompt);
+  const references = createMemo(() => sentReferences(props.turn.prompt));
   /** What Copy puts on the clipboard: the text parts typed, or the plain prompt. */
   const messageText = () =>
     props.turn.parts.length
@@ -134,12 +215,28 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
     }
     if (part.kind === 'forge_ref') {
       return (
-        <span data-forge-ref={part.refId} data-denied={part.denied ? 'true' : 'false'} class={CHIP}>
-          <span>{part.denied ? t('chat.timeline.deniedAttachment') : part.label}</span>
-        </span>
+        <AttachmentChip
+          data={{ 'data-forge-ref': part.refId, 'data-denied': part.denied ? 'true' : 'false' }}
+          icon={
+            part.resourceKind === 'issue' ? (
+              <IssueDot class="size-3 shrink-0" aria-hidden="true" />
+            ) : (
+              <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />
+            )
+          }
+          label={part.denied ? t('chat.timeline.deniedAttachment') : (part.label ?? '')}
+          preview={
+            part.denied
+              ? undefined
+              : {
+                  kind: t(`chat.composer.attachments.kind.${part.resourceKind ?? 'pr'}`),
+                  title: part.label,
+                }
+          }
+        />
       );
     }
-    return <MessageText text={withoutSessionContext(part.text ?? '')} />;
+    return <MessageText text={withoutSessionContext(part.text ?? '')} references={references()} />;
   };
 
   return (
@@ -157,7 +254,10 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             'ura-chat-user-collapsed': isCollapsed(),
           })}
         >
-          <Show when={props.turn.parts.length > 0} fallback={<MessageText text={promptText()} />}>
+          <Show
+            when={props.turn.parts.length > 0}
+            fallback={<MessageText text={promptText()} references={references()} />}
+          >
             <For each={props.turn.parts}>{(part) => renderUserPart(part)}</For>
           </Show>
         </div>

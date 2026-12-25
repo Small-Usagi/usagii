@@ -376,6 +376,7 @@ impl usagii_lib::preview::PreviewWindowBackend for FakePreviewWindowBackend {
 fn injectable_preview_window_helpers_cover_all_branches_from_integration_target() {
     use usagii_lib::preview::ensure_isolated_preview_window_with;
 
+    usagii_lib::open_profile::set(None);
     let base = std::path::PathBuf::from(r"C:\app");
     let main = base.join("main-webview2");
     let backend = FakePreviewWindowBackend {

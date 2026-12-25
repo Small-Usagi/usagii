@@ -76,6 +76,8 @@ export interface IndexTabsHostProps<TId extends string = string> {
   readonly confirmLeave?: (proceed: () => void, saveAndProceed?: () => Promise<boolean>) => void;
   /** Receives the guard API once, so the shell can route its own close through it. */
   readonly leaveGuardRef?: (api: IndexLeaveGuardApi) => void;
+  /** One small control about the whole page, drawn where the page puts <IndexPageTool />; not on sub-pages. */
+  readonly pageTool?: () => JSX.Element;
   /** The active page; the host draws the header and the independently scrolling body around it. */
   readonly children: JSX.Element;
 }
@@ -121,6 +123,20 @@ const IndexHeaderSearchContext = createContext<((config: IndexHeaderSearch | nul
  */
 export function useIndexHeaderSearch(): ((config: IndexHeaderSearch | null) => void) | null {
   return useContext(IndexHeaderSearchContext);
+}
+
+const IndexPageToolContext = createContext<(() => (() => JSX.Element) | undefined) | null>(null);
+
+/**
+ * @primitive IndexPageTool
+ * @invariants
+ * - Renders the enclosing {@link IndexTabsHost}'s `pageTool` slot, and hides it automatically while a sub-page is open.
+ * - Renders nothing outside an {@link IndexTabsHost}.
+ * @consumers Settings pages with tab rows (`GeneralPage`, `BrowserPage`, `ContextPage`, `AgentsPage`, `SubagentsPage`, `SkillsPage`, `NotificationsPage`, `KeybindingsPage`)
+ */
+export function IndexPageTool(): JSX.Element {
+  const tool = useContext(IndexPageToolContext);
+  return <Show when={tool?.()}>{(draw) => draw()()}</Show>;
 }
 
 interface LeaveGuardEntry {
@@ -183,6 +199,8 @@ const REVEAL_FRAMES = 60;
  * - Sub-pages: a section calls `useIndexSubpage()` to open a nested page; the header then reads
  *   "Section / Sub-page" with the section name as a back button, Escape inside the page steps back first, and
  *   switching sections drops the sub-page. The host holds only the title and back action, never the page content.
+ * - `pageTool` is one small control about the whole page. `<SectionTabs />` ends its row with it; a page without
+ *   tabs puts `<IndexPageTool />` at the end of its first heading's row.
  * - Leave guard: forms call `useLeaveGuard(isDirty)`; while any is dirty, switching section, picking a search hit,
  *   or leaving a sub-page first asks `confirmLeave(proceed)`, and `leaveGuardRef` hands the shell the same check for
  *   closing Settings. Without `confirmLeave` the host leaves immediately.
@@ -277,9 +295,10 @@ export function IndexTabsHost<TId extends string = string>(
       setHeaderSearch(null);
     },
   );
-  // Each page change starts at the top of the body.
+  // Each page change starts at the top of the body. By title: a page announces itself again on every edit made on it.
+  const subpageTitle = createMemo(() => subpage()?.title);
   let initializedSubpage = false;
-  createEffect(subpage, () => {
+  createEffect(subpageTitle, () => {
     if (!initializedSubpage) {
       initializedSubpage = true;
       return;
@@ -616,7 +635,9 @@ export function IndexTabsHost<TId extends string = string>(
             <IndexSubpageContext value={announceSubpage}>
               <IndexHeaderSearchContext value={setHeaderSearch}>
                 <IndexLeaveGuardContext value={registerGuard}>
-                  {props.children}
+                  <IndexPageToolContext value={() => (subpage() ? undefined : props.pageTool)}>
+                    {props.children}
+                  </IndexPageToolContext>
                 </IndexLeaveGuardContext>
               </IndexHeaderSearchContext>
             </IndexSubpageContext>

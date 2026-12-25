@@ -16,3 +16,9 @@ test('helloAck builds a valid hello.ack that round-trips through the shared prot
 test('helloAck with an invalid pid is refused on encode', () => {
   expect(() => encodeMessage(helloAck('m1', 0))).toThrow(ProtocolError);
 });
+
+test('helloAck names the open profile, and leaves it out when there is none', () => {
+  const named = decodeMessage(encodeMessage(helloAck('c1', 4242, 'work-1')).trim());
+  expect(named.payload).toMatchObject({ profileId: 'work-1' });
+  expect(helloAck('c1', 4242).payload).not.toHaveProperty('profileId');
+});

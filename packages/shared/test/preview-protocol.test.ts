@@ -13,12 +13,10 @@ import {
   ProtocolError,
 } from '../src/index';
 import {
-  annotationShapeSchema,
   baselineKeySchema,
   decodePreviewBrokerMessage,
   deviceDescriptorSchema,
   encodePreviewBrokerMessage,
-  frozenFrameMetadataSchema,
   PREVIEW_BROKER_MESSAGE_TYPES,
   PREVIEW_BROKER_VERSION,
   traceRetentionPolicySchema,
@@ -137,7 +135,7 @@ describe('preview broker protocol v1 & M5 domain schemas', () => {
     }
   });
 
-  test('M5 domain schemas validate device descriptors, frozen frames, all 4 annotation tools, baselines and retention', () => {
+  test('M5 domain schemas validate device descriptors, baselines and retention', () => {
     expect(
       deviceDescriptorSchema.safeParse({
         presetId: 'android-pixel-emulated',
@@ -164,48 +162,6 @@ describe('preview broker protocol v1 & M5 domain schemas', () => {
         orientation: 'portrait',
         hasTouch: false,
         isMobile: false,
-      }).success,
-    ).toBe(false);
-
-    expect(
-      frozenFrameMetadataSchema.safeParse({
-        targetId: 'preview-1',
-        frameId: 'frame-main',
-        navigationGeneration: 4,
-        pageUrl: 'http://127.0.0.1:4173/dashboard',
-        viewportWidthCss: 1280,
-        viewportHeightCss: 720,
-        imageWidthPx: 2560,
-        imageHeightPx: 1440,
-        scrollX: 0,
-        scrollY: 180,
-        zoom: 1.25,
-        deviceScaleFactor: 2,
-        hostDpiScale: 1.5,
-        screenshotHash: 'a'.repeat(64),
-        capturedAt: 1_763_000_000_000,
-      }).success,
-    ).toBe(true);
-
-    for (const shape of [
-      { tool: 'box', rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } },
-      {
-        tool: 'freehand',
-        points: [
-          { x: 0.1, y: 0.1 },
-          { x: 0.2, y: 0.25 },
-        ],
-      },
-      { tool: 'arrow', from: { x: 0.2, y: 0.2 }, to: { x: 0.7, y: 0.8 } },
-      { tool: 'text', at: { x: 0.4, y: 0.5 }, label: 'Button misaligned' },
-    ]) {
-      expect(annotationShapeSchema.safeParse(shape).success).toBe(true);
-    }
-
-    expect(
-      annotationShapeSchema.safeParse({
-        tool: 'box',
-        rect: { x: 1.5, y: 0, width: 0.2, height: 0.2 },
       }).success,
     ).toBe(false);
 

@@ -21,7 +21,13 @@ import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
 import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
-import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
+import {
+  appendPromptToDraft,
+  createOrderedDraft,
+  insertSentPrompt,
+  insertTextAt,
+  type OrderedDraftState,
+} from '../lib/ordered-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
@@ -182,9 +188,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     }
     // Written to the item's own thread draft, even if the user switched threads meanwhile.
     const appendPrompt = (prev: OrderedDraftState): OrderedDraftState => {
+      const countAnnotations = (draft: OrderedDraftState): number =>
+        draft.parts.filter((p) => p.kind === 'browser_annotation').length;
       const hasText = prev.parts.some((p) => p.kind === 'text' && p.text.trim().length > 0);
-      if (prev.parts.length === 0) return createOrderedDraft(item.prompt);
-      return insertTextAt(prev, hasText ? `\n${item.prompt}` : item.prompt);
+      const withAnnotations = insertSentPrompt(
+        hasText ? insertTextAt(prev, '\n') : prev,
+        item.prompt,
+      );
+      return countAnnotations(withAnnotations) > countAnnotations(prev)
+        ? withAnnotations
+        : appendPromptToDraft(prev, item.prompt);
     };
     if (props.session.updateDraftForThread) {
       props.session.updateDraftForThread(item.threadId, appendPrompt);

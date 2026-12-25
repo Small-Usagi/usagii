@@ -8,6 +8,7 @@ import {
   type ProcessTreeGuard,
 } from '../acp/transport/process-tree';
 import { addProjectEnv } from '../process/project-env';
+import { addHarnessCommands } from '../profiles/harness-accounts';
 import {
   defaultShellProbe,
   listAvailableProfiles,
@@ -222,6 +223,7 @@ export class PtyTerminalManager {
         : [...shell.command];
     const safeEnv = buildSafeChildEnv(this.baseEnv, []);
     addProjectEnv(safeEnv, input.projectEnv, input.worktreeRoot, input.distro);
+    if (spec.kind !== 'wsl') addHarnessCommands(safeEnv);
     const terminalId = `pty-${randomUUID().slice(0, 12)}`;
 
     let sessionRef: TerminalSession | undefined;
@@ -410,6 +412,11 @@ export class PtyTerminalManager {
       s.terminal.close();
     }
     return true;
+  }
+
+  /** Terminals whose shell or program is still running. */
+  openCount(): number {
+    return [...this.sessions.values()].filter((session) => !session.exited).length;
   }
 
   async disposeAll(): Promise<void> {

@@ -27,6 +27,7 @@ import { CursorPointer, Eye, Hand, LayoutGrid, Power, X } from '../../primitives
 import { SectionTabs } from '../../primitives/tabs';
 import { useSubpage } from './shared/ItemList';
 import { rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 const TABS = [
   { id: 'access', label: 'computer.tabs.access' },
@@ -110,11 +111,9 @@ export function ComputerPage(): JSX.Element {
     <Show
       when={!adding()}
       fallback={
-        <div class="ura-set-gallery ura-set-sections-single ura-set-install-list ura-set-page-in">
+        <div class="ura-set-gallery ura-set-sections-single ura-set-install-list">
           <Show when={appsState() === 'loading'}>
-            <p class="ura-set-section-note" role="status">
-              {t('computer.add.loading')}
-            </p>
+            <ListSkeleton label={t('computer.add.loading')} />
           </Show>
           <Show when={appsState() === 'error'}>
             <div class="ura-set-usage-empty" role="status">

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { browserSettingsSchema } from '../browser-settings';
+import { composerMentionKindSchema, RESOLVED_PILL_CONTENT_MAX_CHARS } from '../composer';
 import {
   type ContextSettings,
   compactionModelSchema,
@@ -104,6 +105,21 @@ const projectRules = z.strictObject({
   revision: z.string().max(64),
 });
 
+const projectEnv = z.strictObject({
+  names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX),
+  /** Names another profile set for a shared project and this one did not. */
+  missing: z.array(z.string().max(128)),
+});
+
+/** What a context chip sends, for its preview. The text is only its start, with secrets hidden. */
+export const contextPreviewSchema = z.strictObject({
+  tokens: z.int().nonnegative(),
+  secrets: z.int().nonnegative(),
+  text: z.string().max(4096),
+  truncated: z.boolean(),
+});
+export type ContextPreview = z.infer<typeof contextPreviewSchema>;
+
 /** Settings of one project: methods, events and settings on the app channel. */
 export const PROJECT_METHODS = {
   /** Best matches for `query` among the files or folders the chat works in, as `/`-separated paths. */
@@ -115,10 +131,26 @@ export const PROJECT_METHODS = {
     }),
     z.strictObject({ paths: z.array(z.string().max(4096)).max(50) }),
   ),
-  /** The project a chat belongs to: a worktree counts as its repository's project. */
+  /**
+   * What `ref` (such as `!file:src/a.ts`) would send from this chat right now; `null` when there is nothing to
+   * read. `content` is text the window already holds, such as terminal output.
+   */
+  'project.context': appMethod(
+    z.strictObject({
+      chat: chatPlaceSchema,
+      ref: z.string().min(2).max(1024),
+      kind: composerMentionKindSchema,
+      content: z.string().max(RESOLVED_PILL_CONTENT_MAX_CHARS).optional(),
+    }),
+    z.strictObject({ context: contextPreviewSchema.nullable() }),
+  ),
+  /**
+   * The project a chat belongs to (a worktree counts as its repository's project), and the folder the
+   * chat works in: the project's own, or the worktree.
+   */
   'project.ofChat': appMethod(
     z.strictObject({ chat: chatPlaceSchema }),
-    z.strictObject({ project: projectRoot.nullable() }),
+    z.strictObject({ project: projectRoot.nullable(), folder: projectRoot.nullable() }),
   ),
   /** The project's `AGENTS.md`. */
   'project.rules': appMethod(z.strictObject({ project: projectRoot }), projectRules),
@@ -131,10 +163,7 @@ export const PROJECT_METHODS = {
     projectRules,
   ),
   /** Names of the project's environment variables. Their values never leave the engine. */
-  'project.env': appMethod(
-    z.strictObject({ project: projectRoot }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
-  ),
+  'project.env': appMethod(z.strictObject({ project: projectRoot }), projectEnv),
   /** Adds, renames or replaces one variable. `value` may be left out when `from` names a saved one. */
   'project.setEnv': appMethod(
     z.strictObject({
@@ -143,11 +172,11 @@ export const PROJECT_METHODS = {
       name: z.string().max(128).regex(PROJECT_ENV_NAME),
       value: z.string().max(16_384).optional(),
     }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
+    projectEnv,
   ),
   'project.removeEnv': appMethod(
     z.strictObject({ project: projectRoot, name: z.string().max(128) }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
+    projectEnv,
   ),
 } as const satisfies AppMethodMap;
 

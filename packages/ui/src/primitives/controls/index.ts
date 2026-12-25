@@ -10,6 +10,15 @@ export {
   type ActionRowVariant,
 } from './ActionRow';
 export {
+  AttachmentChip,
+  type AttachmentChipOpenProps,
+  type AttachmentChipPreview,
+  type AttachmentChipProps,
+  type AttachmentExcerpt,
+  clipAttachmentExcerpt,
+  textExcerptFromDataUrl,
+} from './AttachmentChip';
+export {
   Button,
   type ButtonProps,
   type ButtonRadius,
@@ -66,6 +75,8 @@ export {
 } from './DetentSlider';
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
+export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
+export { FilePickButton, type FilePickButtonProps } from './FilePickButton';
 export {
   createFileDropTarget,
   type FileDragEvent,

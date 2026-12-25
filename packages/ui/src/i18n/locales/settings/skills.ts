@@ -6,6 +6,8 @@ export const skillsText = {
     'skills.list.title': 'Your skills',
     'skills.list.note':
       'Type $ in a chat to use one. Skills that come with a repo are on its Project page.',
+    'skills.leftOut':
+      'Agents are told about {max} skills at most. Left out now: {count}. To make room, set some to “When instructed” or turn them off. Typing $ and the name always works.',
     'skills.openFolder': 'Open folder',
     'skills.empty.title': 'No skills yet.',
     'skills.empty': "Write one here, or put a skill's folder in your skills folder.",
@@ -60,7 +62,6 @@ export const skillsText = {
     'skills.field.instructions.helper': "Saved in the skill's file.",
     'skills.field.instructions.helperCopies':
       "Saved in the skill's file. All {count} copies are changed.",
-    'skills.loading': 'Loading...',
     'skills.error.invalid_name': 'Use small letters, numbers and dashes, like code-review.',
     'skills.error.already_exists': 'Another skill has this name.',
     'skills.error.empty_description': 'Agents need this to know when to use the skill.',
@@ -81,6 +82,8 @@ export const skillsText = {
     'skills.list.title': 'あなたのスキル',
     'skills.list.note':
       'チャットで $ を入力して使います。リポジトリに付属するスキルはプロジェクトのページにあります。',
+    'skills.leftOut':
+      'エージェントに伝えるスキルは最大{max}件です。今は{count}件が伝わっていません。一部を「指示したとき」にするかオフにすると空きができます。$と名前の入力ならいつでも使えます。',
     'skills.openFolder': 'フォルダーを開く',
     'skills.empty.title': 'スキルはまだありません。',
     'skills.empty': 'ここで書くか、スキルのフォルダーをスキル用フォルダーに入れてください。',
@@ -135,7 +138,6 @@ export const skillsText = {
     'skills.field.instructions.helper': 'スキルのファイルに保存されます。',
     'skills.field.instructions.helperCopies':
       'スキルのファイルに保存されます。{count} 個のコピーがすべて変更されます。',
-    'skills.loading': '読み込み中...',
     'skills.error.invalid_name':
       'code-review のように、英小文字・数字・ハイフンで入力してください。',
     'skills.error.already_exists': '同じ名前のスキルがすでにあります。',
@@ -155,6 +157,8 @@ export const skillsText = {
     'skills.description': '智能体在任何对话中都能使用的专门知识。',
     'skills.list.title': '你的技能',
     'skills.list.note': '在聊天中输入 $ 即可使用。随仓库附带的技能在项目的页面上。',
+    'skills.leftOut':
+      '最多向智能体介绍 {max} 个技能，目前有 {count} 个未介绍。把一些技能设为“收到指示时”或关闭即可腾出位置。输入 $ 加名称始终可用。',
     'skills.openFolder': '打开文件夹',
     'skills.empty.title': '还没有技能。',
     'skills.empty': '在这里写一个，或把技能的文件夹放进你的技能文件夹。',
@@ -208,7 +212,6 @@ export const skillsText = {
     'skills.field.instructions.helper': '保存在技能的文件中。',
     'skills.field.instructions.helperCopies':
       '保存在技能的文件中。全部 {count} 份副本都会一起更改。',
-    'skills.loading': '正在加载...',
     'skills.error.invalid_name': '请使用小写字母、数字和连字符，例如 code-review。',
     'skills.error.already_exists': '已有另一个技能使用此名称。',
     'skills.error.empty_description': '智能体需要它来判断何时使用该技能。',
@@ -226,6 +229,8 @@ export const skillsText = {
     'skills.description': '代理程式在任何對話中都能使用的專門知識。',
     'skills.list.title': '你的技能',
     'skills.list.note': '在聊天中輸入 $ 即可使用。隨倉庫附帶的技能在專案的頁面上。',
+    'skills.leftOut':
+      '最多向代理程式介紹 {max} 個技能，目前有 {count} 個未介紹。把一些技能設為「收到指示時」或關閉即可騰出位置。輸入 $ 加名稱一律可用。',
     'skills.openFolder': '開啟資料夾',
     'skills.empty.title': '還沒有技能。',
     'skills.empty': '在這裡寫一個，或把技能的資料夾放進你的技能資料夾。',
@@ -279,7 +284,6 @@ export const skillsText = {
     'skills.field.instructions.helper': '儲存在技能的檔案中。',
     'skills.field.instructions.helperCopies':
       '儲存在技能的檔案中。全部 {count} 份副本都會一起變更。',
-    'skills.loading': '正在載入...',
     'skills.error.invalid_name': '請使用小寫字母、數字和連字號，例如 code-review。',
     'skills.error.already_exists': '已有另一個技能使用此名稱。',
     'skills.error.empty_description': '代理程式需要它來判斷何時使用該技能。',

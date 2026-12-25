@@ -24,6 +24,7 @@ import {
   untrack,
 } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
+import { SignInNote } from '../../features/profiles/SignInNote';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
@@ -31,7 +32,7 @@ import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
-import { HoldToConfirmButton } from '../../primitives/controls';
+import { ExpandingSearch, HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -48,9 +49,10 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
-import { FieldRow, rowIcon, SearchField } from './shared/SettingsRows';
+import { FieldRow, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type View = 'list' | 'install' | 'custom';
 
@@ -223,7 +225,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           row={row()}
           draggable={active}
           dragging={active && drag.dragging() === id}
-          onDrag={() => drag.start(id)}
+          onDrag={(pointerY) => drag.start(id, pointerY)}
           onStep={(by) => {
             const target = activeIds()[activeIds().indexOf(id) + by];
             if (target) moveRow(id, target);
@@ -270,15 +272,22 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           aria-labelledby="ura-set-h-harness-active"
           data-setting-id="harnesses.picker"
         >
-          <div class="ura-set-section-head">
-            <h3 id="ura-set-h-harness-active" class="ura-set-section-title">
-              {t('harnessesPage.active.title')}
-            </h3>
-            <p class="ura-set-section-note">{t('harnessesPage.active.note')}</p>
-          </div>
+          <ListHead
+            first
+            id="ura-set-h-harness-active"
+            title={t('harnessesPage.active.title')}
+            note={t('harnessesPage.active.note')}
+          />
           <Show
             when={activeIds().length > 0}
-            fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+            fallback={
+              <Show
+                when={rows().length === 0 && props.session.loading()}
+                fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+              >
+                <ListSkeleton />
+              </Show>
+            }
           >
             <ol
               ref={drag.ref}
@@ -396,7 +405,7 @@ function HarnessItem(props: {
   readonly onInstall: () => void;
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
-  readonly onDrag?: () => void;
+  readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
   readonly onRemove: () => void;
 }): JSX.Element {
@@ -429,7 +438,7 @@ function HarnessItem(props: {
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.preventDefault();
-                props.onDrag?.();
+                props.onDrag?.(event.clientY);
               }}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -486,7 +495,8 @@ function HarnessItem(props: {
                     </Show>
                   }
                 >
-                  <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>
+                  <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>{' '}
+                  <SignInNote harnessId={row().id} />
                 </Show>
                 <Show when={props.install?.update}>
                   {(version) => (
@@ -695,7 +705,11 @@ function InstallPage(props: {
     <div class="ura-set-gallery ura-set-sections-single">
       <div class="ura-set-toolbar">
         <p class="ura-set-gallery-note">{countText(t, props.installs, available())}</p>
-        <SearchField label={t('harnessesPage.install.search')} value={query()} onInput={setQuery} />
+        <ExpandingSearch
+          label={t('harnessesPage.install.search')}
+          value={query()}
+          onInput={setQuery}
+        />
       </div>
       <Show
         when={hits().length > 0}
@@ -739,6 +753,10 @@ function InstallPage(props: {
                               : t('harnessesPage.install.size', {
                                   size: megabytes(state().approxBytes),
                                 })}
+                            <Show when={signIn()}>
+                              {' '}
+                              <SignInNote harnessId={row().id} />
+                            </Show>
                           </InstallStatus>
                         )}
                       </Show>

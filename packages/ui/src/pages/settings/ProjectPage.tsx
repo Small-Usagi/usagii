@@ -8,6 +8,8 @@ import {
   type AppearanceSettings,
   type AutoVerifyConfig,
   agentMenu,
+  type ChatPermission,
+  chatPermission,
   DEFAULT_AUTO_VERIFY_CONFIG,
   type HarnessModelChoice,
   isSubagentProfileEnabled,
@@ -26,6 +28,11 @@ import {
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { IconPillMenu } from '../../components/chat/composer/IconPillMenu';
 import {
+  permissionIcon,
+  permissionOptions,
+} from '../../components/chat/composer/permission-options';
+import { AddProjectPopover } from '../../components/chat/sidebar/AddProjectPopover';
+import {
   Button,
   SegmentedControl,
   Select,
@@ -36,9 +43,11 @@ import type { CatalogKey } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { ContextSession } from '../../lib/context-session';
+import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
-import { NumberStepper } from '../../primitives/controls';
+import type { WorkspaceSession } from '../../lib/workspace-session';
+import { DashedAddButton, NumberStepper } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bell,
@@ -52,6 +61,7 @@ import {
   Lock,
   Monitor,
   Plug,
+  ProjectFolder,
   Puzzle,
   QueueList,
   RefreshCw,
@@ -77,12 +87,6 @@ const MS_PER_MINUTE = 60_000;
 /** Longer lists show this many until asked for the rest. */
 const SHORT_LIST = 6;
 
-const PERMISSIONS = [
-  { value: 'full', key: 'full', tone: 'amber' },
-  { value: 'ask', key: 'ask', tone: 'sky' },
-  { value: 'read_only', key: 'readOnly', tone: 'emerald' },
-] as const;
-
 const TABS = [
   'sessions',
   'rules',
@@ -102,6 +106,9 @@ export interface ProjectPageProps {
     readonly name: string;
     readonly rootPath: string;
   }[];
+  /** Adds the first project from here. */
+  readonly workspace: WorkspaceSession;
+  readonly pickDirectory?: DirectoryPickerFn;
   /** The project open in the app; the page starts on it. */
   readonly activeProjectId: () => string | null;
   readonly appearance: () => Pick<AppearanceSettings, 'activeTurnSendMode' | 'visualResponses'>;
@@ -118,6 +125,41 @@ export interface ProjectPageProps {
   readonly checks: (root: () => string | null) => ProjectSettingsStore;
 }
 
+/** No project yet: says what the page is for and opens the sidebar's "Add project" menu. */
+function NoProject(props: Pick<ProjectPageProps, 'workspace' | 'pickDirectory'>): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [open, setOpen] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  let anchor: HTMLButtonElement | undefined;
+  return (
+    <div class="ura-set-sections ura-set-sections-single">
+      <DashedAddButton
+        bare
+        empty
+        ref={(el) => {
+          anchor = el;
+        }}
+        label={t('chat.threads.addProject')}
+        emptyDescription={t('projectPage.none')}
+        emptyIcon={<ProjectFolder class="stroke-icon w-4 h-4" aria-hidden="true" />}
+        disabled={busy()}
+        onClick={() => setOpen(true)}
+      />
+      <AddProjectPopover
+        open={open()}
+        anchorEl={() => anchor}
+        workspaceSession={props.workspace}
+        pickDirectory={props.pickDirectory}
+        activeProjectId={null}
+        hasCreateProjectThread={false}
+        onCreateWorktree={() => undefined}
+        onBusyChange={setBusy}
+        onClose={() => setOpen(false)}
+      />
+    </div>
+  );
+}
+
 /** Settings › Project. */
 export function ProjectPage(props: ProjectPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -132,7 +174,10 @@ export function ProjectPage(props: ProjectPageProps): JSX.Element {
   });
   const rootPath = createMemo(() => project()?.rootPath);
   return (
-    <Show when={project()} fallback={<p class="ura-set-gallery-note">{t('projectPage.none')}</p>}>
+    <Show
+      when={project()}
+      fallback={<NoProject workspace={props.workspace} pickDirectory={props.pickDirectory} />}
+    >
       <div class="ura-set-appearance">
         {/* The picker shares the sticky strip, so whose settings these are stays in view. */}
         <SectionTabs
@@ -433,14 +478,7 @@ function ProjectSettings(
   const contextBack = (field: ContextField, label: string): JSX.Element =>
     backTo(field, label, () => contextValueLabel(t, models, props.context.settings(), field));
 
-  const permissions = createMemo(() =>
-    PERMISSIONS.map(({ value, key, tone }) => ({
-      value,
-      tone,
-      label: t(`chat.composer.permission.${key}`),
-      description: t(`chat.composer.permission.${key}Description`),
-    })),
-  );
+  const permissions = createMemo(() => permissionOptions(t));
   const sendModes = createMemo(() => [
     { value: 'steer' as const, label: t('projectPage.sendMode.steer') },
     { value: 'queue' as const, label: t('projectPage.sendMode.queue') },
@@ -507,16 +545,16 @@ function ProjectSettings(
           leading={rowIcon(ShieldCheck)}
         >
           {backTo('permission', t('projectPage.permission.label'), () =>
-            labelOf(permissions(), props.newSession().permission),
+            labelOf(permissions(), chatPermission(props.newSession().permission)),
           )}
-          <IconPillMenu<PermissionLevel>
+          <IconPillMenu<ChatPermission>
             triggerMode="field"
-            icon={<ShieldCheck aria-hidden="true" />}
+            icon={permissionIcon}
             label={t('chat.composer.permission.label')}
             sectionLabel={t('chat.composer.permission.label')}
             placement="down"
             align="end"
-            value={own().permission ?? props.newSession().permission}
+            value={chatPermission(own().permission ?? props.newSession().permission)}
             options={permissions()}
             onChange={(permission) => save({ permission })}
           />

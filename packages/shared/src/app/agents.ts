@@ -59,16 +59,40 @@ export const newAgent = (id: string, name: string): Agent => ({
 
 /** The agents Usagii comes with, as they are until changed. */
 export const BUILTIN_AGENTS: readonly Agent[] = [
-  { ...newAgent('builder', 'Builder'), icon: 'code', color: 'honey' },
+  { ...newAgent('builder', 'Build'), icon: 'code', color: 'honey' },
   {
-    ...newAgent('reviewer', 'Reviewer'),
-    icon: 'pr',
+    // The id is from when it was called Reviewer; saved chats and projects name it.
+    ...newAgent('reviewer', 'Ask'),
+    icon: 'compass',
     color: 'emerald',
-    note: 'Audit',
     readOnly: true,
-    instructions: 'Review for defects and risks.',
+    instructions:
+      'Answer questions and explain. Look things up in the project instead of guessing.',
   },
 ];
+
+/** Builder and Reviewer as they were saved before they became Build and Ask. What the user changed stays. */
+function renameBuiltins(settings: AgentsSettings): AgentsSettings {
+  const [build, ask] = BUILTIN_AGENTS;
+  return {
+    ...settings,
+    agents: settings.agents.map((agent) => {
+      if (agent.id === 'builder' && agent.name === 'Builder' && build) {
+        return { ...agent, name: build.name };
+      }
+      if (agent.id !== 'reviewer' || !ask) return agent;
+      return {
+        ...agent,
+        ...(agent.name === 'Reviewer' ? { name: ask.name } : {}),
+        ...(agent.icon === 'pr' ? { icon: ask.icon } : {}),
+        ...(agent.note === 'Audit' ? { note: ask.note } : {}),
+        ...(agent.instructions === 'Review for defects and risks.'
+          ? { instructions: ask.instructions }
+          : {}),
+      };
+    }),
+  };
+}
 
 export const agentsSettingsSchema = z.strictObject({
   /** What new sessions start with, while it is in the menu. */
@@ -115,5 +139,6 @@ export const AGENTS_SETTINGS = {
     agentsSettingsSchema,
     { defaultId: 'builder', agents: [...BUILTIN_AGENTS] },
     [],
+    renameBuiltins,
   ),
 } as const satisfies AppSettingMap;

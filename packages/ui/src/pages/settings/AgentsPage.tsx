@@ -9,6 +9,7 @@ import {
   type Agent,
   agentMenu,
   BUILTIN_AGENTS,
+  type ChatPermission,
   type HarnessModelChoice,
   isSubagentProfileEnabled,
   mcpSlug,
@@ -17,6 +18,11 @@ import {
   startAgent,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { IconPillMenu } from '../../components/chat/composer/IconPillMenu';
+import {
+  permissionIcon,
+  permissionOptions,
+} from '../../components/chat/composer/permission-options';
 import {
   Button,
   SegmentedControl,
@@ -39,6 +45,7 @@ import {
   Plus,
   Power,
   QuoteChat,
+  ShieldCheck,
   Workflow,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
@@ -51,11 +58,12 @@ import {
   useHarnessModels,
 } from './shared/HarnessModelField';
 import { ItemText } from './shared/ItemEditor';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 import { RoleTools } from './subagents/RoleTools';
 
 const TABS = ['about', 'model', 'work', 'tools', 'subagents'] as const;
@@ -67,6 +75,11 @@ const builtinOf = (id: string): Agent | undefined =>
 
 export interface AgentsPageProps {
   readonly subagents: Pick<SubagentSettingsStore, 'settings'>;
+  /** What new sessions may do without asking, while their project sets nothing else. */
+  readonly permission: {
+    readonly value: () => ChatPermission;
+    readonly set: (permission: ChatPermission) => void;
+  };
 }
 
 function createAgents() {
@@ -140,7 +153,10 @@ export function AgentsPage(props: AgentsPageProps): JSX.Element {
       : null;
   }, back);
   return (
-    <Show when={open()} fallback={<AgentList api={api} onOpen={setOpenId} />}>
+    <Show
+      when={open()}
+      fallback={<AgentList api={api} permission={props.permission} onOpen={setOpenId} />}
+    >
       {(agent) => (
         <AgentEditor
           api={api}
@@ -170,6 +186,7 @@ function SaveError(props: { readonly api: Agents }): JSX.Element {
 
 function AgentList(props: {
   readonly api: Agents;
+  readonly permission: AgentsPageProps['permission'];
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -180,9 +197,7 @@ function AgentList(props: {
     <div class="ura-set-sections ura-set-sections-single">
       <SaveError api={props.api} />
       <section class="ura-set-section" aria-labelledby="ura-set-h-agents-general">
-        <h3 id="ura-set-h-agents-general" class="ura-set-section-title">
-          {t('agents.general')}
-        </h3>
+        <ListHead first id="ura-set-h-agents-general" title={t('agents.general')} />
         <PropertyGroup label={t('agents.general')}>
           <PropertyRow
             label={t('agents.default.label')}
@@ -194,6 +209,24 @@ function AgentList(props: {
               agents={props.api.menu()}
               value={props.api.startsWith()}
               onChange={(id) => props.api.setDefault(id)}
+            />
+          </PropertyRow>
+          <PropertyRow
+            label={t('agents.permission.label')}
+            description={t('agents.permission.info')}
+            settingId="agents.permission"
+            leading={rowIcon(ShieldCheck)}
+          >
+            <IconPillMenu<ChatPermission>
+              triggerMode="field"
+              icon={permissionIcon}
+              label={t('agents.permission.label')}
+              sectionLabel={t('chat.composer.permission.label')}
+              placement="down"
+              align="end"
+              value={props.permission.value()}
+              options={permissionOptions(t)}
+              onChange={(permission) => props.permission.set(permission)}
             />
           </PropertyRow>
         </PropertyGroup>
@@ -221,63 +254,65 @@ function AgentList(props: {
             </Button>
           </span>
         </div>
-        <ol
-          ref={drag.ref}
-          class="ura-harness-list ura-set-harness-list"
-          aria-label={t('agents.title')}
-        >
-          <For each={props.api.agents()} keyed={(agent) => agent.id}>
-            {(agent) => (
-              <li
-                class="ura-harness-item"
-                data-flip-item=""
-                data-dragging={drag.dragging() === agent().id ? 'true' : undefined}
-              >
-                <div class="ura-harness-card">
-                  <div class="ura-harness-row-head">
-                    <button
-                      type="button"
-                      class="ura-harness-drag-handle"
-                      aria-label={t('agents.move', { name: agent().name })}
-                      data-tooltip={t('agents.drag')}
-                      disabled={!props.api.ready()}
-                      onPointerDown={(event) => {
-                        if (event.button !== 0) return;
-                        event.preventDefault();
-                        drag.start(agent().id);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                        event.preventDefault();
-                        drag.step(agent().id, event.key === 'ArrowUp' ? -1 : 1);
-                      }}
-                    >
-                      <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <RoleTile icon={agent().icon} color={agent().color} />
-                    <div class="ura-set-harness-copy">
+        <Show when={props.api.ready() || props.api.failed()} fallback={<ListSkeleton />}>
+          <ol
+            ref={drag.ref}
+            class="ura-harness-list ura-set-harness-list"
+            aria-label={t('agents.title')}
+          >
+            <For each={props.api.agents()} keyed={(agent) => agent.id}>
+              {(agent) => (
+                <li
+                  class="ura-harness-item"
+                  data-flip-item=""
+                  data-dragging={drag.dragging() === agent().id ? 'true' : undefined}
+                >
+                  <div class="ura-harness-card">
+                    <div class="ura-harness-row-head">
                       <button
                         type="button"
-                        class="ura-set-harness-name"
-                        onClick={() => props.onOpen(agent().id)}
+                        class="ura-harness-drag-handle"
+                        aria-label={t('agents.move', { name: agent().name })}
+                        data-tooltip={t('agents.drag')}
+                        disabled={!props.api.ready()}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          event.preventDefault();
+                          drag.start(agent().id, event.clientY);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                          event.preventDefault();
+                          drag.step(agent().id, event.key === 'ArrowUp' ? -1 : 1);
+                        }}
                       >
-                        {agent().name}
-                        <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
+                        <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
                       </button>
-                      <span class="ura-set-harness-note">
-                        {agentAbout(t, agent()) || t('projectPage.member.noDescription')}
-                      </span>
-                    </div>
-                    <div class="ura-harness-row-controls">
-                      <ModelNote agent={agent()} />
-                      <OnSwitch api={props.api} agent={agent()} />
+                      <RoleTile icon={agent().icon} color={agent().color} />
+                      <div class="ura-set-harness-copy">
+                        <button
+                          type="button"
+                          class="ura-set-harness-name"
+                          onClick={() => props.onOpen(agent().id)}
+                        >
+                          {agent().name}
+                          <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <span class="ura-set-harness-note">
+                          {agentAbout(t, agent()) || t('projectPage.member.noDescription')}
+                        </span>
+                      </div>
+                      <div class="ura-harness-row-controls">
+                        <ModelNote agent={agent()} />
+                        <OnSwitch api={props.api} agent={agent()} />
+                      </div>
                     </div>
                   </div>
-                </div>
-              </li>
-            )}
-          </For>
-        </ol>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
       </section>
     </div>
   );
@@ -383,7 +418,7 @@ function AgentEditor(props: {
   // Goes up on a reset, so the fields drop what was being typed.
   const [revision, setRevision] = createSignal(1);
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('agents.sections')}
         tabs={TABS.map((id) => ({ id, label: t(`agents.tab.${id}`) }))}

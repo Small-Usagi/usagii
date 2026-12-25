@@ -129,8 +129,6 @@ describe('preview IPC transport & optional argument variants', () => {
     expect(await ipc.openPreview(sampleTab.url, bounds)).toStrictEqual(brokerStatus);
     expect(await ipc.navigate(sampleTab.url)).toStrictEqual(brokerStatus);
     expect(await ipc.navigate(sampleTab.url, bounds)).toStrictEqual(brokerStatus);
-    expect(ipc.captureFrozenFrame).toBeUndefined();
-    expect(ipc.sendAnnotation).toBeUndefined();
 
     expect(calls).toStrictEqual([
       { cmd: 'tab_open', args: undefined },

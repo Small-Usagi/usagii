@@ -10,6 +10,7 @@ import {
 import {
   computeEdgeAlignedPhysicalBounds,
   createClonedBackdropBitmap,
+  createEdgeAlignedBoundsTracker,
   WebView2Surface,
   WebViewPopoverBackdrop,
 } from '../src/primitives/webview-surface';
@@ -133,19 +134,51 @@ test('computeEdgeAlignedPhysicalBounds eliminates 1px fractional DPI seams and i
       { left: 100.4, top: 40.4, right: 500.4, bottom: 440.4, width: 400, height: 400 },
       1.25,
     ),
-  ).toEqual({
-    x: Math.round(100.4 * 1.25),
-    y: Math.round(40.4 * 1.25),
-    width: Math.round(500.4 * 1.25) - Math.round(100.4 * 1.25),
-    height: Math.round(440.4 * 1.25) - Math.round(40.4 * 1.25),
-    scale: 1.25,
-  });
+  ).toEqual({ x: 126, y: 51, width: 625 - 126, height: 550 - 51, scale: 1.25 });
   expect(
     computeEdgeAlignedPhysicalBounds(
       { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
       1.5,
     ),
   ).toBeNull();
+});
+
+test.each([1.25, 1.5, 1.75])(
+  'a pane resized from its left keeps its right pixel at scale %p',
+  (scale) => {
+    const rect = (left: number, right: number) => new window.DOMRect(left, 40, right - left, 600);
+    // Right edges that land on, just before, halfway between and just after a whole physical pixel.
+    for (const physicalRight of [1426, 1425.95, 1426.5, 1426.1, 1426.9]) {
+      const tracker = createEdgeAlignedBoundsTracker();
+      const right = physicalRight / scale;
+      const seen = new Set<number>();
+      for (const jitter of [0, 0.05, -0.05, 1 / 64, -1 / 64, 0]) {
+        const bounds = tracker.compute(rect(500 - jitter * 900, right + jitter), scale);
+        if (!bounds) throw new Error('Expected bounds');
+        seen.add(bounds.x + bounds.width);
+        // Never over the border on either side of the slot (apart from the rounding slack).
+        expect(bounds.x).toBeGreaterThanOrEqual((500 - jitter * 900) * scale - 0.11);
+      }
+      expect(seen.size).toBe(1);
+      expect([...seen][0]).toBeLessThanOrEqual(physicalRight + 0.11);
+    }
+  },
+);
+
+test('a right edge that really moves is followed at once, however slowly', () => {
+  const tracker = createEdgeAlignedBoundsTracker();
+  const right = (css: number, scale = 1.5) => {
+    const bounds = tracker.compute(new window.DOMRect(100, 0, css - 100, 300), scale);
+    return bounds ? bounds.x + bounds.width : Number.NaN;
+  };
+  expect(right(800)).toBe(1200);
+  expect(right(801)).toBe(1201);
+  for (let css = 801; css <= 811; css += 0.0625) right(css);
+  expect(right(811)).toBe(1216);
+  // A scale change and a window resize both start over.
+  expect(right(811, 1.25)).toBe(1013);
+  tracker.reset();
+  expect(right(811.05, 1.25)).toBe(1013);
 });
 
 test('Splitter captures pointer on drag, ends cleanly on lostpointercapture, and unmounts mid-drag without Solid 2.0 scope errors', () => {

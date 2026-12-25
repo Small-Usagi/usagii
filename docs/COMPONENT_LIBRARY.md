@@ -158,7 +158,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `Sheet` ⚠️ | `components/primitives/Sheet.tsx` | Same props as `Dialog`; scrollable body | Uncoordinated slide-over. **Prefer `SecondaryDrawerHost` or `PaneAside`.** |
 | `Menu` ⚠️ | `components/primitives/Menu.tsx` | `items: MenuItem[]`, `variant?: 'default'\|'ghost'`, `placement`, `align` | Internal base wrapped by `GlassMenu`. **Prefer `GlassMenu`.** |
 | `Command` | `primitives/command/` | `CommandRoot` (`filter?: fn \| false`, `value`/`onValueChange`, `loop?`, `selectOnTab?`, `onEscape?`, `controllerRef?`), `CommandInput`, `CommandList`, `CommandGroup`, `CommandItem` (`shortcut?`), `CommandEmpty`, `fuzzyScore` | Keyboard-first listbox behind the command palette and the composer trigger menus. A controller lets an outside input (the composer) drive it without losing focus. |
-| `CommandPalette` | `features/command-palette/CommandPalette.tsx` | `ModalComponentProps<CommandPalettePayload>` | Ctrl+K / Cmd+K, registered as `command-palette`. Rows call real actions; a row whose handler is not set is left out. Each row is an icon well, a label, a muted detail and an end note or shortcut (`.ura-palette-*`). Groups: Actions (new thread, new worktree thread, harness/model, compact context), View (terminal, light or dark, settings), Open beside the chat (panes; at the limit a row is disabled and says how many are open), Recent threads, Projects. Text comes from `palette.*` strings in all four locales; key hints sit in the foot. Shut while the engine reconnects and during IME composition. |
+| `CommandPalette` | `features/command-palette/CommandPalette.tsx` | `ModalComponentProps<CommandPalettePayload>` | Ctrl+K / Cmd+K, registered as `command-palette`. Rows call real actions; a row whose handler is not set is left out. Each row is an icon well, a label, a muted detail and an end note or shortcut (`.ura-palette-*`). Groups: Actions (new session, new worktree session, harness/model, compact context), View (terminal, light or dark, settings), Open beside the chat (panes; at the limit a row is disabled and says how many are open), Recent sessions, Projects. Text comes from `palette.*` strings in all four locales; key hints sit in the foot. Shut while the engine reconnects and during IME composition. |
 | `Tooltip` | `primitives/overlay/Tooltip.tsx` | `content`, `placement?`, `align?`, `maxWidth?`, `open?`, `defaultOpen?`, `children: (triggerProps) => JSX` | Portaled `8px` frosted tooltip via `PopoverPortal` + `createPopoverBloom` (`snappy` spring), viewport-clamped `280px` max-width wrapping (`components/primitives/Tooltip.tsx` re-exports). |
 
 ### 5.2 Feedback & Native WebView2 Bridges
@@ -209,7 +209,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, min/max, `onChange` | Calendar popover date selector. |
 | `ColorPicker` | `primitives/controls/ColorPicker.tsx` | Hex/color value, swatches, `onChange` | Theme/color picker control. |
 | `TagChipInput` | `primitives/controls/TagChipInput.tsx` | `tags`, `placeholder?`, `maxTags?`, `error?`, `onChange` | Multi-tag pill chip editor. |
-| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment chip strip. |
+| `AttachmentChip` | `primitives/controls/AttachmentChip.tsx` | `label`, `icon?`, `preview?`, `onRemove?`, `removeLabel?`, `open?`, `data?`, `as?` | The one attachment pill (file, picture, annotation, quote, session, pull request, issue); pressing it opens a short preview. |
+| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment strip of `AttachmentChip` pills. |
 
 ### 6.3 Form Layout & Persistence
 
@@ -306,7 +307,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `GitGraphBlock` | `features/chat/ChatInlineBlocks.tsx` | `git-graph` *(untyped in union)* | Inline `CommitGraph` embedded in chat. |
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
-| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Verification command receipt & pass/fail summary. |
+| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Result of the check command, as a tool card that opens in place. |
 | `QueuedFollowUpStrip` | `features/composer/QueuedFollowUpStrip.tsx` *(`features/chat/QueuedFollowUpStrip.tsx` re-exports it)* | `<Composer queuedFollowUps>` | Follow-ups queued while a turn runs, in an inset list at the top of the composer box, above where you type, so it never stacks with the plan dock. Each can become a steer, go back to the composer or be deleted. |
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
@@ -328,7 +329,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 - **Git changes toolbar:** two rows in `pages/GitWorkspace.tsx`. Top: branch switcher and sync menu, then More options (stash, project and worktree, History, Terminal) and Commit. Second: the Unstaged / Staged switch with line totals, then icon-only view tools (stage or unstage all, Split view and Wrap lines toggles with `aria-pressed`, Refresh). Actions are `IconButton`s; a `PillButton` with a leading icon is used only where the words carry the meaning (Refresh on the stale-index warning, Open shell, load-more rows). File status shows as a tinted `.ura-git-status-chip`.
 - **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`, `ExplorerHeaderActions` (the Explorer drawer header's Collapse folders and Open in file manager buttons, beside its title; in `mode="sidebar"` the pane's search row holds only the search)
-- **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationOverlay`, `AnnotationSendPreviewDialog`
+- **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationChipPopover`, `MentionChipPopover`
 
 ---
 

@@ -1,10 +1,11 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { CommittedRow } from '@usagii/shared';
 import {
   AutoVerifyReceiptBlock,
   type AutoVerifyReceiptPayload,
+  passedOutput,
 } from '../src/features/chat/blocks/AutoVerifyReceipt';
 import { parseRowsIntoTurns } from '../src/lib/chat-session';
 
@@ -40,6 +41,9 @@ describe('auto_verify.result hydration', () => {
           attempt: 1,
           summary: 'bun test failed (exit 1)',
           willRetry: true,
+          exitCode: 1,
+          durationMs: 1200,
+          diagnostics: '1 fail',
         }),
         row(4, 'auto_verify.result', { status: 'nope' }),
       ],
@@ -53,6 +57,9 @@ describe('auto_verify.result hydration', () => {
         attempt: 1,
         summary: 'bun test failed (exit 1)',
         willRetry: true,
+        exitCode: 1,
+        durationMs: 1200,
+        diagnostics: '1 fail',
       },
     ]);
   });
@@ -75,43 +82,85 @@ describe('<AutoVerifyReceiptBlock />', () => {
     ...p,
   });
 
-  test('renders a vector-glyph status pill per state, never a status dot', () => {
-    for (const status of ['running', 'passed', 'failed', 'skipped'] as const) {
-      const { container, unmount } = render(() => (
-        <AutoVerifyReceiptBlock id="r" kind="auto-verify-receipt" payload={payload({ status })} />
-      ));
-      const pill = container.querySelector('.ura-auto-verify-pill');
-      expect(pill?.getAttribute('data-status')).toBe(status);
-      expect(pill?.getAttribute('role')).toBe('status');
-      expect(pill?.querySelector('svg')).not.toBeNull();
-      expect(container.querySelector('[class*="status-dot"]')).toBeNull();
-      unmount();
+  const show = (p: Partial<AutoVerifyReceiptPayload>) => {
+    const { container } = render(() => (
+      <AutoVerifyReceiptBlock id="r" kind="auto-verify-receipt" payload={payload(p)} />
+    ));
+    return {
+      container,
+      header: container.querySelector('.ura-tools-hdr') as HTMLElement,
+      says: container.querySelector('[role="status"]')?.textContent,
+    };
+  };
+
+  test('a failed check opens in place to its command, output and exit code', () => {
+    const { container, header, says } = show({
+      status: 'failed',
+      willRetry: true,
+      fixing: true,
+      exitCode: 2,
+      durationMs: 41_000,
+      diagnostics: 'date.ts: wrong type',
+    });
+    expect(says).toBe('Checks failed. Agent is fixing it');
+    expect(header.textContent).toContain('41s');
+    expect(header.textContent).not.toContain('exit');
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    const body = container.querySelector('.ura-tool-cmd-detail')?.textContent ?? '';
+    for (const text of ['$ bun test', 'date.ts: wrong type', 'Exit code: 2']) {
+      expect(body).toContain(text);
     }
   });
 
-  test('shows the command while running and the receipt afterwards; attempt only on retries', () => {
-    const running = render(() => (
-      <AutoVerifyReceiptBlock
-        id="r"
-        kind="auto-verify-receipt"
-        payload={payload({ status: 'running' })}
-      />
-    ));
-    expect(running.container.querySelector('.ura-auto-verify-detail')?.textContent).toBe(
-      'bun test',
-    );
-    expect(running.container.querySelector('.ura-auto-verify-attempt')).toBeNull();
-    running.unmount();
-    const retry = render(() => (
-      <AutoVerifyReceiptBlock
-        id="r"
-        kind="auto-verify-receipt"
-        payload={payload({ status: 'failed', attempt: 2, summary: 'bun test failed (exit 1)' })}
-      />
-    ));
-    expect(retry.container.querySelector('.ura-auto-verify-detail')?.textContent).toBe(
-      'bun test failed (exit 1)',
-    );
-    expect(retry.container.querySelector('.ura-auto-verify-attempt')?.textContent).toContain('2');
+  test('running and cancelled checks have nothing to open', () => {
+    const running = show({ status: 'running', startedAt: Date.now() - 12_000 });
+    expect(running.header.tagName).toBe('DIV');
+    expect(running.says).toBe('Running checks. bun test');
+    expect(running.header.textContent).toContain('12s');
+    expect(running.container.querySelector('.ura-tool-spinner')).not.toBeNull();
+    cleanup();
+    const cancelled = show({ status: 'skipped' });
+    expect(cancelled.header.tagName).toBe('DIV');
+    expect(cancelled.says).toBe('Checks cancelled');
+  });
+
+  test('says which try it was and when it is up to the user', () => {
+    const cases: [Partial<AutoVerifyReceiptPayload>, string][] = [
+      [{ status: 'passed' }, 'Checks passed'],
+      [{ status: 'passed', attempt: 2 }, 'Checks passed. Try 2'],
+      [{ status: 'failed', willRetry: true }, 'Checks failed. Try 1'],
+      [{ status: 'failed', willRetry: false }, 'Checks failed. Your turn'],
+      [
+        { status: 'failed', willRetry: false, attempt: 3 },
+        'Checks still fail after 3 tries. Your turn',
+      ],
+    ];
+    for (const [p, text] of cases) {
+      expect(show(p).says).toBe(text);
+      cleanup();
+    }
+  });
+
+  test('a failure without output shows why, such as a timeout', () => {
+    const { container } = show({
+      status: 'failed',
+      exitCode: null,
+      summary: 'bun test failed (timed out after 60.0s)',
+    });
+    const body = container.querySelector('.ura-tool-cmd-detail')?.textContent;
+    expect(body).toContain('timed out after 60.0s');
+    expect(body).not.toContain('Exit code');
+  });
+
+  test('a passed check shows what it reported, not only its time', () => {
+    const say = (text: string) =>
+      passedOutput(`[check passed (exit 0): bun test — ${text}]`, 'bun test');
+    expect(say('12 pass')).toBe('12 pass');
+    expect(say('42.0s')).toBeUndefined();
+    expect(say('850ms')).toBeUndefined();
+    expect(say('clean')).toBeUndefined();
+    expect(passedOutput('something else', 'bun test')).toBeUndefined();
   });
 });

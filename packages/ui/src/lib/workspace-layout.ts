@@ -1,14 +1,7 @@
 import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
-export type LeftPanelId =
-  | 'threads'
-  | 'archive'
-  | 'explorer'
-  | 'parallel'
-  | 'git'
-  | 'extensions'
-  | 'automation';
+export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git' | 'automation';
 export type SplitPanelId =
   | 'preview'
   | 'terminal'
@@ -43,7 +36,6 @@ const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
   'explorer',
   'parallel',
   'git',
-  'extensions',
   'automation',
 ]);
 const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
@@ -171,7 +163,12 @@ export function parseWorkspaceLayoutSnapshot(raw: unknown): WorkspaceLayoutSnaps
         })()
       : raw;
   const candidate = isRecord(parsed)
-    ? { ...parsed, splitTab: migrateSplitPanelId(parsed.splitTab) }
+    ? {
+        ...parsed,
+        splitTab: migrateSplitPanelId(parsed.splitTab),
+        // The Extensions panel is gone; whoever had it open keeps the rest of the layout.
+        leftPanel: parsed.leftPanel === 'extensions' ? 'threads' : parsed.leftPanel,
+      }
     : parsed;
 
   if (!isRecord(candidate) || candidate.version !== 1) {

@@ -1,5 +1,5 @@
 import { homedir, release, version as systemName } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import {
   parseChangelog,
   parseReleaseNotes,
@@ -194,7 +194,7 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
 /** In-app updates: version, release log, the daily check, downloading and installing. */
 export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const version = process.env.USAGII_VERSION ?? '0.1.0';
-  const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion);
+  const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion, ctx.profiles.openId);
   const installer = new UpdateInstaller({
     host: ctx.host,
     backup: async () => {
@@ -216,7 +216,7 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
     installer,
     shipped: parseChangelog(changelog).map((entry) => entry.release),
     updatedFrom: rememberVersion(
-      join(dirname(ctx.dbPath), 'last-version'),
+      join(ctx.profiles.sharedDir, 'last-version'),
       version,
       isNewerVersion,
     ),

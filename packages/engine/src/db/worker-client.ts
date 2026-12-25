@@ -36,7 +36,8 @@ export type WorkerRequest =
   | { op: 'hotkeySettingsOp'; method: string; input: unknown }
   | { op: 'projectSettingsOp'; method: string; input: unknown }
   | { op: 'checkpointOp'; method: string; input: unknown }
-  | { op: 'appOp'; method: string; input: unknown };
+  | { op: 'appOp'; method: string; input: unknown }
+  | { op: 'sharedOp'; method: string; input: unknown };
 
 type WorkerSuccessReply =
   | ({ ok: true; op: 'open' } & OpenedInWorker)
@@ -63,7 +64,8 @@ type WorkerSuccessReply =
   | { ok: true; op: 'hotkeySettingsOp'; result: unknown }
   | { ok: true; op: 'projectSettingsOp'; result: unknown }
   | { ok: true; op: 'checkpointOp'; result: unknown }
-  | { ok: true; op: 'appOp'; result: unknown };
+  | { ok: true; op: 'appOp'; result: unknown }
+  | { ok: true; op: 'sharedOp'; result: unknown };
 
 /** Replies from the SQLite worker. */
 export type WorkerReply =
@@ -291,6 +293,15 @@ export class SqliteWorkerClient {
    */
   async appOp<T>(method: string, input?: unknown): Promise<T> {
     return (await this.request({ op: 'appOp', method, input })).result as T;
+  }
+
+  /**
+   * Runs an operation on the settings all profiles share (`SharedSettingsStore` method) through the serialized worker.
+   * @primitive SqliteWorkerClient.sharedOp
+   * @consumers `SharedSettings` (`packages/engine/src/profiles/shared-settings.ts`)
+   */
+  async sharedOp<T>(method: string, input?: unknown): Promise<T> {
+    return (await this.request({ op: 'sharedOp', method, input })).result as T;
   }
 
   private request<Op extends WorkerRequest['op']>(

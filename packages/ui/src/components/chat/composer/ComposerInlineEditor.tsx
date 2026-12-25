@@ -1,10 +1,12 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, onCleanup, untrack } from 'solid-js';
+import { annotationLabel } from '@usagii/shared';
+import { createEffect, For, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
-import { removePart, replaceDraftParts } from '../../../lib/ordered-draft';
-import { FileText, GitPullRequest, Image, MessageSquare, X } from '../../../primitives/icon';
+import { isGithubMention, removePart, replaceDraftParts } from '../../../lib/ordered-draft';
+import { Globe, Image, X } from '../../../primitives/icon';
 import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 import {
   CHIP_ATTR,
   linearLength,
@@ -24,6 +26,10 @@ export interface ComposerInlineEditorProps {
   readonly onUpdateDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
   /** Optional handler to unwrap a mention chip back to raw text. */
   readonly onUnwrapMention?: (partId: string) => void;
+  /** Opens the preview of the annotation chip with this part id. */
+  readonly onOpenAnnotation?: (partId: string) => void;
+  /** Opens the preview of a mention chip, or the choices of a pull request or issue, next to `anchor`. */
+  readonly onOpenMention?: (partId: string, anchor: HTMLElement) => void;
   /** The caret, as a draft position; attachments and pasted images go there. */
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
@@ -37,14 +43,16 @@ export interface ComposerInlineEditorProps {
 }
 
 /** Text and chip ids as one string, leaving out the chip `skipId`. */
-function flatKey(parts: readonly DraftPart[], skipId?: string): string {
+function flatKey(parts: readonly DraftPart[], skip: readonly string[] = []): string {
   let out = '';
   for (const part of parts) {
-    if (part.id === skipId) continue;
+    if (skip.includes(part.id)) continue;
     out += part.kind === 'text' ? part.text : `\u0000${part.id}\u0000`;
   }
   return out;
 }
+
+const withoutSpaces = (text: string): string => text.replace(/\s+/g, '');
 
 /**
  * @feature ComposerInlineEditor
@@ -54,8 +62,10 @@ function flatKey(parts: readonly DraftPart[], skipId?: string): string {
  *   in the line where it was attached, and text wraps around it.
  * - Attaching or pasting goes in at the caret. Backspace or Delete next to a chip removes it, as
  *   does its own remove button; undo brings it back.
+ * - A chip shows a name (a session's title, a file's path), never the reference it sends.
  * - Chips are not editable text. The draft keeps them as their own parts, so a session chip still
  *   sends as a session reference and an image chip as an image.
+ * - Browser annotation and mention chips are also buttons that open their preview, by mouse or keyboard.
  * - Pasting takes plain text only; formatting shortcuts do nothing. Enter is the composer's (send,
  *   or the `/` menu); Shift+Enter is a line break.
  * - While an IME composes, the box is never rebuilt, so CJK input is not interrupted.
@@ -73,6 +83,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
   let lastLength = 0;
   /** What the box last showed: text and chip ids in one string, for spotting a lone insert. */
   let lastFlat: string | null = null;
+  /** Chips came in while the focus was elsewhere (a window): the caret waits here for it. */
+  let caretOnFocus: number | null = null;
   /** The draft changed while an IME was composing; the box catches up when composition ends. */
   let missedWhileComposing = false;
 
@@ -82,8 +94,19 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       : part.kind === 'forge_ref'
         ? t(`chat.composer.attachments.kind.${part.kindTag}`)
         : part.kind === 'mention'
-          ? part.prefix
-          : '';
+          ? referenceKindLabel(t, part.prefix, part.mentionKind)
+          : part.kind === 'browser_annotation'
+            ? t('chat.composer.attachments.kind.browser')
+            : '';
+
+  const annotationText = (part: Extract<DraftPart, { kind: 'browser_annotation' }>): string => {
+    const names = {
+      element: t('chat.composer.annotation.element'),
+      area: t('chat.composer.annotation.area'),
+      draw: t('chat.composer.annotation.draw'),
+    };
+    return `${kindLabel(part)} · ${annotationLabel(part.annotation, names)}`;
+  };
 
   // Icons render once, hidden, with the component; each chip gets a clone.
   let iconBank: HTMLSpanElement | undefined;
@@ -96,14 +119,14 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       part.kind === 'image'
         ? 'image'
         : part.kind === 'mention'
-          ? part.prefix === '#'
-            ? 'session'
-            : 'file'
-          : part.kindTag === 'session'
-            ? 'session'
-            : part.kindTag === 'file'
-              ? 'file'
-              : 'pr',
+          ? referenceIcon(part.mentionKind)
+          : part.kind === 'browser_annotation'
+            ? 'browser'
+            : part.kindTag === 'session'
+              ? 'session'
+              : part.kindTag === 'file'
+                ? 'file'
+                : 'pr',
     );
 
   const chipKey = (part: DraftPart): string =>
@@ -113,7 +136,9 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.kindTag}|${part.label}`
         : part.kind === 'mention'
           ? `${part.prefix}|${part.ref}|${part.label}`
-          : '';
+          : part.kind === 'browser_annotation'
+            ? annotationText(part)
+            : '';
 
   const buildChip = (part: Exclude<DraftPart, { kind: 'text' }>): HTMLElement => {
     const doc = box?.ownerDocument ?? document;
@@ -123,7 +148,13 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     el.setAttribute(CHIP_ATTR, part.id);
     el.setAttribute(
       'data-ref-kind',
-      part.kind === 'image' ? 'image' : part.kind === 'mention' ? part.mentionKind : part.kindTag,
+      part.kind === 'image'
+        ? 'image'
+        : part.kind === 'mention'
+          ? part.mentionKind
+          : part.kind === 'browser_annotation'
+            ? 'browser_annotation'
+            : part.kindTag,
     );
     if (part.kind === 'image') el.setAttribute('data-part-status', part.status);
     const kind = kindLabel(part);
@@ -132,17 +163,24 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.label} · ${t('chat.composer.partDecoding')}`
         : part.kind === 'image' && part.status === 'error'
           ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
-          : part.kind === 'mention'
-            ? part.ref
+          : part.kind === 'browser_annotation'
+            ? annotationText(part)
             : part.label;
-    el.title = `${kind}: ${label}`;
+    const isAnnotation = part.kind === 'browser_annotation';
+    el.title = isAnnotation ? label : `${kind}: ${label}`;
     const removeLabel =
       part.kind === 'image'
         ? t('chat.composer.removePart', { label: part.label })
         : t('chat.composer.attachments.remove', { label });
     // Plain DOM: chips are built while the draft changes, outside any component.
-    const labelEl = doc.createElement('span');
+    const mention = part.kind === 'mention' && props.onOpenMention !== undefined;
+    const github = part.kind === 'mention' && mention && part.github !== undefined;
+    const labelEl = doc.createElement(isAnnotation || mention ? 'button' : 'span');
     labelEl.className = 'ura-chat-ref-chip-label';
+    if (labelEl instanceof HTMLButtonElement) {
+      labelEl.type = 'button';
+      labelEl.setAttribute('aria-haspopup', github ? 'menu' : 'dialog');
+    }
     labelEl.append(iconFor(part));
     const sr = doc.createElement('span');
     sr.className = 'sr-only';
@@ -150,14 +188,29 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const text = doc.createElement('span');
     text.className = 'truncate';
     text.textContent = label;
-    labelEl.append(sr, text);
+    if (!isAnnotation) labelEl.append(sr);
+    labelEl.append(text);
     const remove = doc.createElement('button');
     remove.type = 'button';
     remove.tabIndex = -1;
     remove.className = 'ura-chat-ref-chip-remove';
     remove.setAttribute('aria-label', removeLabel);
     remove.append(cloneIcon('x'));
-    const onDown = (ev: MouseEvent): void => ev.preventDefault();
+    const onDown = (ev: Event): void => ev.preventDefault();
+    const onOpen = (): void => {
+      if (mention) props.onOpenMention?.(part.id, labelEl);
+      else if (isAnnotation) props.onOpenAnnotation?.(part.id);
+    };
+    if (mention) {
+      labelEl.setAttribute(
+        'aria-label',
+        t(github ? 'github.chip.edit' : 'composer.pill.preview', { label }),
+      );
+      labelEl.addEventListener('mousedown', onDown);
+      labelEl.addEventListener('click', onOpen);
+    } else if (isAnnotation) {
+      labelEl.addEventListener('click', onOpen);
+    }
     const onRemove = (): void => props.onUpdateDraft((prev) => removePart(prev, part.id));
     remove.addEventListener('mousedown', onDown);
     remove.addEventListener('click', onRemove);
@@ -165,6 +218,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const dispose = (): void => {
       remove.removeEventListener('mousedown', onDown);
       remove.removeEventListener('click', onRemove);
+      labelEl.removeEventListener('mousedown', onDown);
+      labelEl.removeEventListener('click', onOpen);
     };
     chips.set(part.id, { el, key: chipKey(part), dispose });
     return el;
@@ -229,7 +284,17 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const read = readEditor(box, props.draft.parts, selectionInBox());
     if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
     const before = read.parts[read.caret.partIndex - 1];
-    return before?.kind === 'mention' ? before.id : null;
+    // The reference of a pull request, issue or session is not worth editing (a session's is an
+    // internal id): Backspace removes it like any other chip.
+    return before?.kind === 'mention' && !isGithubMention(before) && before.mentionKind !== 'thread'
+      ? before.id
+      : null;
+  };
+
+  const onFocus = (): void => {
+    if (box && caretOnFocus !== null) placeCaretAtLinear(box, caretOnFocus);
+    caretOnFocus = null;
+    reportCaret();
   };
 
   /** Reports the caret to the composer (attachments and images go there). */
@@ -384,7 +449,12 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const added = parts.filter((part) => part.kind !== 'text' && !before.has(part.id));
     // One chip came into the same draft (attach, paste), not a different draft opening.
     const loneInsert =
-      added.length === 1 && previousFlat !== null && flatKey(parts, added[0]?.id) === previousFlat;
+      added.length === 1 &&
+      previousFlat !== null &&
+      flatKey(
+        parts,
+        added.map((part) => part.id),
+      ) === previousFlat;
     if (loneInsert) {
       // One chip came in (attach, paste): the caret goes right after it.
       const index = parts.findIndex((part) => part.id === added[0]?.id);
@@ -394,7 +464,27 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       props.onActivePosChange(positionAtLinear(parts, lastLinear));
       return;
     }
-    lastLinear = Math.min(length, Math.max(0, lastLinear + Math.max(0, grew)));
+    // Chips that came with a space after them (one or more pull requests or issues): the caret goes
+    // after the last one and its space.
+    const last = parts.findIndex((part) => part.id === added.at(-1)?.id);
+    const spacedInsert =
+      last >= 0 &&
+      previousFlat !== null &&
+      withoutSpaces(
+        flatKey(
+          parts,
+          added.map((part) => part.id),
+        ),
+      ) === withoutSpaces(previousFlat);
+    if (spacedInsert) {
+      const next = parts[last + 1];
+      const space = next?.kind === 'text' && next.text.startsWith(' ') ? 1 : 0;
+      lastLinear = linearLength(parts.slice(0, last + 1)) + space;
+      if (!focused) caretOnFocus = lastLinear;
+    } else {
+      lastLinear = Math.min(length, Math.max(0, lastLinear + Math.max(0, grew)));
+      caretOnFocus = null;
+    }
     if (focused) placeCaretAtLinear(box, lastLinear);
     // Part indexes moved (a chip removed, text merged): tell the composer where the caret is now.
     props.onActivePosChange(positionAtLinear(parts, lastLinear));
@@ -449,7 +539,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         aria-label={t('chat.composer.label')}
         data-placeholder={t('chat.composer.placeholder')}
         spellcheck={true}
-        onFocus={reportCaret}
+        onFocus={onFocus}
         onMouseUp={reportCaret}
         onKeyUp={reportCaret}
         onInput={sync}
@@ -495,6 +585,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
           if (text) insertPlainText(text.replace(/\r\n?/g, '\n'));
         }}
         onKeyDown={(ev) => {
+          // Enter and Space on a chip's own button press that button.
+          if (ev.target instanceof HTMLButtonElement) return;
           props.onKeyDown(ev);
           if (ev.defaultPrevented) return;
           if (ev.key === 'Backspace' && !ev.isComposing && ev.keyCode !== 229) {
@@ -521,15 +613,17 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
           iconBank = el;
         }}
       >
-        <span data-icon="session">
-          <MessageSquare class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <For each={Object.entries(REFERENCE_ICONS)}>
+          {([name, Icon]) => (
+            <span data-icon={name}>
+              <Icon class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </span>
+          )}
+        </For>
+        <span data-icon="browser">
+          <Globe class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>
-        <span data-icon="file">
-          <FileText class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
-        <span data-icon="pr">
-          <GitPullRequest class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </span>
+
         <span data-icon="image">
           <Image class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </span>

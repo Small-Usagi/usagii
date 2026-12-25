@@ -144,6 +144,15 @@ async fn run(app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, S
             }
             app.restart()
         }
+        "engine.switch" => crate::profile_switch::request(app),
+        "profile.forget" => {
+            let base_dir = tauri::Manager::path(app)
+                .app_local_data_dir()
+                .map_err(|_| "failed".to_string())?;
+            tauri::async_runtime::spawn_blocking(move || crate::open_profile::forget(&base_dir, &args))
+                .await
+                .map_err(|_| "failed".to_string())?
+        }
         kind if kind.starts_with("update.") => crate::updater::run(app, kind, &args).await,
         "attention.state" => Ok(crate::attention::state(app)),
         "notify.show" => {

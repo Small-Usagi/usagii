@@ -17,6 +17,7 @@ import {
   initialArgumentValues,
   missingArgumentNames,
 } from '../src/features/composer/ComposerArgumentsBar';
+import { ComposerTriggerPopover } from '../src/features/composer/ComposerTriggerPopover';
 import { customCommandRegistration } from '../src/features/composer/custom-commands';
 import {
   QueuedFollowUpStrip,
@@ -84,11 +85,65 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(files.map((r) => r.ref)).toEqual(['!file:src/auth.ts']);
   });
 
-  test('# lists threads by slug and references the picked thread by id', async () => {
+  test('# lists sessions by title, finds them by typed words, and references the picked one by id', async () => {
     const { registry } = makeRegistry();
-    const rows = await registry.search('#', 'auth');
-    expect(rows[0]?.label).toBe('auth-refactor-plan');
-    expect(rows[0]?.ref).toBe('#thread:t-1');
+    for (const typed of ['auth', 'auth-refactor', 'refactor']) {
+      const rows = await registry.search('#', typed);
+      expect(rows[0]?.label).toBe('Auth Refactor Plan');
+      expect(rows[0]?.ref).toBe('#thread:t-1');
+    }
+  });
+
+  test('a custom subagent and a commit show their names and are found by name or id', async () => {
+    const registry = createMentionProviderRegistry();
+    bindComposerMentionProviders(registry, {
+      agents: () => [{ id: 'custom-3', name: 'Release checker' }],
+      commits: () => [{ oid: 'a1b2c3d4e5f6a7b8', subject: 'Fix the login' }],
+    });
+    for (const typed of ['release', 'custom-3']) {
+      const [agent] = await registry.search('@', typed);
+      expect(agent).toMatchObject({ label: 'Release checker', ref: '@custom-3' });
+    }
+    for (const typed of ['commit:login', 'commit:a1b2']) {
+      const [commit] = await registry.search('!', typed);
+      expect(commit).toMatchObject({
+        label: 'Fix the login',
+        detail: 'a1b2c3d4e5f6',
+        ref: '!commit:a1b2c3d4e5f6',
+      });
+    }
+  });
+
+  test('the menu shows names, and what to type only for a kind of context', () => {
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ComposerTriggerPopover
+          open
+          prefix="#"
+          candidates={[
+            { id: 'a', prefix: '#', kind: 'thread', ref: '#thread:01JABC', label: 'Fix the login' },
+            {
+              id: 'b',
+              prefix: '!',
+              kind: 'file',
+              ref: '!file:',
+              label: 'file',
+              detail: 'Files',
+              scope: true,
+            },
+          ]}
+          activeIndex={0}
+          anchorEl={() => undefined}
+          onHover={() => undefined}
+          onPick={() => undefined}
+          onClose={() => undefined}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const rows = [...view.baseElement.querySelectorAll('[role="option"]')].map(
+      (row) => row.textContent,
+    );
+    expect(rows).toEqual(['#Fix the login', '!Files!file']);
   });
 
   test('$ lists the skills that exist; projects are disabled hints; branches bind in git', async () => {
@@ -116,6 +171,42 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(diff?.disabled).toBe(true);
     dispose();
     expect(registry.list()).toHaveLength(0);
+  });
+
+  test('a picked reference gets its size and hidden secrets, and still sends only the reference', async () => {
+    const registry = createMentionProviderRegistry();
+    const asked: unknown[] = [];
+    let offline = false;
+    bindComposerMentionProviders(registry, {
+      threads: () => [{ threadId: 't-1', title: 'Plan' }],
+      projects: () => [{ name: 'Tools' }],
+      terminalOutput: () => 'token=sk-abc',
+      readContext: async (ref, kind, content) => {
+        asked.push([ref, kind, content]);
+        if (offline) throw new Error('offline');
+        return { tokens: 12, secrets: 1, text: 'token={{API_KEY_0a1b2c3d}}', truncated: true };
+      },
+    });
+    const file = await registry.resolve('!file:.env');
+    expect(file).toMatchObject({
+      tokenCount: 12,
+      secretWarnings: 1,
+      preview: { text: 'token={{API_KEY_0a1b2c3d}}', truncated: true },
+    });
+    expect(file?.content).toBeUndefined();
+    await registry.resolve('#thread:t-1');
+    await registry.resolve('@explore');
+    expect(asked).toEqual([
+      ['!file:.env', 'file', undefined],
+      ['#thread:t-1', 'thread', undefined],
+    ]);
+    // Terminal text is held here unmasked: it is sent on, but never shown that way.
+    expect((await registry.resolve('!terminal'))?.preview?.text).not.toContain('sk-abc');
+    offline = true;
+    expect(await registry.resolve('!terminal')).toMatchObject({
+      content: 'token=sk-abc',
+      preview: { text: '' },
+    });
   });
 
   test('!terminal resolves the raw tail (masked by the engine on send)', async () => {
@@ -627,7 +718,7 @@ describe('ComposerAttachMenu', () => {
     activeTurnId: null,
   });
 
-  test('+ attaches a file, references another session from the sub-list, and links a PR', async () => {
+  test('+ attaches a file, references another session from the sub-list, and opens GitHub for either kind', async () => {
     const calls: string[] = [];
     const i18n = createI18n('en');
     render(() => (
@@ -640,7 +731,7 @@ describe('ComposerAttachMenu', () => {
             calls.push('file');
           }}
           onAttachSession={(item) => calls.push(`session:${item.threadId}`)}
-          onAttachPr={() => calls.push('pr')}
+          onAttachGithub={(first) => calls.push(first)}
         />
       </PrimitiveI18nProvider>
     ));
@@ -662,6 +753,11 @@ describe('ComposerAttachMenu', () => {
     expect(pr.textContent).toContain('feat/x');
     fireEvent.click(pr);
     expect(calls).toEqual(['file', 'session:t-2', 'pr']);
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Git Issue/ }));
+    expect(calls).toEqual(['file', 'session:t-2', 'pr', 'issue']);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
   test('without other sessions or a repo those rows are disabled with a hint and do nothing', async () => {
@@ -677,7 +773,7 @@ describe('ComposerAttachMenu', () => {
             calls.push('file');
           }}
           onAttachSession={() => calls.push('session')}
-          onAttachPr={() => calls.push('pr')}
+          onAttachGithub={(first) => calls.push(first)}
         />
       </PrimitiveI18nProvider>
     ));
@@ -696,6 +792,7 @@ describe('ComposerAttachMenu', () => {
 
     const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
     expect(issue.getAttribute('aria-disabled')).toBe('true');
+    expect(issue.textContent).toContain(i18n.t('chat.composer.noRepo'));
     fireEvent.click(issue);
     expect(calls).toEqual([]);
   });
@@ -710,7 +807,7 @@ describe('ComposerAttachMenu', () => {
           activeRepoBranch="feat/x"
           onAttachFileClick={() => {}}
           onAttachSession={() => {}}
-          onAttachPr={() => {}}
+          onAttachGithub={() => {}}
         />
       </PrimitiveI18nProvider>
     ));
@@ -724,28 +821,30 @@ describe('ComposerAttachMenu', () => {
     await waitFor(() => expect(document.activeElement).toBe(file));
     for (const row of [file, session, pr, issue]) expect(row.getAttribute('tabindex')).toBe('-1');
 
-    // Enabled rows only: Attach file -> Session -> Pull Request, wrapping; Git Issue is skipped.
+    // Attach file -> Session -> Pull Request -> Git Issue, wrapping.
     fireEvent.keyDown(file, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(session);
     fireEvent.keyDown(session, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(pr);
     fireEvent.keyDown(pr, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(issue);
+    fireEvent.keyDown(issue, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(file);
     fireEvent.keyDown(file, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(pr);
-    fireEvent.keyDown(pr, { key: 'Home' });
+    expect(document.activeElement).toBe(issue);
+    fireEvent.keyDown(issue, { key: 'Home' });
     expect(document.activeElement).toBe(file);
     fireEvent.keyDown(file, { key: 'End' });
-    expect(document.activeElement).toBe(pr);
+    expect(document.activeElement).toBe(issue);
 
-    fireEvent.keyDown(pr, { key: 'Escape' });
+    fireEvent.keyDown(issue, { key: 'Escape' });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
 
     // ArrowUp on the trigger opens on the last enabled row; a click open focuses the first.
     fireEvent.keyDown(trigger, { key: 'ArrowUp' });
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Pull Request/ })),
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Git Issue/ })),
     );
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(document.activeElement).toBe(trigger);

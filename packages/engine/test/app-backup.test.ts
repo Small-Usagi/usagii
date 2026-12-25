@@ -13,6 +13,7 @@ import {
   applyPendingRestore,
   attachBackup,
   BackupFileStore,
+  folderFor,
   resetOlderSettings,
 } from '../src/app/backup';
 import { AppRouter } from '../src/app/router';
@@ -142,6 +143,14 @@ describe('restoring safely', () => {
     expect(real.defaultFolder()).toBe(join('home', 'Documents', 'Usagii backups'));
     const dev = new BackupFileStore('home', join('data', 'dev-instances', 'x', 'profile.db'), 40);
     expect(dev.defaultFolder()).toBe(join('data', 'dev-instances', 'x', 'backups'));
+  });
+
+  test('every profile has its own backup folder, also inside a folder the user chose', () => {
+    const work = new BackupFileStore('home', join('data', 'w', 'profile.db'), 40, 'work-1');
+    expect(folderFor(work, '')).toBe(join('home', 'Documents', 'Usagii backups', 'work-1'));
+    expect(folderFor(work, 'D:/mine')).toBe(join('D:/mine', 'work-1'));
+    const own = new BackupFileStore('home', join('data', 'd', 'profile.db'), 40);
+    expect(folderFor(own, 'D:/mine')).toBe('D:/mine');
   });
 
   test('a file has to be a Usagii database this version can open', () => {

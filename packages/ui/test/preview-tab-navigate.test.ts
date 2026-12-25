@@ -81,10 +81,10 @@ test('navigation rejects non-HTTP(S) and blocked targets without calling IPC', a
 });
 
 test('navigation surfaces only the port error code and returns false', async () => {
-  const failure = Object.assign(new Error('private diagnostic'), { code: 'stale_navigation' });
+  const failure = Object.assign(new Error('private diagnostic'), { code: 'unauthorized_peer' });
   const { session, calls } = await setup(failure);
   expect(await session.navigate(url)).toBe(false);
-  expect(session.errorCode()).toBe('stale_navigation');
+  expect(session.errorCode()).toBe('unauthorized_peer');
   expect(calls).toStrictEqual([{ cmd: 'tab_navigate', args: { tabId: activeId, url } }]);
 });
 

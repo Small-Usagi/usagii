@@ -13,6 +13,8 @@ export interface ComposerTriggerPopoverProps {
   readonly candidates: readonly MentionCandidate[];
   readonly activeIndex: number;
   readonly anchorEl: () => HTMLElement | undefined;
+  /** Default `up`, over the composer. */
+  readonly placement?: 'up' | 'down';
   readonly onHover: (index: number) => void;
   readonly onPick: (candidate: MentionCandidate) => void;
   readonly onClose: () => void;
@@ -35,6 +37,15 @@ const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
   '!': 'composer.trigger.group.workspace',
 };
 
+/** A row for a kind of context (`!file:`, `!diff`) rather than for one item. */
+const isKindRow = (row: MentionCandidate): boolean =>
+  row.scope === true || row.ref === `${row.prefix}${row.kind}`;
+const rowName = (row: MentionCandidate): string =>
+  isKindRow(row) ? (row.detail ?? row.label) : row.label;
+/** What to type for a kind row; for an item, whatever tells it apart. */
+const rowHint = (row: MentionCandidate): string | undefined =>
+  isKindRow(row) ? row.ref.replace(/:$/, '') : row.detail;
+
 /**
  * @primitive ComposerTriggerPopover (feature view)
  * @invariants
@@ -43,6 +54,8 @@ const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
  *   anchored to the composer shell (the surface's 6px 8px inset; the menu adds none), using
  *   `8px` `28px` `<CommandItem />` rows (`.ura-slash-row`), an `18px` prefix glyph tile,
  *   right-aligned detail and `[· 1.2k tok]` cost badge.
+ * - Rows show names (a session's title, a commit's subject), never the reference that is inserted.
+ *   Only a row for a kind of context shows what to type for it, as its detail.
  * - No `<CommandEmpty />`: it only opens with candidates, and an empty fallback flashed while
  *   rows re-registered. Rows never animate in: `.ura-cmp-trigger-menu
  *   .ura-command-item[role="option"] { animation: none }` overrides the popover row cascade from
@@ -54,7 +67,7 @@ const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
  *   WebView2 pane never dismisses the trigger, so the menu is still there (re-positioned) when the
  *   window comes back. Esc and an outside click still dismiss until the text changes.
  * - Zero layout chrome of its own (glass, portal, backdrop and scroll live in primitives).
- * @consumers `<Composer />`, `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
+ * @consumers `<Composer />`, `useInstructionTags` (Settings), `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
  */
 export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -66,7 +79,7 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       onClose={props.onClose}
       role="dialog"
       ariaLabel={t('composer.trigger.label')}
-      placement="up"
+      placement={props.placement ?? 'up'}
       align="start"
       originBloom
       shadow
@@ -116,11 +129,18 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
                     >
                       {candidate.prefix}
                     </span>
-                    <span class="ura-slash-command">{candidate.ref}</span>
+                    <span
+                      class="ura-slash-command"
+                      data-name={
+                        isKindRow(candidate) || candidate.kind !== 'file' ? 'true' : undefined
+                      }
+                    >
+                      {rowName(candidate)}
+                    </span>
                     <Show
                       when={candidate.disabled}
                       fallback={
-                        <Show when={candidate.detail}>
+                        <Show when={rowHint(candidate)}>
                           {(detail) => <span class="ura-slash-description">{detail()}</span>}
                         </Show>
                       }

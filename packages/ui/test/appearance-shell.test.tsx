@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import {
   type AppearanceSettings,
   type AppearanceState,
@@ -15,11 +14,8 @@ import {
   COLOR_TOKEN_VARS,
   type ColorTokenVar,
   DEFAULT_APPEARANCE_SETTINGS,
-  decodeMessage,
-  encodeMessage,
   evaluateThemeContrast,
   LOCKED_SAFETY_TOKENS,
-  PROTOCOL_VERSION,
   type ThemeColorMap,
   type ThemeSlotKind,
   type ThemeSnapshot,
@@ -77,7 +73,6 @@ interface ShellIpc extends AppearanceSessionIpc {
 }
 
 interface ShellProps {
-  showDiagnostics: boolean;
   ipc: ShellIpc;
   previewIpc?: PreviewIpcPort;
   pickFile: (title: string, filterLabel: string) => Promise<string | null>;
@@ -309,7 +304,6 @@ const projectWorkspace = () => ({
 async function mountShell(
   options: {
     server?: FakeServer;
-    showDiagnostics?: boolean;
     previewIpc?: PreviewIpcPort;
     workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
     locale?: ShellProps['locale'];
@@ -324,7 +318,6 @@ async function mountShell(
   roots.push(themeRoot);
   const view = render(() => (
     <AppShell
-      showDiagnostics={options.showDiagnostics ?? false}
       ipc={server.ipc}
       previewIpc={options.previewIpc}
       workspaceIpc={options.workspaceIpc}
@@ -353,9 +346,7 @@ const rulesRpc = () =>
     onReconnect: () => () => undefined,
   }) as unknown as NonNullable<ShellProps['appRpc']>;
 
-async function mountAppearance(
-  options: { server?: FakeServer; showDiagnostics?: boolean } = {},
-): Promise<Mounted> {
+async function mountAppearance(options: { server?: FakeServer } = {}): Promise<Mounted> {
   const mounted = await mountShell(options);
   fireEvent.click(mounted.view.getByRole('button', { name: 'Settings' }));
   await flush();
@@ -556,10 +547,10 @@ describe('AppShell views', () => {
     expect(chatPane?.hasAttribute('data-main-compact')).toBe(false);
   });
 
-  test('packaged default opens on Chat with Preview and Settings (no Git rail item) while Diagnostics stays dev-only', async () => {
-    const { view, server } = await mountShell({ showDiagnostics: false });
+  test('packaged default opens on Chat with Preview and Settings (no Git rail item)', async () => {
+    const { view, server } = await mountShell();
     expect(view.queryByText('Usagii')).toBeNull();
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Close Sidebar' }))).toBe(true);
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
@@ -582,10 +573,9 @@ describe('AppShell views', () => {
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
     expect(isPressed(view.getByRole('button', { name: 'Open Terminal' }))).toBe(false);
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(false);
-    expect(view.queryByRole('button', { name: 'Diagnostics' })).toBeNull();
     expect(server.counts.attach).toBe(1);
 
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByRole('menuitem', { name: 'New worktree session' })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
@@ -604,10 +594,7 @@ describe('AppShell views', () => {
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
 
-    fireEvent.click(view.getByRole('button', { name: 'Extensions' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Extensions' }))).toBe(true);
-    expect(view.getByLabelText('Scoped Computer Use, Vault, MCP & Plugins')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Automation' }));
     await flush();
@@ -620,22 +607,19 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Search providers')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Search providers' })).toBeTruthy();
     expect(view.queryByRole('list', { name: 'Official CLI harnesses' })).toBeNull();
     fireEvent.click(view.getByRole('tab', { name: 'Harnesses' }));
     await flush();
     expect(settingsHub().querySelector('[data-setting-id="harnesses.install"]')).not.toBeNull();
     expect(view.queryByRole('list', { name: 'Providers' })).toBeNull();
-
-    expect(view.queryByRole('tab', { name: 'Diagnostics' })).toBeNull();
   });
 
-  test('nav switches keep single session active across Chat, Preview, Settings and Diagnostics', async () => {
+  test('nav switches keep single session active across Chat, Preview and Settings', async () => {
     const { view } = await mountShell({
-      showDiagnostics: true,
       previewIpc: createFakePreviewIpc(),
     });
-    expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     const panesBtn = view.container.querySelector('button[aria-label="Open Split Pane"]');
     expect(panesBtn).not.toBeNull();
     if (panesBtn) fireEvent.click(panesBtn);
@@ -646,10 +630,7 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
 
-    fireEvent.click(view.getByRole('button', { name: 'Extensions' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Extensions' }))).toBe(true);
-    expect(view.getByLabelText('Scoped Computer Use, Vault, MCP & Plugins')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Automation' }));
     await flush();
@@ -662,8 +643,7 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Search providers')).toBeTruthy();
-    expect(view.queryByText(/Usagii M1 Diagnostics/)).toBeNull();
+    expect(view.getByRole('button', { name: 'Search providers' })).toBeTruthy();
   });
 });
 
@@ -854,85 +834,6 @@ describe('AppShell persistence', () => {
   });
 });
 
-describe('AppShell Diagnostics route', () => {
-  test('mounts the unchanged Diagnostics on the official Tauri test transport', async () => {
-    const internals = window as unknown as { __TAURI_INTERNALS__?: { invoke?: unknown } };
-    expect(internals.__TAURI_INTERNALS__?.invoke).toBeUndefined();
-
-    const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
-    mockIPC((cmd, args) => {
-      calls.push({ cmd, args: (args ?? {}) as Record<string, unknown> });
-      switch (cmd) {
-        case 'engine_attach':
-          return { pid: 4242, engineVersion: '9.9.9', reattached: true, pipeName: 'pipe-stub' };
-        case 'engine_send':
-          return encodeMessage({
-            v: PROTOCOL_VERSION,
-            id: 'ui-status',
-            type: 'engine.status',
-            payload: { state: 'running', activeStreams: 0 },
-          });
-        case 'engine_stream':
-          return [
-            encodeMessage({
-              v: PROTOCOL_VERSION,
-              id: 't1',
-              type: 'stream.token',
-              payload: { streamId: 's1', seq: 0, text: 'alpha ' },
-            }),
-            encodeMessage({
-              v: PROTOCOL_VERSION,
-              id: 't2',
-              type: 'stream.settled',
-              payload: { streamId: 's1', reason: 'completed', usage: { outputTokens: 1 } },
-            }),
-          ];
-        case 'engine_quit':
-          return undefined;
-        default:
-          throw new Error(`unexpected command ${cmd}`);
-      }
-    });
-
-    try {
-      const { view, server } = await mountShell({ showDiagnostics: true });
-      fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
-      await view.findByText(/Usagii M1 Diagnostics/);
-      await view.findByText('Status: reattached (pid=4242, v=9.9.9)');
-      await view.findByText('Engine link: Idle');
-
-      fireEvent.click(view.getByRole('button', { name: 'Refresh Status' }));
-      await view.findByText('Status: state=running, activeStreams=0');
-
-      fireEvent.input(view.getByLabelText('Seed'), { target: { value: '7' } });
-      fireEvent.click(view.getByRole('button', { name: 'Run Fake Stream' }));
-      await view.findByText(/alpha/);
-      const streamCall = calls.find((call) => call.cmd === 'engine_stream');
-      const start = decodeMessage(String(streamCall?.args.rawJson));
-      expect(start.type).toBe('stream.start');
-      expect(start.type === 'stream.start' ? start.payload.seed : null).toBe(7);
-
-      const quitCalls = () => calls.filter((call) => call.cmd === 'engine_quit');
-      expect(quitCalls()).toHaveLength(0);
-      fireEvent.click(view.getByRole('button', { name: 'Quit Engine' }));
-      await view.findByText('Status: engine stopped');
-      expect(quitCalls()).toHaveLength(1);
-      expect(quitCalls()[0]?.args.drainTimeoutMs).toBe(2000);
-
-      fireEvent.click(view.getByRole('tab', { name: 'Appearance' }));
-      expect(
-        view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }),
-      ).toBeTruthy();
-      view.unmount();
-      expect(quitCalls()).toHaveLength(1);
-      expect(server.counts.quit).toBe(0);
-    } finally {
-      clearMocks();
-    }
-    expect(internals.__TAURI_INTERNALS__?.invoke).toBeUndefined();
-  });
-});
-
 /** Real-shaped roster whose display names appear in no Settings label, so a hit can only come from the name. */
 function realShapedRoster() {
   return {
@@ -994,18 +895,6 @@ describe('AppShell settings hub integration', () => {
     const matches = dialog.getByRole('list', { name: 'Matching settings' });
     expect(within(matches).getByRole('button', { name: /Time format/ })).toBeTruthy();
     expect(weekStartResult).toEqual({ empty: 'No matching settings', hit: null });
-  });
-
-  test('settings search omits Diagnostics in production builds', async () => {
-    const { view } = await mountShell({ showDiagnostics: false });
-    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
-    await flush();
-    const search = view.getByRole('searchbox', { name: translate('en', 'settings.search.label') });
-    fireEvent.input(search, { target: { value: 'Diagnostics' } });
-    await flush();
-    const host = within(settingsHub());
-    expect(host.queryByRole('button', { name: /Diagnostics/ })).toBeNull();
-    expect(host.getByRole('status').textContent).toBe(translate('en', 'settings.search.empty'));
   });
 
   test('settings search excludes the deferred editor font size', async () => {
@@ -1198,22 +1087,6 @@ describe('AppShell settings hub integration', () => {
     );
   });
 
-  test('direct Diagnostics opens the hub on the Diagnostics page with its subtitle', async () => {
-    const { view } = await mountShell({ showDiagnostics: true });
-    fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
-    await flush();
-
-    const host = settingsHub();
-    expect(textOf(host, '.ura-index-brand')).toBe('Settings');
-    expect(textOf(host, '.ura-index-nav-toggle-value')).toBe('Diagnostics');
-    expect(textOf(host, '.ura-index-sheet-title')).toBe('Diagnostics');
-    expect(textOf(host, '.ura-index-sheet-description')).toBe(
-      translate('en', 'settings.description.diagnostics'),
-    );
-    expect(within(host).getByText(/Usagii M1 Diagnostics/)).toBeTruthy();
-    expect(isPressed(view.getByRole('button', { name: 'Diagnostics' }))).toBe(true);
-  });
-
   test('composer Add Provider opens the hub on the Providers page', async () => {
     const { view } = await mountShell();
     const trigger = view.container.querySelector<HTMLButtonElement>(
@@ -1259,7 +1132,7 @@ describe('AppShell settings hub integration', () => {
     );
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Providers');
-    expect(within(settingsDialog()).getByLabelText('Search providers')).toBeTruthy();
+    expect(within(settingsDialog()).getByRole('button', { name: 'Search providers' })).toBeTruthy();
   });
 
   test('search finds real provider and harness names and focuses their anchors, read-only', async () => {
@@ -1399,16 +1272,13 @@ describe('entrypoint', () => {
     const source = readFileSync(ENTRY_URL, 'utf8');
     expect(source).toMatch(/import\s*\{[^}]*\bAppShell\b[^}]*\}\s*from\s*'\.\/AppShell'/);
     expect(source).toMatch(/<AppShell\b/);
-    expect(source).toContain('showDiagnostics');
     expect(source).toContain('createEngineIpc(');
     expect(source).toContain('createTauriPreviewIpc(');
     expect(source).toContain('createFilePicker(');
     expect(source).toContain('resolveLocale(navigator.language)');
     expect(source).not.toContain('startThemeController(');
-    expect(source).not.toContain('diagnostics disabled in default build');
 
     expect(source).toContain("import './styles/index.css'");
-    expect(source).toContain('shouldShowDiagnostics(');
     expect(source).toContain('missing #root element');
     expect(source).toMatch(/import\.meta\.hot\.dispose\(/);
   });

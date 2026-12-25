@@ -50,6 +50,8 @@ export interface PermissionToolCall {
   readonly arguments?: readonly string[];
   /** True when the reported argument set was truncated or incomplete (prevents silent allow/bypass). */
   readonly opaque?: boolean;
+  /** True when a file call named no path, so `argument` is only its title. */
+  readonly unknownPath?: boolean;
   /** Worktree root, used to relativize absolute paths. */
   readonly worktreeRoot?: string | null;
 }
@@ -258,6 +260,21 @@ function pathCandidates(argument: string, worktreeRoot: string | null | undefine
   return [...out];
 }
 
+/** True when `path` stays inside `worktreeRoot`; an absolute path without a known root does not. */
+export function isPathInsideWorktree(path: string, worktreeRoot: string | null): boolean {
+  if (!worktreeRoot) {
+    const candidate = pathCandidates(path, null)[0] ?? '';
+    return !/^(?:\/|[A-Za-z]:|\.\.(?:\/|$))/.test(candidate);
+  }
+  const fold = (value: string): string =>
+    WIN_PATH_RE.test(worktreeRoot) ? value.toLowerCase() : value;
+  const root = fold(normalizeDotSegments(normalizeSlashes(worktreeRoot.trim()))).replace(/\/$/, '');
+  return pathCandidates(path, worktreeRoot).some((candidate) => {
+    const absolute = fold(candidate);
+    return absolute === root || absolute.startsWith(`${root}/`);
+  });
+}
+
 function matchesPath(
   glob: string,
   argument: string,
@@ -396,6 +413,16 @@ function expandShellLine(command: string, out: ExpandedShellLine, depth: number)
       if (inner) expandShellLine(inner, out, depth + 1);
     }
   }
+}
+
+/** The simple commands a shell line runs, with readable wrappers (`bash -c`) taken apart. */
+export function shellLeaves(command: string): {
+  readonly leaves: readonly string[];
+  readonly opaque: boolean;
+} {
+  const line: ExpandedShellLine = { checks: [], leaves: [], opaque: false };
+  expandShellLine(command, line, 0);
+  return line;
 }
 
 function matchesCommand(glob: string, command: string): boolean {
@@ -782,6 +809,7 @@ export function permissionCallFromAcpToolCall(
         argument: pathArg ?? title,
         ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
         ...(extracted.truncated ? { opaque: true } : {}),
+        ...(pathArg === null ? { unknownPath: true } : {}),
         worktreeRoot,
       };
     case 'edit':
@@ -792,6 +820,7 @@ export function permissionCallFromAcpToolCall(
         argument: pathArg ?? title,
         ...(affectedPaths.length > 1 ? { arguments: affectedPaths } : {}),
         ...(extracted.truncated ? { opaque: true } : {}),
+        ...(pathArg === null ? { unknownPath: true } : {}),
         worktreeRoot,
       };
     case 'execute':

@@ -56,7 +56,6 @@ const cdpMethodSchema = z
   .max(128)
   .regex(/^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/);
 const sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
-const unitCoordSchema = z.number().finite().min(0).max(1);
 const positiveIntSchema = z.int().positive();
 const nonnegativeIntSchema = z.int().nonnegative();
 const positiveFiniteSchema = z.number().finite().positive();
@@ -241,65 +240,6 @@ export const deviceDescriptorSchema = z.strictObject({
 
 export type DeviceDescriptor = z.infer<typeof deviceDescriptorSchema>;
 
-export const frozenFrameMetadataSchema = z.strictObject({
-  targetId: targetIdSchema,
-  frameId: z.string().min(1).max(128),
-  navigationGeneration: nonnegativeIntSchema,
-  pageUrl: z.string().min(1).max(2048),
-  viewportWidthCss: positiveFiniteSchema,
-  viewportHeightCss: positiveFiniteSchema,
-  imageWidthPx: positiveIntSchema,
-  imageHeightPx: positiveIntSchema,
-  scrollX: z.number().finite().min(0),
-  scrollY: z.number().finite().min(0),
-  zoom: z.number().finite().min(0.25).max(5),
-  deviceScaleFactor: z.number().finite().min(0.5).max(6),
-  hostDpiScale: z.number().finite().min(0.5).max(6),
-  screenshotHash: sha256HexSchema,
-  capturedAt: positiveIntSchema,
-});
-
-export type FrozenFrameMetadata = z.infer<typeof frozenFrameMetadataSchema>;
-
-export const normalizedPointSchema = z.strictObject({
-  x: unitCoordSchema,
-  y: unitCoordSchema,
-});
-
-export type NormalizedPoint = z.infer<typeof normalizedPointSchema>;
-
-export const normalizedRectSchema = z.strictObject({
-  x: unitCoordSchema,
-  y: unitCoordSchema,
-  width: unitCoordSchema,
-  height: unitCoordSchema,
-});
-
-export type NormalizedRect = z.infer<typeof normalizedRectSchema>;
-
-export const annotationShapeSchema = z.discriminatedUnion('tool', [
-  z.strictObject({
-    tool: z.literal('box'),
-    rect: normalizedRectSchema,
-  }),
-  z.strictObject({
-    tool: z.literal('freehand'),
-    points: z.array(normalizedPointSchema).min(2).max(2048),
-  }),
-  z.strictObject({
-    tool: z.literal('arrow'),
-    from: normalizedPointSchema,
-    to: normalizedPointSchema,
-  }),
-  z.strictObject({
-    tool: z.literal('text'),
-    at: normalizedPointSchema,
-    label: z.string().min(1).max(512),
-  }),
-]);
-
-export type AnnotationShape = z.infer<typeof annotationShapeSchema>;
-
 export const cssSpaceRectSchema = z.strictObject({
   x: z.number().finite(),
   y: z.number().finite(),
@@ -308,14 +248,6 @@ export const cssSpaceRectSchema = z.strictObject({
 });
 
 export type CssSpaceRect = z.infer<typeof cssSpaceRectSchema>;
-
-export const locatorCandidateSchema = z.strictObject({
-  locatorKind: z.enum(['testid', 'role-name', 'id', 'aria-label', 'css-path', 'text-exact']),
-  selector: z.string().min(1).max(512),
-  confidence: unitCoordSchema,
-});
-
-export type LocatorCandidate = z.infer<typeof locatorCandidateSchema>;
 
 export const domAccessibilityNodeSchema = z.strictObject({
   nodeId: z.string().min(1).max(128),
@@ -330,45 +262,6 @@ export const domAccessibilityNodeSchema = z.strictObject({
 });
 
 export type DomAccessibilityNode = z.infer<typeof domAccessibilityNodeSchema>;
-
-export const partAnchorSchema = z.strictObject({
-  messageId: z.string().min(1).max(64),
-  startOrdinal: nonnegativeIntSchema,
-  endOrdinal: nonnegativeIntSchema,
-});
-
-export type PartAnchor = z.infer<typeof partAnchorSchema>;
-
-export const frozenAnnotationRecordSchema = z.strictObject({
-  annotationId: z.string().min(1).max(64),
-  sourceProfile: z.string().min(1).max(64),
-  anchor: partAnchorSchema,
-  frame: frozenFrameMetadataSchema,
-  shapes: z.array(annotationShapeSchema).min(1).max(64),
-  cssMapping: z.array(cssSpaceRectSchema).min(1).max(64),
-  domSnapshotExcerpt: z.array(domAccessibilityNodeSchema).max(64),
-  locatorCandidates: z.array(locatorCandidateSchema).max(32),
-  noteText: z.string().max(2048),
-  screenshotBlobDigest: sha256HexSchema,
-  autoForwardToProvider: z.literal(false),
-  createdAt: positiveIntSchema,
-});
-
-export type FrozenAnnotationRecord = z.infer<typeof frozenAnnotationRecordSchema>;
-
-export const annotationSendPreviewSchema = z.strictObject({
-  targetId: targetIdSchema,
-  frameId: z.string().min(1).max(128),
-  navigationGeneration: nonnegativeIntSchema,
-  screenshotHash: sha256HexSchema,
-  boundingRegionNorm: normalizedRectSchema,
-  boundingRegionCss: cssSpaceRectSchema,
-  shapeCount: positiveIntSchema,
-  redactedText: z.string().max(2048),
-  autoForwardToProvider: z.literal(false),
-});
-
-export type AnnotationSendPreview = z.infer<typeof annotationSendPreviewSchema>;
 
 export const baselineKeySchema = z.strictObject({
   browserKind: z.enum(['webview2', 'chromium']),

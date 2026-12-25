@@ -8,10 +8,9 @@ import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
 import { DeviceEmulationBar } from '../features/browser/DeviceEmulationBar';
 import { FindBar } from '../features/browser/FindBar';
-import { AnnotationOverlay } from '../features/preview/AnnotationOverlay';
-import { AnnotationSendPreviewDialog } from '../features/preview/AnnotationSendPreviewDialog';
 import { previewErrorKey } from '../i18n/preview-error';
 import type { CatalogKey, SupportedLocale } from '../i18n/types';
+import type { BrowserAnnotator } from '../lib/browser-annotator';
 import type { BrowserControl, BrowserControlAction } from '../lib/browser-control';
 import { cn } from '../lib/cn';
 import type { createPreviewHistory } from '../lib/preview-history';
@@ -25,17 +24,23 @@ import {
 import { shownDevice } from '../lib/preview-tab-devices';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
-import { PenLine, ShieldAlert, Smartphone } from '../primitives/icon';
+import { PenTool, ShieldAlert, Smartphone } from '../primitives/icon';
 import {
   hasUntrackedPopoverOverlay,
   isModalOverlayActive,
 } from '../primitives/modal/modal-overlay-bridge';
-import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../primitives/motion/animate';
+import {
+  LAYOUT_MOTION_END_EVENT,
+  LAYOUT_MOTION_START_EVENT,
+  layoutMotionCount,
+  measureSettledRect,
+} from '../primitives/motion/animate';
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
+import { isViewportFrozen } from '../primitives/motion/viewport-freeze';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
 import {
   BrowserControlPill,
-  computeEdgeAlignedPhysicalBounds,
+  createEdgeAlignedBoundsTracker,
   fallbackDeviceScale,
   physicalBoundsKey,
   subscribeOsScaleFactor,
@@ -53,6 +58,8 @@ export interface BrowserPreviewChrome {
   readonly findOpen: boolean;
   /** Agent control state; without it no control pill is shown. */
   readonly control?: BrowserControl;
+  /** The page annotation tool; without it no annotate button is shown. */
+  readonly annotator?: BrowserAnnotator;
   readonly hideTabStrip?: boolean;
   readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
@@ -72,11 +79,33 @@ export interface BrowserPreviewPanelProps {
 
 // Below this chrome width the overflow menu absorbs the secondary tools.
 const NARROW_CHROME_PX = 480;
+// Size changes closer together than this count as one resize.
+const RESIZE_SETTLED_MS = 300;
+// How long the page picture stays after the native view is told to show, so nothing blank appears in between.
+const PICTURE_LINGER_MS = 250;
+// A page picture younger than this is good enough to start an animation with.
+const PICTURE_FRESH_MS = 400;
+// Physical left edge of a native view waiting out an animation: off every monitor, yet still laid out and drawn.
+const PARKED_X = -20_000;
+// Longest a native view waits off-screen if an animation never reports its end.
+const MAX_PARKED_MS = 3000;
 
 const CHROME_ICON_BUTTON =
   'ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:cursor-not-allowed disabled:text-fg-disabled transition-colors duration-fast';
 
-/** Accessible isolated browser preview workspace with device emulation, freeze/annotate and explicit send. */
+/** Decodes an image so it can be painted at once; resolves to its pixel width, or 0 if it can't be read. */
+async function decodedWidth(url: string): Promise<number> {
+  const img = new Image();
+  img.src = url;
+  try {
+    await img.decode();
+    return img.naturalWidth;
+  } catch {
+    return 0;
+  }
+}
+
+/** Accessible isolated browser preview workspace with device emulation and page annotations. */
 export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
   const [inspectorOpen, setInspectorOpen] = createSignal(false);
@@ -125,7 +154,49 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   let osScale: number | null = null;
   let lastSentBoundsKey = '';
   let scheduledBoundsRaf: number | undefined;
-
+  let followRaf: number | undefined;
+  let resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
+  const boundsTracker = createEdgeAlignedBoundsTracker();
+  // Distance (CSS px) from the slot's right edge to the native view's. The layers behind the view end there too:
+  // the slot's own edge can lie between two pixels and flip from one to the other during an animation.
+  const [edgeInset, setEdgeInset] = createSignal(0);
+  const layerStyle = () => ({
+    right: `${edgeInset()}px`,
+    'border-bottom-left-radius': `${Math.max(0, frameRadii().bl - WEBVIEW2_SURFACE_FRAME_PX)}px`,
+    'border-bottom-right-radius': `${Math.max(0, frameRadii().br - WEBVIEW2_SURFACE_FRAME_PX)}px`,
+  });
+  // While set, the native view waits off-screen and the page picture stands in its place.
+  const [parked, setParked] = createSignal(false);
+  let parkedTimer: ReturnType<typeof setTimeout> | undefined;
+  let motionGeneration = 0;
+  let pictureTakenAt = Number.NEGATIVE_INFINITY;
+  const takePicture = async (): Promise<string | null> => {
+    const startedAt = performance.now();
+    const url = (await props.chrome?.session.captureSnapshot()) ?? null;
+    if (url) pictureTakenAt = startedAt;
+    return url;
+  };
+  const isPictureFresh = (): boolean => performance.now() - pictureTakenAt < PICTURE_FRESH_MS;
+  // Chromium draws a new size a moment after its window takes it, which leaves a strip at the right edge without
+  // page. The page's outermost pixel column, stretched sideways, always stands behind the native view: every row
+  // keeps its colour, and there is no text or scrollbar in it that could appear twice. Pressing a control
+  // refreshes it, so a drag starts with a current one; other resizes refresh it once.
+  const refreshUnderlay = (): void => {
+    if (!props.chrome) return;
+    if (resizeEndTimer !== undefined) clearTimeout(resizeEndTimer);
+    else if (!isPictureFresh()) void takePicture();
+    resizeEndTimer = setTimeout(() => {
+      resizeEndTimer = undefined;
+    }, RESIZE_SETTLED_MS);
+  };
+  let underlayCanvas: HTMLCanvasElement | undefined;
+  const drawUnderlay = (img: HTMLImageElement): void => {
+    const context = underlayCanvas?.getContext('2d');
+    if (!underlayCanvas || !context || img.naturalWidth < 1) return;
+    // Setting a canvas's height clears it, even to the same value.
+    if (underlayCanvas.height !== img.naturalHeight) underlayCanvas.height = img.naturalHeight;
+    context.drawImage(img, 1 - img.naturalWidth, 0);
+  };
   let chromeRef: HTMLDivElement | undefined;
   const [narrow, setNarrow] = createSignal(false);
 
@@ -199,6 +270,10 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     const tabId = controlLease()?.tabId;
     if (tabId) props.chrome?.control?.act(tabId, action);
   };
+  const annotating = (): boolean =>
+    props.chrome?.annotator?.modeFor(props.chrome.session.activeTabId()) !== undefined;
+  const annotationNotice = () =>
+    props.chrome?.annotator?.noticeFor(props.chrome.session.activeTabId());
   const findLabels = createMemo(() => ({
     find: b('find'),
     next: b('findNext'),
@@ -278,13 +353,17 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
 
   const flushBounds = (): void => {
     if (!slotRef) return;
+    clearTimeout(parkedTimer);
+    setParked(false);
     const rect = slotRef.getBoundingClientRect();
     updateMotionClip(rect);
     const scale = osScale ?? fallbackDeviceScale();
-    const physical = computeEdgeAlignedPhysicalBounds(rect, scale);
+    const physical = boundsTracker.compute(rect, scale);
     if (!physical) {
       return;
     }
+    // 1/64 px (one layout step) further in: ending just past a whole pixel would paint the next one too.
+    setEdgeInset(rect.right - (physical.x + physical.width) / physical.scale + 1 / 64);
     const fullWidth = Math.round(rect.width);
     const fullHeight = Math.round(rect.height);
     if (fullWidth <= 0 || fullHeight <= 0) {
@@ -304,6 +383,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     if (keyStr === lastSentBoundsKey) {
       return;
     }
+    if (lastSentBoundsKey) refreshUnderlay();
     lastSentBoundsKey = keyStr;
     const layoutBounds = {
       x: Math.round(rect.left),
@@ -342,6 +422,84 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     });
   };
 
+  // While the pane slides in or out inside a clipping box it can't: native views can't be clipped, so the page
+  // picture slides instead. That stays set while the pane is closed, so opening it doesn't show the native view
+  // at its final place before the frame gets there; the sync at the end of the slide clears it.
+  const slidesInClip = (): boolean => {
+    if (!slotRef?.closest(`[${MOTION_CLIP_ATTR}]`)) return false;
+    setClippedByMotion(true);
+    return true;
+  };
+  // While the split expands, restores or changes its shares, Chromium would lay the page out again for every
+  // frame and always be late. Instead the native view goes off-screen at its final size right away, the page
+  // picture moves with the frame, and a second picture, taken at the final size, replaces the first one.
+  // `flushBounds` brings the view back once the animation ends.
+  const glideWithPicture = async (): Promise<void> => {
+    motionGeneration += 1;
+    const generation = motionGeneration;
+    const session = props.chrome?.session;
+    if (!session || !slotRef || isNativeHidden() || surfaceSwapped()) return;
+    const isCurrent = (): boolean =>
+      generation === motionGeneration && layoutMotionCount() > 0 && !isNativeHidden();
+    const target = measureSettledRect(slotRef);
+    const now = slotRef.getBoundingClientRect();
+    if (
+      !target ||
+      (Math.abs(target.left - now.left) < 1 && Math.abs(target.width - now.width) < 1)
+    ) {
+      return;
+    }
+    if (!parked()) {
+      if (!isPictureFresh() && !(await takePicture())) return;
+      const url = session.snapshotUrl();
+      if (!url || !(await decodedWidth(url)) || !isCurrent()) return;
+    }
+    const physical = boundsTracker.compute(target, osScale ?? fallbackDeviceScale());
+    if (!physical) return;
+    setParked(true);
+    clearTimeout(parkedTimer);
+    parkedTimer = setTimeout(flushBounds, MAX_PARKED_MS);
+    // The picture has to be on screen before the native view leaves it.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    if (!isCurrent()) return;
+    lastSentBoundsKey = 'parked';
+    session.setBounds({
+      x: Math.round(target.left),
+      y: Math.round(target.top),
+      width: Math.round(target.width),
+      height: Math.round(target.height),
+      physicalX: PARKED_X,
+      physicalY: physical.y,
+      physicalWidth: physical.width,
+      physicalHeight: physical.height,
+      bottomLeftRadius: Math.max(0, frameRadii().bl - WEBVIEW2_SURFACE_FRAME_PX),
+      bottomRightRadius: Math.max(0, frameRadii().br - WEBVIEW2_SURFACE_FRAME_PX),
+    });
+    for (let attempt = 0; attempt < 4 && isCurrent(); attempt += 1) {
+      const url = await takePicture();
+      if (session.device() || !url) return;
+      if (Math.abs((await decodedWidth(url)) - physical.width) <= 2) return;
+    }
+  };
+  const followLayoutMotion = (): void => {
+    slidesInClip();
+    // The event comes with the first of several animations; the rest start in the same task.
+    queueMicrotask(() => void glideWithPicture());
+    if (followRaf !== undefined || typeof requestAnimationFrame !== 'function') return;
+    const step = (): void => {
+      followRaf = undefined;
+      if (layoutMotionCount() === 0 || isViewportFrozen()) return;
+      if (!slidesInClip() && !props.hidden?.() && !parked()) flushBounds();
+      followRaf = requestAnimationFrame(step);
+    };
+    followRaf = requestAnimationFrame(step);
+  };
+  // A press on a control may start a drag or an animation, so have a current picture ready for it.
+  const onPress = (event: Event): void => {
+    const control = event.target instanceof Element && event.target.closest('button, hr');
+    if (control && props.chrome && !isNativeHidden() && !isPictureFresh()) void takePicture();
+  };
+
   onCleanup(() => {
     // Disposal: cover the native view without forcing a flush mid-teardown (see withoutSyncFlush).
     withoutSyncFlush(() => {
@@ -356,6 +514,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       flushBounds();
       const unsubscribeScale = subscribeOsScaleFactor((nextScale) => {
         osScale = nextScale;
+        boundsTracker.reset();
         scheduleSyncBounds();
       });
       const canvasEl =
@@ -374,7 +533,10 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           observer.observe(groupEl);
         }
       }
-      const onResize = (): void => scheduleSyncBounds();
+      const onResize = (): void => {
+        boundsTracker.reset();
+        scheduleSyncBounds();
+      };
       if (typeof window !== 'undefined') {
         window.addEventListener('resize', onResize, { passive: true });
       }
@@ -384,12 +546,19 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         document.addEventListener('transitioncancel', scheduleSyncBounds);
         // primitives/motion springs (WAAPI) don't fire transition events; sync once on layout motion end.
         document.addEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
+        document.addEventListener(LAYOUT_MOTION_START_EVENT, followLayoutMotion);
+        document.addEventListener('pointerdown', onPress, { capture: true, passive: true });
       }
       return () => {
         if (scheduledBoundsRaf !== undefined && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(scheduledBoundsRaf);
           scheduledBoundsRaf = undefined;
         }
+        if (followRaf !== undefined) cancelAnimationFrame(followRaf);
+        clearTimeout(resizeEndTimer);
+        clearTimeout(parkedTimer);
+        motionGeneration += 1;
+        followRaf = undefined;
         unsubscribeScale();
         observer?.disconnect();
         if (typeof window !== 'undefined') {
@@ -399,6 +568,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           document.removeEventListener('transitionend', scheduleSyncBounds);
           document.removeEventListener('transitioncancel', scheduleSyncBounds);
           document.removeEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
+          document.removeEventListener(LAYOUT_MOTION_START_EVENT, followLayoutMotion);
+          document.removeEventListener('pointerdown', onPress, { capture: true });
         }
       };
     },
@@ -416,8 +587,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     clippedByMotion() ||
     (hasUntrackedPopoverOverlay() && !bridgeHandlesOverlay()) ||
     inspectorOpen();
-  const isTabCovered = () =>
-    isCovered() || isBlocked() || props.session.sendOpen() || Boolean(props.session.frozenFrame());
+  const isTabCovered = () => isCovered() || isBlocked();
   const isNativeHidden = () =>
     props.chrome
       ? isTabCovered() || !props.chrome.session.activeTabId()
@@ -439,6 +609,22 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       else props.session.setCoveredByOverlay(covered);
     },
   );
+  const [pictureShown, setPictureShown] = createSignal(true);
+  createEffect(
+    () => isNativeHidden() || parked(),
+    (away) => {
+      if (away) {
+        setPictureShown(true);
+        return;
+      }
+      const timer = setTimeout(() => setPictureShown(false), PICTURE_LINGER_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+  const pictureUrl = () =>
+    isNativeHidden() || parked() || pictureShown()
+      ? props.chrome?.session.snapshotUrl()
+      : undefined;
   const errorText = () => {
     const code = props.session.errorCode();
     return code ? t(previewErrorKey(code)) : undefined;
@@ -528,31 +714,32 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                   >
                     <Smartphone aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t(
-                      key(
-                        props.session.frozenFrame()
-                          ? 'preview.freeze.resume'
-                          : 'preview.freeze.start',
-                      ),
+                  <Show when={chrome().annotator}>
+                    {(annotator) => (
+                      <button
+                        type="button"
+                        aria-label={t('preview.annotate.toggle')}
+                        title={t('preview.annotate.toggle')}
+                        aria-pressed={annotating() ? 'true' : 'false'}
+                        disabled={
+                          isBlocked() ||
+                          !chrome().session.activeTabId() ||
+                          controlStatus() === 'agent' ||
+                          controlStatus() === 'credential'
+                        }
+                        onClick={() => annotator().toggle(chrome().session.activeTabId())}
+                        onKeyDown={(event) => {
+                          // Focus stays on the button after arming, so Escape works here as on the page.
+                          if (event.key !== 'Escape' || !annotating()) return;
+                          event.preventDefault();
+                          annotator().toggle(chrome().session.activeTabId());
+                        }}
+                        class={CHROME_ICON_BUTTON}
+                      >
+                        <PenTool aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
+                      </button>
                     )}
-                    title={t(
-                      key(
-                        props.session.frozenFrame()
-                          ? 'preview.freeze.resume'
-                          : 'preview.freeze.start',
-                      ),
-                    )}
-                    aria-pressed={props.session.frozenFrame() ? 'true' : 'false'}
-                    disabled={isBlocked()}
-                    onClick={() => void props.session.toggleFreeze()}
-                    class={cn(CHROME_ICON_BUTTON, {
-                      'bg-accent-subtle text-accent-fg': Boolean(props.session.frozenFrame()),
-                    })}
-                  >
-                    <PenLine aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
-                  </button>
+                  </Show>
                   <BrowserOverflowMenu
                     session={chrome().session}
                     labels={overflowLabels()}
@@ -578,6 +765,11 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <Show when={chrome().session.deviceError()}>
               <p role="status" class="m-0 px-2 py-1 text-caption text-safety-error-fg">
                 {t('preview.device.applyFailed')}
+              </p>
+            </Show>
+            <Show when={annotationNotice() === 'unavailable'}>
+              <p role="status" class="m-0 px-2 py-1 text-caption text-safety-error-fg">
+                {t('preview.annotate.unavailable')}
               </p>
             </Show>
             <Show when={chrome().session.errorCode()}>
@@ -646,24 +838,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            disabled={isBlocked()}
-            locale={props.locale}
-            onClick={() => void props.session.toggleFreeze()}
-          >
-            {t(key(props.session.frozenFrame() ? 'preview.freeze.resume' : 'preview.freeze.start'))}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={
-              isBlocked() || !props.session.frozenFrame() || props.session.shapes().length === 0
-            }
-            locale={props.locale}
-            onClick={() => void props.session.openSendPreview()}
-          >
-            {t(key('preview.send.review'))}
-          </Button>
           <Button variant="ghost" locale={props.locale} onClick={() => setInspectorOpen(true)}>
             {t(key('preview.inspector.open'))}
           </Button>
@@ -689,14 +863,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         <WebView2Surface
           surfaceId={surfaceId}
           targetLabel={props.chrome?.session.activeTabId() ?? null}
-          active={
-            hasChrome() &&
-            !isBlocked() &&
-            !clippedByMotion() &&
-            !inspectorOpen() &&
-            !props.session.sendOpen() &&
-            !props.session.frozenFrame()
-          }
+          active={hasChrome() && !isBlocked() && !clippedByMotion() && !inspectorOpen()}
           hiddenNative={isNativeHidden()}
           dataNativePreviewSlot
           frameTone={
@@ -718,58 +885,73 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             'p-3 rounded-panel border border-solid border-border-subtle': !hasChrome(),
           }}
         >
+          <Show when={props.chrome?.session.snapshotUrl()}>
+            {(underlayUrl) => (
+              <div
+                aria-hidden="true"
+                data-preview-resize-underlay="true"
+                style={layerStyle()}
+                class={cn(
+                  'absolute inset-0 overflow-hidden pointer-events-none',
+                  (surfaceSwapped() || props.chrome?.session.device()) && 'invisible',
+                )}
+              >
+                <img
+                  src={underlayUrl()}
+                  alt=""
+                  class="hidden"
+                  onLoad={(event) => drawUnderlay(event.currentTarget)}
+                />
+                <canvas
+                  ref={(el) => {
+                    underlayCanvas = el;
+                  }}
+                  width="1"
+                  class="block w-full h-full"
+                />
+              </div>
+            )}
+          </Show>
           <Show
-            when={props.session.frozenFrame()}
+            when={pictureUrl()}
             fallback={
               <Show
-                when={isNativeHidden() ? props.chrome?.session.snapshotUrl() : undefined}
+                when={hasChrome()}
                 fallback={
-                  <Show
-                    when={hasChrome()}
-                    fallback={
-                      <p class="m-0 font-code text-code text-fg-secondary">
-                        {props.session.status().url}
-                      </p>
-                    }
-                  >
-                    <Show when={isNativeHidden()}>
-                      <div class="flex-1 flex items-center justify-center p-4">
-                        <span class="font-code text-caption text-fg-muted truncate">
-                          {props.session.status().url}
-                        </span>
-                      </div>
-                    </Show>
-                  </Show>
+                  <p class="m-0 font-code text-code text-fg-secondary">
+                    {props.session.status().url}
+                  </p>
                 }
               >
-                {(snapshotUrl) => (
-                  <img
-                    src={snapshotUrl()}
-                    alt=""
-                    aria-hidden="true"
-                    data-preview-snapshot="true"
-                    class="w-full h-full object-cover object-top select-none pointer-events-none"
-                  />
-                )}
+                <Show when={isNativeHidden()}>
+                  <div class="flex-1 flex items-center justify-center p-4">
+                    <span class="font-code text-caption text-fg-muted truncate">
+                      {props.session.status().url}
+                    </span>
+                  </div>
+                </Show>
               </Show>
             }
           >
-            <div
-              class={
-                hasChrome() ? 'flex-1 min-h-0 p-3 flex flex-col' : 'flex-1 min-h-0 flex flex-col'
-              }
-            >
-              <AnnotationOverlay
-                session={props.session}
-                locale={props.locale}
-                disabled={isBlocked()}
-              />
-            </div>
+            {(snapshotUrl) => (
+              <div
+                aria-hidden="true"
+                data-preview-snapshot="true"
+                style={layerStyle()}
+                class="absolute inset-0 overflow-hidden select-none pointer-events-none"
+              >
+                {/* The density descriptor draws the picture at the page's own size, however wide the slot is. */}
+                <img
+                  src={snapshotUrl()}
+                  srcset={`${snapshotUrl()} ${osScale ?? fallbackDeviceScale()}x`}
+                  alt=""
+                  class="block w-auto h-auto max-w-none"
+                />
+              </div>
+            )}
           </Show>
         </WebView2Surface>
-        <Show
-          when={hasChrome() && (Boolean(props.session.frozenFrame()) || hasContextualNotices())}
-        >
+        <Show when={hasChrome() && hasContextualNotices()}>
           <div
             data-preview-floating-notices="true"
             class="shrink-0 flex flex-col gap-1 px-2 py-1 ura-divider-t bg-bg-surface"
@@ -786,26 +968,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <Show when={props.session.status().kind === 'pinned_chromium_independent'}>
               <div class="w-full flex items-center gap-2 px-3 py-1 rounded-control border-glass-hairline border-solid border-safety-warning-border bg-safety-warning-bg text-caption font-label text-safety-warning-fg">
                 <span class="flex-1 min-w-0">{t(key('preview.status.independentChromium'))}</span>
-              </div>
-            </Show>
-            <Show when={props.session.frozenFrame()}>
-              <div class="w-full flex flex-wrap items-center justify-between gap-2 px-2 py-1">
-                <Button
-                  variant="secondary"
-                  disabled={isBlocked()}
-                  locale={props.locale}
-                  onClick={() => void props.session.toggleFreeze()}
-                >
-                  {t(key('preview.freeze.resume'))}
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={isBlocked() || props.session.shapes().length === 0}
-                  locale={props.locale}
-                  onClick={() => void props.session.openSendPreview()}
-                >
-                  {t(key('preview.send.review'))}
-                </Button>
               </div>
             </Show>
           </div>
@@ -829,7 +991,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         aria-atomic="true"
         class={hasChrome() ? 'sr-only' : 'text-caption text-fg-muted'}
       >
-        {announcementText()}
+        {annotationNotice() === 'added' ? t('preview.annotate.added') : announcementText()}
       </div>
 
       <Sheet
@@ -852,15 +1014,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           </div>
         </div>
       </Sheet>
-
-      <AnnotationSendPreviewDialog
-        open={props.session.sendOpen()}
-        preview={props.session.sendPreview()}
-        busy={props.session.busy()}
-        locale={props.locale}
-        onCancel={() => props.session.closeSendPreview()}
-        onConfirm={() => void props.session.confirmSend()}
-      />
     </section>
   );
 }

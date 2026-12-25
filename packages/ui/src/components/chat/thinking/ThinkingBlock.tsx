@@ -34,6 +34,7 @@ import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { useChatDetail } from '../chat-detail';
 import { SettingsChangeView, settingsChangeTitle } from '../SettingsChangeView';
+import { CommandDetail, ToolCard } from './ToolCard';
 import {
   groupThoughtChapters,
   mapThinkingSteps,
@@ -54,6 +55,8 @@ interface ThinkingBlockProps {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ThinkingApprovalDecision) => void;
+  /** Permission "Ask every time": no answer is remembered, so none is offered. */
+  readonly asksEveryTime?: boolean;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
@@ -65,7 +68,6 @@ function formatStepDuration(ms: number): string {
 export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
-  const toolsId = createUniqueId();
   const detail = useChatDetail();
   /** What a card does by itself: closed (compact), open while it works (normal), open (verbose). */
   const opensWhen = (active: boolean): boolean => {
@@ -282,145 +284,108 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
 
       {/* 2. Harmonized Separate Tool Calls Card */}
       <Show when={hasTools()}>
-        <div
-          class="ura-tools-card"
-          data-expanded={toolsExpanded() ? 'true' : 'false'}
-          data-live={anyToolActive() ? 'true' : 'false'}
-        >
-          <button
-            type="button"
-            class="ura-tools-hdr"
-            aria-expanded={toolsExpanded() ? 'true' : 'false'}
-            aria-controls={toolsId}
-            onClick={() => setToolsOverride(!toolsExpanded())}
-          >
-            <span class="ura-tools-hdr-left">
-              {/* One icon, so every label starts in the same column. */}
-              <span class="ura-tool-icon-badge" aria-hidden="true">
-                <ToolKindIcon
-                  kind={
-                    visibleToolKinds().length === 1 ? (visibleToolKinds()[0] ?? 'other') : 'other'
-                  }
-                  class="size-3 shrink-0"
-                />
-              </span>
-              <span
-                class="ura-tool-group-label ura-shimmer-text"
-                data-shimmer={anyToolActive() ? 'true' : undefined}
-              >
-                {toolsSummaryLabel()}
-              </span>
-              <Show when={visibleToolKinds().length > 1}>
-                <span class="ura-tool-kinds" aria-hidden="true">
-                  <For each={visibleToolKinds()}>
-                    {(kind) => <ToolKindIcon kind={kind} class="size-3 shrink-0" />}
-                  </For>
-                  <Show when={overflowToolKinds() > 0}>
-                    <span>+{overflowToolKinds()}</span>
-                  </Show>
-                </span>
-              </Show>
-            </span>
-
-            <span class="ura-tools-hdr-right">
-              <Show when={seconds() !== undefined}>
-                <span class="ura-thinking-time">
-                  {t('chat.thinking.seconds', { seconds: seconds() ?? 0 })}
-                </span>
-              </Show>
-              <span class="ura-tool-status-slot">
-                <Show
-                  when={anyToolActive()}
-                  fallback={
-                    <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
-                  }
-                >
-                  <span class="ura-tool-spinner" aria-hidden="true" />
+        <ToolCard
+          icon={
+            // One icon, so every label starts in the same column.
+            <ToolKindIcon
+              kind={visibleToolKinds().length === 1 ? (visibleToolKinds()[0] ?? 'other') : 'other'}
+              class="size-3 shrink-0"
+            />
+          }
+          label={toolsSummaryLabel()}
+          note={
+            <Show when={visibleToolKinds().length > 1}>
+              <span class="ura-tool-kinds" aria-hidden="true">
+                <For each={visibleToolKinds()}>
+                  {(kind) => <ToolKindIcon kind={kind} class="size-3 shrink-0" />}
+                </For>
+                <Show when={overflowToolKinds() > 0}>
+                  <span>+{overflowToolKinds()}</span>
                 </Show>
               </span>
-              <ChevronRight class="ura-thinking-chevron size-4 shrink-0" aria-hidden="true" />
-            </span>
-          </button>
+            </Show>
+          }
+          active={anyToolActive()}
+          seconds={seconds()}
+          status={<Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />}
+          open={toolsExpanded()}
+          onToggle={() => setToolsOverride(!toolsExpanded())}
+        >
+          <Show when={toolStepIds().length > 0}>
+            <ol class="ura-tool-group-list">
+              <For each={toolStepIds()}>
+                {(key) => (
+                  <Show when={toolsById().get(key)}>
+                    {(step) => (
+                      <BorderlessToolRow
+                        step={step()}
+                        live={props.live}
+                        now={now()}
+                        onOpenFile={props.onOpenFile}
+                        onFetchToolOutput={props.onFetchToolOutput}
+                      />
+                    )}
+                  </Show>
+                )}
+              </For>
+            </ol>
+          </Show>
 
-          <Collapse id={toolsId} open={toolsExpanded()}>
-            <div class="ura-tools-body">
-              <Show when={toolStepIds().length > 0}>
-                <ol class="ura-tool-group-list">
-                  <For each={toolStepIds()}>
-                    {(key) => (
-                      <Show when={toolsById().get(key)}>
-                        {(step) => (
-                          <BorderlessToolRow
-                            step={step()}
-                            live={props.live}
-                            now={now()}
-                            onOpenFile={props.onOpenFile}
-                            onFetchToolOutput={props.onFetchToolOutput}
-                          />
+          <Show when={pendingApprovals().length > 0}>
+            <section class="ura-tool-approvals" aria-label={t('chat.timeline.approvalHeading')}>
+              <For each={pendingApprovals()}>
+                {(item) => (
+                  <div data-pending-approval={item.requestId} class="ura-tool-approval-row">
+                    <div class="ura-tool-approval-info">
+                      <ShieldAlert
+                        class="size-4 shrink-0 text-safety-warning-fg"
+                        aria-hidden="true"
+                      />
+                      <span
+                        class={cn(
+                          'ura-tool-approval-title smart-scroll',
+                          item.toolKind === 'execute' && 'font-code',
                         )}
+                      >
+                        {item.change ? settingsChangeTitle(t, item.change) : item.title}
+                      </span>
+                    </div>
+                    <Show when={item.change}>
+                      {(change) => <SettingsChangeView change={change()} />}
+                    </Show>
+                    <div class="ura-tool-approval-actions">
+                      <Button
+                        variant="destructive"
+                        size="xs"
+                        onClick={() => props.onRespondApproval?.(item.requestId, 'reject_once')}
+                      >
+                        {t('chat.timeline.approvalReject')}
+                      </Button>
+                      <Show when={!item.change && !props.asksEveryTime}>
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() =>
+                            props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
+                          }
+                        >
+                          {t('chat.timeline.approvalAllowThread')}
+                        </Button>
                       </Show>
-                    )}
-                  </For>
-                </ol>
-              </Show>
-
-              <Show when={pendingApprovals().length > 0}>
-                <section class="ura-tool-approvals" aria-label={t('chat.timeline.approvalHeading')}>
-                  <For each={pendingApprovals()}>
-                    {(item) => (
-                      <div data-pending-approval={item.requestId} class="ura-tool-approval-row">
-                        <div class="ura-tool-approval-info">
-                          <ShieldAlert
-                            class="size-4 shrink-0 text-safety-warning-fg"
-                            aria-hidden="true"
-                          />
-                          <span
-                            class={cn(
-                              'ura-tool-approval-title smart-scroll',
-                              item.toolKind === 'execute' && 'font-code',
-                            )}
-                          >
-                            {item.change ? settingsChangeTitle(t, item.change) : item.title}
-                          </span>
-                        </div>
-                        <Show when={item.change}>
-                          {(change) => <SettingsChangeView change={change()} />}
-                        </Show>
-                        <div class="ura-tool-approval-actions">
-                          <Button
-                            variant="destructive"
-                            size="xs"
-                            onClick={() => props.onRespondApproval?.(item.requestId, 'reject_once')}
-                          >
-                            {t('chat.timeline.approvalReject')}
-                          </Button>
-                          <Show when={!item.change}>
-                            <Button
-                              variant="secondary"
-                              size="xs"
-                              onClick={() =>
-                                props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
-                              }
-                            >
-                              {t('chat.timeline.approvalAllowThread')}
-                            </Button>
-                          </Show>
-                          <Button
-                            variant="primary"
-                            size="xs"
-                            onClick={() => props.onRespondApproval?.(item.requestId, 'allow_once')}
-                          >
-                            {t('chat.timeline.approvalAllowOnce')}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </For>
-                </section>
-              </Show>
-            </div>
-          </Collapse>
-        </div>
+                      <Button
+                        variant="primary"
+                        size="xs"
+                        onClick={() => props.onRespondApproval?.(item.requestId, 'allow_once')}
+                      >
+                        {t('chat.timeline.approvalAllowOnce')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </section>
+          </Show>
+        </ToolCard>
       </Show>
     </div>
   );
@@ -903,31 +868,13 @@ function BorderlessToolRow(props: {
         <Collapse open={open()} spring="expand">
           <div class="ura-tool-row-detail">
             <Show when={props.step.kind === 'execute'}>
-              <div class="ura-tool-cmd-detail">
-                <Show when={props.step.value}>
-                  {(command) => (
-                    <div class="ura-tool-cmd-box">
-                      <code class="ura-tool-cmd-code font-code">{`$ ${command()}`}</code>
-                    </div>
-                  )}
-                </Show>
-                <Show when={props.step.summary}>
-                  {(summary) => (
-                    <pre class="ura-tool-output-pre m-0 max-w-full whitespace-pre-wrap break-words font-code text-caption text-fg-secondary">
-                      {summary()}
-                    </pre>
-                  )}
-                </Show>
+              <CommandDetail
+                command={props.step.value}
+                output={props.step.summary}
+                exitCode={props.step.exitCode}
+              >
                 <FullOutputBlock step={props.step} onFetchToolOutput={props.onFetchToolOutput} />
-                <Show when={props.step.exitCode !== undefined}>
-                  <span
-                    class="ura-tool-exit-detail font-code"
-                    data-ok={props.step.exitCode === 0 ? 'true' : 'false'}
-                  >
-                    {t('chat.thinking.exitCode', { code: props.step.exitCode ?? 0 })}
-                  </span>
-                </Show>
-              </div>
+              </CommandDetail>
             </Show>
             <Show when={props.step.kind !== 'execute' && props.step.summary}>
               {(summary) => (

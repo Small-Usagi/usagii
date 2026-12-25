@@ -729,12 +729,89 @@
 }
 
 /* Every page slides in the way the theme gallery does. */
+/* Every page and sub-page comes in the same way: the page body's own child is new each time. */
+.ura-index-sheet-body > *,
 .ura-set-page-in {
   animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
 }
 
-[data-reduced-motion="true"] .ura-set-page-in {
+[data-reduced-motion="true"] :is(.ura-index-sheet-body > *, .ura-set-page-in) {
   animation-duration: 0ms;
+}
+
+/* Placeholders while a page waits for the engine. */
+.ura-set-skeleton {
+  animation: ura-set-skeleton-in 200ms var(--ura-ease-expo-out) 120ms backwards;
+}
+
+@keyframes ura-set-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ura-set-skeleton-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-set-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  box-sizing: border-box;
+  height: var(--ura-action-card-tall-height);
+  padding: var(--ura-space-4);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+}
+
+.ura-set-skeleton-card .ura-set-skeleton-text {
+  flex: none;
+}
+
+.ura-set-skeleton-bar {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  border-radius: var(--ura-radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--ura-element-fill-rest) 25%,
+    var(--ura-element-fill-hover) 50%,
+    var(--ura-element-fill-rest) 75%
+  );
+  background-size: 200% 100%;
+  animation: ura-model-shimmer 1.35s ease-in-out infinite;
+}
+
+.ura-set-skeleton-bar[data-part="icon"] {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-set-skeleton-bar[data-part="name"] {
+  width: 132px;
+  height: 11px;
+}
+
+.ura-set-skeleton-bar[data-part="note"] {
+  width: 260px;
+  height: 9px;
+}
+
+.ura-set-skeleton-bar[data-part="switch"] {
+  width: 32px;
+  height: 18px;
+}
+
+[data-reduced-motion="true"] :is(.ura-set-skeleton, .ura-set-skeleton-bar) {
+  animation: none;
 }
 
 /* Harness choice under the API key, set in to the row's label so it reads as part of it. */
@@ -1057,6 +1134,23 @@
   padding-block: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
 }
 
+/* A dragged card is lifted a little; `createListDrag` moves its row with the pointer. */
+.ura-set-harness-list .ura-harness-card {
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-set-harness-list .ura-harness-item[data-dragging="true"] .ura-harness-card {
+  border-color: var(--ura-border-strong);
+  transform: scale(1.01);
+}
+
+[data-list-dragging] * {
+  cursor: grabbing;
+}
+
 .ura-set-harness-copy {
   display: flex;
   flex-direction: column;
@@ -1183,7 +1277,7 @@
 
 /* Alone on its line: the text, not the hover surface, lines up with the values above. */
 .ura-set-key-test[data-flush] {
-  margin-inline-start: calc(-1 * var(--ura-space-1_5));
+  margin-inline-start: -2px;
 }
 
 .ura-set-key-test[data-icon-only] {
@@ -1377,6 +1471,18 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--ura-space-4);
+}
+
+/* A title alone lines up with the tools beside it. */
+.ura-set-role-head[data-plain="true"] {
+  align-items: center;
+}
+
+.ura-set-head-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-2);
 }
 
 .ura-set-role-model {
@@ -2137,4 +2243,119 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+
+/* Profiles: the tile in the rail with its menu, and the choices on the settings page. */
+.ura-prop-icon.ura-profile-tile {
+  border-color: transparent;
+  background: var(--ura-role-bg);
+  color: var(--ura-role-fg);
+  flex: none;
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-prop-icon.ura-profile-tile:has(> .ura-profile-image) {
+  border: 0;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-profile-image {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.ura-profile-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ura-bg-surface);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+.ura-profile-note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 8px 12px 0;
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
+}
+
+.ura-profile-note[data-tone="warning"] {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+/* At the end of a settings page's tab row or first heading: which profiles the page applies to. */
+.ura-profile-scope {
+  max-width: 240px;
+}
+
+/* As tall as the search button beside it. */
+.ura-index-sheet-body .ura-profile-scope button.ura-select-trigger {
+  height: var(--ura-space-8);
+  min-height: 0;
+  padding: 0 var(--ura-space-3) 0 var(--ura-space-1_5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.ura-profile-mark .ura-prop-icon {
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark .ura-prop-icon + .ura-prop-icon {
+  margin-inline-start: -2px;
+}
+
+.ura-profile-scope-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-profile-scope-error {
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+}
+.ura-profile-sign-in-note {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-subagent-icon-choice.ura-look-choice-round {
+  justify-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-look-choice-round:focus-visible {
+  outline: var(--ura-focus-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-offset);
+}
+
+.ura-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

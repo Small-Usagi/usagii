@@ -70,10 +70,11 @@ import {
   useHarnessModels,
 } from './shared/HarnessModelField';
 import { ItemText } from './shared/ItemEditor';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 import { ImportRolesPage, MAX_ROLES, type RepoRoles } from './subagents/ImportRolesPage';
 import { RoleTools } from './subagents/RoleTools';
 
@@ -336,9 +337,7 @@ function RoleList(props: {
   return (
     <div class="ura-set-sections ura-set-sections-single">
       <section class="ura-set-section" aria-labelledby="ura-set-h-subagents-general">
-        <h3 id="ura-set-h-subagents-general" class="ura-set-section-title">
-          {t('subagentsPage.general')}
-        </h3>
+        <ListHead first id="ura-set-h-subagents-general" title={t('subagentsPage.general')} />
         <PropertyGroup label={t('subagentsPage.general')}>
           <PropertyRow
             label={t('subagentsPage.enabled.label')}
@@ -380,11 +379,6 @@ function RoleList(props: {
           </p>
         )}
       </Show>
-      <Show when={!props.store.hydrated()}>
-        <p class="ura-set-section-note" role="status">
-          {t('subagentsPage.error.notReady')}
-        </p>
-      </Show>
 
       <section class="ura-set-section" aria-labelledby="ura-set-h-roles">
         <div class="ura-set-section-head ura-set-role-head">
@@ -411,20 +405,25 @@ function RoleList(props: {
             </Button>
           </span>
         </div>
-        <ul
-          class="ura-harness-list ura-set-harness-list"
-          aria-label={t('subagentsPage.roles.label')}
+        <Show
+          when={props.store.hydrated() || props.errorKey() !== null}
+          fallback={<ListSkeleton />}
         >
-          <For each={s().profiles} keyed={(profile) => profile.id}>
-            {(profile) => (
-              <RoleItem
-                profile={profile()}
-                onOpen={() => props.onOpen(profile().id)}
-                onToggle={(on) => props.onToggle(profile().id, on)}
-              />
-            )}
-          </For>
-        </ul>
+          <ul
+            class="ura-harness-list ura-set-harness-list"
+            aria-label={t('subagentsPage.roles.label')}
+          >
+            <For each={s().profiles} keyed={(profile) => profile.id}>
+              {(profile) => (
+                <RoleItem
+                  profile={profile()}
+                  onOpen={() => props.onOpen(profile().id)}
+                  onToggle={(on) => props.onToggle(profile().id, on)}
+                />
+              )}
+            </For>
+          </ul>
+        </Show>
       </section>
 
       <section class="ura-set-section" aria-labelledby="ura-set-h-roles-more">
@@ -575,7 +574,7 @@ function RoleEditor(props: {
   const backupAt = (key: string) => backupRows().findIndex((row) => row.key === key);
 
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('subagentsPage.tabs.label')}
         tabs={TABS.map((tab) => ({ id: tab.id, label: t(tab.label) }))}

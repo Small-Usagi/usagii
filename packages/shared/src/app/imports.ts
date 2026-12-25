@@ -53,15 +53,33 @@ export const IMPORT_METHODS = {
   ),
   /** Stops after the chat being written. What is already in stays. */
   'import.stop': appMethod(z.strictObject({}), z.strictObject({})),
+  /** The imported chats of each project, by project id. */
+  'import.homes': appMethod(
+    z.strictObject({}),
+    z.strictObject({
+      projects: z.record(z.string().min(1).max(128), z.array(z.string().min(1).max(128))),
+    }),
+  ),
 } as const satisfies AppMethodMap;
 
 export const IMPORT_EVENTS = {
   'import.found': z.strictObject({
     projects: z.array(importProjectSchema).max(IMPORT_PROJECT_MAX),
     /** Harnesses that are here but could not be read. */
-    failedSources: z.array(importSourceSchema),
+    failedSources: z.array(importSourceSchema).max(IMPORT_SOURCES.length),
   }),
-  'import.progress': z.strictObject({ done: count, total: count }),
+  'import.progress': z.strictObject({
+    done: count,
+    total: count,
+    /** The project of the chat just handled. `added` leaves out chats that were already here, empty or failed. */
+    project: z.strictObject({
+      folder,
+      sources: z.array(importSourceSchema).max(IMPORT_SOURCES.length),
+      done: count,
+      total: count,
+      added: count,
+    }),
+  }),
   'import.finished': z.strictObject({
     projects: count,
     chats: count,

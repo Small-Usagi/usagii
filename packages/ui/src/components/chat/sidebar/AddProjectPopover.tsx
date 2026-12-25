@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import type { DirectoryPickerFn } from '../../../lib/file-picker';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
-import { Folder, GitBranch, Plus } from '../../../primitives/icon';
+import { ChatDownload, Folder, GitBranch, Plus } from '../../../primitives/icon';
 import {
   ContextMenu,
   ContextMenuItem,
@@ -21,6 +21,8 @@ export interface AddProjectPopoverProps {
   readonly hasCreateProjectThread: boolean;
   readonly creatingProjectThread?: boolean;
   readonly onCreateWorktree: (projectId: string) => void;
+  /** Adds a last row that opens the window for chats of other agents. */
+  readonly onImportAgents?: () => void;
   readonly onBusyChange: (busy: boolean) => void;
   readonly onClose: () => void;
 }
@@ -171,6 +173,23 @@ export function AddProjectPopover(props: AddProjectPopoverProps): JSX.Element {
           >
             {t('chat.threads.addProject.blank')}
           </ContextMenuItem>
+          <Show when={props.onImportAgents}>
+            {(openImport) => (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  icon={<ChatDownload class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  description={t('import.menuDesc')}
+                  onSelect={() => {
+                    props.onClose();
+                    openImport()();
+                  }}
+                >
+                  {t('import.menu')}
+                </ContextMenuItem>
+              </>
+            )}
+          </Show>
         </Show>
       </ContextMenu>
       <GlassPopover
@@ -240,7 +259,7 @@ export function AddProjectPopover(props: AddProjectPopoverProps): JSX.Element {
                 setMode('menu');
               }}
             >
-              {t('preview.dialog.cancel')}
+              {t('chat.threads.removalCancel')}
             </Button>
             <Button
               type="submit"

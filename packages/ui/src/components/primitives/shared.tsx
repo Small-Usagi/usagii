@@ -552,6 +552,8 @@ export function GlobalGlassTooltip(): JSX.Element {
   const [active, setActive] = createSignal<{
     text: string;
     shortcut?: string;
+    /** A second line, such as what the button does with another key. */
+    alt?: { text: string; shortcut: string };
     anchor: HTMLElement;
     singleLine?: boolean;
   } | null>(null);
@@ -598,6 +600,8 @@ export function GlobalGlassTooltip(): JSX.Element {
 
     const parsed = splitTooltipAndShortcut(rawText, el.getAttribute('data-shortcut'));
     const singleLine = el.getAttribute('data-tooltip-single-line') === 'true';
+    const altText = el.getAttribute('data-tooltip-alt');
+    const altShortcut = el.getAttribute('data-shortcut-alt');
     const prev = active();
     if (prev && prev.anchor !== el) {
       restoreTitle(prev.anchor);
@@ -611,11 +615,13 @@ export function GlobalGlassTooltip(): JSX.Element {
       prev.anchor !== el ||
       prev.text !== parsed.label ||
       prev.shortcut !== parsed.shortcut ||
+      prev.alt?.text !== (altText ?? undefined) ||
       prev.singleLine !== singleLine
     ) {
       setActive({
         text: parsed.label,
         shortcut: parsed.shortcut,
+        ...(altText && altShortcut ? { alt: { text: altText, shortcut: altShortcut } } : {}),
         anchor: el,
         singleLine,
       });
@@ -812,6 +818,7 @@ export function GlobalGlassTooltip(): JSX.Element {
           ref={tooltipRef}
           data-global-tooltip="true"
           aria-hidden="true"
+          data-rows={current().alt ? 'true' : undefined}
           class="ura-glass-tooltip fixed pointer-events-none select-none px-3 py-1.5 rounded-row bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-caption font-ui text-fg-primary inline-flex items-center gap-2 whitespace-normal"
         >
           <span class={`min-w-0${current().singleLine ? ' ura-glass-tooltip-single-line' : ''}`}>
@@ -822,6 +829,16 @@ export function GlobalGlassTooltip(): JSX.Element {
               <span class="px-1 py-0 rounded-control bg-element-fill-rest font-code text-caption text-fg-muted shrink-0">
                 {shortcut()}
               </span>
+            )}
+          </Show>
+          <Show when={current().alt}>
+            {(alt) => (
+              <>
+                <span class="min-w-0">{alt().text}</span>
+                <span class="px-1 py-0 rounded-control bg-element-fill-rest font-code text-caption text-fg-muted shrink-0">
+                  {alt().shortcut}
+                </span>
+              </>
             )}
           </Show>
         </div>

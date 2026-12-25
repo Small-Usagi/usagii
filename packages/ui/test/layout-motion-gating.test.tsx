@@ -1997,6 +1997,54 @@ describe('host keep-alive & spring motion regression suite', () => {
     expect(drawerSlot.style.flex).toBe('');
   });
 
+  test('expanding the split starts from the width the canvas had before the expanded styles applied', async () => {
+    installFakeWaapi();
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await nextFrame();
+    await nextFrame();
+    const [focused, setFocused] = createSolidSignal(false);
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const host = document.querySelector<HTMLElement>('[data-right-split-host]');
+      // The expanded split host claims more space as soon as its styles apply.
+      const width = this.hasAttribute('data-workspace-canvas')
+        ? host?.style.flexGrow === '1'
+          ? 500
+          : 600
+        : this.hasAttribute('data-shell-drawer-slot')
+          ? 0
+          : 400;
+      return {
+        x: 0,
+        y: 0,
+        width,
+        height: 500,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 500,
+      } as DOMRect;
+    };
+    const { container } = render(() => (
+      <WorkspaceShell
+        rail={<div />}
+        splitFocused={focused()}
+        main={<div>Main</div>}
+        rightSplit={
+          <div data-right-split-host="true" style={{ 'flex-grow': focused() ? 1 : 0.4 }} />
+        }
+      />
+    ));
+    flushSolid();
+    const canvas = container.querySelector<HTMLElement>('[data-workspace-canvas="true"]');
+    setFocused(true);
+    flushSolid();
+    const push = animations.find((a) => a.el === canvas && a.name === '--ura-shell-push');
+    // 600px resting minus the 360px compact chat.
+    expect(push?.frames).toEqual(['0px', '240px']);
+    expect(canvas?.style.minWidth).toContain('600px');
+    await finishAllAnimations();
+  });
+
   test('BottomDrawerHost keeps last-tab content rendered during exit and clears it at rest', async () => {
     installFakeWaapi();
     document.documentElement.removeAttribute('data-instant-motion');

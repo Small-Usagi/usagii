@@ -21,6 +21,7 @@ import type {
 } from '../../registries';
 import { createListDrag } from './shared/list-drag';
 import { rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 export interface UsagePageProps {
   readonly store: UsageRailSettingsStore;
@@ -104,11 +105,6 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
               />
             </Show>
           </div>
-          <Show when={!props.store.hydrated()}>
-            <p class="ura-set-section-note" role="status">
-              {t('usage.loading')}
-            </p>
-          </Show>
           <Show when={errorKey()}>
             {(key) => (
               <p class="ura-set-error-text" role="status">
@@ -117,103 +113,110 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
             )}
           </Show>
           <Show
-            when={ids().length > 0}
-            fallback={
-              <div class="ura-set-usage-empty">
-                <p>{t('usage.empty')}</p>
-                <Button
-                  variant="secondary"
-                  disabled={!props.onOpenProviders}
-                  onClick={() => props.onOpenProviders?.()}
-                >
-                  {t('usage.openProviders')}
-                </Button>
-              </div>
-            }
+            when={props.store.hydrated() || errorKey() !== null}
+            fallback={<ListSkeleton count={2} />}
           >
-            <ol
-              ref={drag.ref}
-              class="ura-harness-list ura-set-harness-list"
-              aria-label={t('usage.accounts.label')}
+            <Show
+              when={ids().length > 0}
+              fallback={
+                <div class="ura-set-usage-empty">
+                  <p>{t('usage.empty')}</p>
+                  <Button
+                    variant="secondary"
+                    disabled={!props.onOpenProviders}
+                    onClick={() => props.onOpenProviders?.()}
+                  >
+                    {t('usage.openProviders')}
+                  </Button>
+                </div>
+              }
             >
-              <For each={entries()} keyed={(entry) => entry.item.id}>
-                {(entry) => {
-                  const source = (): UsageMeterRegistration => entry().item;
-                  const kind = (): string => kindLabel(source());
-                  return (
-                    <li
-                      class="ura-harness-item"
-                      data-flip-item=""
-                      data-setting-id={`usage.meter.${source().id}`}
-                      data-dragging={drag.dragging() === source().id ? 'true' : undefined}
-                    >
-                      <div class="ura-harness-card">
-                        <div class="ura-harness-row-head">
-                          <button
-                            type="button"
-                            class="ura-harness-drag-handle"
-                            aria-label={t('usage.moveAria', {
-                              name: source().label,
-                              kind: kind(),
-                            })}
-                            data-tooltip={t('usage.dragTip')}
-                            onPointerDown={(event) => {
-                              if (event.button !== 0) return;
-                              event.preventDefault();
-                              drag.start(source().id);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                              event.preventDefault();
-                              drag.step(source().id, event.key === 'ArrowUp' ? -1 : 1);
-                            }}
-                          >
-                            <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
-                          </button>
-                          <span class="ura-set-usage-ring">
-                            <Show
-                              when={source().meter()}
-                              fallback={<Sparkles class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                            >
-                              {(usage) => <Ring usage={usage()} />}
-                            </Show>
-                          </span>
-                          <div class="ura-set-harness-copy">
-                            <span class="ura-set-usage-name">{source().label}</span>
-                            <span class="ura-set-harness-note">{kind()}</span>
-                          </div>
-                          <Show
-                            when={source().meter()}
-                            fallback={
-                              <div class="ura-set-usage-limits">
-                                <span class="ura-set-harness-note">{t('usage.noData')}</span>
-                              </div>
-                            }
-                          >
-                            {(usage) => (
-                              <div class="ura-set-usage-limits">
-                                <Limits usage={usage()} />
-                              </div>
-                            )}
-                          </Show>
-                          <div class="ura-harness-row-controls">
-                            <Switch
-                              ariaLabel={t('usage.showAria', {
+              <ol
+                ref={drag.ref}
+                class="ura-harness-list ura-set-harness-list"
+                aria-label={t('usage.accounts.label')}
+              >
+                <For each={entries()} keyed={(entry) => entry.item.id}>
+                  {(entry) => {
+                    const source = (): UsageMeterRegistration => entry().item;
+                    const kind = (): string => kindLabel(source());
+                    return (
+                      <li
+                        class="ura-harness-item"
+                        data-flip-item=""
+                        data-setting-id={`usage.meter.${source().id}`}
+                        data-dragging={drag.dragging() === source().id ? 'true' : undefined}
+                      >
+                        <div class="ura-harness-card">
+                          <div class="ura-harness-row-head">
+                            <button
+                              type="button"
+                              class="ura-harness-drag-handle"
+                              aria-label={t('usage.moveAria', {
                                 name: source().label,
                                 kind: kind(),
                               })}
-                              checked={!entry().hidden}
-                              disabled={!props.store.hydrated()}
-                              onChange={(on) => props.store.setHidden(source().id, !on)}
-                            />
+                              data-tooltip={t('usage.dragTip')}
+                              onPointerDown={(event) => {
+                                if (event.button !== 0) return;
+                                event.preventDefault();
+                                drag.start(source().id, event.clientY);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                                event.preventDefault();
+                                drag.step(source().id, event.key === 'ArrowUp' ? -1 : 1);
+                              }}
+                            >
+                              <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
+                            </button>
+                            <span class="ura-set-usage-ring">
+                              <Show
+                                when={source().meter()}
+                                fallback={
+                                  <Sparkles class="stroke-icon w-4 h-4" aria-hidden="true" />
+                                }
+                              >
+                                {(usage) => <Ring usage={usage()} />}
+                              </Show>
+                            </span>
+                            <div class="ura-set-harness-copy">
+                              <span class="ura-set-usage-name">{source().label}</span>
+                              <span class="ura-set-harness-note">{kind()}</span>
+                            </div>
+                            <Show
+                              when={source().meter()}
+                              fallback={
+                                <div class="ura-set-usage-limits">
+                                  <span class="ura-set-harness-note">{t('usage.noData')}</span>
+                                </div>
+                              }
+                            >
+                              {(usage) => (
+                                <div class="ura-set-usage-limits">
+                                  <Limits usage={usage()} />
+                                </div>
+                              )}
+                            </Show>
+                            <div class="ura-harness-row-controls">
+                              <Switch
+                                ariaLabel={t('usage.showAria', {
+                                  name: source().label,
+                                  kind: kind(),
+                                })}
+                                checked={!entry().hidden}
+                                disabled={!props.store.hydrated()}
+                                onChange={(on) => props.store.setHidden(source().id, !on)}
+                              />
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </li>
-                  );
-                }}
-              </For>
-            </ol>
+                      </li>
+                    );
+                  }}
+                </For>
+              </ol>
+            </Show>
           </Show>
         </section>
 

@@ -85,6 +85,7 @@ import {
   toPendingApprovalItem,
 } from '../acp/approvals';
 import { claudeToolRules } from '../acp/claude-rules';
+import { loadCustomHarnesses } from '../acp/custom-harnesses';
 import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
 import { toolTitle } from '../acp/normalize';
@@ -254,6 +255,7 @@ import {
   snapshotWorkingTreeBase,
 } from '../parallel/worktrees';
 import type { BrowserAgentService, BrowserToolReply } from '../preview/browser-agent-service';
+import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import type { ProcessRunner } from '../process/process-runner';
 import { buildEndpointLaunch, isLocalEndpoint } from '../providers/endpoint';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from '../providers/key-store';
@@ -612,9 +614,8 @@ export function approvalModeForPermission(
   engineMode: ApprovalMode,
 ): ApprovalMode {
   if (permission === 'full') return 'allow';
-  if (permission === 'ask') return 'ask';
   if (permission === 'read_only') return 'deny';
-  return engineMode;
+  return permission ?? engineMode;
 }
 
 /**
@@ -626,11 +627,12 @@ export function withTurnArgs(
   launch: LaunchResolution,
   controls: TurnControls | undefined,
 ): LaunchResolution {
-  if (!controls) return launch;
+  // Without controls the mode still has to be set: Codex would otherwise answer its own approvals.
   const input = {
-    modelId: controls.modelId,
-    effort: controls.effort,
-    readOnly: controls.permission === 'read_only',
+    modelId: controls?.modelId ?? null,
+    effort: controls?.effort ?? null,
+    readOnly: controls?.permission === 'read_only',
+    permission: controls?.permission ?? null,
   };
   const extra = buildHarnessTurnArgs(launch.manifest.cliArgs, input);
   const sessionConfig = buildHarnessSessionConfig(launch.manifest.sessionConfig, input);
@@ -938,6 +940,7 @@ export class SubagentApprovalScope extends ApprovalPolicyEngine {
         toolKind: input.toolKind,
         ...(input.permissionCall ? { permissionCall: input.permissionCall } : {}),
         ...(input.forceAsk ? { forceAsk: true } : {}),
+        ...(input.reads ? { reads: true } : {}),
       },
       {
         onRequested: (record) => callbacks?.onRequested?.(record),
@@ -2159,12 +2162,16 @@ export class DurableChatService implements ContextChatDelegate {
     };
   }
 
-  /** Returns true while a turn is actively executing on `threadId`. */
   /** Chats with an agent at work right now. */
   activeTurnCount(): number {
     return this.activeTurns.size;
   }
 
+  activeThreadIds(): string[] {
+    return [...this.activeTurns.keys()];
+  }
+
+  /** Returns true while a turn is actively executing on `threadId`. */
   isTurnActive(threadId: string): boolean {
     const active = this.activeTurns.get(threadId);
     return Boolean(active && !active.finished);
@@ -2661,10 +2668,32 @@ export class DurableChatService implements ContextChatDelegate {
     return binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
   }
 
-  private async defaultComposerResolver(threadId: string): Promise<ComposerMentionResolver> {
-    const binding = await this.worker
-      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
-      .catch(() => null);
+  /** What a composer reference would send from `chat` now, with secrets hidden; nothing is sent or kept. */
+  async previewContext(
+    chat: ChatPlace,
+    source: { readonly ref: string; readonly kind: string; readonly content?: string | undefined },
+  ): Promise<{ readonly text: string; readonly tokens: number; readonly secrets: number } | null> {
+    if (source.content !== undefined) {
+      const { text, findings } = maskSecretsWithPlaceholders(source.content);
+      return { text, tokens: this.tokenCounter.countTokens(text), secrets: findings.length };
+    }
+    const resolver = this.composerMentionResolver ?? (await this.defaultComposerResolver(chat));
+    const pill = await resolver.resolve(source.ref, source.kind);
+    if (!pill?.content) return null;
+    return {
+      text: pill.content,
+      tokens: pill.tokenCount,
+      secrets: pill.secretlintWarnings.length,
+    };
+  }
+
+  private async defaultComposerResolver(chat: ChatPlace): Promise<ComposerMentionResolver> {
+    const { threadId } = chat;
+    const binding = threadId
+      ? await this.worker
+          .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
+          .catch(() => null)
+      : null;
     const listed = await this.worker
       .threadOp<ReturnType<ThreadOpsStore['listThreads']>>('listThreads', {
         principalId: this.principalId,
@@ -2673,10 +2702,12 @@ export class DurableChatService implements ContextChatDelegate {
       })
       .catch(() => null);
     const threads = (listed?.items ?? []).map((t) => ({ threadId: t.threadId, title: t.title }));
-    const root = binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
+    const root = threadId
+      ? (binding?.rootPath ?? this.defaultWorktreeRoot ?? null)
+      : (chat.project ?? null);
     const skills = await this.composerSkills?.(root);
     return createDefaultComposerResolver({
-      threadId,
+      threadId: threadId ?? '',
       root,
       ...(skills ? { skills } : {}),
       // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
@@ -5288,7 +5319,9 @@ export class DurableChatService implements ContextChatDelegate {
           // within the turn store's prompt limit. Any failure falls back to the sanitized text.
           const resolver =
             this.composerMentionResolver ??
-            (await this.defaultComposerResolver(msg.payload.threadId).catch(() => null));
+            (await this.defaultComposerResolver({ threadId: msg.payload.threadId }).catch(
+              () => null,
+            ));
           const expanded = resolver
             ? await resolver
                 .expandUserTurnEnvelope(sanitized, { maxBytes: THREAD_SEND_PROMPT_MAX_BYTES })
@@ -8518,6 +8551,7 @@ export class DurableChatService implements ContextChatDelegate {
             const childMeta = claudeToolRules(
               candidate.launch.manifest.harnessId,
               profile.toolPolicies,
+              bridge.permission === 'always',
             );
             // Child workers NEVER receive the spawn MCP bridge (`mcpServers: []`, depth <= 1).
             return this.acpAdapterFactory
@@ -9483,14 +9517,7 @@ export class DurableChatService implements ContextChatDelegate {
 
   private async hydrateRegistry(): Promise<void> {
     await this.registry.checked();
-    try {
-      const customs = await this.worker.acpOp<CustomAcpHarness[]>('listCustomHarnesses', undefined);
-      for (const c of customs) {
-        this.registry.upsertCustomHarness(c);
-      }
-    } catch {
-      // Ignore if database has no custom entries.
-    }
+    await loadCustomHarnesses(this.registry, this.worker);
   }
 
   private toHarnessSummaries(): HarnessSummary[] {
@@ -10093,7 +10120,11 @@ export class DurableChatService implements ContextChatDelegate {
         toolTurns.length > 0
           ? (title: string) => toolTurns.some((turn) => turn.asksItself(title))
           : undefined;
-      const sessionMeta = claudeToolRules(input.launch.manifest.harnessId, agent.toolPolicies);
+      const sessionMeta = claudeToolRules(
+        input.launch.manifest.harnessId,
+        agent.toolPolicies,
+        controls?.permission === 'always',
+      );
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,

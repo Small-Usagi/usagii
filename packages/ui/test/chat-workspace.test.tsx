@@ -303,7 +303,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ).toBe(true);
   });
 
-  test('opens on Chat by default, preserves drafts across Appearance/Diagnostics switches, and keeps theme views reachable', async () => {
+  test('opens on Chat by default, preserves drafts across opening Settings, and keeps theme views reachable', async () => {
     const fake = createStatefulChatIpc();
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -311,7 +311,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={true}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         pickFile={async () => null}
@@ -322,10 +321,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
 
-    // Default landing view is Chat; Settings and dev-only Diagnostics are reachable.
-    expect(view.getByRole('button', { name: 'Chat' }).getAttribute('aria-pressed')).toBe('true');
+    // Default landing view is Chat; Settings is reachable.
+    expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     expect(view.getByRole('button', { name: 'Settings' })).toBeTruthy();
-    expect(view.getByRole('button', { name: 'Diagnostics' })).toBeTruthy();
     expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Redo' })).toBeNull();
     expect(view.getByRole('img', { name: /Context: 1% \(1k \/ 200k\)/ })).toBeTruthy();
@@ -342,15 +340,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(toolbar?.contains(view.getByRole('button', { name: 'Send' }))).toBe(true);
     typeComposer(box, 'Preserved unsent message');
 
-    // Open Settings dialog (Appearance + Diagnostics tabs) and close without losing draft.
+    // Open the Settings dialog and close without losing draft.
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     // Settings opens on General.
     expect(view.getByRole('switch', { name: 'Jump to messages' })).toBeTruthy();
-
-    fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
-    await flush();
-    expect(view.getByText(/Usagii M1 Diagnostics/)).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Close' }));
     await flush();
@@ -380,7 +374,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         pickFile={pickFile}
@@ -526,7 +519,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         providerIpc={providerIpc}
@@ -584,7 +576,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       roots.push(themeRoot);
       const view = render(() => (
         <AppShell
-          showDiagnostics={false}
           ipc={createFakeAppearanceIpc()}
           chatIpc={fake.ipc}
           providerIpc={createNoopProviderIpc()}
@@ -694,7 +685,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         providerIpc={providerIpc}
@@ -735,7 +725,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Switch preset to Reviewer and pick a custom endpoint missing its key.
     // Agent mode is an icon-pill menu (design guide 4.3).
     fireEvent.click(view.getByLabelText('Agent preset'));
-    fireEvent.click(await view.findByRole('menuitemradio', { name: 'Reviewer' }));
+    fireEvent.click(await view.findByRole('menuitemradio', { name: 'Ask' }));
     // Route switches through the model picker's harness tabs.
     fireEvent.click(view.getByRole('button', { name: /^Model/ }));
     const picker = within(await view.findByRole('dialog', { name: 'Model' }));
@@ -819,7 +809,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         pickFile={async () => null}
@@ -1135,7 +1124,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         pickFile={async () => null}
@@ -1313,7 +1301,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     try {
       const view = render(() => (
         <AppShell
-          showDiagnostics={false}
           ipc={combinedIpc}
           pickFile={async () => null}
           mediaPort={mediaPort}
@@ -1394,7 +1381,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     try {
       const view = render(() => (
         <AppShell
-          showDiagnostics={false}
           ipc={createFakeAppearanceIpc()}
           chatIpc={createStatefulChatIpc().ipc}
           pickFile={async () => null}
@@ -1473,7 +1459,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={chatIpc}
         pickFile={async () => null}
@@ -1709,7 +1694,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     session.setSelectedHarnessId('opencode');
     session.setModelId('openai/gpt-5');
     session.setEffort('high');
-    session.setPermission('read_only');
+    session.setPermission('always');
     session.setLocalFavorite('fav-1', true, { route: 'acp', harnessId: 'codex' });
     session.updateCurrentDraft((draft) => ({
       ...draft,
@@ -1721,19 +1706,19 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       harnessId: 'opencode',
       modelId: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     expect(session.activeThread()?.turns.at(-1)).toMatchObject({
       model: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     session.askSideChat('Follow-up');
     await session.promoteSideChat();
     expect(fake.counts.sent[1]).toMatchObject({
       modelId: 'openai/gpt-5',
       effort: 'high',
-      permission: 'read_only',
+      permission: 'always',
     });
     session.dispose();
 
@@ -1748,7 +1733,13 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     restored.setRoute('acp');
     expect(restored.modelId()).toBe('openai/gpt-5');
     expect(restored.effort()).toBe('high');
-    expect(restored.permission()).toBe('read_only');
+    // A pick stays with its chat; new sessions start with the default from Settings.
+    expect(restored.permission()).toBeNull();
+    restored.setAppPermission?.('risky');
+    expect(restored.permission()).toBe('risky');
+    await restored.load();
+    await restored.selectThread(fake.counts.sent[0]?.threadId as string);
+    expect(restored.permission()).toBe('always');
     restored.dispose();
   });
 
@@ -1859,7 +1850,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={fake.ipc}
         pickFile={async () => null}
@@ -1893,7 +1883,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const renderShell = (ipc: ChatSessionIpc) =>
       render(() => (
         <AppShell
-          showDiagnostics={false}
           ipc={createFakeAppearanceIpc()}
           chatIpc={ipc}
           pickFile={async () => null}
@@ -2037,7 +2026,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const rewinds: string[] = [];
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={{
           ...fake.ipc,
@@ -2133,7 +2121,6 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const rewinds: string[] = [];
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={{
           ...fake.ipc,
@@ -2256,7 +2243,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     try {
       await session.load();
       await session.selectThread(T1);
-      session.setPermission('read_only');
+      session.setPermission('always');
       draft(session, 'needs permission');
       await session.sendCurrentDraft();
       expect(ahp.dispatched).toHaveLength(0);

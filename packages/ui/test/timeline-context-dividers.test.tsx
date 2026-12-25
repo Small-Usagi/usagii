@@ -17,6 +17,7 @@ import {
   type HydratedTurn,
   parseRowsIntoTurns,
 } from '../src/lib/chat-session';
+import { type ProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
 
 const T1 = '00000000-0000-4000-8000-0000000000b1';
 const T2 = '00000000-0000-4000-8000-0000000000b2';
@@ -223,6 +224,117 @@ describe('Timeline context dividers', () => {
     startedAt: 1_700_000_000_000,
     endedAt: 1_700_000_000_500,
     ...extra,
+  });
+
+  test("a check result sits under its reply, and the message to fix it is not shown as the user's", () => {
+    const failed = {
+      status: 'failed',
+      passed: false,
+      attempt: 1,
+      maxRetries: 2,
+      command: 'bun test',
+      summary: 'bun test failed (exit 1)',
+      willRetry: true,
+    } as const;
+    const prompt = '[Auto-Verify] The check failed. Fix it.';
+    const fix = { prompt, parts: [{ ordinal: 0, kind: 'text', text: prompt }] } as const;
+    const show = (turns: HydratedTurn[]) => {
+      const session = {
+        harnesses: () => [],
+        modelsByHarness: () => ({}),
+        threads: () => [],
+        activeThreadId: () => 'th',
+        activeThread: () => ({ threadId: 'th', title: 'T', archived: false, pinned: false, turns }),
+        streamingTextByTurn: () => ({}),
+        pendingApprovals: () => [],
+        checklistItems: () => [],
+        checklistStale: () => false,
+        highlightedAnchor: () => null,
+        savedNotes: () => [],
+        sideChat: () => [],
+        thumbsUp: () => ({}),
+        error: () => null,
+        permission: () => 'ask',
+        selectedPreset: () => 'builder',
+        compactionInProgress: () => null,
+      } as unknown as ChatSession;
+      return render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <Timeline session={session} />
+        </PrimitiveI18nProvider>
+      )).container;
+    };
+    const open = show([
+      turn(T1, 'codex', { autoVerify: [failed] }),
+      turn(T2, 'codex', { ...fix, status: 'open', assistantText: '' }),
+    ]);
+    expect(open.querySelectorAll('.ura-chat-user-bubble')).toHaveLength(1);
+    expect(open.textContent).not.toContain('[Auto-Verify]');
+    expect(open.querySelector('[data-auto-verify] [role="status"]')?.textContent).toBe(
+      'Checks failed. Agent is fixing it',
+    );
+    const reply = open.querySelector('.ura-markdown') as Element;
+    const card = open.querySelector('[data-auto-verify]') as Element;
+    expect(reply.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    // The same words typed by the user stay: no failed check came before them.
+    const typed = show([turn(T1, 'codex'), turn(T2, 'codex', fix)]);
+    expect(typed.querySelectorAll('.ura-chat-user-bubble')).toHaveLength(2);
+  });
+
+  test('says where a shared session went on in another profile', () => {
+    const profiles = [
+      { id: 'default', name: 'Default' },
+      { id: 'w1', name: 'Work' },
+    ];
+    const show = (openId: string, turns: HydratedTurn[]) => {
+      const session = {
+        harnesses: () => [],
+        modelsByHarness: () => ({}),
+        threads: () => [],
+        activeThreadId: () => 'th',
+        activeThread: () => ({ threadId: 'th', title: 'T', archived: false, pinned: false, turns }),
+        streamingTextByTurn: () => ({}),
+        pendingApprovals: () => [],
+        checklistItems: () => [],
+        checklistStale: () => false,
+        highlightedAnchor: () => null,
+        savedNotes: () => [],
+        sideChat: () => [],
+        thumbsUp: () => ({}),
+        error: () => null,
+        permission: () => 'ask',
+        selectedPreset: () => 'builder',
+        compactionInProgress: () => null,
+      } as unknown as ChatSession;
+      const profileSession = {
+        list: () => profiles,
+        open: () => profiles.find((profile) => profile.id === openId),
+      } as unknown as ProfileSession;
+      const { container } = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <ProfileSessionContext value={profileSession}>
+            <Timeline session={session} />
+          </ProfileSessionContext>
+        </PrimitiveI18nProvider>
+      ));
+      const lines = [...container.querySelectorAll('[data-timeline-divider="profile"]')].map((el) =>
+        el.getAttribute('aria-label'),
+      );
+      cleanup();
+      return lines;
+    };
+    // The open profile's own turns carry no name.
+    expect(show('default', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'w1' })])).toEqual([
+      'Continued in Work',
+    ]);
+    expect(show('w1', [turn(T1, 'codex', { profile: 'default' }), turn(T2, 'codex')])).toEqual([
+      'Continued in Work',
+    ]);
+    expect(show('w1', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'w1' })])).toEqual([]);
+    expect(show('w1', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'gone' })])).toEqual([
+      'Continued in another profile',
+    ]);
   });
 
   test('draws the wavy switch above the first turn on the new harness and the rule after a compaction', () => {

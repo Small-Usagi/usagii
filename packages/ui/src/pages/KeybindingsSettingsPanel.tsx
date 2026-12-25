@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, flush, Show } from 'solid-js';
-import { Button, Input } from '../components/primitives';
+import { Button } from '../components/primitives';
 import { PrimitiveErrorNote } from '../components/primitives/shared';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
-import { HoldToConfirmButton } from '../primitives/controls';
+import { ExpandingSearch, HoldToConfirmButton } from '../primitives/controls';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -28,8 +28,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  ExpandPane,
   ExternalLink,
-  FullScreen,
   Globe,
   History,
   PanelLeft,
@@ -66,7 +66,7 @@ const GLYPHS: Record<UsagiiHotkeyId, typeof Sun> = {
   'layout.toggleTerminal': SquareTerminal,
   'layout.toggleInspector': PanelRight,
   'layout.toggleSplit': Columns2,
-  'layout.toggleSplitExpand': FullScreen,
+  'layout.toggleSplitExpand': ExpandPane,
   'detached.closeTab': ExternalLink,
   'thread.new': SquarePen,
   'composer.effort': Brain,
@@ -227,19 +227,12 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
           flush();
         }}
         tools={
-          <div class="ura-keybindings-search">
-            <Input
-              label={t('settings.keybindings.search')}
-              hideLabel
-              type="text"
-              clearable
-              autocomplete="off"
-              spellcheck={false}
-              placeholder={t('settings.keybindings.searchPlaceholder')}
-              value={query()}
-              onInput={setQuery}
-            />
-          </div>
+          <ExpandingSearch
+            label={t('settings.keybindings.search')}
+            placeholder={t('settings.keybindings.searchPlaceholder')}
+            value={query()}
+            onInput={setQuery}
+          />
         }
       >
         <Show when={sections().length === 0}>
