@@ -56,7 +56,7 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
     rosterEntry('hermes', 'Hermes', 'not_installed'),
     // Found on this computer, but it doesn't answer.
     rosterEntry('goose', 'Goose', 'broken'),
-    rosterEntry('devin', 'Devin', 'not_installed'),
+    rosterEntry('junie', 'Junie', 'not_installed'),
     rosterEntry('custom:mine', 'My agent', 'available'),
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
@@ -174,7 +174,7 @@ describe('HarnessesPage', () => {
     await settle();
     expect(page.view.queryByRole('button', { name: 'Install Hermes' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't install this one");
-    expect(page.view.queryByRole('button', { name: 'Install Devin' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Junie' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't use this one yet.");
     fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
     expect(page.engine.calls).toEqual(['install:goose']);

@@ -1330,6 +1330,8 @@ export const ZH_HANS_CATALOG = {
   'chat.error.keyRequired': '请在设置 → 提供方中设置 API 密钥，然后重试。',
   'chat.error.notFound': '所选端点或模型已不可用。请检查设置 → 提供方，或选择其他模型。',
   'chat.error.planDisabled': '该运行器使用的套餐已关闭。请在设置 → 模型提供方中开启。',
+  'chat.error.approvalsUnsupported':
+    '该运行器会直接运行工具而不先询问。请将对话权限设为完全访问后再使用。',
   'chat.error.harnessUnavailable':
     '所选运行器不可用。请选择其他模型，或在设置 → 提供方中检查运行器。',
   'providers.harnesses.heading': '官方 CLI 认证名录',

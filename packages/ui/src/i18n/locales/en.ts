@@ -1367,6 +1367,8 @@ export const EN_CATALOG = {
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',
   'chat.error.planDisabled':
     'This harness runs on a plan that is switched off. Turn it on in Settings → Model providers.',
+  'chat.error.approvalsUnsupported':
+    'This harness runs its tools without asking first. Give the chat full access to use it.',
   'chat.error.harnessUnavailable':
     'The selected harness is unavailable. Choose another model or check the harness in Settings → Providers.',
   'providers.harnesses.heading': 'Official Harness Roster',

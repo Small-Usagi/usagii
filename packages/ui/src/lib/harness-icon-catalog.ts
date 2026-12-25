@@ -126,7 +126,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'command-code',
   },
   'grok-build': {
-    connect: 'grok',
+    connect: 'grok login',
   },
   'kimi-code': {
     connect: 'kimi login',
@@ -139,7 +139,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'goose configure',
   },
   hermes: {
-    connect: 'hermes login',
+    connect: 'hermes model',
   },
   aider: {
     install: 'pip install aider-chat',
@@ -175,9 +175,10 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   },
   qoder: {
     install: 'npm install -g @qoder-ai/qodercli',
-    connect: 'qodercli',
+    connect: 'qodercli login',
   },
   devin: {
+    install: 'npm install -g devin',
     connect: 'devin auth login',
   },
   auggie: {
@@ -192,8 +193,9 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'blackbox configure',
   },
   'deepseek-harness': {
-    // dsh's ACP profile needs no sign-in; the DeepSeek provider credential lives in its profile config.
     install: 'npm install -g @deepseek-ai/dsh',
+    // Opens its settings page, where the DeepSeek key is entered.
+    connect: 'dsh web',
   },
 };
 
@@ -204,8 +206,8 @@ const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     disconnect: 'claude-agent-acp.cmd --cli auth logout',
   },
   codex: { connect: 'codex-acp.cmd cli login', disconnect: 'codex-acp.cmd cli logout' },
-  // Only the ACP program is installed, which has no sign-in of its own.
-  'mistral-vibe': {},
+  // Only the ACP program is installed.
+  'mistral-vibe': { connect: 'vibe-acp.cmd --setup' },
 };
 
 /** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */

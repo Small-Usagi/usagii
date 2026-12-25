@@ -224,9 +224,48 @@ export const CLINE_ACP_DIALECT: AcpDialect = {
   }),
 };
 
+function dialectWith(id: string, signals: Partial<DialectErrorSignals>): AcpDialect {
+  return {
+    ...GENERIC_CUSTOM_ACP_DIALECT,
+    id,
+    ...signalMethods({ ...GENERIC_ERROR_SIGNALS, ...signals }),
+  };
+}
+
+/** Both run on Pi, which only says it in `data.details`. From the `stablyai/orca` dialects. */
+const NO_KEY_SIGNALS: Partial<DialectErrorSignals> = {
+  auth: extendSignals(BASE_AUTH_SIGNALS, { dataFields: { details: [/^No API key found for /] } }),
+};
+
+/** Agents whose sign-in or limit errors the neutral signals miss; from vendor source or `stablyai/orca`. */
+const EXTRA_DIALECTS: ReadonlyMap<string, AcpDialect> = new Map(
+  [
+    dialectWith('oh-my-pi', NO_KEY_SIGNALS),
+    dialectWith('auggie', NO_KEY_SIGNALS),
+    // `vibe/acp/exceptions.py`: both codes have one meaning each.
+    dialectWith('mistral-vibe', {
+      auth: extendSignals(BASE_AUTH_SIGNALS, { codes: [-32000] }),
+      rateLimit: extendSignals(BASE_RATE_LIMIT_SIGNALS, { codes: [-31001] }),
+    }),
+    dialectWith('grok-build', {
+      rateLimit: extendSignals(BASE_RATE_LIMIT_SIGNALS, { codes: [-32003] }),
+    }),
+    dialectWith('kiro-cli', {
+      auth: extendSignals(BASE_AUTH_SIGNALS, {
+        dataFields: { errorType: ['ModelRegistryUnauthenticatedError'] },
+      }),
+    }),
+    dialectWith('deepseek-harness', {
+      auth: extendSignals(BASE_AUTH_SIGNALS, {
+        messages: [{ pattern: /\bno api key for provider route\b|\bDEEPSEEK_API_KEY\b/i }],
+      }),
+    }),
+  ].map((dialect) => [dialect.id, dialect]),
+);
+
 export function dialectForHarness(harnessId: string): AcpDialect {
   if (harnessId === 'gemini-cli') return GEMINI_ACP_DIALECT;
   if (harnessId === 'opencode') return OPENCODE_ACP_DIALECT;
   if (harnessId === 'cline') return CLINE_ACP_DIALECT;
-  return GENERIC_CUSTOM_ACP_DIALECT;
+  return EXTRA_DIALECTS.get(harnessId) ?? GENERIC_CUSTOM_ACP_DIALECT;
 }

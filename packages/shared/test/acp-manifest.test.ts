@@ -3,6 +3,7 @@ import {
   ACP_CERTIFIABLE_HARNESS_IDS,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
+  buildHarnessSessionConfig,
   customAcpHarnessSchema,
   harnessManifestSchema,
   usageProvenanceSchema,
@@ -50,6 +51,45 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
         ACP_CERTIFIABLE_HARNESS_IDS.has(m.harnessId) ? 'uncertified_build' : 'route_undocumented',
       );
       expect(m.certification.verifiedVersion).toBeNull();
+    }
+  });
+
+  test('every usable harness is made to ask, or says that it never does', () => {
+    const manifest = (id: string) => {
+      const found = BUILTIN_HARNESS_MANIFESTS.find((m) => m.harnessId === id);
+      if (!found) throw new Error(`no manifest for ${id}`);
+      return found;
+    };
+    // These run tools without asking; the engine starts them only with full access.
+    expect(
+      [...ACP_CERTIFIABLE_HARNESS_IDS].filter((id) => !manifest(id).capabilities.nativeApprovals),
+    ).toEqual(['kiro-cli', 'amp']);
+
+    // These would otherwise start in a mode that runs tools by itself, whatever the chat's level is.
+    const asking = {
+      goose: 'approve',
+      'kimi-code': 'default',
+      'qwen-code': 'default',
+      'factory-droid': 'normal',
+      'mistral-vibe': 'ask',
+      kilo: 'code',
+    };
+    for (const [id, value] of Object.entries(asking)) {
+      for (const permission of [null, 'always', 'ask', 'risky', 'full'] as const) {
+        expect(buildHarnessSessionConfig(manifest(id).sessionConfig, { permission })).toEqual([
+          { configId: 'mode', value },
+        ]);
+      }
+    }
+    expect(manifest('kilo').approvalEnv).toEqual({
+      KILO_PERMISSION: '{"edit":"ask","bash":"ask"}',
+    });
+    expect(manifest('deepseek-harness').approvalEnv).toEqual({ DSH_PERMISSION_MODE: 'read-only' });
+    expect(manifest('oh-my-pi').acpArgs).toEqual(['acp', '--approval-mode', 'always-ask']);
+    expect(manifest('grok-build').acpArgs.slice(0, 2)).toEqual(['--permission-mode', 'default']);
+    expect(manifest('qoder').acpArgs).toEqual(['--acp', '--permission-mode', 'default']);
+    for (const tool of ['bash', 'edit', 'write']) {
+      expect(manifest('auggie').acpArgs).toContain(`${tool}:ask-user`);
     }
   });
 

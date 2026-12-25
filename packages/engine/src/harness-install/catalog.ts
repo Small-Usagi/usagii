@@ -16,7 +16,7 @@ export interface HarnessSource {
  * - The first package has the ACP program. An adapter that starts another CLI lists that CLI too;
  *   `claude-agent-acp` and `codex-acp` bring theirs along.
  * - Harnesses that are missing here can't be installed by Usagii: the vendor publishes no checksum for its Windows
- *   download (Cursor, Devin, Junie), has no Windows build (Kiro), or it needs Python (Aider).
+ *   download (Cursor, Junie), only has a Windows installer (Kiro), or it needs Python (Aider).
  * @consumers `HarnessInstaller`
  */
 export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
@@ -95,6 +95,7 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     bin: 'qodercli',
     approxMb: 130,
   },
+  devin: { registryId: 'devin', packages: ['devin'], bin: 'devin', approxMb: 270 },
   auggie: {
     registryId: 'auggie',
     packages: ['@augmentcode/auggie'],

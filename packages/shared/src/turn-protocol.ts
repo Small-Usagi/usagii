@@ -1471,6 +1471,8 @@ export const ERROR_CODES = [
   /** The harness runs on a plan that is switched off in Settings → Model providers. */
   'plan_disabled',
   'read_only_unenforceable',
+  /** The harness runs its tools without asking, and the chat doesn't have full access. */
+  'approvals_unsupported',
   'invalid_worktree',
   /** An extension `input.receive` hook blocked the prompt; no turn was started. */
   'prompt_blocked',

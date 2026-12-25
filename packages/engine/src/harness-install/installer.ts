@@ -248,7 +248,11 @@ export class HarnessInstaller {
     const packages = source.packages;
     // The manifest's own arguments first; the registry knows builds that start another way.
     const builtIn = this.registry.builtInArgs(harnessId);
-    const starts = [builtIn, ...(agent && !sameArgs(agent.args, builtIn) ? [agent.args] : [])];
+    // Not when they only leave something out: the extra ones make the harness ask before it acts.
+    const starts = [
+      builtIn,
+      ...(agent?.args.some((arg) => !builtIn.includes(arg)) ? [agent.args] : []),
+    ];
     signal.throwIfAborted();
 
     if (agent && download) {

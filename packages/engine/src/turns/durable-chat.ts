@@ -644,6 +644,11 @@ export function withTurnArgs(
   };
 }
 
+/** False for a harness that runs its tools without asking (Amp, Kiro), unless the user gave the chat full access. */
+function mayRunUnasked(launch: LaunchResolution, mode: ApprovalMode): boolean {
+  return launch.manifest.capabilities.nativeApprovals || mode === 'allow';
+}
+
 /**
  * OpenCode and Pi have no model setting in their manifests, so an ordinary turn runs on the
  * harness's own default. A plan turn must name its model: this adds the ACP `model` option for that
@@ -5441,6 +5446,7 @@ export class DurableChatService implements ContextChatDelegate {
           harnessId,
           providerId: controls.providerId ?? null,
           modelId: controls.modelId ?? null,
+          permission: controls.permission,
           activeSkillPaths: msg.payload.activeSkillPaths,
           renderMode: controls.renderMode,
         });
@@ -5702,6 +5708,7 @@ export class DurableChatService implements ContextChatDelegate {
           harnessId: retryHarnessId,
           providerId: retryControls.providerId ?? null,
           modelId: retryControls.modelId,
+          permission: retryControls.permission,
           activeSkillPaths: meta.activeSkillPaths,
         });
         const retryRoot = prepared.worktreeRoot ?? this.defaultWorktreeRoot;
@@ -8064,6 +8071,7 @@ export class DurableChatService implements ContextChatDelegate {
     const endpoint = plan ? undefined : await this.resolveEndpoint('acp', harnessId, providerId);
     if (!plan && !endpoint) await this.assertSubscriptionHarnessEnabled(harnessId);
     const resolved = this.registry.resolveLaunchable(harnessId, undefined, endpoint?.apiStyle);
+    if (!mayRunUnasked(resolved, 'deny')) throw new DurableChatError('approvals_unsupported');
     const effort = choice.effort && choice.effort !== 'default' ? choice.effort : null;
     const controls: TurnControls = { modelId, effort, permission: 'read_only' };
     let launch = withTurnArgs(plan ? withPlanModelOption(resolved) : resolved, controls);
@@ -8251,9 +8259,12 @@ export class DurableChatService implements ContextChatDelegate {
         return [];
       }
     };
-    const candidates = (
-      await Promise.all(subagentModelCandidates(profile).map(resolveCandidate))
-    ).flat();
+    const childMode = isWriteRole
+      ? approvalModeForPermission(bridge.permission, this.approvalMode)
+      : 'deny';
+    const candidates = (await Promise.all(subagentModelCandidates(profile).map(resolveCandidate)))
+      .flat()
+      .filter(({ launch }) => mayRunUnasked(launch, childMode));
     if (candidates.length === 0) {
       const tried = [
         ...new Set(
@@ -9233,6 +9244,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly harnessId: string | null;
     readonly providerId: string | null;
     readonly modelId?: string | null;
+    readonly permission: PermissionLevel | null;
     readonly activeSkillPaths?: readonly string[];
     readonly renderMode?: UiRenderMode | null;
   }): Promise<{
@@ -9312,6 +9324,9 @@ export class DurableChatService implements ContextChatDelegate {
       }
       if (agent.readOnly && !launch.manifest.capabilities.enforceableReadOnly) {
         throw new DurableChatError('read_only_unenforceable');
+      }
+      if (!mayRunUnasked(launch, approvalModeForPermission(input.permission, this.approvalMode))) {
+        throw new DurableChatError('approvals_unsupported');
       }
       if (endpoint && !launch.manifest.customEndpoint?.styles.includes(endpoint.apiStyle)) {
         throw new DurableChatError('harness_unavailable');

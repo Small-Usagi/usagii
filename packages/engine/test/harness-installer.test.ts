@@ -1,4 +1,4 @@
-﻿import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +21,7 @@ const newRoot = (): string => {
 const PROGRAM = 'pretend program';
 const URL_ = 'https://vendor.test/goose.exe';
 
-function registryJson(sha256: string | undefined, version = '1.2.0') {
+function registryJson(sha256: string | undefined, version = '1.2.0', args = ['serve']) {
   return {
     agents: [
       {
@@ -29,7 +29,7 @@ function registryJson(sha256: string | undefined, version = '1.2.0') {
         version,
         distribution: {
           binary: {
-            'windows-x86_64': { archive: URL_, cmd: './goose.exe', args: ['serve'], sha256 },
+            'windows-x86_64': { archive: URL_, cmd: './goose.exe', args, sha256 },
           },
         },
       },
@@ -44,6 +44,7 @@ function setup(
     readonly sha256?: string;
     readonly version?: string;
     readonly answersTo?: string;
+    readonly registryArgs?: string[];
     readonly body?: () => BodyInit;
   } = {},
 ) {
@@ -57,6 +58,7 @@ function setup(
           registryJson(
             options.sha256 ?? createHash('sha256').update(PROGRAM).digest('hex'),
             options.version,
+            options.registryArgs,
           ),
         );
   const installer = new HarnessInstaller({
@@ -65,7 +67,7 @@ function setup(
     fetchFn,
     sources: { goose: { registryId: 'goose', bin: 'goose', approxMb: 5 } },
     handshake: async (_path, args) =>
-      args[0] === (options.answersTo ?? 'acp') ? { version: null } : null,
+      (args[0] ?? 'nothing') === (options.answersTo ?? 'acp') ? { version: null } : null,
   });
   installer.onChange = (install) => changes.push(install);
   const goose = (): HarnessInstall | undefined => installer.list()[0];
@@ -113,13 +115,20 @@ test('starts it the way the registry says when the built-in arguments do not wor
   expect(registry.builtInArgs('goose')).toEqual(['acp']);
 });
 
+test('never drops one of its own arguments to make it start', async () => {
+  const { installer, goose } = setup({ registryArgs: [], answersTo: 'nothing' });
+  installer.install('goose');
+  await installer.settled();
+  expect(goose()).toMatchObject({ installed: null, error: 'not_working' });
+});
+
 test('keeps the working copy when an update has a wrong checksum or does not answer', async () => {
   const first = setup();
   first.installer.install('goose');
   await first.installer.settled();
   for (const [options, error] of [
     [{ sha256: 'a'.repeat(64) }, 'download_failed'],
-    [{ answersTo: 'nothing' }, 'not_working'],
+    [{ answersTo: 'other' }, 'not_working'],
   ] as const) {
     const next = setup({ root: first.root, version: '1.3.0', ...options });
     next.installer.install('goose');
