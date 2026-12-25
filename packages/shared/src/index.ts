@@ -178,6 +178,14 @@ export {
 } from './app/notifications';
 export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
 export {
+  MAX_PROFILES,
+  PROFILE_COLORS,
+  PROFILE_ICONS,
+  type ProfileColor,
+  type ProfileIcon,
+  type ProfileList,
+} from './app/profiles';
+export {
   PROJECT_ENV_MAX,
   PROJECT_OVERRIDES_DEFAULTS,
   type ProjectOverrides,

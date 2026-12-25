@@ -44,6 +44,7 @@ import { EnginePipeServer } from './pipe-server';
 import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
+import { ProfileCatalog } from './profiles/profile-catalog';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ModelFacts } from './providers/model-facts';
 import { PlanAccessService } from './providers/plan-access';
@@ -156,8 +157,10 @@ async function main(): Promise<void> {
   process.on('SIGTERM', onSignal);
 
   try {
-    const path = resolveProfilePath(args.profileDb);
+    const profiles = new ProfileCatalog(resolveProfilePath(args.profileDb));
+    const path = profiles.dbPath(profiles.openId);
     prepareProfilePath(path);
+    void profiles.removeLeftovers();
     installEngineLog(join(dirname(path), 'logs'));
     applyPendingRestore(path);
     worker = new SqliteWorkerClient();
@@ -170,25 +173,27 @@ async function main(): Promise<void> {
     const blobStore = new DiskBlobStore(join(dirname(path), 'blobs'));
     const registry = new HarnessRegistry();
     const harnessInstaller = new HarnessInstaller({
-      root: join(dirname(path), 'harnesses'),
+      root: join(profiles.sharedDir, 'harnesses'),
       registry,
     });
     // Terminals, checks and chats all find Usagii's own copies here, before any other.
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
-    rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
+    rememberAcpAnswers(join(profiles.sharedDir, 'harness-checks.json'));
     // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
     registry.waitFor(probeInstalledHarnesses(registry));
     const harnessModels = new HarnessModels({
       registry,
+      // Per profile: which models a harness offers depends on the account.
       file: join(dirname(path), 'harness-models.json'),
       cwd: join(dirname(path), 'harness-models'),
-      facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
+      facts: new ModelFacts({ file: join(profiles.sharedDir, 'model-facts.json') }),
     });
     void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
-      ledger: new ProcessLedgerStore(join(dirname(path), 'process-ledger.json')),
+      // Shared, so children left by a crash in one profile are found when another one opens.
+      ledger: new ProcessLedgerStore(join(profiles.sharedDir, 'process-ledger.json')),
     });
     const orphansReaped = await processRunner.reapOrphans().catch(() => 0);
     if (orphansReaped > 0) {
@@ -413,6 +418,7 @@ async function main(): Promise<void> {
       host,
       worker,
       dbPath: path,
+      profiles,
       principalId,
       schemaVersion: opened.schemaVersion,
       pipeName,
