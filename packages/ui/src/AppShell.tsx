@@ -803,6 +803,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
             query: query.slice(0, 256),
           })
         ).paths,
+      readContext: async (ref, kind, content) =>
+        (
+          await appRpc.call('project.context', {
+            chat: chatPlace(),
+            ref,
+            kind,
+            ...(content === undefined ? {} : { content }),
+          })
+        ).context,
       commits: () => workspaceSession.commits(),
       hasGitRepo: () => workspaceSession.gitStatus() !== null,
       // Active terminal's scrollback; the engine masks `!terminal` content before dispatch.

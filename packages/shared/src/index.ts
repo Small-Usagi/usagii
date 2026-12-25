@@ -178,6 +178,7 @@ export {
 } from './app/notifications';
 export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
 export {
+  type ContextPreview,
   PROJECT_ENV_MAX,
   PROJECT_OVERRIDES_DEFAULTS,
   type ProjectOverrides,

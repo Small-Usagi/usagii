@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { browserSettingsSchema } from '../browser-settings';
+import { composerMentionKindSchema, RESOLVED_PILL_CONTENT_MAX_CHARS } from '../composer';
 import {
   type ContextSettings,
   compactionModelSchema,
@@ -104,6 +105,15 @@ const projectRules = z.strictObject({
   revision: z.string().max(64),
 });
 
+/** What a context chip sends, for its preview. The text is only its start, with secrets hidden. */
+export const contextPreviewSchema = z.strictObject({
+  tokens: z.int().nonnegative(),
+  secrets: z.int().nonnegative(),
+  text: z.string().max(4096),
+  truncated: z.boolean(),
+});
+export type ContextPreview = z.infer<typeof contextPreviewSchema>;
+
 /** Settings of one project: methods, events and settings on the app channel. */
 export const PROJECT_METHODS = {
   /** Best matches for `query` among the files or folders the chat works in, as `/`-separated paths. */
@@ -114,6 +124,19 @@ export const PROJECT_METHODS = {
       query: z.string().max(256),
     }),
     z.strictObject({ paths: z.array(z.string().max(4096)).max(50) }),
+  ),
+  /**
+   * What `ref` (such as `!file:src/a.ts`) would send from this chat right now; `null` when there is nothing to
+   * read. `content` is text the window already holds, such as terminal output.
+   */
+  'project.context': appMethod(
+    z.strictObject({
+      chat: chatPlaceSchema,
+      ref: z.string().min(2).max(1024),
+      kind: composerMentionKindSchema,
+      content: z.string().max(RESOLVED_PILL_CONTENT_MAX_CHARS).optional(),
+    }),
+    z.strictObject({ context: contextPreviewSchema.nullable() }),
   ),
   /**
    * The project a chat belongs to (a worktree counts as its repository's project), and the folder the

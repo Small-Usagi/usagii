@@ -118,6 +118,42 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(registry.list()).toHaveLength(0);
   });
 
+  test('a picked reference gets its size and hidden secrets, and still sends only the reference', async () => {
+    const registry = createMentionProviderRegistry();
+    const asked: unknown[] = [];
+    let offline = false;
+    bindComposerMentionProviders(registry, {
+      threads: () => [{ threadId: 't-1', title: 'Plan' }],
+      projects: () => [{ name: 'Tools' }],
+      terminalOutput: () => 'token=sk-abc',
+      readContext: async (ref, kind, content) => {
+        asked.push([ref, kind, content]);
+        if (offline) throw new Error('offline');
+        return { tokens: 12, secrets: 1, text: 'token={{API_KEY_0a1b2c3d}}', truncated: true };
+      },
+    });
+    const file = await registry.resolve('!file:.env');
+    expect(file).toMatchObject({
+      tokenCount: 12,
+      secretWarnings: 1,
+      preview: { text: 'token={{API_KEY_0a1b2c3d}}', truncated: true },
+    });
+    expect(file?.content).toBeUndefined();
+    await registry.resolve('#thread:t-1');
+    await registry.resolve('@explore');
+    expect(asked).toEqual([
+      ['!file:.env', 'file', undefined],
+      ['#thread:t-1', 'thread', undefined],
+    ]);
+    // Terminal text is held here unmasked: it is sent on, but never shown that way.
+    expect((await registry.resolve('!terminal'))?.preview?.text).not.toContain('sk-abc');
+    offline = true;
+    expect(await registry.resolve('!terminal')).toMatchObject({
+      content: 'token=sk-abc',
+      preview: { text: '' },
+    });
+  });
+
   test('!terminal resolves the raw tail (masked by the engine on send)', async () => {
     const { registry } = makeRegistry();
     const resolved = await registry.resolve('!terminal');

@@ -1,5 +1,7 @@
 import {
   COMPOSER_HARNESS_TARGETS,
+  type ComposerMentionKind,
+  type ContextPreview,
   DEFAULT_SUBAGENT_PROFILES,
   encodeComposerRefArg,
   threadRef,
@@ -29,6 +31,12 @@ export interface ComposerMentionSources {
   readonly hasGitRepo?: () => boolean;
   /** Recent terminal scrollback; masked by the engine before dispatch. */
   readonly terminalOutput?: () => string;
+  /** Asks the engine what a reference (or this text) would send, for the chip's preview. */
+  readonly readContext?: (
+    ref: string,
+    kind: ComposerMentionKind,
+    content?: string,
+  ) => Promise<ContextPreview | null>;
 }
 
 const TERMINAL_TAIL_CHARS = 8_000;
@@ -144,6 +152,11 @@ function scoped(input: {
   };
 }
 
+const previewOf = ({ secrets, text, truncated }: ContextPreview) => ({
+  secretWarnings: secrets,
+  preview: { text, truncated },
+});
+
 function single(
   kind: string,
   label: string,
@@ -174,7 +187,8 @@ function single(
  * injects a `< 400`-token `HandoffCompiler` slice) and projects; `!` workspace context (`file`,
  * `folder`, `symbol`, `commit`, `branch`, `diff`, `staged`, `terminal`). Workspace context binds
  * exclusively under `!`. Pills carry refs; the engine resolves, token-counts and secret-masks on
- * send. Returns one disposer for everything registered.
+ * send, and with `readContext` also right after a pick, only to show it. Returns one disposer for
+ * everything registered.
  */
 export function bindComposerMentionProviders(
   registry: MentionProviderRegistry,
@@ -286,11 +300,33 @@ export function bindComposerMentionProviders(
         const content = terminalTail(terminalOutput());
         if (!content.trim()) return null;
         // Raw tail: the engine re-masks `!terminal` content with `{{API_KEY_<hash>}}` on send.
-        return { id: ref, ref, label: 'Terminal output', content, tokenCount: 0 };
+        // Until it has masked the preview, there is none, so the raw text is never shown.
+        const read = await sources.readContext?.(ref, 'terminal', content).catch(() => null);
+        return {
+          id: ref,
+          ref,
+          label: 'Terminal output',
+          content,
+          tokenCount: read?.tokens ?? 0,
+          ...(read ? previewOf(read) : { preview: { text: '', truncated: false } }),
+        };
       },
     });
   }
-  const disposers = regs.map((r) => registry.register(r));
+  const { readContext } = sources;
+  const previewed = regs.map((reg): MentionProviderRegistration => {
+    // Agents and harnesses send no text, and projects can't be read yet.
+    if (!readContext || reg.resolve || reg.prefix === '@' || reg.kind === 'project') return reg;
+    return {
+      ...reg,
+      resolve: async (ref) => {
+        const read = await readContext(ref, reg.kind as ComposerMentionKind);
+        // No `content`: the message sends the reference, and the agent gets what it says then.
+        return read && { id: ref, ref, label: ref, tokenCount: read.tokens, ...previewOf(read) };
+      },
+    };
+  });
+  const disposers = previewed.map((r) => registry.register(r));
   return () => {
     for (const dispose of disposers) dispose();
   };

@@ -63,6 +63,7 @@ import {
   type DraftPosition,
   draftAnnotations,
   draftHasWords,
+  draftMentions,
   hasPendingOrFailedImages,
   insertMentionAt,
   insertTextAt,
@@ -450,6 +451,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             tokenCount: resolved.tokenCount,
             secretWarnings: resolved.secretWarnings ?? 0,
             ...(resolved.content !== undefined ? { content: resolved.content } : {}),
+            ...(resolved.preview ? { preview: resolved.preview } : {}),
           });
         if (props.session.updateDraftForThread) props.session.updateDraftForThread(threadId, apply);
         else props.session.updateCurrentDraft(apply);
@@ -1518,9 +1520,13 @@ export function Composer(props: ComposerProps): JSX.Element {
           onKeyDown={handleGlobalKeyDown}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
-          onOpenMention={(partId, anchor) =>
-            setOpenMention((open) => (open?.partId === partId ? null : { partId, anchor }))
-          }
+          onOpenMention={(partId, anchor) => {
+            const opening = openMention()?.partId !== partId;
+            setOpenMention(opening ? { partId, anchor } : null);
+            // The file may have changed since it was picked. A chip with its own content stays as it is.
+            const part = draftMentions(draft()).find((p) => p.id === partId);
+            if (opening && part && part.content === undefined) resolveMention(partId, part.ref);
+          }}
           commandMenu={
             triggers.open()
               ? {
