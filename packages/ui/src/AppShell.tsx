@@ -4,6 +4,7 @@ import {
   agentMenu,
   type ChatPlace,
   chatPermission,
+  isSubagentProfileEnabled,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -32,6 +33,10 @@ import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import {
+  type InstructionTagSources,
+  InstructionTagsContext,
+} from './features/composer/instruction-tags';
 import { DevServerPill } from './features/devserver/DevServerPill';
 import { useDevServerStore } from './features/devserver/useDevServerStore';
 import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
@@ -813,6 +818,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
     const projectId = chatSession.newSessionProjectId?.();
     const project = workspaceSession.projects().find((item) => item.projectId === projectId);
     return project ? { project: project.rootPath } : {};
+  };
+  const openProjectRoot = (): string | undefined =>
+    workspaceSession
+      .projects()
+      .find((item) => item.projectId === workspaceSession.activeProjectId())?.rootPath;
+  const instructionTags: InstructionTagSources = {
+    agents: () => subagentSettings.settings().profiles.filter(isSubagentProfileEnabled),
+    hasProject: () => openProjectRoot() !== undefined,
+    searchFiles: async (query, project = openProjectRoot()) =>
+      (
+        await appRpc.call('project.search', {
+          chat: project ? { project } : chatPlace(),
+          kind: 'file',
+          query: query.slice(0, 256),
+        })
+      ).paths,
   };
   // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
   // workspace context) over live session data; pills carry refs the engine expands and masks on send.
@@ -3405,49 +3426,53 @@ export function AppShell(props: AppShellProps): JSX.Element {
       modal: false,
       component: () => (
         <HarnessModelsContext value={{ session: chatSession, models: composerModels }}>
-          <IndexTabsHost<SettingsTab>
-            ariaLabel={i18n.t('shell.view.settings')}
-            title={i18n.t('shell.view.settings')}
-            navToggleLabel={i18n.t('settings.navToggle')}
-            tabs={settingsRegistry.list().map((section) => ({
-              id: section.id,
-              label: section.label,
-              description: section.description,
-              icon: section.icon,
-              group: section.group,
-            }))}
-            value={settingsTab()}
-            pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
-            onChange={(id) => setSettingsTab(id)}
-            confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
-            leaveGuardRef={(api) => {
-              settingsGuard = api;
-            }}
-            search={{
-              get label() {
-                return i18n.t('settings.search.label');
-              },
-              get clearLabel() {
-                return i18n.t('settings.search.clear');
-              },
-              get resultsLabel() {
-                return i18n.t('settings.search.results');
-              },
-              get emptyLabel() {
-                return i18n.t('settings.search.empty');
-              },
-              query: (text) => settingsRegistry.search(text),
-            }}
-          >
-            {/* A boundary per page, so a page still loading never holds back the navigation. */}
-            <Show when={settingsTab()} keyed>
-              {(tab) => (
-                <Loading fallback={<ListSkeleton count={4} />}>
-                  <Dynamic component={settingsRegistry.get(tab)?.component} />
-                </Loading>
-              )}
-            </Show>
-          </IndexTabsHost>
+          <InstructionTagsContext value={instructionTags}>
+            <IndexTabsHost<SettingsTab>
+              ariaLabel={i18n.t('shell.view.settings')}
+              title={i18n.t('shell.view.settings')}
+              navToggleLabel={i18n.t('settings.navToggle')}
+              tabs={settingsRegistry.list().map((section) => ({
+                id: section.id,
+                label: section.label,
+                description: section.description,
+                icon: section.icon,
+                group: section.group,
+              }))}
+              value={settingsTab()}
+              pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
+              onChange={(id) => setSettingsTab(id)}
+              confirmLeave={(proceed, saveAndProceed) =>
+                setPendingLeave({ proceed, saveAndProceed })
+              }
+              leaveGuardRef={(api) => {
+                settingsGuard = api;
+              }}
+              search={{
+                get label() {
+                  return i18n.t('settings.search.label');
+                },
+                get clearLabel() {
+                  return i18n.t('settings.search.clear');
+                },
+                get resultsLabel() {
+                  return i18n.t('settings.search.results');
+                },
+                get emptyLabel() {
+                  return i18n.t('settings.search.empty');
+                },
+                query: (text) => settingsRegistry.search(text),
+              }}
+            >
+              {/* A boundary per page, so a page still loading never holds back the navigation. */}
+              <Show when={settingsTab()} keyed>
+                {(tab) => (
+                  <Loading fallback={<ListSkeleton count={4} />}>
+                    <Dynamic component={settingsRegistry.get(tab)?.component} />
+                  </Loading>
+                )}
+              </Show>
+            </IndexTabsHost>
+          </InstructionTagsContext>
         </HarnessModelsContext>
       ),
     },

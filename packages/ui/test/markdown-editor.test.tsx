@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
+import {
+  InstructionTagsContext,
+  useInstructionTags,
+} from '../src/features/composer/instruction-tags';
 import { MarkdownEditor } from '../src/primitives/markdown-editor';
 import {
   continueList,
@@ -141,5 +145,85 @@ describe('MarkdownEditor', () => {
     fireEvent.click(view.getByRole('button', { name: 'Bullet list' }));
     flush();
     expect(value()).toBe('- 12345678');
+  });
+});
+
+describe('tags in instructions', () => {
+  const Tagged = (props: { value: () => string; onInput: (text: string) => void }) => {
+    const addon = useInstructionTags(() => 'C:/repo');
+    return (
+      <MarkdownEditor label="Text" value={props.value()} onInput={props.onInput} addon={addon} />
+    );
+  };
+  const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flush();
+  };
+  const mount = () => {
+    const asked: [string, string | undefined][] = [];
+    const [value, setValue] = createSignal('');
+    const view = render(() => (
+      <InstructionTagsContext
+        value={{
+          agents: () => [
+            { id: 'review', name: 'Reviewer' },
+            { id: 'explore', name: 'Explorer' },
+          ],
+          hasProject: () => false,
+          searchFiles: async (query, project) => {
+            asked.push([query, project]);
+            return ['src/my app.ts'];
+          },
+        }}
+      >
+        <Tagged value={value} onInput={setValue} />
+      </InstructionTagsContext>
+    ));
+    const field = view.getByRole('textbox', { name: 'Text' }) as HTMLTextAreaElement;
+    const type = async (text: string) => {
+      field.value = text;
+      field.setSelectionRange(text.length, text.length);
+      fireEvent.input(field);
+      await settle();
+    };
+    return { asked, value, view, field, type };
+  };
+
+  test('@ lists subagents and Enter puts the name in the text', async () => {
+    const page = mount();
+    await page.type('Ask @rev');
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
+    expect(page.field.getAttribute('aria-activedescendant')).toBeTruthy();
+    fireEvent.keyDown(page.field, { key: 'Enter' });
+    await settle();
+    expect(page.value()).toBe('Ask @review ');
+    expect(page.field.getAttribute('aria-activedescendant')).toBeNull();
+    expect(page.view.container.querySelector('[data-md="variable"]')?.textContent).toBe('@review');
+  });
+
+  test('! searches the files of the project and leaves a plain path; Escape only closes the menu', async () => {
+    const page = mount();
+    await page.type('See !app');
+    expect(page.asked.at(-1)).toEqual(['app', 'C:/repo']);
+    fireEvent.keyDown(page.field, { key: 'Tab' });
+    await settle();
+    expect(page.value()).toBe('See `src/my app.ts` ');
+    await page.type('See !app');
+    let outside = 0;
+    const count = () => {
+      outside += 1;
+    };
+    document.addEventListener('keydown', count);
+    fireEvent.keyDown(page.field, { key: 'Escape' });
+    document.removeEventListener('keydown', count);
+    await settle();
+    expect(outside).toBe(0);
+    expect(page.value()).toBe('See !app');
+    expect(page.field.getAttribute('aria-activedescendant')).toBeNull();
+  });
+
+  test('without anything to tag from there are no buttons for it', () => {
+    const view = render(() => <Tagged value={() => ''} onInput={() => undefined} />);
+    expect(view.queryByRole('button', { name: 'Name a subagent' })).toBeNull();
   });
 });

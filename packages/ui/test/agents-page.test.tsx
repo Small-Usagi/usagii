@@ -1,6 +1,7 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import type { JSX } from '@solidjs/web';
 import {
   type AgentsSettings,
   BUILTIN_AGENTS,
@@ -14,6 +15,7 @@ import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { AgentsPage } from '../src/pages/settings/AgentsPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
+import { IndexTabsHost } from '../src/primitives/tabs';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);
@@ -28,7 +30,7 @@ const harnessModels = {
   models: { registry: () => [], providers: () => [], planAccess: () => [] },
 } as never;
 
-function mount() {
+function mount(frame: (children: () => JSX.Element) => JSX.Element = (children) => children()) {
   const [value, setValue] = createSignal<AgentsSettings>({
     defaultId: 'builder',
     agents: [...BUILTIN_AGENTS],
@@ -54,15 +56,17 @@ function mount() {
       <AppSettingsContext value={settings}>
         <HarnessModelsContext value={harnessModels}>
           <PrimitiveI18nProvider i18n={createI18n('en')}>
-            <AgentsPage
-              permission={{ value: permission, set: setPermission }}
-              subagents={{
-                settings: () => ({
-                  ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
-                  enableSubagents: true,
-                }),
-              }}
-            />
+            {frame(() => (
+              <AgentsPage
+                permission={{ value: permission, set: setPermission }}
+                subagents={{
+                  settings: () => ({
+                    ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+                    enableSubagents: true,
+                  }),
+                }}
+              />
+            ))}
           </PrimitiveI18nProvider>
         </HarnessModelsContext>
       </AppSettingsContext>
@@ -126,5 +130,34 @@ describe('AgentsPage', () => {
     ];
     expect(roles.length).toBeGreaterThan(0);
     expect(roles.some((role) => role.textContent?.includes('Can change files'))).toBe(true);
+  });
+
+  test('an edit on an agent page leaves the scroll position alone', async () => {
+    const [tab, setTab] = createSignal('agents');
+    const page = mount((children) => (
+      <IndexTabsHost
+        ariaLabel="Settings"
+        tabs={[{ id: 'agents', label: 'Agents' }]}
+        value={tab()}
+        onChange={setTab}
+      >
+        {children()}
+      </IndexTabsHost>
+    ));
+    await settle();
+    const body = page.view.container.querySelector('.ura-index-sheet-body') as HTMLElement;
+    let jumps = 0;
+    body.scrollTo = () => {
+      jumps += 1;
+    };
+    fireEvent.click(page.view.getByRole('button', { name: /^Build/ }));
+    await settle();
+    expect(jumps).toBe(1);
+    fireEvent.input(page.view.getByRole('textbox', { name: 'Instructions' }), {
+      target: { value: 'Be brief' },
+    });
+    await settle();
+    expect(page.agent('builder')?.instructions).toBe('Be brief');
+    expect(jumps).toBe(1);
   });
 });

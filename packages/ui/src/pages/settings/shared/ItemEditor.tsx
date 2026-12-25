@@ -2,6 +2,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { Button, Textarea, usePrimitiveTranslate } from '../../../components/primitives';
+import { useInstructionTags } from '../../../features/composer/instruction-tags';
 import { PropertyGroup, PropertyRow, StickyActionBar, TitleInput } from '../../../primitives/form';
 import { FileText, Pencil } from '../../../primitives/icon';
 import { MarkdownEditor, type MarkdownVariable } from '../../../primitives/markdown-editor';
@@ -103,6 +104,7 @@ export function ItemText(props: {
   readonly disabled?: boolean;
   readonly onKeyDown?: (event: KeyboardEvent) => void;
 }): JSX.Element {
+  const addon = useInstructionTags();
   return (
     <section class="ura-set-section" data-setting-id={props.settingId}>
       <h3 class="ura-set-section-title">{props.field.label}</h3>
@@ -115,6 +117,7 @@ export function ItemText(props: {
         maxLength={props.field.maxLength}
         showCountFrom={(props.field.maxLength ?? 0) - 1000}
         variables={props.variables}
+        addon={addon}
         readOnly={props.readOnly}
         disabled={props.disabled}
         onInput={props.field.onInput}

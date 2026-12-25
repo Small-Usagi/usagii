@@ -3,6 +3,7 @@ import type { JSX } from '@solidjs/web';
 import { projectEnvNameProblem } from '@usagii/shared';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { Button, usePrimitiveTranslate } from '../../../components/primitives';
+import { useInstructionTags } from '../../../features/composer/instruction-tags';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
@@ -58,6 +59,7 @@ export function RulesSection(props: {
   load();
 
   const dirty = (): boolean => saved() !== null && draft() !== saved()?.text;
+  const addon = useInstructionTags(() => project);
   const canSave = (): boolean =>
     dirty() && !saving() && (saved()?.text !== null || draft()?.trim() !== '');
 
@@ -134,6 +136,7 @@ export function RulesSection(props: {
               label={t('projectPage.rules.label')}
               placeholder={t('projectPage.rules.placeholder')}
               value={draft() ?? ''}
+              addon={addon}
               onInput={(text) => setDraft(text)}
               onKeyDown={onSaveKey(() => void save())}
             />

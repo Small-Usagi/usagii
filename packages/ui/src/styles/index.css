@@ -14190,7 +14190,12 @@ span.ura-thinking-detail {
   border-color: var(--ura-safety-error-fg);
 }
 
+/* No layer of its own (`will-change`): one between two pixels blurs the side borders until they look thinner. */
 .ura-action-card-add {
+  --add-x: calc(var(--ura-space-3_5) + 18px);
+  --add-y: 50%;
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -14207,29 +14212,43 @@ span.ura-thinking-detail {
   text-align: start;
   cursor: pointer;
   user-select: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
   transition:
     border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     color var(--ura-motion-fast) var(--ura-ease-expo-out),
     transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
 .ura-action-grid-tall .ura-action-card-add {
+  --add-x: calc(var(--ura-space-4) + 18px);
+  --add-y: calc(var(--ura-space-4) + 18px);
   height: var(--ura-action-card-tall-height);
   padding: var(--ura-space-4);
 }
 
+/* On hover the color spreads out from the plus, which makes a quarter turn. */
+.ura-action-card-add::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: calc(var(--ura-radius-control) - 1px);
+  background: var(--ura-accent-subtle);
+  clip-path: circle(0 at var(--add-x) var(--add-y));
+  transition: clip-path 280ms var(--ura-ease-expo-out);
+}
+
+.ura-action-card-add:hover::before {
+  clip-path: circle(150% at var(--add-x) var(--add-y));
+  transition-duration: 620ms;
+}
+
 .ura-action-card-add:hover {
   border-color: var(--ura-accent-solid);
-  background: var(--ura-accent-subtle);
   color: var(--ura-accent-fg);
 }
 
 .ura-action-card-add:active {
-  transform: translate3d(0, 0, 0) scale(0.985);
+  transform: scale(0.985);
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
@@ -14250,10 +14269,12 @@ span.ura-thinking-detail {
   color: var(--ura-fg-secondary);
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 420ms var(--ura-ease-spring-soft);
 }
 
 .ura-action-card-add:hover .ura-action-card-add-icon {
+  transform: rotate(90deg) scale(1.06);
   background: var(--ura-accent-solid);
   color: var(--ura-accent-on-solid);
 }
@@ -14541,9 +14562,6 @@ span.ura-thinking-detail {
   color: var(--ura-fg-primary);
   cursor: pointer;
   user-select: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
   transition:
     transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
     background-color var(--ura-motion-base) var(--ura-ease-expo-out),
@@ -14698,7 +14716,7 @@ span.ura-thinking-detail {
 }
 
 .ura-choice-card:active:not([aria-disabled="true"]) {
-  transform: translate3d(0, 0, 0) scale(0.985);
+  transform: scale(0.985);
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
@@ -14849,6 +14867,8 @@ span.ura-thinking-detail {
   .ura-choice-card:active:not([aria-disabled="true"]),
   .ura-action-card-add,
   .ura-action-card-add:active,
+  .ura-action-card-add::before,
+  .ura-action-card-add .ura-action-card-add-icon,
   .ura-action-card-split,
   .ura-choice-card-spinner {
     transform: none;
@@ -14861,6 +14881,8 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-choice-card:active:not([aria-disabled="true"]),
 [data-reduced-motion="true"] .ura-action-card-add,
 [data-reduced-motion="true"] .ura-action-card-add:active,
+[data-reduced-motion="true"] .ura-action-card-add::before,
+[data-reduced-motion="true"] .ura-action-card-add .ura-action-card-add-icon,
 [data-reduced-motion="true"] .ura-action-card-split {
   transform: none;
   transition: none;
@@ -25062,6 +25084,12 @@ button.ura-chat-ref-chip-label,
   cursor: pointer;
 }
 
+.ura-md-variable-btn[data-tag="true"] {
+  width: 32px;
+  padding: 0;
+  font-size: var(--ura-type-body);
+}
+
 .ura-md-variable-btn:hover {
   background: var(--ura-element-fill-hover);
 }
@@ -25112,6 +25140,11 @@ button.ura-chat-ref-chip-label,
 
 .ura-md-colors {
   color: var(--ura-fg-primary);
+  pointer-events: none;
+}
+
+.ura-md-anchor {
+  visibility: hidden;
   pointer-events: none;
 }
 

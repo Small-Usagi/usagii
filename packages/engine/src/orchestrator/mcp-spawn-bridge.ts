@@ -197,7 +197,8 @@ const SPAWN_SUBAGENT_INPUT_SCHEMA = {
       type: 'string',
       minLength: 1,
       maxLength: 64,
-      description: 'Subagent profile id (e.g. explore, implement, review, verify).',
+      description:
+        'Subagent profile id (e.g. explore, implement, review, verify). When your instructions name a subagent as `@id`, that id goes here without the `@`.',
     },
     task: {
       type: 'string',
