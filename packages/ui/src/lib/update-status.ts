@@ -1,7 +1,7 @@
 import type { UpdateCheck, UpdateRelease, UpdateState } from '@usagii/shared';
 import { createMemo, createSignal, onCleanup } from 'solid-js';
-import type { SupportedLocale } from '../../../i18n/types';
-import { useAppRpc } from '../../../lib/app-rpc';
+import type { SupportedLocale } from '../i18n/types';
+import { useAppRpc } from './app-rpc';
 
 export type UpdateMoment =
   | 'unknown'
@@ -41,7 +41,7 @@ const NOTHING: UpdateState = { phase: 'none', working: 0 };
 /** An answer that never comes must not leave the button spinning. */
 const CHECK_TIMEOUT_MS = 20_000;
 
-/** Where updates stand right now, for the Updates and About pages. */
+/** Where updates stand right now, for the title bar and the Updates and About pages. */
 export function createUpdateStatus() {
   const rpc = useAppRpc();
   const [version, setVersion] = createSignal('');
@@ -88,6 +88,10 @@ export function createUpdateStatus() {
     rpc.on('updates.state', (next) => {
       setBackupFailed(false);
       setState(next);
+    }),
+    // Another channel forgets what the last check found.
+    rpc.on('settings.changed', ({ key }) => {
+      if (key === 'updates') load();
     }),
     rpc.onReconnect(() => {
       setBackupFailed(false);

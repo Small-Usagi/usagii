@@ -1,3 +1,4 @@
+import { isModKey } from '../../lib/platform';
 import { type AppHotkey, getHotkeyManager } from '../../primitives/hotkeys';
 import {
   appHotkeys,
@@ -226,8 +227,8 @@ export const createXtermScreen: ScreenFactory = async (options) => {
 
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true;
-    const mod = event.ctrlKey || event.metaKey;
-    // Copy with a selection (Ctrl+C / Cmd+C); without one Ctrl+C still interrupts the shell.
+    const mod = isModKey(event);
+    // Copy with a selection (Ctrl+C / Cmd+C); any other Ctrl+C still interrupts the shell.
     if (mod && !event.altKey && event.key.toLowerCase() === 'c' && term.hasSelection()) {
       void navigator.clipboard?.writeText(term.getSelection());
       term.clearSelection();

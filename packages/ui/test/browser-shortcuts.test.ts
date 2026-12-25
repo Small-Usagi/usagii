@@ -234,7 +234,7 @@ describe.each(['relayed'] as const)('%s shortcuts', (source) => {
     ['MacIntel', true],
     ['Win32', false],
   ] as const)(
-    'treats Meta as Control on %s only when it indicates Mac',
+    'on %s only the OS modifier triggers shortcuts, and Ctrl+Tab always cycles tabs',
     async (platform, handled) => {
       const original = Object.getOwnPropertyDescriptor(navigator, 'platform');
       Object.defineProperty(navigator, 'platform', { configurable: true, value: platform });
@@ -245,6 +245,9 @@ describe.each(['relayed'] as const)('%s shortcuts', (source) => {
       const { actions, press } = await setup();
       expect(press(source, { key: 'l', metaKey: true })).toBe(handled);
       expect(actions.focusAddress).toHaveBeenCalledTimes(Number(handled));
+      expect(press(source, ctrl('l'))).toBe(!handled);
+      expect(actions.focusAddress).toHaveBeenCalledTimes(1);
+      expect(press(source, ctrl('Tab'))).toBe(true);
     },
   );
 });

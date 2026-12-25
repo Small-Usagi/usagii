@@ -76,6 +76,8 @@ interface ArmedTab {
   injected: boolean;
   /** An injection is currently in flight. */
   injecting: boolean;
+  /** `Page.loadEventFired` arrived while an injection was in flight; retry if it does not succeed. */
+  retryOnFinish: boolean;
 }
 
 /** Vision APIs reject single images above about 5 MB. */
@@ -180,7 +182,13 @@ export class AnnotationController {
         mode === 'credential_fill' ? 'credential_prompt' : 'agent_in_control',
       );
     }
-    const armed: ArmedTab = { request, editing: false, injected: false, injecting: false };
+    const armed: ArmedTab = {
+      request,
+      editing: false,
+      injected: false,
+      injecting: false,
+      retryOnFinish: false,
+    };
     this.tabs.set(tabId, armed);
     try {
       if (!(await this.inject(tabId, armed))) return this.turnOff(tabId, 'failed');
@@ -203,20 +211,41 @@ export class AnnotationController {
   onNavigated(tabId: string): void {
     const armed = this.tabs.get(tabId);
     if (!armed) return;
-    armed.editing = false;
-    armed.injected = false;
-    if (armed.request.pinned) void this.inject(tabId, armed).catch(() => undefined);
-    else this.turnOff(tabId, 'navigated');
+    if (armed.request.pinned) {
+      const next: ArmedTab = {
+        request: armed.request,
+        editing: false,
+        injected: false,
+        injecting: false,
+        retryOnFinish: false,
+      };
+      this.tabs.set(tabId, next);
+      void this.inject(tabId, next).catch(() => undefined);
+    } else {
+      armed.editing = false;
+      armed.injected = false;
+      this.turnOff(tabId, 'navigated');
+    }
   }
 
   /** Second chance for a page whose document was not ready right after the navigation. */
   onLoaded(tabId: string): void {
     const armed = this.tabs.get(tabId);
-    if (!armed || armed.injected || armed.injecting) return;
+    if (!armed || armed.injected) return;
+    if (armed.injecting) {
+      armed.retryOnFinish = true;
+      return;
+    }
+    this.retryInject(tabId, armed);
+  }
+
+  private retryInject(tabId: string, armed: ArmedTab): void {
     void this.inject(tabId, armed)
       .catch(() => false)
       .then((ok) => {
-        if (!ok && this.tabs.get(tabId) === armed) this.turnOff(tabId, 'failed');
+        if (!ok && !armed.injecting && !armed.retryOnFinish && this.tabs.get(tabId) === armed) {
+          this.turnOff(tabId, 'failed');
+        }
       });
   }
 
@@ -333,6 +362,16 @@ export class AnnotationController {
       return armed.injected;
     } finally {
       armed.injecting = false;
+      if (armed.retryOnFinish) {
+        armed.retryOnFinish = false;
+        if (!armed.injected && this.tabs.get(tabId) === armed) {
+          queueMicrotask(() => {
+            if (!armed.injected && !armed.injecting && this.tabs.get(tabId) === armed) {
+              this.retryInject(tabId, armed);
+            }
+          });
+        }
+      }
     }
   }
 

@@ -733,22 +733,19 @@ impl Supervisor {
         if self.engine_pid() != Some(expected_pid) {
             return Ok(false);
         }
-        self.expected_exit.store(true, Ordering::SeqCst);
-        crate::preview::clear_mock_preview_origin();
-        self.reconnect.mark_lost();
 
         let client = match guard.client.take() {
             Some(c) => c,
-            None => match PipeClient::connect(&self.pipe_name) {
-                Ok(c) => c,
-                Err(_) => return Ok(true),
-            },
+            None => PipeClient::connect(&self.pipe_name)?,
         };
         if client.server_pid().ok() != Some(expected_pid) {
-            self.expected_exit.store(false, Ordering::SeqCst);
             guard.client = Some(client);
             return Ok(false);
         }
+
+        self.expected_exit.store(true, Ordering::SeqCst);
+        crate::preview::clear_mock_preview_origin();
+        self.reconnect.mark_lost();
 
         Self::quit_connected_engine(client, drain_timeout_ms).await?;
         Ok(true)

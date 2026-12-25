@@ -617,7 +617,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
           <Show
             when={rendered.turns.length > 0}
             fallback={
-              <div class="flex-1 flex flex-col items-center justify-center text-center gap-2 text-body text-fg-muted w-full">
+              <div class="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 text-body text-fg-muted w-full">
                 {t('chat.timeline.empty')}
               </div>
             }

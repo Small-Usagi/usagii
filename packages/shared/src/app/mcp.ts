@@ -16,11 +16,13 @@ export const isWebAddress = (address: string): boolean => /^https?:\/\//i.test(a
 
 /** The name agents see in front of a server's tools: `mcp__<slug>__<tool>`. */
 export function mcpSlug(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
+  const dashed = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  // Trim the dashes at each end by index: a `^-+|-+$` pattern is slow on long runs of dashes.
+  let start = 0;
+  let end = dashed.length;
+  while (start < end && dashed[start] === '-') start += 1;
+  while (end > start && dashed[end - 1] === '-') end -= 1;
+  const slug = dashed.slice(start, end).slice(0, 40);
   return slug || 'server';
 }
 

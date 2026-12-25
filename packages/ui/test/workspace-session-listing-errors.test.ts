@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createRoot } from 'solid-js';
-import { createEngineIpc } from '../src/lib/engine-ipc';
+import { createEngineIpc, GENUI_FRAME_EVENT } from '../src/lib/engine-ipc';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
 
 const PROJECT = {
@@ -132,7 +132,8 @@ describe('workspace-session speculative listings and explorer watching', () => {
       return base(cmd, args);
     };
     let pushHandler: ((payload: unknown) => void) | undefined;
-    const listen = async (_event: string, handler: (payload: unknown) => void) => {
+    const listen = async (event: string, handler: (payload: unknown) => void) => {
+      if (event !== GENUI_FRAME_EVENT) return () => undefined;
       pushHandler = handler;
       return () => {
         pushHandler = undefined;

@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import goWasmPath from 'tree-sitter-wasms/out/tree-sitter-go.wasm' with { type: 'file' };
 import jsWasmPath from 'tree-sitter-wasms/out/tree-sitter-javascript.wasm' with { type: 'file' };
@@ -837,13 +837,39 @@ function extractCandidatePaths(text: string): string[] {
 /** Bare file name, glob metacharacters included (`[id].tsx`); anything with a separator is not. */
 const BARE_FILE_NAME_RE = /^[\w.\-*?[\]{}!]+$/;
 
-/** Escapes glob metacharacters so `rg --glob` matches the literal name, not a pattern. */
+/** Escapes glob metacharacters, and the backslash itself, so `rg --glob` matches the literal name, not a pattern. */
 function escapeGlobLiteral(name: string): string {
-  return name.replace(/[*?[\]{}!]/g, '\\$&');
+  return name.replace(/[\\*?[\]{}!]/g, '\\$&');
 }
 
 async function locateTouchedPath(root: string, path: string): Promise<string> {
   if (!BARE_FILE_NAME_RE.test(path) || (await Bun.file(resolve(root, path)).exists())) return path;
+
+  try {
+    let remaining = 20_000;
+    const matches: string[] = [];
+    const walk = async (dir: string, depth: number): Promise<void> => {
+      if (matches.length > 1 || remaining-- <= 0 || depth > 16) return;
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
+      if (!entries) return;
+      for (const entry of entries) {
+        if (matches.length > 1 || remaining-- <= 0) return;
+        if (entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) {
+          if (entry.name === '.git' || entry.name === 'node_modules') continue;
+          await walk(resolve(dir, entry.name), depth + 1);
+        } else if (entry.isFile() && entry.name === path) {
+          matches.push(relative(root, resolve(dir, entry.name)).replaceAll('\\', '/'));
+        }
+      }
+    };
+    await walk(resolve(root), 0);
+    if (matches.length === 1) return matches[0] ?? path;
+    if (matches.length > 1) return path;
+  } catch {
+    // Fall through to the existing ripgrep lookup.
+  }
+
   const rg = ToolManager.resolveRipgrep();
   if (!rg) return path;
   try {
