@@ -116,6 +116,7 @@ A chat in a project inside a WSL distro uses that distro's own copy of the harne
 - Usagii looks only in distros that one of your projects lives in. It asks your own login shell there for its `PATH`, so npm, nvm and `~/.local/bin` installs are found. Windows folders under `/mnt` are skipped.
 - The checks are the same as on Windows: version, an ACP answer and, for Claude Code, Codex and OpenCode, the sign-in. **Check again** in **Settings → Harnesses** repeats them.
 - The variables that make a harness ask, and those of a custom endpoint, are passed on through `WSLENV`.
+- fx has a guide for testers: **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessWslGuide.tsx`). It goes from installing WSL to the first chat, and opens a filled-in GitHub report. Harnesses in `WSL_GUIDES` get it; take one out once it is known to work.
 - **Settings → Harnesses → Browse** has a switch between Windows and each distro. Inside a distro, **Install** and **Sign in** open a terminal there and run the vendor's own command (`WSL_INSTALLS` in `harness-icon-catalog.ts`). The npm ones need Node.js in the distro. Usagii doesn't update or remove these copies.
 - Plans on partner harnesses count the sign-in of the distro's own OpenCode or Pi.
 - MCP servers, computer use, subagents and the other tools of Usagii work when the distro can start Windows programs (the default). The harness starts the Windows engine as a small relay (`entryFromWsl`); without that ability the chat works, but without these tools.

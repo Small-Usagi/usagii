@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
+import { type AboutDetails, detailsOf, REPO, reportUrl } from '../../lib/report-link';
 import { AppWordmark, MoonProgress } from '../../primitives';
 import {
   ArrowRight,
@@ -20,27 +21,8 @@ import {
 } from '../../primitives/icon';
 import { createUpdateStatus } from './updates/update-status';
 
-const REPO = 'https://github.com/Small-Usagi/usagii';
-
 export interface AboutPageProps {
   readonly onOpenUpdates: () => void;
-}
-
-interface About {
-  readonly version: string;
-  readonly os: string;
-  readonly osBuild: string;
-  readonly webview?: string;
-  readonly channel: 'stable' | 'beta';
-}
-
-/** In English in every language, because the people who read reports share it. */
-function detailsOf(about: About): string {
-  return [
-    `Usagii ${about.version} (${about.channel})`,
-    `${about.os} (${about.osBuild})`,
-    ...(about.webview ? [`WebView2 ${about.webview}`] : []),
-  ].join('\n');
 }
 
 export function AboutPage(props: AboutPageProps): JSX.Element {
@@ -48,7 +30,7 @@ export function AboutPage(props: AboutPageProps): JSX.Element {
   const rpc = useAppRpc();
   const status = createUpdateStatus();
   const feedback = createCopyFeedback();
-  const [about, setAbout] = createSignal<About>();
+  const [about, setAbout] = createSignal<AboutDetails>();
   const [openFailed, setOpenFailed] = createSignal(false);
   let alive = true;
   const load = (): void => {
@@ -108,13 +90,15 @@ export function AboutPage(props: AboutPageProps): JSX.Element {
       if (alive) setOpenFailed(true);
     }
   };
-  const reportUrl = (): string => {
+  const report = (): string => {
     const details = about();
-    const body = `**What happened?**\n\n\n**What did you expect?**\n\n\n${details ? detailsOf(details) : ''}`;
-    return `${REPO}/issues/new?body=${encodeURIComponent(body)}`;
+    return reportUrl({
+      questions: ['What happened?', 'What did you expect?'],
+      details: details ? [detailsOf(details)] : [],
+    });
   };
   const links = [
-    { id: 'report', glyph: Bug, url: reportUrl },
+    { id: 'report', glyph: Bug, url: report },
     { id: 'source', glyph: Code, url: () => REPO },
     { id: 'license', glyph: FileText, url: () => `${REPO}/blob/main/LICENSE` },
   ] as const;

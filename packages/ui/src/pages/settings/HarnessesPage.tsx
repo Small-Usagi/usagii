@@ -53,15 +53,16 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { FieldRow, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
-type View = 'list' | 'install' | 'custom';
+type View = 'list' | 'install' | 'custom' | 'guide';
 
-const PAGES: Record<Exclude<View, 'list'>, { title: CatalogKey; description: CatalogKey }> = {
+const PAGES: Record<'install' | 'custom', { title: CatalogKey; description: CatalogKey }> = {
   install: {
     title: 'harnessesPage.install.title',
     description: 'harnessesPage.install.description',
@@ -149,12 +150,24 @@ export interface HarnessesPageProps {
 export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [view, setView] = createSignal<View>('list');
+  /** What the guide is about, and the distro picked on the install page, so going back keeps it. */
+  const [guide, setGuide] = createSignal({ id: '', name: '', distro: ON_WINDOWS });
   const back = (): void => {
-    setView('list');
+    setView(view() === 'guide' ? 'install' : 'list');
+  };
+  const browse = (): void => {
+    setGuide({ id: '', name: '', distro: ON_WINDOWS });
+    setView('install');
   };
   useSubpage(
     () => {
       const current = view();
+      if (current === 'guide') {
+        return {
+          title: t('harnessesPage.guide.title', { name: guide().name }),
+          description: t('harnessesPage.guide.description'),
+        };
+      }
       return current === 'list'
         ? null
         : { title: t(PAGES[current].title), description: t(PAGES[current].description) };
@@ -282,18 +295,37 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
         <Show
           when={view() === 'install'}
           fallback={
-            <CustomForm
-              rows={rows()}
-              onAdd={props.onAddCustomHarness}
-              onDone={back}
-              onCancel={back}
-            />
+            <Show
+              when={view() === 'guide'}
+              fallback={
+                <CustomForm
+                  rows={rows()}
+                  onAdd={props.onAddCustomHarness}
+                  onDone={back}
+                  onCancel={back}
+                />
+              }
+            >
+              <HarnessWslGuide
+                harnessId={guide().id}
+                name={guide().name}
+                harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
+                distros={distrosOf(props.chat.harnesses())}
+                distro={guide().distro}
+                onRunCommand={props.onRunCommand}
+              />
+            </Show>
           }
         >
           <InstallPage
             rows={rows()}
             installs={props.installs}
             inWsl={props.chat.harnesses()}
+            startAt={untrack(guide).distro}
+            onGuide={(row, distro) => {
+              setGuide({ id: row.id, name: row.name, distro });
+              setView('guide');
+            }}
             onRunCommand={props.onRunCommand}
           />
         </Show>
@@ -370,7 +402,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
                 variant="secondary"
                 ariaLabel={t('harnessesPage.install.aria')}
                 trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                onClick={() => setView('install')}
+                onClick={browse}
               >
                 {t('harnessesPage.browse')}
               </Button>
@@ -717,23 +749,34 @@ const ON_WINDOWS = '';
 /** Harnesses whose own check tells whether they are signed in. */
 const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode']);
 
+function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
+  return [
+    ...new Set(harnesses.flatMap((harness) => harness.wsl?.map((there) => there.distro) ?? [])),
+  ];
+}
+
 function InstallPage(props: {
   readonly rows: readonly HarnessRow[];
   readonly installs: HarnessInstalls;
   readonly inWsl: readonly HarnessSummary[];
+  /** The distro to show first. */
+  readonly startAt: string;
+  readonly onGuide: (row: HarnessRow, distro: string) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [query, setQuery] = createSignal('');
-  const [picked, setPicked] = createSignal(ON_WINDOWS);
-  const distros = createMemo(() => [
-    ...new Set(props.inWsl.flatMap((harness) => harness.wsl?.map((there) => there.distro) ?? [])),
-  ]);
+  const [picked, setPicked] = createSignal(untrack(() => props.startAt));
+  const distros = createMemo(() => distrosOf(props.inWsl));
   /** Back to Windows when the last project of the picked distro is gone. */
   const distro = (): string => (distros().includes(picked()) ? picked() : ON_WINDOWS);
   // Fixed while the page is open, so a finished install turns into "Installed" instead of vanishing.
+  // One with a guide always stays: its testers come back for the later steps and the report.
   const listed = untrack(
-    () => new Set(props.rows.filter((row) => !row.installed).map((row) => row.id)),
+    () =>
+      new Set(
+        props.rows.filter((row) => !row.installed || WSL_GUIDES.has(row.id)).map((row) => row.id),
+      ),
   );
   /** What can be installed first, then what works here once installed by hand, then the rest. */
   const rank = (id: string): number =>
@@ -776,6 +819,7 @@ function InstallPage(props: {
           query={query()}
           rows={props.rows}
           harnesses={props.inWsl}
+          onGuide={(row) => props.onGuide(row, distro())}
           onRunCommand={props.onRunCommand}
         />
       </Show>
@@ -808,11 +852,13 @@ function InstallPage(props: {
                         fallback={
                           props.installs.loaded() &&
                           t(
-                            row().wslOnly
-                              ? 'harnessesPage.install.needsWsl'
-                              : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
-                                ? 'harnessesPage.install.byHand'
-                                : 'harnessesPage.install.notYet',
+                            WSL_GUIDES.has(row().id)
+                              ? 'harnessesPage.guide.row'
+                              : row().wslOnly
+                                ? 'harnessesPage.install.needsWsl'
+                                : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
+                                  ? 'harnessesPage.install.byHand'
+                                  : 'harnessesPage.install.notYet',
                           )
                         }
                       >
@@ -844,6 +890,12 @@ function InstallPage(props: {
                   >
                     <Show when={row().website}>
                       {(url) => <WebsiteLink url={url()} name={row().name} />}
+                    </Show>
+                    <Show when={WSL_GUIDES.has(row().id)}>
+                      <GuideButton
+                        name={row().name}
+                        onClick={() => props.onGuide(row(), ON_WINDOWS)}
+                      />
                     </Show>
                     <Switcher>
                       <Match when={install()?.job}>
@@ -897,6 +949,7 @@ function WslInstallList(props: {
   readonly query: string;
   readonly rows: readonly HarnessRow[];
   readonly harnesses: readonly HarnessSummary[];
+  readonly onGuide: (row: HarnessRow) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -923,6 +976,7 @@ function WslInstallList(props: {
           version: there?.verifiedVersion ?? '',
           broken: !works && there !== undefined && there.blocker !== 'binary_not_found',
           script: commands.install?.startsWith('curl ') === true,
+          guided: WSL_GUIDES.has(row.id),
           install: usable && !works ? run(commands.install) : undefined,
           // Most harnesses can't say whether they are signed in, so the button stays.
           signIn:
@@ -972,7 +1026,7 @@ function WslInstallList(props: {
                 <Show when={item().row.website}>
                   {(url) => <WebsiteLink url={url()} name={item().row.name} />}
                 </Show>
-                <Show when={props.onRunCommand && item().signIn}>
+                <Show when={props.onRunCommand && !item().guided && item().signIn}>
                   {(signIn) => (
                     <Button
                       variant="secondary"
@@ -983,7 +1037,10 @@ function WslInstallList(props: {
                     </Button>
                   )}
                 </Show>
-                <Show when={props.onRunCommand && item().install}>
+                <Show when={item().guided}>
+                  <GuideButton name={item().row.name} onClick={() => props.onGuide(item().row)} />
+                </Show>
+                <Show when={props.onRunCommand && !item().guided && item().install}>
                   {(install) => (
                     <Button
                       variant="ghost"
@@ -1000,6 +1057,21 @@ function WslInstallList(props: {
         </PropertyGroup>
       </div>
     </Show>
+  );
+}
+
+/** The guide has the Install and Sign in buttons itself. */
+function GuideButton(props: { readonly name: string; readonly onClick: () => void }): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <Button
+      variant="secondary"
+      ariaLabel={t('harnessesPage.guide.aria', { name: props.name })}
+      trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
+      onClick={() => props.onClick()}
+    >
+      {t('harnessesPage.setUp')}
+    </Button>
   );
 }
 
