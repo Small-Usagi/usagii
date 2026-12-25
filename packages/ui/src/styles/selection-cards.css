@@ -790,49 +790,6 @@
   line-height: 1.2;
 }
 
-.ura-provider-toggle-btn {
-  padding: 0 var(--ura-space-2);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-provider-toggle-btn:hover:not(:disabled) {
-  color: var(--ura-fg-primary);
-}
-
-.ura-provider-toggle-enable {
-  border-color: color-mix(in srgb, var(--ura-accent-solid) 35%, transparent);
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-}
-
-.ura-provider-toggle-enable:hover:not(:disabled) {
-  border-color: var(--ura-accent-solid);
-  background: var(--ura-accent-solid);
-  color: var(--ura-accent-on-solid);
-}
-
-.ura-provider-configure-btn {
-  height: 22px;
-  min-height: 22px;
-  padding: 0 var(--ura-space-2);
-  margin-inline-end: calc(-1 * var(--ura-space-2));
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-muted);
-}
-
-.ura-provider-configure-btn > span {
-  gap: var(--ura-space-1);
-}
-
-.ura-action-card-split:hover .ura-provider-configure-btn,
-.ura-provider-configure-btn:hover:not(:disabled),
-.ura-provider-configure-btn:focus-visible {
-  color: var(--ura-fg-primary);
-}
-
 /* Disabled is not unavailable: quieter surface with clear section separation, while controls keep full contrast. */
 .ura-providers-disabled {
   margin-top: var(--ura-space-6);

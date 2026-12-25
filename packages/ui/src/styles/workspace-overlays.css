@@ -37,34 +37,6 @@
   animation: uraInlineShellSpin 900ms linear infinite;
 }
 
-.ura-inline-shell-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2_5) var(--ura-space-3);
-  border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-accent-solid);
-  transition:
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-inline-shell-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-2_5);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-  border: 1px solid var(--ura-border-subtle);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-variant-numeric: tabular-nums;
-  animation: uraChipPop 200ms var(--ura-ease-expo-out) backwards;
-}
-
 .ura-inline-shell-output {
   margin: 0;
   max-height: 280px;

@@ -28,20 +28,6 @@
   background: var(--ura-element-fill-rest);
 }
 
-.ura-key-btn {
-  height: 30px;
-  min-width: 30px;
-  padding-inline: var(--ura-space-3);
-  border-color: transparent;
-}
-
-/* Latched terminal key modifiers use the accent (pressed `.ura-pane-bar-btn` toggles live with its base rule). */
-.ura-key-btn[aria-pressed="true"],
-.ura-key-btn[aria-pressed="true"]:hover {
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-}
-
 /* SplitMenuButton: borderless tonal pill with two halves divided by a soft inset hairline */
 .ura-split-menu {
   width: fit-content;

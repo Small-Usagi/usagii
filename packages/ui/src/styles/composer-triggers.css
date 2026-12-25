@@ -186,56 +186,6 @@
   white-space: nowrap;
 }
 
-/* Atomic inline mention pill inside the draft (9999px standalone pill). */
-.ura-cmp-mention-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  width: fit-content;
-  max-width: 100%;
-  border: var(--ura-hairline) solid transparent;
-  border-radius: var(--ura-radius-pill);
-  padding: 2px var(--ura-space-1) 2px var(--ura-space-2_5);
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  animation: uraChipPop 260ms var(--ura-ease-spring-soft) backwards;
-}
-
-/* The pill's unwrap control is a native button styled as the pill's own label. */
-.ura-cmp-mention-unwrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  min-width: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.ura-cmp-mention-unwrap:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: 2px;
-}
-
-.ura-cmp-mention-pill[data-warning="true"] {
-  border-color: var(--ura-safety-warning-border);
-  background: var(--ura-safety-warning-bg);
-  color: var(--ura-safety-warning-fg);
-}
-
-.ura-cmp-mention-pill .ura-cmp-token-badge {
-  margin-left: 0;
-  background: transparent;
-  color: inherit;
-  opacity: 0.8;
-}
-
 /* Inline `$ARGUMENTS` parameter bar (12px field radius, expo-out reveal). */
 .ura-cmp-args-bar {
   display: flex;
@@ -264,13 +214,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-cmp-mention-pill,
   .ura-cmp-args-bar {
     animation: none;
   }
 }
 
-[data-reduced-motion="true"] .ura-cmp-mention-pill,
 [data-reduced-motion="true"] .ura-cmp-args-bar {
   animation: none;
 }

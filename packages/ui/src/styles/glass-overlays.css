@@ -576,8 +576,7 @@
   }
 }
 
-.ura-input-field[aria-invalid="true"],
-.ura-animate-shake {
+.ura-input-field[aria-invalid="true"] {
   animation: uraErrorShake 320ms var(--ura-ease-expo-out);
 }
 

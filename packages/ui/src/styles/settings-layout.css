@@ -769,13 +769,6 @@
   padding: var(--ura-space-5);
 }
 
-.ura-prop-grid-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-5);
-  min-width: 0;
-}
-
 .ura-prop-rows[data-layout="grid"] .ura-prop-row {
   flex-direction: column;
   align-items: stretch;
@@ -818,29 +811,6 @@
 .ura-prop-rows[data-layout="grid"] .ura-stepper-wrap > .ura-prop-reset-btn {
   order: 1;
   margin-inline-start: auto;
-}
-
-.ura-prop-field-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ura-space-2);
-  width: 100%;
-  min-width: 0;
-}
-
-.ura-prop-field-row > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* A slider has no intrinsic width: in a list row's trailing slot it would shrink to its thumb. */
-.ura-prop-field-row:has(> .ura-range) {
-  inline-size: 240px;
-  max-inline-size: 100%;
-}
-
-.ura-prop-rows[data-layout="grid"] .ura-prop-field-row > .ura-prop-reset-btn {
-  margin-block-start: calc((var(--ura-control-height) - var(--ura-prop-grid-reset-size)) / 2);
 }
 
 @container (max-width: 560px) {

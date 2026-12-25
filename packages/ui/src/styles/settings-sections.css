@@ -661,16 +661,3 @@
 .ura-provider-detail-error {
   margin: var(--ura-space-3) 0 0;
 }
-
-.ura-provider-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ura-space-8);
-  height: var(--ura-space-8);
-  border-radius: 8px;
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-  font-weight: var(--ura-heading-weight);
-  font-size: var(--ura-type-body);
-}

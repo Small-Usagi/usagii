@@ -47,18 +47,6 @@
   transition: none;
 }
 
-/* Quick row actions (archive) reveal on hover, keyboard focus, or selection. */
-.ura-thread-row .ura-thread-row-action {
-  opacity: 0;
-  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-thread-row:hover .ura-thread-row-action,
-.ura-thread-row:focus-within .ura-thread-row-action,
-.ura-thread-row[aria-selected="true"] .ura-thread-row-action {
-  opacity: 1;
-}
-
 .ura-thread-status-dot {
   width: 7px;
   height: 7px;
@@ -207,63 +195,12 @@
   background: var(--ura-safety-error-fg);
 }
 
-.ura-subagent-pill {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-width: 0;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-variant-numeric: tabular-nums;
-  color: var(--ura-fg-primary);
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-subagent-pill[data-subagent-status="running"] {
-  background: var(--ura-status-info-bg);
-  border-color: var(--ura-status-info-border);
-  color: var(--ura-status-info-fg);
-}
-
-.ura-subagent-pill[data-subagent-status="completed"] {
-  background: var(--ura-status-success-bg);
-  border-color: var(--ura-status-success-border);
-  color: var(--ura-status-success-fg);
-}
-
-.ura-subagent-pill[data-subagent-status="failed"] {
-  background: var(--ura-safety-error-bg);
-  border-color: var(--ura-safety-error-border);
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-subagent-pill[data-subagent-status="cancelled"] {
-  background: var(--ura-safety-warning-bg);
-  border-color: var(--ura-safety-warning-border);
-  color: var(--ura-safety-warning-fg);
-}
-
 .ura-subagent-pill-text {
   font-weight: 400;
   color: var(--ura-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ura-subagent-fast-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
 }
 
 .ura-subagent-drawer {
@@ -397,13 +334,6 @@
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-primary);
   white-space: pre-wrap;
-}
-
-.ura-subagent-profile-controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--ura-space-3);
-  width: 100%;
 }
 
 /* ===================================================================== */
@@ -1501,13 +1431,6 @@
   border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
-.ura-sa-sidechat-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-3);
-  padding: var(--ura-space-3);
-}
-
 /* Subagent side pane: bottom bar where a composer would sit. A subagent takes no messages, so the
    bar says why and holds Stop / Retry on the right; a waiting permission sits just above it. */
 .ura-sa-sidechat-footer {
@@ -1597,18 +1520,4 @@
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--ura-fg-secondary);
-}
-
-.ura-sa-sidechat-composer {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2) var(--ura-space-3);
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
-}
-
-.ura-sa-sidechat-input-wrap {
-  flex: 1;
-  min-width: 0;
 }
