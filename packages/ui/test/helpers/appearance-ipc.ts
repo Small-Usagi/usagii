@@ -46,7 +46,6 @@ export async function mountLayoutShell(
   document.body.appendChild(themeRoot);
   const view = render(() =>
     createComponent(AppShell, {
-      showDiagnostics: false,
       ipc: createFakeAppearanceIpc(),
       pickFile: async () => null,
       mediaPort: createStaticMediaPort(),

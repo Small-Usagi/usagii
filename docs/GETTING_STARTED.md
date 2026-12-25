@@ -41,7 +41,6 @@ This starts:
 - The SolidJS frontend via Vite on `http://localhost:1420` (`packages/ui`)
 - The Tauri v2 Rust host (`src-tauri`), which launches and supervises the local Bun engine over a Windows named pipe
 
-In development builds, an additional **Diagnostics** section is available inside **Settings** for inspecting engine IPC, protocol state, and runtime health.
 
 ### Isolated Worktree / Side-by-Side Dev (`tauri:dev:isolated`)
 

@@ -855,7 +855,6 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
     const { container, getByText } = render(() => (
       <AppShell
-        showDiagnostics={false}
         layoutStorage={layoutStorage}
         restoreSidePaneOnLaunch
         ipc={{
@@ -911,7 +910,6 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
     const { container } = render(() => (
       <AppShell
-        showDiagnostics={false}
         layoutStorage={layoutStorage}
         restoreSidePaneOnLaunch
         ipc={{
