@@ -5,6 +5,8 @@ export const ZH_HANT_CATALOG = {
   ...SETTINGS_TEXT_ZH_HANT,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': '主導覽',
+  'shell.engine.switchingTitle': '正在切換設定檔…',
+  'shell.engine.switchingBody': '這需要幾秒鐘。',
   'shell.engine.reconnectingTitle': '正在重新連線引擎…',
   'shell.engine.reconnectingBody': '引擎意外停止，正在重新啟動。如果無法恢復，Usagii 將關閉。',
   'shell.sidebar.toggle': '切換側邊欄',

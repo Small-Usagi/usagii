@@ -1,3 +1,4 @@
+import type { ProfileWork } from '@usagii/shared';
 import type { HarnessModels } from '../acp/harness-models';
 import type { HarnessRegistry } from '../acp/registry';
 import type { SqliteWorkerClient } from '../db/worker-client';
@@ -6,6 +7,7 @@ import type { McpService } from '../mcp/service';
 import type { SubagentOrchestrator } from '../orchestrator/subagent-orchestrator';
 import type { BrowserAgentService } from '../preview/browser-agent-service';
 import type { ProcessRunner } from '../process/process-runner';
+import type { ProfileCatalog } from '../profiles/profile-catalog';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { ProviderRegistryService } from '../providers/service';
 import type { DurableChatService } from '../turns/durable-chat';
@@ -23,6 +25,7 @@ import { registerIntegrationsFeature } from './integrations';
 import { registerMcpFeature } from './mcp';
 import { registerNotificationsFeature } from './notifications';
 import { registerPluginsFeature } from './plugins';
+import { registerProfilesFeature } from './profiles';
 import { registerProjectFeature } from './project';
 import type { ProjectOverridesService } from './project-overrides';
 import { registerProvidersFeature } from './providers';
@@ -43,6 +46,9 @@ export interface AppFeatureContext {
   readonly worker: SqliteWorkerClient;
   /** Path of the engine's database; feature files belong in folders next to it. */
   readonly dbPath: string;
+  readonly profiles: ProfileCatalog;
+  /** What stopping the engine would interrupt. */
+  readonly profileWork: () => ProfileWork;
   /** Owner of every chat in that database. */
   readonly principalId: string;
   readonly schemaVersion: number;
@@ -78,6 +84,7 @@ const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefin
   registerMcpFeature,
   registerNotificationsFeature,
   registerPluginsFeature,
+  registerProfilesFeature,
   registerProjectFeature,
   registerProvidersFeature,
   registerSkillsFeature,

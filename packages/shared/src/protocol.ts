@@ -49,6 +49,7 @@ import {
   PROFILES_MESSAGE_TYPES,
   ProfileHandoffAgentEventSchema,
   ProfileSwitchedAgentEventSchema,
+  profileIdSchema,
   profilesMessageSchema,
 } from './profiles';
 import {
@@ -124,6 +125,7 @@ export const messageSchema = z.discriminatedUnion('type', [
       engineVersion: z.string().min(1).max(32),
       pid: z.int().positive(),
       buildStamp: z.string().optional(),
+      profileId: profileIdSchema.optional(),
       mockPreviewBaseUrl: z.string().min(1).max(128).regex(MOCK_PREVIEW_BASE_URL_RE).optional(),
     }),
   ),

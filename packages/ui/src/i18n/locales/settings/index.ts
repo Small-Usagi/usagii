@@ -15,6 +15,7 @@ import { mcpText } from './mcp';
 import { mdEditorText } from './md-editor';
 import { notificationsText } from './notifications';
 import { pluginsText } from './plugins';
+import { profilesText } from './profiles';
 import { projectText } from './project';
 import { providersText } from './providers';
 import { settingsChangeText } from './settings-change';
@@ -41,6 +42,7 @@ export const SETTINGS_TEXT_EN = {
   ...mdEditorText.en,
   ...notificationsText.en,
   ...pluginsText.en,
+  ...profilesText.en,
   ...projectText.en,
   ...providersText.en,
   ...settingsChangeText.en,
@@ -68,6 +70,7 @@ export const SETTINGS_TEXT_JA = {
   ...mdEditorText.ja,
   ...notificationsText.ja,
   ...pluginsText.ja,
+  ...profilesText.ja,
   ...projectText.ja,
   ...providersText.ja,
   ...settingsChangeText.ja,
@@ -95,6 +98,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...mdEditorText['zh-Hans'],
   ...notificationsText['zh-Hans'],
   ...pluginsText['zh-Hans'],
+  ...profilesText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
   ...settingsChangeText['zh-Hans'],
@@ -122,6 +126,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...mdEditorText['zh-Hant'],
   ...notificationsText['zh-Hant'],
   ...pluginsText['zh-Hant'],
+  ...profilesText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],
   ...settingsChangeText['zh-Hant'],

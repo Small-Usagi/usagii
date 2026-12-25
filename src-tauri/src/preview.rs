@@ -23,7 +23,8 @@ pub const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSma
 pub const OCCLUSION_SAFE_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
-/// Distinct user-data directory for the preview WebView2 environment (never shared with `main`).
+/// Distinct user-data directory for the preview WebView2 environment (never shared with `main`). It is the Default
+/// profile's; `open_profile::open_browser_dir` gives the open profile's.
 pub fn preview_data_directory(base_dir: &Path) -> PathBuf {
     base_dir.join("preview-webview2")
 }
@@ -919,7 +920,7 @@ fn ensure_preview_preconditions(
     let parsed_url = tauri::Url::parse(initial_url)
         .map_err(|_| "forbidden_target".to_string())?
         .to_string();
-    let preview_dir = preview_data_directory(preview_base_dir);
+    let preview_dir = crate::open_profile::open_browser_dir(preview_base_dir);
     validate_preview_data_directory(main_data_dir, &preview_dir)?;
     let args = production_preview_browser_args();
     if args.contains("--remote-debugging-port") {

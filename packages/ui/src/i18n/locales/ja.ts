@@ -5,6 +5,8 @@ export const JA_CATALOG = {
   ...SETTINGS_TEXT_JA,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'メインナビゲーション',
+  'shell.engine.switchingTitle': 'プロファイルを切り替えています…',
+  'shell.engine.switchingBody': '数秒かかります。',
   'shell.engine.reconnectingTitle': 'エンジンに再接続しています…',
   'shell.engine.reconnectingBody':
     'エンジンが予期せず停止したため再起動しています。復帰できない場合、Usagii は終了します。',

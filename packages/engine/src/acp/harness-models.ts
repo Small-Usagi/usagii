@@ -6,10 +6,10 @@ import {
   MAX_HARNESS_MODELS,
   modelIdSchema,
 } from '@usagii/shared';
+import { harnessEnv } from '../profiles/harness-accounts';
 import type { ModelFacts, ModelVendor } from '../providers/model-facts';
 import { type AcpSessionOption, acpSessionOption } from './handshake';
 import type { HarnessRegistry } from './registry';
-import { buildSafeChildEnv } from './transport/process-tree';
 
 /** Vendors add models without a new version of the harness, so an answer doesn't last forever. */
 const MAX_AGE_MS = 10 * 60_000;
@@ -33,6 +33,7 @@ export interface HarnessModelsOptions {
     binaryPath: string,
     args: readonly string[],
     optionId: string,
+    harnessId: string,
   ) => Promise<AcpSessionOption | null>;
 }
 
@@ -58,9 +59,9 @@ export class HarnessModels {
     this.now = options.now ?? Date.now;
     this.ask =
       options.ask ??
-      ((binaryPath, args, optionId) => {
+      ((binaryPath, args, optionId, harnessId) => {
         mkdirSync(options.cwd, { recursive: true });
-        const env = buildSafeChildEnv(process.env, []);
+        const env = harnessEnv(process.env, harnessId);
         return acpSessionOption(
           { binaryPath, args, env, cwd: options.cwd, timeoutMs: TIMEOUT_MS },
           optionId,
@@ -91,7 +92,7 @@ export class HarnessModels {
       this.asked.set(manifest.harnessId, { copy, at: this.now() });
       this.running = Promise.all([
         this.running,
-        this.ask(launch.binaryPath, launch.args, optionId)
+        this.ask(launch.binaryPath, launch.args, optionId, manifest.harnessId)
           .catch(() => null)
           .then(async (option) => {
             // No answer isn't remembered: the next check tries again.

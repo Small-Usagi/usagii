@@ -1,5 +1,6 @@
 import type { LaunchResolution } from '../acp/registry';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
+import { addHarnessAccount } from '../profiles/harness-accounts';
 
 /** Hard cap for a headless one-shot subagent run. */
 export const HEADLESS_PROMPT_TIMEOUT_MS = 600_000;
@@ -65,6 +66,7 @@ export async function runHeadlessPrompt(input: {
   if (input.signal?.aborted) return '';
   const args = template.map((token) => (token === '{prompt}' ? input.prompt : token));
   const env = buildSafeChildEnv(input.baseEnv ?? process.env, input.launch.envAllowlist);
+  addHarnessAccount(env, input.launch.manifest.harnessId);
   const proc = Bun.spawn([input.launch.binaryPath, ...args], {
     cwd: input.cwd,
     env: env as Record<string, string>,

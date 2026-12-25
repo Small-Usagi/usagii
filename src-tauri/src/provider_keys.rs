@@ -399,13 +399,95 @@ impl SecretBackend for LegacyKeyringBackend {
     }
 }
 
-/// The vault Tauri manages: real Credential Manager in production.
-pub type SystemKeyVault = ProviderKeyVault<KeyringBackend>;
+/// Gives every profile its own entries in one credential store.
+///
+/// @invariants Default keeps the plain names, so its keys stay where they were. Another profile's names start with
+/// `@<profile>/`, which no provider id can. An unknown profile reads and writes nothing.
+pub struct ProfileBackend<B: SecretBackend> {
+    backend: B,
+    profile: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    /// A store from before profiles: it holds only Default's keys.
+    default_only: bool,
+}
+
+impl<B: SecretBackend> ProfileBackend<B> {
+    pub fn new(
+        backend: B,
+        profile: impl Fn() -> Option<String> + Send + Sync + 'static,
+        default_only: bool,
+    ) -> Self {
+        Self {
+            backend,
+            profile: Box::new(profile),
+            default_only,
+        }
+    }
+
+    /// The entry's name in the store; `None` when this store has nothing for the profile.
+    fn slot(&self, user: &str) -> Result<Option<String>, VaultError> {
+        let profile = (self.profile)().ok_or(VaultError::Backend)?;
+        if profile == crate::open_profile::DEFAULT_PROFILE {
+            return Ok(Some(user.to_string()));
+        }
+        Ok((!self.default_only).then(|| format!("@{profile}/{user}")))
+    }
+}
+
+impl<B: SecretBackend> SecretBackend for ProfileBackend<B> {
+    fn get(&self, user: &str) -> Result<Option<String>, VaultError> {
+        match self.slot(user)? {
+            Some(slot) => self.backend.get(&slot),
+            None => Ok(None),
+        }
+    }
+
+    fn set(&self, user: &str, secret: &str) -> Result<(), VaultError> {
+        match self.slot(user)? {
+            Some(slot) => self.backend.set(&slot, secret),
+            None => Err(VaultError::Backend),
+        }
+    }
+
+    fn delete(&self, user: &str) -> Result<bool, VaultError> {
+        match self.slot(user)? {
+            Some(slot) => self.backend.delete(&slot),
+            None => Ok(false),
+        }
+    }
+}
+
+/// Deletes every key of a profile in `backend`.
+fn forget_keys(backend: impl SecretBackend, profile: &str) -> Result<(), VaultError> {
+    let id = profile.to_string();
+    let vault = ProviderKeyVault::new(ProfileBackend::new(
+        backend,
+        move || Some(id.clone()),
+        false,
+    ));
+    for provider in vault.ids()? {
+        vault.remove(&provider)?;
+    }
+    Ok(())
+}
+
+/// Deletes every key of a profile that is being deleted. Never Default's.
+pub fn forget_profile(profile: &str) -> Result<(), VaultError> {
+    if profile == crate::open_profile::DEFAULT_PROFILE {
+        return Err(VaultError::Backend);
+    }
+    forget_keys(KeyringBackend, profile)
+}
+
+/// The vault Tauri manages: real Credential Manager in production, with the open profile's keys.
+pub type SystemKeyVault = ProviderKeyVault<ProfileBackend<KeyringBackend>>;
 
 impl Default for SystemKeyVault {
     /// Current-service vault that migrates pre-rename keys from [`LEGACY_SERVICE`] on read.
     fn default() -> Self {
-        Self::with_legacy(KeyringBackend, LegacyKeyringBackend)
+        Self::with_legacy(
+            ProfileBackend::new(KeyringBackend, crate::open_profile::get, false),
+            ProfileBackend::new(LegacyKeyringBackend, crate::open_profile::get, true),
+        )
     }
 }
 
@@ -445,6 +527,92 @@ mod tests {
         let legacy = MemoryBackend::default();
         let vault = ProviderKeyVault::with_legacy(current.clone(), legacy.clone());
         (vault, current, legacy)
+    }
+
+    type Shared = Arc<Mutex<Option<String>>>;
+
+    /// The production wiring over in-memory stores, with a handle to open another profile.
+    fn profile_vault() -> (
+        ProviderKeyVault<ProfileBackend<MemoryBackend>>,
+        MemoryBackend,
+        MemoryBackend,
+        Shared,
+    ) {
+        let (store, legacy) = (MemoryBackend::default(), MemoryBackend::default());
+        let open: Shared = Arc::default();
+        let (one, two) = (open.clone(), open.clone());
+        let vault = ProviderKeyVault::with_legacy(
+            ProfileBackend::new(store.clone(), move || one.lock().unwrap().clone(), false),
+            ProfileBackend::new(legacy.clone(), move || two.lock().unwrap().clone(), true),
+        );
+        (vault, store, legacy, open)
+    }
+
+    fn open_as(open: &Shared, id: &str) {
+        *open.lock().unwrap() = Some(id.to_string());
+    }
+
+    #[test]
+    fn a_key_is_only_offered_in_the_profile_it_was_saved_in() {
+        let (vault, store, legacy, open) = profile_vault();
+        legacy.set("anthropic", "sk-before-the-rename").unwrap();
+        open_as(&open, "default");
+        vault.set("openrouter", b"sk-default").unwrap();
+        // Default's entry keeps its plain name, so existing keys are still found.
+        assert_eq!(store.get("openrouter"), Ok(Some("sk-default".to_owned())));
+
+        open_as(&open, "work-1");
+        assert_eq!(vault.ids(), Ok(vec![]));
+        for id in ["openrouter", "anthropic"] {
+            assert_eq!(vault.has(id), Ok(false));
+            assert_eq!(vault.get(id), Ok(None));
+            assert_eq!(vault.remove(id), Ok(false));
+        }
+        vault.set("openrouter", b"sk-work").unwrap();
+        assert_eq!(vault.ids(), Ok(vec!["openrouter".to_owned()]));
+
+        open_as(&open, "default");
+        assert_eq!(vault.get("openrouter").unwrap().unwrap(), b"sk-default");
+        assert_eq!(
+            vault.get("anthropic").unwrap().unwrap(),
+            b"sk-before-the-rename"
+        );
+    }
+
+    #[test]
+    fn an_unknown_profile_gets_no_keys_and_saves_none() {
+        let (vault, store, _, open) = profile_vault();
+        open_as(&open, "default");
+        vault.set("openrouter", b"sk-default").unwrap();
+        *open.lock().unwrap() = None;
+        assert!(vault.ids().is_err());
+        assert!(vault.get("openrouter").is_err());
+        assert!(vault.set("openrouter", b"sk-new").is_err());
+        assert_eq!(store.get("openrouter"), Ok(Some("sk-default".to_owned())));
+    }
+
+    #[test]
+    fn deleting_a_profile_deletes_only_its_own_keys() {
+        let (vault, store, _, open) = profile_vault();
+        for id in ["default", "work-1", "work-10"] {
+            open_as(&open, id);
+            vault.set("openrouter", b"sk-key").unwrap();
+            vault.set("anthropic", b"sk-key").unwrap();
+        }
+        forget_keys(store.clone(), "work-1").unwrap();
+        for (id, left) in [("default", true), ("work-1", false), ("work-10", true)] {
+            open_as(&open, id);
+            assert_eq!(vault.has("openrouter"), Ok(left), "{id}");
+            assert_eq!(vault.has("anthropic"), Ok(left), "{id}");
+        }
+        let slots = store.slots.lock().unwrap();
+        assert!(!slots.keys().any(|slot| slot.starts_with("@work-1/")));
+        assert!(forget_profile("default").is_err());
+    }
+
+    #[test]
+    fn no_provider_id_reaches_another_profiles_entry() {
+        assert!(!is_vault_provider_id("@work-1/openrouter"));
     }
 
     #[test]

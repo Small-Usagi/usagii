@@ -44,6 +44,8 @@ import { EnginePipeServer } from './pipe-server';
 import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
+import { useHarnessAccounts } from './profiles/harness-accounts';
+import { ProfileCatalog } from './profiles/profile-catalog';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ModelFacts } from './providers/model-facts';
 import { PlanAccessService } from './providers/plan-access';
@@ -117,10 +119,12 @@ async function main(): Promise<void> {
   let extensibility: ExtensibilityService | undefined;
   let inlineShell: InlineShellRunner | undefined;
   let appFeatures: ReturnType<typeof registerAppFeatures> | undefined;
+  let profiles: ProfileCatalog | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
       try {
+        if (code === 0) profiles?.endStart(false);
         await privateServer?.close();
         await ahp?.close();
         await server?.close();
@@ -156,8 +160,11 @@ async function main(): Promise<void> {
   process.on('SIGTERM', onSignal);
 
   try {
-    const path = resolveProfilePath(args.profileDb);
+    profiles = new ProfileCatalog(resolveProfilePath(args.profileDb));
+    profiles.beginStart();
+    const path = profiles.dbPath(profiles.openId);
     prepareProfilePath(path);
+    void profiles.removeLeftovers();
     installEngineLog(join(dirname(path), 'logs'));
     applyPendingRestore(path);
     worker = new SqliteWorkerClient();
@@ -170,25 +177,28 @@ async function main(): Promise<void> {
     const blobStore = new DiskBlobStore(join(dirname(path), 'blobs'));
     const registry = new HarnessRegistry();
     const harnessInstaller = new HarnessInstaller({
-      root: join(dirname(path), 'harnesses'),
+      root: join(profiles.sharedDir, 'harnesses'),
       registry,
     });
     // Terminals, checks and chats all find Usagii's own copies here, before any other.
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
-    rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
+    useHarnessAccounts(profiles.openId, dirname(path));
+    rememberAcpAnswers(join(profiles.sharedDir, 'harness-checks.json'));
     // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
     registry.waitFor(probeInstalledHarnesses(registry));
     const harnessModels = new HarnessModels({
       registry,
+      // Per profile: which models a harness offers depends on the account.
       file: join(dirname(path), 'harness-models.json'),
       cwd: join(dirname(path), 'harness-models'),
-      facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
+      facts: new ModelFacts({ file: join(profiles.sharedDir, 'model-facts.json') }),
     });
     void registry.checked().then(() => harnessModels.refresh());
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
-      ledger: new ProcessLedgerStore(join(dirname(path), 'process-ledger.json')),
+      // Shared, so children left by a crash in one profile are found when another one opens.
+      ledger: new ProcessLedgerStore(join(profiles.sharedDir, 'process-ledger.json')),
     });
     const orphansReaped = await processRunner.reapOrphans().catch(() => 0);
     if (orphansReaped > 0) {
@@ -352,7 +362,7 @@ async function main(): Promise<void> {
       string,
       Awaited<ReturnType<DurableChatService['resolveInlineShellContext']>>
     >();
-    inlineShell = new InlineShellRunner({
+    const shellRunner = new InlineShellRunner({
       processRunner,
       getWorktreePath: (threadId) => {
         const worktreePath = shellContexts.get(threadId)?.worktreePath;
@@ -369,7 +379,8 @@ async function main(): Promise<void> {
       onEvent: (event) => shellService?.publish(event),
       persistRun: (run) => chatService.persistInlineShellRun(run),
     });
-    shellService = new InlineShellService(inlineShell, async (threadId) => {
+    inlineShell = shellRunner;
+    shellService = new InlineShellService(shellRunner, async (threadId) => {
       const ctx = await chatService.resolveInlineShellContext(threadId);
       if (!ctx.worktreePath) {
         shellContexts.delete(threadId);
@@ -379,7 +390,7 @@ async function main(): Promise<void> {
       }
       shellContexts.set(threadId, ctx);
     });
-    chatService.attachInlineShellPrompts(inlineShell);
+    chatService.attachInlineShellPrompts(shellRunner);
 
     privateServer = new PrivateKeyPipeServer({
       pipeName,
@@ -413,6 +424,11 @@ async function main(): Promise<void> {
       host,
       worker,
       dbPath: path,
+      profiles,
+      profileWork: () => ({
+        chats: [...new Set([...chatService.activeThreadIds(), ...shellRunner.activeThreadIds()])],
+        terminals: pty.openCount(),
+      }),
       principalId,
       schemaVersion: opened.schemaVersion,
       pipeName,
@@ -431,6 +447,7 @@ async function main(): Promise<void> {
 
     server = new EnginePipeServer({
       pipeName,
+      profileId: profiles.openId,
       appearance,
       chat,
       workspace,
@@ -452,6 +469,7 @@ async function main(): Promise<void> {
       },
     });
     await server.listen();
+    profiles.endStart(true);
   } catch (error) {
     console.error(
       `usagii-engine: startup failed: ${error instanceof Error ? error.message : String(error)}`,

@@ -20,6 +20,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_HOTKEY_SETTINGS,
+  DEFAULT_PROFILE_ID,
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   DEFAULT_USAGE_RAIL_SETTINGS,
 } from '@usagii/shared';
@@ -116,6 +117,7 @@ function readMeta(folder: string, id: string): MetaFile | undefined {
  *   `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
  * - Every snapshot is integrity-checked before it is listed or restored; a corrupt or mismatched file is refused.
  * - Manual backups are never pruned by `keep`; automatic and pre-change backups beyond `keep` are removed oldest first.
+ * - Profiles never share a backup folder, so one never lists, prunes or restores the backups of another.
  * - A backup from a newer Usagii is refused, because this version could not open it.
  * - Restore never writes over the live database: it saves a pre-restore backup and writes `restore-pending.json`
  *   next to the database, which `applyPendingRestore` swaps in at the next engine start.
@@ -126,12 +128,18 @@ export class BackupFileStore {
     private readonly homeDir: string,
     private readonly dbPath: string,
     private readonly schemaVersion: number,
+    private readonly profileId: string = DEFAULT_PROFILE_ID,
   ) {}
 
   defaultFolder(): string {
     // A dev copy (`bun run tauri:dev:isolated`) must not count towards, or delete, the backups of the real one.
     if (/[\\/]dev-instances[\\/]/.test(this.dbPath)) return join(dirname(this.dbPath), 'backups');
-    return join(this.homeDir, 'Documents', 'Usagii backups');
+    return this.ownFolder(join(this.homeDir, 'Documents', 'Usagii backups'));
+  }
+
+  /** Default uses the folder itself, as it always did; every other profile has its own folder inside it. */
+  ownFolder(folder: string): string {
+    return this.profileId === DEFAULT_PROFILE_ID ? folder : join(folder, this.profileId);
   }
 
   private pendingPath(): string {
@@ -336,7 +344,7 @@ export function applyPendingRestore(dbPath: string): boolean {
 /** The folder backups go to; an empty setting means Documents. */
 export function folderFor(store: BackupFileStore, folder: string): string {
   const trimmed = folder.trim();
-  return trimmed === '' ? store.defaultFolder() : trimmed;
+  return trimmed === '' ? store.defaultFolder() : store.ownFolder(trimmed);
 }
 
 /**
@@ -481,7 +489,7 @@ export async function resetOlderSettings(
 
 /** Backups, problem reports and Reset all settings. */
 export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
-  const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion);
+  const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion, ctx.profiles.openId);
   const { runSchedule } = attachBackup({
     router: ctx.router,
     store,

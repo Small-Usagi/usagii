@@ -5,6 +5,8 @@ export const ZH_HANS_CATALOG = {
   ...SETTINGS_TEXT_ZH_HANS,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': '主导航',
+  'shell.engine.switchingTitle': '正在切换配置文件…',
+  'shell.engine.switchingBody': '这需要几秒钟。',
   'shell.engine.reconnectingTitle': '正在重新连接引擎…',
   'shell.engine.reconnectingBody': '引擎意外停止，正在重启。如果无法恢复，Usagii 将关闭。',
   'shell.sidebar.toggle': '切换侧边栏',

@@ -41,6 +41,12 @@ import {
   type InspectorSubagentItem,
   InspectorTitlebarButton,
 } from './features/inspector';
+import {
+  BusySwitchActions,
+  busySwitchText,
+  ProfileNotes,
+  ProfileSwitcher,
+} from './features/profiles/ProfileSwitcher';
 import { SubagentSideChatPane } from './features/subagents/SubagentSideChatPane';
 import { createDemoTerminalIpc } from './features/terminal/demoTerminalIpc';
 import { TerminalHeaderActions, TerminalKeyRow } from './features/terminal/TerminalChrome';
@@ -81,7 +87,12 @@ import {
   serializeTabsForDetach,
 } from './lib/detached-pane';
 import { createDraftTarget } from './lib/draft-target';
-import type { DailyDriverIpc, ProjectSettingsIpc, ThreadTitleSettingsIpc } from './lib/engine-ipc';
+import type {
+  DailyDriverIpc,
+  EngineLinkStatus,
+  ProjectSettingsIpc,
+  ThreadTitleSettingsIpc,
+} from './lib/engine-ipc';
 import {
   AppearanceIpcError,
   type AutomationSessionIpc,
@@ -127,6 +138,7 @@ import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
 import { createPreviewSession } from './lib/preview-session';
 import { createPreviewTabOwnership, createPreviewTabSession } from './lib/preview-tab-session';
+import { createProfileSession, ProfileSessionContext } from './lib/profile-session';
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createSessionRecap } from './lib/session-recap';
@@ -186,6 +198,7 @@ import {
   McpPage,
   NotificationsPage,
   PluginsPage,
+  ProfilesPage,
   ProjectPage,
   ProvidersPage,
   preloadSettingsPages,
@@ -296,6 +309,7 @@ import {
   Settings,
   SquareTerminal,
   Terminal,
+  User,
   Workflow,
   Zsh,
 } from './primitives/icon';
@@ -373,6 +387,7 @@ import {
 
 type DrawerPanel = LeftPanelId;
 type SettingsTab =
+  | 'profiles'
   | 'notifications'
   | 'computer'
   | 'agents'
@@ -729,6 +744,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
           chatSession.activeThread()?.turns.some((turn) => turn.status === 'open') ?? false,
       })
     : undefined;
+  const profileSession = createProfileSession(appRpc);
+  onCleanup(() => profileSession.dispose());
+  const [startNewProfile, setStartNewProfile] = createSignal(false);
   const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
     i18n,
     timeFormat: () => appearanceSession.state().settings.timeFormat,
@@ -1407,10 +1425,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
+      // A terminal that is already open may be waiting for input, e.g. an earlier sign-in asking for its code. The
+      // command would be typed in there as the answer, so it always gets a terminal of its own.
+      const others = terminalSessions.sessions().length > 0;
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
-        if (!terminalSessions.active()) {
-          await terminalSessions.create();
+        if (others || !terminalSessions.active()) {
+          if ((await terminalSessions.create()) === null) return;
           // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
           await new Promise((resolve) => setTimeout(resolve, 350));
         }
@@ -1441,7 +1462,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
     instanceId: 'engine-reconnecting',
     modalId: 'engine-reconnecting',
   } as const;
-  const [engineReconnecting, setEngineReconnecting] = createSignal(false);
+  const PROFILE_BUSY_ENTRY = { instanceId: 'profile-busy', modalId: 'profile-busy' } as const;
+  const [engineLink, setEngineLink] = createSignal<EngineLinkStatus>('online');
+  const engineReconnecting = () => engineLink() !== 'online';
   // The reconnect dialog blocks the UI: an open command palette closes when it appears.
   createEffect(
     () => engineReconnecting(),
@@ -1455,14 +1478,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     let statusDisposed = false;
     const unsubscribeEngineStatus = engineIpc.subscribeEngineStatus?.((status) => {
       receivedLiveStatus = true;
-      setEngineReconnecting(status === 'reconnecting');
+      setEngineLink(status);
     });
     if (engineIpc.getEngineStatus) {
       void engineIpc
         .getEngineStatus()
         .then((status) => {
           if (!statusDisposed && !receivedLiveStatus) {
-            setEngineReconnecting(status === 'reconnecting');
+            setEngineLink(status);
           }
         })
         .catch(() => undefined);
@@ -1636,6 +1659,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
   const [settingsTab, setSettingsTab] = createSignal<SettingsTab>('general');
+  // "Create and switch" ends where the new profile signs in.
+  createEffect(
+    () => profileSession.open()?.id,
+    (id) => {
+      if (id !== undefined && profileSession.takeOpenProviders()) openSettingsOn('providers');
+    },
+  );
   const diagnosticsPressed = (): boolean => settingsOpen() && settingsTab() === 'diagnostics';
   const [envKind, setEnvKind] = createSignal<'local' | 'wsl'>('local');
 
@@ -2645,6 +2675,31 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
     },
     {
+      id: 'profiles',
+      get label() {
+        return i18n.t('profiles.title');
+      },
+      get description() {
+        return i18n.t('profiles.description');
+      },
+      icon: () => <User class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      group: settingsGroups.app,
+      component: () => (
+        <ProfilesPage
+          session={profileSession}
+          startNew={startNewProfile()}
+          onConsumedStartNew={() => setStartNewProfile(false)}
+        />
+      ),
+      get entries() {
+        return profileSession.list().map((profile) => ({
+          id: `profiles.${profile.id}`,
+          label: profile.name,
+          keywords: ['account', i18n.t('profiles.switch')],
+        }));
+      },
+    },
+    {
       id: 'notifications',
       get label() {
         return i18n.t('notifications.title');
@@ -3247,6 +3302,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
       : []),
   ]);
 
+  const profileBusyText = () => {
+    const busy = profileSession.busy();
+    return (
+      busy &&
+      busySwitchText(
+        i18n.t,
+        busy,
+        profileSession.open()?.name ?? '',
+        (id) => chatSession.threads().find((thread) => thread.threadId === id)?.title,
+      )
+    );
+  };
   const shellModalRegistry = createModalRegistry([
     {
       id: 'command-palette',
@@ -3521,12 +3588,32 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
-      id: 'engine-reconnecting',
+      id: 'profile-busy',
       get title() {
-        return i18n.t('shell.engine.reconnectingTitle');
+        return profileBusyText()?.title ?? '';
       },
       get description() {
-        return i18n.t('shell.engine.reconnectingBody');
+        return profileBusyText()?.body ?? '';
+      },
+      size: 'md',
+      dismissible: true,
+      component: () => <BusySwitchActions session={profileSession} />,
+    },
+    {
+      id: 'engine-reconnecting',
+      get title() {
+        return i18n.t(
+          engineLink() === 'switching'
+            ? 'shell.engine.switchingTitle'
+            : 'shell.engine.reconnectingTitle',
+        );
+      },
+      get description() {
+        return i18n.t(
+          engineLink() === 'switching'
+            ? 'shell.engine.switchingBody'
+            : 'shell.engine.reconnectingBody',
+        );
       },
       size: 'sm',
       dismissible: false,
@@ -4688,217 +4775,341 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   return (
     <AppRpcContext value={appRpc}>
-      <AppSettingsContext value={appSettings}>
-        <PrimitiveI18nProvider i18n={i18n}>
-          <ChatDetailContext value={() => appearanceSession.state().settings}>
-            <HotkeysProvider
-              appHotkeys={appHotkeys}
-              customHotkeys={hotkeySettings.customHotkeys()}
-              onCustomHotkeysChange={(next) => {
-                hotkeySettings.saveOverrides(next);
-              }}
-            >
-              <AppShellHotkeys
-                engineReconnecting={engineReconnecting}
-                onToggleCommandPalette={() => setCommandPaletteOpen((open) => !open)}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onNewThread={() => {
-                  void chatSession.createAndOpenThread('New session');
+      <ProfileSessionContext value={profileSession}>
+        <AppSettingsContext value={appSettings}>
+          <PrimitiveI18nProvider i18n={i18n}>
+            <ChatDetailContext value={() => appearanceSession.state().settings}>
+              <HotkeysProvider
+                appHotkeys={appHotkeys}
+                customHotkeys={hotkeySettings.customHotkeys()}
+                onCustomHotkeysChange={(next) => {
+                  hotkeySettings.saveOverrides(next);
                 }}
-                onToggleSidebar={() => layout.toggleLeft()}
-                onToggleTerminal={() => handleToggleTerminalButton()}
-                onToggleInspector={toggleSidePanes}
-                onToggleSplit={() => {
-                  setRightPanesCollapsed(false);
-                  layout.toggleSplit();
-                }}
-                onToggleSplitExpand={toggleSplitExpand}
-                isBrowserActive={() =>
-                  visibleRightPanes().length > 0 && isActivePreviewTabVisible()
-                }
-                ownsNewTabKey={(target) =>
-                  target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]'))
-                }
-                isRelayedKey={browserShortcuts.isRelaying}
-                previewSession={shortcutPreviewSession}
-                onBrowserFocusAddress={() => focusPreviewAddress()}
-                onBrowserOpenFind={() => setPreviewFindOpen(true)}
-                onBrowserCloseFind={() => setPreviewFindOpen(false)}
-                isBrowserFindOpen={previewFindOpen}
-              />
-              <WorkspaceShell
-                canvasClass="rounded-panel"
-                drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
-                stageRef={(el) => {
-                  splitRowRef = el;
-                  setStageEl(el);
-                }}
-                topBar={
-                  <ShellTitleBar
-                    brand={<AppLogo label={i18n.t('shell.appTitle')} />}
-                    leading={
-                      <ChromeIconButton
-                        variant="toolbar"
-                        pressed={sidebarOpen()}
-                        quietPressed
-                        ariaLabel={i18n.t(
-                          sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
-                        )}
-                        title={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
-                        shortcut={shortcutLabelFor('layout.toggleSidebar')}
-                        onClick={() => layout.setLeftOpen(!sidebarOpen())}
-                        icon={() => (
-                          <PanelLeft
-                            class="stroke-icon ura-shell-toolbar-icon shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      />
-                    }
-                    trailing={renderTopRightControls()}
-                    windowControls={
-                      <WindowControls
-                        labels={{
-                          minimize: i18n.t('shell.window.minimize'),
-                          maximize: i18n.t('shell.window.maximize'),
-                          restore: i18n.t('shell.window.restore'),
-                          close: i18n.t('shell.window.close'),
-                        }}
-                      />
-                    }
-                  />
-                }
-                mainDataChatPane
-                splitFocused={isSplitExpanded()}
-                splitOpen={visibleRightPanes().length > 0}
-                resizing={resizing()}
-                mainStyle={chatStyle()}
-                rail={
-                  <ActivityRail
-                    ariaLabel={i18n.t('shell.navLabel')}
-                    registry={shellDrawerRegistry}
-                    activeDrawerId={drawerPanel() === 'archive' ? 'threads' : drawerPanel()}
-                    drawerOpen={sidebarOpen()}
-                    onSelectDrawer={(id) => {
-                      const drawerMap: Partial<Record<string, DrawerPanel>> = {
-                        threads: 'threads',
-                        explorer: 'explorer',
-                        git: 'git',
-                        automation: 'automation',
-                      };
-                      const target = Object.hasOwn(drawerMap, id) ? drawerMap[id] : undefined;
-                      if (target) {
-                        openDrawer(target);
-                      }
-                    }}
-                    bottomSlot={
-                      <>
-                        <UsageLimitRings
-                          meters={railUsageMeters}
-                          onCustomize={() => openSettingsOn('usage')}
-                        />
-                        <Show when={showDiagnostics()}>
-                          <ChromeIconButton
-                            variant="nav"
-                            pressed={diagnosticsPressed()}
-                            ariaLabel={i18n.t('shell.view.diagnostics')}
-                            title={i18n.t('shell.view.diagnostics')}
-                            onClick={() => openSettingsOn('diagnostics')}
-                            icon={() => (
-                              <Activity class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                            )}
-                          />
-                        </Show>
+              >
+                <AppShellHotkeys
+                  engineReconnecting={engineReconnecting}
+                  onToggleCommandPalette={() => setCommandPaletteOpen((open) => !open)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onNewThread={() => {
+                    void chatSession.createAndOpenThread('New session');
+                  }}
+                  onToggleSidebar={() => layout.toggleLeft()}
+                  onToggleTerminal={() => handleToggleTerminalButton()}
+                  onToggleInspector={toggleSidePanes}
+                  onToggleSplit={() => {
+                    setRightPanesCollapsed(false);
+                    layout.toggleSplit();
+                  }}
+                  onToggleSplitExpand={toggleSplitExpand}
+                  isBrowserActive={() =>
+                    visibleRightPanes().length > 0 && isActivePreviewTabVisible()
+                  }
+                  ownsNewTabKey={(target) =>
+                    target instanceof Element &&
+                    Boolean(target.closest('[data-split-tab="preview"]'))
+                  }
+                  isRelayedKey={browserShortcuts.isRelaying}
+                  previewSession={shortcutPreviewSession}
+                  onBrowserFocusAddress={() => focusPreviewAddress()}
+                  onBrowserOpenFind={() => setPreviewFindOpen(true)}
+                  onBrowserCloseFind={() => setPreviewFindOpen(false)}
+                  isBrowserFindOpen={previewFindOpen}
+                />
+                <WorkspaceShell
+                  canvasClass="rounded-panel"
+                  drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
+                  stageRef={(el) => {
+                    splitRowRef = el;
+                    setStageEl(el);
+                  }}
+                  topBar={
+                    <ShellTitleBar
+                      brand={<AppLogo label={i18n.t('shell.appTitle')} />}
+                      leading={
                         <ChromeIconButton
-                          variant="nav"
-                          pressed={settingsOpen()}
-                          ariaLabel={i18n.t('shell.view.settings')}
-                          title={i18n.t('shell.view.settings')}
-                          onClick={() => {
-                            if (settingsOpen()) leaveSettings(() => setSettingsOpen(false));
-                            else openSettingsOn('general');
-                          }}
+                          variant="toolbar"
+                          pressed={sidebarOpen()}
+                          quietPressed
+                          ariaLabel={i18n.t(
+                            sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
+                          )}
+                          title={i18n.t(
+                            sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
+                          )}
+                          shortcut={shortcutLabelFor('layout.toggleSidebar')}
+                          onClick={() => layout.setLeftOpen(!sidebarOpen())}
                           icon={() => (
-                            <Settings class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                            <PanelLeft
+                              class="stroke-icon ura-shell-toolbar-icon shrink-0"
+                              aria-hidden="true"
+                            />
                           )}
                         />
-                      </>
-                    }
-                  />
-                }
-                drawer={
-                  <SecondaryDrawerHost
-                    open={sidebarOpen()}
-                    activeDrawerId={drawerPanel()}
-                    registry={shellDrawerRegistry}
-                    widthPx={leftWidthPx()}
-                    hideCloseButton
-                    closeLabel={i18n.t(
-                      sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
-                    )}
-                    closeTitle={i18n.t(
-                      sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
-                    )}
-                    closeIcon={() => (
-                      <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                    )}
-                    resizeLabel={i18n.t('shell.layout.resizeLeft')}
-                    headerActions={
-                      <>
-                        <Show when={drawerPanel() === 'explorer'}>
-                          <ExplorerHeaderActions session={workspaceSession} />
-                        </Show>
-                        <Show when={drawerPanel() === 'git'}>
+                      }
+                      trailing={renderTopRightControls()}
+                      windowControls={
+                        <WindowControls
+                          labels={{
+                            minimize: i18n.t('shell.window.minimize'),
+                            maximize: i18n.t('shell.window.maximize'),
+                            restore: i18n.t('shell.window.restore'),
+                            close: i18n.t('shell.window.close'),
+                          }}
+                        />
+                      }
+                    />
+                  }
+                  mainDataChatPane
+                  splitFocused={isSplitExpanded()}
+                  splitOpen={visibleRightPanes().length > 0}
+                  resizing={resizing()}
+                  mainStyle={chatStyle()}
+                  rail={
+                    <ActivityRail
+                      ariaLabel={i18n.t('shell.navLabel')}
+                      registry={shellDrawerRegistry}
+                      activeDrawerId={drawerPanel() === 'archive' ? 'threads' : drawerPanel()}
+                      drawerOpen={sidebarOpen()}
+                      onSelectDrawer={(id) => {
+                        const drawerMap: Partial<Record<string, DrawerPanel>> = {
+                          threads: 'threads',
+                          explorer: 'explorer',
+                          git: 'git',
+                          automation: 'automation',
+                        };
+                        const target = Object.hasOwn(drawerMap, id) ? drawerMap[id] : undefined;
+                        if (target) {
+                          openDrawer(target);
+                        }
+                      }}
+                      bottomSlot={
+                        <>
+                          <UsageLimitRings
+                            meters={railUsageMeters}
+                            onCustomize={() => openSettingsOn('usage')}
+                          />
+                          <ProfileSwitcher
+                            session={profileSession}
+                            onNew={() => {
+                              setStartNewProfile(true);
+                              openSettingsOn('profiles');
+                            }}
+                            onManage={() => openSettingsOn('profiles')}
+                          />
+                          <Show when={showDiagnostics()}>
+                            <ChromeIconButton
+                              variant="nav"
+                              pressed={diagnosticsPressed()}
+                              ariaLabel={i18n.t('shell.view.diagnostics')}
+                              title={i18n.t('shell.view.diagnostics')}
+                              onClick={() => openSettingsOn('diagnostics')}
+                              icon={() => (
+                                <Activity class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                              )}
+                            />
+                          </Show>
                           <ChromeIconButton
-                            variant="toolbar"
-                            ariaLabel={i18n.t('shell.split.open')}
-                            title={i18n.t('shell.split.open')}
+                            variant="nav"
+                            pressed={settingsOpen()}
+                            ariaLabel={i18n.t('shell.view.settings')}
+                            title={i18n.t('shell.view.settings')}
                             onClick={() => {
-                              if (drawerPanel() === 'git') {
-                                setRightPanesCollapsed(false);
-                                layout.promoteLeftToSplit('git');
-                              }
+                              if (settingsOpen()) leaveSettings(() => setSettingsOpen(false));
+                              else openSettingsOn('general');
                             }}
                             icon={() => (
-                              <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                              <Settings class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                             )}
                           />
-                        </Show>
-                      </>
-                    }
-                    onClose={() => layout.setLeftOpen(false)}
-                    onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
-                    onResetWidth={() => layout.resetLeftWidth()}
-                    onDragStateChange={setResizing}
-                  />
-                }
-                main={
-                  <>
-                    <PaneContainer
-                      pane={mainPaneState()}
-                      registry={shellPaneRegistry}
-                      policy={{
-                        ...PRIMARY_PANE_POLICY,
-                        canSplit: visibleRightPanes().length < MAX_RIGHT_PANES,
-                      }}
-                      focused={activePaneId() === 'main'}
-                      ariaLabel={i18n.t('shell.view.chat')}
+                        </>
+                      }
+                    />
+                  }
+                  drawer={
+                    <SecondaryDrawerHost
+                      open={sidebarOpen()}
+                      activeDrawerId={drawerPanel()}
+                      registry={shellDrawerRegistry}
+                      widthPx={leftWidthPx()}
+                      hideCloseButton
+                      closeLabel={i18n.t(
+                        sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
+                      )}
+                      closeTitle={i18n.t(
+                        sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
+                      )}
+                      closeIcon={() => (
+                        <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      resizeLabel={i18n.t('shell.layout.resizeLeft')}
+                      headerActions={
+                        <>
+                          <Show when={drawerPanel() === 'explorer'}>
+                            <ExplorerHeaderActions session={workspaceSession} />
+                          </Show>
+                          <Show when={drawerPanel() === 'git'}>
+                            <ChromeIconButton
+                              variant="toolbar"
+                              ariaLabel={i18n.t('shell.split.open')}
+                              title={i18n.t('shell.split.open')}
+                              onClick={() => {
+                                if (drawerPanel() === 'git') {
+                                  setRightPanesCollapsed(false);
+                                  layout.promoteLeftToSplit('git');
+                                }
+                              }}
+                              icon={() => (
+                                <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                              )}
+                            />
+                          </Show>
+                        </>
+                      }
+                      onClose={() => layout.setLeftOpen(false)}
+                      onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
+                      onResetWidth={() => layout.resetLeftWidth()}
+                      onDragStateChange={setResizing}
+                    />
+                  }
+                  main={
+                    <>
+                      <ProfileNotes session={profileSession} />
+                      <PaneContainer
+                        pane={mainPaneState()}
+                        registry={shellPaneRegistry}
+                        policy={{
+                          ...PRIMARY_PANE_POLICY,
+                          canSplit: visibleRightPanes().length < MAX_RIGHT_PANES,
+                        }}
+                        focused={activePaneId() === 'main'}
+                        ariaLabel={i18n.t('shell.view.chat')}
+                        closeTabLabel={i18n.t('primitive.close')}
+                        moreLabel={i18n.t('shell.split.more')}
+                        addLabel={i18n.t('shell.split.newTabChip')}
+                        detachTabLabel={i18n.t('shell.split.detachTab')}
+                        detachPaneLabel={i18n.t('shell.split.detachPane')}
+                        resolveSpawnEntries={(_pane, _tab, defaults) =>
+                          defaults.filter(
+                            (entry) =>
+                              !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind) &&
+                              !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.kind),
+                          )
+                        }
+                        onSelectTab={handleSelectMainTab}
+                        onCloseTab={handleCloseMainTab}
+                        onSpawnTab={handleSpawnMainTab}
+                        onSplitRight={handleSplitMainRight}
+                        onDetachTab={detachEnabled() ? handleDetachTab : undefined}
+                        onDetachPane={detachEnabled() ? handleDetachPane : undefined}
+                        onFocusPane={setActivePaneId}
+                        onTabPointerDown={(paneId, tabId, event) =>
+                          workspaceDrag.startPointerDrag(
+                            { type: 'tab', tabId, sourcePaneId: paneId },
+                            event,
+                          )
+                        }
+                      />
+
+                      <BottomDrawerHost
+                        open={bottomDrawer.open()}
+                        tabs={bottomDrawer.tabs()}
+                        activeTabId={bottomDrawer.activeTabId()}
+                        heightPx={bottomDrawer.heightPx()}
+                        minHeightPx={TERMINAL_HEIGHT_MIN_PX}
+                        maxHeightPx={(() => {
+                          const h = mainStageHeightPx();
+                          return h
+                            ? Math.max(TERMINAL_HEIGHT_MIN_PX, Math.round(h * 0.65))
+                            : TERMINAL_HEIGHT_MAX_PX;
+                        })()}
+                        registry={shellBottomPaneRegistry}
+                        focused={activePaneId() === 'bottom'}
+                        contentInert={resizing()}
+                        ariaLabel={i18n.t('git.terminal.toggle')}
+                        resizeLabel={i18n.t('shell.layout.resizeTerminal')}
+                        closeTabLabel={i18n.t('primitive.close')}
+                        addLabel={i18n.t('shell.split.newTabChip')}
+                        onSelectTab={(tabId) => {
+                          bottomDrawer.selectTab(tabId);
+                          setActivePaneId('bottom');
+                        }}
+                        onCloseTab={(tabId) => {
+                          bottomDrawer.closeTab(tabId);
+                          layout.setTerminalOpen(bottomDrawer.open());
+                        }}
+                        onSpawnTab={(kind) => {
+                          bottomDrawer.spawnTab(kind);
+                          setActivePaneId('bottom');
+                        }}
+                        onFocusPane={setActivePaneId}
+                        onTabPointerDown={(paneId, tabId, event) =>
+                          workspaceDrag.startPointerDrag(
+                            { type: 'tab', tabId, sourcePaneId: paneId },
+                            event,
+                          )
+                        }
+                        onResizeHeight={(next, commit) =>
+                          bottomDrawer.resizeHeight(next, commit, mainStageHeightPx())
+                        }
+                        onResetHeight={() => bottomDrawer.resetHeight()}
+                        onDragStateChange={setResizing}
+                      />
+                    </>
+                  }
+                  rightSplit={
+                    <RightSplitHost
+                      panes={browserLabeledPanes()}
+                      registry={shellRightPaneRegistry}
+                      activePaneId={activePaneId()}
+                      contentInert={resizing()}
+                      overlay={narrowWindow()}
+                      expanded={isSplitExpanded()}
+                      containerFlexGrow={rightContainerFlexGrow()}
+                      onRevealActiveChange={setRightPaneRevealing}
+                      paneAriaLabel={i18n.t('shell.split.label')}
+                      paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
+                      hideSingleTabKind={
+                        previewTabSession.tabs().length > 0 ||
+                        secondaryPreviewTabSession.tabs().length > 0
+                          ? 'preview'
+                          : undefined
+                      }
                       closeTabLabel={i18n.t('primitive.close')}
                       moreLabel={i18n.t('shell.split.more')}
                       addLabel={i18n.t('shell.split.newTabChip')}
+                      closePaneLabel={i18n.t('shell.split.closePane')}
+                      primarySplitter={{
+                        ariaLabel: i18n.t('shell.layout.resizeSplit'),
+                        value: chatShare(),
+                        min: CHAT_SHARE_MIN,
+                        max: CHAT_SHARE_MAX,
+                        step: 0.02,
+                        shiftStep: 0.1,
+                        onChange: (next, commit) => {
+                          const weights = resizeMainColumn(
+                            liveColumnWeights(),
+                            next,
+                            splitContentWidthPx(),
+                          );
+                          setColumnWeights(weights);
+                          layout.setSplitRatio(1 - (weights[0] ?? next), commit);
+                        },
+                        onReset: () => {
+                          setColumnWeights((prev) => normalizeColumnWeights(prev.map(() => 1)));
+                          layout.resetSplitRatio();
+                        },
+                        resolvePointerValue: (clientX) => chatShareAt(clientX),
+                      }}
+                      onSelectTab={(paneId, tabId) => {
+                        setActivePaneId(paneId);
+                        handleSelectRightTab(paneId, tabId);
+                      }}
+                      onCloseTab={handleCloseRightTab}
+                      onClosePane={closeRightPane}
+                      onSpawnTab={handleSpawnRightTab}
+                      onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId)}
                       detachTabLabel={i18n.t('shell.split.detachTab')}
                       detachPaneLabel={i18n.t('shell.split.detachPane')}
-                      resolveSpawnEntries={(_pane, _tab, defaults) =>
-                        defaults.filter(
-                          (entry) =>
-                            !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind) &&
-                            !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.kind),
-                        )
-                      }
-                      onSelectTab={handleSelectMainTab}
-                      onCloseTab={handleCloseMainTab}
-                      onSpawnTab={handleSpawnMainTab}
-                      onSplitRight={handleSplitMainRight}
                       onDetachTab={detachEnabled() ? handleDetachTab : undefined}
                       onDetachPane={detachEnabled() ? handleDetachPane : undefined}
                       onFocusPane={setActivePaneId}
@@ -4908,250 +5119,151 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           event,
                         )
                       }
-                    />
-
-                    <BottomDrawerHost
-                      open={bottomDrawer.open()}
-                      tabs={bottomDrawer.tabs()}
-                      activeTabId={bottomDrawer.activeTabId()}
-                      heightPx={bottomDrawer.heightPx()}
-                      minHeightPx={TERMINAL_HEIGHT_MIN_PX}
-                      maxHeightPx={(() => {
-                        const h = mainStageHeightPx();
-                        return h
-                          ? Math.max(TERMINAL_HEIGHT_MIN_PX, Math.round(h * 0.65))
-                          : TERMINAL_HEIGHT_MAX_PX;
-                      })()}
-                      registry={shellBottomPaneRegistry}
-                      focused={activePaneId() === 'bottom'}
-                      contentInert={resizing()}
-                      ariaLabel={i18n.t('git.terminal.toggle')}
-                      resizeLabel={i18n.t('shell.layout.resizeTerminal')}
-                      closeTabLabel={i18n.t('primitive.close')}
-                      addLabel={i18n.t('shell.split.newTabChip')}
-                      onSelectTab={(tabId) => {
-                        bottomDrawer.selectTab(tabId);
-                        setActivePaneId('bottom');
-                      }}
-                      onCloseTab={(tabId) => {
-                        bottomDrawer.closeTab(tabId);
-                        layout.setTerminalOpen(bottomDrawer.open());
-                      }}
-                      onSpawnTab={(kind) => {
-                        bottomDrawer.spawnTab(kind);
-                        setActivePaneId('bottom');
-                      }}
-                      onFocusPane={setActivePaneId}
-                      onTabPointerDown={(paneId, tabId, event) =>
-                        workspaceDrag.startPointerDrag(
-                          { type: 'tab', tabId, sourcePaneId: paneId },
-                          event,
-                        )
-                      }
-                      onResizeHeight={(next, commit) =>
-                        bottomDrawer.resizeHeight(next, commit, mainStageHeightPx())
-                      }
-                      onResetHeight={() => bottomDrawer.resetHeight()}
-                      onDragStateChange={setResizing}
-                    />
-                  </>
-                }
-                rightSplit={
-                  <RightSplitHost
-                    panes={browserLabeledPanes()}
-                    registry={shellRightPaneRegistry}
-                    activePaneId={activePaneId()}
-                    contentInert={resizing()}
-                    overlay={narrowWindow()}
-                    expanded={isSplitExpanded()}
-                    containerFlexGrow={rightContainerFlexGrow()}
-                    onRevealActiveChange={setRightPaneRevealing}
-                    paneAriaLabel={i18n.t('shell.split.label')}
-                    paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
-                    hideSingleTabKind={
-                      previewTabSession.tabs().length > 0 ||
-                      secondaryPreviewTabSession.tabs().length > 0
-                        ? 'preview'
-                        : undefined
-                    }
-                    closeTabLabel={i18n.t('primitive.close')}
-                    moreLabel={i18n.t('shell.split.more')}
-                    addLabel={i18n.t('shell.split.newTabChip')}
-                    closePaneLabel={i18n.t('shell.split.closePane')}
-                    primarySplitter={{
-                      ariaLabel: i18n.t('shell.layout.resizeSplit'),
-                      value: chatShare(),
-                      min: CHAT_SHARE_MIN,
-                      max: CHAT_SHARE_MAX,
-                      step: 0.02,
-                      shiftStep: 0.1,
-                      onChange: (next, commit) => {
-                        const weights = resizeMainColumn(
-                          liveColumnWeights(),
-                          next,
-                          splitContentWidthPx(),
+                      resolveSpawnEntries={(_pane, activeTab, defaults) => {
+                        const visibleDefaults = defaults.filter(
+                          (entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind),
                         );
-                        setColumnWeights(weights);
-                        layout.setSplitRatio(1 - (weights[0] ?? next), commit);
-                      },
-                      onReset: () => {
-                        setColumnWeights((prev) => normalizeColumnWeights(prev.map(() => 1)));
-                        layout.resetSplitRatio();
-                      },
-                      resolvePointerValue: (clientX) => chatShareAt(clientX),
-                    }}
-                    onSelectTab={(paneId, tabId) => {
-                      setActivePaneId(paneId);
-                      handleSelectRightTab(paneId, tabId);
-                    }}
-                    onCloseTab={handleCloseRightTab}
-                    onClosePane={closeRightPane}
-                    onSpawnTab={handleSpawnRightTab}
-                    onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId)}
-                    detachTabLabel={i18n.t('shell.split.detachTab')}
-                    detachPaneLabel={i18n.t('shell.split.detachPane')}
-                    onDetachTab={detachEnabled() ? handleDetachTab : undefined}
-                    onDetachPane={detachEnabled() ? handleDetachPane : undefined}
-                    onFocusPane={setActivePaneId}
-                    onTabPointerDown={(paneId, tabId, event) =>
-                      workspaceDrag.startPointerDrag(
-                        { type: 'tab', tabId, sourcePaneId: paneId },
-                        event,
-                      )
-                    }
-                    resolveSpawnEntries={(_pane, activeTab, defaults) => {
-                      const visibleDefaults = defaults.filter(
-                        (entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind),
-                      );
-                      if (activeTab?.kind === 'preview') {
-                        return visibleDefaults.map((entry) =>
-                          entry.kind === 'preview'
-                            ? { ...entry, label: i18n.t('shell.split.browserTab'), disabled: false }
-                            : entry,
-                        );
-                      }
-                      return visibleDefaults;
-                    }}
-                    renderPaneLeading={(pane, activeTab) => {
-                      const paneSession = previewSessionForPane(pane.id);
-                      if (
-                        activeTab?.kind !== 'preview' ||
-                        pane.tabs.length !== 1 ||
-                        paneSession.tabs().length === 0
-                      ) {
-                        return undefined;
-                      }
-                      return (
-                        <BrowserTabStrip
-                          session={paneSession}
-                          labels={previewTabStripLabels()}
-                          embedded
-                          hideNewTabButton
-                        />
-                      );
-                    }}
-                    onResizePane={(paneId, flexGrow) => {
-                      setExtraRightPane((prev) =>
-                        prev && prev.id === paneId ? { ...prev, flexGrow } : prev,
-                      );
-                    }}
-                    onResetPaneSize={(paneId) => {
-                      setExtraRightPane((prev) =>
-                        prev && prev.id === paneId ? { ...prev, flexGrow: 1 } : prev,
-                      );
-                    }}
-                    onDragStateChange={setResizing}
-                    renderPaneTrailing={(pane, activeTab) => {
-                      const isPrimary = isPrimaryPane(pane.id);
-                      const activeKind = activeTab?.kind;
-                      const canDockLeft = isPrimary && activeKind === 'git';
-                      const canExpand = isPrimary && !narrowWindow();
-
-                      return (
-                        <>
-                          <Show when={canDockLeft}>
-                            <button
-                              type="button"
-                              aria-label={i18n.t('shell.split.dockLeft')}
-                              title={i18n.t('shell.split.dockLeft')}
-                              onClick={() => layout.dockSplitToLeft()}
-                              class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
-                            >
-                              <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                            </button>
-                          </Show>
-                          <Show when={canExpand}>
-                            <button
-                              type="button"
-                              aria-label={
-                                splitExpanded()
-                                  ? i18n.t('shell.split.collapse')
-                                  : i18n.t('shell.split.expand')
-                              }
-                              aria-pressed={splitExpanded() ? 'true' : 'false'}
-                              title={
-                                splitExpanded()
-                                  ? i18n.t('shell.split.collapse')
-                                  : i18n.t('shell.split.expand')
-                              }
-                              data-shortcut={shortcutLabelFor('layout.toggleSplitExpand')}
-                              onClick={() => toggleSplitExpand()}
-                              class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
-                            >
-                              <Show
-                                when={splitExpanded()}
-                                fallback={
-                                  <ExpandPane
-                                    class="stroke-icon w-4 h-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
+                        if (activeTab?.kind === 'preview') {
+                          return visibleDefaults.map((entry) =>
+                            entry.kind === 'preview'
+                              ? {
+                                  ...entry,
+                                  label: i18n.t('shell.split.browserTab'),
+                                  disabled: false,
                                 }
+                              : entry,
+                          );
+                        }
+                        return visibleDefaults;
+                      }}
+                      renderPaneLeading={(pane, activeTab) => {
+                        const paneSession = previewSessionForPane(pane.id);
+                        if (
+                          activeTab?.kind !== 'preview' ||
+                          pane.tabs.length !== 1 ||
+                          paneSession.tabs().length === 0
+                        ) {
+                          return undefined;
+                        }
+                        return (
+                          <BrowserTabStrip
+                            session={paneSession}
+                            labels={previewTabStripLabels()}
+                            embedded
+                            hideNewTabButton
+                          />
+                        );
+                      }}
+                      onResizePane={(paneId, flexGrow) => {
+                        setExtraRightPane((prev) =>
+                          prev && prev.id === paneId ? { ...prev, flexGrow } : prev,
+                        );
+                      }}
+                      onResetPaneSize={(paneId) => {
+                        setExtraRightPane((prev) =>
+                          prev && prev.id === paneId ? { ...prev, flexGrow: 1 } : prev,
+                        );
+                      }}
+                      onDragStateChange={setResizing}
+                      renderPaneTrailing={(pane, activeTab) => {
+                        const isPrimary = isPrimaryPane(pane.id);
+                        const activeKind = activeTab?.kind;
+                        const canDockLeft = isPrimary && activeKind === 'git';
+                        const canExpand = isPrimary && !narrowWindow();
+
+                        return (
+                          <>
+                            <Show when={canDockLeft}>
+                              <button
+                                type="button"
+                                aria-label={i18n.t('shell.split.dockLeft')}
+                                title={i18n.t('shell.split.dockLeft')}
+                                onClick={() => layout.dockSplitToLeft()}
+                                class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
                               >
-                                <CollapsePane
+                                <PanelLeft
                                   class="stroke-icon w-4 h-4 shrink-0"
                                   aria-hidden="true"
                                 />
-                              </Show>
-                            </button>
-                          </Show>
-                        </>
-                      );
-                    }}
-                  />
-                }
-                overlays={
-                  <>
-                    <ModalHost
-                      stack={[
-                        ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
-                        ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
-                        ...(importOpen() ? [IMPORT_ENTRY] : []),
-                        ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
-                        ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
-                        ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
-                        ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
-                      ]}
-                      registry={shellModalRegistry}
-                      closeLabel={i18n.t('primitive.close')}
-                      onClose={(instanceId) => {
-                        if (instanceId === 'command-palette') setCommandPaletteOpen(false);
-                        else if (instanceId === 'import-chats') setImportOpen(false);
-                        else if (instanceId === 'github-attach') closeGithubAttach();
-                        else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
-                        else if (instanceId === 'confirm-leave') setPendingLeave(null);
-                        else leaveSettings(() => setSettingsOpen(false));
+                              </button>
+                            </Show>
+                            <Show when={canExpand}>
+                              <button
+                                type="button"
+                                aria-label={
+                                  splitExpanded()
+                                    ? i18n.t('shell.split.collapse')
+                                    : i18n.t('shell.split.expand')
+                                }
+                                aria-pressed={splitExpanded() ? 'true' : 'false'}
+                                title={
+                                  splitExpanded()
+                                    ? i18n.t('shell.split.collapse')
+                                    : i18n.t('shell.split.expand')
+                                }
+                                data-shortcut={shortcutLabelFor('layout.toggleSplitExpand')}
+                                onClick={() => toggleSplitExpand()}
+                                class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+                              >
+                                <Show
+                                  when={splitExpanded()}
+                                  fallback={
+                                    <ExpandPane
+                                      class="stroke-icon w-4 h-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  }
+                                >
+                                  <CollapsePane
+                                    class="stroke-icon w-4 h-4 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                </Show>
+                              </button>
+                            </Show>
+                          </>
+                        );
                       }}
                     />
-                    <GlassToastHost />
-                    <GlobalGlassTooltip />
-                    <WorkspaceDragOverlay state={workspaceDrag.state()} />
-                  </>
-                }
-              />
-            </HotkeysProvider>
-          </ChatDetailContext>
-        </PrimitiveI18nProvider>
-      </AppSettingsContext>
+                  }
+                  overlays={
+                    <>
+                      <ModalHost
+                        stack={[
+                          ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
+                          ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
+                          ...(importOpen() ? [IMPORT_ENTRY] : []),
+                          ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
+                          ...(settingsOpen() && pendingLeave() !== null
+                            ? [CONFIRM_LEAVE_ENTRY]
+                            : []),
+                          ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
+                          ...(profileSession.busy() ? [PROFILE_BUSY_ENTRY] : []),
+                          ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
+                        ]}
+                        registry={shellModalRegistry}
+                        closeLabel={i18n.t('primitive.close')}
+                        onClose={(instanceId) => {
+                          if (instanceId === 'command-palette') setCommandPaletteOpen(false);
+                          else if (instanceId === 'import-chats') setImportOpen(false);
+                          else if (instanceId === 'github-attach') closeGithubAttach();
+                          else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
+                          else if (instanceId === 'profile-busy') profileSession.closeBusy();
+                          else if (instanceId === 'confirm-leave') setPendingLeave(null);
+                          else leaveSettings(() => setSettingsOpen(false));
+                        }}
+                      />
+                      <GlassToastHost />
+                      <GlobalGlassTooltip />
+                      <WorkspaceDragOverlay state={workspaceDrag.state()} />
+                    </>
+                  }
+                />
+              </HotkeysProvider>
+            </ChatDetailContext>
+          </PrimitiveI18nProvider>
+        </AppSettingsContext>
+      </ProfileSessionContext>
     </AppRpcContext>
   );
 }

@@ -196,6 +196,7 @@ struct EngineHello {
     pid: u32,
     version: String,
     build_stamp: Option<String>,
+    profile_id: Option<String>,
 }
 
 /// Errors returned by supervisor lifecycle operations.
@@ -350,6 +351,11 @@ impl Supervisor {
         self.expected_exit.load(Ordering::SeqCst)
     }
 
+    /// The engine was asked to stop but goes on: its next exit is a crash again.
+    pub fn keep_watching(&self) {
+        self.expected_exit.store(false, Ordering::SeqCst);
+    }
+
     /// Records the attached engine and binds it to the shell's lifetime job.
     fn bind_engine(&self, pid: u32) {
         self.engine_pid.store(pid, Ordering::SeqCst);
@@ -490,6 +496,7 @@ impl Supervisor {
             if !force_fresh && self.attach_decision(&hello) == AttachDecision::Reattach {
                 self.install_client(&mut guard, client);
                 self.bind_engine(hello.pid);
+                crate::open_profile::set(hello.profile_id.as_deref());
                 return Ok(self.attached_info(hello, true));
             }
             eprintln!(
@@ -510,15 +517,24 @@ impl Supervisor {
 
         guard.client = None;
         crate::preview::clear_mock_preview_origin();
-        self.spawn_detached()?;
+        let mut child = self.spawn_detached()?;
 
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
+            // An engine that gave up won't listen any more, so don't wait out the deadline.
+            if let Ok(Some(status)) = child.try_wait() {
+                if gave_up(status.code()) {
+                    return Err(SupervisorError::Spawn(format!(
+                        "engine stopped while starting ({status})"
+                    )));
+                }
+            }
             if let Ok((client, hello)) = self.try_connect_and_hello().await {
                 self.require_compatible(&hello)?;
                 guard.force_fresh_pending = false;
                 self.install_client(&mut guard, client);
                 self.bind_engine(hello.pid);
+                crate::open_profile::set(hello.profile_id.as_deref());
                 return Ok(self.attached_info(hello, false));
             }
             if Instant::now() >= deadline {
@@ -777,17 +793,23 @@ impl Supervisor {
             .get("buildStamp")
             .and_then(|v| v.as_str())
             .map(str::to_owned);
+        let profile_id = env
+            .payload
+            .get("profileId")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
         Ok((
             client,
             EngineHello {
                 pid,
                 version,
                 build_stamp,
+                profile_id,
             },
         ))
     }
 
-    fn spawn_detached(&self) -> Result<(), SupervisorError> {
+    fn spawn_detached(&self) -> Result<std::process::Child, SupervisorError> {
         if let Some(reason) = &self.spawn.resolve_error {
             return Err(SupervisorError::Spawn(reason.clone()));
         }
@@ -823,8 +845,16 @@ impl Supervisor {
         // Bind immediately on spawn so the kill-on-close Job Object terminates the Bun/engine
         // process with Tauri even if Tauri exits before handshake completes.
         self.bind_engine(child.id());
-        Ok(())
+        Ok(child)
     }
+}
+
+/// Exit code of an engine that found another one holding the lock (`EXIT_ALREADY_RUNNING` in `main.ts`).
+const EXIT_ALREADY_RUNNING: i32 = 42;
+
+/// Whether a spawned engine that exited will never answer. With another engine on the lock, that one may.
+fn gave_up(code: Option<i32>) -> bool {
+    code != Some(EXIT_ALREADY_RUNNING)
 }
 
 fn wait_for_engine_exit(
@@ -862,6 +892,13 @@ fn wait_for_engine_exit(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn an_engine_that_stopped_is_only_waited_for_when_another_one_runs() {
+        assert!(gave_up(Some(1)));
+        assert!(gave_up(None));
+        assert!(!gave_up(Some(EXIT_ALREADY_RUNNING)));
+    }
 
     #[test]
     fn webview_frames_cannot_spawn_subagents() {
