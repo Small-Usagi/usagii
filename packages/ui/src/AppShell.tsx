@@ -1910,6 +1910,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  const handleShareProject = (projectId: string, shared: boolean): void => {
+    profileSession.shareProject(projectId, shared).catch(() => {
+      spawnToast('error', i18n.t('chat.threads.shareProjectFailed'));
+    });
+  };
+
   const shellDrawerRegistry = createDrawerRegistry([
     {
       id: 'threads',
@@ -1927,6 +1933,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onDeleteThread={handleDeleteThread}
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
+          projectShared={profileSession.projectShared}
+          onShareProject={handleShareProject}
           pickDirectory={props.pickDirectory}
           onImportAgents={openImport}
           importedProjects={importSession.homes()}

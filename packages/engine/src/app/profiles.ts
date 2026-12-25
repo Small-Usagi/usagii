@@ -1,5 +1,5 @@
 import { dirname } from 'node:path';
-import type { ProfileList, SettingsGroup } from '@usagii/shared';
+import type { ProfileList, ProjectRecord, SettingsGroup } from '@usagii/shared';
 import { stopAccountPrograms } from '../profiles/harness-accounts';
 import type { ProfileCatalog } from '../profiles/profile-catalog';
 import { ProfileSwitcher, type ProfileSwitcherDeps } from '../profiles/profile-switcher';
@@ -21,7 +21,9 @@ export function attachProfiles(
   deps: Pick<ProfileSwitcherDeps, 'work' | 'restart'> & {
     /** Removes the API keys and browser data the desktop host keeps for a profile. */
     readonly forget: (id: string) => Promise<unknown>;
-    readonly shared: Pick<SharedSettings, 'own' | 'open' | 'setOwn'>;
+    readonly shared: Pick<SharedSettings, 'own' | 'open' | 'setOwn' | 'projects' | 'setProject'>;
+    /** Names of the variables the open profile set for a project. */
+    readonly envNames: (projectId: string) => Promise<readonly string[]>;
     /** The shared values of this group came back into the open profile. */
     readonly onSharedAgain: (group: SettingsGroup) => Promise<void>;
   },
@@ -32,6 +34,7 @@ export function attachProfiles(
     ...(switcher.waitingFor ? { waitingFor: switcher.waitingFor } : {}),
     ...(catalog.failedId ? { failedId: catalog.failedId } : {}),
     ...(deps.shared.own ? { ownSettings: [...deps.shared.own] } : {}),
+    ...(deps.shared.projects ? { sharedProjects: [...deps.shared.projects] } : {}),
   });
   const changed = (): void => router.emit('profiles.changed', list());
   const switcher = new ProfileSwitcher({ ...deps, catalog, onChange: changed });
@@ -74,6 +77,11 @@ export function attachProfiles(
     changed();
     return {};
   });
+  router.handle('profiles.shareProject', async ({ projectId, shared }) => {
+    await deps.shared.setProject(projectId, shared, shared ? await deps.envNames(projectId) : []);
+    changed();
+    return {};
+  });
   router.handle('profiles.dismissFailed', () => {
     catalog.dismissFailed();
     changed();
@@ -88,6 +96,11 @@ export function registerProfilesFeature(ctx: AppFeatureContext): AppFeatureHandl
     restart: () => ctx.host.request('engine.switch'),
     forget: (id) => ctx.host.request('profile.forget', { id }),
     shared: ctx.sharedSettings,
+    envNames: async (projectId) => {
+      const projects = await ctx.worker.projectOp<ProjectRecord[]>('listProjects', undefined);
+      const project = projects.find((item) => item.projectId === projectId);
+      return project ? ctx.projectOverrides.envNames(project.rootPath) : [];
+    },
     onSharedAgain: (group) => reloadSettingsGroup(group, ctx),
   });
   return { dispose: () => switcher.dispose() };

@@ -92,6 +92,10 @@ export interface ProfileSession {
   ownSettings(group: SettingsGroup): boolean | undefined;
   /** Rejects with `AppCallError`. */
   setOwnSettings(group: SettingsGroup, own: boolean): Promise<void>;
+  /** Whether all profiles have this project; `undefined` while there is nobody to share with. */
+  projectShared(projectId: string): boolean | undefined;
+  /** Rejects with `AppCallError`. */
+  shareProject(projectId: string, shared: boolean): Promise<void>;
   /** True once after "Create and switch", in the profile that was created. */
   takeOpenProviders(): boolean;
   dispose(): void;
@@ -202,6 +206,13 @@ export function createProfileSession(
     ownSettings: (group) => state()?.ownSettings?.includes(group),
     setOwnSettings: async (group, own) => {
       await rpc.call('profiles.setOwnSettings', { group, own });
+    },
+    projectShared: (projectId) =>
+      (state()?.profiles.length ?? 0) > 1
+        ? state()?.sharedProjects?.includes(projectId)
+        : undefined,
+    shareProject: async (projectId, shared) => {
+      await rpc.call('profiles.shareProject', { projectId, shared });
     },
     takeOpenProviders: () => {
       if (arrivedFor === undefined || arrivedFor !== state()?.openId) return false;

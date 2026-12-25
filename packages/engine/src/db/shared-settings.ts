@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { SETTINGS_GROUPS, type SettingsGroup } from '@usagii/shared';
 import { openProfileDb } from './open';
+import { createSharedProjects } from './shared-projects';
 import { AUTO_TITLES_META_KEY } from './thread-ops-store';
 import type { WorkerRequest } from './worker-client';
 
@@ -84,6 +85,21 @@ export interface SharedSettingsStore {
   open(input: OpenSharedSettings): boolean;
   own(): SettingsGroup[];
   setOwn(input: { readonly group: SettingsGroup; readonly own: boolean }): SettingsGroup[];
+  /** Ids of the projects all profiles have. */
+  projects(): string[];
+  setProject(input: {
+    readonly projectId: string;
+    readonly shared: boolean;
+    /** Names of the variables this profile set for it. */
+    readonly envNames: readonly string[];
+  }): string[];
+  /** Names of the variables other profiles set for a shared project. */
+  envNames(input: { readonly rootPath: string }): string[];
+  changeEnvNames(input: {
+    readonly rootPath: string;
+    readonly add: readonly string[];
+    readonly remove: readonly string[];
+  }): void;
 }
 
 /**
@@ -96,14 +112,16 @@ export interface SharedSettingsStore {
  * - A group in `own` is copied in neither direction. Making it the profile's own changes nothing; giving that up brings
  *   the shared values back.
  * - A copy that fails never fails the save it belongs to.
+ * - Single projects are shared too, through `createSharedProjects`.
  * - Secrets, sign-ins, MCP servers, integrations, plugins, computer use, usage and project settings are never copied.
  * @consumers `sqlite-worker.ts` (`sharedOp`), `packages/engine/test/shared-settings.test.ts`
  */
 export function createSharedSettingsStore(
   db: Database,
   now: () => number = Date.now,
-): SharedSettingsStore & { mirror(part: Part): void } {
+): SharedSettingsStore & { mirror(part: Part): void; projectsChanged(): void } {
   let isOpen = false;
+  const projects = createSharedProjects(db, now);
 
   const own = (): SettingsGroup[] => {
     const row = db
@@ -152,6 +170,8 @@ export function createSharedSettingsStore(
             // The first time everything goes over, so a group that is separate here still has something to share.
             if (!isFilled || how === 'restart') copy('main', PARTS);
             else copy(how === 'give' ? 'main' : 'shared', sharedParts());
+            if (how === 'restart') projects.clear();
+            projects.sync();
             put('shared', FILLED_KEY, true);
           })();
           isOpen = true;
@@ -170,6 +190,26 @@ export function createSharedSettingsStore(
         if (!isOwn) copy('shared', [group]);
       })();
       return own();
+    },
+    projects: () => (isOpen ? projects.list() : []),
+    setProject({ projectId, shared, envNames }) {
+      if (!isOpen) return [];
+      db.transaction(() => projects.set(projectId, shared, envNames))();
+      return projects.list();
+    },
+    envNames: ({ rootPath }) => (isOpen ? projects.envNames(rootPath) : []),
+    changeEnvNames({ rootPath, add, remove }) {
+      if (isOpen) db.transaction(() => projects.changeEnvNames(rootPath, add, remove))();
+    },
+    projectsChanged() {
+      if (!isOpen) return;
+      try {
+        db.transaction(projects.settle)();
+      } catch (error) {
+        console.warn(
+          `[shared-projects] change not noted: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     },
     mirror(part) {
       if (!isOpen) return;

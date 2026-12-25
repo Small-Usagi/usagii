@@ -10,6 +10,8 @@ import {
   FolderRemove,
   Folders,
   GitBranch,
+  Globe,
+  Lock,
   PenLine,
   Plus,
 } from '../../../primitives/icon';
@@ -50,6 +52,10 @@ export interface ProjectThreadGroupProps {
   readonly onMoveToGroup: (groupId: string | null) => void;
   /** Shows the destructive "Remove project" item, last in the menu, when given. */
   readonly onRemoveProject?: () => void;
+  /** Whether all profiles have the project; left out while there is nobody to share with. */
+  readonly shared?: boolean | undefined;
+  /** Shows "Share with all profiles" or "Only this profile" in the menu, when `shared` is known. */
+  readonly onShare?: (shared: boolean) => void;
   /** Shows "New folder" first in the menu, when given. */
   readonly onNewFolder?: () => void;
   /** The project's folders of sessions, shown above its other sessions. */
@@ -75,10 +81,12 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
   const hasContent = (): boolean => props.hasContent ?? props.threads.length > 0;
+  const canShare = (): boolean => props.shared !== undefined && props.onShare !== undefined;
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
     props.onRemoveProject !== undefined ||
-    props.onNewFolder !== undefined;
+    props.onNewFolder !== undefined ||
+    canShare();
   const menuItem = (run: () => void) => () => {
     props.onCloseMenu();
     run();
@@ -140,6 +148,16 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
           </Show>
           <span class="truncate">{props.projectName}</span>
+          <Show when={props.shared}>
+            <span
+              role="img"
+              aria-label={t('chat.threads.projectShared')}
+              title={t('chat.threads.projectShared')}
+              class="inline-flex shrink-0 text-fg-muted"
+            >
+              <Globe class="stroke-icon w-3 h-3" aria-hidden="true" />
+            </span>
+          </Show>
         </button>
         <div class="ura-sidebar-group-trail">
           <div class="ura-sidebar-project-actions">
@@ -232,8 +250,25 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
               </For>
             </ContextMenuSub>
           </Show>
-          <Show when={props.onRemoveProject}>
+          <Show when={canShare()}>
             <Show when={props.moveTargets.length > 0 || props.onNewFolder}>
+              <ContextMenuSeparator />
+            </Show>
+            <ContextMenuItem
+              icon={
+                props.shared ? (
+                  <Lock class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                )
+              }
+              onSelect={menuItem(() => props.onShare?.(!props.shared))}
+            >
+              {t(props.shared ? 'chat.threads.unshareProject' : 'chat.threads.shareProject')}
+            </ContextMenuItem>
+          </Show>
+          <Show when={props.onRemoveProject}>
+            <Show when={props.moveTargets.length > 0 || props.onNewFolder || canShare()}>
               <ContextMenuSeparator />
             </Show>
             <ContextMenuItem
