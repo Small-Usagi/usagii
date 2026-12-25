@@ -64,7 +64,7 @@ describe('<MentionChipPopover />', () => {
       setMentionResolution(prev, part()?.id ?? '', {
         tokenCount: 1234,
         secretWarnings: 2,
-        content: 'const key = "{{API_KEY_0a1b2c3d}}";',
+        preview: { text: 'const key = "{{API_KEY_0a1b2c3d}}";', truncated: false },
       }),
     );
     flush();

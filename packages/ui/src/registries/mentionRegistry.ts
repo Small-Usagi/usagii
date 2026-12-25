@@ -40,6 +40,8 @@ export interface MentionResolvedContext {
   readonly tokenCount: number;
   /** Count of masked secrets (`{{API_KEY_<hash>}}`) in `content`. */
   readonly secretWarnings?: number;
+  /** Start of the masked text, only to show; `content` is what gets sent. */
+  readonly preview?: { readonly text: string; readonly truncated: boolean };
 }
 
 /** Registration descriptor for one `(prefix, kind)` context provider. */

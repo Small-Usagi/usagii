@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Message } from '@usagii/shared';
+import { type Message, serializeUserTurnEnvelope } from '@usagii/shared';
 import type { AcpAdapterOptions } from '../src/acp/adapter';
 import { HarnessRegistry } from '../src/acp/registry';
 import type { AdapterContract, AdapterEvent, TurnInput } from '../src/adapters/contract';
@@ -173,6 +173,37 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
   async function newThread(chat: DurableChatService): Promise<string> {
     return accepted(await chat.handleCommand(cmd('thread.create', { title: 'Wiring' }))).threadId;
   }
+
+  test('a chip preview reads what a send would, with secrets hidden, in a chat and before one exists', async () => {
+    const { chat, dir, captured, send } = await setup([{}]);
+    const secret = `sk-proj-${'Q7w9ZxT3bLm5'.repeat(4)}`;
+    writeFileSync(join(dir, 'notes.txt'), `Portfolio\nOPENAI_API_KEY=${secret}\n`);
+    const file = { ref: '!file:notes.txt', kind: 'file' };
+    const threadId = await newThread(chat);
+    for (const place of [{ threadId }, { project: dir }]) {
+      const read = await chat.previewContext(place, file);
+      expect(read).toMatchObject({ secrets: 1 });
+      expect(read?.tokens).toBeGreaterThan(0);
+      expect(read?.text).toContain('Portfolio');
+      expect(read?.text).not.toContain(secret);
+    }
+    // No project, no file; and text the window holds is masked the same way.
+    expect(await chat.previewContext({}, file)).toBeNull();
+    const terminal = { ref: '!terminal', kind: 'terminal', content: `OPENAI_API_KEY=${secret}` };
+    expect((await chat.previewContext({}, terminal))?.text).not.toContain(secret);
+
+    const shown = (await chat.previewContext({ threadId }, file))?.text ?? '';
+    await send(
+      threadId,
+      serializeUserTurnEnvelope({
+        prompt: 'Read it',
+        pills: [{ prefix: '!', kind: 'file', ref: file.ref }],
+      }),
+    );
+    await waitFor(() => captured.length === 1 && captured[0]?.prompt !== '', 'the turn');
+    expect(captured[0]?.prompt).toContain(shown.trim());
+    await waitFor(() => idle(chat), 'idle');
+  });
 
   test('input.receive hooks rewrite the prompt, append context, and block with prompt_blocked', async () => {
     const { chat, captured, send } = await setup([{}]);

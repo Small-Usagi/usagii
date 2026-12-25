@@ -64,7 +64,11 @@ function setup() {
   });
   attachProject({
     router,
-    chat: { chatRoot: async ({ threadId }) => chats.get(threadId ?? '') ?? null },
+    chat: {
+      chatRoot: async ({ threadId }) => chats.get(threadId ?? '') ?? null,
+      previewContext: async (_chat, { ref }) =>
+        ref === '!file:long.txt' ? { text: 'a'.repeat(5_000), tokens: 625, secrets: 1 } : null,
+    },
     projects: async () => projects,
     overrides,
   });
@@ -83,6 +87,19 @@ function setup() {
   };
   return { app, call, overrides, root, blobs, chats };
 }
+
+test('a chip preview carries the size and only the start of the text', async () => {
+  const { call } = setup();
+  const { context } = await call('project.context', {
+    chat: {},
+    ref: '!file:long.txt',
+    kind: 'file',
+  });
+  expect(context).toMatchObject({ tokens: 625, secrets: 1, truncated: true });
+  expect(context?.text).toHaveLength(2_000);
+  const none = await call('project.context', { chat: {}, ref: '!file:gone.txt', kind: 'file' });
+  expect(none.context).toBeNull();
+});
 
 describe('project overrides', () => {
   test('a project changes only what it sets and can follow the app again', async () => {

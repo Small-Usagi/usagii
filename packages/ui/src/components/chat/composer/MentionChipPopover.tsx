@@ -33,7 +33,7 @@ const GROUP = {
  * @invariants
  * - The same `<AttachmentPreviewCard />` as other attachment chips: what it is, its name, its size in tokens, how
  *   many secrets were hidden, and the start of its text. Each fact only once the engine has read the content.
- * - Shows the masked text that is sent, never the original.
+ * - Shows the masked text (`preview`, else a `content` that came masked), never the original.
  * @consumers `<Composer />`
  */
 export function MentionChipPopover(props: MentionChipPopoverProps): JSX.Element {
@@ -55,12 +55,11 @@ export function MentionChipPopover(props: MentionChipPopoverProps): JSX.Element 
       : []),
   ];
   const excerpt = (part: MentionDraftPart) =>
-    part.content
-      ? clipAttachmentExcerpt(
-          part.content,
-          part.prefix === '!' && attachmentTextKind('', part.label) !== 'prose',
-        )
-      : undefined;
+    clipAttachmentExcerpt(
+      part.preview?.text ?? part.content ?? '',
+      part.prefix === '!' && attachmentTextKind('', part.label) !== 'prose',
+      part.preview?.truncated,
+    );
 
   return (
     <GlassPopover
