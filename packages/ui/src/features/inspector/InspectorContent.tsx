@@ -6,9 +6,11 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SectionCard } from '../../primitives/display';
 import { Archive2 } from '../../primitives/icon';
+import { type BackgroundCommand, BackgroundCommandsCard } from './BackgroundCommandsCard';
 import { ProjectDetailsCard } from './ProjectDetailsCard';
 import { type InspectorSubagentItem, SubagentsListCard } from './SubagentsListCard';
 
+export type { BackgroundCommand, BackgroundCommandStatus } from './BackgroundCommandsCard';
 export type { InspectorSubagentItem } from './SubagentsListCard';
 
 export interface InspectorContentProps {
@@ -26,9 +28,13 @@ export interface InspectorContentProps {
   readonly onOpenSubagentSideChat?: (runId: string) => void;
   readonly onAbortSubagent?: (run: SubagentRunState) => void;
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
+  /** Shell commands this session left running; the card shows only while there are some. */
+  readonly backgroundCommands?: readonly BackgroundCommand[];
+  readonly onStopBackgroundCommand?: (command: BackgroundCommand) => void;
+  readonly onOpenBackgroundCommand?: (command: BackgroundCommand) => void;
 }
 
-/** The Inspector's two cards (Project, Subagents), shared by the docked column and the titlebar popover. */
+/** The Inspector's cards (Project, Subagents, Background commands), shared by the docked column and the titlebar popover. */
 export function InspectorContent(props: InspectorContentProps): JSX.Element {
   const t = usePrimitiveTranslate();
   // A blank draft in the Workspace has no project: no Git, branch or file context to show, whatever
@@ -78,6 +84,11 @@ export function InspectorContent(props: InspectorContentProps): JSX.Element {
         onOpenSubagentSideChat={props.onOpenSubagentSideChat}
         onAbortSubagent={props.onAbortSubagent}
         onRetrySubagent={props.onRetrySubagent}
+      />
+      <BackgroundCommandsCard
+        commands={props.backgroundCommands ?? []}
+        onStop={props.onStopBackgroundCommand}
+        onOpenInTerminal={props.onOpenBackgroundCommand}
       />
     </div>
   );

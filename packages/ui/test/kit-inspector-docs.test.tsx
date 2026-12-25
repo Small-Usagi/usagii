@@ -17,6 +17,7 @@ describe('kit Inspector pages', () => {
       'inspector-content',
       'project-details-card',
       'subagents-list-card',
+      'background-commands-card',
     ]);
     for (const doc of inspectorDocs) {
       expect(doc.section).toBe('workspace');
@@ -76,5 +77,49 @@ describe('kit Inspector pages', () => {
     fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
     await waitFor(() => expect(view.getByRole('menuitem', { name: /Create PR/ })).toBeTruthy());
     expect(view.queryByRole('menuitem', { name: /Commit changes/ })).toBeNull();
+  });
+
+  test('the Background commands card lists each command with its status, time and actions', async () => {
+    const view = render(() => page('background-commands-card').playground());
+    await waitFor(() => expect(view.container.textContent).toContain('bun run dev'));
+    const rows = [...view.container.querySelectorAll('.ura-bg-cmd')];
+    expect(rows.map((row) => row.getAttribute('data-status'))).toEqual([
+      'running',
+      'running',
+      'failed',
+    ]);
+    expect(view.getByText('2 running')).toBeTruthy();
+    expect(view.getByText('Failed, exit 101')).toBeTruthy();
+    // The failed build opens onto its error; the running ones stay folded.
+    expect(rows[2]?.querySelector('.ura-bg-cmd-output')?.textContent).toContain('error[E0425]');
+    expect(rows[0]?.querySelector('.ura-bg-cmd-output')).toBeNull();
+    // Only running commands can be stopped.
+    expect(view.getAllByRole('button', { name: 'Stop command' })).toHaveLength(2);
+    expect(view.getAllByRole('button', { name: 'Open in terminal' })).toHaveLength(3);
+
+    const first = rows[0] as HTMLElement;
+    const toggle = first.querySelector('button[aria-expanded]') as HTMLButtonElement;
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
+    expect(first.querySelector('.ura-bg-cmd-output')?.textContent).toContain('ready in 412 ms');
+
+    fireEvent.click(view.getAllByRole('button', { name: 'Stop command' })[0] as HTMLElement);
+    await waitFor(() => expect(first.getAttribute('data-status')).toBe('stopped'));
+    expect(view.getByText('1 running')).toBeTruthy();
+  });
+
+  test('the Background commands card hides itself with nothing to list', async () => {
+    const view = render(() => page('background-commands-card').playground());
+    await waitFor(() => expect(view.container.querySelector('.ura-bg-cmd')).not.toBeNull());
+    fireEvent.click(view.getByRole('button', { name: 'None' }));
+    await waitFor(() => expect(view.container.querySelector('.ura-bg-cmd')).toBeNull());
+    expect(view.queryByRole('region', { name: 'Background commands' })).toBeNull();
+  });
+
+  test('the side box shows the Background commands card below Subagents', async () => {
+    const view = render(() => page('inspector-content').playground());
+    await waitFor(() => expect(view.container.textContent).toContain('Background commands'));
+    const text = view.container.textContent ?? '';
+    expect(text.indexOf('Subagents')).toBeLessThan(text.indexOf('Background commands'));
   });
 });
