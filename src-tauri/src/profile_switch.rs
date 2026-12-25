@@ -30,6 +30,7 @@ pub fn request(app: &tauri::AppHandle) -> Result<Value, String> {
     if !status.begin_switch() {
         return Err("already_switching".to_string());
     }
+    let old_pid = supervisor.engine_pid();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(ANSWER_MS)).await;
@@ -45,10 +46,16 @@ pub fn request(app: &tauri::AppHandle) -> Result<Value, String> {
         // Browsers are drawn above the page, so an open one would cover the "Switching profile" dialog.
         close_browsers(&app).await;
         // The watchdog sees the engine stop, starts the next one and calls `finish`.
-        if let Err(err) = supervisor.quit_engine(DRAIN_MS).await {
-            eprintln!("usagii: could not stop the engine to switch profiles: {err}");
-            supervisor.keep_watching();
-            finish(&app).await;
+        let quit_result = match old_pid {
+            Some(pid) => supervisor.quit_engine_if_pid(pid, DRAIN_MS).await,
+            None => supervisor.quit_engine(DRAIN_MS).await.map(|()| true),
+        };
+        if let Err(err) = quit_result {
+            if old_pid.is_none() || supervisor.engine_pid() == old_pid {
+                eprintln!("usagii: could not stop the engine to switch profiles: {err}");
+                supervisor.keep_watching();
+                finish(&app).await;
+            }
         }
     });
     Ok(json!({}))

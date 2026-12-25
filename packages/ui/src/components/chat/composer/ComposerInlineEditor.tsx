@@ -202,7 +202,6 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       else if (isAnnotation) props.onOpenAnnotation?.(part.id);
     };
     if (mention) {
-      if (github) labelEl.tabIndex = -1;
       labelEl.setAttribute(
         'aria-label',
         t(github ? 'github.chip.edit' : 'composer.pill.preview', { label }),

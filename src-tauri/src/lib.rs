@@ -1155,19 +1155,17 @@ fn apply_preview_bounds(
                 )
             }
         };
-        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
-            bridge.set_target_bounds(preview_wv.label(), px, py, pw, ph);
-            if bridge.is_target_swapped(preview_wv.label()) {
-                let _ = webview2_bridge::resize_parked_webview(preview_wv, app);
-                return Ok(());
-            }
-        }
         let radii = match (bounds.bottom_left_radius, bounds.bottom_right_radius) {
             (None, None) => (0.0, 0.0),
             (bl, br) => (bl.unwrap_or(23.0), br.unwrap_or(23.0)),
         };
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.set_target_bounds(preview_wv.label(), px, py, pw, ph);
             bridge.set_target_corner_radii(preview_wv.label(), radii);
+            if bridge.is_target_swapped(preview_wv.label()) {
+                let _ = webview2_bridge::resize_parked_webview(preview_wv, app);
+                return Ok(());
+            }
         }
         webview2_bridge::move_webview_with_region(app, preview_wv, (px, py, pw, ph), radii)
     }
@@ -1204,7 +1202,7 @@ async fn preview_open(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = open_profile::open_browser_dir(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (proof, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         if verdict != preview::IsolationVerdict::Proven {
             return Err("automation_blocked".to_string());
@@ -1317,7 +1315,7 @@ async fn preview_navigate(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = open_profile::open_browser_dir(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let state = app
             .try_state::<PreviewRuntimeState>()
@@ -1434,7 +1432,7 @@ async fn preview_broker_status(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = open_profile::open_browser_dir(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir)?;
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let sid = user::current_user_sid().unwrap_or_else(|_| "local".to_string());
         let pipe_name = state

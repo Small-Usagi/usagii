@@ -127,7 +127,13 @@ export function useIndexHeaderSearch(): ((config: IndexHeaderSearch | null) => v
 
 const IndexPageToolContext = createContext<(() => (() => JSX.Element) | undefined) | null>(null);
 
-/** Draws the host's `pageTool` here, unless a sub-page is open. Nothing outside {@link IndexTabsHost}. */
+/**
+ * @primitive IndexPageTool
+ * @invariants
+ * - Renders the enclosing {@link IndexTabsHost}'s `pageTool` slot, and hides it automatically while a sub-page is open.
+ * - Renders nothing outside an {@link IndexTabsHost}.
+ * @consumers Settings pages with tab rows (`GeneralPage`, `BrowserPage`, `ContextPage`, `AgentsPage`, `SubagentsPage`, `SkillsPage`, `NotificationsPage`, `KeybindingsPage`)
+ */
 export function IndexPageTool(): JSX.Element {
   const tool = useContext(IndexPageToolContext);
   return <Show when={tool?.()}>{(draw) => draw()()}</Show>;

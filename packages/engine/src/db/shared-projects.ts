@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { mainCheckoutOf, projectFolder } from '../app/project-overrides';
 
 export interface ProjectRow {
   readonly project_id: string;
@@ -73,16 +74,22 @@ export function createSharedProjects(db: Database, now: () => number) {
       `INSERT OR IGNORE INTO ${to}.project SELECT * FROM ${from}.project WHERE project_id = ?1`,
     ).run(projectId);
   };
-  /** Chats in the folder itself or in a worktree Usagii made next to it. */
+  /** Chats in the folder itself or in a Git worktree of it. */
   const hasChats = (project: ProjectRow): boolean => {
+    const target = keyOf(project);
     const folder = pathKey(project.root_path);
     const beside = `${folder.replace(/[\\/][^\\/]*$/, '')}${folder.includes('\\') ? '\\' : '/'}usagii-worktree-`;
     return db
-      .query<{ root_path: string }, []>('SELECT DISTINCT root_path FROM main.thread_worktree')
+      .query<{ root_path: string; distro: string | null }, []>(
+        'SELECT DISTINCT root_path, distro FROM main.thread_worktree',
+      )
       .all()
-      .some(({ root_path }) => {
-        const chat = pathKey(root_path);
-        return chat === folder || chat.startsWith(beside);
+      .some((row) => {
+        if (keyOf(row) === target) return true;
+        if (row.distro !== project.distro) return false;
+        const main = mainCheckoutOf(projectFolder(row.root_path, row.distro));
+        if (main !== null) return keyOf({ root_path: main, distro: row.distro }) === target;
+        return pathKey(row.root_path).startsWith(beside);
       });
   };
 
@@ -103,7 +110,8 @@ export function createSharedProjects(db: Database, now: () => number) {
   };
 
   const findShared = (rootPath: string): string | undefined => {
-    const project = rows('main').find((row) => row.root_path === rootPath);
+    const normalized = pathKey(rootPath);
+    const project = rows('main').find((row) => pathKey(row.root_path) === normalized);
     if (!project) return undefined;
     const key = keyOf(project);
     return rows('shared').some((row) => keyOf(row) === key) ? key : undefined;

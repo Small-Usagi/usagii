@@ -157,7 +157,7 @@ export function isStableId(id: string): boolean {
 export function isStableClass(name: string): boolean {
   if (name.length < 3 || name.length > 48) return false;
   // Arbitrary values, variants and fractions only occur in utility classes.
-  if (/[[\]:/!@%.]/.test(name)) return false;
+  if (/[[\]:/!@%.\\]/.test(name)) return false;
   if (/^(?:css|sc|jsx|emotion|svelte|astro|chakra|jss\d|makeStyles|_)-?/i.test(name)) return false;
   if (/__[\w-]*[A-Za-z0-9]{5,}$/.test(name) && /\d|[a-z][A-Z]/.test(name.split('__').at(-1) ?? ''))
     return false;
@@ -211,7 +211,14 @@ function pathStep(element: Element): string {
   const stable = Array.from(element.classList).find(isStableClass);
   const step = stable ? `${tag}.${escapeIdent(stable)}` : tag;
   const siblings = Array.from(element.parentElement?.children ?? []);
-  if (siblings.filter((other) => other.matches(step)).length <= 1) return step;
+  const matchesStep = (other: Element): boolean => {
+    try {
+      return other.matches(step);
+    } catch {
+      return false;
+    }
+  };
+  if (siblings.filter(matchesStep).length <= 1) return step;
   const position = siblings.filter((other) => other.localName === tag).indexOf(element) + 1;
   return `${step}:nth-of-type(${position})`;
 }

@@ -108,7 +108,7 @@ const projectRules = z.strictObject({
 const projectEnv = z.strictObject({
   names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX),
   /** Names another profile set for a shared project and this one did not. */
-  missing: z.array(z.string().max(128)),
+  missing: z.array(z.string().max(128)).max(PROJECT_ENV_MAX),
 });
 
 /** What a context chip sends, for its preview. The text is only its start, with secrets hidden. */

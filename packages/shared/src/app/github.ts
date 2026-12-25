@@ -24,7 +24,8 @@ const requestId = z.string().min(1).max(64);
 const repo = z
   .string()
   .max(140)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/);
+  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/)
+  .refine((value) => !/\/\.\.?$/.test(value), 'invalid repository name');
 const number = z.int().min(1).max(999_999_999);
 
 export const githubItemSchema = z.strictObject({
@@ -92,7 +93,7 @@ export const GITHUB_EVENTS = {
     tokens: count,
     masked: count,
     /** What this item has to offer, so a chip only shows switches that do something. */
-    available: z.array(githubExtraSchema),
+    available: z.array(githubExtraSchema).max(GITHUB_EXTRAS.length),
   }),
   'github.signIn': z.strictObject({
     state: z.enum(['code', 'done', 'failed']),

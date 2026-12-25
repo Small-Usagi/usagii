@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessBlockerCode } from '@usagii/shared';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
+import { harnessEnv } from '../profiles/harness-accounts';
 import { type AcpAnswer, acpHandshake } from './handshake';
 import { compareSemver, type HarnessRegistry } from './registry';
 import { buildSafeChildEnv, terminateProcessTree } from './transport/process-tree';
@@ -203,7 +204,6 @@ async function answersAcp(
 function createDefaultCheckAuth(
   baseEnv: Readonly<Record<string, string | undefined>>,
 ): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
-  const safeEnv = buildSafeChildEnv(baseEnv, []);
   const resolveAuthCli = (candidates: readonly string[], harnessId: string): string | null => {
     for (const candidate of candidates) {
       const hit = defaultResolveBinary(candidate, harnessId, baseEnv);
@@ -216,6 +216,7 @@ function createDefaultCheckAuth(
     binaryPath: string,
     vendorCli: string | null,
   ): Promise<HarnessAuthProbeState> => {
+    const safeEnv = harnessEnv(baseEnv, harnessId);
     if (harnessId === 'claude-code') {
       // `claude-agent-acp` is the ACP stdio adapter; auth status lives on the `claude` CLI.
       const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
@@ -304,23 +305,13 @@ export async function probeInstalledHarnesses(
   options: ProbeHarnessesOptions = {},
 ): Promise<ProbeOutcome[]> {
   const baseEnv = options.baseEnv ?? process.env;
-  const safeEnv = buildSafeChildEnv(baseEnv, []);
-  const handshake: Handshake = (path, args, timeoutMs) =>
-    acpHandshake(path, args, safeEnv, timeoutMs);
+  const handshakeFor =
+    (harnessId: string): Handshake =>
+    (path, args, timeoutMs) =>
+      acpHandshake(path, args, harnessEnv(baseEnv, harnessId), timeoutMs);
   const resolveBinary =
     options.resolveBinary ?? ((candidate, id) => defaultResolveBinary(candidate, id, baseEnv));
   const runVersion = options.runVersion ?? createDefaultRunVersion(baseEnv);
-  const runAcpVersion =
-    options.runAcpVersion ??
-    options.runVersion ??
-    (async (path) => (await handshake(path, []))?.version ?? null);
-  // Tests that supply their own versions have no real program to start.
-  const checkAcp =
-    options.checkAcp ??
-    (options.runVersion
-      ? async () => true
-      : (path: string, args: readonly string[], isCertifiable: boolean) =>
-          answersAcp(path, args, handshake, !isCertifiable));
   const checkAuth =
     options.checkAuth ??
     (options.runVersion ? async () => 'unknown' : createDefaultCheckAuth(baseEnv));
@@ -329,6 +320,18 @@ export async function probeInstalledHarnesses(
   const manifests = registry.list();
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
+      const handshake = handshakeFor(manifest.harnessId);
+      const runAcpVersion =
+        options.runAcpVersion ??
+        options.runVersion ??
+        (async (path: string) => (await handshake(path, []))?.version ?? null);
+      // Tests that supply their own versions have no real program to start.
+      const checkAcp =
+        options.checkAcp ??
+        (options.runVersion
+          ? async () => true
+          : (path: string, args: readonly string[], isCertifiable: boolean) =>
+              answersAcp(path, args, handshake, !isCertifiable));
       let resolvedPath = registry.installedCopy(manifest.harnessId)?.binaryPath ?? null;
       for (const candidate of resolvedPath ? [] : manifest.executableCandidates.win32) {
         const hit = resolveBinary(candidate, manifest.harnessId);

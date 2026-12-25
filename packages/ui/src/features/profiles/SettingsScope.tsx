@@ -52,8 +52,8 @@ export interface SettingsScopeProps {
 export function SettingsScope(props: SettingsScopeProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const profiles = useProfiles();
-  /** What the user just chose, until the engine has answered. */
-  const [wanted, setWanted] = createSignal<boolean>();
+  /** What the user just chose per settings group, until the engine has answered. */
+  const [wanted, setWanted] = createSignal<Partial<Record<SettingsGroup, boolean>>>({});
   const [failedOn, setFailedOn] = createSignal<string>();
   let isAlive = true;
   onCleanup(() => {
@@ -63,34 +63,40 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
   const group = (): SettingsGroup | undefined => PAGE_GROUPS[props.page];
   const own = (): boolean | undefined => {
     const current = group();
-    const saved = current && profiles?.ownSettings(current);
-    return saved === undefined ? undefined : (wanted() ?? saved);
+    if (!current) return undefined;
+    const saved = profiles?.ownSettings(current);
+    return saved === undefined ? undefined : (wanted()[current] ?? saved);
   };
 
-  /** The last choice, and whether one is on its way: a choice meanwhile is sent right after it. */
-  let target = false;
-  let isSending = false;
+  /** Per-group last choice and in-flight flag: a choice meanwhile is sent right after it. */
+  const targets = new Map<SettingsGroup, boolean>();
+  const sending = new Set<SettingsGroup>();
   const change = async (next: boolean): Promise<void> => {
     const current = group();
     if (!current || !profiles) return;
     const page = props.page;
-    target = next;
-    setWanted(next);
+    targets.set(current, next);
+    setWanted((prev) => ({ ...prev, [current]: next }));
     setFailedOn(undefined);
-    if (isSending) return;
-    isSending = true;
+    if (sending.has(current)) return;
+    sending.add(current);
     try {
       let sent: boolean;
       do {
-        sent = target;
+        sent = targets.get(current) ?? next;
         await profiles.setOwnSettings(current, sent);
-      } while (sent !== target);
+      } while (sent !== targets.get(current));
       if (!sent) props.onSharedAgain();
     } catch {
       if (isAlive) setFailedOn(page);
     } finally {
-      isSending = false;
-      if (isAlive) setWanted(undefined);
+      sending.delete(current);
+      if (isAlive) {
+        setWanted((prev) => {
+          const { [current]: _drop, ...rest } = prev;
+          return rest;
+        });
+      }
     }
   };
   const heading = (): string => {
