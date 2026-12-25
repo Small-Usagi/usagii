@@ -14,6 +14,7 @@ export {
 } from './drag-freeze';
 export {
   computeEdgeAlignedPhysicalBounds,
+  createEdgeAlignedBoundsTracker,
   type EdgeAlignedPhysicalBounds,
   fallbackDeviceScale,
   physicalBoundsKey,

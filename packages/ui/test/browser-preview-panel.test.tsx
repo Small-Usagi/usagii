@@ -694,6 +694,72 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       expect(picture()).not.toBeNull();
       await waitFor(() => expect(picture()).toBeNull());
 
+      // When the split expands, the native view goes off-screen at its final size at once and the picture moves
+      // instead; interrupting it re-aims the view, and the end brings it back.
+      const originalImage = globalThis.Image;
+      const originalAnimations = document.getAnimations;
+      const originalEffect = globalThis.KeyframeEffect;
+      const restingRect = slot.getBoundingClientRect;
+      class FakeEffect {
+        target = view.container.querySelector('section');
+        getComputedTiming = () => ({ endTime: 650 });
+      }
+      const animation = { playState: 'running', effect: new FakeEffect(), currentTime: 0 };
+      let targetLeft = 20;
+      const lastBounds = () => {
+        const args = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)?.args;
+        return (args as { bounds: unknown } | undefined)?.bounds;
+      };
+      Object.assign(globalThis, {
+        KeyframeEffect: FakeEffect,
+        Image: class {
+          src = '';
+          naturalWidth = 400;
+          decode = async () => undefined;
+        },
+      });
+      document.getAnimations = () => [animation as unknown as Animation];
+      slot.getBoundingClientRect = () => {
+        const left = animation.currentTime > 600 ? targetLeft : 100;
+        return new window.DOMRect(left, 40, 420 - left, 600);
+      };
+      try {
+        let endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 400 }),
+        );
+        expect(animation.currentTime).toBe(0);
+        expect(picture()).not.toBeNull();
+        expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
+
+        targetLeft = 220;
+        endMotion();
+        endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 200 }),
+        );
+        endMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: 100, physicalWidth: 320 }),
+        );
+        await waitFor(() => expect(picture()).toBeNull());
+
+        // An animation that leaves the pane where it is does not touch the native view.
+        targetLeft = 100;
+        const sent = recording.calls.length;
+        endMotion = trackLayoutMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        endMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(
+          recording.calls.slice(sent).filter(({ cmd }) => cmd === 'tab_set_bounds'),
+        ).toHaveLength(0);
+      } finally {
+        Object.assign(globalThis, { KeyframeEffect: originalEffect, Image: originalImage });
+        document.getAnimations = originalAnimations;
+        slot.getBoundingClientRect = restingRect;
+      }
+
       // Its edge colours stand behind the native view, and one resize refreshes them once.
       expect(
         view.container.querySelector('[data-preview-resize-underlay="true"] canvas'),
