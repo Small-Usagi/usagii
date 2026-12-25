@@ -11931,7 +11931,7 @@ span.ura-thinking-detail {
   flex: none;
   align-items: center;
   gap: var(--ura-space-3);
-  margin-inline-start: var(--ura-space-3);
+  margin-inline: 0 auto;
 }
 
 /* Soft scroll edge instead of a hard divider: a short canvas-to-transparent fade that only shows

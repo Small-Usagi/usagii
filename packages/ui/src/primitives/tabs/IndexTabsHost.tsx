@@ -570,6 +570,9 @@ export function IndexTabsHost<TId extends string = string>(
                   )}
                 </Show>
               </h2>
+              <Show when={props.titleAside !== undefined && !subpage()}>
+                <div class="ura-index-title-aside">{props.titleAside}</div>
+              </Show>
               <Show when={headerSearch()}>
                 {(cfg) => {
                   const searchValue = () => cfg().value();
@@ -597,9 +600,6 @@ export function IndexTabsHost<TId extends string = string>(
                     </div>
                   );
                 }}
-              </Show>
-              <Show when={props.titleAside !== undefined && !subpage()}>
-                <div class="ura-index-title-aside">{props.titleAside}</div>
               </Show>
             </div>
             <Show when={subpage()?.description ?? active()?.description}>
