@@ -1168,7 +1168,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       props.session.updateCurrentDraft(redo);
       return;
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+    // The other OS's modifier (Ctrl on macOS, Meta elsewhere) is not a shortcut, and never sends.
+    const strayMod = !mod && (event.ctrlKey || event.metaKey);
+    if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !strayMod) {
       // Slash commands are intercepted before the mid-stream branch so `/rewind` is never sent
       // to the agent as a steer/queue prompt. While a turn runs, the rewind confirm surfaces the
       // engine's `thread_busy` instead of silently queueing the text.

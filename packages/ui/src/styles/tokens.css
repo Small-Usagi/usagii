@@ -1123,6 +1123,7 @@
 
   .ura-frosted-surface,
   .ura-frosted-safety {
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }

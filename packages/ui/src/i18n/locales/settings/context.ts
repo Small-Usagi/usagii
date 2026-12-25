@@ -110,7 +110,7 @@ export const contextPageText = {
     'contextPage.model.info':
       'このチャットが使っていないハーネスでも選べます。そのハーネスのプランまたはキーを使います。',
     'contextPage.switchMode.label': 'チャットの引き継ぎ',
-    'contextPage.switchMode.lean': '簡潔な要約',
+    'contextPage.switchMode.lean': '要約',
     'contextPage.switchMode.full': '全履歴',
     'contextPage.switchMode.lean.info': '新しいモデルに要約と最新のメッセージを渡します。',
     'contextPage.switchMode.full.info':
@@ -177,7 +177,7 @@ export const contextPageText = {
     'contextPage.model.info':
       '任何 harness 都可以，即使当前聊天不使用它。会使用该运行框架的套餐或密钥。',
     'contextPage.switchMode.label': '聊天交接',
-    'contextPage.switchMode.lean': '精简摘要',
+    'contextPage.switchMode.lean': '摘要',
     'contextPage.switchMode.full': '完整历史',
     'contextPage.switchMode.lean.info': '新模型会收到摘要和最新消息。',
     'contextPage.switchMode.full.info': '新模型会收到消息本身，按最新顺序直到上限。',
@@ -239,7 +239,7 @@ export const contextPageText = {
     'contextPage.model.info':
       '任何 harness 都可以，即使目前聊天不使用它。會使用該執行框架的方案或金鑰。',
     'contextPage.switchMode.label': '聊天交接',
-    'contextPage.switchMode.lean': '精簡摘要',
+    'contextPage.switchMode.lean': '摘要',
     'contextPage.switchMode.full': '完整歷史',
     'contextPage.switchMode.lean.info': '新模型會收到摘要和最新訊息。',
     'contextPage.switchMode.full.info': '新模型會收到訊息本身，依最新順序直到上限。',

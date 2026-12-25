@@ -18,6 +18,8 @@ import {
   fallbackDeviceScale,
   isTauriRuntime,
   physicalBoundsKey,
+  snapEndEdge,
+  snapStartEdge,
   subscribeOsScaleFactor,
 } from './scale-factor';
 
@@ -50,18 +52,19 @@ export function computePhysicalCutouts(
   const wvWidth = inset?.width ?? slotRect.width;
   const wvHeight = inset?.height ?? slotRect.height;
   if (wvWidth <= 0 || wvHeight <= 0) return [];
-  const wvOriginX = Math.round(wvLeft * scale);
-  const wvOriginY = Math.round(wvTop * scale);
-  const wvPhysW = Math.max(1, Math.round(wvWidth * scale));
-  const wvPhysH = Math.max(1, Math.round(wvHeight * scale));
+  // Same snapping as computeEdgeAlignedPhysicalBounds, so cutouts share the native view's origin.
+  const wvOriginX = snapStartEdge(wvLeft * scale);
+  const wvOriginY = snapStartEdge(wvTop * scale);
+  const wvPhysW = Math.max(1, snapEndEdge((wvLeft + wvWidth) * scale) - wvOriginX);
+  const wvPhysH = Math.max(1, snapEndEdge((wvTop + wvHeight) * scale) - wvOriginY);
   const result: PhysicalCutoutRect[] = [];
   for (const rect of cutouts) {
-    // Snap tight cutouts inward (ceil left/top, floor right/bottom) so fractional-DPI rounding
+    // Snap tight cutouts inward so fractional-DPI rounding
     // never overshoots an overlay's 1px border into visible seam bleed.
-    const x1 = Math.ceil(rect.left * scale) - wvOriginX;
-    const y1 = Math.ceil(rect.top * scale) - wvOriginY;
-    const x2 = Math.floor(rect.right * scale) - wvOriginX;
-    const y2 = Math.floor(rect.bottom * scale) - wvOriginY;
+    const x1 = snapStartEdge(rect.left * scale) - wvOriginX;
+    const y1 = snapStartEdge(rect.top * scale) - wvOriginY;
+    const x2 = snapEndEdge(rect.right * scale) - wvOriginX;
+    const y2 = snapEndEdge(rect.bottom * scale) - wvOriginY;
     if (x2 <= 0 || y2 <= 0 || x1 >= wvPhysW || y1 >= wvPhysH || x2 <= x1 || y2 <= y1) {
       continue;
     }

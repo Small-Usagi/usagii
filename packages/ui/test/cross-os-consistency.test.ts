@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { isModKey } from '../src/lib/platform';
 import { shouldOpenExternal } from '../src/lib/preview-address-bar';
 import type { OverlayCutoutRect } from '../src/primitives/overlay/OverlayBoundsRegistry';
+import { computeEdgeAlignedPhysicalBounds } from '../src/primitives/webview-surface/scale-factor';
 import { computePhysicalCutouts } from '../src/primitives/webview-surface/WebView2Surface';
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
@@ -113,6 +114,33 @@ describe('WebView2Surface computePhysicalCutouts inward DPI rounding', () => {
       },
     ]);
   });
+
+  it('keeps edges that land on a whole pixel despite floating-point noise', () => {
+    // 110 * 1.2 = 132.00000000000003 and 200 * 1.15 = 229.99999999999997.
+    const [at120] = computePhysicalCutouts([makeCutout(110, 60, 310, 260)], slotRect, null, 1.2);
+    expect(at120).toMatchObject({ x: 132 - 120, width: 372 - 132 });
+    const [at115] = computePhysicalCutouts([makeCutout(120, 60, 200, 260)], slotRect, null, 1.15);
+    expect(at115).toMatchObject({ x: 138 - 115, width: 230 - 138 });
+  });
+
+  it('measures cutouts from the same origin as the native view', () => {
+    const left = 100.3;
+    const slot: DOMRectReadOnly = {
+      left,
+      top: 50,
+      right: 900,
+      bottom: 650,
+      width: 900 - left,
+      height: 600,
+      x: left,
+      y: 50,
+      toJSON: () => ({}),
+    };
+    const origin = computeEdgeAlignedPhysicalBounds(slot, 1.25)?.x;
+    expect(origin).toBe(126); // 125.375: rounding would give 125
+    const [cutout] = computePhysicalCutouts([makeCutout(200, 60, 300, 260)], slot, null, 1.25);
+    expect(cutout?.x).toBe(250 - 126);
+  });
 });
 
 describe('cross-OS CSS invariants (WebKit / WebKitGTK)', () => {
@@ -125,13 +153,15 @@ describe('cross-OS CSS invariants (WebKit / WebKitGTK)', () => {
     expect(match?.[0]).not.toContain('filter: blur');
   });
 
-  it('decouples backdrop-filter onto .ura-drop-zone-overlay::before without width/height transitions', () => {
+  it('decouples backdrop-filter onto .ura-drop-zone-overlay::before and moves size with position', () => {
     const baseMatch = indexCss.match(/\.ura-drop-zone-overlay\s*\{[\s\S]*?\n\}/);
     const beforeMatch = indexCss.match(/\.ura-drop-zone-overlay::before\s*\{[\s\S]*?\n\}/);
     expect(baseMatch).not.toBeNull();
     expect(beforeMatch).not.toBeNull();
     expect(baseMatch?.[0]).not.toContain('backdrop-filter');
-    expect(baseMatch?.[0]).not.toMatch(/\b(width|height)\s+var\(/);
+    for (const property of ['transform', 'width', 'height']) {
+      expect(baseMatch?.[0]).toContain(`${property} var(--ura-motion-fast)`);
+    }
     expect(beforeMatch?.[0]).toContain('-webkit-backdrop-filter:');
     expect(beforeMatch?.[0]).toContain('backdrop-filter:');
   });
@@ -141,5 +171,9 @@ describe('cross-OS CSS invariants (WebKit / WebKitGTK)', () => {
     const safetyMatch = tokensCss.match(/\.ura-frosted-safety\s*\{[\s\S]*?\n\}/);
     expect(surfaceMatch?.[0]).toContain('-webkit-backdrop-filter:');
     expect(safetyMatch?.[0]).toContain('-webkit-backdrop-filter:');
+    // Forced colors turns both spellings off again.
+    expect(tokensCss).toMatch(
+      /\.ura-frosted-safety\s*\{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;/,
+    );
   });
 });

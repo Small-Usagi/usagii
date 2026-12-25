@@ -24835,7 +24835,11 @@ button.ura-chat-ref-chip-label,
   transform: translate3d(calc(var(--ura-drop-x, 0) * 1px), calc(var(--ura-drop-y, 0) * 1px), 0);
   background: color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
   overflow: hidden;
-  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+  /* Size moves with position, so the highlight never jumps between zones of different sizes. */
+  transition:
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out),
+    width var(--ura-motion-fast) var(--ura-ease-expo-out),
+    height var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-drop-zone-overlay::before {

@@ -290,6 +290,9 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     const textarea = view.container.querySelector<HTMLElement>('#chat-composer-input');
     expect(textarea).toBeTruthy();
     if (textarea) {
+      // Meta is not this OS's modifier: the chord sends nothing.
+      fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
+      expect(midStreamCalls).toHaveLength(1);
       fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
     }
     expect(midStreamCalls).toEqual([
