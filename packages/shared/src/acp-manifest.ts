@@ -1221,8 +1221,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: false,
       usage: false,
-      // The v3 engine starts on autopilot, which runs tools without asking, and even without it file writes didn't
-      // ask (robert-mcdermott/kiro-acp-gateway, 3.8.1). So it starts only in a chat with full access.
+      // The v3 engine starts on autopilot, which changes files without asking. Without it, Kiro only offers the
+      // changes for review after the turn (kiro.dev/docs/permissions, "Supervised"; robert-mcdermott/kiro-acp-gateway
+      // saw the same in 3.8.1). So it starts only in a chat with full access.
       nativeApprovals: false,
     },
     certification: {

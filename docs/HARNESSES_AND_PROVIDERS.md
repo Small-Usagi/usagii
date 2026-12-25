@@ -107,7 +107,9 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie` and `fx`. No chat has been run with them in Usagii yet.
 
-Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
+Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
+
+`kiro-cli` only has a Windows installer, so it can't live in Usagii's own folder. **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessSetupGuide.tsx`, `SETUP_GUIDES`) runs Kiro's own install script in a terminal and then `kiro-cli login`. Usagii finds it in its install folders without a restart, reads the sign-in from `kiro-cli whoami`, and offers the same script as an update below 3.1.0. Kiro updates itself; users remove it in Windows. This was tested with stand-in programs, not with a real Kiro.
 
 ### Harnesses Inside WSL
 

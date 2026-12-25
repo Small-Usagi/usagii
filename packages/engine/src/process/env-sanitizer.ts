@@ -165,6 +165,15 @@ export function resolveWindowsCliShim(
     if (existsFn(ocBin)) return checkHit(ocBin);
   }
 
+  // Its installer's folders. The PATH it sets only reaches programs started later, and Usagii already runs.
+  if (options.harnessId === 'kiro-cli' && platform === 'win32') {
+    const { LOCALAPPDATA: local, ProgramFiles: shared } = options.baseEnv ?? {};
+    for (const base of [local, shared]) {
+      const installed = base && join(base, 'Kiro-Cli', 'kiro-cli.exe');
+      if (installed && existsFn(installed)) return checkHit(installed);
+    }
+  }
+
   if (platform === 'win32') {
     const localBin = join(home, '.local', 'bin', candidate);
     if (existsFn(localBin)) return checkHit(localBin);

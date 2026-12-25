@@ -8,7 +8,7 @@ import { createCopyFeedback } from '../../lib/copy-feedback';
 import { getWslHarnessCommands, wslCommand } from '../../lib/harness-icon-catalog';
 import { type AboutDetails, detailsOf, reportUrl } from '../../lib/report-link';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { Check } from '../../primitives/icon';
+import { GuideStep } from './shared/GuideStep';
 
 /** Harnesses that still need people to try them inside WSL. */
 export const WSL_GUIDES: ReadonlySet<string> = new Set(['fx']);
@@ -93,12 +93,6 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
     }
   };
 
-  const step = (number: number, done: boolean): JSX.Element => (
-    <span class="ura-set-step" data-done={done ? 'true' : undefined}>
-      {done ? <Check class="stroke-icon w-3.5 h-3.5" aria-hidden="true" /> : number}
-    </span>
-  );
-
   return (
     <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label={t('harnessesPage.guide.steps')}>
@@ -109,7 +103,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
               ? t('harnessesPage.guide.wsl.done', { distro: place().distro ?? '' })
               : t('harnessesPage.guide.wsl.info', { command: WSL_INSTALL_COMMAND })
           }
-          leading={step(1, Boolean(place().distro))}
+          leading={<GuideStep number={1} done={Boolean(place().distro)} />}
         >
           <Show when={!place().distro}>
             <Button variant="secondary" onClick={() => copy.copy('wsl', WSL_INSTALL_COMMAND)}>
@@ -127,14 +121,14 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
                   path: '\\\\wsl.localhost\\Ubuntu\\home\\you\\app',
                 })
           }
-          leading={step(2, Boolean(place().distro))}
+          leading={<GuideStep number={2} done={Boolean(place().distro)} />}
         >
           {null}
         </PropertyRow>
         <PropertyRow
           label={t('harnessesPage.install.ariaRow', { name: props.name })}
           description={installText()}
-          leading={step(3, place().works)}
+          leading={<GuideStep number={3} done={place().works} />}
         >
           <Show when={!place().works}>
             <Button
@@ -150,7 +144,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
         <PropertyRow
           label={t('harnessesPage.signIn')}
           description={t('harnessesPage.guide.signIn.info', { command: commands().connect ?? '' })}
-          leading={step(4, false)}
+          leading={<GuideStep number={4} />}
         >
           <Button
             variant="secondary"
@@ -164,7 +158,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
         <PropertyRow
           label={t('harnessesPage.guide.chat')}
           description={t('harnessesPage.guide.chat.info', { name: props.name })}
-          leading={step(5, false)}
+          leading={<GuideStep number={5} />}
         >
           {null}
         </PropertyRow>

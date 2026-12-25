@@ -53,6 +53,7 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { HarnessSetupGuide, SETUP_GUIDES } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
@@ -152,6 +153,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const [view, setView] = createSignal<View>('list');
   /** What the guide is about, and the distro picked on the install page, so going back keeps it. */
   const [guide, setGuide] = createSignal({ id: '', name: '', distro: ON_WINDOWS });
+  const inWsl = (): boolean => WSL_GUIDES.has(guide().id);
   const back = (): void => {
     setView(view() === 'guide' ? 'install' : 'list');
   };
@@ -164,8 +166,12 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       const current = view();
       if (current === 'guide') {
         return {
-          title: t('harnessesPage.guide.title', { name: guide().name }),
-          description: t('harnessesPage.guide.description'),
+          title: t(inWsl() ? 'harnessesPage.guide.title' : 'harnessesPage.setup.title', {
+            name: guide().name,
+          }),
+          description: t(
+            inWsl() ? 'harnessesPage.guide.description' : 'harnessesPage.setup.description',
+          ),
         };
       }
       return current === 'list'
@@ -306,14 +312,28 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
                 />
               }
             >
-              <HarnessWslGuide
-                harnessId={guide().id}
-                name={guide().name}
-                harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
-                distros={distrosOf(props.chat.harnesses())}
-                distro={guide().distro}
-                onRunCommand={props.onRunCommand}
-              />
+              <Show
+                when={inWsl()}
+                fallback={
+                  <HarnessSetupGuide
+                    harnessId={guide().id}
+                    name={guide().name}
+                    entry={props.session
+                      .harnesses()
+                      .find((entry) => entry.manifest.harnessId === guide().id)}
+                    onRunCommand={props.onRunCommand}
+                  />
+                }
+              >
+                <HarnessWslGuide
+                  harnessId={guide().id}
+                  name={guide().name}
+                  harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
+                  distros={distrosOf(props.chat.harnesses())}
+                  distro={guide().distro}
+                  onRunCommand={props.onRunCommand}
+                />
+              </Show>
             </Show>
           }
         >
@@ -747,7 +767,7 @@ function countText(
 
 const ON_WINDOWS = '';
 /** Harnesses whose own check tells whether they are signed in. */
-const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode']);
+const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
 
 function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
   return [
@@ -780,7 +800,7 @@ function InstallPage(props: {
   );
   /** What can be installed first, then what works here once installed by hand, then the rest. */
   const rank = (id: string): number =>
-    props.installs.of(id) ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
+    props.installs.of(id) || id in SETUP_GUIDES ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
   const available = (): number => [...listed].filter((id) => props.installs.of(id)).length;
   const hits = createMemo(() => {
     const text = query().trim().toLowerCase();
@@ -854,11 +874,14 @@ function InstallPage(props: {
                           t(
                             WSL_GUIDES.has(row().id)
                               ? 'harnessesPage.guide.row'
-                              : row().wslOnly
-                                ? 'harnessesPage.install.needsWsl'
-                                : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
-                                  ? 'harnessesPage.install.byHand'
-                                  : 'harnessesPage.install.notYet',
+                              : row().id in SETUP_GUIDES
+                                ? 'harnessesPage.setup.row'
+                                : row().wslOnly
+                                  ? 'harnessesPage.install.needsWsl'
+                                  : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
+                                    ? 'harnessesPage.install.byHand'
+                                    : 'harnessesPage.install.notYet',
+                            { size: `${SETUP_GUIDES[row().id]} MB` },
                           )
                         }
                       >
@@ -891,7 +914,9 @@ function InstallPage(props: {
                     <Show when={row().website}>
                       {(url) => <WebsiteLink url={url()} name={row().name} />}
                     </Show>
-                    <Show when={WSL_GUIDES.has(row().id)}>
+                    <Show
+                      when={WSL_GUIDES.has(row().id) || (row().id in SETUP_GUIDES && !signIn())}
+                    >
                       <GuideButton
                         name={row().name}
                         onClick={() => props.onGuide(row(), ON_WINDOWS)}
