@@ -36,6 +36,7 @@ import {
 } from './mcp/McpParts';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
+import { CardSkeleton } from './shared/Skeletons';
 
 const VENDORS = Object.keys(MCP_INTEGRATIONS) as McpVendor[];
 /** Services that know no sign-in for other apps: the login of their own command line tool is used. */
@@ -188,7 +189,7 @@ function IntegrationList(props: {
   });
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-int ura-set-page-in">
+    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-int">
       <CallError api={props.api} />
       <Show when={connected().length > 0}>
         <section class="ura-set-section" aria-labelledby="ura-set-h-connected">
@@ -205,6 +206,17 @@ function IntegrationList(props: {
             items={connected()}
             onOpen={props.onOpen}
           />
+        </section>
+      </Show>
+      <Show when={!props.api.ready() && !props.api.loadFailed()}>
+        <section class="ura-set-section">
+          <ListHead
+            first
+            id="ura-set-h-loading"
+            title={t('integrations.available')}
+            note={t('integrations.available.note')}
+          />
+          <CardSkeleton />
         </section>
       </Show>
       <Show when={props.api.ready() && connected().length < VENDORS.length}>
@@ -261,7 +273,7 @@ function IntegrationPage(props: {
     logins().filter((login) => !server().accounts.some((account) => account.login === login)),
   );
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('integrations.sections')}
         tabs={TABS.map((id) => ({

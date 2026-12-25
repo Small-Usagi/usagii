@@ -165,7 +165,7 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
           }
         >
           {(profile) => (
-            <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+            <div class="ura-set-sections ura-set-sections-single ura-set-form">
               <LookRows
                 look={profile()}
                 onChange={(change) => void attempt(() => session.update(profile().id, change))}
@@ -196,7 +196,7 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
         </Show>
       }
     >
-      <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+      <div class="ura-set-sections ura-set-sections-single ura-set-form">
         <LookRows
           look={draft()}
           onChange={({ image = draft().image, ...change }) =>

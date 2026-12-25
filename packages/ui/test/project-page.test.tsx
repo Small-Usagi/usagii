@@ -15,6 +15,7 @@ import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import type { ContextSession } from '../src/lib/context-session';
 import { createProjectSettings } from '../src/lib/project-settings';
+import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { ProjectPage } from '../src/pages/settings/ProjectPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
 import { parseEnvLines } from '../src/pages/settings/shared/VariableList';
@@ -132,6 +133,7 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
           <PrimitiveI18nProvider i18n={createI18n('en')}>
             <ProjectPage
               projects={() => (options.projects === false ? [] : all)}
+              workspace={{} as WorkspaceSession}
               activeProjectId={() => '2'}
               appearance={() => ({ activeTurnSendMode: 'steer', visualResponses: true })}
               newSession={() => ({ model: null, permission: 'ask' })}
@@ -171,7 +173,10 @@ describe('ProjectPage', () => {
   test('says how to begin when there is no project', async () => {
     const page = mount({ projects: false });
     await settle();
-    expect(page.view.container.textContent).toContain('Add a project from the sidebar');
+    expect(page.view.container.textContent).toContain('A project can have its own model');
+    fireEvent.click(page.view.getByRole('button', { name: 'Add project' }));
+    await settle();
+    expect(document.body.textContent).toContain('Import from local folder');
   });
 
   test('a row follows the app until changed here, names the app value and goes back to it', async () => {

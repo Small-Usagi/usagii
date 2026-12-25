@@ -112,7 +112,7 @@ export function EndpointForm(props: {
   };
 
   return (
-    <div class="ura-set-gallery ura-set-sections-single ura-set-form ura-set-page-in">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label={t('providersPage.custom.title')}>
         <FieldRow
           label={t('providersPage.nickname.label')}

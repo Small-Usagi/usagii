@@ -209,6 +209,7 @@ import {
 } from './pages/settings/lazy-pages';
 import { harnessInstalled, plansLeftOff } from './pages/settings/providers/provider-data';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
+import { ListSkeleton } from './pages/settings/shared/Skeletons';
 import type { RepoRoles } from './pages/settings/subagents/ImportRolesPage';
 
 const loadFileExplorerPane = () => import('./features/explorer/FileExplorerPane');
@@ -2899,6 +2900,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
       component: () => (
         <ProjectPage
           projects={workspaceSession.projects}
+          workspace={workspaceSession}
+          pickDirectory={props.pickDirectory}
           activeProjectId={workspaceSession.activeProjectId}
           appearance={() => appearanceSession.state().settings}
           newSession={() => ({
@@ -3439,7 +3442,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             {/* A boundary per page, so a page still loading never holds back the navigation. */}
             <Show when={settingsTab()} keyed>
               {(tab) => (
-                <Loading>
+                <Loading fallback={<ListSkeleton count={4} />}>
                   <Dynamic component={settingsRegistry.get(tab)?.component} />
                 </Loading>
               )}

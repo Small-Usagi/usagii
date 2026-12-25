@@ -729,12 +729,89 @@
 }
 
 /* Every page slides in the way the theme gallery does. */
+/* Every page and sub-page comes in the same way: the page body's own child is new each time. */
+.ura-index-sheet-body > *,
 .ura-set-page-in {
   animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
 }
 
-[data-reduced-motion="true"] .ura-set-page-in {
+[data-reduced-motion="true"] :is(.ura-index-sheet-body > *, .ura-set-page-in) {
   animation-duration: 0ms;
+}
+
+/* Placeholders while a page waits for the engine. */
+.ura-set-skeleton {
+  animation: ura-set-skeleton-in 200ms var(--ura-ease-expo-out) 120ms backwards;
+}
+
+@keyframes ura-set-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ura-set-skeleton-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-set-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  box-sizing: border-box;
+  height: var(--ura-action-card-tall-height);
+  padding: var(--ura-space-4);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+}
+
+.ura-set-skeleton-card .ura-set-skeleton-text {
+  flex: none;
+}
+
+.ura-set-skeleton-bar {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  border-radius: var(--ura-radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--ura-element-fill-rest) 25%,
+    var(--ura-element-fill-hover) 50%,
+    var(--ura-element-fill-rest) 75%
+  );
+  background-size: 200% 100%;
+  animation: ura-model-shimmer 1.35s ease-in-out infinite;
+}
+
+.ura-set-skeleton-bar[data-part="icon"] {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-set-skeleton-bar[data-part="name"] {
+  width: 132px;
+  height: 11px;
+}
+
+.ura-set-skeleton-bar[data-part="note"] {
+  width: 260px;
+  height: 9px;
+}
+
+.ura-set-skeleton-bar[data-part="switch"] {
+  width: 32px;
+  height: 18px;
+}
+
+[data-reduced-motion="true"] :is(.ura-set-skeleton, .ura-set-skeleton-bar) {
+  animation: none;
 }
 
 /* Harness choice under the API key, set in to the row's label so it reads as part of it. */

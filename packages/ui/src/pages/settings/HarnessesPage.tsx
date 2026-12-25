@@ -52,6 +52,7 @@ import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { FieldRow, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type View = 'list' | 'install' | 'custom';
 
@@ -279,7 +280,14 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           />
           <Show
             when={activeIds().length > 0}
-            fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+            fallback={
+              <Show
+                when={rows().length === 0 && props.session.loading()}
+                fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+              >
+                <ListSkeleton />
+              </Show>
+            }
           >
             <ol
               ref={drag.ref}

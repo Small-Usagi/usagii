@@ -16,6 +16,7 @@ import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { FolderOpen, Globe, Power, Puzzle, Sparkles, SquareTerminal } from '../../primitives/icon';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
 
@@ -51,6 +52,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
   const rpc = useAppRpc();
   const setting = useAppSetting('plugins');
   const [plugins, setPlugins] = createSignal<readonly PluginItem[]>([]);
+  const [ready, setReady] = createSignal(false);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [folderError, setFolderError] = createSignal<string | null>(null);
   const [actionError, setActionError] = createSignal<string | null>(null);
@@ -72,6 +74,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
       ({ plugins: list }) => {
         if (!alive || seq !== loadSeq) return;
         setPlugins(list);
+        setReady(true);
         setLoadError(null);
       },
       (error: unknown) => {
@@ -292,6 +295,9 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
                 </p>
               )}
             </Show>
+            <Show when={!ready() && loadError() === null}>
+              <ListSkeleton />
+            </Show>
             <Show when={plugins().length > 0}>
               <ItemList
                 label={t('plugins.list.title')}
@@ -312,7 +318,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
             <DashedAddButton
               bare
               label={t('plugins.add.label')}
-              empty={plugins().length === 0}
+              empty={ready() && plugins().length === 0}
               emptyTitle={t('plugins.empty.title')}
               emptyDescription={t('plugins.empty.description')}
               onClick={openAdd}
@@ -344,7 +350,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
         }
       >
         {(plugin) => (
-          <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+          <div class="ura-set-sections ura-set-sections-single">
             <section class="ura-set-section" aria-labelledby="ura-set-h-plugin">
               <h3 id="ura-set-h-plugin" class="ura-set-section-title">
                 {t('plugins.section.title')}
@@ -457,7 +463,7 @@ function AddPlugin(props: {
 }): JSX.Element {
   const t = props.t;
   return (
-    <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+    <div class="ura-set-sections ura-set-sections-single ura-set-form">
       <PropertyGroup label={t('plugins.add.title')}>
         <PropertyRow
           label={t('plugins.add.fromFolder.label')}
