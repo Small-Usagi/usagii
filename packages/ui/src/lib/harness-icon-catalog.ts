@@ -212,6 +212,40 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'muse-code': {
     connect: 'muse',
   },
+  autohand: {
+    connect: 'autohand login',
+  },
+  'crow-cli': {
+    connect: 'crow-cli',
+  },
+  'glm-acp-agent': {
+    install: 'npm install -g glm-acp-agent',
+    connect: 'glm-acp-agent',
+  },
+  'minimax-code': {
+    install: 'npm install -g @minimax-ai/code-acp',
+    connect: 'code-acp login',
+  },
+  'gitlab-duo': {
+    connect: 'duo auth login',
+  },
+  bob: {
+    install: 'npm install -g @ibm/bob',
+    connect: 'bob',
+  },
+  deepagents: {
+    install: 'npm install -g deepagents-acp',
+    connect: 'deepagents-acp',
+  },
+  poolside: {
+    connect: 'pool login',
+  },
+  vtcode: {
+    connect: 'vtcode',
+  },
+  stakpak: {
+    connect: 'stakpak login',
+  },
 };
 
 /**

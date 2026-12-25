@@ -49,7 +49,7 @@ describe('ACP CLI startup probe', () => {
       runVersion: async () => 'opencode v2.3.2',
     });
 
-    expect(outcomes.length).toBe(33);
+    expect(outcomes.length).toBe(43);
     expect(outcomes.slice(0, 2)).toEqual([
       {
         harnessId: 'gemini-cli',
