@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,17 +146,18 @@ describe('project environment variables', () => {
     const { call, overrides, root, blobs } = setup();
     expect(
       await call('project.setEnv', { project: root, name: 'API_TOKEN', value: 's3cret' }),
-    ).toEqual({ names: ['API_TOKEN'] });
+    ).toEqual({ names: ['API_TOKEN'], missing: [] });
     expect(Buffer.concat([...blobs.values()]).includes('s3cret')).toBe(false);
     await call('project.setEnv', { project: root, name: 'MODE', value: 'dev' });
     expect(
       await call('project.setEnv', { project: root, from: 'API_TOKEN', name: 'TOKEN' }),
     ).toEqual({
       names: ['TOKEN', 'MODE'],
+      missing: [],
     });
     expect(await overrides.env(root)).toEqual({ TOKEN: 's3cret', MODE: 'dev' });
     await call('project.removeEnv', { project: root, name: 'TOKEN' });
-    expect(await call('project.env', { project: root })).toEqual({ names: ['MODE'] });
+    expect(await call('project.env', { project: root })).toEqual({ names: ['MODE'], missing: [] });
   });
 
   test('refuses names that would redirect sign-ins, keys or programs, and unknown projects', async () => {

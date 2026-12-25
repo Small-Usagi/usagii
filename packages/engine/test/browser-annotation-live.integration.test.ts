@@ -474,16 +474,22 @@ describe.skipIf(!BROWSER)('browser annotations on a live page', () => {
   };
 
   async function decodePixel(base64: string, x: number, y: number): Promise<number[]> {
-    return evaluateAsync(
-      `(async()=>{const b=Uint8Array.from(atob(${JSON.stringify(base64)}),c=>c.charCodeAt(0));const i=await createImageBitmap(new Blob([b],{type:'image/png'}));const c=new OffscreenCanvas(i.width,i.height).getContext('2d');c.drawImage(i,0,0);return [...c.getImageData(${x},${y},1,1).data].slice(0,3)})()`,
+    const { result: globalObj } = await cdp.call<{ result: { objectId: string } }>(
+      'Runtime.evaluate',
+      { expression: 'globalThis' },
     );
-  }
-  const evaluateAsync = async <T>(expression: string): Promise<T> =>
-    (
-      await cdp.call<{ result: { value: T } }>('Runtime.evaluate', {
-        expression,
+    try {
+      const { result } = await cdp.call<{ result: { value: number[] } }>('Runtime.callFunctionOn', {
+        objectId: globalObj.objectId,
         returnByValue: true,
         awaitPromise: true,
-      })
-    ).result.value;
+        arguments: [{ value: base64 }, { value: x }, { value: y }],
+        functionDeclaration:
+          "async function(base64,x,y){const b=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));const i=await createImageBitmap(new Blob([b],{type:'image/png'}));const c=new OffscreenCanvas(i.width,i.height).getContext('2d');c.drawImage(i,0,0);return [...c.getImageData(x,y,1,1).data].slice(0,3)}",
+      });
+      return result.value;
+    } finally {
+      await cdp.call('Runtime.releaseObject', { objectId: globalObj.objectId }).catch(() => {});
+    }
+  }
 });

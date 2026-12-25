@@ -5,6 +5,7 @@ import {
   type ChatPlace,
   chatPermission,
   isSubagentProfileEnabled,
+  type ProjectSharing,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -22,7 +23,11 @@ import {
 import { ChatDetailContext } from './components/chat/chat-detail';
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
-import { ThreadSidebar, type ThreadSidebarSubagents } from './components/chat/ThreadSidebar';
+import {
+  readStoredMap,
+  ThreadSidebar,
+  type ThreadSidebarSubagents,
+} from './components/chat/ThreadSidebar';
 import {
   CompactionSummaryDoc,
   type CompactionSummaryTarget,
@@ -835,12 +840,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
         })
       ).paths,
   };
-  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
+  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` sessions/projects, `!`
   // workspace context) over live session data; pills carry refs the engine expands and masks on send.
   onCleanup(
     bindComposerMentionProviders(mentionProviderRegistry, {
       agents: () => subagentSettings.settings().profiles,
-      threads: () => chatSession.threads().filter((t) => !t.archived),
+      threads: () => {
+        const homes = readStoredMap('usagii.threadProjects');
+        const names = new Map(workspaceSession.projects().map((p) => [p.projectId, p.name]));
+        return chatSession
+          .threads()
+          .filter((t) => !t.archived)
+          .map(({ threadId, title }) => ({
+            threadId,
+            title,
+            detail: names.get(homes[threadId] ?? ''),
+          }));
+      },
       projects: () => workspaceSession.projects(),
       searchProject: async (kind, query) =>
         (
@@ -1910,6 +1926,19 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  const handleShareProject = (projectId: string, share: ProjectSharing): void => {
+    profileSession.shareProject(projectId, share).then(
+      () => spawnToast('success', i18n.t(`chat.threads.shared.${share}`)),
+      () => spawnToast('error', i18n.t('chat.threads.shareProjectFailed')),
+    );
+  };
+  onCleanup(
+    profileSession.onSessionsArrived(() => {
+      void importSession.loadHomes();
+      void chatSession.refreshThreads();
+    }),
+  );
+
   const shellDrawerRegistry = createDrawerRegistry([
     {
       id: 'threads',
@@ -1927,6 +1956,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onDeleteThread={handleDeleteThread}
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
+          projectSharing={profileSession.projectSharing}
+          onShareProject={handleShareProject}
           pickDirectory={props.pickDirectory}
           onImportAgents={openImport}
           importedProjects={importSession.homes()}

@@ -830,7 +830,8 @@ export function draftTitle(state: OrderedDraftState): string {
   const words = state.parts
     .map((p) => {
       if (p.kind === 'text') return p.text;
-      if (p.kind === 'mention') return `${isGithubMention(p) ? '' : p.prefix}${p.label}`;
+      if (p.kind === 'mention')
+        return `${p.prefix === '@' || p.prefix === '$' ? p.prefix : ''}${p.label}`;
       return p.kind === 'browser_annotation' ? ` ${p.annotation.comment} ` : ' ';
     })
     .join('')

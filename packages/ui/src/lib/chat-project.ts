@@ -1,4 +1,4 @@
-﻿import type { ProjectOverrides } from '@usagii/shared';
+import type { ProjectOverrides } from '@usagii/shared';
 import { createEffect, createMemo, onCleanup } from 'solid-js';
 import type { AppRpc } from './app-rpc';
 import type { AppSettings } from './app-settings';
@@ -106,13 +106,17 @@ export function followChatProject(deps: {
     },
   );
   createEffect(target, (next) => {
-    if (!next) return;
+    if (!next) return undefined;
     const { projectId, folder } = next;
     if (workspace.activeProjectId() === projectId && workspace.activeWorktreePath() === folder) {
-      return;
+      return undefined;
     }
+    let active = true;
     void workspace.selectProject(projectId, folder).then((result) => {
-      if (result === 'failed') void workspace.selectProject(projectId);
+      if (active && result === 'failed') void workspace.selectProject(projectId);
     });
+    return () => {
+      active = false;
+    };
   });
 }

@@ -50,7 +50,7 @@ describe('<MentionChipPopover />', () => {
         />
       </PrimitiveI18nProvider>
     ));
-    const chip = screen.getByRole('button', { name: 'Preview !file:src/a.ts' });
+    const chip = screen.getByRole('button', { name: 'Preview a.ts' });
     // Enter on the chip opens it and never sends the message.
     fireEvent.keyDown(chip, { key: 'Enter' });
     expect(sent).toBe(0);
@@ -70,7 +70,7 @@ describe('<MentionChipPopover />', () => {
     flush();
     for (const text of [
       'File',
-      '!file:src/a.ts',
+      'src/a.ts',
       'About 1.2k tokens',
       'Secrets hidden: 2',
       'const key',

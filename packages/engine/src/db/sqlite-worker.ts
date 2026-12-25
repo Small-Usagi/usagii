@@ -59,6 +59,13 @@ let appOps: AppStore | undefined;
 let sharedOps: ReturnType<typeof createSharedSettingsStore> | undefined;
 
 function closeProfile(): void {
+  try {
+    sharedOps?.close();
+  } catch (error) {
+    console.warn(
+      `[shared-sessions] not all shared: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   const current = db;
   db = undefined;
   store = undefined;
@@ -405,6 +412,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     reply = await handle(event.data);
     const changed = reply.ok ? changedPart(event.data) : undefined;
     if (changed) sharedOps?.mirror(changed);
+    if (
+      reply.ok &&
+      event.data.op === 'projectOp' &&
+      ['upsertProject', 'removeProject'].includes(event.data.method)
+    ) {
+      sharedOps?.projectsChanged();
+    }
+    sharedOps?.noteChange();
   } catch (error) {
     if (error instanceof SubagentFileClaimConflictError) {
       reply = {

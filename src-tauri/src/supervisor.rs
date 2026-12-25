@@ -722,6 +722,35 @@ impl Supervisor {
         Self::quit_connected_engine(client, drain_timeout_ms).await
     }
 
+    /// Like [`quit_engine`], but only if `expected_pid` is still the active engine process.
+    /// Returns `Ok(false)` if the watchdog already replaced or stopped that engine.
+    pub async fn quit_engine_if_pid(
+        &self,
+        expected_pid: u32,
+        drain_timeout_ms: u64,
+    ) -> Result<bool, SupervisorError> {
+        let mut guard = self.state.lock().await;
+        if self.engine_pid() != Some(expected_pid) {
+            return Ok(false);
+        }
+
+        let client = match guard.client.take() {
+            Some(c) => c,
+            None => PipeClient::connect(&self.pipe_name)?,
+        };
+        if client.server_pid().ok() != Some(expected_pid) {
+            guard.client = Some(client);
+            return Ok(false);
+        }
+
+        self.expected_exit.store(true, Ordering::SeqCst);
+        crate::preview::clear_mock_preview_origin();
+        self.reconnect.mark_lost();
+
+        Self::quit_connected_engine(client, drain_timeout_ms).await?;
+        Ok(true)
+    }
+
     async fn quit_connected_engine(
         mut client: PipeClient,
         drain_timeout_ms: u64,

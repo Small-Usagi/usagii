@@ -50,6 +50,8 @@ export function VariableList(props: {
   readonly description: string;
   readonly settingId: string;
   readonly names: readonly string[];
+  /** Names set in another profile and not here: each shows a row that asks for its value. */
+  readonly missing?: readonly string[];
   readonly namePlaceholder?: string;
   /** What is wrong with a name: a key of `ENV_ERRORS`. */
   readonly check: (name: string) => string | null;
@@ -100,7 +102,7 @@ export function VariableList(props: {
           {t('projectPage.env.add')}
         </Button>
       </PropertyRow>
-      <Collapse open={props.names.length + fresh().length > 0} fade>
+      <Collapse open={props.names.length + (props.missing?.length ?? 0) + fresh().length > 0} fade>
         <ul class="ura-set-repo-body ura-set-env-list" aria-label={props.label}>
           <For each={props.names}>
             {(name) => (
@@ -108,6 +110,18 @@ export function VariableList(props: {
                 saved={name}
                 taken={props.names}
                 namePlaceholder={props.namePlaceholder}
+                check={props.check}
+                onSave={props.onSave}
+                onPaste={paste}
+                onRemove={() => props.onRemove(name)}
+              />
+            )}
+          </For>
+          <For each={props.missing ?? []}>
+            {(name) => (
+              <VariableRow
+                missing={name}
+                taken={props.names}
                 check={props.check}
                 onSave={props.onSave}
                 onPaste={paste}
@@ -137,6 +151,8 @@ export function VariableList(props: {
 function VariableRow(props: {
   /** Its saved name; left out for a new row. */
   readonly saved?: string;
+  /** Its name when only another profile has a value for it. */
+  readonly missing?: string;
   readonly taken: readonly string[];
   readonly namePlaceholder?: string;
   readonly check: (name: string) => string | null;
@@ -148,7 +164,8 @@ function VariableRow(props: {
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const saved = untrack(() => props.saved);
-  const [name, setName] = createSignal(saved ?? '');
+  const missing = untrack(() => props.missing);
+  const [name, setName] = createSignal(saved ?? missing ?? '');
   const [value, setValue] = createSignal('');
   const [error, setError] = createSignal<CatalogKey>();
   const title = () => name() || t('projectPage.env.new');
@@ -158,7 +175,7 @@ function VariableRow(props: {
   let nameField: HTMLInputElement | undefined;
   let busy = false;
   onSettled(() => {
-    if (saved === undefined) nameField?.focus();
+    if (saved === undefined && missing === undefined) nameField?.focus();
   });
 
   const leave = async (): Promise<void> => {
@@ -169,7 +186,7 @@ function VariableRow(props: {
       props.onRemove();
       return;
     }
-    if (saved !== undefined && typedName === saved && typedValue === '') {
+    if ((saved ?? missing) === typedName && typedValue === '') {
       setError(undefined);
       return;
     }
@@ -235,6 +252,7 @@ function VariableRow(props: {
           hideLabel
           monospace
           spellcheck={false}
+          readOnly={missing !== undefined}
           autocomplete="off"
           placeholder={props.namePlaceholder ?? t('projectPage.env.namePlaceholder')}
           value={name()}
@@ -255,7 +273,11 @@ function VariableRow(props: {
         monospace
         autocomplete="off"
         placeholder={t(
-          saved === undefined ? 'projectPage.env.valuePlaceholder' : 'projectPage.env.saved',
+          missing !== undefined
+            ? 'projectPage.env.missing'
+            : saved === undefined
+              ? 'projectPage.env.valuePlaceholder'
+              : 'projectPage.env.saved',
         )}
         value={value()}
         onInput={(next) => {

@@ -225,6 +225,11 @@ export class ProfileCatalog {
     return join(dirname(this.file), 'shared-settings.db');
   }
 
+  /** Blobs of shared sessions; separate from Default's own `blobs` folder so unsharing never deletes Default's files. */
+  get sharedBlobsDir(): string {
+    return join(dirname(this.file), 'shared-blobs');
+  }
+
   /** Chooses the profile the next start opens. */
   setActive(id: string): void {
     this.find(id);

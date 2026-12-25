@@ -170,7 +170,10 @@ export function VariableRows(props: { readonly project: string }): JSX.Element {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const project = untrack(() => props.project);
-  const [names, setNames] = createSignal<readonly string[]>([]);
+  const [env, setEnv] = createSignal<{
+    readonly names: readonly string[];
+    readonly missing: readonly string[];
+  }>({ names: [], missing: [] });
   const [loadFailed, setLoadFailed] = createSignal(false);
   let alive = true;
   onCleanup(() => {
@@ -180,7 +183,7 @@ export function VariableRows(props: { readonly project: string }): JSX.Element {
     void rpc.call('project.env', { project }).then(
       (result) => {
         if (!alive) return;
-        setNames(result.names);
+        setEnv(result);
         setLoadFailed(false);
       },
       () => {
@@ -195,14 +198,15 @@ export function VariableRows(props: { readonly project: string }): JSX.Element {
       label={t('projectPage.env.label')}
       description={t('projectPage.env.info')}
       settingId="project.env"
-      names={names()}
+      names={env().names}
+      missing={env().missing}
       check={projectEnvNameProblem}
       failed={loadFailed()}
       onRetry={load}
       onSave={async (change) => {
         try {
           const result = await rpc.call('project.setEnv', { project, ...change });
-          if (alive) setNames(result.names);
+          if (alive) setEnv(result);
           return null;
         } catch (cause) {
           return codeOf(cause);
@@ -211,7 +215,7 @@ export function VariableRows(props: { readonly project: string }): JSX.Element {
       onRemove={(name) => {
         void rpc.call('project.removeEnv', { project, name }).then(
           (result) => {
-            if (alive) setNames(result.names);
+            if (alive) setEnv(result);
           },
           () => load(),
         );

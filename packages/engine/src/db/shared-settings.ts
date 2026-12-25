@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite';
-import { SETTINGS_GROUPS, type SettingsGroup } from '@usagii/shared';
+import { type ProjectSharing, SETTINGS_GROUPS, type SettingsGroup } from '@usagii/shared';
 import { openProfileDb } from './open';
+import { createSharedProjects, keyOf, type ProjectRow } from './shared-projects';
+import { createSharedSessions, type SharedSessionsPlace } from './shared-sessions';
 import { AUTO_TITLES_META_KEY } from './thread-ops-store';
 import type { WorkerRequest } from './worker-client';
 
@@ -40,6 +42,14 @@ const OWN_KEY = 'profile.onlyHere';
 /** Row of the shared database that says it was filled. */
 const FILLED_KEY = 'profile.sharedFilled';
 
+/** How long sessions may keep the profile from opening; the rest follows in pieces. */
+const OPEN_MS = 1_500;
+const PIECE_MS = 100;
+/** The host gives a closing engine a few seconds in all. */
+const CLOSE_MS = 2_000;
+/** After a change, before the session goes to the shared database. */
+const PUSH_AFTER_MS = 1_500;
+
 /** The settings a finished request may have changed. */
 export function changedPart(request: WorkerRequest): Part | undefined {
   switch (request.op) {
@@ -77,6 +87,13 @@ export interface OpenSharedSettings {
   readonly how: 'take' | 'give' | 'restart';
   /** Only Default may fill a shared database that is still empty. */
   readonly mayFill: boolean;
+  readonly sessions: SharedSessionsPlace;
+}
+
+/** Ids of the projects all profiles have, and of those whose sessions they have too. */
+export interface SharedProjectIds {
+  readonly projects: readonly string[];
+  readonly withSessions: readonly string[];
 }
 
 export interface SharedSettingsStore {
@@ -84,6 +101,24 @@ export interface SharedSettingsStore {
   open(input: OpenSharedSettings): boolean;
   own(): SettingsGroup[];
   setOwn(input: { readonly group: SettingsGroup; readonly own: boolean }): SettingsGroup[];
+  projects(): SharedProjectIds;
+  setProject(input: {
+    readonly projectId: string;
+    readonly share: ProjectSharing;
+    /** Names of the variables this profile set for it. */
+    readonly envNames: readonly string[];
+  }): SharedProjectIds;
+  /** Brings some sessions of other profiles that had no time while opening. */
+  pullSome(): { readonly arrived: number; readonly left: number };
+  /** Which sessions belong to which project, by project id. */
+  sessionHomes(): Record<string, string[]>;
+  /** Names of the variables other profiles set for a shared project. */
+  envNames(input: { readonly rootPath: string }): string[];
+  changeEnvNames(input: {
+    readonly rootPath: string;
+    readonly add: readonly string[];
+    readonly remove: readonly string[];
+  }): void;
 }
 
 /**
@@ -96,14 +131,29 @@ export interface SharedSettingsStore {
  * - A group in `own` is copied in neither direction. Making it the profile's own changes nothing; giving that up brings
  *   the shared values back.
  * - A copy that fails never fails the save it belongs to.
+ * - Single projects are shared too, through `createSharedProjects`, and their sessions through
+ *   `createSharedSessions`: a session goes to the shared database soon after it changed, at the latest on `close`.
  * - Secrets, sign-ins, MCP servers, integrations, plugins, computer use, usage and project settings are never copied.
  * @consumers `sqlite-worker.ts` (`sharedOp`), `packages/engine/test/shared-settings.test.ts`
  */
 export function createSharedSettingsStore(
   db: Database,
   now: () => number = Date.now,
-): SharedSettingsStore & { mirror(part: Part): void } {
+): SharedSettingsStore & {
+  mirror(part: Part): void;
+  projectsChanged(): void;
+  /** After every request: shares the sessions it changed, a little later. */
+  noteChange(): void;
+  /** Shares what is left. */
+  close(): void;
+} {
   let isOpen = false;
+  let sessions: ReturnType<typeof createSharedSessions> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let changesSeen = 0;
+  /** Could not be brought in; not tried again before the next start. */
+  const stuck = new Set<string>();
+  const projects = createSharedProjects(db, now);
 
   const own = (): SettingsGroup[] => {
     const row = db
@@ -135,8 +185,67 @@ export function createSharedSettingsStore(
     return PARTS.filter((part) => !mine.includes(part));
   };
 
+  const changes = (): number =>
+    db.query<{ n: number }, []>('SELECT total_changes() AS n').get()?.n ?? 0;
+  const failed = (id: string, error: unknown): void =>
+    console.warn(
+      `[shared-sessions] ${id} not shared: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  /** Works through sessions until the time is up; returns how many are left. */
+  const each = (ids: readonly string[], until: number, work: (id: string) => void): number => {
+    for (const [index, id] of ids.entries()) {
+      if (index > 0 && Date.now() >= until) return ids.length - index;
+      try {
+        work(id);
+      } catch (error) {
+        failed(id, error);
+      }
+    }
+    return 0;
+  };
+  const pushSome = (until: number): number =>
+    each(sessions?.toPush() ?? [], until, (id) => sessions?.push(id));
+  const pullSome = (until: number): { arrived: number; left: number } => {
+    let arrived = 0;
+    const { known, fresh } = sessions?.toPull() ?? { known: [], fresh: [] };
+    const pull = (id: string): void => {
+      stuck.add(id);
+      if (!sessions?.pull(id)) return;
+      stuck.delete(id);
+      arrived += 1;
+    };
+    const waiting = (ids: readonly string[]) => ids.filter((id) => !stuck.has(id));
+    // Someone could go on writing in an old copy, so these don't wait.
+    each(waiting(known), Number.POSITIVE_INFINITY, pull);
+    const left = each(waiting(fresh), until, pull);
+    return { arrived, left };
+  };
+  const shareLater = (delay: number): void => {
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      try {
+        const left = pushSome(Date.now() + PIECE_MS);
+        changesSeen = changes();
+        if (left > 0) shareLater(20);
+      } catch (error) {
+        failed('sessions', error);
+      }
+    }, delay);
+  };
+  const ids = (): SharedProjectIds => {
+    const withSessions = sessions?.sharing() ?? new Set<string>();
+    return {
+      projects: projects.list(),
+      withSessions: db
+        .query<ProjectRow, []>('SELECT project_id, root_path, distro FROM main.project')
+        .all()
+        .filter((row) => withSessions.has(keyOf(row)))
+        .map((row) => row.project_id),
+    };
+  };
+
   return {
-    open({ path, how, mayFill }) {
+    open({ path, how, mayFill, sessions: place }) {
       if (!isOpen) {
         // Brings its schema up to date first: the rows are copied column by column.
         openProfileDb(path).db.close();
@@ -147,17 +256,32 @@ export function createSharedSettingsStore(
         const isFilled =
           db.query('SELECT 1 FROM shared.app_setting WHERE key = ?1').get(FILLED_KEY) !== null;
         if (isFilled || mayFill) {
+          sessions = createSharedSessions(db, now, place);
+          if (how === 'restart') sessions.clear();
+          else {
+            sessions.comeHome();
+            // Before the projects: one whose last session leaves may leave as well.
+            sessions.sendHome();
+          }
           db.transaction(() => {
             if (how === 'restart') put('main', OWN_KEY, []);
             // The first time everything goes over, so a group that is separate here still has something to share.
             if (!isFilled || how === 'restart') copy('main', PARTS);
             else copy(how === 'give' ? 'main' : 'shared', sharedParts());
+            if (how === 'restart') projects.clear();
+            projects.sync();
             put('shared', FILLED_KEY, true);
           })();
+          stuck.clear();
+          pullSome(Date.now() + OPEN_MS);
           isOpen = true;
+          shareLater(PUSH_AFTER_MS);
         }
       } finally {
-        if (!isOpen) db.run('DETACH DATABASE shared');
+        if (!isOpen) {
+          sessions = undefined;
+          db.run('DETACH DATABASE shared');
+        }
       }
       return isOpen;
     },
@@ -170,6 +294,46 @@ export function createSharedSettingsStore(
         if (!isOwn) copy('shared', [group]);
       })();
       return own();
+    },
+    projects: () => (isOpen ? ids() : { projects: [], withSessions: [] }),
+    setProject({ projectId, share, envNames }) {
+      if (!isOpen) return { projects: [], withSessions: [] };
+      const project = db
+        .query<ProjectRow, [string]>(
+          'SELECT project_id, root_path, distro FROM main.project WHERE project_id = ?1',
+        )
+        .get(projectId);
+      if (project) {
+        db.transaction(() => projects.set(projectId, share !== 'nothing', envNames))();
+        sessions?.setSharing(keyOf(project), share === 'sessions');
+        shareLater(0);
+      }
+      return ids();
+    },
+    pullSome: () => (isOpen ? pullSome(Date.now() + PIECE_MS) : { arrived: 0, left: 0 }),
+    sessionHomes: () => (isOpen && sessions ? sessions.homes() : {}),
+    noteChange() {
+      if (isOpen && !timer && changes() !== changesSeen) shareLater(PUSH_AFTER_MS);
+    },
+    close() {
+      clearTimeout(timer);
+      timer = undefined;
+      if (isOpen) pushSome(Date.now() + CLOSE_MS);
+      isOpen = false;
+    },
+    envNames: ({ rootPath }) => (isOpen ? projects.envNames(rootPath) : []),
+    changeEnvNames({ rootPath, add, remove }) {
+      if (isOpen) db.transaction(() => projects.changeEnvNames(rootPath, add, remove))();
+    },
+    projectsChanged() {
+      if (!isOpen) return;
+      try {
+        db.transaction(projects.settle)();
+      } catch (error) {
+        console.warn(
+          `[shared-projects] change not noted: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     },
     mirror(part) {
       if (!isOpen) return;

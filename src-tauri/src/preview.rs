@@ -926,7 +926,7 @@ fn ensure_preview_preconditions(
     let parsed_url = tauri::Url::parse(initial_url)
         .map_err(|_| "forbidden_target".to_string())?
         .to_string();
-    let preview_dir = crate::open_profile::open_browser_dir(preview_base_dir);
+    let preview_dir = crate::open_profile::open_browser_dir(preview_base_dir)?;
     validate_preview_data_directory(main_data_dir, &preview_dir)?;
     let args = production_preview_browser_args();
     if args.contains("--remote-debugging-port") {
@@ -1487,6 +1487,7 @@ mod tests {
     }
 
     fn main_and_preview_dirs() -> (PathBuf, PathBuf) {
+        crate::open_profile::set(None);
         let base = PathBuf::from(r"C:\app");
         (base.join("main-webview2"), base)
     }

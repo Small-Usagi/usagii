@@ -17,6 +17,7 @@ import {
   initialArgumentValues,
   missingArgumentNames,
 } from '../src/features/composer/ComposerArgumentsBar';
+import { ComposerTriggerPopover } from '../src/features/composer/ComposerTriggerPopover';
 import { customCommandRegistration } from '../src/features/composer/custom-commands';
 import {
   QueuedFollowUpStrip,
@@ -84,11 +85,65 @@ describe('MentionProviderRegistry trigger providers', () => {
     expect(files.map((r) => r.ref)).toEqual(['!file:src/auth.ts']);
   });
 
-  test('# lists threads by slug and references the picked thread by id', async () => {
+  test('# lists sessions by title, finds them by typed words, and references the picked one by id', async () => {
     const { registry } = makeRegistry();
-    const rows = await registry.search('#', 'auth');
-    expect(rows[0]?.label).toBe('auth-refactor-plan');
-    expect(rows[0]?.ref).toBe('#thread:t-1');
+    for (const typed of ['auth', 'auth-refactor', 'refactor']) {
+      const rows = await registry.search('#', typed);
+      expect(rows[0]?.label).toBe('Auth Refactor Plan');
+      expect(rows[0]?.ref).toBe('#thread:t-1');
+    }
+  });
+
+  test('a custom subagent and a commit show their names and are found by name or id', async () => {
+    const registry = createMentionProviderRegistry();
+    bindComposerMentionProviders(registry, {
+      agents: () => [{ id: 'custom-3', name: 'Release checker' }],
+      commits: () => [{ oid: 'a1b2c3d4e5f6a7b8', subject: 'Fix the login' }],
+    });
+    for (const typed of ['release', 'custom-3']) {
+      const [agent] = await registry.search('@', typed);
+      expect(agent).toMatchObject({ label: 'Release checker', ref: '@custom-3' });
+    }
+    for (const typed of ['commit:login', 'commit:a1b2']) {
+      const [commit] = await registry.search('!', typed);
+      expect(commit).toMatchObject({
+        label: 'Fix the login',
+        detail: 'a1b2c3d4e5f6',
+        ref: '!commit:a1b2c3d4e5f6',
+      });
+    }
+  });
+
+  test('the menu shows names, and what to type only for a kind of context', () => {
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ComposerTriggerPopover
+          open
+          prefix="#"
+          candidates={[
+            { id: 'a', prefix: '#', kind: 'thread', ref: '#thread:01JABC', label: 'Fix the login' },
+            {
+              id: 'b',
+              prefix: '!',
+              kind: 'file',
+              ref: '!file:',
+              label: 'file',
+              detail: 'Files',
+              scope: true,
+            },
+          ]}
+          activeIndex={0}
+          anchorEl={() => undefined}
+          onHover={() => undefined}
+          onPick={() => undefined}
+          onClose={() => undefined}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const rows = [...view.baseElement.querySelectorAll('[role="option"]')].map(
+      (row) => row.textContent,
+    );
+    expect(rows).toEqual(['#Fix the login', '!Files!file']);
   });
 
   test('$ lists the skills that exist; projects are disabled hints; branches bind in git', async () => {

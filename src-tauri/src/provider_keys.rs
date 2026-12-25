@@ -426,7 +426,7 @@ impl<B: SecretBackend> ProfileBackend<B> {
     /// The entry's name in the store; `None` when this store has nothing for the profile.
     fn slot(&self, user: &str) -> Result<Option<String>, VaultError> {
         let profile = (self.profile)().ok_or(VaultError::Backend)?;
-        if profile == crate::open_profile::DEFAULT_PROFILE {
+        if profile.eq_ignore_ascii_case(crate::open_profile::DEFAULT_PROFILE) {
             return Ok(Some(user.to_string()));
         }
         Ok((!self.default_only).then(|| format!("@{profile}/{user}")))
@@ -472,7 +472,7 @@ fn forget_keys(backend: impl SecretBackend, profile: &str) -> Result<(), VaultEr
 
 /// Deletes every key of a profile that is being deleted. Never Default's.
 pub fn forget_profile(profile: &str) -> Result<(), VaultError> {
-    if profile == crate::open_profile::DEFAULT_PROFILE {
+    if profile.eq_ignore_ascii_case(crate::open_profile::DEFAULT_PROFILE) {
         return Err(VaultError::Backend);
     }
     forget_keys(KeyringBackend, profile)

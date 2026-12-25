@@ -20555,6 +20555,18 @@ span.ura-thinking-detail {
   white-space: nowrap;
 }
 
+/* A session's title or a commit's subject: words, not something to type. */
+.ura-slash-command[data-name] {
+  min-width: 0;
+  overflow: hidden;
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+.ura-slash-command[data-name] + .ura-slash-description {
+  flex: 0 1 auto;
+}
+
 .ura-slash-command mark {
   background: transparent;
   color: var(--ura-accent-fg);

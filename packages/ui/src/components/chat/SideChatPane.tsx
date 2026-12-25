@@ -22,10 +22,11 @@ import {
 import { type ChatSession, type HydratedTurn, withoutSessionContext } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
-import { type GithubMention, githubLabels, openGithubAttach } from '../../lib/github-attach';
+import { type GithubMention, openGithubAttach } from '../../lib/github-attach';
 import { decodeImageDimensionsFromBase64 } from '../../lib/image-dimensions';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
+import { sentReferences } from '../../lib/sent-references';
 import {
   getOrCreateSideModelSelection,
   type SideModelSelection,
@@ -1108,7 +1109,7 @@ function SideChatTurnView(props: {
               />
             )}
           </For>
-          <MessageText text={props.prompt} github={githubLabels(props.turn.prompt)} />
+          <MessageText text={props.prompt} references={sentReferences(props.turn.prompt)} />
         </div>
         <Show when={startedTime()}>
           {(time) => <span class="ura-chat-user-meta ura-chat-user-time">{time()}</span>}

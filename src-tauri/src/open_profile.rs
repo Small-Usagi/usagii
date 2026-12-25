@@ -22,12 +22,20 @@ pub const DEFAULT_PROFILE: &str = "default";
 static OPEN: RwLock<Option<String>> = RwLock::new(None);
 
 /// An engine from before profiles names none: it has Default open.
+/// An explicit but invalid id is rejected instead of silently binding to Default.
 pub fn set(id: Option<&str>) {
-    let id = id
-        .filter(|id| preview::sanitize_profile_id(id).is_ok())
-        .unwrap_or(DEFAULT_PROFILE);
+    let resolved = match id {
+        None => Some(DEFAULT_PROFILE.to_string()),
+        Some(raw) => match preview::sanitize_profile_id(raw) {
+            Ok(valid) => Some(valid),
+            Err(err) => {
+                eprintln!("usagii: ignoring invalid profile id from engine: {err}");
+                None
+            }
+        },
+    };
     if let Ok(mut open) = OPEN.write() {
-        *open = Some(id.to_string());
+        *open = resolved;
     }
 }
 
@@ -39,21 +47,23 @@ pub fn get() -> Option<String> {
 pub fn browser_dir(base_dir: &Path, id: Option<&str>) -> PathBuf {
     let default = preview::preview_data_directory(base_dir);
     match id {
-        Some(id) if id != DEFAULT_PROFILE => default.join("profiles").join(id),
+        Some(id) if !id.eq_ignore_ascii_case(DEFAULT_PROFILE) => default.join("profiles").join(id),
         _ => default,
     }
 }
 
-/// The open profile's browser folder.
-pub fn open_browser_dir(base_dir: &Path) -> PathBuf {
-    browser_dir(base_dir, get().as_deref())
+/// The open profile's browser folder; fails closed until the first `hello.ack` names a profile.
+pub fn open_browser_dir(base_dir: &Path) -> Result<PathBuf, String> {
+    let id = get().ok_or_else(|| "profile_unknown".to_string())?;
+    Ok(browser_dir(base_dir, Some(&id)))
 }
 
 /// Removes the API keys and browser data of a profile that is about to be deleted.
 pub fn forget(base_dir: &Path, args: &Value) -> Result<Value, String> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
     let id = preview::sanitize_profile_id(id)?;
-    if id.eq_ignore_ascii_case(DEFAULT_PROFILE) || get().as_deref() == Some(id.as_str()) {
+    let open = get().ok_or_else(|| "profile_unknown".to_string())?;
+    if id.eq_ignore_ascii_case(DEFAULT_PROFILE) || open.eq_ignore_ascii_case(&id) {
         return Err("profile_open".to_string());
     }
     let dir = browser_dir(base_dir, Some(&id));

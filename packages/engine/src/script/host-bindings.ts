@@ -578,7 +578,7 @@ function fallbackScanWorktree(
     if (st.isSymbolicLink()) return;
     if (st.isDirectory()) {
       const name = basename(dirOrFile);
-      if (name === '.git' || name === 'node_modules') return;
+      if (name === '.git' || name === 'node_modules' || isEnvFileName(name)) return;
       for (const entry of readdirSync(dirOrFile)) {
         if (matches.length >= maxResults) return;
         walk(resolve(dirOrFile, entry));

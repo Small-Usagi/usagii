@@ -6,7 +6,6 @@ import {
   type GithubExtra,
   type GithubItem,
   type GithubKind,
-  parseUserTurnEnvelope,
 } from '@usagii/shared';
 import type { AppRpc } from './app-rpc';
 import type { MentionDraftPart } from './ordered-draft';
@@ -57,6 +56,7 @@ export function createGithubClient(rpc: AppRpc) {
   const prefix = crypto.randomUUID().slice(0, 8);
   let seq = 0;
   const waiting = new Map<string, (data: never) => void>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   const settle = (data: GithubFound | GithubRead): void => {
     waiting.get(data.id)?.(data as never);
   };
@@ -71,10 +71,12 @@ export function createGithubClient(rpc: AppRpc) {
     return new Promise<T>((resolve) => {
       const done = (data: T): void => {
         clearTimeout(timer);
+        timers.delete(timer);
         waiting.delete(id);
         resolve(data);
       };
       const timer = setTimeout(() => done(failed(id)), ANSWER_TIMEOUT_MS);
+      timers.add(timer);
       waiting.set(id, done);
       call(id).catch(() => {
         if (waiting.has(id)) done(failed(id));
@@ -105,6 +107,8 @@ export function createGithubClient(rpc: AppRpc) {
       ),
     dispose: (): void => {
       for (const stop of off) stop();
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       waiting.clear();
     },
   };
@@ -125,27 +129,6 @@ export function githubRefLabel(target: string): string {
   const path = decodeComposerRefArg(target);
   const cut = path.lastIndexOf('/');
   return `${path.slice(0, Math.max(0, cut))}#${path.slice(cut + 1)}`;
-}
-
-/** Titles of the pull requests and issues that went along with a message, by their reference. */
-export function githubLabels(prompt: string): ReadonlyMap<string, string> {
-  return new Map(
-    parseUserTurnEnvelope(prompt)
-      .refs.filter((ref) => ref.kind === 'pr' || ref.kind === 'issue')
-      .map((ref) => [
-        ref.ref,
-        ref.label ?? githubRefLabel(ref.ref.slice(ref.ref.indexOf(':') + 1)),
-      ]),
-  );
-}
-
-/** The words of a message, with the title of each attached pull request or issue instead of its reference. */
-export function promptWithTitles(prompt: string): string {
-  const titles = githubLabels(prompt);
-  return parseUserTurnEnvelope(prompt).prompt.replace(
-    /(?<!\S)!(?:pr|issue):(?:[\w.-]+\/){0,2}\d+/g,
-    (ref) => titles.get(ref) ?? ref,
-  );
 }
 
 export function githubMention(

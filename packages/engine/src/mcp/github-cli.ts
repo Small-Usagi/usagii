@@ -26,7 +26,12 @@ function findGh(): string | null {
 
 function ghEnv(): Record<string, string | undefined> {
   // A token in the environment would hide who is signed in.
-  const { GH_TOKEN: _a, GITHUB_TOKEN: _b, ...env } = process.env;
+  const env: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    const upper = key.toUpperCase();
+    if (upper === 'GH_TOKEN' || upper === 'GITHUB_TOKEN') continue;
+    env[key] = value;
+  }
   return { ...env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' };
 }
 

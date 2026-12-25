@@ -51,7 +51,13 @@ const APP: Record<string, Record<string, unknown>> = {
   agents: { defaultId: 'builder', agents: [...BUILTIN_AGENTS] },
 };
 
-function mount(options: { readonly projects?: boolean; readonly rulesFail?: boolean } = {}) {
+function mount(
+  options: {
+    readonly projects?: boolean;
+    readonly rulesFail?: boolean;
+    readonly missing?: readonly string[];
+  } = {},
+) {
   const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>({});
   const settings = {
     setting: (key: string) => ({
@@ -84,6 +90,7 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
 
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   let names: string[] = ['API_URL'];
+  const missingNow = () => (options.missing ?? []).filter((name) => !names.includes(name));
   const rpc = {
     call: async (method: string, params: Record<string, unknown>) => {
       calls.push({ method, params });
@@ -94,13 +101,13 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
           if (options.rulesFail) throw new AppCallError('changed_on_disk', 'changed');
           return { text: params.text, revision: 'r2' };
         case 'project.env':
-          return { names };
+          return { names, missing: missingNow() };
         case 'project.setEnv':
           names = [...names.filter((name) => name !== params.from), params.name as string];
-          return { names };
+          return { names, missing: missingNow() };
         case 'project.removeEnv':
           names = names.filter((name) => name !== params.name);
-          return { names };
+          return { names, missing: missingNow() };
         case 'mcp.list':
           return {
             servers: [
@@ -279,6 +286,27 @@ describe('ProjectPage', () => {
       params: { project: TWO, name: 'STAGE', value: 'x' },
     });
     expect((page.view.getByLabelText('Value of STAGE') as HTMLInputElement).value).toBe('');
+  });
+
+  test('a variable only another profile has asks for its value, and leaves the row alone until then', async () => {
+    const page = mount({ missing: ['TOKEN'] });
+    await settle();
+    const value = page.view.getByLabelText('Value of TOKEN') as HTMLInputElement;
+    expect(value.placeholder).toBe('Set in another profile. Enter a value');
+    fireEvent.keyDown(value, { key: 'Enter' });
+    await settle();
+    expect(page.view.queryByRole('alert')).toBeNull();
+    expect(page.calls.some((call) => call.method === 'project.setEnv')).toBe(false);
+    fireEvent.input(value, { target: { value: 'x' } });
+    fireEvent.keyDown(value, { key: 'Enter' });
+    await settle();
+    expect(page.calls).toContainEqual({
+      method: 'project.setEnv',
+      params: { project: TWO, name: 'TOKEN', value: 'x' },
+    });
+    expect((page.view.getByLabelText('Value of TOKEN') as HTMLInputElement).placeholder).toBe(
+      'Saved. Type to replace',
+    );
   });
 
   test('checks need a command first and are saved for the shown project', async () => {

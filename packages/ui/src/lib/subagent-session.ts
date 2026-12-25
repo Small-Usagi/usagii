@@ -93,7 +93,7 @@ function errorMessage(err: unknown): string {
  * @primitive createSubagentSession
  * @invariants
  * - Subscribes to unsolicited `subagent.update` frames (already deduped by envelope id in
- *   `engine-ipc.ts` `subscribeSubagent`) and upserts them per `threadId`, ordered by `startedAt`.
+ *   the `PushFrameBus` behind `subscribeSubagent`) and upserts them per `threadId`, ordered by `startedAt`.
  *   Identical repeats are no-ops (no signal churn), and an update that would move a settled run
  *   (`completed` / `failed` / `cancelled`) back to `pending` / `running` is ignored.
  * - `loadThread` treats the engine's `subagent.list` as authoritative: runs it no longer lists are

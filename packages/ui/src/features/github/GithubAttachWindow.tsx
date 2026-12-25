@@ -121,10 +121,16 @@ export function GithubAttachWindow(props: GithubAttachWindowProps): JSX.Element 
 
   createEffect(words, (text) => {
     if (!text) return undefined;
+    let active = true;
     const timer = setTimeout(() => {
-      void client.find(chat, text).then((result) => setFound({ query: text, result }));
+      void client.find(chat, text).then((result) => {
+        if (active) setFound({ query: text, result });
+      });
     }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   });
 
   const stopEvents = rpc.on('github.signIn', ({ state, code }) => {
@@ -176,6 +182,7 @@ export function GithubAttachWindow(props: GithubAttachWindowProps): JSX.Element 
   const isPicked = (item: GithubItem): boolean =>
     picks().some((pick) => githubKey(pick.item) === githubKey(item));
   const drop = (item: GithubItem): void => {
+    setAttaching(false);
     setPicks((all) => all.filter((pick) => githubKey(pick.item) !== githubKey(item)));
   };
   const failedPick = (): Pick | undefined =>
