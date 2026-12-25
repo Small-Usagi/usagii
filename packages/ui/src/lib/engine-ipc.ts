@@ -27,7 +27,8 @@ export type ListenFn = (event: string, handler: (payload: unknown) => void) => P
 export const GENUI_FRAME_EVENT = 'usagii:genui-frame';
 /** Shell -> UI engine link state (`src-tauri/src/lib.rs` `ENGINE_STATUS_EVENT`). */
 export const ENGINE_STATUS_EVENT = 'usagii:engine-status';
-export type EngineLinkStatus = 'reconnecting' | 'online';
+/** `switching`: another profile opens, and the page reloads when its engine is up. */
+export type EngineLinkStatus = 'reconnecting' | 'switching' | 'online';
 
 /**
  * Emitted by the Rust supervisor (`supervisor::ENGINE_RECONNECTED_EVENT`) when it re-establishes
@@ -1077,7 +1078,7 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     async getEngineStatus(): Promise<EngineLinkStatus> {
       const raw = await invoke('engine_link_status');
-      return raw === 'reconnecting' ? 'reconnecting' : 'online';
+      return raw === 'reconnecting' || raw === 'switching' ? raw : 'online';
     },
 
     subscribeEngineStatus(listener: (status: EngineLinkStatus) => void): () => void {
@@ -1086,7 +1087,7 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       let unlisten: (() => void) | undefined;
       void listen(ENGINE_STATUS_EVENT, (raw) => {
         if (disposed) return;
-        if (raw === 'reconnecting' || raw === 'online') listener(raw);
+        if (raw === 'reconnecting' || raw === 'switching' || raw === 'online') listener(raw);
       }).then(
         (fn) => {
           if (disposed) fn();

@@ -353,6 +353,13 @@ impl WindowStateManager {
         self.close_flush_notify.notify_one();
     }
 
+    /// Lets the UI finish pending work before its page is reloaded; waits at most `limit`.
+    pub async fn flush_ui(&self, app: &tauri::AppHandle, limit: Duration) {
+        if app.emit_to("main", APP_BEFORE_CLOSE_EVENT, ()).is_ok() {
+            let _ = tokio::time::timeout(limit, self.close_flush_notify.notified()).await;
+        }
+    }
+
     /// Handles `WindowEvent::CloseRequested` for `"main"` with a bounded `150 ms` UI flush wait.
     /// Returns `true` if close should be intercepted once for async flush, `false` if already closing.
     pub fn handle_close_requested(self: &Arc<Self>, window: &WebviewWindow) -> bool {

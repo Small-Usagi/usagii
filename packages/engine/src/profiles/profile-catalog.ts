@@ -41,6 +41,8 @@ const listFileSchema = z
   .strictObject({
     version: z.literal(1),
     activeId: profileIdSchema,
+    lastGoodId: profileIdSchema.optional(),
+    unfinishedStarts: z.int().nonnegative().optional(),
     profiles: z.array(ProfileSchema).max(MAX_PROFILES),
   })
   .refine(({ profiles }) => profiles.every(({ id }) => id === id.toLowerCase()))
@@ -48,6 +50,10 @@ const listFileSchema = z
 
 interface ListState {
   readonly activeId: string;
+  /** The last profile an engine started with. */
+  readonly lastGoodId?: string | undefined;
+  /** Starts of the active profile that never got ready, counting one that is under way. */
+  readonly unfinishedStarts?: number | undefined;
   readonly profiles: readonly Profile[];
 }
 
@@ -59,7 +65,9 @@ export interface ProfileLook {
 
 function readList(file: string): ListState | undefined {
   try {
-    const { activeId, profiles } = listFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const { activeId, lastGoodId, unfinishedStarts, profiles } = listFileSchema.parse(
+      JSON.parse(readFileSync(file, 'utf8')),
+    );
     const own = profiles.find(({ id }) => id === DEFAULT_PROFILE_ID) ?? DEFAULT_PROFILE;
     const all = [
       { ...own, isDefault: true },
@@ -69,6 +77,8 @@ function readList(file: string): ListState | undefined {
     ];
     return {
       activeId: all.some(({ id }) => id === activeId) ? activeId : DEFAULT_PROFILE_ID,
+      lastGoodId,
+      unfinishedStarts,
       profiles: all,
     };
   } catch {
@@ -104,7 +114,11 @@ function newId(name: string): string {
  *   has the app's real schema. Default keeps the path it always had; nothing is moved.
  * - `sharedDir` is Default's folder. What belongs to the computer (installed harnesses, their checks, model facts,
  *   the process ledger) stays there for every profile. Anything that depends on an account never goes there.
- * - `openId` is the profile this engine opened and never changes. `activeId` is the one the next start opens.
+ * - `openId` is the profile this engine opened. Only `beginStart` may change it, before anything is open.
+ *   `activeId` is the one the next start opens.
+ * - A profile that can't start doesn't lock the user out: `beginStart` then opens the last one that worked, or else
+ *   Default, and `failedId` names the other. A newly chosen profile gets one try; the one that worked last time gets
+ *   two, because the app may have been closed while it was starting. With only Default nothing is written.
  * - `profiles.json` is replaced as a whole and has a copy beside it. A damaged list is read from the copy, or else
  *   Default opens; the damaged file is kept and no profile folder is touched.
  * - Default and the open profile can't be deleted. A folder in use makes the deletion fail with nothing changed.
@@ -114,7 +128,8 @@ function newId(name: string): string {
  */
 export class ProfileCatalog {
   readonly sharedDir: string;
-  readonly openId: string;
+  private opened: string;
+  private failed: string | undefined;
   private readonly profilesDir: string;
   private readonly file: string;
   private state: ListState;
@@ -140,7 +155,48 @@ export class ProfileCatalog {
         activeId: DEFAULT_PROFILE_ID,
         profiles: [DEFAULT_PROFILE],
       };
-    this.openId = this.state.activeId;
+    this.opened = this.state.activeId;
+  }
+
+  get openId(): string {
+    return this.opened;
+  }
+
+  /** The profile that could not start, until the user closes the message. */
+  get failedId(): string | undefined {
+    return this.failed;
+  }
+
+  dismissFailed(): void {
+    this.failed = undefined;
+  }
+
+  /** Call before opening `openId`, and `endStart` once the engine answers. */
+  beginStart(): void {
+    if (this.state.profiles.length < 2) return;
+    const { activeId, lastGoodId, unfinishedStarts = 0 } = this.state;
+    let next = activeId;
+    if (unfinishedStarts >= (lastGoodId === activeId ? 2 : 1)) {
+      const known = this.state.profiles.some(({ id }) => id === lastGoodId);
+      next = known && lastGoodId && lastGoodId !== activeId ? lastGoodId : DEFAULT_PROFILE_ID;
+      if (next !== activeId) this.failed = activeId;
+    }
+    this.save({
+      ...this.state,
+      activeId: next,
+      unfinishedStarts: next === activeId ? unfinishedStarts + 1 : 1,
+    });
+    this.opened = next;
+  }
+
+  /** `ready: false` when the engine was asked to stop before it was done: that is no failure. */
+  endStart(ready: boolean): void {
+    if (!this.state.unfinishedStarts) return;
+    this.save({
+      ...this.state,
+      unfinishedStarts: undefined,
+      lastGoodId: ready ? this.opened : this.state.lastGoodId,
+    });
   }
 
   get activeId(): string {
@@ -161,7 +217,8 @@ export class ProfileCatalog {
   /** Chooses the profile the next start opens. */
   setActive(id: string): void {
     this.find(id);
-    if (id !== this.state.activeId) this.save({ ...this.state, activeId: id });
+    if (id === this.state.activeId) return;
+    this.save({ ...this.state, activeId: id, unfinishedStarts: undefined });
   }
 
   create(look: ProfileLook): Profile {
@@ -208,6 +265,7 @@ export class ProfileCatalog {
       if (exists) renameSync(aside, folder);
       throw error;
     }
+    if (this.failed === id) this.failed = undefined;
     if (exists) await rm(aside, { recursive: true, force: true }).catch(() => undefined);
   }
 

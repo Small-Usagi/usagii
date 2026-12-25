@@ -28,6 +28,7 @@ pub mod preview_events;
 pub mod preview_tabs;
 pub mod private_key;
 pub mod protocol;
+pub mod profile_switch;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
@@ -165,7 +166,7 @@ fn resolve_engine_spawn() -> (EngineSpawnConfig, bool) {
     (cfg, cfg!(debug_assertions))
 }
 
-/// Tauri event emitted to `"main"` with the engine link state: `"reconnecting"` or `"online"`.
+/// Tauri event emitted to `"main"` with the engine link state: `"reconnecting"`, `"switching"` or `"online"`.
 pub const ENGINE_STATUS_EVENT: &str = "usagii:engine-status";
 /// Engine (re)start attempts before the shell gives up and quits ("no engine = no shell").
 const ENGINE_START_ATTEMPTS: u32 = 3;
@@ -178,6 +179,8 @@ const WATCHDOG_RESTART_WINDOW: std::time::Duration = std::time::Duration::from_s
 #[derive(Default)]
 struct EngineStatusState {
     reconnecting: std::sync::atomic::AtomicBool,
+    /// The user opened another profile: the engine stops on purpose and comes back with that one.
+    switching: std::sync::atomic::AtomicBool,
 }
 
 impl EngineStatusState {
@@ -186,8 +189,26 @@ impl EngineStatusState {
             .store(reconnecting, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// `false` when a switch is already under way.
+    fn begin_switch(&self) -> bool {
+        !self
+            .switching
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn end_switch(&self) {
+        self.switching
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn is_switching(&self) -> bool {
+        self.switching.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn as_str(&self) -> &'static str {
-        if self.reconnecting.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.is_switching() {
+            "switching"
+        } else if self.reconnecting.load(std::sync::atomic::Ordering::SeqCst) {
             "reconnecting"
         } else {
             "online"
@@ -368,10 +389,13 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     continue;
                 }
             }
-            if sup.engine_pid() != Some(pid) {
+            let switching = app
+                .try_state::<EngineStatusState>()
+                .is_some_and(|status| status.is_switching());
+            if !switching && sup.engine_pid() != Some(pid) {
                 continue; // replaced by a newer engine (stale restart): watch that one
             }
-            if sup.exit_was_expected() {
+            if !switching && sup.exit_was_expected() {
                 return; // the shell is quitting the engine itself
             }
 
@@ -382,7 +406,7 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
             {
                 recent_restarts.pop_front();
             }
-            if recent_restarts.len() >= WATCHDOG_MAX_RESTARTS {
+            if !switching && recent_restarts.len() >= WATCHDOG_MAX_RESTARTS {
                 let app = app.clone();
                 let detail = format!(
                     "The engine crashed {WATCHDOG_MAX_RESTARTS} times within {} seconds.",
@@ -391,13 +415,14 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                 let _ = tokio::task::spawn_blocking(move || engine_fatal(&app, &detail)).await;
                 return;
             }
-            recent_restarts.push_back(now);
-
-            eprintln!("usagii: engine {pid} exited unexpectedly; restarting");
-            if let Some(status) = app.try_state::<EngineStatusState>() {
-                status.set_reconnecting(true);
+            if !switching {
+                recent_restarts.push_back(now);
+                eprintln!("usagii: engine {pid} exited unexpectedly; restarting");
+                if let Some(status) = app.try_state::<EngineStatusState>() {
+                    status.set_reconnecting(true);
+                }
+                let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "reconnecting");
             }
-            let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "reconnecting");
             match start_engine_with_retries(&sup).await {
                 Ok(info) => {
                     if let Some(vault) = app.try_state::<provider_keys::SystemKeyVault>() {
@@ -406,7 +431,12 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     if let Some(status) = app.try_state::<EngineStatusState>() {
                         status.set_reconnecting(false);
                     }
-                    let _ = tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "online");
+                    if switching {
+                        profile_switch::finish(&app);
+                    } else {
+                        let _ =
+                            tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "online");
+                    }
                 }
                 Err(err) => {
                     let app = app.clone();
@@ -1473,13 +1503,21 @@ async fn tab_close(
     tab_id: String,
 ) -> Result<(), String> {
     require_main_caller(&webview)?;
-    if !preview_tabs::is_preview_tab_label(&tab_id) {
+    close_preview_tab(&app, &state, &tab_id)
+}
+
+pub(crate) fn close_preview_tab(
+    app: &tauri::AppHandle,
+    state: &TabRuntimeState,
+    tab_id: &str,
+) -> Result<(), String> {
+    if !preview_tabs::is_preview_tab_label(tab_id) {
         return Err("forbidden_target".to_string());
     }
     #[cfg(windows)]
     {
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
-            bridge.stop_for_target(&app, &tab_id);
+            bridge.stop_for_target(app, tab_id);
         }
         let base_dir = app
             .path()
@@ -1491,8 +1529,8 @@ async fn tab_close(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())
-            .and_then(|mut registry| manager.close_tab(&mut registry, &tab_id));
-        state.remove_suspend_lock(&tab_id);
+            .and_then(|mut registry| manager.close_tab(&mut registry, tab_id));
+        state.remove_suspend_lock(tab_id);
         closed?;
     }
     #[cfg(not(windows))]
@@ -1502,8 +1540,8 @@ async fn tab_close(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())
-            .and_then(|mut registry| preview_tabs::tab_close(&mut registry, &tab_id));
-        state.remove_suspend_lock(&tab_id);
+            .and_then(|mut registry| preview_tabs::tab_close(&mut registry, tab_id));
+        state.remove_suspend_lock(tab_id);
         closed?;
     }
     Ok(())

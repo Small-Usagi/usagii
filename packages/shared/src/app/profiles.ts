@@ -20,8 +20,30 @@ const profileListSchema = z.strictObject({
   profiles: z.array(ProfileSchema).min(1).max(MAX_PROFILES),
   /** The profile this engine has open. */
   openId: profileIdSchema,
+  /** Opens as soon as the running chats are finished. */
+  waitingFor: profileIdSchema.optional(),
+  /** Could not start, so the profile before it was opened again. */
+  failedId: profileIdSchema.optional(),
 });
 export type ProfileList = z.infer<typeof profileListSchema>;
+
+/** What a switch would stop: chats at work, by id, and open terminals (dev servers run in one). */
+const profileWorkSchema = z.strictObject({
+  chats: z.array(z.string().min(1).max(128)),
+  terminals: z.int().nonnegative(),
+});
+export type ProfileWork = z.infer<typeof profileWorkSchema>;
+
+const switchWhenSchema = z.enum(['ask', 'finished', 'now']);
+export type ProfileSwitchWhen = z.infer<typeof switchWhenSchema>;
+
+const switchResultSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('open') }),
+  z.strictObject({ status: z.literal('switching') }),
+  z.strictObject({ status: z.literal('waiting') }),
+  z.strictObject({ status: z.literal('busy'), work: profileWorkSchema }),
+]);
+export type ProfileSwitchResult = z.infer<typeof switchResultSchema>;
 
 /** The user's profiles. Default always exists, comes first and can't be deleted. */
 export const PROFILES_METHODS = {
@@ -39,6 +61,18 @@ export const PROFILES_METHODS = {
   ),
   /** Deletes the profile with its chats, settings and sign-ins. Its backups stay. */
   'profiles.delete': appMethod(z.strictObject({ id: profileIdSchema }), z.strictObject({})),
+  /**
+   * Opens another profile: the engine restarts and the window reloads. `ask` changes nothing while work is running
+   * and says what is; `finished` waits for the chats; `now` stops everything.
+   */
+  'profiles.switch': appMethod(
+    z.strictObject({ id: profileIdSchema, when: switchWhenSchema }),
+    switchResultSchema,
+  ),
+  /** Stops waiting for running chats and stays in this profile. */
+  'profiles.cancelSwitch': appMethod(z.strictObject({}), z.strictObject({})),
+  /** Closes the "could not open" message. */
+  'profiles.dismissFailed': appMethod(z.strictObject({}), z.strictObject({})),
 } as const satisfies AppMethodMap;
 
 export const PROFILES_EVENTS = {

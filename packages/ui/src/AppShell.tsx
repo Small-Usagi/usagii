@@ -81,7 +81,12 @@ import {
   serializeTabsForDetach,
 } from './lib/detached-pane';
 import { createDraftTarget } from './lib/draft-target';
-import type { DailyDriverIpc, ProjectSettingsIpc, ThreadTitleSettingsIpc } from './lib/engine-ipc';
+import type {
+  DailyDriverIpc,
+  EngineLinkStatus,
+  ProjectSettingsIpc,
+  ThreadTitleSettingsIpc,
+} from './lib/engine-ipc';
 import {
   AppearanceIpcError,
   type AutomationSessionIpc,
@@ -1440,7 +1445,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
     instanceId: 'engine-reconnecting',
     modalId: 'engine-reconnecting',
   } as const;
-  const [engineReconnecting, setEngineReconnecting] = createSignal(false);
+  const [engineLink, setEngineLink] = createSignal<EngineLinkStatus>('online');
+  const engineReconnecting = () => engineLink() !== 'online';
   // The reconnect dialog blocks the UI: an open command palette closes when it appears.
   createEffect(
     () => engineReconnecting(),
@@ -1454,14 +1460,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     let statusDisposed = false;
     const unsubscribeEngineStatus = engineIpc.subscribeEngineStatus?.((status) => {
       receivedLiveStatus = true;
-      setEngineReconnecting(status === 'reconnecting');
+      setEngineLink(status);
     });
     if (engineIpc.getEngineStatus) {
       void engineIpc
         .getEngineStatus()
         .then((status) => {
           if (!statusDisposed && !receivedLiveStatus) {
-            setEngineReconnecting(status === 'reconnecting');
+            setEngineLink(status);
           }
         })
         .catch(() => undefined);
@@ -3524,10 +3530,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     {
       id: 'engine-reconnecting',
       get title() {
-        return i18n.t('shell.engine.reconnectingTitle');
+        return i18n.t(
+          engineLink() === 'switching'
+            ? 'shell.engine.switchingTitle'
+            : 'shell.engine.reconnectingTitle',
+        );
       },
       get description() {
-        return i18n.t('shell.engine.reconnectingBody');
+        return i18n.t(
+          engineLink() === 'switching'
+            ? 'shell.engine.switchingBody'
+            : 'shell.engine.reconnectingBody',
+        );
       },
       size: 'sm',
       dismissible: false,

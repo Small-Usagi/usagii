@@ -1,3 +1,4 @@
+import type { ProfileWork } from '@usagii/shared';
 import type { HarnessModels } from '../acp/harness-models';
 import type { HarnessRegistry } from '../acp/registry';
 import type { SqliteWorkerClient } from '../db/worker-client';
@@ -46,6 +47,8 @@ export interface AppFeatureContext {
   /** Path of the engine's database; feature files belong in folders next to it. */
   readonly dbPath: string;
   readonly profiles: ProfileCatalog;
+  /** What stopping the engine would interrupt. */
+  readonly profileWork: () => ProfileWork;
   /** Owner of every chat in that database. */
   readonly principalId: string;
   readonly schemaVersion: number;

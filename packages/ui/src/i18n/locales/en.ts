@@ -4,6 +4,8 @@ export const EN_CATALOG = {
   ...SETTINGS_TEXT_EN,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'Primary navigation',
+  'shell.engine.switchingTitle': 'Switching profile…',
+  'shell.engine.switchingBody': 'This takes a few seconds.',
   'shell.engine.reconnectingTitle': 'Reconnecting to the engine…',
   'shell.engine.reconnectingBody':
     'The engine stopped unexpectedly and is restarting. Usagii will close if it cannot come back.',

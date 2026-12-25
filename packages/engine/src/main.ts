@@ -118,10 +118,12 @@ async function main(): Promise<void> {
   let extensibility: ExtensibilityService | undefined;
   let inlineShell: InlineShellRunner | undefined;
   let appFeatures: ReturnType<typeof registerAppFeatures> | undefined;
+  let profiles: ProfileCatalog | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
       try {
+        if (code === 0) profiles?.endStart(false);
         await privateServer?.close();
         await ahp?.close();
         await server?.close();
@@ -157,7 +159,8 @@ async function main(): Promise<void> {
   process.on('SIGTERM', onSignal);
 
   try {
-    const profiles = new ProfileCatalog(resolveProfilePath(args.profileDb));
+    profiles = new ProfileCatalog(resolveProfilePath(args.profileDb));
+    profiles.beginStart();
     const path = profiles.dbPath(profiles.openId);
     prepareProfilePath(path);
     void profiles.removeLeftovers();
@@ -357,7 +360,7 @@ async function main(): Promise<void> {
       string,
       Awaited<ReturnType<DurableChatService['resolveInlineShellContext']>>
     >();
-    inlineShell = new InlineShellRunner({
+    const shellRunner = new InlineShellRunner({
       processRunner,
       getWorktreePath: (threadId) => {
         const worktreePath = shellContexts.get(threadId)?.worktreePath;
@@ -374,7 +377,8 @@ async function main(): Promise<void> {
       onEvent: (event) => shellService?.publish(event),
       persistRun: (run) => chatService.persistInlineShellRun(run),
     });
-    shellService = new InlineShellService(inlineShell, async (threadId) => {
+    inlineShell = shellRunner;
+    shellService = new InlineShellService(shellRunner, async (threadId) => {
       const ctx = await chatService.resolveInlineShellContext(threadId);
       if (!ctx.worktreePath) {
         shellContexts.delete(threadId);
@@ -384,7 +388,7 @@ async function main(): Promise<void> {
       }
       shellContexts.set(threadId, ctx);
     });
-    chatService.attachInlineShellPrompts(inlineShell);
+    chatService.attachInlineShellPrompts(shellRunner);
 
     privateServer = new PrivateKeyPipeServer({
       pipeName,
@@ -419,6 +423,10 @@ async function main(): Promise<void> {
       worker,
       dbPath: path,
       profiles,
+      profileWork: () => ({
+        chats: [...new Set([...chatService.activeThreadIds(), ...shellRunner.activeThreadIds()])],
+        terminals: pty.openCount(),
+      }),
       principalId,
       schemaVersion: opened.schemaVersion,
       pipeName,
@@ -458,6 +466,7 @@ async function main(): Promise<void> {
       },
     });
     await server.listen();
+    profiles.endStart(true);
   } catch (error) {
     console.error(
       `usagii-engine: startup failed: ${error instanceof Error ? error.message : String(error)}`,

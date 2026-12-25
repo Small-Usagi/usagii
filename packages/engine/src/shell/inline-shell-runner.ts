@@ -1450,6 +1450,11 @@ export class InlineShellRunner {
     });
   }
 
+  /** Chats with a command of the user still running. */
+  activeThreadIds(): string[] {
+    return [...this.activeRuns.keys()].flatMap((runId) => this.runsById.get(runId)?.threadId ?? []);
+  }
+
   dispose(): void {
     for (const active of this.activeRuns.values()) {
       active.aborted = true;

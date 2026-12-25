@@ -184,6 +184,9 @@ export {
   type ProfileColor,
   type ProfileIcon,
   type ProfileList,
+  type ProfileSwitchResult,
+  type ProfileSwitchWhen,
+  type ProfileWork,
 } from './app/profiles';
 export {
   PROJECT_ENV_MAX,

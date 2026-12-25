@@ -412,6 +412,11 @@ export class PtyTerminalManager {
     return true;
   }
 
+  /** Terminals whose shell or program is still running. */
+  openCount(): number {
+    return [...this.sessions.values()].filter((session) => !session.exited).length;
+  }
+
   async disposeAll(): Promise<void> {
     const ids = [...this.sessions.keys()];
     await Promise.all(ids.map((id) => this.close(id)));

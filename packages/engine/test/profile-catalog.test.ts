@@ -130,6 +130,43 @@ describe('ProfileCatalog', () => {
     expect(catalog.list().map(({ id }) => id)).toEqual(['default', other.id]);
   });
 
+  test('a profile that can not start is not tried twice', () => {
+    const dir = root();
+    const first = new ProfileCatalog(defaultDb(dir));
+    first.beginStart();
+    expect(existsSync(join(dir, 'profiles.json'))).toBe(false);
+    const [good, bad] = [first.create(work), first.create({ ...work, name: 'Client' })];
+    const start = () => {
+      const catalog = new ProfileCatalog(defaultDb(dir));
+      catalog.beginStart();
+      return catalog;
+    };
+    first.setActive(good.id);
+    const second = start();
+    second.endStart(true);
+    second.setActive(bad.id);
+    // Engines that never got ready: back to the last one that worked, which gets two tries, then Default.
+    const opened = [start(), start(), start()].map(({ openId }) => openId);
+    expect(opened).toEqual([bad.id, good.id, good.id]);
+    const last = start();
+    expect([last.openId, last.activeId, last.failedId]).toEqual(['default', 'default', good.id]);
+    last.endStart(true);
+    expect(start().failedId).toBeUndefined();
+  });
+
+  test('stopping during a start is no failure', () => {
+    const dir = root();
+    const first = new ProfileCatalog(defaultDb(dir));
+    const made = first.create(work);
+    first.setActive(made.id);
+    for (let n = 0; n < 2; n += 1) {
+      const catalog = new ProfileCatalog(defaultDb(dir));
+      catalog.beginStart();
+      expect([catalog.openId, catalog.failedId]).toEqual([made.id, undefined]);
+      catalog.endStart(false);
+    }
+  });
+
   test('finishes a deletion that was interrupted', async () => {
     const dir = root();
     fill(join(dir, 'profiles', '.deleted-work-1', 'profile.db'));
@@ -144,7 +181,10 @@ describe('profiles.* methods', () => {
     const router = new AppRouter();
     const events: Message[] = [];
     router.subscribe((message) => events.push(message));
-    attachProfiles(router, new ProfileCatalog(defaultDb(root())));
+    attachProfiles(router, new ProfileCatalog(defaultDb(root())), {
+      work: () => ({ chats: [], terminals: 0 }),
+      restart: async () => undefined,
+    });
     const { profile } = await router.call('profiles.create', work);
     await expect(router.call('profiles.create', { ...work, name: ' WORK ' })).rejects.toThrow(
       'name_taken',
