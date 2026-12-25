@@ -22,9 +22,9 @@ import {
   CommandList,
   CommandRoot,
 } from '../../primitives/command';
+import { AttachmentChip } from '../../primitives/controls/AttachmentChip';
 import { PillButton } from '../../primitives/controls/PillButton';
-import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { Check, Copy, GitMerge, GitPullRequest, IssueDot, X } from '../../primitives/icon';
+import { Check, Copy, GitMerge, GitPullRequest, IssueDot } from '../../primitives/icon';
 
 const SEARCH_DELAY_MS = 250;
 /** Together more than a message can hold: sending cuts the longest. */
@@ -264,24 +264,19 @@ export function GithubAttachWindow(props: GithubAttachWindowProps): JSX.Element 
   const chips = (): JSX.Element => (
     <For each={picks()}>
       {(pick) => (
-        <span
-          class="ura-chat-ref-chip ura-gh-chip"
-          data-failed={pick.read && pick.read.outcome !== 'ok' ? 'true' : undefined}
+        <AttachmentChip
+          data={{
+            'data-failed': pick.read && pick.read.outcome !== 'ok' ? 'true' : undefined,
+          }}
           title={pick.item.title}
-        >
-          <KindIcon item={pick.item} />
-          <span class="truncate">{`#${pick.item.number} ${pick.item.title}`}</span>
-          <UnstyledButton
-            variant="ref-chip-remove"
-            aria-label={t('github.remove', { number: pick.item.number })}
-            onClick={() => {
-              drop(pick.item);
-              field?.focus();
-            }}
-          >
-            <X class="w-3 h-3" aria-hidden="true" />
-          </UnstyledButton>
-        </span>
+          icon={<KindIcon item={pick.item} />}
+          label={`#${pick.item.number} ${pick.item.title}`}
+          removeLabel={t('github.remove', { number: pick.item.number })}
+          onRemove={() => {
+            drop(pick.item);
+            field?.focus();
+          }}
+        />
       )}
     </For>
   );

@@ -656,6 +656,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.attachments.remove': '移除附件 {label}',
   'chat.composer.attachments.kind.session': '工作階段',
   'chat.composer.attachments.kind.file': '檔案',
+  'chat.composer.attachments.kind.folder': '資料夾',
   'chat.composer.attachments.kind.pr': '提取要求',
   'chat.composer.attachments.kind.issue': '議題',
   'chat.composer.attachments.kind.image': '圖片',

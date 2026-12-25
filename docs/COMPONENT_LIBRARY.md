@@ -209,7 +209,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, min/max, `onChange` | Calendar popover date selector. |
 | `ColorPicker` | `primitives/controls/ColorPicker.tsx` | Hex/color value, swatches, `onChange` | Theme/color picker control. |
 | `TagChipInput` | `primitives/controls/TagChipInput.tsx` | `tags`, `placeholder?`, `maxTags?`, `error?`, `onChange` | Multi-tag pill chip editor. |
-| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment chip strip. |
+| `AttachmentChip` | `primitives/controls/AttachmentChip.tsx` | `label`, `icon?`, `preview?`, `onRemove?`, `removeLabel?`, `open?`, `data?`, `as?` | The one attachment pill (file, picture, annotation, quote, session, pull request, issue); pressing it opens a short preview. |
+| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment strip of `AttachmentChip` pills. |
 
 ### 6.3 Form Layout & Persistence
 

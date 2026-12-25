@@ -682,6 +682,7 @@ export const JA_CATALOG = {
   'chat.composer.attachments.remove': '添付 {label} を削除',
   'chat.composer.attachments.kind.session': 'セッション',
   'chat.composer.attachments.kind.file': 'ファイル',
+  'chat.composer.attachments.kind.folder': 'フォルダー',
   'chat.composer.attachments.kind.pr': 'プルリクエスト',
   'chat.composer.attachments.kind.issue': 'Issue',
   'chat.composer.attachments.kind.image': '画像',
