@@ -76,8 +76,8 @@ export interface IndexTabsHostProps<TId extends string = string> {
   readonly confirmLeave?: (proceed: () => void, saveAndProceed?: () => Promise<boolean>) => void;
   /** Receives the guard API once, so the shell can route its own close through it. */
   readonly leaveGuardRef?: (api: IndexLeaveGuardApi) => void;
-  /** Right after the page title; hidden while a sub-page is open. */
-  readonly titleAside?: JSX.Element;
+  /** One small control about the whole page, drawn where the page puts <IndexPageTool />; not on sub-pages. */
+  readonly pageTool?: () => JSX.Element;
   /** The active page; the host draws the header and the independently scrolling body around it. */
   readonly children: JSX.Element;
 }
@@ -123,6 +123,14 @@ const IndexHeaderSearchContext = createContext<((config: IndexHeaderSearch | nul
  */
 export function useIndexHeaderSearch(): ((config: IndexHeaderSearch | null) => void) | null {
   return useContext(IndexHeaderSearchContext);
+}
+
+const IndexPageToolContext = createContext<(() => (() => JSX.Element) | undefined) | null>(null);
+
+/** Draws the host's `pageTool` here, unless a sub-page is open. Nothing outside {@link IndexTabsHost}. */
+export function IndexPageTool(): JSX.Element {
+  const tool = useContext(IndexPageToolContext);
+  return <Show when={tool?.()}>{(draw) => draw()()}</Show>;
 }
 
 interface LeaveGuardEntry {
@@ -185,7 +193,8 @@ const REVEAL_FRAMES = 60;
  * - Sub-pages: a section calls `useIndexSubpage()` to open a nested page; the header then reads
  *   "Section / Sub-page" with the section name as a back button, Escape inside the page steps back first, and
  *   switching sections drops the sub-page. The host holds only the title and back action, never the page content.
- * - `titleAside` puts one small control about the whole page beside its title; the caller decides per page.
+ * - `pageTool` is one small control about the whole page. `<SectionTabs />` ends its row with it; a page without
+ *   tabs puts `<IndexPageTool />` at the end of its first heading's row.
  * - Leave guard: forms call `useLeaveGuard(isDirty)`; while any is dirty, switching section, picking a search hit,
  *   or leaving a sub-page first asks `confirmLeave(proceed)`, and `leaveGuardRef` hands the shell the same check for
  *   closing Settings. Without `confirmLeave` the host leaves immediately.
@@ -570,9 +579,6 @@ export function IndexTabsHost<TId extends string = string>(
                   )}
                 </Show>
               </h2>
-              <Show when={props.titleAside !== undefined && !subpage()}>
-                <div class="ura-index-title-aside">{props.titleAside}</div>
-              </Show>
               <Show when={headerSearch()}>
                 {(cfg) => {
                   const searchValue = () => cfg().value();
@@ -622,7 +628,9 @@ export function IndexTabsHost<TId extends string = string>(
             <IndexSubpageContext value={announceSubpage}>
               <IndexHeaderSearchContext value={setHeaderSearch}>
                 <IndexLeaveGuardContext value={registerGuard}>
-                  {props.children}
+                  <IndexPageToolContext value={() => (subpage() ? undefined : props.pageTool)}>
+                    {props.children}
+                  </IndexPageToolContext>
                 </IndexLeaveGuardContext>
               </IndexHeaderSearchContext>
             </IndexSubpageContext>

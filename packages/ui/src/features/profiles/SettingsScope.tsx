@@ -4,8 +4,7 @@ import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { Select, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useProfiles } from '../../lib/profile-session';
-import { Layers } from '../../primitives/icon';
-import { ProfileGlyph } from './ProfileTile';
+import { ProfileMark } from './ProfileTile';
 
 /** The group each settings page belongs to. General and Appearance are saved as one. */
 const PAGE_GROUPS: Readonly<Record<string, SettingsGroup>> = {
@@ -38,10 +37,10 @@ export interface SettingsScopeProps {
 /**
  * @primitive SettingsScope
  * @invariants
- * - Beside the title of a settings page once there is more than one profile: a dropdown with "All profiles" and the
+ * - At the end of a settings page's tab row (or first heading) once there is more than one profile: a dropdown with "All profiles" and the
  *   open profile, or only the profile's name where settings are never shared. Nothing on pages where neither is true.
  * - The dropdown shows the choice at once and takes it back if the engine refuses. The last choice wins.
- * @consumers `AppShell` (`IndexTabsHost` `titleAside`), `packages/ui/test/profiles.test.tsx`
+ * @consumers `AppShell` (`IndexTabsHost` `pageTool`), `packages/ui/test/profiles.test.tsx`
  */
 export function SettingsScope(props: SettingsScopeProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -95,13 +94,13 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
     {
       value: 'all' as const,
       label: t('profiles.scope.all'),
-      icon: () => <Layers class="stroke-icon w-4 h-4" aria-hidden="true" />,
+      icon: () => <ProfileMark profiles={profiles?.list() ?? []} />,
       group: heading(),
     },
     {
       value: 'own' as const,
       label: profile.name,
-      icon: () => <ProfileGlyph icon={profile.icon} />,
+      icon: () => <ProfileMark profiles={[profile]} />,
       group: heading(),
     },
   ];
@@ -120,8 +119,8 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
               <Select
                 label={heading()}
                 hideLabel
-                compact
-                align="start"
+                leading={<ProfileMark profiles={own() ? [profile()] : (profiles?.list() ?? [])} />}
+                align="end"
                 value={own() ? 'own' : 'all'}
                 options={options(profile())}
                 onChange={(next) => void change(next === 'own')}
@@ -133,7 +132,7 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
               class="ura-profile-scope-fixed"
               title={t('profiles.hereSettings', { name: profile().name })}
             >
-              <ProfileGlyph icon={profile().icon} />
+              <ProfileMark profiles={[profile()]} />
               <span>{t('profiles.scope.separate', { name: profile().name })}</span>
             </span>
           </Show>

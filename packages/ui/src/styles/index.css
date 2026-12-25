@@ -11925,15 +11925,6 @@ span.ura-thinking-detail {
     var(--ura-index-sheet-pad-x);
 }
 
-/* One small control about the whole page, right after its title. */
-.ura-index-title-aside {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ura-space-3);
-  margin-inline: 0 auto;
-}
-
 /* Soft scroll edge instead of a hard divider: a short canvas-to-transparent fade that only shows
    once page content has scrolled beneath the header. */
 .ura-index-sheet-head::after {
@@ -13004,8 +12995,117 @@ span.ura-thinking-detail {
   padding-block-start: 0;
 }
 
+/* The line under the tabs runs on beneath the tools at the end. */
+.ura-section-tabs-row {
+  display: flex;
+  border-block-end: 1px solid var(--ura-border-subtle);
+}
+
 .ura-section-tabs .ura-tabs-list {
+  flex: 1 1 0;
+  min-width: 0;
   padding-bottom: var(--ura-space-1_5);
+  border-block-end: 0;
+}
+
+.ura-section-tabs-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-end: var(--ura-space-1_5);
+}
+
+/* A search button that opens towards the left, over its neighbors. */
+.ura-expanding-search {
+  position: relative;
+  flex: none;
+  width: var(--ura-space-8);
+  height: var(--ura-space-8);
+}
+
+.ura-expanding-search[data-open="true"] {
+  z-index: 3;
+}
+
+.ura-expanding-search-field {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: var(--ura-space-8);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-pill);
+  transition:
+    width 260ms var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-expanding-search[data-open="true"] .ura-expanding-search-field {
+  width: 240px;
+  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+}
+
+.ura-expanding-search-field:focus-within {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-expanding-search-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+}
+
+.ura-expanding-search-button:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-expanding-search[data-open="true"] .ura-expanding-search-button:first-child {
+  background: transparent;
+}
+
+.ura-expanding-search-button:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-expanding-search-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--ura-space-2) 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  outline: none;
+}
+
+.ura-expanding-search:not([data-open]) .ura-expanding-search-input {
+  opacity: 0;
+}
+
+.ura-expanding-search-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+[data-reduced-motion="true"] .ura-expanding-search-field {
+  transition: none;
 }
 
 .ura-section-tabs .ura-tabs-tab[aria-current="true"] {
@@ -13160,21 +13260,6 @@ span.ura-thinking-detail {
 /* ---------- Settings: Keybindings ---------- */
 
 /* Search rides the tab strip, so it stays reachable down the long list. */
-.ura-keybindings-search {
-  position: absolute;
-  inset-block-end: var(--ura-space-1_5);
-  inset-inline-end: 0;
-  width: 200px;
-}
-
-@container (max-width: 860px) {
-  .ura-keybindings-search {
-    position: static;
-    width: auto;
-    padding-block: var(--ura-space-2);
-  }
-}
-
 .ura-keybindings-empty {
   margin: var(--ura-space-8) 0;
   text-align: center;

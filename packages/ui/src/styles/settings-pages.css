@@ -1183,7 +1183,7 @@
 
 /* Alone on its line: the text, not the hover surface, lines up with the values above. */
 .ura-set-key-test[data-flush] {
-  margin-inline-start: calc(-1 * var(--ura-space-1_5));
+  margin-inline-start: -2px;
 }
 
 .ura-set-key-test[data-icon-only] {
@@ -1377,6 +1377,13 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--ura-space-4);
+}
+
+.ura-set-head-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-2);
 }
 
 .ura-set-role-model {
@@ -2192,9 +2199,32 @@
   font-size: 14px;
 }
 
-/* Beside a settings page's title: which profiles the page applies to. */
+/* At the end of a settings page's tab row or first heading: which profiles the page applies to. */
 .ura-profile-scope {
-  max-width: 220px;
+  max-width: 240px;
+}
+
+/* As tall as the search button beside it. */
+.ura-index-sheet-body .ura-profile-scope button.ura-select-trigger {
+  height: var(--ura-space-8);
+  min-height: 0;
+  padding: 0 var(--ura-space-3) 0 var(--ura-space-1_5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.ura-profile-mark .ura-prop-icon {
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark .ura-prop-icon + .ura-prop-icon {
+  margin-inline-start: -2px;
 }
 
 .ura-profile-scope-fixed {

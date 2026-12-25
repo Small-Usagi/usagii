@@ -1,6 +1,7 @@
 export {
   type IndexHeaderSearch,
   type IndexLeaveGuardApi,
+  IndexPageTool,
   type IndexSearchConfig,
   type IndexSearchHit,
   type IndexSubpage,

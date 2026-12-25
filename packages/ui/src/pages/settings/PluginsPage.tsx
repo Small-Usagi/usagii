@@ -260,6 +260,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
         <div class="ura-set-sections ura-set-sections-single">
           <section class="ura-set-section" aria-labelledby="ura-set-h-plugins">
             <ListHead
+              first
               id="ura-set-h-plugins"
               title={t('plugins.list.title')}
               note={t('plugins.list.note')}

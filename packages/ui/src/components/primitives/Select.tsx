@@ -58,6 +58,8 @@ export interface SelectProps<T extends string = string> {
   readonly variant?: 'default' | 'ghost' | 'icon';
   /** Glyph shown by the `icon` variant; the selected label moves to the tooltip. */
   readonly icon?: JSX.Element;
+  /** Small mark before the chosen label in the closed control. */
+  readonly leading?: JSX.Element;
   readonly placement?: 'down' | 'up';
   readonly align?: 'start' | 'end';
   readonly locale?: SupportedLocale;
@@ -441,7 +443,12 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           when={isIcon()}
           fallback={
             <>
-              <span class="truncate">{triggerLabel()}</span>
+              <Show when={props.leading} fallback={<span class="truncate">{triggerLabel()}</span>}>
+                <span class="inline-flex items-center gap-2 min-w-0">
+                  {props.leading}
+                  <span class="truncate">{triggerLabel()}</span>
+                </span>
+              </Show>
               <span
                 class="ura-chevron ura-select-chevron inline-flex shrink-0 text-fg-muted"
                 data-open={open() ? 'true' : 'false'}

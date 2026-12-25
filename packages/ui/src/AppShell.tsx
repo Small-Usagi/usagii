@@ -3439,7 +3439,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               group: section.group,
             }))}
             value={settingsTab()}
-            titleAside={<SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
+            pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
             onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
             confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
             leaveGuardRef={(api) => {

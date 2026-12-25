@@ -12,7 +12,7 @@ export interface PropertyPageProps {
   readonly tabsLabel: string;
   /** One tab per `<PropertySection />`, in page order. */
   readonly tabs: readonly SectionTab[];
-  /** Page tools (e.g. a search field) at the tab strip's trailing edge. */
+  /** Small tools (e.g. `<ExpandingSearch />`) at the end of the tab row. */
   readonly tools?: JSX.Element;
   /** Runs before a tab jumps to its section, e.g. to bring back sections a filter removed. */
   readonly onSelect?: () => void;
@@ -38,7 +38,7 @@ export function PropertyPage(props: PropertyPageProps): JSX.Element {
         tabs={props.tabs}
         sectionId={sectionDomId}
         onSelect={props.onSelect}
-        trailing={props.tools}
+        tools={props.tools}
       />
       <div class="ura-prop-page-body" data-aside={props.aside ? 'true' : undefined}>
         <div class="ura-prop-sections">{props.children}</div>

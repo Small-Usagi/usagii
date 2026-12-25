@@ -28,7 +28,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
-import { ActionCardGrid, type ActionCardItem } from '../../primitives/controls';
+import { ActionCardGrid, type ActionCardItem, ExpandingSearch } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
 import { duplicateDisplayName, endpointError } from '../CustomEndpoints';
@@ -610,10 +610,8 @@ function BrowseProviders(props: {
         tabs={FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
         value={filter()}
         onChange={setFilter}
-        trailing={
-          <div class="ura-set-kb-tools">
-            <SearchField label={t('providersPage.search')} value={query()} onInput={setQuery} />
-          </div>
+        tools={
+          <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
         }
       />
       <div ref={flip} class="ura-set-sections ura-set-cards">

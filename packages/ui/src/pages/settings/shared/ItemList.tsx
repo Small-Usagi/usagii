@@ -3,7 +3,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import { ChevronRight } from '../../../primitives/icon';
-import { useIndexSubpage } from '../../../primitives/tabs';
+import { IndexPageTool, useIndexSubpage } from '../../../primitives/tabs';
 import { type RowGlyph, rowIcon } from './SettingsRows';
 
 /** Gives a sub-page its title and back button, and starts every page at the top. */
@@ -87,11 +87,12 @@ export function ItemList(props: {
   );
 }
 
-/** Heading of a list, with an optional button at the right. */
+/** Heading of a list, with an optional button at the right. `first` also ends it with the page's own tool. */
 export function ListHead(props: {
   readonly id: string;
   readonly title: string;
   readonly note?: string;
+  readonly first?: boolean;
   readonly children?: JSX.Element;
 }) {
   return (
@@ -104,7 +105,12 @@ export function ListHead(props: {
           <p class="ura-set-section-note">{props.note}</p>
         </Show>
       </div>
-      {props.children}
+      <div class="ura-set-head-tools">
+        {props.children}
+        <Show when={props.first}>
+          <IndexPageTool />
+        </Show>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, untrack } from 'solid-js';
+import { IndexPageTool } from './IndexTabsHost';
 
 /** One tab of {@link SectionTabs}. */
 export interface SectionTab {
@@ -16,7 +17,9 @@ export interface SectionTabsProps {
   /** The chosen tab, for a strip that filters the page; it then reports `onChange` instead of following the scroll. */
   readonly value?: string;
   readonly onChange?: (id: string) => void;
-  /** Page tools (search, reset) at the strip's trailing edge; they stay put with it while the page scrolls. */
+  /** Small tools (e.g. `<ExpandingSearch />`) at the end of the tab row, before the host's page tool. */
+  readonly tools?: JSX.Element;
+  /** A wider control the page places over the strip itself; it stays put with it while the page scrolls. */
   readonly trailing?: JSX.Element;
   /** Runs before the jump, e.g. to bring back sections a filter removed. */
   readonly onSelect?: () => void;
@@ -29,6 +32,7 @@ export interface SectionTabsProps {
  *   current tab, and choosing a tab scrolls to its section. Sections stay mounted, so search anchors keep working.
  * - Navigation, not ARIA tabs: a `<nav>` of buttons with `aria-current`.
  * - The accent line spans the active label and slides with `--ura-ease-expo-out`; reduced motion places it at once.
+ * - The row ends with `tools` and the host's `<IndexPageTool />`; tabs wrap before they run into them.
  * - With `value` and `onChange` it is a plain controlled strip for pages that filter instead of scroll.
  * - Zero `features/*` imports.
  * @consumers `<PropertyPage />` (Settings pages)
@@ -129,7 +133,7 @@ export function SectionTabs(props: SectionTabsProps): JSX.Element {
       target.getBoundingClientRect().top -
       root.getBoundingClientRect().top +
       root.scrollTop -
-      (list.parentElement ?? list).offsetHeight -
+      (list.closest<HTMLElement>('.ura-section-tabs') ?? list).offsetHeight -
       12;
     jumpTop = Math.min(Math.max(0, top), root.scrollHeight - root.clientHeight);
     lockUntil = performance.now() + 1200;
@@ -138,21 +142,27 @@ export function SectionTabs(props: SectionTabsProps): JSX.Element {
 
   return (
     <nav class="ura-section-tabs" aria-label={props.ariaLabel}>
-      <div ref={setListEl} class="ura-tabs-list">
-        <For each={props.tabs}>
-          {(tab) => (
-            <button
-              type="button"
-              class="ura-tabs-tab"
-              data-anchor={tab.id}
-              aria-current={active() === tab.id ? 'true' : undefined}
-              onClick={() => go(tab.id)}
-            >
-              {tab.label}
-            </button>
-          )}
-        </For>
-        <span ref={setLineEl} class="ura-section-tabs-line" aria-hidden="true" />
+      <div class="ura-section-tabs-row">
+        <div ref={setListEl} class="ura-tabs-list">
+          <For each={props.tabs}>
+            {(tab) => (
+              <button
+                type="button"
+                class="ura-tabs-tab"
+                data-anchor={tab.id}
+                aria-current={active() === tab.id ? 'true' : undefined}
+                onClick={() => go(tab.id)}
+              >
+                {tab.label}
+              </button>
+            )}
+          </For>
+          <span ref={setLineEl} class="ura-section-tabs-line" aria-hidden="true" />
+        </div>
+        <div class="ura-section-tabs-tools">
+          {props.tools}
+          <IndexPageTool />
+        </div>
       </div>
       {props.trailing}
     </nav>
