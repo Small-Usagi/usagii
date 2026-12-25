@@ -583,6 +583,18 @@ export const harnessSummarySchema = z.strictObject({
   /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
   customEndpointStyles: z.array(providerApiStyleSchema).max(2).default([]),
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
+  /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */
+  wsl: z
+    .array(
+      z.strictObject({
+        distro: z.string().min(1).max(128),
+        availability: z.enum(['available', 'unavailable']),
+        endpointOnly: z.literal(true).optional(),
+        blocker: harnessBlockerCodeSchema.nullable(),
+        verifiedVersion: z.string().min(1).max(64).nullable(),
+      }),
+    )
+    .optional(),
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
 

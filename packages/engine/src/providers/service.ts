@@ -21,6 +21,7 @@ import {
   probeInstalledHarnesses,
 } from '../acp/probe';
 import type { HarnessRegistry } from '../acp/registry';
+import type { WslHarnesses } from '../acp/wsl-harnesses';
 import { OPENROUTER_MODEL } from '../adapters/openrouter/adapter';
 import type { LocalCache } from '../cache/local-cache';
 import { DbError } from '../db/errors';
@@ -126,6 +127,7 @@ const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapt
   'deepseek-harness': 'acp',
   'mimo-code': 'acp',
   perch: 'acp',
+  fx: 'acp',
 };
 
 export interface ProviderTestFetchResponse {
@@ -220,7 +222,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
 
 /**
  * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and 31-target official harness binary certification probing.
+ * model discovery, and 32-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
  * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
@@ -244,6 +246,7 @@ export class ProviderRegistryService {
   private readonly localCache?: LocalCache;
   private readonly planAccess: PlanAccessService;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
+  private readonly wslHarnesses?: Pick<WslHarnesses, 'check'>;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -260,6 +263,7 @@ export class ProviderRegistryService {
     /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
+    readonly wslHarnesses?: Pick<WslHarnesses, 'check'>;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -273,6 +277,7 @@ export class ProviderRegistryService {
     this.now = options.now ?? Date.now;
     this.localCache = options.localCache;
     this.harnessModels = options.harnessModels;
+    this.wslHarnesses = options.wslHarnesses;
     this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
   }
 
@@ -297,8 +302,9 @@ export class ProviderRegistryService {
         updatedAt: this.now(),
       });
     }
-    // Not awaited: new models arrive as an event.
+    // Not awaited: new models, and what is inside WSL, arrive as an event.
     this.harnessModels?.refresh();
+    void this.wslHarnesses?.check(true);
     return this.buildHarnessRoster(outcomes.map((o) => o.harnessId));
   }
 

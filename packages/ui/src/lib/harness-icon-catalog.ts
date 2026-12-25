@@ -201,6 +201,10 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'mimo-code': {
     connect: 'mimo auth login',
   },
+  fx: {
+    // No install: it runs inside WSL, and this command would run on Windows.
+    connect: 'fx login',
+  },
   perch: {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',

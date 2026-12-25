@@ -21,7 +21,7 @@ function rosterEntry(
     manifest: {
       harnessId: id,
       displayName: name,
-      executableCandidates: { win32: [`${id}.exe`] },
+      executableCandidates: { win32: id === 'fx' ? [] : [`${id}.exe`], wsl: [id] },
       acpArgs: ['--acp'],
       certification: {
         state,
@@ -41,7 +41,7 @@ function rosterEntry(
   } as unknown as HarnessRosterEntry;
 }
 
-function mount(initialHidden: readonly string[] = [], answers = true) {
+function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = false) {
   let changes = 0;
   const engine = fakeInstalls(
     ['claude-code', 'codex', 'goose'],
@@ -57,6 +57,7 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
     // Found on this computer, but it doesn't answer.
     rosterEntry('goose', 'Goose', 'broken'),
     rosterEntry('aider', 'Aider', 'not_installed'),
+    rosterEntry('fx', 'fx', 'not_installed'),
     rosterEntry('custom:mine', 'My agent', 'available'),
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
@@ -77,6 +78,14 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
   const chat = {
     harnesses: () => [
       { harnessId: 'claude-code', displayName: 'Claude Code', availability: 'available' },
+      {
+        harnessId: 'fx',
+        displayName: 'fx',
+        availability: 'unavailable',
+        wsl: fxInWsl
+          ? [{ distro: 'Ubuntu', availability: 'available', verifiedVersion: '0.0.21' }]
+          : [],
+      },
     ],
     harnessPicker: picker,
     setHarnessPicker: (next: { order: string[]; hidden: string[] }) => {
@@ -179,6 +188,21 @@ describe('HarnessesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
     expect(page.engine.calls).toEqual(['install:goose']);
     expect(page.commands).toEqual([]);
+  });
+
+  test('a harness without a Windows version says so, and is listed once a distro has it', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('This one has no Windows version.');
+    page.view.unmount();
+
+    const there = mount([], true, true);
+    await settle();
+    fireEvent.click(there.view.getByRole('button', { name: 'fx' }));
+    await settle();
+    expect(there.view.container.textContent).toContain('0.0.21');
   });
 
   test("updates, signs out of and removes Usagii's own copy", async () => {

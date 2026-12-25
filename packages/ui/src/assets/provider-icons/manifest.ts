@@ -66,6 +66,17 @@ export const ACP_REGISTRY: IconUpstream = {
   license: 'Apache-2.0',
 };
 
+export const FX_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'fx',
+  shortName: 'fx',
+  repo: 'https://fx.sh/',
+  commit: null,
+  fetchedAt: '2026-12-26',
+  path: 'icon.svg',
+  license: null,
+};
+
 export const PERCH_SITE: IconUpstream = {
   kind: 'vendor',
   name: 'Perch AI',
@@ -463,6 +474,15 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     tint: '#e6e6e6',
     owner: 'Blackbox AI',
     upstream: BLACKBOX_SITE,
+  },
+  {
+    id: 'fx',
+    kind: 'harness',
+    file: 'fx.svg',
+    label: 'fx',
+    tint: '#e6e6e6',
+    owner: 'Vercel',
+    upstream: FX_SITE,
   },
   {
     id: 'perch',

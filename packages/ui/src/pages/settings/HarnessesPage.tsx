@@ -73,6 +73,8 @@ interface HarnessRow {
   readonly version: string;
   readonly custom: boolean;
   readonly usesKeys: boolean;
+  /** It has no Windows build, so it runs only in projects inside WSL. */
+  readonly wslOnly: boolean;
   readonly website?: string;
   readonly statusKind: 'ready' | 'sign_in' | 'blocked' | 'not_installed';
 }
@@ -96,23 +98,34 @@ function statusKindFor(entry: HarnessRosterEntry, installed: boolean): HarnessRo
   return installed ? 'blocked' : 'not_installed';
 }
 
-/** `own`: Usagii installed it, so it stays listed (and removable) even when it stopped working. */
-function toRow(entry: HarnessRosterEntry, own: boolean): HarnessRow {
-  const installed = own || entryInstalled(entry);
+/**
+ * `own`: Usagii installed it, so it stays listed (and removable) even when it stopped working.
+ * `wslVersion`: set when it can be used in a project inside WSL. Only counts for one without a Windows build.
+ */
+function toRow(
+  entry: HarnessRosterEntry,
+  own: boolean,
+  wslVersion: string | undefined,
+): HarnessRow {
   const manifest = entry.manifest;
+  const { win32, wsl } = manifest.executableCandidates;
+  const wslOnly = win32.length === 0;
+  const inWsl = wslOnly && wslVersion !== undefined;
+  const installed = own || inWsl || entryInstalled(entry);
   const custom = manifest.harnessId.startsWith('custom:');
   const usesKeys = manifest.customEndpoint !== undefined && !manifest.models?.length;
   return {
     id: manifest.harnessId,
     name: manifest.displayName,
     installed,
-    command: entry.binaryPath ?? manifest.executableCandidates.win32[0] ?? '',
+    command: entry.binaryPath ?? win32[0] ?? wsl[0] ?? '',
     args: manifest.acpArgs.join(' '),
-    version: manifest.certification.verifiedVersion ?? '',
+    version: (inWsl ? wslVersion : manifest.certification.verifiedVersion) ?? '',
     custom,
     usesKeys,
+    wslOnly,
     ...(manifest.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
-    statusKind: statusKindFor(entry, installed),
+    statusKind: inWsl ? 'ready' : statusKindFor(entry, installed),
   };
 }
 
@@ -146,6 +159,12 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const rows = createMemo((): HarnessRow[] => {
     const entries = props.session.harnesses();
     const byId = new Map(entries.map((entry) => [entry.manifest.harnessId, entry]));
+    const wslVersions = new Map(
+      props.chat.harnesses().map((harness) => {
+        const there = harness.wsl?.find((entry) => entry.availability === 'available');
+        return [harness.harnessId, there && (there.verifiedVersion ?? '')];
+      }),
+    );
     const ordered: string[] = [];
     for (const id of props.chat.harnessPicker().order) {
       if (byId.has(id) && !ordered.includes(id)) ordered.push(id);
@@ -157,7 +176,9 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
     const list: HarnessRow[] = [];
     for (const id of ordered) {
       const entry = byId.get(id);
-      if (entry) list.push(toRow(entry, Boolean(props.installs.of(id)?.installed)));
+      if (entry) {
+        list.push(toRow(entry, Boolean(props.installs.of(id)?.installed), wslVersions.get(id)));
+      }
     }
     for (const harness of props.chat.harnesses()) {
       if (list.some((row) => row.id === harness.harnessId)) continue;
@@ -170,6 +191,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
         version: '',
         custom: harness.harnessId.startsWith('custom:'),
         usesKeys: false,
+        wslOnly: false,
         statusKind: harness.availability === 'available' ? 'ready' : 'sign_in',
       });
     }
@@ -736,9 +758,11 @@ function InstallPage(props: {
                         fallback={
                           props.installs.loaded() &&
                           t(
-                            ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
-                              ? 'harnessesPage.install.byHand'
-                              : 'harnessesPage.install.notYet',
+                            row().wslOnly
+                              ? 'harnessesPage.install.needsWsl'
+                              : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
+                                ? 'harnessesPage.install.byHand'
+                                : 'harnessesPage.install.notYet',
                           )
                         }
                       >

@@ -460,6 +460,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
       return result;
     },
   };
+  const distroOf = (rootPath: string | null): string | null =>
+    workspaceSession.projects().find((item) => item.rootPath === rootPath)?.distro ?? null;
   const projectRootOf = (projectId: string | null): string | null =>
     workspaceSession.projects().find((item) => item.projectId === projectId)?.rootPath ?? null;
   // The open draft's branch and Local / New worktree choice (its project lives in chatSession).
@@ -471,6 +473,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         ? 'auto'
         : 'text-only',
     projectPermission: () => chatProject.own()?.permission ?? null,
+    distro: (projectId) =>
+      distroOf(projectId === undefined ? chatProject.root() : projectRootOf(projectId)),
     agents: {
       all: () => agentSettings.value().agents,
       menu: () => agentMenu(agentSettings.value(), chatProject.own()),
@@ -1458,6 +1462,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void chatSession.refreshHarnesses();
   });
   onCleanup(stopModelEvents);
+  onCleanup(appRpc.on('harnesses.wslChanged', () => void chatSession.refreshHarnesses()));
+  // Windows and every WSL distro have their own harnesses, so the picked one may not exist in the other project.
+  createEffect(
+    () => distroOf(chatProject.root()),
+    () => void chatSession.refreshHarnesses(),
+    { defer: true },
+  );
   createEffect(
     () => settingsOpen() && settingsTab() === 'harnesses',
     (shown) => {

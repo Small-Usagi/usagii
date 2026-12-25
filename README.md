@@ -48,7 +48,7 @@
 
 | Capability | Coverage | Details |
 | :--- | :---: | :--- |
-| **Built-in CLI Harness Manifests** | **31** | **29** certified official routes + unlimited custom ACP binaries (`custom:<id>`) |
+| **Built-in CLI Harness Manifests** | **32** | **30** certified official routes + unlimited custom ACP binaries (`custom:<id>`) |
 | **Native Chat History Importers** | **8** | Claude Code, Codex, OpenCode, Antigravity, Copilot CLI, DeepSeek, CodeBuddy, Pi |
 | **Prompt-Cache Policies** | **18** | Per-provider TTL & pruning governance across cloud and local endpoints |
 

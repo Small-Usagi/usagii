@@ -70,6 +70,8 @@ export const harnessesPageText = {
     'harnessesPage.install.size': 'About {size}',
     'harnessesPage.install.unavailable': "Can't install right now. Restart Usagii, then try again.",
     'harnessesPage.install.notYet': "Usagii can't use this one yet.",
+    'harnessesPage.install.needsWsl':
+      'This one has no Windows version. Install it inside WSL, then use it in a project from there.',
     'harnessesPage.install.byHand': "Usagii can't install this one. Get it from its website.",
     'harnessesPage.install.preparing': 'Getting ready',
     'harnessesPage.install.downloading': 'Downloading, {received} so far',
@@ -163,6 +165,8 @@ export const harnessesPageText = {
     'harnessesPage.install.unavailable':
       '今はインストールできません。Usagii を再起動して、もう一度お試しください。',
     'harnessesPage.install.notYet': 'Usagii ではまだ使えません。',
+    'harnessesPage.install.needsWsl':
+      'Windows 版はありません。WSL の中にインストールし、WSL にあるプロジェクトで使ってください。',
     'harnessesPage.install.byHand':
       'Usagii からはインストールできません。ウェブサイトから入手してください。',
     'harnessesPage.install.preparing': '準備しています',
@@ -253,6 +257,8 @@ export const harnessesPageText = {
     'harnessesPage.install.size': '约 {size}',
     'harnessesPage.install.unavailable': '现在无法安装。请重启 Usagii 后重试。',
     'harnessesPage.install.notYet': 'Usagii 暂不支持它。',
+    'harnessesPage.install.needsWsl':
+      '它没有 Windows 版本。请在 WSL 中安装，然后在位于 WSL 的项目中使用。',
     'harnessesPage.install.byHand': 'Usagii 无法安装它，请从其网站获取。',
     'harnessesPage.install.preparing': '正在准备',
     'harnessesPage.install.downloading': '正在下载，已完成 {received}',
@@ -339,6 +345,8 @@ export const harnessesPageText = {
     'harnessesPage.install.size': '約 {size}',
     'harnessesPage.install.unavailable': '目前無法安裝。請重新啟動 Usagii 後再試一次。',
     'harnessesPage.install.notYet': 'Usagii 尚未支援它。',
+    'harnessesPage.install.needsWsl':
+      '它沒有 Windows 版本。請在 WSL 中安裝，然後在位於 WSL 的專案中使用。',
     'harnessesPage.install.byHand': 'Usagii 無法安裝它，請從其網站取得。',
     'harnessesPage.install.preparing': '正在準備',
     'harnessesPage.install.downloading': '正在下載，已完成 {received}',

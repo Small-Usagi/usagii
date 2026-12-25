@@ -226,6 +226,31 @@ describe('AcpAdapter session config options (model / effort / read-only)', () =>
     );
   });
 
+  test('a harness inside WSL gets the variables that make it ask', async () => {
+    let seen: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv } | undefined;
+    const spawnImpl = ((command: string, args: readonly string[], options: SpawnOptions) => {
+      seen = { command, args, env: options.env ?? {} };
+      throw new Error('not started');
+    }) as unknown as typeof spawn;
+    const adapter = new AcpAdapter({
+      launch: makeLaunch([], { approvalEnv: { FX_PERMISSION_MODE: 'ask' } }),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
+      spawnImpl,
+      threadId: 'thread-wsl',
+      approvals: new ApprovalPolicyEngine({ defaultMode: 'ask' }),
+      // The user's own entry only goes from WSL to Windows.
+      baseEnv: { WSLENV: 'GOPATH/p:FX_PERMISSION_MODE/w', FX_PERMISSION_MODE: 'full-access' },
+    });
+    const { errors } = await runTurn(adapter);
+    await adapter.dispose();
+    expect(errors).toEqual(['not started']);
+    expect(seen?.command).toBe('wsl.exe');
+    expect(seen?.args.slice(0, 4)).toEqual(['-d', 'Ubuntu', '--cd', '/home/me/app']);
+    expect(seen?.env.FX_PERMISSION_MODE).toBe('ask');
+    expect(seen?.env.WSLENV).toBe('GOPATH/p:FX_PERMISSION_MODE/u');
+  });
+
   test('effort follows what the chosen model offers', () => {
     const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
     const offers = (...values: string[]) => [

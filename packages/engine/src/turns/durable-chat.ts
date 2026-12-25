@@ -98,6 +98,7 @@ import {
 } from '../acp/transport/errors';
 import { buildWorktreeSpawnSpec } from '../acp/transport/process-tree';
 import type { WritePreparation } from '../acp/worktree-broker';
+import type { WslHarnesses } from '../acp/wsl-harnesses';
 import type { AdapterContract, TurnImage } from '../adapters/contract';
 import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
@@ -488,6 +489,8 @@ export interface DurableChatOptions {
   readonly onDisplayPush?: (turnId: string, byteEnd: number) => void;
   /** Harness registry (defaults to built-in manifests, all fail-closed until certified). */
   readonly registry?: HarnessRegistry;
+  /** The harnesses inside WSL distros. Without it a chat in a WSL project uses the registry's. */
+  readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'launch' | 'status'>;
   readonly approvalMode?: ApprovalMode;
   readonly approvalTimeoutMs?: number;
   readonly defaultWorktreeRoot?: string;
@@ -1783,6 +1786,7 @@ export class DurableChatService implements ContextChatDelegate {
   >();
   private displayBatchSeq = 0;
   private readonly registry: HarnessRegistry;
+  private readonly wslHarnesses: DurableChatOptions['wslHarnesses'];
   private registryHydrated: Promise<void> | undefined;
   private readonly switchingThreads = new Set<string>();
   private readonly approvalMode: ApprovalMode;
@@ -1831,6 +1835,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.principalId = options.principalId;
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
+    this.wslHarnesses = options.wslHarnesses;
     this.approvalMode = options.approvalMode ?? 'ask';
     this.approvalTimeoutMs = options.approvalTimeoutMs;
     this.defaultWorktreeRoot = options.defaultWorktreeRoot;
@@ -6248,6 +6253,8 @@ export class DurableChatService implements ContextChatDelegate {
 
       case 'harness.list': {
         await this.ensureRegistryHydrated();
+        // Not awaited: starting a distro takes seconds. The app reads the list again when the check is done.
+        void this.wslHarnesses?.check();
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
@@ -6368,12 +6375,10 @@ export class DurableChatService implements ContextChatDelegate {
                 // A switch may leave the model open; the next turn has to name one.
                 targetModelId ?? undefined,
               );
-              if (planLaunch) {
-                const bound = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
-                  threadId,
-                });
-                if (bound?.distro) throw new DurableChatError('harness_unavailable');
-              }
+              const bound = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+                threadId,
+              });
+              if (planLaunch && bound?.distro) throw new DurableChatError('harness_unavailable');
               const endpoint = planLaunch
                 ? undefined
                 : await this.resolveEndpoint(
@@ -6381,7 +6386,7 @@ export class DurableChatService implements ContextChatDelegate {
                     targetHarnessId,
                     targetProviderId ?? null,
                   );
-              this.registry.resolveLaunchable(targetHarnessId, undefined, endpoint?.apiStyle);
+              await this.resolveLaunch(targetHarnessId, endpoint?.apiStyle, bound?.distro);
             } catch (err) {
               if (err instanceof AcpUnavailableError) {
                 throw new DurableChatError('harness_unavailable');
@@ -9310,7 +9315,7 @@ export class DurableChatService implements ContextChatDelegate {
         throw new DurableChatError('harness_unavailable');
       }
       try {
-        launch = this.registry.resolveLaunchable(harnessId, undefined, endpoint?.apiStyle);
+        launch = await this.resolveLaunch(harnessId, endpoint?.apiStyle, distro);
       } catch (err) {
         if (err instanceof AcpUnavailableError) {
           throw new DurableChatError('harness_unavailable');
@@ -9535,6 +9540,17 @@ export class DurableChatService implements ContextChatDelegate {
     await loadCustomHarnesses(this.registry, this.worker);
   }
 
+  /** How to start a harness for a chat: in a WSL project that distro's own copy, else the Windows one. */
+  private async resolveLaunch(
+    harnessId: string,
+    endpointStyle: ProviderRecord['apiStyle'] | undefined,
+    distro: string | null | undefined,
+  ): Promise<LaunchResolution> {
+    return distro && this.wslHarnesses
+      ? this.wslHarnesses.launch(distro, harnessId, endpointStyle)
+      : this.registry.resolveLaunchable(harnessId, undefined, endpointStyle);
+  }
+
   private toHarnessSummaries(): HarnessSummary[] {
     return this.registry.list().map((m) => ({
       harnessId: m.harnessId,
@@ -9549,6 +9565,7 @@ export class DurableChatService implements ContextChatDelegate {
       supportsEffort: m.cliArgs?.effort !== undefined || m.sessionConfig?.effort !== undefined,
       customEndpointStyles: [...(m.customEndpoint?.styles ?? [])],
       ...(m.models ? { models: [...m.models] } : {}),
+      ...(this.wslHarnesses ? { wsl: this.wslHarnesses.status(m.harnessId) } : {}),
     }));
   }
 
