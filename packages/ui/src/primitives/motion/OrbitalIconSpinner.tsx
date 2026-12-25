@@ -16,7 +16,7 @@ export interface OrbitalIconSpinnerProps {
  * - Wraps any icon child inside a `28×28px` container with a kinetic dual-arc SVG orbit (`r="12.25"`, `14px` centered glyph for clear breathing room) when `active` is `true`.
  * - Uses only `--ura-*` CSS classes (`.ura-orbital-*`) — zero raw colors, lengths, or domain imports.
  * - Cleanly hides the orbital ring when `active` is `false`, leaving the centered icon calm for work contexts.
- * @consumers `ThinkingBlock` (`<BrainIcon />`), `AutoVerifyReceipt` (`<ShieldCheck />`), future subagent/job status indicators
+ * @consumers `ThinkingBlock` (`<BrainIcon />`), future subagent/job status indicators
  */
 export function OrbitalIconSpinner(props: OrbitalIconSpinnerProps): JSX.Element {
   return (

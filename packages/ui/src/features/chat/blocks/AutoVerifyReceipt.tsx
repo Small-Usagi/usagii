@@ -1,87 +1,138 @@
 import type { JSX } from '@solidjs/web';
-import type { AutoVerifyStatus } from '@usagii/shared';
-import { Match, Show, Switch } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
+import { useChatDetail } from '../../../components/chat/chat-detail';
+import { CommandDetail, ToolCard } from '../../../components/chat/thinking/ToolCard';
 import { usePrimitiveTranslate } from '../../../components/primitives/shared';
+import type { HydratedAutoVerifyReceipt } from '../../../lib/chat-session';
 import { Check, ShieldAlert, ShieldCheck, X } from '../../../primitives/icon';
-import { OrbitalIconSpinner } from '../../../primitives/motion/OrbitalIconSpinner';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,
 } from '../../../registries/inlineBlockRegistry';
 
 /** Payload of one `auto_verify.result` receipt as rendered in the timeline. */
-export interface AutoVerifyReceiptPayload {
-  readonly status: AutoVerifyStatus;
-  readonly attempt: number;
-  readonly maxRetries: number;
-  readonly command: string;
-  readonly summary: string;
-  readonly willRetry?: boolean;
+export interface AutoVerifyReceiptPayload extends Omit<HydratedAutoVerifyReceipt, 'passed'> {
+  /** The agent is working on what this check found right now. */
+  readonly fixing?: boolean;
+}
+
+/** `[check passed (exit 0): bun test — 12 pass]` without its wrapping, or nothing when it only says how long. */
+export function passedOutput(summary: string, command: string): string | undefined {
+  const start = `[check passed (exit 0): ${command} — `;
+  if (!summary.startsWith(start) || !summary.endsWith(']')) return undefined;
+  const text = summary.slice(start.length, -1).trim();
+  return text === '' || text === 'clean' || /^\d+(\.\d+)?m?s$/.test(text) ? undefined : text;
 }
 
 /**
  * @feature AutoVerifyReceiptBlock (`'auto-verify-receipt'` inline block)
  * @invariants
- * - Compact `9999px` status pill (`.ura-auto-verify-pill`) mounted only through `<InlineBlockHost />`.
- * - Vector status glyphs only: `<OrbitalIconSpinner />` around `ShieldCheck` while running, `Check` when
- *   passed, `ShieldAlert` when failed, `X` when cancelled — never a generic status dot.
- * - One line: status label + monospace receipt/summary faded at the right edge; the attempt counter
- *   appears only when self-heal retries are configured. `role="status"` announces changes politely.
- * - Zero raw colors, pixel literals, or layout chrome (tokens live in `.ura-auto-verify-*`).
+ * - The same `<ToolCard />` as the turn's tool calls, under the reply the check belongs to. Closed at first (open on
+ *   the verbose chat setting); it opens in place to the command, its output and exit code.
+ * - Running and cancelled checks have nothing to open. A failure is told by the label and glyph, never by colour alone.
+ * - Says when the agent is fixing it, which try it was, and when no tries are left. A `role="status"` line
+ *   announces changes politely.
+ * - Zero raw colors, pixel literals, or layout chrome.
  * @consumers `<Timeline />`, `InlineBlockRegistry`, `registerDefaultChatInlineBlocks`
  */
 export function AutoVerifyReceiptBlock(
   props: InlineBlockComponentProps<AutoVerifyReceiptPayload>,
 ): JSX.Element {
   const t = usePrimitiveTranslate();
+  const detail = useChatDetail();
+  const [override, setOverride] = createSignal<boolean>();
+  const [now, setNow] = createSignal(Date.now());
+  const status = () => props.payload.status;
+  const running = () => status() === 'running';
+  const canOpen = () => status() === 'passed' || status() === 'failed';
+  const open = () => canOpen() && (override() ?? detail().chatDetail === 'verbose');
+
+  createEffect(running, (live) => {
+    if (!live) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+
+  const outOfTries = () =>
+    status() === 'failed' && props.payload.willRetry !== true && props.payload.attempt > 1;
   const label = (): string => {
-    switch (props.payload.status) {
-      case 'running':
-        return t('chat.autoVerify.running');
-      case 'passed':
-        return t('chat.autoVerify.passed');
-      case 'failed':
-        return t('chat.autoVerify.failed');
-      default:
-        return t('chat.autoVerify.skipped');
-    }
+    if (running()) return t('chat.autoVerify.running');
+    if (status() === 'passed') return t('chat.autoVerify.passed');
+    if (status() === 'skipped') return t('chat.autoVerify.skipped');
+    return outOfTries()
+      ? t('chat.autoVerify.stillFailing', { count: props.payload.attempt })
+      : t('chat.autoVerify.failed');
   };
-  const detail = (): string =>
-    props.payload.status === 'running' ? props.payload.command : props.payload.summary;
+  const note = (): string | undefined => {
+    if (running()) return props.payload.command;
+    if (status() === 'failed') {
+      if (props.payload.fixing) return t('chat.autoVerify.fixing');
+      if (props.payload.willRetry !== true) return t('chat.autoVerify.yourTurn');
+      return t('chat.autoVerify.attempt', { attempt: props.payload.attempt });
+    }
+    return props.payload.attempt > 1
+      ? t('chat.autoVerify.attempt', { attempt: props.payload.attempt })
+      : undefined;
+  };
+  const seconds = (): number | undefined => {
+    const { startedAt, durationMs } = props.payload;
+    if (running()) {
+      return startedAt === undefined
+        ? undefined
+        : Math.max(0, Math.floor((now() - startedAt) / 1000));
+    }
+    return durationMs === undefined ? undefined : Math.max(1, Math.round(durationMs / 1000));
+  };
+  // Without output the reason, such as a timeout, is only in the summary.
+  const output = (): string | undefined =>
+    status() === 'passed'
+      ? passedOutput(props.payload.summary, props.payload.command)
+      : (props.payload.diagnostics ?? props.payload.summary);
+
   return (
-    <div
-      class="ura-auto-verify-pill"
-      data-auto-verify={props.id}
-      data-status={props.payload.status}
-      role="status"
-      aria-live="polite"
-      title={props.payload.summary}
-    >
-      <span class="ura-auto-verify-icon" aria-hidden="true">
-        <Switch>
-          <Match when={props.payload.status === 'running'}>
-            <OrbitalIconSpinner active>
-              <ShieldCheck class="stroke-icon w-3 h-3" aria-hidden="true" />
-            </OrbitalIconSpinner>
-          </Match>
-          <Match when={props.payload.status === 'passed'}>
-            <Check class="stroke-icon w-3 h-3" aria-hidden="true" />
-          </Match>
-          <Match when={props.payload.status === 'failed'}>
-            <ShieldAlert class="stroke-icon w-3 h-3" aria-hidden="true" />
-          </Match>
-          <Match when={props.payload.status === 'skipped'}>
-            <X class="stroke-icon w-3 h-3" aria-hidden="true" />
-          </Match>
-        </Switch>
+    <div class="ura-thinking-stack" data-auto-verify={props.id} data-status={status()}>
+      <span class="sr-only" role="status" aria-live="polite">
+        {[label(), note()].filter(Boolean).join('. ')}
       </span>
-      <span class="ura-auto-verify-label">{label()}</span>
-      <span class="ura-auto-verify-detail font-code">{detail()}</span>
-      <Show when={props.payload.maxRetries > 0 && props.payload.attempt > 1}>
-        <span class="ura-auto-verify-attempt font-code">
-          {t('chat.autoVerify.attempt', { attempt: props.payload.attempt })}
-        </span>
-      </Show>
+      <ToolCard
+        icon={
+          <Show
+            when={status() === 'failed' || status() === 'skipped'}
+            fallback={<ShieldCheck class="size-3 shrink-0" aria-hidden="true" />}
+          >
+            <Show
+              when={status() === 'failed'}
+              fallback={<X class="size-3 shrink-0" aria-hidden="true" />}
+            >
+              <ShieldAlert class="size-3 shrink-0 text-safety-warning-fg" aria-hidden="true" />
+            </Show>
+          </Show>
+        }
+        label={label()}
+        note={
+          <Show when={note()}>
+            {(text) => <span class="ura-tool-kinds ura-tool-note">{text()}</span>}
+          </Show>
+        }
+        active={running()}
+        seconds={seconds()}
+        status={
+          <Show when={status() === 'passed'}>
+            <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+          </Show>
+        }
+        open={open()}
+        onToggle={canOpen() ? () => setOverride(!open()) : undefined}
+      >
+        <div class="ura-tool-row-detail">
+          <CommandDetail
+            command={props.payload.command}
+            output={output()}
+            exitCode={props.payload.exitCode ?? undefined}
+          />
+        </div>
+      </ToolCard>
     </div>
   );
 }
