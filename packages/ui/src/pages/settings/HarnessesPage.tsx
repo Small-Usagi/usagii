@@ -224,7 +224,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           row={row()}
           draggable={active}
           dragging={active && drag.dragging() === id}
-          onDrag={() => drag.start(id)}
+          onDrag={(pointerY) => drag.start(id, pointerY)}
           onStep={(by) => {
             const target = activeIds()[activeIds().indexOf(id) + by];
             if (target) moveRow(id, target);
@@ -397,7 +397,7 @@ function HarnessItem(props: {
   readonly onInstall: () => void;
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
-  readonly onDrag?: () => void;
+  readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
   readonly onRemove: () => void;
 }): JSX.Element {
@@ -430,7 +430,7 @@ function HarnessItem(props: {
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.preventDefault();
-                props.onDrag?.();
+                props.onDrag?.(event.clientY);
               }}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;

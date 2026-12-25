@@ -1057,6 +1057,23 @@
   padding-block: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
 }
 
+/* A dragged card is lifted a little; `createListDrag` moves its row with the pointer. */
+.ura-set-harness-list .ura-harness-card {
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-set-harness-list .ura-harness-item[data-dragging="true"] .ura-harness-card {
+  border-color: var(--ura-border-strong);
+  transform: scale(1.01);
+}
+
+[data-list-dragging] * {
+  cursor: grabbing;
+}
+
 .ura-set-harness-copy {
   display: flex;
   flex-direction: column;

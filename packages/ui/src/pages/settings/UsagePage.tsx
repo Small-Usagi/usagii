@@ -160,7 +160,7 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
                             onPointerDown={(event) => {
                               if (event.button !== 0) return;
                               event.preventDefault();
-                              drag.start(source().id);
+                              drag.start(source().id, event.clientY);
                             }}
                             onKeyDown={(event) => {
                               if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;

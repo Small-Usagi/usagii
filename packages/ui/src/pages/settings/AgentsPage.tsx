@@ -276,7 +276,7 @@ function AgentList(props: {
                       onPointerDown={(event) => {
                         if (event.button !== 0) return;
                         event.preventDefault();
-                        drag.start(agent().id);
+                        drag.start(agent().id, event.clientY);
                       }}
                       onKeyDown={(event) => {
                         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
