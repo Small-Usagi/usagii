@@ -592,6 +592,8 @@ export const harnessSummarySchema = z.strictObject({
         endpointOnly: z.literal(true).optional(),
         blocker: harnessBlockerCodeSchema.nullable(),
         verifiedVersion: z.string().min(1).max(64).nullable(),
+        /** Outside the Default profile: the folder with the commands that sign in this profile. */
+        commandDir: z.string().min(1).max(4096).optional(),
       }),
     )
     .optional(),

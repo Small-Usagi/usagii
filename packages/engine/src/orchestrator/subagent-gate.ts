@@ -5,6 +5,7 @@ import {
   type SubagentOrchestrationSettings,
 } from '@usagii/shared';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
+import { entryFromWsl } from '../mcp/relay';
 import {
   type BridgeToolName,
   buildSpawnBridgeMcpEntry,
@@ -53,7 +54,8 @@ export function resolveSubagentsEnabled(
 /**
  * @primitive isTurnBridgeAvailable
  * @invariants Pure: the `usagii-subagents` MCP bridge can be injected only when the engine pipe
- * exists and the turn is not a WSL `distro` turn (the bridge talks to a Windows named pipe).
+ * exists and, for a WSL `distro` turn, that distro can start this engine (`wslEngine`), because the
+ * bridge talks to a Windows named pipe.
  * GenUI tier routing uses the same predicate, so a turn that cannot get the bridge degrades
  * `guided-tools` to `frontier-spec` (`acp_guided_tools_unbridged`).
  * @consumers `buildTurnMcpServersWithSubagentBridge`, `DurableChatService` GenUI tier routing
@@ -61,8 +63,10 @@ export function resolveSubagentsEnabled(
 export function isTurnBridgeAvailable(input: {
   readonly pipeName: string | undefined;
   readonly distro: string | undefined;
+  /** `LaunchResolution.wsl.engine` */
+  readonly wslEngine?: string | null;
 }): boolean {
-  return Boolean(input.pipeName) && !input.distro;
+  return Boolean(input.pipeName) && (!input.distro || Boolean(input.wslEngine));
 }
 
 /**
@@ -71,7 +75,7 @@ export function isTurnBridgeAvailable(input: {
  * Injected when subagents are enabled (`enabled`) OR GenUI MCP tools are wanted for this turn
  * (`genUiTools`, from `resolveTurnGenUiRouting`: all three on a bridged `guided-tools` turn, only
  * `render_diagram` when the harness MCP timeout is too short for blocking calls);
- * otherwise, or with no engine pipe, or on a WSL `distro` turn, returns `base` unchanged and mints
+ * otherwise, or with no engine pipe, or in a WSL distro that can't start it, returns `base` unchanged and mints
  * no token. The entry's tool set is exactly `spawn_subagent` (only when `enabled`) plus the three
  * requested GenUI tools: zero schema tokens for a disabled family. Returns the
  * minted token and the listed tool names so the engine scopes the token session to the same set.
@@ -88,6 +92,7 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   readonly browserTools?: readonly BrowserBridgeToolName[];
   readonly pipeName: string | undefined;
   readonly distro: string | undefined;
+  readonly wslEngine?: string | null;
   readonly base: readonly AcpMcpServerEntry[];
   readonly maxParallel: number;
   readonly mintToken: () => string;
@@ -119,15 +124,16 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
     ...browserTools,
   ];
   const token = input.mintToken();
+  const entry = buildSpawnBridgeMcpEntry({
+    pipeName,
+    token,
+    maxParallel: input.maxParallel,
+    tools,
+  });
   return {
     servers: [
       ...input.base,
-      buildSpawnBridgeMcpEntry({
-        pipeName,
-        token,
-        maxParallel: input.maxParallel,
-        tools,
-      }),
+      input.distro && input.wslEngine ? entryFromWsl(entry, input.wslEngine) : entry,
     ],
     token,
     tools,

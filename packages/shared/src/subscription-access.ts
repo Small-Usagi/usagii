@@ -186,6 +186,20 @@ export const planHarnessAccessSchema = z.strictObject({
   signInCommand: z.string().max(128).nullable(),
   /** Models the harness lists for this plan; empty unless chosen and signed in. */
   models: z.array(planModelSchema).max(256),
+  /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */
+  wsl: z
+    .array(
+      z.strictObject({
+        distro: z.string().min(1).max(128),
+        installed: z.boolean(),
+        signIn: planSignInStateSchema,
+        models: z.array(planModelSchema).max(256),
+        /** Outside the Default profile: the folder with the commands that sign in this profile. */
+        commandDir: z.string().min(1).max(4096).optional(),
+      }),
+    )
+    .max(16)
+    .optional(),
 });
 export type PlanHarnessAccess = z.infer<typeof planHarnessAccessSchema>;
 

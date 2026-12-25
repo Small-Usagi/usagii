@@ -32,7 +32,7 @@ OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sig
 - **Each harness signs in separately**, with its own official command. Being signed in to Codex doesn't sign you in to OpenCode. Usagii only asks the harness whether it is signed in.
 - **A plan turn starts only when** the harness is on the list, you gave the plan to it, and it is signed in. Its plan models appear under that harness only then.
 - **After upgrading**, every plan stays with its own harness until you choose another. A plan always keeps at least one harness, and taking it away from its own harness stops plan turns there.
-- **WSL:** partner harnesses can use a plan only on Windows for now.
+- **WSL:** in a project inside WSL, the sign-in of the partner harness in that distro counts, not the Windows one.
 - **Signed in but no models?** The harness itself may hide them, for example when `openai` is in OpenCode's `disabled_providers`.
 
 ---
@@ -116,10 +116,12 @@ A chat in a project inside a WSL distro uses that distro's own copy of the harne
 - Usagii looks only in distros that one of your projects lives in. It asks your own login shell there for its `PATH`, so npm, nvm and `~/.local/bin` installs are found. Windows folders under `/mnt` are skipped.
 - The checks are the same as on Windows: version, an ACP answer and, for Claude Code, Codex and OpenCode, the sign-in. **Check again** in **Settings → Harnesses** repeats them.
 - The variables that make a harness ask, and those of a custom endpoint, are passed on through `WSLENV`.
-- Install and sign in inside the distro yourself; the Install buttons are for Windows.
-- Not available there: plans on partner harnesses, MCP servers and subagents from Usagii, and profiles other than Default.
+- **Settings → Harnesses → Browse** has a switch between Windows and each distro. Inside a distro, **Install** and **Sign in** open a terminal there and run the vendor's own command (`WSL_INSTALLS` in `harness-icon-catalog.ts`). The npm ones need Node.js in the distro. Usagii doesn't update or remove these copies.
+- Plans on partner harnesses count the sign-in of the distro's own OpenCode or Pi.
+- MCP servers, computer use, subagents and the other tools of Usagii work when the distro can start Windows programs (the default). The harness starts the Windows engine as a small relay (`entryFromWsl`); without that ability the chat works, but without these tools.
+- Outside the Default profile every harness gets its own folder in `~/.usagii/accounts/<profile>` of the distro, and terminals there use it as well. Deleting the profile deletes that folder.
 
-This has only been tested against a simulated distro, not in a real one.
+The lookup, the folders, the relay, hook commands and terminals were run in a real distro with stand-in programs. No chat has been run with a real harness inside WSL yet.
 
 ### Custom ACP Harnesses
 

@@ -66,6 +66,7 @@ function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = 
   });
   const pickerSaves: unknown[] = [];
   const commands: string[] = [];
+  const places: (string | undefined)[] = [];
   const added: CustomAcpHarness[] = [];
   const removed: string[] = [];
   const session = {
@@ -101,7 +102,10 @@ function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = 
         session={session}
         chat={chat}
         installs={engine.installs}
-        onRunCommand={(command) => commands.push(command)}
+        onRunCommand={(command, distro) => {
+          commands.push(command);
+          places.push(distro);
+        }}
         onAddCustomHarness={async (harness) => {
           added.push(harness);
         }}
@@ -111,7 +115,7 @@ function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = 
       />
     </PrimitiveI18nProvider>
   ));
-  return { view, pickerSaves, commands, added, removed, engine, changes: () => changes };
+  return { view, pickerSaves, commands, places, added, removed, engine, changes: () => changes };
 }
 
 describe('HarnessesPage', () => {
@@ -165,6 +169,42 @@ describe('HarnessesPage', () => {
     expect(page.changes()).toBe(1);
     expect(page.view.queryByRole('button', { name: 'Install Codex' })).toBeNull();
     expect(page.commands).toEqual([]);
+  });
+
+  test('installs inside WSL by running the vendor command in a terminal there', async () => {
+    const page = mount([], true, true);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('About 520 MB');
+    fireEvent.click(page.view.getByRole('button', { name: 'Ubuntu' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Inside Ubuntu');
+    expect(text).not.toContain('About 520 MB');
+    expect(text).toContain('Installed, version 0.0.21');
+    expect(text).not.toContain('My agent');
+    expect(page.view.queryByRole('button', { name: 'Install fx' })).toBeNull();
+    // Usagii can't use Aider, so it doesn't offer it.
+    expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Hermes' }));
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Codex' }));
+    fireEvent.click(page.view.getByRole('button', { name: 'Sign in to fx' }));
+    expect(page.commands).toEqual([
+      `"$SHELL" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
+      `"$SHELL" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
+      `"$SHELL" -lic 'fx login'`,
+    ]);
+    expect(page.places).toEqual(['Ubuntu', 'Ubuntu', 'Ubuntu']);
+    expect(page.engine.calls).toEqual([]);
+  });
+
+  test('has no place to pick while no project is inside WSL', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Windows' })).toBeNull();
   });
 
   test('says so when the engine cannot list installs, instead of counting zero', async () => {

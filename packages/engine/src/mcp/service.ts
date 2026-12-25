@@ -19,6 +19,7 @@ import { AppError } from '../app/router';
 import type { EngineSecretStore } from '../app/secrets';
 import type { AppSettingsService, AppStoreWorker } from '../app/settings';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
+import { hostReadableRoot } from '../context/worktree-files';
 import type { ProcessRunner } from '../process/process-runner';
 import { connectMcp, type McpConnection, McpError } from './connection';
 import { githubToken } from './github-cli';
@@ -55,6 +56,8 @@ export interface McpAsk {
 
 export interface McpTurnInput {
   readonly root: string | null;
+  /** The WSL distro `root` is in. */
+  readonly distro?: string;
   /** Nothing may be changed in this turn. */
   readonly readOnly: boolean;
   readonly ask: (call: McpAsk, signal: AbortSignal) => Promise<boolean>;
@@ -98,6 +101,8 @@ export interface McpServiceDeps {
   readonly relay: McpRelayServer;
   readonly onChange: () => void;
 }
+
+const folderOf = ({ root, distro }: McpTurnInput) => root && hostReadableRoot(root, distro);
 
 /**
  * @primitive McpService
@@ -775,7 +780,7 @@ export class McpService {
       timer = setTimeout(() => resolve(null), TOOLS_WAIT_MS);
     });
     const tools = await Promise.race([
-      this.use(id, turn.root, async (connection) => connection.tools()).catch(() => null),
+      this.use(id, folderOf(turn), async (connection) => connection.tools()).catch(() => null),
       late,
     ]).finally(() => clearTimeout(timer));
     if (!tools) return [];
@@ -800,7 +805,7 @@ export class McpService {
     }
     const toolKey = `mcp__${mcpSlug(server.name)}__${params.name}`;
     try {
-      return await this.use(id, turn.root, async (connection) => {
+      return await this.use(id, folderOf(turn), async (connection) => {
         const tool = connection.tools().find((t) => t.name === params.name);
         if (!tool) return refuse(`${server.name} has no tool named ${params.name}.`);
         const changes = tool.annotations?.readOnlyHint !== true;

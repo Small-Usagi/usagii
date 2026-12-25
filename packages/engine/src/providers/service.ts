@@ -246,7 +246,7 @@ export class ProviderRegistryService {
   private readonly localCache?: LocalCache;
   private readonly planAccess: PlanAccessService;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
-  private readonly wslHarnesses?: Pick<WslHarnesses, 'check'>;
+  private readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -263,7 +263,7 @@ export class ProviderRegistryService {
     /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
-    readonly wslHarnesses?: Pick<WslHarnesses, 'check'>;
+    readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -569,8 +569,34 @@ export class ProviderRegistryService {
 
   private async planAccessReply(id: string, refresh: boolean): Promise<Message> {
     await this.registry.checked();
-    const access = await this.planAccess.list(await this.listProviders(), { refresh });
-    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access } };
+    const providers = await this.listProviders();
+    const [access, ...distros] = await Promise.all([
+      this.planAccess.list(providers, { refresh }),
+      ...(this.wslHarnesses?.checkedPlans() ?? []).map(async ({ plans, ...place }) => ({
+        place,
+        access: await plans.list(providers, { refresh }),
+      })),
+    ]);
+    const inWsl = (providerId: string, harnessId: string) =>
+      distros.flatMap(({ place, access: there }) => {
+        const found = there
+          .find((plan) => plan.providerId === providerId)
+          ?.harnesses.find((harness) => harness.harnessId === harnessId);
+        if (!found) return [];
+        const { installed, signIn, models } = found;
+        return [{ ...place, installed, signIn, models }];
+      });
+    const merged =
+      distros.length === 0
+        ? access
+        : access.map((plan) => ({
+            ...plan,
+            harnesses: plan.harnesses.map((harness) => ({
+              ...harness,
+              wsl: inWsl(plan.providerId, harness.harnessId).slice(0, 16),
+            })),
+          }));
+    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access: merged } };
   }
 
   private async dispatch(msg: ProviderInboundMessage): Promise<Message> {

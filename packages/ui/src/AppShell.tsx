@@ -124,6 +124,7 @@ import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-s
 import { createImportSession, importHeading } from './lib/import-session';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
+import { planAccessIn } from './lib/model-catalog';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -604,7 +605,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const composerModels = {
     registry: providerSession.models,
     providers: providerSession.providers,
-    planAccess: providerSession.planAccess,
+    planAccess: () => planAccessIn(providerSession.planAccess(), distroOf(chatProject.root())),
     toggleRegistryFavorite: (routeId: string) => {
       void providerSession.toggleFavorite(routeId);
     },
@@ -1462,7 +1463,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void chatSession.refreshHarnesses();
   });
   onCleanup(stopModelEvents);
-  onCleanup(appRpc.on('harnesses.wslChanged', () => void chatSession.refreshHarnesses()));
+  onCleanup(
+    appRpc.on('harnesses.wslChanged', () => {
+      void chatSession.refreshHarnesses();
+      void providerSession.refreshPlanAccess();
+    }),
+  );
   // Windows and every WSL distro have their own harnesses, so the picked one may not exist in the other project.
   createEffect(
     () => distroOf(chatProject.root()),
@@ -1477,7 +1483,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   // The page on screen loads first; the others follow one by one while the app is idle.
   createEffect(settingsOpen, (open) => (open ? preloadSettingsPages() : undefined));
-  const runHarnessCommandInTerminal = (command: string): void => {
+  /** `distro`: run it inside WSL. Otherwise it is a Windows command, also while a WSL project is open. */
+  const runHarnessCommandInTerminal = (command: string, distro?: string): void => {
+    const here = distroOf(chatProject.root());
+    const place = distro
+      ? {
+          cwd: workspaceSession.projects().find((item) => item.distro === distro)?.rootPath ?? null,
+          distro,
+        }
+      : here
+        ? { cwd: null }
+        : undefined;
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
@@ -1486,8 +1502,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
       const others = terminalSessions.sessions().length > 0;
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
-        if (others || !terminalSessions.active()) {
-          if ((await terminalSessions.create()) === null) return;
+        if (others || place || !terminalSessions.active()) {
+          if ((await terminalSessions.create(null, place)) === null) return;
           // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
           await new Promise((resolve) => setTimeout(resolve, 350));
         }

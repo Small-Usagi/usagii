@@ -1175,7 +1175,8 @@ export class AcpAdapter implements AdapterContract {
       this.options.worktreeRoot,
       this.options.distro,
     );
-    addHarnessAccount(env, this.options.launch.manifest.harnessId);
+    // A harness inside WSL has its account in the command `WslHarnesses` made.
+    if (!this.options.launch.wsl) addHarnessAccount(env, this.options.launch.manifest.harnessId);
     // After the project's own variables: none of them may switch the questions off.
     for (const name of Object.keys(env)) if (name.toUpperCase() in approvalEnv) delete env[name];
     Object.assign(env, approvalEnv);
@@ -1187,7 +1188,7 @@ export class AcpAdapter implements AdapterContract {
       args: this.options.launch.args,
       distro: this.options.distro,
     });
-    requireSeparateAccount(spec.kind === 'wsl');
+    requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
     if (spec.kind === 'wsl') {
       // Linux only sees the variables named in `WSLENV`. Without these a harness might not ask before it acts.
       const needed = { ...defaultEnv, ...this.options.endpointEnv, ...approvalEnv };

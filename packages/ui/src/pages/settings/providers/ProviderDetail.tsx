@@ -21,7 +21,7 @@ import { Button, Switch, usePrimitiveTranslate } from '../../../components/primi
 import { SpinnerIcon } from '../../../components/primitives/shared';
 import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
-import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
+import { getHarnessCliCommands, wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
@@ -60,6 +60,7 @@ import {
   planHarnesses,
   planOwner,
   planPicked,
+  planSignedInAnywhere,
   planState,
   rejected,
 } from './provider-data';
@@ -88,7 +89,7 @@ export interface ProviderDetailProps {
   readonly added: boolean;
   readonly nameTaken: (name: string) => boolean;
   readonly installs: HarnessInstalls;
-  readonly onRunCommand?: (command: string) => void;
+  readonly onRunCommand?: (command: string, distro?: string) => void;
   readonly onSwitch: (on: boolean) => Promise<boolean>;
   /** A way in works now: `plan` for the subscription, `record` for the key, endpoint or local server. */
   readonly onConnected: (via: 'plan' | 'record') => Promise<void>;
@@ -379,9 +380,14 @@ function PlanRows(
     try {
       const saved = await props.run(props.session.setProviderBindings(props.plan.providerId, next));
       const access = planAccessOf(props.session, props.plan, id);
-      if (saved && !on && access?.signIn !== 'signed_in' && access?.signInCommand) {
-        await props.session.startPlanSignIn(props.plan.providerId, id);
-        props.onRunCommand?.(access.signInCommand);
+      if (saved && !on && access?.signInCommand && !planSignedInAnywhere(access)) {
+        const there = access.installed ? undefined : access.wsl?.find((entry) => entry.installed);
+        if (there) {
+          props.onRunCommand?.(wslCommand(access.signInCommand, there.commandDir), there.distro);
+        } else {
+          await props.session.startPlanSignIn(props.plan.providerId, id);
+          props.onRunCommand?.(access.signInCommand);
+        }
       }
     } finally {
       setSaving(undefined);

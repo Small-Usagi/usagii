@@ -1,4 +1,6 @@
 import type { HarnessSummary, ProviderApiStyle } from '@usagii/shared';
+import { rememberWslAccounts, type WslAccounts, wslAccounts } from '../profiles/harness-accounts';
+import { PlanAccessService } from '../providers/plan-access';
 import { buildDistroArgv } from '../wsl/cli';
 import { acpHandshake } from './handshake';
 import {
@@ -9,17 +11,22 @@ import {
   runCliCommand,
 } from './probe';
 import { HarnessRegistry, type LaunchResolution } from './registry';
+import { AcpUnavailableError } from './transport/errors';
 import { buildSafeChildEnv } from './transport/process-tree';
 
 /** Starting a distro that was off takes longer than the command itself. */
 const COMMAND_TIMEOUT_MS = 30_000;
 
 /**
- * Prints the PATH of the user's own shell, then a line with name and path for every program found on it. Only that
+ * Prints the user's home folder and this engine's program as Linux sees it (`$1`; only when the distro can start
+ * Windows programs), then the PATH of the user's own shell, then a line with name and path for every program found on it. Only that
  * shell knows where nvm, npm and vendor installers put things. Windows' folders under /mnt are skipped, because a
  * Windows copy of a harness is not one of this distro.
  */
 export const WSL_LOOKUP_SCRIPT = [
+  'engine=$(wslpath -u "$1" 2>/dev/null); shift',
+  'ls /proc/sys/fs/binfmt_misc/WSLInterop* >/dev/null 2>&1 && [ -x "$engine" ] || engine=',
+  'printf \'%s\\n%s\\n\' "$HOME" "$engine"',
   'shell=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)',
   '[ -x "$shell" ] || shell="$SHELL"; [ -x "$shell" ] || shell=/bin/sh',
   'paths=$("$shell" -lic \'printf "\\n=usagii=%s\\n" "$PATH"\' </dev/null 2>/dev/null | sed -n \'s/^=usagii=//p\' | tail -n 1)',
@@ -79,12 +86,21 @@ interface CheckedDistro {
   /** PATH of the user's shell there; a harness started without it doesn't find Node.js, for example. */
   readonly path: string;
   readonly registry: HarnessRegistry;
+  /** This engine's program as Linux sees it; null when the distro can't start Windows programs. */
+  readonly engine: string | null;
+  /** The open profile's own sign-ins; null in the Default profile. */
+  readonly accounts: WslAccounts | null;
+  readonly plans: PlanAccessService;
 }
 
-/** `env` sets the PATH, so no shell runs whose start-up output would mix with the harness's own. */
-const withPath = (path: string, program: string, args: readonly string[]): string[] => [
+/** `env` sets the variables, so no shell runs whose start-up output would mix with the harness's own. */
+const withEnv = (
+  env: Readonly<Record<string, string>>,
+  program: string,
+  args: readonly string[],
+): string[] => [
   '/usr/bin/env',
-  `PATH=${path}`,
+  ...Object.entries(env).map(([name, value]) => `${name}=${value}`),
   program,
   ...args,
 ];
@@ -95,8 +111,11 @@ const withPath = (path: string, program: string, args: readonly string[]): strin
  * - Only looks in distros that a project (or the chat being started) lives in; no other distro is ever started.
  * - A chat in a distro runs that distro's own copy, never the Windows one. The same check as on Windows decides
  *   whether it is usable: version, ACP answer and sign-in, in a `HarnessRegistry` of its own per distro.
- * - Nothing is installed or changed inside a distro.
- * @consumers `DurableChatService` (launch, `harness.list`), `ProviderRegistryService` (check again), engine startup
+ * - Outside the Default profile every harness there gets the profile's own sign-in (`wslAccounts`), set in the command
+ *   itself, after everything a project or the user's shell sets.
+ * - Nothing is installed inside a distro. Only the folders for those sign-ins are made.
+ * @consumers `DurableChatService` (launch, `harness.list`, plans), `ProviderRegistryService` (check again, plans),
+ *   engine startup
  */
 export class WslHarnesses {
   /** Runs when a check finished, so the harnesses can be read again. */
@@ -138,7 +157,7 @@ export class WslHarnesses {
 
   /** What each checked distro has of this harness. */
   status(harnessId: string): NonNullable<HarnessSummary['wsl']> {
-    return [...this.checked.values()].flatMap(({ name, registry }) => {
+    return [...this.checked.values()].flatMap(({ name, registry, accounts }) => {
       const manifest = registry.getManifest(harnessId);
       if (!manifest) return [];
       return [
@@ -148,9 +167,28 @@ export class WslHarnesses {
           ...(registry.isEndpointOnly(harnessId) ? { endpointOnly: true as const } : {}),
           blocker: manifest.certification.blocker,
           verifiedVersion: manifest.certification.verifiedVersion,
+          ...(accounts ? { commandDir: accounts.commandDir } : {}),
         },
       ];
     });
+  }
+
+  /** The plan sign-ins of one distro's harnesses. */
+  async plans(distro: string): Promise<PlanAccessService> {
+    return (await this.in(distro)).plans;
+  }
+
+  /** The same for every distro that was checked. */
+  checkedPlans(): readonly {
+    readonly distro: string;
+    readonly plans: PlanAccessService;
+    readonly commandDir?: string;
+  }[] {
+    return [...this.checked.values()].map(({ name, plans, accounts }) => ({
+      distro: name,
+      plans,
+      ...(accounts ? { commandDir: accounts.commandDir } : {}),
+    }));
   }
 
   /** How to start the distro's own copy. Throws `AcpUnavailableError` when it can't be used there. */
@@ -159,10 +197,15 @@ export class WslHarnesses {
     harnessId: string,
     endpointStyle?: ProviderApiStyle,
   ): Promise<LaunchResolution> {
-    const { path, registry } = await (this.checks.get(distro.toLowerCase()) ?? this.start(distro));
+    const { path, registry, accounts, engine } = await this.in(distro);
     const launch = registry.resolveLaunchable(harnessId, undefined, endpointStyle);
-    const [binaryPath = '', ...args] = withPath(path, launch.binaryPath, launch.args);
-    return { ...launch, binaryPath, args };
+    const env = { PATH: path, ...accounts?.env(harnessId) };
+    const [binaryPath = '', ...args] = withEnv(env, launch.binaryPath, launch.args);
+    return { ...launch, binaryPath, args, wsl: { engine } };
+  }
+
+  private in(distro: string): Promise<CheckedDistro> {
+    return this.checks.get(distro.toLowerCase()) ?? this.start(distro);
   }
 
   private start(distro: string): Promise<CheckedDistro> {
@@ -199,19 +242,47 @@ export class WslHarnesses {
           : { acpArgs: [...windows.builtInArgs(manifest.harnessId)] }),
       })),
     );
-    const names = new Set(['claude', 'codex']);
+    // `pi` is the program that knows Pi's sign-ins; `pi-acp` only starts it.
+    const names = new Set(['claude', 'codex', 'pi']);
     for (const { executableCandidates } of registry.list()) {
       for (const name of executableCandidates.win32) names.add(name);
     }
-    const found = await commands.run(distro, ['sh', '-c', WSL_LOOKUP_SCRIPT, 'usagii', ...names]);
-    const [path = '', ...lines] = found?.exitCode === 0 ? found.stdout.split('\n') : [];
+    const found = await commands.run(distro, [
+      ...['sh', '-c', WSL_LOOKUP_SCRIPT, 'usagii', process.execPath],
+      ...names,
+    ]);
+    // Without an answer nothing is known: not the PATH, and not where the profile's sign-ins are.
+    if (found?.exitCode !== 0)
+      throw new AcpUnavailableError('binary_not_found', `${distro} did not answer`);
+    const [home = '', engine = '', path = '', ...lines] = found.stdout.split('\n');
+    const accounts = wslAccounts(
+      home,
+      registry
+        .list()
+        .flatMap(({ harnessId }) => (harnessId.startsWith('custom:') ? harnessId : [])),
+    );
+    if (accounts) {
+      if (!home.startsWith('/')) {
+        throw new AcpUnavailableError('auth_required', `${distro} has no home folder`);
+      }
+      rememberWslAccounts(distro);
+      for (const script of accounts.setup) {
+        const made = await commands.run(distro, ['sh', '-c', script]);
+        if (made?.exitCode !== 0) {
+          throw new AcpUnavailableError('auth_required', `Can't make sign-in folders in ${distro}`);
+        }
+      }
+    }
     const programs = new Map(
       lines.map((line) => line.split('\t')).filter((line): line is [string, string] => !!line[1]),
     );
-    const run = (program: string, args: readonly string[]) =>
-      commands.run(distro, withPath(path, program, args));
+    const run = (program: string, args: readonly string[], harnessId?: string) =>
+      commands.run(
+        distro,
+        withEnv({ PATH: path, ...(harnessId && accounts?.env(harnessId)) }, program, args),
+      );
     const handshake = (program: string, args: readonly string[]) =>
-      commands.handshake(distro, withPath(path, program, args));
+      commands.handshake(distro, withEnv({ PATH: path }, program, args));
     const options: ProbeHarnessesOptions = {
       resolveBinary: (name) => programs.get(name) ?? null,
       runVersion: async (program) => {
@@ -227,11 +298,16 @@ export class WslHarnesses {
         return answer;
       },
       checkAuth: createCheckAuth({
-        run: (_harnessId, program, args) => run(program, args),
+        run: (harnessId, program, args) => run(program, args, harnessId),
         findCli: (_harnessId, name) => programs.get(name) ?? null,
       }),
     };
     await probeInstalledHarnesses(registry, options);
-    return { name: distro, path, registry };
+    const plans = new PlanAccessService({
+      registry,
+      resolveCli: (name) => programs.get(name) ?? null,
+      runCli: (program, args, harnessId) => run(program, args, harnessId),
+    });
+    return { name: distro, path, registry, engine: engine || null, accounts, plans };
   }
 }

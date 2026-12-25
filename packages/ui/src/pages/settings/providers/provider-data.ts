@@ -114,7 +114,12 @@ export function planState(session: ProviderSession, plan: ProviderRecord): PlanS
   return entry?.manifest.certification.blocker === 'auth_required' ? 'signed_out' : 'unknown';
 }
 
-/** Harnesses the vendor lets the plan run in and Usagii can use: its own, and installed partners. */
+/** Whether a harness is signed in with a plan on Windows or in any WSL distro. */
+export const planSignedInAnywhere = (access: PlanHarnessAccess | undefined): boolean =>
+  access?.signIn === 'signed_in' ||
+  access?.wsl?.some((there) => there.signIn === 'signed_in') === true;
+
+/** Harnesses the vendor lets the plan run in and Usagii can use: its own, and partners installed here or inside WSL. */
 export const planHarnesses = (
   session: ProviderSession,
   plan: ProviderRecord,
@@ -123,7 +128,10 @@ export const planHarnesses = (
     .filter(
       (entry) =>
         entry.relation === 'own' ||
-        (entry.signIn !== undefined && harnessInstalled(harnessEntry(session, entry.harnessId))),
+        (entry.signIn !== undefined &&
+          (harnessInstalled(harnessEntry(session, entry.harnessId)) ||
+            planAccessOf(session, plan, entry.harnessId)?.wsl?.some((there) => there.installed) ===
+              true)),
     )
     .map((entry) => ({ id: entry.harnessId, name: harnessName(session, entry.harnessId) }));
 
@@ -132,12 +140,13 @@ export const planPicked = (session: ProviderSession, plan: ProviderRecord): read
   providerBindingsOf(plan).filter(
     (id) =>
       id === planOwner(plan) ||
-      ['signed_in', 'unknown'].includes(planAccessOf(session, plan, id)?.signIn ?? 'unknown'),
+      planSignedInAnywhere(planAccessOf(session, plan, id)) ||
+      (planAccessOf(session, plan, id)?.signIn ?? 'unknown') === 'unknown',
   );
 
 const partnerReady = (session: ProviderSession, plan: ProviderRecord): boolean =>
   planPicked(session, plan).some(
-    (id) => id !== planOwner(plan) && planAccessOf(session, plan, id)?.signIn === 'signed_in',
+    (id) => id !== planOwner(plan) && planSignedInAnywhere(planAccessOf(session, plan, id)),
   );
 
 /** The plan works somewhere, as far as the harnesses can tell. */

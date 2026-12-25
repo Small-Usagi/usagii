@@ -70,6 +70,12 @@ export const harnessesPageText = {
     'harnessesPage.install.size': 'About {size}',
     'harnessesPage.install.unavailable': "Can't install right now. Restart Usagii, then try again.",
     'harnessesPage.install.notYet': "Usagii can't use this one yet.",
+    'harnessesPage.install.place': 'Where to install',
+    'harnessesPage.install.inDistro': 'Inside {distro}',
+    'harnessesPage.install.runsScript': 'Runs its setup script in a terminal.',
+    'harnessesPage.install.runsNpm': 'Runs npm in a terminal. Needs Node.js there.',
+    'harnessesPage.install.doneVersion': 'Installed, version {version}',
+    'harnessesPage.install.broken': "Installed, but it doesn't work or is too old.",
     'harnessesPage.install.needsWsl':
       'This one has no Windows version. Install it inside WSL, then use it in a project from there.',
     'harnessesPage.install.byHand': "Usagii can't install this one. Get it from its website.",
@@ -165,6 +171,13 @@ export const harnessesPageText = {
     'harnessesPage.install.unavailable':
       '今はインストールできません。Usagii を再起動して、もう一度お試しください。',
     'harnessesPage.install.notYet': 'Usagii ではまだ使えません。',
+    'harnessesPage.install.place': 'インストール先',
+    'harnessesPage.install.inDistro': '{distro} の中',
+    'harnessesPage.install.runsScript': 'ターミナルでセットアップスクリプトを実行します。',
+    'harnessesPage.install.runsNpm': 'ターミナルで npm を実行します。そこに Node.js が必要です。',
+    'harnessesPage.install.doneVersion': 'インストール済み、バージョン {version}',
+    'harnessesPage.install.broken':
+      'インストール済みですが、動作しないか、バージョンが古すぎます。',
     'harnessesPage.install.needsWsl':
       'Windows 版はありません。WSL の中にインストールし、WSL にあるプロジェクトで使ってください。',
     'harnessesPage.install.byHand':
@@ -257,6 +270,12 @@ export const harnessesPageText = {
     'harnessesPage.install.size': '约 {size}',
     'harnessesPage.install.unavailable': '现在无法安装。请重启 Usagii 后重试。',
     'harnessesPage.install.notYet': 'Usagii 暂不支持它。',
+    'harnessesPage.install.place': '安装位置',
+    'harnessesPage.install.inDistro': '在 {distro} 中',
+    'harnessesPage.install.runsScript': '在终端中运行其安装脚本。',
+    'harnessesPage.install.runsNpm': '在终端中运行 npm，其中需要有 Node.js。',
+    'harnessesPage.install.doneVersion': '已安装，版本 {version}',
+    'harnessesPage.install.broken': '已安装，但无法运行或版本过旧。',
     'harnessesPage.install.needsWsl':
       '它没有 Windows 版本。请在 WSL 中安装，然后在位于 WSL 的项目中使用。',
     'harnessesPage.install.byHand': 'Usagii 无法安装它，请从其网站获取。',
@@ -345,6 +364,12 @@ export const harnessesPageText = {
     'harnessesPage.install.size': '約 {size}',
     'harnessesPage.install.unavailable': '目前無法安裝。請重新啟動 Usagii 後再試一次。',
     'harnessesPage.install.notYet': 'Usagii 尚未支援它。',
+    'harnessesPage.install.place': '安裝位置',
+    'harnessesPage.install.inDistro': '在 {distro} 中',
+    'harnessesPage.install.runsScript': '在終端機中執行其安裝指令碼。',
+    'harnessesPage.install.runsNpm': '在終端機中執行 npm，其中需要有 Node.js。',
+    'harnessesPage.install.doneVersion': '已安裝，版本 {version}',
+    'harnessesPage.install.broken': '已安裝，但無法執行或版本過舊。',
     'harnessesPage.install.needsWsl':
       '它沒有 Windows 版本。請在 WSL 中安裝，然後在位於 WSL 的專案中使用。',
     'harnessesPage.install.byHand': 'Usagii 無法安裝它，請從其網站取得。',
