@@ -1,3 +1,4 @@
+import { isModKey } from './platform';
 import { validateTargetUrl } from './preview-session';
 
 type AddressInputResult = { kind: 'url' | 'search'; url: string } | { kind: 'invalid'; url: null };
@@ -50,6 +51,7 @@ export function securityIndicator(url: string): 'secure' | 'insecure' | 'none' {
 export function shouldOpenExternal(event: {
   readonly key: string;
   readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
 }): boolean {
-  return event.key === 'Enter' && event.ctrlKey === true;
+  return event.key === 'Enter' && isModKey(event);
 }

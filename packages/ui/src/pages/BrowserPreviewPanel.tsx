@@ -924,7 +924,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                 }
               >
                 <Show when={isNativeHidden()}>
-                  <div class="flex-1 flex items-center justify-center p-4">
+                  <div class="flex-1 min-h-0 flex items-center justify-center p-4">
                     <span class="font-code text-caption text-fg-muted truncate">
                       {props.session.status().url}
                     </span>

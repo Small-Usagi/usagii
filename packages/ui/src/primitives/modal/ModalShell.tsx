@@ -222,7 +222,9 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
   const titleBlock = (): JSX.Element => (
     <div
       class={
-        isSplit() ? 'min-w-0 flex-1 flex flex-col gap-1 pr-8' : 'min-w-0 flex-1 flex flex-col gap-1'
+        isSplit()
+          ? 'min-w-0 min-h-0 flex-1 flex flex-col gap-1 pr-8'
+          : 'min-w-0 min-h-0 flex-1 flex flex-col gap-1'
       }
     >
       <Dialog.Title class="m-0 text-body font-heading text-fg-primary">{props.title}</Dialog.Title>

@@ -5,6 +5,7 @@ import { Badge, Input, SegmentedControl, Select } from '../components/primitives
 import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { formatHunkReference } from '../features/diff/DiffHunkActions';
 import type { CatalogKey } from '../i18n/types';
+import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
@@ -1292,7 +1293,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             placeholder={t('git.changes.commitPlaceholder')}
                             onInput={(e) => setCommitMessage(e.currentTarget.value)}
                             onKeyDown={(e) => {
-                              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                              if (isModKey(e) && e.key === 'Enter') {
                                 e.preventDefault();
                                 void handleCommitSubmit();
                               }

@@ -639,10 +639,12 @@
 }
 
 .ura-frosted-surface {
+  -webkit-backdrop-filter: blur(var(--ura-surface-frosted-blur));
   backdrop-filter: blur(var(--ura-surface-frosted-blur));
 }
 
 .ura-frosted-safety {
+  -webkit-backdrop-filter: blur(var(--ura-safety-frosted-blur));
   backdrop-filter: blur(var(--ura-safety-frosted-blur));
 }
 

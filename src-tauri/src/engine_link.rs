@@ -6,13 +6,17 @@
 //! job handle and terminates the engine and its whole descendant tree (harness CLIs included).
 //! The reverse direction ("no engine = no shell") is enforced in `lib.rs` via [`wait_for_exit`].
 
+#[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+#[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+#[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
     OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE,
     PROCESS_TERMINATE,
@@ -22,15 +26,19 @@ use windows_sys::Win32::System::Threading::{
 ///
 /// The handle is intentionally never closed before process exit: closing it is what kills the
 /// engine, and the kernel does that for us when the shell dies.
+#[cfg(windows)]
 pub struct EngineJob {
     handle: OwnedHandle,
 }
 
+#[cfg(windows)]
 // SAFETY: a job object handle is a kernel handle usable from any thread; the API calls made on
 // it (`AssignProcessToJobObject`) are thread-safe, and the handle is only dropped at exit.
 unsafe impl Send for EngineJob {}
+#[cfg(windows)]
 unsafe impl Sync for EngineJob {}
 
+#[cfg(windows)]
 impl EngineJob {
     /// Creates the job. Returns an error string if the kernel refuses (then coupling is degraded
     /// to the window-close quit path only).
@@ -90,6 +98,7 @@ impl EngineJob {
 /// process has exited (including `ERROR_INVALID_PARAMETER` when the PID no longer exists); OS
 /// errors such as `ERROR_ACCESS_DENIED` return `Err` so callers do not mistake a live process for
 /// a dead one. Run it on a blocking thread, never on the async runtime.
+#[cfg(windows)]
 pub fn wait_for_exit(pid: u32) -> Result<(), String> {
     const ERROR_INVALID_PARAMETER: i32 = 87;
     // SAFETY: a non-null OpenProcess result is a newly owned handle.
@@ -111,7 +120,26 @@ pub fn wait_for_exit(pid: u32) -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
+#[cfg(not(windows))]
+pub struct EngineJob;
+
+#[cfg(not(windows))]
+impl EngineJob {
+    pub fn new() -> Result<Self, String> {
+        Err("engine_job_unsupported_on_os".to_string())
+    }
+
+    pub fn bind(&self, _pid: u32) -> Result<(), String> {
+        Err("engine_job_unsupported_on_os".to_string())
+    }
+}
+
+#[cfg(not(windows))]
+pub fn wait_for_exit(_pid: u32) -> Result<(), String> {
+    Err("engine_wait_for_exit_unsupported_on_os".to_string())
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use std::process::Command;
@@ -156,5 +184,16 @@ mod tests {
         wait_for_exit(pid).expect("wait");
         let _ = child.wait();
         assert!(wait_for_exit(pid).is_ok(), "a gone pid returns immediately");
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod non_windows_tests {
+    use super::*;
+
+    #[test]
+    fn stubs_report_unsupported_on_non_windows() {
+        assert!(EngineJob::new().is_err());
+        assert!(wait_for_exit(1).is_err());
     }
 }

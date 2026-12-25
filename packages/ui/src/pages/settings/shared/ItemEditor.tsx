@@ -3,6 +3,7 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { Button, Textarea, usePrimitiveTranslate } from '../../../components/primitives';
 import { useInstructionTags } from '../../../features/composer/instruction-tags';
+import { isModKey } from '../../../lib/platform';
 import { PropertyGroup, PropertyRow, StickyActionBar, TitleInput } from '../../../primitives/form';
 import { FileText, Pencil } from '../../../primitives/icon';
 import { MarkdownEditor, type MarkdownVariable } from '../../../primitives/markdown-editor';
@@ -155,11 +156,11 @@ export function ItemSaveBar(props: {
   );
 }
 
-/** Runs `save` on Ctrl+S from any field of the page. */
+/** Runs `save` on Mod+S from any field of the page. */
 export const onSaveKey =
   (save: () => void) =>
   (event: KeyboardEvent): void => {
-    if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey)) return;
+    if (event.key.toLowerCase() !== 's' || !isModKey(event)) return;
     event.preventDefault();
     save();
   };

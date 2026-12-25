@@ -1512,23 +1512,23 @@ export const EN_CATALOG = {
   'auto.bridges.dispatchAction': 'Dispatch command',
   'auto.bridges.empty': 'No bridge notifications recorded yet.',
 
-  'chat.composer.switchPill.summary': '~{tokens} uncached replay ({mode})',
-  'chat.composer.switchPill.toggleFull': 'Full Replay',
-  'chat.composer.switchPill.toggleLean': 'Lean Switch',
+  'chat.composer.switchPill.summary': '~{tokens} new context ({mode})',
+  'chat.composer.switchPill.toggleFull': 'Full history',
+  'chat.composer.switchPill.toggleLean': 'Summary',
   'chat.composer.switchPill.compact': 'Compact',
   'chat.composer.switchPill.compacting': 'Compacting…',
 
   'context.title': 'Zero-Spike Context & Cache',
   'context.subtitle':
-    'Control cross-provider switch replay budgets, local SQLite cache savings, and optional cheap background compaction.',
+    'Control cross-provider switch handoff budgets, local SQLite cache savings, and optional cheap background compaction.',
   'context.badge.zeroSpike': '0-LLM Switch',
   'context.error.generic': 'Context operation failed ({code})',
   'context.switchMode.label': 'Cross-provider switch mode',
   'context.switchMode.hint':
-    'Lean Switch compiles a deterministic semantic snapshot + recent turns (~12k cap). Full history remains untouched in SQLite.',
-  'context.switchMode.lean': 'Lean Switch',
-  'context.switchMode.full': 'Full Replay',
-  'context.switchBudget.label': 'Lean switch token budget (2,000–64,000)',
+    'Summary sends a compact recap plus recent messages (~12k token cap). Your full chat history stays saved locally.',
+  'context.switchMode.lean': 'Summary',
+  'context.switchMode.full': 'Full history',
+  'context.switchBudget.label': 'Summary handoff token budget (2,000–64,000)',
   'context.applyAction': 'Apply',
   'context.compactor.label': 'Background marathon compactor',
   'context.compactor.hint':

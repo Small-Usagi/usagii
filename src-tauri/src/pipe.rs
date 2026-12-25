@@ -1,8 +1,11 @@
 //! Async Windows named-pipe client enforcing R4 envelope validation on both directions.
 
 use std::fmt;
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 
 use crate::protocol::{parse_envelope, Envelope, ProtocolError};
@@ -48,10 +51,12 @@ pub fn validate_outbound_frame(raw_json: &str) -> Result<Envelope, PipeError> {
 }
 
 /// Async NDJSON client connected to the per-user Usagii engine pipe.
+#[cfg(windows)]
 pub struct PipeClient {
     reader: BufReader<NamedPipeClient>,
 }
 
+#[cfg(windows)]
 impl PipeClient {
     /// Connects to an already-listening Windows named pipe and verifies, before any frame is
     /// written, that the serving process runs as the current Windows user (anti-squatting).
@@ -111,6 +116,41 @@ impl PipeClient {
             let env = parse_envelope(trimmed)?;
             return Ok(Some((trimmed.to_string(), env)));
         }
+    }
+}
+
+#[cfg(not(windows))]
+pub struct PipeClient;
+
+#[cfg(not(windows))]
+impl PipeClient {
+    pub fn connect(_pipe_name: &str) -> Result<Self, PipeError> {
+        Err(PipeError::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "named_pipe_unsupported_on_os",
+        )))
+    }
+
+    pub(crate) fn server_pid(&self) -> Result<u32, PipeError> {
+        Err(PipeError::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "named_pipe_unsupported_on_os",
+        )))
+    }
+
+    pub async fn send_line(&mut self, raw_json: &str) -> Result<(), PipeError> {
+        validate_outbound_frame(raw_json)?;
+        Err(PipeError::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "named_pipe_unsupported_on_os",
+        )))
+    }
+
+    pub async fn read_line(&mut self) -> Result<Option<(String, Envelope)>, PipeError> {
+        Err(PipeError::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "named_pipe_unsupported_on_os",
+        )))
     }
 }
 

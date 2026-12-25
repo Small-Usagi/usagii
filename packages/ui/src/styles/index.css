@@ -9342,12 +9342,10 @@ span.ura-thinking-detail {
 @keyframes ura-stream-token-in {
   from {
     opacity: 0;
-    filter: blur(1.5px);
   }
 
   to {
     opacity: 1;
-    filter: blur(0);
   }
 }
 
@@ -15083,6 +15081,7 @@ span.ura-thinking-detail {
     color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
   border-radius: var(--ura-radius-pill);
   background: var(--ura-glass-floating-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
   backdrop-filter: blur(20px) saturate(125%);
   pointer-events: auto;
 }
@@ -16348,6 +16347,7 @@ span.ura-thinking-detail {
   border: var(--ura-glass-hairline-width) solid var(--ura-border-strong);
   border-radius: var(--ura-radius-control);
   background: var(--ura-glass-floating-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
   backdrop-filter: blur(20px) saturate(125%);
   box-shadow: 0 12px 28px rgb(0 0 0 / 0.28);
   transform-origin: top center;
@@ -24816,17 +24816,24 @@ button.ura-chat-ref-chip-label,
 .ura-drop-zone-overlay {
   position: fixed;
   z-index: 60;
-  left: calc(var(--ura-drop-x, 0) * 1px);
-  top: calc(var(--ura-drop-y, 0) * 1px);
+  left: 0;
+  top: 0;
   width: calc(var(--ura-drop-w, 0) * 1px);
   height: calc(var(--ura-drop-h, 0) * 1px);
+  transform: translate3d(calc(var(--ura-drop-x, 0) * 1px), calc(var(--ura-drop-y, 0) * 1px), 0);
   background: color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+  overflow: hidden;
+  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-drop-zone-overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
   backdrop-filter: blur(8px) saturate(120%);
-  transition:
-    left var(--ura-motion-fast) var(--ura-ease-expo-out),
-    top var(--ura-motion-fast) var(--ura-ease-expo-out),
-    width var(--ura-motion-fast) var(--ura-ease-expo-out),
-    height var(--ura-motion-fast) var(--ura-ease-expo-out);
+  pointer-events: none;
 }
 
 /* Inline Terminal-to-Prompt Runner (ComposerBar Shell Mode & InlineShellCard) */

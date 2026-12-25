@@ -78,6 +78,7 @@ import {
   undo,
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
+import { isModKey } from '../../lib/platform';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -1153,7 +1154,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         }
       }
     }
-    const mod = event.ctrlKey || event.metaKey;
+    const mod = isModKey(event);
     if (mod && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       props.session.updateCurrentDraft(undo);
@@ -1184,12 +1185,11 @@ export function Composer(props: ComposerProps): JSX.Element {
         event.preventDefault();
         // Attachments alone don't interrupt a running turn: the button is still Stop then.
         if (!draftHasWords(draft())) return;
-        const mode =
-          event.ctrlKey || event.metaKey ? alternateMidStreamMode() : defaultMidStreamMode();
+        const mode = mod ? alternateMidStreamMode() : defaultMidStreamMode();
         void sendMidStreamDraft(mode);
         return;
       }
-      if (!event.ctrlKey && !event.metaKey && canSendCurrent()) {
+      if (!mod && canSendCurrent()) {
         event.preventDefault();
         void sendDraft();
       }

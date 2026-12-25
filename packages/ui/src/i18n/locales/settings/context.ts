@@ -40,7 +40,7 @@ export const contextPageText = {
     'contextPage.model.info':
       "Any harness works, even one this chat doesn't use. It counts toward that harness's plan or key.",
     'contextPage.switchMode.label': 'Chat handoff',
-    'contextPage.switchMode.lean': 'Lean summary',
+    'contextPage.switchMode.lean': 'Summary',
     'contextPage.switchMode.full': 'Full history',
     'contextPage.switchMode.lean.info': 'The new model gets a summary plus the latest messages.',
     'contextPage.switchMode.full.info':

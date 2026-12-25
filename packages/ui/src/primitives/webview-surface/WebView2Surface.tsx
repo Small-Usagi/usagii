@@ -37,7 +37,7 @@ interface PhysicalCutoutRect {
   readonly radius: number;
 }
 
-function computePhysicalCutouts(
+export function computePhysicalCutouts(
   cutouts: readonly OverlayCutoutRect[],
   slotRect: DOMRectReadOnly | null,
   inset: WebView2ViewportInset | null | undefined,
@@ -56,10 +56,12 @@ function computePhysicalCutouts(
   const wvPhysH = Math.max(1, Math.round(wvHeight * scale));
   const result: PhysicalCutoutRect[] = [];
   for (const rect of cutouts) {
-    const x1 = Math.round(rect.left * scale) - wvOriginX;
-    const y1 = Math.round(rect.top * scale) - wvOriginY;
-    const x2 = Math.round(rect.right * scale) - wvOriginX;
-    const y2 = Math.round(rect.bottom * scale) - wvOriginY;
+    // Snap tight cutouts inward (ceil left/top, floor right/bottom) so fractional-DPI rounding
+    // never overshoots an overlay's 1px border into visible seam bleed.
+    const x1 = Math.ceil(rect.left * scale) - wvOriginX;
+    const y1 = Math.ceil(rect.top * scale) - wvOriginY;
+    const x2 = Math.floor(rect.right * scale) - wvOriginX;
+    const y2 = Math.floor(rect.bottom * scale) - wvOriginY;
     if (x2 <= 0 || y2 <= 0 || x1 >= wvPhysW || y1 >= wvPhysH || x2 <= x1 || y2 <= y1) {
       continue;
     }

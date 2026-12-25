@@ -109,7 +109,7 @@ export function ImportDialog(props: ImportDialogProps): JSX.Element {
           <>
             <ImportedList projects={run().projects} canOpen={() => false} onOpen={props.onOpen} />
             <div class="ura-import-foot">
-              <div class="flex-1 min-w-0 flex flex-col gap-2">
+              <div class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
                 <ProgressBar
                   tone="accent"
                   value={run().total > 0 ? (run().done / run().total) * 100 : undefined}
