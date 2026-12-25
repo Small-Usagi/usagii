@@ -12,7 +12,7 @@ interface PreviewHistoryOptions {
   maxEntries?: number;
 }
 
-interface PreviewHistory {
+export interface PreviewHistory {
   record(entry: PreviewHistoryEntry): void;
   suggest(query: string): readonly PreviewHistoryEntry[];
   remove(url: string): void;
