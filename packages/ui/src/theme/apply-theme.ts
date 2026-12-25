@@ -147,7 +147,7 @@ function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSetti
 
   setOrClearVar(root, '--ura-font-ui', interfaceFontFamily(settings.interfaceFont));
   setOrClearVar(root, '--ura-font-code', CODE_FONT_FAMILIES[settings.codeFont]);
-  // Custom (Allo) style, only while Allo is the interface font (index.css body reads both).
+  // Custom (Allo) style, only while Allo is the interface font (theme.css body reads both).
   const allo = settings.interfaceFont === 'allo';
   setOrClearVar(
     root,

@@ -1,0 +1,358 @@
+@layer base {
+  button {
+    border: 0;
+  }
+
+  /* Browsers give form fields a font of their own; this brings back the text settings, roundness and letter
+     shapes included. */
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  :root,
+  [data-mode] {
+    color-scheme: var(--ura-color-scheme);
+  }
+
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
+     it) and its character options through the family-scoped names below. */
+  /* 85: the app's default roundness (`alloRoundness`); apply-theme writes the variable only when it differs. */
+  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 85);
+  font-variant-alternates: var(--ura-font-ui-alternates, normal);
+  -webkit-font-smoothing: antialiased;
+  --ura-ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ura-ease-spring-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ura-ease-spring-soft: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --ura-ease-spring-expressive: cubic-bezier(0.22, 1.32, 0.36, 1);
+  --ura-ease-snap-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ura-ease-whip: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Allo's character options, named for Allo only: `font-variant-alternates: styleset(...)` resolves
+   these names per family, so JetBrains Mono (which has its own ss01-ss05) never picks them up.
+   Names match the setting values (`alloStylisticSets`); apply-theme writes the list. */
+@font-feature-values Allo {
+  @styleset {
+    ss01: 1;
+    ss02: 2;
+    ss03: 3;
+    ss05: 5;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --spacing-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --blur-*: initial;
+  --ease-*: initial;
+
+  --color-bg-canvas: var(--ura-bg-canvas);
+  --color-bg-surface: var(--ura-bg-surface);
+  --color-bg-elevated: var(--ura-bg-elevated);
+  --color-bg-subtle: var(--ura-bg-subtle);
+  --color-surface-frosted-bg: var(--ura-surface-frosted-bg);
+  --color-glass-floating-bg: var(--ura-glass-floating-bg);
+  --color-element-fill-rest: var(--ura-element-fill-rest);
+  --color-element-fill-hover: var(--ura-element-fill-hover);
+  --color-element-fill-selected: var(--ura-element-fill-selected);
+  --color-element-opaque-rest: var(--ura-element-opaque-rest);
+  --color-element-opaque-hover: var(--ura-element-opaque-hover);
+  --color-element-opaque-selected: var(--ura-element-opaque-selected);
+  --color-fg-primary: var(--ura-fg-primary);
+  --color-fg-secondary: var(--ura-fg-secondary);
+  --color-fg-muted: var(--ura-fg-muted);
+  --color-fg-disabled: var(--ura-fg-disabled);
+  --color-border-subtle: var(--ura-border-subtle);
+  --color-border-strong: var(--ura-border-strong);
+  --color-accent-solid: var(--ura-accent-solid);
+  --color-accent-solid-hover: var(--ura-accent-solid-hover);
+  --color-accent-on-solid: var(--ura-accent-on-solid);
+  --color-accent-fg: var(--ura-accent-fg);
+  --color-accent-subtle: var(--ura-accent-subtle);
+  --color-status-success-bg: var(--ura-status-success-bg);
+  --color-status-success-fg: var(--ura-status-success-fg);
+  --color-status-success-border: var(--ura-status-success-border);
+  --color-status-info-bg: var(--ura-status-info-bg);
+  --color-status-info-fg: var(--ura-status-info-fg);
+  --color-status-info-border: var(--ura-status-info-border);
+  --color-diff-add-bg: var(--ura-diff-add-bg);
+  --color-diff-add-fg: var(--ura-diff-add-fg);
+  --color-diff-remove-bg: var(--ura-diff-remove-bg);
+  --color-safety-warning-bg: var(--ura-safety-warning-bg);
+  --color-safety-warning-fg: var(--ura-safety-warning-fg);
+  --color-safety-warning-border: var(--ura-safety-warning-border);
+  --color-safety-error-bg: var(--ura-safety-error-bg);
+  --color-safety-error-fg: var(--ura-safety-error-fg);
+  --color-safety-error-border: var(--ura-safety-error-border);
+  --color-safety-error-solid: var(--ura-safety-error-solid);
+  --color-safety-error-on-solid: var(--ura-safety-error-on-solid);
+  --color-safety-elevated-bg: var(--ura-safety-elevated-bg);
+  --color-safety-elevated-fg: var(--ura-safety-elevated-fg);
+  --color-safety-elevated-border: var(--ura-safety-elevated-border);
+  --color-safety-focus-ring: var(--ura-safety-focus-ring);
+  --color-role-honey-bg: var(--ura-role-honey-bg);
+  --color-role-honey-fg: var(--ura-role-honey-fg);
+  --color-role-honey-dot: var(--ura-role-honey-dot);
+  --color-role-sky-bg: var(--ura-role-sky-bg);
+  --color-role-sky-fg: var(--ura-role-sky-fg);
+  --color-role-sky-dot: var(--ura-role-sky-dot);
+  --color-role-emerald-bg: var(--ura-role-emerald-bg);
+  --color-role-emerald-fg: var(--ura-role-emerald-fg);
+  --color-role-emerald-dot: var(--ura-role-emerald-dot);
+  --color-role-violet-bg: var(--ura-role-violet-bg);
+  --color-role-violet-fg: var(--ura-role-violet-fg);
+  --color-role-violet-dot: var(--ura-role-violet-dot);
+  --color-role-coral-bg: var(--ura-role-coral-bg);
+  --color-role-coral-fg: var(--ura-role-coral-fg);
+  --color-role-coral-dot: var(--ura-role-coral-dot);
+  --color-role-amber-bg: var(--ura-role-amber-bg);
+  --color-role-amber-fg: var(--ura-role-amber-fg);
+  --color-role-amber-dot: var(--ura-role-amber-dot);
+  --color-role-rose-bg: var(--ura-role-rose-bg);
+  --color-role-rose-fg: var(--ura-role-rose-fg);
+  --color-role-rose-dot: var(--ura-role-rose-dot);
+  --color-role-slate-bg: var(--ura-role-slate-bg);
+  --color-role-slate-fg: var(--ura-role-slate-fg);
+  --color-role-slate-dot: var(--ura-role-slate-dot);
+
+  --spacing-0: var(--ura-space-0);
+  --spacing-1: var(--ura-space-1);
+  --spacing-1\.5: var(--ura-space-1_5);
+  --spacing-2: var(--ura-space-2);
+  --spacing-2\.5: var(--ura-space-2_5);
+  --spacing-3: var(--ura-space-3);
+  --spacing-3\.5: var(--ura-space-3_5);
+  --spacing-4: var(--ura-space-4);
+  --spacing-5: var(--ura-space-5);
+  --spacing-6: var(--ura-space-6);
+  --spacing-7: var(--ura-space-7);
+  --spacing-8: var(--ura-space-8);
+  --spacing-9: var(--ura-space-9);
+  --spacing-10: var(--ura-space-10);
+  --spacing-rail: var(--ura-rail-width);
+  --spacing-sidebar: var(--ura-sidebar-width);
+  --spacing-inspector: var(--ura-inspector-width);
+  --spacing-composer-min: var(--ura-composer-min-h);
+  --spacing-composer-max: var(--ura-composer-max-h);
+  --spacing-chip-thumb: var(--ura-chip-thumb-size);
+  --spacing-message-max: var(--ura-message-max-w);
+  --spacing-control-height: var(--ura-control-height);
+  --spacing-control-padding-block: var(--ura-control-padding-block);
+  --spacing-control-padding-inline: var(--ura-control-padding-inline);
+  --spacing-scrollbar-size: var(--ura-scrollbar-size);
+  --spacing-hairline: var(--ura-hairline);
+
+  --radius-row: var(--ura-radius-row);
+  --radius-control: var(--ura-radius-control);
+  --radius-floating: var(--ura-radius-floating);
+  --radius-panel: var(--ura-radius-panel);
+  --radius-pill: var(--ura-radius-pill);
+  --radius-scrollbar: var(--ura-scrollbar-radius);
+
+  --shadow-floating: var(--ura-elevation-floating);
+
+  --text-display: var(--ura-display-size);
+  --text-heading-size: var(--ura-heading-size);
+  --text-heading: var(--ura-type-heading);
+  --text-body: var(--ura-type-body);
+  --text-code: var(--ura-type-code);
+  --text-caption: var(--ura-type-caption);
+  --text-cjk: var(--ura-type-cjk);
+
+  --font-ui: var(--ura-font-ui);
+  --font-code: var(--ura-font-code);
+  --font-zh-hans: var(--ura-font-zh-hans);
+  --font-zh-hant: var(--ura-font-zh-hant);
+  --font-ja: var(--ura-font-ja);
+  --font-weight-label: var(--ura-label-weight);
+  --font-weight-display: var(--ura-display-weight);
+  --font-weight-heading: var(--ura-heading-weight);
+
+  --blur-surface: var(--ura-surface-frosted-blur);
+  --blur-safety: var(--ura-safety-frosted-blur);
+  --blur-glass-floating: var(--ura-glass-floating-blur);
+
+  --ease-motion: var(--ura-motion-ease);
+  --ease-spring: var(--ura-motion-spring);
+  --ease-press: var(--ura-press-ease);
+}
+
+@utility duration-fast {
+  transition-duration: var(--ura-motion-fast);
+}
+
+@utility duration-base {
+  transition-duration: var(--ura-motion-base);
+}
+
+@utility duration-spring {
+  transition-duration: var(--ura-motion-spring-duration);
+}
+
+@utility duration-press {
+  transition-duration: var(--ura-press-duration);
+}
+
+@utility scale-press {
+  scale: var(--ura-press-scale);
+}
+
+@utility stroke-icon {
+  stroke-width: var(--ura-icon-stroke);
+}
+
+@utility font-heading-accent {
+  font-style: var(--ura-heading-accent-style);
+}
+
+@utility scrollbar-ura {
+  scrollbar-width: var(--ura-scrollbar-width);
+  scrollbar-color: var(--ura-scrollbar-thumb) var(--ura-scrollbar-track);
+}
+
+/* Auto-growing textarea (design guide 4.2): grows with content between its min/max height. */
+@utility ura-autogrow {
+  field-sizing: content;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Seam splitter between joined panes: the 8px grab area stays invisible; only a short,
+   thin centered pill shows on hover, focus or drag. */
+@utility ura-seam {
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--ura-seam-thickness);
+    height: var(--ura-seam-length);
+    /* The splitter itself is rounded-pill; inherit keeps the token referenced once. */
+    border-radius: inherit;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    /* Timing comes from the splitter's own transition-colors duration-fast. */
+    transition-property: inherit;
+    transition-duration: inherit;
+    transition-timing-function: inherit;
+  }
+  &[aria-orientation="horizontal"]::before {
+    width: var(--ura-seam-length);
+    height: var(--ura-seam-thickness);
+  }
+  &:hover::before,
+  &:focus-visible::before,
+  &[data-dragging="true"]::before {
+    /* Pill colour comes from the element's text colour (text-border-strong on the splitter). */
+    background: currentColor;
+  }
+}
+
+@utility border-glass-hairline {
+  border-width: var(--ura-glass-hairline-width);
+}
+
+@utility backdrop-saturate-glass-floating {
+  --tw-backdrop-saturate: saturate(var(--ura-glass-floating-saturation));
+  backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
+    var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
+    var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
+    var(--tw-backdrop-sepia,);
+}
+
+@utility outline-focus-width {
+  outline-width: var(--ura-focus-ring-width);
+}
+
+@utility outline-focus-offset {
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* Concentric corners (docs/DESIGN_SYSTEM.md "Concentric corners"). A parent publishes its radius
+   context: outer radius, inset and border width. A child with rounded-concentric then draws the
+   parallel inner curve, max(0px, outer - pad - border). The context is plain custom properties,
+   so a runtime theme swap of --ura-radius-* reflows every nested corner without JS.
+   Context utilities set only the context, never layout. An intermediate container that is itself
+   a context resets --ura-r-outer to a value it computes; it never reads --ura-r-outer inside its
+   own declaration, which would be a custom property cycle.
+   --ura-r-pad-self is the element's own inset and does not inherit, so a nested context that has
+   no concentric-p-* class reads 0px instead of its parent's inset, whichever order Tailwind emits
+   the context and padding utilities in. --ura-r-pad then carries it down to the children. */
+@property --ura-r-pad-self {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility concentric-panel {
+  --ura-r-outer: --theme(--radius-panel);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-floating {
+  --ura-r-outer: --theme(--radius-floating);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-control {
+  --ura-r-outer: --theme(--radius-control);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+/* Inset and concentric math from one class, so padding and --ura-r-pad cannot drift apart. */
+@utility concentric-p-* {
+  --ura-r-pad-self: --value(--spacing-*, [length]);
+  --ura-r-pad: --value(--spacing-*, [length]);
+  padding: --value(--spacing-*, [length]);
+}
+
+/* Values come through the @theme aliases (--theme()), so each --ura-* token keeps one alias. */
+@utility rounded-concentric {
+  border-radius: max(
+    --theme(--spacing-0),
+    calc(
+      var(--ura-r-outer, --theme(--radius-panel)) -
+      var(--ura-r-pad, --theme(--spacing-0)) -
+      var(--ura-r-border, --theme(--spacing-hairline))
+    )
+  );
+}

@@ -178,6 +178,26 @@ describe('check-ui-tokens release gate (CLI)', () => {
     expect(result.stderr).not.toContain('index.css:10 [no-floating-radius-override]');
   });
 
+  test('checks stylesheets imported by index.css and reports their own file and line', () => {
+    const root = workspace({
+      'packages/ui/src/styles/index.css': '@import "./overlays.css";\n@import "./gone.css";\n',
+      'packages/ui/src/styles/overlays.css': [
+        ':where([data-motion-bloom="true"]) {',
+        '  scale: var(--ura-glass-rest-scale);',
+        '}',
+        '',
+        '[role="menu"].rounded-floating {',
+        '  border-radius: 14px;',
+        '}',
+      ].join('\n'),
+    });
+    const result = runGate(root);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('styles/overlays.css:5 [no-floating-radius-override]');
+    expect(result.stderr).toContain('styles/overlays.css:1 [missing-glass-rest-scale-selector]');
+    expect(result.stderr).toContain('styles/index.css:2 [missing-style-import]');
+  });
+
   test('the real repository passes the gate', () => {
     const result = runGate(REPO_ROOT);
     expect(result.stderr).toBe('');

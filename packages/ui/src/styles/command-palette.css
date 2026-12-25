@@ -1,0 +1,530 @@
+/* ──────────────────────────────────────────────────────────────────────────
+ * Command Primitives (<CommandRoot />, <CommandInput />, <CommandList />)
+ * ────────────────────────────────────────────────────────────────────────── */
+
+.ura-command-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  width: 100%;
+  font-family: var(--ura-font-ui);
+}
+
+.ura-command-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  height: var(--ura-control-height, 36px);
+  padding: 0 var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-input-wrap:focus-within {
+  border-color: var(--ura-accent-solid);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ura-safety-focus-ring) 30%, transparent);
+}
+
+.ura-command-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  outline: none;
+}
+
+.ura-command-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-command-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--ura-space-1) 0;
+}
+
+.ura-command-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-command-group + .ura-command-group {
+  margin-top: var(--ura-space-1_5);
+  padding-top: var(--ura-space-1_5);
+  border-top: 1px solid var(--ura-border-subtle);
+}
+
+.ura-command-group-heading {
+  padding: var(--ura-space-1) var(--ura-space-2_5);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+  user-select: none;
+}
+
+.ura-command-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+  padding: var(--ura-space-1_5) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-item[data-selected="true"] {
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-command-item[data-disabled="true"] {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.ura-command-item-body {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ura-command-shortcuts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-command-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 var(--ura-space-1_5);
+  border-radius: var(--ura-radius-pill);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+}
+
+.ura-command-empty {
+  padding: var(--ura-space-4) var(--ura-space-3);
+  text-align: center;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* <CommandPalette />: a soft search field, rows of icon well + label + muted detail + end note,
+   and a foot of key hints. Built on the Command primitives above; only the palette's own look
+   lives here. */
+.ura-palette .ura-command-root {
+  gap: var(--ura-space-1_5);
+}
+
+.ura-palette .ura-command-input-wrap {
+  height: 40px;
+  border-color: transparent;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-palette .ura-command-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+}
+
+.ura-palette .ura-command-list {
+  max-height: min(420px, 60vh);
+}
+
+.ura-palette .ura-command-list .ura-command-group + .ura-command-group {
+  border-top: 0;
+  margin-top: var(--ura-space-1);
+  padding-top: 0;
+}
+
+.ura-palette .ura-command-list .ura-command-group-heading {
+  padding: var(--ura-space-1_5) var(--ura-space-2_5) var(--ura-space-1);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.ura-palette .ura-command-list .ura-command-item {
+  min-height: 36px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-palette .ura-command-list .ura-command-item-body {
+  gap: 10px;
+}
+
+.ura-palette-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-command-item[data-selected="true"] .ura-palette-icon {
+  background: color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+  color: var(--ura-accent-fg);
+}
+
+.ura-palette-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-palette-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-palette-meta {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-palette-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-2) var(--ura-space-1) 0;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-palette-hint .ura-command-kbd {
+  min-height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-command-input-wrap,
+  .ura-command-item,
+  .ura-palette-icon {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-command-input-wrap,
+[data-reduced-motion="true"] .ura-command-item,
+[data-reduced-motion="true"] .ura-palette-icon {
+  transition: none;
+}
+
+/* <GithubAttachWindow />: one field with the picks in it, one list, one foot. */
+.ura-gh .ura-command-root {
+  gap: 0;
+}
+
+.ura-gh .ura-command-input-wrap {
+  flex-wrap: wrap;
+  gap: var(--ura-space-1_5) var(--ura-space-2);
+  height: auto;
+  min-height: 52px;
+  max-height: 148px;
+  overflow-y: auto;
+  padding: var(--ura-space-2) var(--ura-space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-gh .ura-command-input-wrap:focus-within {
+  box-shadow: none;
+}
+
+.ura-gh .ura-command-input {
+  min-width: 160px;
+  height: 32px;
+}
+
+.ura-gh .ura-command-list {
+  height: min(404px, 54vh);
+  max-height: none;
+  padding: var(--ura-space-2);
+  border-block: 1px solid var(--ura-border-subtle);
+}
+
+.ura-gh .ura-command-list .ura-command-group + .ura-command-group {
+  border-top: 0;
+}
+
+.ura-gh .ura-command-list .ura-command-item {
+  min-height: 48px;
+}
+
+.ura-gh .ura-command-list .ura-command-item-body {
+  gap: var(--ura-space-2_5);
+}
+
+.ura-gh-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ura-status-success-fg);
+}
+
+.ura-gh-icon[data-state="closed"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-gh-icon[data-state="merged"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-gh-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.ura-gh-title,
+.ura-gh-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-gh-title {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-gh-meta,
+.ura-gh-branch,
+.ura-gh-status {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-gh-branch,
+.ura-gh-status {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ura-gh-status[data-check]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 6px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-success-fg);
+}
+
+.ura-gh-status[data-check="failed"]::before {
+  background: var(--ura-safety-error-fg);
+}
+
+.ura-gh-status[data-check="running"]::before {
+  background: var(--ura-accent-solid);
+}
+
+.ura-gh-tick {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  color: var(--ura-accent-fg);
+}
+
+.ura-gh-note:not(:empty) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-gh-skeleton {
+  display: grid;
+  gap: 22px;
+  padding: var(--ura-space-3) var(--ura-space-2_5);
+}
+
+.ura-gh-skeleton > div {
+  display: grid;
+  gap: 8px;
+}
+
+.ura-gh-skeleton span {
+  width: 62%;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-gh-skeleton span + span {
+  width: 31%;
+}
+
+.ura-gh-skeleton > div:nth-child(even) span {
+  width: 48%;
+}
+
+.ura-gh-skeleton > div:nth-child(even) span + span {
+  width: 24%;
+}
+
+.ura-gh-skeleton > div:nth-child(3n) span:first-child {
+  width: 70%;
+}
+
+.ura-gh-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3) var(--ura-space-4);
+}
+
+.ura-gh-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-gh-summary[data-failed="true"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-gh-problem {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--ura-space-2);
+  min-height: 320px;
+  padding: var(--ura-space-6) 12%;
+  text-align: center;
+}
+
+.ura-gh-problem-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ura-fg-primary);
+}
+
+.ura-gh-problem-text {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--ura-type-body);
+  line-height: 1.5;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-gh-code {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  margin-top: var(--ura-space-2);
+}
+
+.ura-gh-code > code {
+  white-space: nowrap;
+  font-family: var(--ura-font-code);
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  color: var(--ura-fg-primary);
+  user-select: all;
+}
+
+.ura-gh-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ura-space-2);
+  margin-top: var(--ura-space-3);
+}
+
+/* The choices of a pull request or issue chip. */
+.ura-gh-chip-title {
+  max-width: 280px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-gh-extra {
+  flex: 1 1 auto;
+  text-align: start;
+}
+
+.ura-gh-chip-size {
+  max-width: 280px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+button.ura-chat-ref-chip-label,
+.ura-gh-chip-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

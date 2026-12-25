@@ -16,6 +16,7 @@ import {
   WebView2Surface,
 } from '../src/primitives/webview-surface';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
+import { readStyles } from './helpers/read-styles';
 
 afterEach(() => {
   cleanup();
@@ -131,7 +132,7 @@ describe('BrowserControlPill', () => {
   });
 
   test('pill, frame and orbit stop moving under instant motion and reduced motion', async () => {
-    const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+    const css = readStyles();
     const rule = (selector: RegExp) => css.match(selector)?.[1] ?? '';
     const still = rule(
       /:is\(\[data-instant-motion="true"\], \[data-reduced-motion="true"\]\)\s+:is\(\.ura-browser-control, \.ura-webview-frame\) \{([^}]*)\}/,
@@ -179,7 +180,7 @@ describe('WebView2Surface frameTone', () => {
       <WebView2Surface surfaceId="plain" targetLabel={null} active={false} />
     ));
     expect(view.container.querySelector('.ura-webview-frame')).toBeNull();
-    const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+    const css = readStyles();
     const active = css.match(/\.ura-webview-frame\[data-frame-tone="active"\] \{([^}]*)\}/)?.[1];
     expect(active?.trim()).toBe('border-color: var(--ura-accent-solid);');
   });

@@ -26,7 +26,7 @@
 
 ## 1. Design Foundations & Tokens
 
-All UI components consume `--ura-*` CSS custom properties defined in `packages/ui/src/styles/tokens.css` and bridged to Tailwind utilities in `packages/ui/src/styles/index.css`. **Zero hardcoded hex/rgb values in `.tsx`** (enforced by `packages/ui/test/no-raw-literals.test.ts`).
+All UI components consume `--ura-*` CSS custom properties defined in `packages/ui/src/styles/tokens.css` and bridged to Tailwind utilities in `packages/ui/src/styles/theme.css`. **Zero hardcoded hex/rgb values in `.tsx`** (enforced by `packages/ui/test/no-raw-literals.test.ts`).
 
 ### 1.1 Surfaces & Palette
 

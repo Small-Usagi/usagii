@@ -1,0 +1,434 @@
+/* ---------------------------------------------------------------------------------------
+   File explorer: a folder tree with indent guides, file-type icons and git colours, plus a
+   preview with a line-number gutter. Rows reuse the model picker's filter field so the two
+   read as one family.
+   --------------------------------------------------------------------------------------- */
+.ura-explorer {
+  --ura-explorer-row-h: 26px;
+  --ura-explorer-indent: 14px;
+  --ura-explorer-chevron: 14px;
+}
+
+.ura-explorer-tree .ura-scrollbar-viewport {
+  contain: layout paint style;
+}
+
+/* Same placement as the chat session list (`.ura-sidebar-scroll`): the sidebar explorer's floating
+   scrollbar runs in the drawer's right padding instead of over the tree, without shrinking the rows. */
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame > .ura-scrollbar-track {
+  inset-inline-end: 1px;
+}
+
+.ura-explorer-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-explorer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding-block-end: var(--ura-space-1);
+}
+
+.ura-explorer-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-explorer-crumb {
+  padding-inline: var(--ura-space-2);
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-explorer-virtual-track {
+  position: relative;
+  inline-size: 100%;
+  height: var(--ura-explorer-track-h, 0px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-explorer-virtual-row {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-width: 0;
+  height: var(--ura-explorer-row-h);
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+  contain: layout style;
+  /* Folder toggles glide through FLIP on `translate` (FileExplorerPane playFlip), never through a
+     transform transition: the transform is the row's place and changes with the scroll snap too. */
+}
+
+/* Folder close, the opening in reverse: stand-ins of the children that were on screen sit in this
+   box under the folder while it shrinks from the bottom, in step with the rows below gliding up
+   (FileExplorerPane playFlip), so they disappear bottom-up. Removed when the glide ends. */
+.ura-explorer-ghosts {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+}
+
+/* Rows a folder just revealed drop in from under it, staggered by their place in the folder. */
+.ura-explorer-virtual-row[data-entering="true"] {
+  animation: ura-explorer-row-enter 480ms var(--ura-ease-expo-out) both;
+  animation-delay: calc(var(--ura-explorer-enter-i, 0) * 18ms);
+}
+
+@keyframes ura-explorer-row-enter {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.ura-explorer-item {
+  min-width: 0;
+}
+
+.ura-explorer-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ura-space-1) * 1.5);
+  inline-size: 100%;
+  height: var(--ura-explorer-row-h);
+  min-height: var(--ura-explorer-row-h);
+  padding-block: 0;
+  /* Deep folders stop indenting at half the row so the name keeps room in narrow drawers;
+     the real depth still drives aria-level and keyboard navigation. */
+  padding-inline: min(
+      calc(var(--ura-space-2) + var(--ura-explorer-depth, 0) * var(--ura-explorer-indent)),
+      50%
+    )
+    var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background-color: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-explorer-row:hover {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-explorer-row[aria-pressed="true"] {
+  background-color: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row[data-kind="dir"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ura-explorer-chevron);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+/* The icon column: a file's type icon, or a folder icon that turns into the arrow on hover. */
+.ura-explorer-swap {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--ura-explorer-chevron);
+}
+
+.ura-explorer-swap > * {
+  grid-area: 1 / 1;
+}
+
+.ura-explorer-swap .ura-explorer-swap-rest {
+  display: inline-flex;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease)),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-row:is(:hover, :focus-visible)
+  .ura-explorer-swap[data-nest="true"]
+  .ura-explorer-swap-rest {
+  opacity: 0;
+}
+
+.ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 1;
+}
+
+.ura-explorer-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-parent {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Changed files take their git colour on the name, with the letter at the end of the row. */
+.ura-explorer-row[data-git="M"] .ura-explorer-name {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-row[data-git="A"] .ura-explorer-name {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-row[data-git="D"] .ura-explorer-name {
+  color: var(--ura-safety-error-fg);
+  text-decoration: line-through;
+}
+
+.ura-explorer-flag {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+}
+
+.ura-explorer-flag[data-git="M"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-flag[data-git="A"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-flag[data-git="D"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-explorer-dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: auto;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-safety-warning-fg);
+  opacity: 0.7;
+}
+
+.ura-explorer-more {
+  color: var(--ura-fg-muted);
+}
+
+.ura-explorer-note {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+  padding-inline: calc(var(--ura-explorer-chevron) + var(--ura-space-1) * 2.5);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  list-style: none;
+}
+
+/* Preview */
+.ura-explorer-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--ura-bg-canvas);
+}
+
+.ura-explorer-preview-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 40px;
+  padding-block: var(--ura-space-1);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  border-block-end: 1px solid var(--ura-border-subtle);
+}
+
+.ura-explorer-preview-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-explorer-path {
+  display: flex;
+  min-width: 0;
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
+.ura-explorer-path-dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.ura-explorer-path-name {
+  flex: none;
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-meta {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-explorer-preview-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-explorer-code {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-code);
+  line-height: 1.6;
+}
+
+.ura-explorer-line {
+  display: contents;
+}
+
+.ura-explorer-ln {
+  padding-inline: var(--ura-space-3) var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  opacity: 0.7;
+  text-align: end;
+  user-select: none;
+}
+
+.ura-explorer-lc {
+  padding-inline-end: var(--ura-space-3);
+  white-space: pre;
+}
+
+.ura-explorer-code[data-wrap="true"] .ura-explorer-lc {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ura-explorer-line:hover > * {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-explorer-binary {
+  padding: var(--ura-space-3);
+}
+
+.ura-explorer-more-lines {
+  padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+}
+
+.ura-pierre-file-view,
+.ura-pierre-file-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  background: transparent;
+}
+
+.ura-explorer-markdown {
+  padding: var(--ura-space-4) var(--ura-space-5);
+  color: var(--ura-fg-primary);
+}
+
+.ura-shiki-tok {
+  white-space: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-explorer-row,
+  .ura-explorer-chevron,
+  .ura-explorer-virtual-row,
+  .ura-explorer-swap .ura-explorer-swap-rest,
+  .ura-explorer-swap .ura-explorer-swap-hover {
+    transition: none;
+  }
+
+  .ura-explorer-virtual-row[data-entering="true"] {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-explorer-row,
+[data-reduced-motion="true"] .ura-explorer-chevron,
+[data-reduced-motion="true"] .ura-explorer-virtual-row,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-rest,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-hover {
+  transition: none;
+}
+
+[data-reduced-motion="true"] .ura-explorer-virtual-row[data-entering="true"] {
+  animation: none;
+}

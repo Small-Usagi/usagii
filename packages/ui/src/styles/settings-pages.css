@@ -1532,7 +1532,8 @@
   display: flex;
   flex-direction: column;
   width: 288px;
-  padding: 0;
+  padding: var(--ura-space-0);
+  --ura-r-pad: var(--ura-space-0);
   overflow: hidden;
   white-space: normal;
 }

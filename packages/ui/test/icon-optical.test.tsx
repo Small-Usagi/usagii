@@ -1,6 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
   Add01Icon,
   ArrowMoveDownLeftIcon,
@@ -35,6 +33,7 @@ import {
   Plus,
   RefreshCw,
 } from '../src/primitives/icon';
+import { readStyles } from './helpers/read-styles';
 
 describe('Hugeicons 4-layer optical centering system', () => {
   test('normalizes Hugeicons AST camelCase attrs, strips React key & primary 1.5 strokeWidth, preserves filled dots and custom attrs', () => {
@@ -236,7 +235,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
   });
 
   test('rtlMirror: true emits atomic scaleX(-1) translate(...) under dir="rtl"; media icons stay unflipped', () => {
-    const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
+    const indexCss = readStyles();
     expect(indexCss).toContain(
       '[dir="rtl"] .ura-icon-frame[data-rtl-mirror="true"] {\n  transform: scaleX(-1) translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));',
     );
@@ -271,7 +270,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
   });
 
   test('every press shrinks surface and content together, disabled/loading suppress scale, and static icons have no translate3d promotion', () => {
-    const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
+    const indexCss = readStyles();
 
     // Persistent translate3d promotion is scoped strictly to interactive buttons, not bare .ura-icon-glyph
     expect(indexCss).toMatch(/\.ura-btn\s+\.ura-icon-glyph,\s*\.ura-icon-btn\s+\.ura-icon-glyph/);

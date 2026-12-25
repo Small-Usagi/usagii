@@ -448,7 +448,7 @@ export interface WorkspaceDragOverlayProps {
 /**
  * Translucent half-area drop-zone highlight overlay rendered in SolidJS DOM above frozen WebView2 panes.
  * Uses unitless CSS custom properties (`--ura-drop-x`, `--ura-drop-y`, `--ura-drop-w`, `--ura-drop-h`)
- * styled by `.ura-drop-zone-overlay` in `styles/index.css` (zero raw hex/px literals in `.tsx`).
+ * styled by `.ura-drop-zone-overlay` in `styles/workspace-overlays.css` (zero raw hex/px literals in `.tsx`).
  */
 export function WorkspaceDragOverlay(props: WorkspaceDragOverlayProps): JSX.Element {
   return (

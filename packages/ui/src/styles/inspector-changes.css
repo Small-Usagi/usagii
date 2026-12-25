@@ -1,0 +1,1446 @@
+/* ============================================================================
+   RIGHT CONTEXT INSPECTOR CARDS
+   ============================================================================ */
+
+.ura-ctx-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+.ura-ctx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  /* SectionCard concentric context: block inset, no border (16 - 12 - 0 = 4px). */
+  --ura-r-outer: var(--ura-radius-panel);
+  --ura-r-pad: 12px;
+  --ura-r-border: 0px;
+  border-radius: var(--ura-radius-panel);
+  border: 0;
+  background: var(--ura-bg-subtle);
+}
+
+.ura-ctx-card-collapsible {
+  gap: 0;
+  padding: 8px;
+  --ura-r-pad: 8px;
+}
+
+.ura-ctx-card-collapsible > .ura-ctx-changes-toggle {
+  padding: 6px 8px;
+  border-radius: var(--ura-radius-row);
+  color: var(--ura-fg-primary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-ctx-card-collapsible > .ura-ctx-changes-toggle:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-ctx-card-collapsible > .ura-ctx-changes-toggle .ura-ctx-changes-left {
+  gap: 6px;
+}
+
+.ura-ctx-card-collapsible > .ura-ctx-changes-toggle .ura-ctx-chevron {
+  width: 13px;
+  height: 13px;
+  transition:
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-ctx-card-collapsible > .ura-ctx-changes-toggle[aria-expanded="true"] .ura-ctx-chevron {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-section-card-body {
+  padding: 8px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ura-section-card-body[data-open="false"] {
+  transform: translateY(-4px);
+  opacity: 0;
+  transition:
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-ctx-card-collapsible > .ura-ctx-changes-toggle .ura-ctx-chevron,
+  .ura-section-card-body,
+  .ura-section-card-body[data-open="false"] {
+    transition: none;
+    transform: none;
+  }
+}
+
+[data-reduced-motion="true"]
+  :is(
+    .ura-ctx-card-collapsible > .ura-ctx-changes-toggle .ura-ctx-chevron,
+    .ura-section-card-body,
+    .ura-section-card-body[data-open="false"]
+  ) {
+  transition: none;
+  transform: none;
+}
+
+.ura-ctx-card-idle {
+  min-height: 38px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  --ura-r-pad: 8px;
+  gap: 8px;
+}
+
+.ura-ctx-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ura-ctx-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+}
+
+.ura-ctx-count {
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--ura-fg-muted);
+}
+
+.ura-ctx-active-count {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ura-accent-fg);
+}
+
+/* Project Card Header */
+.ura-ctx-project-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-ctx-project-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.ura-ctx-folder-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  /* Borderless: a tint of the card's own background, a step lighter (darker in light mode). */
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-accent-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ura-ctx-folder-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.ura-ctx-project-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+  flex: 0 1 auto;
+  min-width: 48px;
+}
+
+.ura-ctx-worktree-tag {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-ctx-project-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ura-ctx-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-base) var(--ura-ease-spring-soft);
+}
+
+.ura-ctx-icon-btn:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-ctx-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.ura-ctx-icon-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-ctx-action-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-ctx-branch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-ctx-branch-btn:hover {
+  color: var(--ura-accent-fg);
+}
+
+.ura-ctx-branch-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-ctx-caret {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+}
+
+.ura-ctx-popover {
+  border-radius: 16px;
+}
+
+.ura-inspector-popover {
+  width: var(--ura-inspector-width);
+  white-space: normal;
+}
+
+.ura-inspector-popover-scroll {
+  max-height: var(--ura-inspector-popover-max-height);
+}
+
+/* The viewport scrolls, so it clips: keep the last card's border and a bottom inset inside it. */
+.ura-inspector-popover-viewport {
+  padding-block-end: var(--ura-space-1);
+}
+
+.ura-ctx-branch-popover {
+  min-width: 210px;
+  max-width: 260px;
+}
+
+.ura-ctx-settings-popover {
+  width: 248px;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.ura-ctx-branch-option {
+  font-size: 12px;
+  color: var(--ura-fg-primary);
+  background: transparent;
+}
+
+.ura-ctx-branch-option:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-ctx-branch-check {
+  width: 13px;
+  height: 13px;
+  color: var(--ura-status-success-fg);
+}
+
+.ura-ctx-branch-link {
+  font-size: 12px;
+  color: var(--ura-fg-secondary);
+  background: transparent;
+}
+
+.ura-ctx-branch-link:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-hover);
+}
+
+/* Changes Accordion */
+.ura-ctx-changes-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-ctx-changes-toggle {
+  width: 100%;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-ctx-changes-toggle:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-ctx-changes-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-ctx-changes-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-ctx-chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--ura-fg-muted);
+  --ura-chevron-open-angle: 90deg;
+}
+
+.ura-ctx-diff-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.ura-ctx-diff-add {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-ctx-diff-del {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-ctx-diff-zero {
+  color: var(--ura-fg-muted);
+}
+
+.ura-ctx-diff-scroll {
+  margin-top: 8px;
+  max-height: clamp(160px, 34vh, 260px);
+  border-left: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-ctx-diff-viewport {
+  padding-left: 10px;
+  padding-right: 4px;
+}
+
+.ura-ctx-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ura-ctx-diff-more {
+  margin-top: 4px;
+  align-self: flex-start;
+}
+
+.ura-git-branch-pill {
+  padding: 2px 8px;
+  border-radius: var(--ura-radius-pill);
+  border: var(--ura-hairline) solid var(--ura-status-info-border);
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+/* ── Redesigned Apple-Style Changes Toolbar ── */
+.ura-git-changes-toolbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  background: var(--ura-surface-frosted-bg);
+  border-bottom: var(--ura-hairline) solid transparent;
+  transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+  flex-shrink: 0;
+}
+
+/* Top row: branch and sync on the left, more and Commit on the right. Second row: scope and
+   totals on the left, the icon-only view tools on the right. */
+.ura-git-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.ura-git-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-git-toolbar-row[data-row="scope"] .ura-git-toolbar-group:first-child {
+  gap: 10px;
+}
+
+.ura-git-toolbar-sep {
+  width: var(--ura-hairline);
+  height: 14px;
+  margin: 0 3px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-git-changes-toolbar[data-scrolled="true"] {
+  border-bottom-color: var(--ura-border-subtle);
+}
+
+.ura-git-scroll-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--ura-bg-canvas), transparent);
+  opacity: 0;
+  transition: opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-git-changes-toolbar[data-scrolled="true"] .ura-git-scroll-edge {
+  opacity: 1;
+}
+
+.ura-git-branch-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 100ms ease-out;
+}
+
+.ura-git-branch-trigger:hover,
+.ura-git-branch-trigger[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-git-branch-trigger:active {
+  transform: scale(0.97);
+}
+
+.ura-git-branch-trigger:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-git-commit-trigger {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 100ms ease-out;
+}
+
+.ura-git-commit-trigger:hover {
+  background: var(--ura-accent-solid-hover);
+}
+
+.ura-git-commit-trigger:active {
+  transform: scale(0.96);
+}
+
+.ura-git-commit-trigger:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-git-commit-count {
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: var(--ura-radius-pill);
+  background: color-mix(in srgb, var(--ura-accent-on-solid) 16%, transparent);
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-git-sync-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-info-fg);
+  pointer-events: none;
+}
+
+/* ── Popovers (Branch · Commit · Sync · Overflow · Line Comments) ── */
+.ura-git-menu-popover {
+  width: 236px;
+  padding: 6px;
+}
+
+.ura-git-branch-popover {
+  width: 276px;
+  padding: 6px;
+}
+
+.ura-git-pop-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  margin: 2px 2px 6px;
+  border-radius: 8px;
+  background: var(--ura-bg-canvas);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-git-pop-search:focus-within {
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-git-pop-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  outline: none;
+}
+
+.ura-git-pop-section {
+  padding: 6px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-pop-divider {
+  height: var(--ura-hairline);
+  background: var(--ura-border-subtle);
+  margin: 5px 2px;
+}
+
+.ura-git-menu-row {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-menu-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-git-menu-row[data-current="true"] {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-git-menu-badge {
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Git sync menu: verb, then the branch or remote it acts on, kept on one
+   line (long branch names truncate; the row's tooltip has the full name). */
+.ura-git-sync-popover {
+  width: 248px;
+  padding: 5px;
+}
+
+.ura-git-sync-row {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.ura-git-sync-verb {
+  flex: none;
+  font-weight: 500;
+}
+
+.ura-git-sync-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-sync-row .ura-git-menu-badge {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Commit and line comment composers: an inset message field that carries its own focus ring
+   (the popover itself keeps its usual border), then one row with the context on the left
+   (staged count, or file and line) and the action on the right. */
+.ura-git-commit-popover {
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ura-git-composer-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-field {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-composer-field:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-git-composer-field:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+}
+
+.ura-git-composer-textarea {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  max-height: 160px;
+  padding: 9px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.ura-git-composer-textarea[data-size="compact"] {
+  min-height: 56px;
+}
+
+.ura-git-composer-textarea::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.ura-git-composer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-git-composer-hint[data-tone="staged"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-hint[data-tone="staged"] .ura-git-composer-dot {
+  background: var(--ura-status-success-fg);
+}
+
+/* ── Collapsible File Diff Card (code-snippet themed) ── */
+.ura-git-diff-card {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-floating);
+  background: var(--ura-bg-subtle);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-diff-card[data-open="true"] {
+  border-color: color-mix(in srgb, var(--ura-border-strong) 60%, transparent);
+}
+
+.ura-git-diff-head {
+  position: relative;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: color-mix(in srgb, var(--ura-bg-elevated) 55%, transparent);
+  /* Always there (transparent while closed) so opening a card does not grow its header by a
+     hairline and nudge the file name. */
+  border-bottom: var(--ura-hairline) solid transparent;
+}
+
+.ura-git-diff-card[data-open="true"] .ura-git-diff-head {
+  border-bottom-color: var(--ura-border-subtle);
+}
+
+/* Full-bleed edge-to-edge native trigger button (fixes misaligned inset hit box) */
+.ura-git-diff-toggle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 1;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-diff-head:hover .ura-git-diff-toggle {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-git-diff-toggle:active {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-git-diff-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--ura-radius-floating);
+}
+
+.ura-git-diff-head-left {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-git-diff-head-right {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.ura-git-diff-head-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 4px;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-diff-head-actions {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+/* Keyboard focus only (:has(:focus-visible), not :focus-within): a mouse click on the header
+   to open the card leaves focus on its toggle, and :focus-within kept the stats slid off the
+   right edge and the actions showing after the pointer had left. */
+.ura-git-diff-head:hover .ura-git-diff-head-stats,
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-stats {
+  opacity: 0;
+  transform: translateX(-4px);
+}
+
+.ura-git-diff-head:hover .ura-git-diff-head-actions,
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-actions {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+  pointer-events: auto;
+}
+
+/* Opened card with no text patch (a binary file, or a mode-only change): a quiet note, with
+   the file preview one click away, instead of an empty body that looks like it closed again. */
+.ura-git-empty-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-diff-body {
+  background: var(--ura-bg-subtle);
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-git-hunk-block + .ura-git-hunk-block {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-git-hunk-bar {
+  min-height: 30px;
+  padding: 3px 8px 3px 12px;
+  background: color-mix(in srgb, var(--ura-bg-canvas) 65%, transparent);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ura-git-block-range {
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ura-element-fill-rest);
+}
+
+/* Code-Snippet Diff Well (matching .ura-code-block & GenUiCodeSnippet) */
+.ura-git-code-well {
+  padding: 6px 0;
+  overflow-x: hidden;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-diff-wrap="false"] .ura-git-code-well {
+  overflow-x: auto;
+}
+
+.ura-git-code-row {
+  display: grid;
+  grid-template-columns: 24px 36px 36px 18px minmax(0, 1fr);
+  padding-right: 14px;
+  border-left: 2px solid transparent;
+  align-items: start;
+}
+
+[data-diff-wrap="false"] .ura-git-code-row {
+  min-width: max-content;
+}
+
+.ura-git-code-row:hover {
+  background: color-mix(in srgb, var(--ura-element-fill-hover) 55%, transparent);
+}
+
+.ura-git-code-row[data-kind="add"] {
+  background: color-mix(in srgb, var(--ura-status-success-fg) 9%, transparent);
+  border-left-color: color-mix(in srgb, var(--ura-status-success-fg) 65%, transparent);
+}
+
+.ura-git-code-row[data-kind="del"] {
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 9%, transparent);
+  border-left-color: color-mix(in srgb, var(--ura-safety-error-fg) 65%, transparent);
+}
+
+.ura-git-code-row[data-has-comment="true"] {
+  box-shadow: inset 2px 0 0 var(--ura-accent-solid);
+}
+
+.ura-git-code-ln {
+  padding: 0 6px;
+  text-align: right;
+  color: var(--ura-fg-disabled);
+  user-select: none;
+  font-size: 11px;
+}
+
+.ura-git-code-row[data-kind="add"] .ura-git-code-ln-new,
+.ura-git-code-row[data-kind="add"] .ura-git-code-sign {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-code-row[data-kind="del"] .ura-git-code-ln-old,
+.ura-git-code-row[data-kind="del"] .ura-git-code-sign {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-code-sign {
+  text-align: center;
+  user-select: none;
+  color: var(--ura-fg-disabled);
+}
+
+.ura-git-code-text {
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-diff-wrap="false"] .ura-git-code-text {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+[data-diff-wrap="false"] .ura-git-split-cell .ura-git-code-text {
+  overflow-x: auto;
+}
+
+/* Split view rows */
+.ura-git-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ura-git-split-cell {
+  display: grid;
+  grid-template-columns: 22px 32px 16px minmax(0, 1fr);
+  padding-right: 10px;
+  border-left: 2px solid transparent;
+  min-height: 20px;
+  align-items: start;
+}
+
+.ura-git-split-cell + .ura-git-split-cell {
+  border-left: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-git-split-cell[data-kind="empty"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    var(--ura-element-fill-rest) 5px,
+    var(--ura-element-fill-rest) 10px
+  );
+}
+
+.ura-git-split-cell[data-kind="add"] {
+  background: color-mix(in srgb, var(--ura-status-success-fg) 9%, transparent);
+  border-left: 2px solid color-mix(in srgb, var(--ura-status-success-fg) 65%, transparent);
+}
+
+.ura-git-split-cell[data-kind="del"] {
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 9%, transparent);
+  border-left: 2px solid color-mix(in srgb, var(--ura-safety-error-fg) 65%, transparent);
+}
+
+.ura-git-split-cell[data-kind="add"] .ura-git-code-ln,
+.ura-git-split-cell[data-kind="add"] .ura-git-code-sign {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-split-cell[data-kind="del"] .ura-git-code-ln,
+.ura-git-split-cell[data-kind="del"] .ura-git-code-sign {
+  color: var(--ura-safety-error-fg);
+}
+
+/* Per-line comment trigger & persistent indicator */
+.ura-git-comment-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  padding-left: 4px;
+}
+
+.ura-git-comment-btn {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.84);
+  transition:
+    opacity var(--ura-motion-fast) ease,
+    transform var(--ura-motion-fast) var(--ura-ease-spring-soft),
+    background-color var(--ura-motion-fast) ease;
+}
+
+.ura-git-code-row:hover .ura-git-comment-btn,
+.ura-git-split-cell:hover .ura-git-comment-btn,
+.ura-git-comment-btn:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ura-git-comment-btn[data-has-comment="true"] {
+  opacity: 1;
+  transform: scale(1);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  border: var(--ura-hairline) solid color-mix(in srgb, var(--ura-accent-solid) 45%, transparent);
+}
+
+.ura-git-comment-btn:hover {
+  background: var(--ura-accent-solid-hover);
+  color: var(--ura-accent-on-solid);
+}
+
+/* Floating Line Comment Popover (unified composer shell) */
+.ura-git-line-comment-popover {
+  width: min(400px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ura-git-line-chip {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact Hover Preview Popover for saved line comments */
+.ura-git-comment-preview {
+  width: min(272px, calc(100vw - 24px));
+  padding: 8px 10px;
+}
+
+/* Lazy shimmer skeleton */
+.ura-git-skeleton {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ura-git-skel-line {
+  height: 11px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-git-lazy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+/* One-letter file status (M, A, D, R, U) as a small tinted chip, coloured by kind */
+.ura-git-status-chip {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-git-status-chip[data-status="A"],
+.ura-git-status-chip[data-status="?"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-status-chip[data-status="D"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-status-chip[data-status="R"],
+.ura-git-status-chip[data-status="C"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+.ura-ctx-diff-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-ctx-diff-file {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-ctx-diff-chev {
+  --ura-chevron-open-angle: 90deg;
+  width: 12px;
+  height: 12px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-ctx-diff-name-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.ura-ctx-diff-name-wrap::before {
+  content: attr(data-base);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ura-ctx-diff-name-wrap[data-dir]::after {
+  content: attr(data-dir);
+  font-size: 10.5px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-ctx-diff-hunk-badge {
+  padding: 2px 5px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-muted);
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ura-ctx-hunk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-inline-start: 11px;
+  padding-inline-start: 8px;
+  border-inline-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-ctx-hunk-row {
+  min-height: 28px;
+  padding: 2px 4px 2px 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-ctx-hunk-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-ctx-hunk-range {
+  min-width: 0;
+  flex: 1;
+  font-size: 11px;
+  color: var(--ura-fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-ctx-hunk-ctx {
+  margin-inline-start: 6px;
+  color: var(--ura-fg-muted);
+  font-size: 10.5px;
+}
+
+.ura-ctx-hunk-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.48;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-ctx-hunk-row:hover .ura-ctx-hunk-actions,
+.ura-ctx-hunk-row:focus-within .ura-ctx-hunk-actions {
+  opacity: 1;
+}
+
+.ura-ctx-diff-file:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-ctx-diff-file:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-ctx-diff-file-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+}
+
+.ura-ctx-task-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+  flex-shrink: 0;
+}
+
+.ura-ctx-task-check {
+  width: 10px;
+  height: 10px;
+  color: currentColor;
+}
+
+.ura-ctx-circle {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--ura-radius-pill);
+  border: 1.5px solid var(--ura-border-strong);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.ura-ctx-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: var(--ura-radius-pill);
+  border: 1.8px solid color-mix(in srgb, var(--ura-accent-solid) 30%, transparent);
+  border-top-color: var(--ura-accent-solid);
+  flex-shrink: 0;
+  animation: uraCtxSpin 0.85s linear infinite;
+}
+
+.ura-ctx-task-text {
+  font-size: var(--ura-type-body);
+  line-height: 1.35;
+  color: var(--ura-fg-primary);
+  min-width: 0;
+}
+
+.ura-ctx-task-text.is-active {
+  font-weight: 500;
+  color: var(--ura-fg-primary);
+}
+
+.ura-ctx-task-text.is-done {
+  color: var(--ura-fg-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ura-fg-muted) 60%, transparent);
+}
+
+@keyframes uraCtxSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-ctx-icon-btn {
+    transition: none;
+  }
+
+  .ura-ctx-spinner {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-ctx-icon-btn {
+  transition: none;
+}
+
+[data-reduced-motion="true"] .ura-ctx-spinner {
+  animation: none;
+}

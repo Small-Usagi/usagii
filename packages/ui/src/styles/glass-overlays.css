@@ -1,0 +1,611 @@
+.ura-divider-b {
+  border-bottom: 1px solid var(--ura-border-subtle);
+}
+
+.ura-divider-t {
+  border-top: 1px solid var(--ura-border-subtle);
+}
+
+.ura-divider-r {
+  border-right: 1px solid var(--ura-border-subtle);
+}
+
+.ura-divider-l {
+  border-left: 1px solid var(--ura-border-subtle);
+}
+
+.backdrop-blur-glass-floating {
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+  backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+  contain: style;
+  backface-visibility: hidden;
+}
+
+.bg-glass-floating-bg {
+  background-color: color-mix(
+    in srgb,
+    var(--ura-glass-floating-bg) var(--ura-glass-floating-opacity),
+    transparent
+  );
+  box-shadow: var(--ura-glass-floating-shadow);
+}
+
+.ura-glass-tooltip.bg-glass-floating-bg {
+  background-color: color-mix(
+    in srgb,
+    var(--ura-bg-elevated) var(--ura-glass-tooltip-opacity),
+    transparent
+  );
+  box-shadow: var(--ura-glass-tooltip-shadow);
+  -webkit-backdrop-filter: blur(min(var(--ura-glass-floating-blur), var(--ura-glass-tooltip-blur)))
+    saturate(min(var(--ura-glass-floating-saturation), var(--ura-glass-tooltip-saturation)));
+  backdrop-filter: blur(min(var(--ura-glass-floating-blur), var(--ura-glass-tooltip-blur)))
+    saturate(min(var(--ura-glass-floating-saturation), var(--ura-glass-tooltip-saturation)));
+}
+
+[role="menu"].rounded-floating,
+[role="listbox"].rounded-floating,
+[data-popover-surface="true"].rounded-floating {
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  padding: 6px;
+  /* Concentric context: children with rounded-concentric draw 14 - 6 - 1 = 7px. */
+  --ura-r-outer: var(--ura-radius-floating);
+  --ura-r-pad: 6px;
+  --ura-r-border: var(--ura-glass-hairline-width);
+  max-height: 360px;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* Glass surfaces whose transform animates (JS origin bloom, the modal frame, the curtain / tooltip CSS pops)
+   rest at --ura-glass-rest-scale, never at identity: Chromium renders a backdrop-filter one way under any
+   non-identity transform and another at exact identity, so an open that lands on scale(1) shows a discrete
+   blur step when it settles. The separate `scale` property composes with the animated `transform` (and is the
+   curtain keyframes' end value), so the surface stays on one rendering path before, during and after the
+   animation. Zero specificity: any real `scale` rule wins. */
+:where(
+  [data-motion-bloom="true"],
+  .ura-modal-shell:not([data-layout="split"]),
+  [role="menu"].rounded-floating,
+  [role="listbox"].rounded-floating,
+  [data-popover-surface="true"].rounded-floating,
+  [role="tooltip"].rounded-row,
+  [data-global-tooltip="true"].rounded-row
+) {
+  scale: var(--ura-glass-rest-scale);
+}
+
+/* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
+[data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
+  padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* The smaller (block) inset, so a corner child never ends up sharper than the parallel curve. */
+  --ura-r-pad: var(--ura-space-3);
+}
+
+/* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
+[data-popover-surface="true"][data-padding="compact"].rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  padding: 6px 8px;
+  --ura-r-pad: 6px;
+}
+
+/* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
+[role="menu"].rounded-floating:not([data-motion-bloom="true"]),
+[role="listbox"].rounded-floating:not([data-motion-bloom="true"]),
+[data-popover-surface="true"].rounded-floating:not([data-motion-bloom="true"]) {
+  animation: uraCurtainUnfold 220ms var(--ura-ease-expo-out) backwards;
+}
+
+[role="menu"].rounded-floating:not([data-shadow="true"]),
+[role="listbox"].rounded-floating:not([data-shadow="true"]),
+[data-popover-surface="true"].rounded-floating:not([data-shadow="true"]) {
+  box-shadow: none;
+}
+
+[role="menu"].rounded-floating[data-webview-intersecting="true"],
+[role="listbox"].rounded-floating[data-webview-intersecting="true"],
+[data-popover-surface="true"].rounded-floating[data-webview-intersecting="true"] {
+  box-shadow: none;
+  border-color: var(--ura-border-subtle);
+}
+
+[role="menu"].rounded-floating[data-webview-pending="true"],
+[role="listbox"].rounded-floating[data-webview-pending="true"],
+[data-popover-surface="true"].rounded-floating[data-webview-pending="true"] {
+  opacity: 0;
+  visibility: hidden;
+  animation: none;
+  pointer-events: none;
+}
+
+[role="menu"] [role="menuitem"],
+[role="menu"] [role="menuitemradio"],
+[role="listbox"] [role="option"] {
+  border-radius: var(--ura-radius-row);
+  min-height: 32px;
+}
+
+/* corners="concentric" (GlassPopover, GlassMenu, Select): rows follow the surface's corner,
+   outer - inset - border, instead of the fixed 8px row token. Same specificity as the rule above,
+   so it must stay after it. */
+[data-corners="concentric"] :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  @apply rounded-concentric;
+}
+
+[role="menu"] [role="menuitemradio"][aria-checked="true"],
+[role="listbox"] [role="option"][aria-selected="true"] {
+  background-color: var(--ura-cmp-active-row);
+}
+
+[role="menu"] [role="menuitem"].ura-danger-item:hover,
+[role="menu"] [role="menuitem"].ura-danger-item:focus-visible {
+  background-color: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+/* Tooltips opted into JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
+[role="tooltip"].rounded-row:not([data-motion-bloom="true"]),
+[data-global-tooltip="true"].rounded-row:not([data-motion-bloom="true"]) {
+  animation: uraTooltipPop var(--ura-spring-snappy-duration) var(--ura-spring-snappy) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [role="tooltip"].rounded-row:not([data-motion-bloom="true"]),
+  [data-global-tooltip="true"].rounded-row:not([data-motion-bloom="true"]) {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"]
+  :is(
+    [role="tooltip"].rounded-row:not([data-motion-bloom="true"]),
+    [data-global-tooltip="true"].rounded-row:not([data-motion-bloom="true"])
+  ) {
+  animation: none;
+}
+
+[role="menu"].scrollbar-ura,
+[role="listbox"].scrollbar-ura,
+[data-popover-surface="true"].scrollbar-ura {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[role="menu"].scrollbar-ura::-webkit-scrollbar,
+[role="listbox"].scrollbar-ura::-webkit-scrollbar,
+[data-popover-surface="true"].scrollbar-ura::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ura-custom-scrollbar-thumb {
+  position: absolute;
+  right: 2px;
+  width: 3px;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-border-strong);
+  opacity: 0.65;
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 60;
+  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+[role="menu"].smart-scroll[data-hovered="false"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]),
+[role="menu"].smart-scroll[data-at-edge="true"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]),
+[role="listbox"].smart-scroll[data-hovered="false"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]),
+[role="listbox"].smart-scroll[data-at-edge="true"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]),
+[data-popover-surface="true"].smart-scroll[data-hovered="false"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]),
+[data-popover-surface="true"].smart-scroll[data-at-edge="true"]
+  > .ura-custom-scrollbar-thumb:not([data-dragging="true"]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ===================================================================== */
+/* EXPRESSIVE MOTION PRIMITIVES (yui540-inspired, GPU-composited)        */
+/* ===================================================================== */
+
+.ura-btn-kinetic {
+  position: relative;
+  user-select: none;
+  transition: color 150ms ease;
+}
+
+.ura-btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 80%
+  );
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.ura-btn:hover:not(:disabled) > .ura-btn-shine::after {
+  transform: translateX(130%) skewX(-18deg);
+  transition: transform 520ms var(--ura-ease-expo-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+  [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+    > :is(.ura-btn-visual, .ura-btn-content),
+  [data-press-mode="glyph"] .ura-icon-glyph,
+  [data-press-mode="glyph"]:hover .ura-icon-glyph,
+  [data-press-mode="glyph"]:active .ura-icon-glyph,
+  .ura-stepper-btn svg,
+  .ura-stepper-btn:active:not(:disabled) svg,
+  .ura-hold-btn,
+  .ura-hold-btn[data-holding="true"],
+  .ura-split-menu,
+  .ura-split-menu:active {
+    transform: none;
+    transition: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is(
+    [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+    [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+      > :is(.ura-btn-visual, .ura-btn-content),
+    [data-press-mode="glyph"] .ura-icon-glyph,
+    [data-press-mode="glyph"]:hover .ura-icon-glyph,
+    [data-press-mode="glyph"]:active .ura-icon-glyph,
+    .ura-stepper-btn svg,
+    .ura-stepper-btn:active:not(:disabled) svg,
+    .ura-hold-btn,
+    .ura-hold-btn[data-holding="true"],
+    .ura-split-menu,
+    .ura-split-menu:active
+  ) {
+  transform: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-press-mode]:not(:disabled):active,
+  .ura-split-menu[data-press-mode]:active > button > * {
+    scale: none !important;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is([data-press-mode]:active, .ura-split-menu[data-press-mode]:active > button > *) {
+  scale: none !important;
+}
+
+@keyframes uraKineticBurst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+}
+
+.ura-kinetic-ring {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1.5px solid color-mix(in srgb, var(--ura-accent-solid) 75%, transparent);
+  pointer-events: none;
+  z-index: 9998;
+  animation: uraKineticBurst 360ms var(--ura-ease-expo-out) forwards;
+}
+
+@keyframes uraCurtainUnfold {
+  0% {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.97;
+    clip-path: inset(0 0 18% 0 round 14px);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    /* Ends on the glass rest scale, not identity, so the rest rule takes over without a blur step. */
+    scale: var(--ura-glass-rest-scale);
+    clip-path: inset(0 0 0% 0 round 14px);
+  }
+}
+
+@keyframes uraTooltipPop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uraRowCascade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ura-cascade-row {
+  animation: uraRowCascade 300ms var(--ura-ease-spring-soft) both;
+  animation-delay: calc(30ms + var(--ura-row-i, 0) * 28ms);
+}
+
+/* Unified upward staggered text/row cascade across all dropdown popovers. */
+:is([data-popover-surface="true"], [role="listbox"], [role="menu"])
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in) {
+  animation: uraRowCascade 300ms var(--ura-ease-spring-soft) both;
+  animation-delay: calc(30ms + var(--ura-row-i, 0) * 28ms);
+}
+
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    1
+  ) {
+  animation-delay: 40ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    2
+  ) {
+  animation-delay: 65ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    3
+  ) {
+  animation-delay: 90ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    4
+  ) {
+  animation-delay: 115ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    5
+  ) {
+  animation-delay: 140ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    6
+  ) {
+  animation-delay: 165ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    7
+  ) {
+  animation-delay: 190ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    8
+  ) {
+  animation-delay: 215ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    9
+  ) {
+  animation-delay: 240ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    10
+  ) {
+  animation-delay: 265ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    11
+  ) {
+  animation-delay: 290ms;
+}
+[data-popover-surface="true"]
+  :is([role="menuitem"], [role="menuitemradio"], [role="option"]):not(.ura-cmp-row-in):nth-of-type(
+    n + 12
+  ) {
+  animation-delay: 315ms;
+}
+
+.ura-switch-track {
+  box-sizing: border-box;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+}
+
+.ura-switch-thumb {
+  transition:
+    width 140ms ease,
+    background-color 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-switch-thumb,
+  .ura-segmented-indicator {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-switch-thumb,
+[data-reduced-motion="true"] .ura-segmented-indicator {
+  transition: none;
+}
+
+.ura-switch-track:active:not(:disabled):not([aria-busy="true"]) .ura-switch-thumb {
+  width: 19px;
+}
+
+.ura-check-box {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  contain: layout style;
+}
+
+.ura-check-input {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 58%, var(--ura-border-subtle));
+  background: var(--ura-element-fill-rest);
+  background-clip: padding-box;
+  transition:
+    background-color 180ms var(--ura-ease-expo-out),
+    border-color 180ms var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+.ura-check-input:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-check-input:checked,
+.ura-check-input:indeterminate {
+  background: var(--ura-accent-solid);
+  border-color: transparent;
+}
+
+.ura-check-input:checked:hover:not(:disabled),
+.ura-check-input:indeterminate:hover:not(:disabled) {
+  background: var(--ura-accent-solid-hover);
+  border-color: transparent;
+  box-shadow: 0 0 0 3px var(--ura-accent-subtle);
+}
+
+.ura-check-input[aria-invalid="true"] {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-check-input:disabled {
+  background: var(--ura-bg-subtle);
+  border-color: var(--ura-fg-disabled);
+  opacity: 0.55;
+}
+
+.ura-check-input:disabled:checked,
+.ura-check-input:disabled:indeterminate {
+  background: var(--ura-element-fill-selected);
+  border-color: transparent;
+}
+
+.ura-check-icon {
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity 140ms var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-check-input:checked + .ura-check-icon,
+.ura-check-input:indeterminate + .ura-check-icon {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ura-check-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ura-check-input + .ura-check-icon .ura-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 220ms var(--ura-ease-expo-out) 35ms;
+}
+
+.ura-check-input:checked + .ura-check-icon .ura-check-path {
+  stroke-dashoffset: 0;
+}
+
+.ura-check-input + .ura-check-icon .ura-check-dash {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  transition: stroke-dashoffset 200ms var(--ura-ease-expo-out) 35ms;
+}
+
+.ura-check-input:indeterminate + .ura-check-icon .ura-check-dash {
+  stroke-dashoffset: 0;
+}
+
+@keyframes uraErrorShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  88% {
+    transform: translateX(2px);
+  }
+}
+
+.ura-input-field[aria-invalid="true"],
+.ura-animate-shake {
+  animation: uraErrorShake 320ms var(--ura-ease-expo-out);
+}
+
+@keyframes uraToastShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.ura-toast-progress-track {
+  height: 2px;
+}
+
+.ura-toast-progress {
+  height: 2px;
+  background-color: var(--ura-accent-solid);
+  transform-origin: left center;
+  animation: uraToastShrink 4.2s linear forwards;
+}
+
+.ura-toast-card:hover .ura-toast-progress {
+  animation-play-state: paused;
+}
+
+.ura-custom-scrollbar-thumb:hover,
+.ura-custom-scrollbar-thumb:active {
+  opacity: 0.95;
+}

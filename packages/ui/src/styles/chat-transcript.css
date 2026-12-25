@@ -1,0 +1,1587 @@
+.ura-chat-feed {
+  padding-block: calc(var(--ura-control-height) + var(--ura-space-3)) var(--ura-space-6);
+}
+
+[data-no-floating-header="true"] .ura-chat-error-banner {
+  margin-block-start: var(--ura-space-2);
+}
+
+[data-no-floating-header="true"] .ura-inspector-pane {
+  padding-block-start: var(--ura-space-3);
+}
+
+[data-no-floating-header="true"] .ura-chat-feed {
+  padding-block: var(--ura-space-3) var(--ura-space-6);
+}
+
+.ura-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ura-space-6) * var(--ura-density-scale, 1));
+  min-height: 100%;
+}
+
+.ura-chat-user {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 78%;
+  animation: uraChatUserIn var(--ura-motion-spring-duration) var(--ura-ease-spring-soft);
+}
+
+.ura-chat-user-sticky {
+  position: sticky;
+  top: var(--ura-space-2);
+  z-index: 5;
+}
+
+.ura-chat-user-collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.ura-chat-user-more {
+  margin-top: var(--ura-space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+}
+
+.ura-chat-user-more:hover {
+  text-decoration: underline;
+}
+
+:has(> .ura-prompt-nav),
+:has(> .ura-prompt-nav) + .ura-chat-composer {
+  --ura-prompt-nav-width: calc(16px + var(--ura-space-1));
+}
+
+:has(> .ura-prompt-nav) + .ura-chat-composer,
+:has(> .ura-prompt-nav) > .ura-scrollbar-frame > .ura-chat-feed {
+  padding-inline-start: max(
+    var(--ura-chat-inline-padding),
+    calc(var(--ura-space-2) + var(--ura-prompt-nav-width) + var(--ura-space-1))
+  );
+}
+
+:has(> .ura-prompt-nav) {
+  /* A short transcript can borrow the composer's reserved gutter without clipping focus. */
+  container-type: size;
+  overflow: visible;
+}
+
+:has(> .ura-prompt-nav) > .ura-scrollbar-frame {
+  overflow: clip;
+}
+
+.ura-chat-jump-btn {
+  position: absolute;
+  inset-block-end: var(--ura-space-3);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--ura-radius-pill);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  box-shadow: var(--ura-shadow-sm);
+  cursor: pointer;
+  animation: uraJumpBtnIn 220ms var(--ura-ease-spring-expressive) backwards;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@keyframes uraJumpBtnIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.ura-chat-jump-btn:hover {
+  background: var(--ura-bg-elevated);
+  border-color: var(--ura-border-strong);
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.ura-chat-jump-btn:focus-visible {
+  outline: 2px solid var(--ura-accent-solid);
+  outline-offset: 2px;
+}
+
+.ura-chat-turn-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid color-mix(in srgb, var(--ura-status-danger-fg) 28%, transparent);
+  background: var(--ura-status-danger-bg);
+  color: var(--ura-status-danger-fg);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+}
+
+.ura-prompt-nav {
+  --ura-prompt-nav-top-inset: calc(var(--ura-control-height) + var(--ura-space-3));
+  position: absolute;
+  inset-block-start: calc(50% + (var(--ura-prompt-nav-top-inset) - var(--ura-space-3)) / 2);
+  /* At the edge, so the dots stay clear of the tool cards, which reach past the reply. */
+  inset-inline-start: 0;
+  transform: translateY(
+    max(-50%, calc((var(--ura-prompt-nav-top-inset) + var(--ura-space-3)) / 2 - 50cqh))
+  );
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: var(--ura-prompt-nav-width);
+  max-block-size: calc(100% - var(--ura-prompt-nav-top-inset) - var(--ura-space-3));
+  min-block-size: 16px;
+  border: 0;
+  background: transparent;
+}
+
+[data-no-floating-header="true"] .ura-prompt-nav {
+  --ura-prompt-nav-top-inset: var(--ura-space-3);
+}
+
+.ura-prompt-nav-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+}
+
+.ura-prompt-nav-btn {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ura-prompt-nav-btn::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-strong);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-prompt-nav-btn:hover::before,
+.ura-prompt-nav-btn:focus-visible::before {
+  background: var(--ura-accent-fg);
+  transform: scale(1.3);
+}
+
+@media (forced-colors: active) {
+  .ura-prompt-nav-btn::before,
+  .ura-prompt-nav-btn:is(:hover, :focus-visible)::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+.ura-chat-user-bubble {
+  min-width: 0;
+  max-width: 100%;
+  padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-chat-corner);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ura-chat-user-image {
+  max-width: min(100%, 280px);
+  max-height: 200px;
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-chat-user-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  margin: var(--ura-space-1) var(--ura-space-1) 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-chat-user-time {
+  color: var(--ura-fg-muted);
+  font: var(--ura-chat-detail-size) var(--ura-font-code);
+}
+
+.ura-chat-user:hover .ura-chat-user-meta,
+.ura-chat-user:focus-within .ura-chat-user-meta {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .ura-chat-user-meta {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.ura-chat-assistant {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  animation: uraChatAssistantIn var(--ura-motion-spring-duration) var(--ura-ease-expo-out);
+}
+
+@keyframes uraChatUserIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ura-chat-enter-offset)) scale(0.97);
+  }
+}
+
+@keyframes uraChatAssistantIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ura-space-2));
+  }
+}
+
+.ura-chat-markdown {
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.7;
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-chat-markdown p,
+.ura-chat-markdown ul,
+.ura-chat-markdown ol {
+  margin-block: calc(var(--ura-space-2) * 1.25);
+}
+
+.ura-chat-markdown ul {
+  list-style: disc;
+}
+
+.ura-chat-markdown ul,
+.ura-chat-markdown ol {
+  padding-inline-start: var(--ura-space-5);
+}
+
+.ura-chat-markdown ol {
+  list-style: decimal;
+}
+
+.ura-chat-markdown li + li {
+  margin-top: calc(var(--ura-space-1) * 1.5);
+}
+
+.ura-chat-markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-block: var(--ura-space-3);
+  overflow-x: auto;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+.ura-chat-markdown :is(th, td) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  text-align: start;
+  vertical-align: top;
+}
+
+.ura-chat-markdown th {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+}
+
+.ura-chat-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ura-chat-markdown strong {
+  font-weight: 600;
+}
+
+/* How fast the reply is being written: a quiet note under it. */
+.ura-chat-tps {
+  align-self: flex-start;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-chat-meta-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-chat-footer,
+.ura-chat-harness,
+.ura-chat-footer-controls,
+.ura-chat-hover-actions {
+  display: flex;
+  align-items: center;
+}
+
+.ura-chat-footer {
+  /* One step below `--ura-fg-muted` (mix keeps >= 5:1 on both themes); every meta item shares it. */
+  --ura-chat-footer-fg: color-mix(in srgb, var(--ura-fg-muted) 65%, var(--ura-fg-disabled));
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1) var(--ura-space-3);
+  padding-top: var(--ura-space-1);
+  font-size: var(--ura-chat-meta-size);
+  color: var(--ura-chat-footer-fg);
+  user-select: none;
+}
+
+.ura-chat-turn-error {
+  display: flex;
+  flex-direction: column;
+  /* Rows span the card, so the header's Copy and the action row sit on the right edge
+     (overrides the older inline `align-items: flex-start` rule above). */
+  align-items: stretch;
+  gap: var(--ura-space-2_5);
+  margin-block-start: var(--ura-space-2);
+  padding: var(--ura-space-3_5) var(--ura-space-4);
+  border-radius: var(--ura-radius-panel);
+  border: 0;
+  background: color-mix(in srgb, var(--ura-safety-error-bg) 48%, var(--ura-bg-surface));
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+}
+
+.ura-chat-turn-error-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+}
+
+.ura-chat-turn-error-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-chat-turn-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: var(--ura-radius-pill);
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 14%, transparent);
+  color: var(--ura-safety-error-fg);
+  flex-shrink: 0;
+}
+
+.ura-chat-turn-error-title {
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-turn-error-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font: inherit;
+  font-size: var(--ura-chat-meta-size);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-chat-turn-error-copy:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-turn-error-message {
+  margin: 0;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ura-chat-turn-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  padding-top: calc(var(--ura-space-1) / 2);
+}
+
+.ura-chat-turn-error-action,
+.ura-chat-turn-error-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  flex-shrink: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-3);
+  border-radius: var(--ura-radius-pill);
+  border: 0;
+  font: inherit;
+  font-size: var(--ura-chat-meta-size);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-chat-turn-error-action {
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-chat-turn-error-action:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-turn-error-retry {
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 16%, transparent);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-chat-turn-error-retry:hover {
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 24%, transparent);
+}
+
+/* Inline prose & table/KV semantic badges (:badge[Label]{tone style}) */
+.ura-inline-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  padding: 1px 7px;
+  margin-inline: 1px;
+  border-radius: var(--ura-radius-pill);
+  font-family: var(--ura-font-ui);
+  font-size: 0.78em;
+  font-weight: var(--ura-label-weight);
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-inline-badge[data-shape="square"] {
+  border-radius: 5px;
+}
+
+.ura-inline-badge[data-tone="success"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-inline-badge[data-tone="warning"] {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-inline-badge[data-tone="error"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-inline-badge[data-tone="info"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+.ura-inline-badge[data-tone="accent"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+[data-mode="dark"] .ura-inline-badge[data-tone="accent"] {
+  color: var(--ura-accent-solid);
+}
+
+.ura-inline-badge[data-variant="outline"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.ura-inline-badge[data-variant="solid"] {
+  background: var(--ura-fg-primary);
+  color: var(--ura-bg-canvas);
+}
+
+.ura-inline-badge[data-variant="solid"][data-tone="success"] {
+  background: var(--ura-status-success-fg);
+  color: var(--ura-bg-canvas);
+}
+
+.ura-inline-badge[data-variant="solid"][data-tone="warning"] {
+  background: var(--ura-safety-warning-fg);
+  color: var(--ura-bg-canvas);
+}
+
+.ura-inline-badge[data-variant="solid"][data-tone="error"] {
+  background: var(--ura-safety-error-fg);
+  color: var(--ura-bg-canvas);
+}
+
+.ura-inline-badge[data-variant="solid"][data-tone="info"] {
+  background: var(--ura-status-info-fg);
+  color: var(--ura-bg-canvas);
+}
+
+.ura-inline-badge[data-variant="solid"][data-tone="accent"] {
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-chat-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+}
+
+.ura-chat-meta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ura-chat-meta-line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ura-space-1) * 1.5);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-chat-meta-size);
+}
+
+.ura-chat-model {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-chat-effort {
+  color: var(--ura-chat-footer-fg);
+  font-family: inherit;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.ura-chat-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+}
+
+.ura-chat-status[data-status="approval"],
+.ura-chat-status[data-status="stopped"] {
+  color: color-mix(in srgb, var(--ura-safety-warning-fg) 45%, var(--ura-chat-footer-fg));
+}
+
+.ura-chat-status[data-status="failed"] {
+  color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
+}
+
+.ura-chat-harness {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+  font-weight: 400;
+  white-space: nowrap;
+  --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
+}
+
+/* Timeline dividers: a wavy line where the thread moved to another harness, a dashed rule where
+   compaction summarised the turns above. Both fade out toward the timeline's edges. */
+.ura-timeline-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-timeline-divider-wave,
+.ura-timeline-divider-rule {
+  flex: 1 1 0;
+  min-width: var(--ura-space-6);
+  --ura-divider-fade: linear-gradient(to left, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave[data-side="end"],
+.ura-timeline-divider-rule[data-side="end"] {
+  --ura-divider-fade: linear-gradient(to right, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  color: var(--ura-border-strong);
+  mask-image: var(--ura-divider-fade);
+}
+
+/* One continuous path, wider than any timeline and clipped by the span. The start side is mirrored so the wave
+   always begins at the label and runs outward. */
+.ura-timeline-divider-wave-svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 2400px;
+  overflow: visible;
+}
+
+.ura-timeline-divider-wave[data-side="start"] .ura-timeline-divider-wave-svg {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: scaleX(-1);
+}
+
+.ura-timeline-divider-wave-svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(var(--ura-hairline) * 1.25);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ura-timeline-divider-rule {
+  height: 0;
+  border-top: var(--ura-hairline) dashed var(--ura-border-strong);
+  mask-image: var(--ura-divider-fade);
+}
+
+.ura-timeline-divider-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(36rem, 72%);
+  text-align: center;
+}
+
+.ura-timeline-divider-route {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-secondary);
+  font-weight: 500;
+}
+
+.ura-timeline-divider-harness {
+  white-space: nowrap;
+}
+
+.ura-timeline-divider-arrow,
+.ura-timeline-divider-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--ura-space-2);
+}
+
+.ura-timeline-divider-note > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-tokens {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-timeline-divider-tokens .ura-timeline-divider-arrow {
+  width: 10px;
+  height: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-divider {
+    animation: ura-timeline-divider-in var(--ura-motion-fast) var(--ura-ease-expo-out) both;
+  }
+}
+
+@keyframes ura-timeline-divider-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* One-line divider body: title, then a button or the elapsed time, on the same row. */
+.ura-timeline-divider-body[data-layout="row"] {
+  flex-direction: row;
+  gap: var(--ura-space-2);
+}
+
+/* Compaction marker: the line, and the summary opened in place under it. The label is the toggle, with a small
+   chevron like the thinking block's header; the summary reads as muted text in the line's centred column, in a
+   short area that follows the text while it streams. */
+.ura-timeline-compaction {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
+.ura-timeline-divider-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: calc(var(--ura-space-1) * -1) calc(var(--ura-space-2) * -1);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-timeline-divider-toggle:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-divider-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: 0;
+}
+
+.ura-timeline-divider-chevron {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-timeline-divider-toggle[aria-expanded="true"] .ura-timeline-divider-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-timeline-compaction-text {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: var(--ura-space-1) 0 var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  corner-shape: superellipse(1.35);
+  background: var(--ura-bg-elevated);
+  overflow: hidden;
+}
+
+.ura-timeline-compaction-scroll {
+  max-height: min(28rem, 55vh);
+  overflow-y: auto;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  line-height: 1.6;
+}
+
+/* While it streams and scrolls, the oldest lines fade out at the top, the way the thinking trail does. */
+.ura-timeline-compaction-text[data-streaming="true"]
+  .ura-timeline-compaction-scroll[data-scrolled-top="true"] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ura-space-6));
+}
+
+.ura-timeline-compaction-md {
+  font-size: inherit;
+  color: inherit;
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4) {
+  margin-block: var(--ura-space-3) var(--ura-space-1);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4):first-child {
+  margin-block-start: 0;
+}
+
+.ura-timeline-compaction-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+  padding: 0 var(--ura-space-2) 0 var(--ura-space-4);
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-timeline-compaction-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-timeline-compaction-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-timeline-divider-toggle,
+  .ura-timeline-divider-chevron {
+    transition: none;
+  }
+}
+
+.ura-compaction-summary-copy:focus-visible {
+  outline: 2px solid var(--ura-accent-solid);
+  outline-offset: 2px;
+}
+
+/* A side-panel-sized frame for the summary, for the component kit's stand-in panel. */
+.ura-compaction-summary-frame {
+  flex: none;
+  width: 20rem;
+  height: 24rem;
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+}
+
+/* Compacted context in the side panel. */
+.ura-compaction-summary {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ura-bg-surface);
+}
+
+.ura-compaction-summary-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-2) 0 var(--ura-space-4);
+}
+
+.ura-compaction-summary-title {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+}
+
+.ura-compaction-summary-icon {
+  flex: none;
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+  color: var(--ura-fg-muted);
+}
+
+.ura-compaction-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-4) var(--ura-space-3);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-1);
+}
+
+.ura-compaction-summary-copy {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ura-space-7);
+  height: var(--ura-space-7);
+  flex: none;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-compaction-summary-copy:hover,
+.ura-compaction-summary-copy[data-copied="true"] {
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-primary);
+}
+
+.ura-compaction-summary-copy svg {
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+}
+
+.ura-compaction-summary-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--ura-space-3) var(--ura-space-4) var(--ura-space-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ura-compaction-summary-foot {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-4);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-empty {
+  align-items: center;
+  justify-content: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-6);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-align: center;
+}
+
+.ura-compaction-summary-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-empty p {
+  margin: 0;
+  max-width: 18rem;
+}
+
+.ura-compaction-summary-empty-icon {
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+}
+
+/* Live Compacting block: the dashed rules march inward and the glyph breathes while it runs. */
+.ura-timeline-compacting .ura-timeline-divider-title {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"] {
+  height: var(--ura-hairline);
+  border-top: 0;
+  background:
+    linear-gradient(to right, var(--ura-border-strong) 50%, transparent 50%) 0 0 /
+    var(--ura-space-2) 100% repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="start"] {
+    animation: ura-compacting-march 0.9s linear infinite;
+  }
+
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="end"] {
+    animation: ura-compacting-march 0.9s linear infinite reverse;
+  }
+
+  .ura-timeline-compacting-glyph {
+    animation: ura-compacting-breathe 2s ease-in-out infinite;
+  }
+}
+
+@keyframes ura-compacting-march {
+  to {
+    background-position: var(--ura-space-2) 0;
+  }
+}
+
+/* A soft fade, no change of shape: the glyph dims and comes back while compaction runs. */
+@keyframes ura-compacting-breathe {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.ura-chat-meta-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ura-chat-footer-controls {
+  min-height: var(--ura-space-6);
+  margin-inline-start: auto;
+  gap: var(--ura-space-1);
+}
+
+.ura-chat-rail {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  align-items: center;
+  min-block-size: var(--ura-space-6);
+}
+
+.ura-chat-rail > * {
+  grid-area: 1 / 1;
+}
+
+.ura-chat-time {
+  justify-self: end;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-chat-meta-size);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-chat-hover-actions {
+  gap: var(--ura-space-1);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(var(--ura-space-1));
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-chat-assistant:hover .ura-chat-time,
+.ura-chat-footer:focus-within .ura-chat-time,
+.ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time {
+  opacity: 0;
+  transform: translateX(calc(var(--ura-space-1) * -1.5));
+}
+
+.ura-chat-assistant:hover .ura-chat-hover-actions,
+.ura-chat-footer:focus-within .ura-chat-hover-actions,
+.ura-chat-hover-actions:focus-within,
+.ura-chat-hover-actions:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+@media (hover: none) {
+  .ura-chat-rail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ura-space-2);
+  }
+
+  .ura-chat-hover-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .ura-chat-assistant:hover .ura-chat-time,
+  .ura-chat-footer:focus-within .ura-chat-time,
+  .ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time,
+  .ura-chat-time {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ura-chat-quiet-action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ura-space-1);
+  min-height: var(--ura-space-6);
+  height: auto;
+  padding-inline: var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  color: var(--ura-quiet-action-fg);
+  font-size: var(--ura-chat-meta-size);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-chat-retry-action svg {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-chat-retry-action:hover svg {
+  transform: rotate(-45deg);
+}
+
+.ura-chat-action-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ura-chat-icon-action {
+  width: var(--ura-space-6);
+  height: var(--ura-space-6);
+  padding: 0;
+}
+
+.ura-chat-quiet-action:focus-visible,
+.ura-chat-note-link:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-passage-toolbar {
+  position: fixed;
+  z-index: 30;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  width: max-content;
+  max-width: calc(100vw - var(--ura-space-4));
+  padding: var(--ura-space-1);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-pill);
+  user-select: none;
+}
+
+.ura-passage-action {
+  min-height: var(--ura-cmp-capsule-height);
+  color: var(--ura-passage-action-fg);
+}
+
+.ura-chat-quiet-action:hover,
+.ura-chat-quiet-action[aria-pressed="true"],
+.ura-chat-quiet-action[aria-expanded="true"] {
+  background: var(--ura-quiet-action-hover-bg);
+  color: var(--ura-quiet-action-hover-fg);
+}
+
+.ura-chat-quiet-action:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.ura-chat-quiet-action:disabled:hover {
+  background: transparent;
+  color: var(--ura-quiet-action-fg);
+}
+
+.ura-scrollbar-frame {
+  position: relative;
+}
+
+.ura-scrollbar-viewport {
+  scrollbar-width: none;
+}
+
+.ura-scrollbar-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.ura-scrollbar-track {
+  position: absolute;
+  inset: var(--ura-space-2) var(--ura-space-1) var(--ura-space-2) auto;
+  z-index: 20;
+  width: var(--ura-chat-scrollbar-track-width);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-scrollbar-frame:hover > .ura-scrollbar-track[data-overflow="true"],
+.ura-scrollbar-frame:focus-within > .ura-scrollbar-track[data-overflow="true"],
+.ura-scrollbar-track[data-overflow="true"][data-dragging="true"] {
+  opacity: 1;
+}
+
+.ura-scrollbar-thumb {
+  position: absolute;
+  inset: 0 var(--ura-cmp-hairline) auto auto;
+  width: var(--ura-chat-scrollbar-rest-width);
+  border-radius: var(--ura-radius-pill);
+  background: color-mix(in srgb, var(--ura-fg-primary) 24%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+
+:where(.ura-scrollbar-frame:hover)
+  > :where(.ura-scrollbar-track[data-overflow="true"])
+  > .ura-scrollbar-thumb,
+:where(.ura-scrollbar-track[data-overflow="true"][data-dragging="true"]) > .ura-scrollbar-thumb {
+  pointer-events: auto;
+}
+
+.ura-scrollbar-thumb:hover,
+.ura-scrollbar-track[data-dragging="true"] > .ura-scrollbar-thumb {
+  width: var(--ura-chat-scrollbar-width);
+  background: color-mix(in srgb, var(--ura-fg-primary) 40%, transparent);
+}
+
+.ura-scrollbar-track[data-dragging="true"] > .ura-scrollbar-thumb {
+  background: var(--ura-accent-fg);
+  cursor: grabbing;
+}
+
+.ura-chat-composer {
+  padding-block: var(--ura-space-2) var(--ura-space-5);
+}
+
+.ura-file-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--ura-hairline) dashed var(--ura-accent-solid);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ura-accent-solid) 8%, var(--ura-bg-elevated));
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  pointer-events: none;
+  animation: ura-file-drop-in var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+@keyframes ura-file-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-file-drop-hint {
+    animation: none;
+  }
+}
+
+.ura-chat-composer-shell {
+  position: relative;
+  container: chat-composer / inline-size;
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-elevated);
+  /* Same shell grammar as pane shells and the bottom drawer: padding-box fill, superellipse corners, top specular. */
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  box-shadow:
+    var(--ura-elevation-floating),
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent);
+  transition:
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+[data-mode="dark"] .ura-chat-composer-shell {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 5%, transparent);
+}
+
+.ura-chat-composer-shell:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-border-subtle));
+  box-shadow:
+    var(--ura-elevation-floating),
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent),
+    0 0 0 var(--ura-cmp-hairline) color-mix(in srgb, var(--ura-accent-fg) 14%, transparent);
+}
+
+.ura-chat-textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--ura-chat-input-min-height);
+  max-height: var(--ura-chat-input-max-height);
+  padding: calc(var(--ura-space-3) + var(--ura-space-1) / 2) var(--ura-space-4)
+    calc(var(--ura-space-1) * 1.5);
+  resize: none;
+  overflow-y: auto;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  /* Not the `font` shorthand: it would reset the roundness and letter shapes from the text settings. */
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.6;
+}
+
+.ura-chat-textarea::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+[data-mode="dark"] .ura-chat-textarea::placeholder {
+  color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
+}
+
+.ura-chat-inline-editor {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+/* The placeholder: shown while the box holds nothing, text or chips. */
+.ura-chat-inline-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  pointer-events: none;
+  color: var(--ura-fg-muted);
+}
+
+[data-mode="dark"] .ura-chat-inline-editor[data-empty="true"]::before {
+  color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
+}
+
+/* A chip in line with the text: one line tall, never split across lines, never selected as text. */
+.ura-chat-inline-chip {
+  margin-inline: calc(var(--ura-space-1) / 2);
+  vertical-align: middle;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button.ura-chat-ref-chip-label {
+  cursor: pointer;
+}
+
+/* An annotation chip's preview: a close-up of the mark, what it is, and its comment. */
+.ura-annotation-popover.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - var(--ura-space-8)));
+  padding: 0;
+  --ura-r-pad: 0;
+  overflow: hidden;
+}
+
+/* In a short window only the picture gives way. */
+.ura-annotation-popover > * {
+  flex: none;
+}
+
+.ura-annotation-popover > .ura-annotation-popover-shot {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  width: 100%;
+  height: 168px;
+  padding: 0;
+  border: 0;
+  background: var(--ura-bg-surface);
+  cursor: zoom-in;
+  transition: height var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-annotation-popover > .ura-annotation-popover-shot[aria-pressed="true"] {
+  height: clamp(168px, calc(320px / var(--ura-annotation-aspect)), 300px);
+  cursor: zoom-out;
+}
+
+.ura-annotation-popover-shot:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-annotation-popover-shot > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: object-view-box var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-annotation-popover-shot[aria-pressed="true"] > img {
+  object-fit: contain;
+}
+
+.ura-annotation-popover-hint {
+  position: absolute;
+  right: var(--ura-space-2);
+  bottom: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+}
+
+.ura-annotation-popover-missing {
+  margin: 0;
+  padding: var(--ura-space-3) 14px 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-annotation-popover-place {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  margin: 0;
+  padding: 10px 14px 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ura-annotation-popover-place > strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-annotation-popover-place > span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The same shape as the comment bar on the page. */
+.ura-annotation-popover-edit {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ura-space-1);
+  margin: var(--ura-space-2);
+  padding: 3px 3px 3px 12px;
+  border: var(--ura-cmp-hairline) solid transparent;
+  border-radius: 18px;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-annotation-popover-edit:focus-within {
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-annotation-popover-edit > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-annotation-popover-edit .ura-textarea-field,
+.ura-annotation-popover-edit .ura-textarea-field:focus-visible {
+  field-sizing: content;
+  min-height: 28px;
+  max-height: 118px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 18px;
+  resize: none;
+  scrollbar-width: none;
+}
+
+.ura-chat-inline-chip[data-part-status="error"] {
+  border-color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-border-subtle));
+}

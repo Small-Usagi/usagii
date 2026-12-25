@@ -21,7 +21,7 @@ export interface EmptyStateProps {
  * @primitive EmptyState
  * @invariants
  * - Centered, calm Apple-style empty state replacing ad-hoc top-pinned empty boxes.
- * - Uses semantic `--ura-*` tokens only (`.ura-empty-state*` classes in `index.css`); zero raw hex/px literals or domain imports.
+ * - Uses semantic `--ura-*` tokens only (`.ura-empty-state*` classes in `styles/layout-hosts.css`); zero raw hex/px literals or domain imports.
  * - Renders an optional `40×40px` rounded icon well, concise title, constrained description, and optional action slot.
  * @consumers `GitWorkspace`, `FileExplorerPane`, future workspace panels
  */

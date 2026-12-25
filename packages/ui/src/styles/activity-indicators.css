@@ -1,0 +1,243 @@
+/* Assistant thinking disclosure, chronological steps, and harmonized tool calls card. */
+.ura-thinking-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.ura-thinking {
+  width: 100%;
+  min-width: 0;
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-panel);
+  overflow: hidden;
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-thinking[data-expanded="true"] {
+  background: var(--ura-bg-surface);
+  border-color: var(--ura-border-subtle);
+}
+
+.ura-thinking[data-expanded="false"] .ura-thinking-header:hover {
+  background: var(--ura-bg-surface);
+}
+
+.ura-thinking-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: calc(100% - 8px);
+  margin: 4px;
+  block-size: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-weight: var(--ura-label-weight);
+  text-align: left;
+  cursor: pointer;
+  max-inline-size: calc(100% - 8px);
+  min-inline-size: 0;
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thinking-header:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-thinking-header > .ura-thinking-chevron {
+  margin-inline-start: auto;
+}
+
+.ura-thinking-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-6);
+  padding: 2px var(--ura-space-2) 2px 2px;
+  border-radius: var(--ura-thinking-chip-radius);
+  background: none;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+}
+
+.ura-thinking-quiet:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-thinking-header:focus-visible,
+.ura-thinking-quiet:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: -2px;
+}
+
+.ura-thinking-label {
+  position: relative;
+  color: var(--ura-fg-primary);
+}
+
+/* The app's one "still working" text shimmer (ShimmerText, or class="ura-shimmer-text" with
+   data-shimmer="true"): a soft highlight band sweeps left to right over muted text. Children
+   take the clipped gradient too, except icons, which keep their own colour. Under reduced
+   motion nothing here applies, so the text keeps its usual colour. */
+@media (prefers-reduced-motion: no-preference) {
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *)) {
+    background-image: linear-gradient(
+      90deg,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 0%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 42%,
+      var(--ura-shimmer-highlight, var(--ura-fg-primary)) 50%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 58%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 100%
+    );
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: ura-shimmer var(--ura-shimmer-duration) linear infinite;
+  }
+
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
+    :where(:not(svg, svg *, img)) {
+    color: transparent;
+  }
+
+  /* High contrast gives the command pill an opaque fill that hides the shimmer under it, so the
+     running command keeps its own text colour there. */
+  [data-mode="hc"]
+    .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
+    :is(.ura-tool-cmd-pill, .ura-tool-cmd-pill *):where(:not(svg, svg *, img)) {
+    color: var(--ura-fg-primary);
+  }
+}
+
+@keyframes ura-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
+.ura-orbital-spinner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  flex-shrink: 0;
+}
+
+.ura-orbital-svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.ura-orbital-track {
+  stroke: var(--ura-border-subtle);
+  stroke-width: 1.4;
+}
+
+.ura-orbital-arc {
+  transform-origin: 14px 14px;
+  animation: uraOrbitalWhip 1.25s var(--ura-ease-whip) infinite;
+}
+
+.ura-orbital-dash {
+  stroke: var(--ura-accent-solid);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  animation: uraOrbitalDash 1.5s var(--ura-ease-whip) infinite;
+}
+
+.ura-orbital-dot-orbit {
+  transform-origin: 14px 14px;
+  animation: uraOrbitalCounter 2.1s linear infinite;
+}
+
+.ura-orbital-dot {
+  fill: var(--ura-accent-solid);
+  opacity: 0.85;
+}
+
+.ura-orbital-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ura-fg-muted);
+}
+
+.ura-orbital-icon > svg,
+.ura-orbital-icon > .ura-icon-frame,
+.ura-orbital-icon > .ura-icon-frame > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-orbital-spinner[data-active="true"] .ura-orbital-icon {
+  color: var(--ura-accent-fg);
+  animation: uraOrbitalBulb 1.6s ease-in-out infinite;
+}
+
+@keyframes uraOrbitalWhip {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes uraOrbitalDash {
+  0% {
+    stroke-dasharray: 14 63;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 46 31;
+    stroke-dashoffset: -18;
+  }
+  100% {
+    stroke-dasharray: 14 63;
+    stroke-dashoffset: -77;
+  }
+}
+
+@keyframes uraOrbitalCounter {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes uraOrbitalBulb {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

@@ -8,6 +8,7 @@ import {
   BLOOM_FROM_SCALE,
   BLOOM_OPEN_DURATION_MS,
 } from '../src/primitives/motion';
+import { readStyles } from './helpers/read-styles';
 
 const REPO_ROOT = resolve(import.meta.dir, '../../..');
 
@@ -26,7 +27,8 @@ describe('Design System & Primitive Enforcement', () => {
   });
 
   test('form fields and the message box keep the text settings (roundness, letter shapes)', () => {
-    const css = readRepoFile('packages/ui/src/styles/index.css');
+    // Declarations only: a comment such as "Interface font: ..." is not a shorthand.
+    const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).toMatch(/\n {2}button,\s+input,\s+textarea,\s+select \{\s+font: inherit;/);
     // The shorthand resets both; code text has no such settings.
     const shorthands = [...css.matchAll(/[\s;{]font:\s*([^;]+);/g)].map((match) => match[1] ?? '');
@@ -43,7 +45,7 @@ describe('Design System & Primitive Enforcement', () => {
     // Chromium renders a backdrop-filter differently at exact identity than under any other transform, so
     // a bloom that lands on scale(1) shows a discrete blur step when it settles.
     const tokens = readRepoFile('packages/ui/src/styles/tokens.css');
-    const css = readRepoFile('packages/ui/src/styles/index.css');
+    const css = readStyles();
     const value = Number(tokens.match(/--ura-glass-rest-scale:\s*([\d.]+)\s*;/)?.[1]);
     // Above float32's 1 + 1.2e-7 (which rounds to identity) and small enough to be invisible.
     expect(value).toBeGreaterThan(1.000001);

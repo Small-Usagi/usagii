@@ -1,0 +1,151 @@
+/* <WorkspaceDragOverlay /> (primitives/split-pane): translucent half-area drop-zone highlight */
+.ura-drop-zone-overlay {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  width: calc(var(--ura-drop-w, 0) * 1px);
+  height: calc(var(--ura-drop-h, 0) * 1px);
+  transform: translate3d(calc(var(--ura-drop-x, 0) * 1px), calc(var(--ura-drop-y, 0) * 1px), 0);
+  background: color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+  overflow: hidden;
+  /* Size moves with position, so the highlight never jumps between zones of different sizes. */
+  transition:
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out),
+    width var(--ura-motion-fast) var(--ura-ease-expo-out),
+    height var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-drop-zone-overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
+  backdrop-filter: blur(8px) saturate(120%);
+  pointer-events: none;
+}
+
+/* Inline Terminal-to-Prompt Runner (ComposerBar Shell Mode & InlineShellCard) */
+@keyframes uraInlineShellSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ura-inline-shell-spinner {
+  animation: uraInlineShellSpin 900ms linear infinite;
+}
+
+.ura-inline-shell-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-accent-solid);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-inline-shell-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  animation: uraChipPop 200ms var(--ura-ease-expo-out) backwards;
+}
+
+.ura-inline-shell-output {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dev-only IconOpticalAudit calibration harness layout & crosshair grid */
+.ura-optical-audit {
+  min-width: 0;
+}
+
+.ura-optical-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--ura-space-3);
+}
+
+.ura-optical-audit-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+}
+
+.ura-optical-audit-cell,
+.ura-optical-audit-zoom-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ura-optical-audit-zoom-box {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-border-subtle);
+  overflow: hidden;
+}
+
+.ura-optical-audit-zoom-box::before,
+.ura-optical-audit-zoom-box::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  background: color-mix(in srgb, var(--ura-accent-solid) 45%, transparent);
+}
+
+.ura-optical-audit-zoom-box::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.ura-optical-audit-zoom-box::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.ura-optical-audit-zoom-inner {
+  transform: scale(3);
+  transform-origin: center;
+}

@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readStyles } from '../helpers/read-styles';
 
-/** Token names declared in `index.css`, grouped by `@theme inline` namespace, plus every `@utility`. */
+/** Token names declared in `index.css` and its imports, grouped by `@theme inline` namespace, plus every `@utility`. */
 export interface ThemeTokens {
   readonly colors: ReadonlySet<string>;
   readonly spacing: ReadonlySet<string>;
@@ -28,10 +28,10 @@ export interface ThemeTokens {
 
 /**
  * Reads the `@theme inline` token aliases (`--x-name: var(--ura-…)`) and the `@utility` names
- * from a stylesheet. Resets (`initial`) and wildcard keys (`--x-*`) are skipped.
+ * from a stylesheet and its relative imports. Resets (`initial`) and wildcard keys (`--x-*`) are skipped.
  */
 export function readThemeTokens(indexCssPath: string): ThemeTokens {
-  const raw = readFileSync(indexCssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = readStyles(indexCssPath).replace(/\/\*[\s\S]*?\*\//g, '');
   const colors = new Set<string>();
   const spacing = new Set<string>();
   const radius = new Set<string>();
@@ -125,11 +125,11 @@ export function readThemeTokens(indexCssPath: string): ThemeTokens {
 }
 
 /**
- * Every class name that appears in a hand-written selector of the stylesheet (rules outside
+ * Every class name that appears in a hand-written selector of the stylesheet or its imports (rules outside
  * `@theme` and `@utility` blocks), e.g. `rounded-floating` from `[role='menu'].rounded-floating`.
  */
 export function readSelectorClasses(cssPath: string): ReadonlySet<string> {
-  return parseSelectorClasses(readFileSync(cssPath, 'utf8'));
+  return parseSelectorClasses(readStyles(cssPath));
 }
 
 /** {@link readSelectorClasses} on stylesheet text, including rules nested in at-rules or rules. */
