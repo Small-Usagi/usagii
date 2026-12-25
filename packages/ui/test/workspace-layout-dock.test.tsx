@@ -242,6 +242,14 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     await expectVisibility(uncovered);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
     expect(view.getByRole('separator', { name: 'Resize split pane' })).toBeTruthy();
+    // Dragging the divider keeps the browser on screen: it follows the pane instead of hiding until release.
+    const divider = view.getByRole('separator', { name: 'Resize split pane' });
+    fireEvent.pointerDown(divider, { pointerId: 1, button: 0 });
+    expect(document.querySelector('[data-resizing="true"]')).not.toBeNull();
+    await Bun.sleep(50);
+    expect(visibility).toEqual([]);
+    fireEvent.pointerUp(divider, { pointerId: 1, button: 0 });
+    expect(document.querySelector('[data-resizing="true"]')).toBeNull();
     const writes = storage.saveCount();
 
     resize(899);

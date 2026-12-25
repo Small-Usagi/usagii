@@ -15,6 +15,7 @@ import { createBrowserAnnotator, readAnnotationTheme } from '../src/lib/browser-
 import { createPreviewHistory } from '../src/lib/preview-history';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { trackLayoutMotion } from '../src/primitives/motion/animate';
 import {
   registerOverlayBounds,
   setSurfacePending,
@@ -249,6 +250,54 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     cleanup();
   });
 
+  test('the native view follows a layout animation on every frame, except inside a clipping slide', async () => {
+    const { BrowserPreviewPanel } = await import('../src/pages/BrowserPreviewPanel');
+    const { createPreviewSession } = await import('../src/lib/preview-session');
+    const session = createPreviewSession({ ipc: createFakeIpc().port as never, hostDpiScale: 1 });
+    const sent: number[] = [];
+    const recording = { ...session, setBounds: (b: { x: number }) => void sent.push(b.x) };
+    let left = 100;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: left,
+        y: 0,
+        left,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: left + 400,
+        bottom: 300,
+      }) as DOMRect;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    try {
+      const view = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <BrowserPreviewPanel session={recording as never} locale="en" />
+        </PrimitiveI18nProvider>
+      ));
+      await frame();
+      await frame();
+      const end = trackLayoutMotion();
+      sent.length = 0;
+      for (left of [90, 80, 70]) await frame();
+      await frame();
+      expect(sent).toEqual([90, 80, 70]);
+
+      view.container.setAttribute('data-motion-clip', 'true');
+      for (left of [60, 50]) await frame();
+      await frame();
+      expect(sent).toEqual([90, 80, 70]);
+      view.container.removeAttribute('data-motion-clip');
+      end();
+      await frame();
+      await frame();
+      expect(sent.at(-1)).toBe(50);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original;
+    }
+  });
+
   test('hides native preview surface when coveredBySheet is true or inspector sheet opens', async () => {
     const { createPreviewSession } = (await import(SESSION_MODULE)) as {
       createPreviewSession: (opts: Record<string, unknown>) => {
@@ -359,6 +408,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     ) {
       throw new Error('Recording IPC is missing preview tab commands');
     }
+    let captures = 0;
     const tabSession = createPreviewTabSession({
       ipc: {
         ...recording.port,
@@ -369,6 +419,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         setZoom,
         setTheme,
         subscribeTabEvents,
+        captureTabPreview: async () => {
+          captures += 1;
+          return 'data:image/jpeg;base64,AA==';
+        },
       },
     });
     await tabSession.loadTabs();
@@ -625,7 +679,101 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       );
       await tabSession.captureSnapshot();
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
-      expect(view.container.querySelector('[data-preview-snapshot="true"]')).toBeNull();
+      const picture = () => view.container.querySelector('[data-preview-snapshot="true"]');
+      await waitFor(() => expect(picture()).toBeNull());
+
+      // While the pane slides in its clipping box, the page picture slides with it and the native view waits.
+      view.container.setAttribute('data-motion-clip', 'true');
+      const endSlide = trackLayoutMotion();
+      flush();
+      expect(slot.getAttribute('data-native-preview-hidden')).toBe('true');
+      expect(picture()).not.toBeNull();
+      view.container.removeAttribute('data-motion-clip');
+      endSlide();
+      await waitFor(() => expect(slot.getAttribute('data-native-preview-hidden')).toBe('false'));
+      expect(picture()).not.toBeNull();
+      await waitFor(() => expect(picture()).toBeNull());
+
+      // When the split expands, the native view goes off-screen at its final size at once and the picture moves
+      // instead; interrupting it re-aims the view, and the end brings it back.
+      const originalImage = globalThis.Image;
+      const originalAnimations = document.getAnimations;
+      const originalEffect = globalThis.KeyframeEffect;
+      const restingRect = slot.getBoundingClientRect;
+      class FakeEffect {
+        target = view.container.querySelector('section');
+        getComputedTiming = () => ({ endTime: 650 });
+      }
+      const animation = { playState: 'running', effect: new FakeEffect(), currentTime: 0 };
+      let targetLeft = 20;
+      const lastBounds = () => {
+        const args = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)?.args;
+        return (args as { bounds: unknown } | undefined)?.bounds;
+      };
+      Object.assign(globalThis, {
+        KeyframeEffect: FakeEffect,
+        Image: class {
+          src = '';
+          naturalWidth = 400;
+          decode = async () => undefined;
+        },
+      });
+      document.getAnimations = () => [animation as unknown as Animation];
+      slot.getBoundingClientRect = () => {
+        const left = animation.currentTime > 600 ? targetLeft : 100;
+        return new window.DOMRect(left, 40, 420 - left, 600);
+      };
+      try {
+        let endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 400 }),
+        );
+        expect(animation.currentTime).toBe(0);
+        expect(picture()).not.toBeNull();
+        expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
+
+        targetLeft = 220;
+        endMotion();
+        endMotion = trackLayoutMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: -20000, physicalWidth: 200 }),
+        );
+        endMotion();
+        await waitFor(() =>
+          expect(lastBounds()).toMatchObject({ physicalX: 100, physicalWidth: 320 }),
+        );
+        await waitFor(() => expect(picture()).toBeNull());
+
+        // An animation that leaves the pane where it is does not touch the native view.
+        targetLeft = 100;
+        const sent = recording.calls.length;
+        endMotion = trackLayoutMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        endMotion();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(
+          recording.calls.slice(sent).filter(({ cmd }) => cmd === 'tab_set_bounds'),
+        ).toHaveLength(0);
+      } finally {
+        Object.assign(globalThis, { KeyframeEffect: originalEffect, Image: originalImage });
+        document.getAnimations = originalAnimations;
+        slot.getBoundingClientRect = restingRect;
+      }
+
+      // Its edge colours stand behind the native view, and one resize refreshes them once.
+      expect(
+        view.container.querySelector('[data-preview-resize-underlay="true"] canvas'),
+      ).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const capturesBefore = captures;
+      const slotRect = slot.getBoundingClientRect;
+      for (const width of [400, 380, 360]) {
+        slot.getBoundingClientRect = () => new window.DOMRect(420 - width, 40, width, 600);
+        window.dispatchEvent(new window.Event('resize'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      expect(captures).toBe(capturesBefore + 1);
+      slot.getBoundingClientRect = slotRect;
 
       // The annotate button mirrors the tool of the active tab.
       const annotate = view.getByRole('button', { name: i18n.t('preview.annotate.toggle') });

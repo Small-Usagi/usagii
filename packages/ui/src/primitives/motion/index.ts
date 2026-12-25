@@ -13,6 +13,7 @@ export {
   type MotionKeyframes,
   type MotionOptions,
   type MotionSettle,
+  measureSettledRect,
   motionAnimate,
   stopMotion,
   stopMotionProps,

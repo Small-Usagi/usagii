@@ -1991,48 +1991,8 @@ mod win32_bounds {
     }
 }
 
-/// Applies physical pixel bounds directly via Win32/COM without Tauri/wry auto-resize fights.
-pub fn apply_direct_physical_bounds(
-    app: &tauri::AppHandle,
-    webview: &tauri::Webview,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        use tauri::Manager;
-        let main_hwnd_raw = app
-            .get_window("main")
-            .and_then(|win| win.hwnd().ok())
-            .map(|h| h.0 as usize)
-            .unwrap_or(0);
-        webview
-            .with_webview(move |platform| {
-                // SAFETY: called on WebView2's owning UI STA thread inside `with_webview`.
-                let result = unsafe {
-                    win32_bounds::apply_controller_bounds_direct(
-                        &platform.controller(),
-                        main_hwnd_raw as *mut std::ffi::c_void,
-                        x,
-                        y,
-                        width,
-                        height,
-                    )
-                };
-                if let Err(err) = result {
-                    eprintln!("usagii: preview bounds ({x}, {y}, {width}x{height}): {err}");
-                }
-            })
-            .map_err(|_| "operation_failed".to_string())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = (app, webview, x, y, width, height);
-        Ok(())
-    }
-}
+#[cfg(target_os = "windows")]
+pub(crate) use win32_bounds::apply_controller_bounds_direct;
 
 /// Nudges `ICoreWebView2Controller3::SetRasterizationScale` (`scale + 1e-5` then `scale`) in the
 /// same message-loop turn and re-syncs physical bounds for all mounted preview webviews.

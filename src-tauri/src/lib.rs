@@ -2,19 +2,20 @@
 
 pub mod ahp_relay;
 pub mod attachment_picker;
+pub mod attention;
 pub mod clipboard_guard;
+pub mod computer;
+pub mod desktop_settings;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod fonts;
-pub mod attention;
-pub mod computer;
 pub mod host_bridge;
 pub mod hotkey;
-pub mod desktop_settings;
 pub mod legacy_migration;
 pub mod memory_governance;
 pub mod native_key_prompt;
+pub mod open_profile;
 pub mod pipe;
 pub mod platform;
 pub mod preview;
@@ -27,9 +28,8 @@ pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_tabs;
 pub mod private_key;
-pub mod protocol;
 pub mod profile_switch;
-pub mod open_profile;
+pub mod protocol;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
@@ -1162,7 +1162,14 @@ fn apply_preview_bounds(
                 return Ok(());
             }
         }
-        preview_com::apply_direct_physical_bounds(app, preview_wv, px, py, pw, ph)
+        let radii = match (bounds.bottom_left_radius, bounds.bottom_right_radius) {
+            (None, None) => (0.0, 0.0),
+            (bl, br) => (bl.unwrap_or(23.0), br.unwrap_or(23.0)),
+        };
+        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.set_target_corner_radii(preview_wv.label(), radii);
+        }
+        webview2_bridge::move_webview_with_region(app, preview_wv, (px, py, pw, ph), radii)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1355,19 +1362,6 @@ async fn preview_set_bounds(
     }
     if let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) {
         apply_preview_bounds(&preview_wv, &bounds)?;
-        #[cfg(windows)]
-        if bounds.bottom_left_radius.is_some() || bounds.bottom_right_radius.is_some() {
-            let radii = (
-                bounds.bottom_left_radius.unwrap_or(23.0),
-                bounds.bottom_right_radius.unwrap_or(23.0),
-            );
-            preview_tabs::apply_preview_corner_clip(
-                &app,
-                &preview_wv,
-                (bounds.x, bounds.y, bounds.width, bounds.height),
-                radii,
-            );
-        }
     }
     Ok(())
 }
@@ -2762,9 +2756,7 @@ pub fn run() {
                 return;
             }
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                if let Some(picks) =
-                    webview.try_state::<attachment_picker::AttachmentPickState>()
-                {
+                if let Some(picks) = webview.try_state::<attachment_picker::AttachmentPickState>() {
                     picks.record_drop(paths);
                 }
             }
