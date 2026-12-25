@@ -21,4 +21,5 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Fixed
 
+- **Side panels follow the open chat.** Files, Git and the project panel now switch to the project or worktree of the chat you open.
 - The sidebar now shows all your chats. Before, only the 64 newest ones appeared.

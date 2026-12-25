@@ -52,6 +52,7 @@ function setup() {
     },
   };
   const router = new AppRouter();
+  const chats = new Map<string, string>();
   const app = new AppSettingsService(worker, router);
   const root = join(dir, 'repo');
   mkdirSync(root);
@@ -63,7 +64,7 @@ function setup() {
   });
   attachProject({
     router,
-    chat: { chatRoot: async () => null },
+    chat: { chatRoot: async ({ threadId }) => chats.get(threadId ?? '') ?? null },
     projects: async () => projects,
     overrides,
   });
@@ -80,7 +81,7 @@ function setup() {
     if (reply.type !== 'app.result') throw new Error((reply.payload as { code: string }).code);
     return reply.payload.result as AppMethodResult<M>;
   };
-  return { app, call, overrides, root, blobs };
+  return { app, call, overrides, root, blobs, chats };
 }
 
 describe('project overrides', () => {
@@ -104,11 +105,19 @@ describe('project overrides', () => {
   });
 
   test("a worktree of a project uses that project's settings", async () => {
-    const { app, overrides, root } = setup();
+    const { app, call, chats, overrides, root } = setup();
     const linked = join(dir, 'repo-fix');
     mkdirSync(linked);
     writeFileSync(join(linked, '.git'), `gitdir: ${join(root, '.git', 'worktrees', 'fix')}\n`);
     expect(mainCheckoutOf(linked)).toBe(root);
+    const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    chats.set(a, linked);
+    chats.set(b, root.replaceAll('\\', '/'));
+    chats.set(c, dir);
+    const place = (threadId: string) => call('project.ofChat', { chat: { threadId } });
+    expect(await place(a)).toEqual({ project: root, folder: linked });
+    expect(await place(b)).toEqual({ project: root, folder: root });
+    expect(await place(c)).toEqual({ project: null, folder: null });
     await app.patch('project', { notifications: false }, root);
     expect((await overrides.get(linked))?.notifications).toBe(false);
     expect((await overrides.get(join(dir, 'other')))?.notifications).toBeNull();
