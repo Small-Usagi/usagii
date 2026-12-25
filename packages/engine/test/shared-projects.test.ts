@@ -27,6 +27,12 @@ function computer() {
       worker,
       path: join(dir, 'shared-settings.db'),
       isDefault: name === 'default',
+      sessions: () => ({
+        me: name,
+        profiles: ['default', 'work'],
+        blobsDir: join(dir, name, 'blobs'),
+        sharedBlobsDir: join(dir, 'shared-blobs'),
+      }),
     });
     await shared.open(how);
     return {
@@ -63,20 +69,20 @@ describe('shared projects', () => {
     const first = await open('default', 'restart');
     await first.add('site', 'C:\\code\\site');
     await first.add('private', 'C:\\code\\private');
-    await first.shared.setProject('site', true, []);
-    expect(first.shared.projects).toEqual(['site']);
+    await first.shared.setProject('site', 'project', []);
+    expect(first.shared.projects?.projects).toEqual(['site']);
     await first.close();
 
     const work = await open('work');
     expect(await work.projects()).toEqual(['site']);
-    expect(work.shared.projects).toEqual(['site']);
+    expect(work.shared.projects?.projects).toEqual(['site']);
   });
 
   test('removed from one profile it stays away there, and stays in the others', async () => {
     const open = computer();
     const first = await open('default', 'restart');
     await first.add('site', 'C:\\code\\site');
-    await first.shared.setProject('site', true, []);
+    await first.shared.setProject('site', 'project', []);
     await first.close();
 
     const work = await open('work');
@@ -98,7 +104,7 @@ describe('shared projects', () => {
     await first.add('site', 'C:\\code\\site');
     await first.add('shop', 'C:\\code\\shop');
     await first.add('tree', 'C:\\other\\tree');
-    for (const id of ['site', 'shop', 'tree']) await first.shared.setProject(id, true, []);
+    for (const id of ['site', 'shop', 'tree']) await first.shared.setProject(id, 'project', []);
     await first.close();
 
     const work = await open('work');
@@ -106,8 +112,8 @@ describe('shared projects', () => {
     await work.close();
 
     const again = await open('default');
-    for (const id of ['site', 'shop', 'tree']) await again.shared.setProject(id, false, []);
-    expect(again.shared.projects).toEqual([]);
+    for (const id of ['site', 'shop', 'tree']) await again.shared.setProject(id, 'nothing', []);
+    expect(again.shared.projects?.projects).toEqual([]);
     expect(await again.projects()).toEqual(['shop', 'site', 'tree']);
     await again.close();
 
@@ -122,12 +128,12 @@ describe('shared projects', () => {
     const open = computer();
     const first = await open('default', 'restart');
     await first.add('site', 'C:\\code\\site');
-    await first.shared.setProject('site', true, []);
+    await first.shared.setProject('site', 'project', []);
     await first.close();
 
     const work = await open('work');
     await work.chatIn('C:\\code\\usagii-worktree-1234');
-    await work.shared.setProject('site', false, []);
+    await work.shared.setProject('site', 'nothing', []);
     await work.close();
     expect(await (await open('default')).projects()).toEqual(['site']);
     await workers.at(-1)?.close();
@@ -141,14 +147,14 @@ describe('shared projects', () => {
     await work.close();
     const first = await open('default', 'restart');
     await first.add('site', 'C:\\code\\site');
-    await first.shared.setProject('site', true, []);
+    await first.shared.setProject('site', 'project', []);
     await first.close();
 
     const again = await open('work');
     expect(await again.projects()).toEqual(['mine']);
-    expect(again.shared.projects).toContain('mine');
-    await again.shared.setProject('mine', false, []);
-    expect(again.shared.projects).toEqual([]);
+    expect(again.shared.projects?.projects).toContain('mine');
+    await again.shared.setProject('mine', 'nothing', []);
+    expect(again.shared.projects?.projects).toEqual([]);
   });
 
   test('names of missing variables cross over, and removing one stops asking for it', async () => {
@@ -157,7 +163,7 @@ describe('shared projects', () => {
     const first = await open('default', 'restart');
     await first.add('site', path);
     await first.shared.noteEnv(path, { add: 'BEFORE' });
-    await first.shared.setProject('site', true, ['TOKEN', 'URL']);
+    await first.shared.setProject('site', 'project', ['TOKEN', 'URL']);
     await first.shared.noteEnv(path, { add: 'ADDRESS', remove: 'URL' });
     await first.close();
 
@@ -171,9 +177,9 @@ describe('shared projects', () => {
     const open = computer();
     const first = await open('default', 'restart');
     await first.add('site', 'C:\\code\\site');
-    await first.shared.setProject('site', true, ['TOKEN']);
+    await first.shared.setProject('site', 'project', ['TOKEN']);
     await first.shared.open('restart');
-    expect(first.shared.projects).toEqual([]);
+    expect(first.shared.projects?.projects).toEqual([]);
     expect(await first.projects()).toEqual(['site']);
     await first.close();
     expect(await (await open('fresh')).projects()).toEqual([]);

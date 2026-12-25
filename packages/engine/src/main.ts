@@ -172,9 +172,16 @@ async function main(): Promise<void> {
     const wasRestored = applyPendingRestore(path);
     worker = new SqliteWorkerClient();
     const opened = await worker.open(path);
+    const allProfiles = profiles;
     const sharedSettings = new SharedSettings({
       worker,
       path: profiles.sharedSettingsPath,
+      sessions: () => ({
+        me: allProfiles.openId,
+        profiles: allProfiles.list().map((profile) => profile.id),
+        blobsDir: join(dirname(path), 'blobs'),
+        sharedBlobsDir: join(allProfiles.sharedDir, 'blobs'),
+      }),
       isDefault: profiles.openId === DEFAULT_PROFILE_ID,
     });
     // A restored backup brings its settings along; otherwise the shared ones are newer.

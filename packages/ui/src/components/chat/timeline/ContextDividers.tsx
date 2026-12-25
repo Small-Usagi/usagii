@@ -15,6 +15,7 @@ import {
   Columns2,
   Copy,
   FileText,
+  User,
 } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown/MarkdownStream';
 import { Collapse, ShimmerText } from '../../../primitives/motion';
@@ -78,6 +79,34 @@ export function harnessSwitchBetween(
     toId: turn.harnessId ?? turn.route,
     ...(handoff ? { handoff } : {}),
   };
+}
+
+/**
+ * A plain line above the first turn of a shared session that was written in another profile than the
+ * turn before it: `Continued in Work`.
+ */
+export function ProfileSwitchDivider(props: { readonly name: string | undefined }): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const label = (): string =>
+    t('chat.divider.profile', { profile: props.name ?? t('chat.divider.profile.other') });
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: an <hr> cannot hold the divider's label
+    <div
+      role="separator"
+      class="ura-timeline-divider"
+      data-timeline-divider="profile"
+      aria-label={label()}
+    >
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
+      <div aria-hidden="true" class="ura-timeline-divider-body">
+        <span class="ura-timeline-divider-route">
+          <User class="ura-timeline-divider-glyph" />
+          <span class="ura-timeline-divider-title">{label()}</span>
+        </span>
+      </div>
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
+    </div>
+  );
 }
 
 export interface HarnessSwitchDividerProps {

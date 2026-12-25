@@ -13,6 +13,7 @@ import {
   CompactionDivider,
   CompactionSummaryDoc,
   HarnessSwitchDivider,
+  ProfileSwitchDivider,
 } from '../../../components/chat/timeline/ContextDividers';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
 import {
@@ -849,6 +850,36 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       );
     },
     keywords: ['attach', 'attachment', 'session', 'chip', 'composer', 'inline', 'editor'],
+  },
+  {
+    id: 'timeline-profile-divider',
+    name: 'ProfileSwitchDivider',
+    section: 'timeline',
+    status: 'canonical',
+    summary:
+      'A plain line in a shared session, above the first message written in another profile: "Continued in Work".',
+    guidelines: {
+      doUse: [
+        'Let the timeline place it: it draws one wherever the profile changed between two turns.',
+      ],
+      avoid: ['Showing it in a session that was only ever used in one profile.'],
+    },
+    importStatement:
+      "import { ProfileSwitchDivider } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      {
+        name: 'name',
+        type: 'string | undefined',
+        description: 'The profile the session went on in; left out when it was deleted.',
+      },
+    ],
+    playground: () => (
+      <DividerScene>
+        <ProfileSwitchDivider name="Work" />
+      </DividerScene>
+    ),
+    keywords: ['profile', 'shared', 'session', 'divider', 'timeline'],
   },
   {
     id: 'timeline-harness-divider',

@@ -5,6 +5,7 @@ import {
   type ChatPlace,
   chatPermission,
   isSubagentProfileEnabled,
+  type ProjectSharing,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -1910,11 +1911,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const handleShareProject = (projectId: string, shared: boolean): void => {
-    profileSession.shareProject(projectId, shared).catch(() => {
-      spawnToast('error', i18n.t('chat.threads.shareProjectFailed'));
-    });
+  const handleShareProject = (projectId: string, share: ProjectSharing): void => {
+    profileSession.shareProject(projectId, share).then(
+      () => spawnToast('success', i18n.t(`chat.threads.shared.${share}`)),
+      () => spawnToast('error', i18n.t('chat.threads.shareProjectFailed')),
+    );
   };
+  onCleanup(
+    profileSession.onSessionsArrived(() => {
+      void importSession.loadHomes();
+      void chatSession.refreshThreads();
+    }),
+  );
 
   const shellDrawerRegistry = createDrawerRegistry([
     {
@@ -1933,7 +1941,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onDeleteThread={handleDeleteThread}
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
-          projectShared={profileSession.projectShared}
+          projectSharing={profileSession.projectSharing}
           onShareProject={handleShareProject}
           pickDirectory={props.pickDirectory}
           onImportAgents={openImport}
