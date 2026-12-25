@@ -50,7 +50,7 @@ export function hideSecrets(text: string, options: { readonly keepLength?: boole
 
 const filler = (bytes: number): string =>
   bytes >= HIDDEN_SECRET.length
-    ? HIDDEN_SECRET + '*'.repeat(bytes - HIDDEN_SECRET.length)
+    ? HIDDEN_SECRET + ' '.repeat(bytes - HIDDEN_SECRET.length)
     : '*'.repeat(bytes);
 
 /** A harness's own name for its conversation, which means nothing to another account. */

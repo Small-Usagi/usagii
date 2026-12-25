@@ -249,12 +249,12 @@ describe('shared sessions', () => {
     const work = await open('work');
     const [prompt, ...answer] = await work.said(id);
     expect(prompt).toBe('use [hidden secret] please');
-    expect(answer.join('')).toMatch(/^Größe: \[hidden secret\]\**\s?and on ✓$/);
+    expect(answer.join('')).toMatch(/^Größe: \[hidden secret\] +and on ✓$/);
     expect(Buffer.byteLength(answer.join(''))).toBe(Buffer.byteLength(`Größe: ${KEY} and on ✓`));
     const update = (await work.rows(id)).find((row) => row.kind === 'tool.update');
     const ref = update?.payload.outputRef as { digest: string };
     expect(work.blobs.getText(ref.digest).contentText).toMatch(
-      /^API_KEY=\[hidden secret\]\**\nlong output$/,
+      /^API_KEY=\[hidden secret\] *\nlong output$/,
     );
     await work.say(id, 'next', ['ok']);
     await work.close();
@@ -452,5 +452,6 @@ describe('shared sessions', () => {
     await again.close();
     const back = await open('default');
     expect(await back.said(id)).toEqual(['a', 'b']);
+    expect(await back.shared.sessionHomes()).toEqual({ shop: [id] });
   });
 });

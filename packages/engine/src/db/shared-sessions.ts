@@ -33,6 +33,8 @@ interface Mark {
 
 /** In both databases, scoped to a session. */
 const MARK_KEY = 'profile.session';
+/** In the profile, scoped to a session another profile started and this one kept: its project. */
+const KEPT_KEY = 'profile.keptSession';
 /** In the shared database, scoped to a project: its sessions are shared too. */
 const SESSIONS_KEY = 'profile.projectSessions';
 const DIGEST_RE = /^[0-9a-f]{64}$/;
@@ -486,6 +488,20 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
     return true;
   };
 
+  /** The session is only this profile's from now on. */
+  const release = (id: string, mark: Mark): void => {
+    setMark('main', id, undefined);
+    if (mark.home === place.me) return;
+    // The sidebar of this profile never filed it itself.
+    run(
+      `INSERT OR REPLACE INTO main.app_setting (key, scope, json, updated_at) VALUES (?1, ?2, ?3, ?4)`,
+      KEPT_KEY,
+      id,
+      JSON.stringify(mark.project),
+      now(),
+    );
+  };
+
   /** Sessions of projects that no longer share them, back from the shared database to this profile. */
   const comeHome = (): void => {
     const on = sharing();
@@ -496,7 +512,7 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
         // A copy that went on separately stays as this profile has it.
         if (!pull(id) && samePast(id) && lastRev('main', id) < lastRev('shared', id)) return;
         erase('shared', id);
-        setMark('main', id, undefined);
+        release(id, mark);
       });
     }
   };
@@ -510,7 +526,7 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
         const isSafe = markOf('shared', id) ? push(id) : mark.seen === looks(id);
         if (isBorrowed && isSafe) erase('main', id);
         // Nobody else has what is in here, so it stays as this profile's own.
-        else if (!markOf('shared', id)) setMark('main', id, undefined);
+        else if (!markOf('shared', id)) release(id, mark);
       });
     }
   };
@@ -575,12 +591,17 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
     },
     push: (id: string): boolean => once(() => push(id)),
     pull: (id: string): boolean => once(() => pull(id)),
-    /** The project of every shared session this profile has, by project id. */
+    /** The project of every session this profile shares or kept from another one, by project id. */
     homes(): Record<string, string[]> {
       const projects = myProjects();
       const homes: Record<string, string[]> = {};
-      for (const [id, mark] of marks('main')) {
-        const project = projects.get(mark.project);
+      const kept = all<{ scope: string; json: string }>(
+        'SELECT scope, json FROM main.app_setting WHERE key = ?1',
+        KEPT_KEY,
+      ).map(({ scope, json }) => [scope, String(JSON.parse(json))] as const);
+      const shared = [...marks('main')].map(([id, mark]) => [id, mark.project] as const);
+      for (const [id, key] of new Map([...kept, ...shared])) {
+        const project = projects.get(key);
         if (project === undefined) continue;
         homes[project] ??= [];
         homes[project].push(id);
