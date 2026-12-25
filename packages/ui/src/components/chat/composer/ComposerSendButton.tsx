@@ -10,6 +10,8 @@ export interface ComposerSendButtonProps {
   readonly canSendCurrent: boolean;
   readonly canSendMidStream: boolean;
   readonly effectiveMidStreamMode: SendQueueMode;
+  /** What plain Enter does while the agent works; Ctrl+Enter does the other. */
+  readonly defaultMidStreamMode: SendQueueMode;
   readonly midStreamSending: boolean;
   readonly onSendDraft: () => void;
   readonly onStopActiveTurn: (turnId: string) => void;
@@ -19,6 +21,9 @@ export interface ComposerSendButtonProps {
 /** Primary Send / Stop / Mid-stream Steer-or-Queue action button in the composer toolbar. */
 export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element {
   const t = usePrimitiveTranslate();
+  const steerFirst = () => props.defaultMidStreamMode === 'steer';
+  const modeHint = (steer: boolean): string =>
+    steer ? t('chat.composer.steerTooltip') : t('chat.composer.queueTooltip');
 
   return (
     <Show
@@ -66,11 +71,10 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
                 ? t('chat.composer.sendSteer')
                 : t('chat.composer.sendQueue')
             }
-            data-tooltip={
-              props.effectiveMidStreamMode === 'steer'
-                ? t('chat.composer.steerTooltip')
-                : t('chat.composer.queueTooltip')
-            }
+            data-tooltip={modeHint(steerFirst())}
+            data-shortcut="Enter"
+            data-tooltip-alt={modeHint(!steerFirst())}
+            data-shortcut-alt="Ctrl+Enter"
             disabled={props.midStreamSending}
             aria-busy={props.midStreamSending ? 'true' : 'false'}
             onClick={() => props.onSendMidStream(props.effectiveMidStreamMode)}
