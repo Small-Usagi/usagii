@@ -837,9 +837,9 @@ function extractCandidatePaths(text: string): string[] {
 /** Bare file name, glob metacharacters included (`[id].tsx`); anything with a separator is not. */
 const BARE_FILE_NAME_RE = /^[\w.\-*?[\]{}!]+$/;
 
-/** Escapes glob metacharacters so `rg --glob` matches the literal name, not a pattern. */
+/** Escapes glob metacharacters, and the backslash itself, so `rg --glob` matches the literal name, not a pattern. */
 function escapeGlobLiteral(name: string): string {
-  return name.replace(/[*?[\]{}!]/g, '\\$&');
+  return name.replace(/[\\*?[\]{}!]/g, '\\$&');
 }
 
 async function locateTouchedPath(root: string, path: string): Promise<string> {
