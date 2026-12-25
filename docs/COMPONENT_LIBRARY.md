@@ -306,7 +306,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `GitGraphBlock` | `features/chat/ChatInlineBlocks.tsx` | `git-graph` *(untyped in union)* | Inline `CommitGraph` embedded in chat. |
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
-| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Verification command receipt & pass/fail summary. |
+| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Result of the check command, as a tool card that opens in place. |
 | `QueuedFollowUpStrip` | `features/composer/QueuedFollowUpStrip.tsx` *(`features/chat/QueuedFollowUpStrip.tsx` re-exports it)* | `<Composer queuedFollowUps>` | Follow-ups queued while a turn runs, in an inset list at the top of the composer box, above where you type, so it never stacks with the plan dock. Each can become a steer, go back to the composer or be deleted. |
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)

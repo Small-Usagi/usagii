@@ -186,3 +186,6 @@ export type AutoVerifyResultPayload = z.infer<typeof autoVerifyResultPayloadSche
 
 /** Journal row kind of an Auto-Verify receipt. */
 export const AUTO_VERIFY_ROW_KIND = 'auto_verify.result' as const;
+
+/** Start of the message Usagii itself sends to have a failed check fixed; the chat doesn't show it as the user's. */
+export const AUTO_VERIFY_PROMPT_PREFIX = '[Auto-Verify] ' as const;
