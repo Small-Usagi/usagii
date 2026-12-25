@@ -30,6 +30,7 @@ import {
   WorktreeBrokerError,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import { forwardToWsl } from '../../process/cli-env';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
 import { addProjectEnv } from '../../process/project-env';
@@ -1174,7 +1175,8 @@ export class AcpAdapter implements AdapterContract {
       this.options.worktreeRoot,
       this.options.distro,
     );
-    addHarnessAccount(env, this.options.launch.manifest.harnessId);
+    // A harness inside WSL has its account in the command `WslHarnesses` made.
+    if (!this.options.launch.wsl) addHarnessAccount(env, this.options.launch.manifest.harnessId);
     // After the project's own variables: none of them may switch the questions off.
     for (const name of Object.keys(env)) if (name.toUpperCase() in approvalEnv) delete env[name];
     Object.assign(env, approvalEnv);
@@ -1186,7 +1188,15 @@ export class AcpAdapter implements AdapterContract {
       args: this.options.launch.args,
       distro: this.options.distro,
     });
-    requireSeparateAccount(spec.kind === 'wsl');
+    requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
+    if (spec.kind === 'wsl') {
+      // Linux only sees the variables named in `WSLENV`. Without these a harness might not ask before it acts.
+      const needed = { ...defaultEnv, ...this.options.endpointEnv, ...approvalEnv };
+      forwardToWsl(
+        env,
+        Object.keys(needed).filter((name) => name in env),
+      );
+    }
     // ACP `cwd` must be the path the agent sees: the Linux path inside WSL, not the UNC root.
     const cdIdx = spec.kind === 'wsl' ? spec.args.indexOf('--cd') : -1;
     const specCwd = cdIdx !== -1 ? spec.args[cdIdx + 1] : spec.cwd;

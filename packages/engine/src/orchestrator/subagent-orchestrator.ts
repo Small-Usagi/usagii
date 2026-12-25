@@ -18,6 +18,7 @@ import {
   type SubagentToolPolicy,
 } from '@usagii/shared';
 import { TokenCounter } from '../context/tokenizer';
+import { hostReadableRoot } from '../context/worktree-files';
 import type { SubagentStoreLike } from '../db/subagent-store';
 import { assembleStaticSystemPrefix, compileGenUiCatalogBundle } from '../genui/catalog-compiler';
 import { AgentHookRunner, type HookCommandExecutor } from './agent-hook-runner';
@@ -375,6 +376,8 @@ export interface ExecuteSubagentInput {
   readonly onAbortTeardown?: () => Promise<void> | void;
   /** Directory hook commands run in when the run has no worktree (else the worktree); default `process.cwd()`. */
   readonly hookCwd?: string;
+  /** The WSL distro the workspace is in; hook commands run there. */
+  readonly distro?: string;
 }
 
 export interface SubagentExecutionResult {
@@ -813,7 +816,7 @@ export class SubagentOrchestrator {
 
     const hooks = new AgentHookRunner({
       profile: input.profile,
-      cwd: worktreePath ?? input.hookCwd ?? process.cwd(),
+      cwd: hostReadableRoot(worktreePath ?? input.hookCwd ?? process.cwd(), input.distro),
       sandboxPolicy: planned.sandboxPolicy,
       signal: controller.signal,
       ...(this.hookExecutor ? { executor: this.hookExecutor } : {}),

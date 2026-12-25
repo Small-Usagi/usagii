@@ -106,6 +106,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
   async function setup(options?: {
     readonly childHold?: Deferred<void>;
     readonly planSignedIn?: () => Promise<boolean>;
+    /** The project is in Ubuntu; this is how that distro sees the engine. */
+    readonly wslEngine?: string | null;
     /** Holds the fake `prepareWorktree` after it records the path, until resolved. */
     readonly worktreeHold?: Deferred<void>;
     readonly withPipeServer?: boolean;
@@ -164,6 +166,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     const stoppedChildren: string[] = [];
     const launches: Array<{
       readonly harnessId: string;
+      readonly binaryPath: string;
       readonly worktreeRoot: string;
       readonly args: readonly string[];
       readonly sessionConfig: readonly HarnessSessionConfigEntry[];
@@ -178,6 +181,19 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     const chat = new DurableChatService({
       worker,
       ...(options?.planSignedIn ? { planAccess: { isSignedIn: options.planSignedIn } } : {}),
+      ...(options?.wslEngine === undefined
+        ? {}
+        : {
+            wslHarnesses: {
+              check: async () => undefined,
+              status: () => [],
+              launch: async (distro: string, harnessId: string) => ({
+                ...registry.resolveLaunchable(harnessId),
+                binaryPath: `${distro}:${harnessId}`,
+                wsl: { engine: options.wslEngine },
+              }),
+            },
+          }),
       blobStore: new DiskBlobStore(join(dir, 'blobs')),
       principalId: 'principal-subagent-test',
       profileId: 'profile-subagent-test',
@@ -211,6 +227,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       }): AdapterContract => {
         launches.push({
           harnessId: input.launch.manifest.harnessId,
+          binaryPath: input.launch.binaryPath,
           worktreeRoot: input.worktreeRoot,
           args: input.launch.args,
           sessionConfig: input.launch.sessionConfig ?? [],
@@ -305,6 +322,15 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     const created = await chat.handleCommand(cmd('thread.create', { title: 'Subagent thread' }));
     const threadId = payloadOf(created, 'thread.accepted').threadId;
+
+    if (options?.wslEngine !== undefined) {
+      await worker.acpOp('setThreadWorktree', {
+        threadId,
+        rootPath: '/home/me/app',
+        envKind: 'wsl',
+        distro: 'Ubuntu',
+      });
+    }
 
     const launchParent = async (permission: 'read_only' | 'ask' | 'full') => {
       parentStarted = new Deferred<void>();
@@ -439,6 +465,36 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     });
     expect(expired.ok).toBe(false);
     expect(expired.errorCode).toBe('unauthorized_bridge_token');
+  });
+
+  test("a chat inside WSL starts subagents from the distro's own copy, through the engine Linux can start", async () => {
+    const engine = '/mnt/c/Usagii/usagii-engine.exe';
+    const { chat, threadId, launches, updates, launchParent } = await setup({ wslEngine: engine });
+    const { bridgeEntry, finishParent } = await launchParent('ask');
+    expect(bridgeEntry?.command).toBe(engine);
+    expect(spawnToolsOf(bridgeEntry)).toEqual(['spawn_subagent']);
+    await finishParent();
+    const res = payloadOf(
+      await chat.handleCommand(
+        cmd('subagent.dispatch', { threadId, profileId: 'explore', task: 'Look around' }),
+      ),
+      'subagent.dispatch.result',
+    );
+    expect(res.status).toBe('started');
+    await waitUntil(() => updates.some((u) => u.payload.run.status === 'completed'));
+    expect(launches.map((launch) => launch.binaryPath)).toEqual([
+      'Ubuntu:opencode',
+      'Ubuntu:opencode',
+    ]);
+    expect(launches.at(-1)?.worktreeRoot).toBe('/home/me/app');
+  });
+
+  test("a chat in a distro that can't start Windows programs gets no tools of Usagii's", async () => {
+    const { launchParent } = await setup({ wslEngine: null });
+    const { bridgeEntry, parentLaunch, finishParent } = await launchParent('ask');
+    expect(bridgeEntry).toBeUndefined();
+    expect(parentLaunch?.binaryPath).toBe('Ubuntu:opencode');
+    await finishParent();
   });
 
   describe('user /spawn: dispatch (subagent.dispatch)', () => {

@@ -105,4 +105,4 @@ Source: https://github.com/agentclientprotocol/registry
 
 ## Vendor marks
 
-`blackbox.svg` and `perch.svg` in the same folder are Blackbox AI's and Perch AI's own marks from their websites, reduced to one color. They were published without a license and are shown only to identify those products.
+`blackbox.svg`, `perch.svg` and `fx.svg` in the same folder are Blackbox AI's, Perch AI's and fx's own marks from their websites, reduced to one color. They were published without a license and are shown only to identify those products.

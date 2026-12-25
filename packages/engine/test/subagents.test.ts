@@ -487,15 +487,23 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
     expect(on.token).toBe('y'.repeat(64));
     expect(on.servers).toHaveLength(2);
     expect(JSON.stringify(on.servers[1])).toContain('usagii-subagents');
-    // WSL turns never get the bridge even when enabled.
-    const wsl = buildTurnMcpServersWithSubagentBridge({
+    // A WSL turn gets the bridge only when that distro can start this engine.
+    const inWsl = {
       enabled: true,
       pipeName: '\\\\.\\pipe\\usagii-test',
       distro: 'Ubuntu',
       base,
       maxParallel: 4,
       mintToken: () => 'z'.repeat(64),
-    });
+    };
+    const engine = '/mnt/c/Usagii/usagii-engine.exe';
+    const reachable = buildTurnMcpServersWithSubagentBridge({ ...inWsl, wslEngine: engine });
+    const bridge = reachable.servers[1];
+    expect(bridge?.command).toBe(engine);
+    // Windows gets a variable from Linux only when `WSLENV` names it.
+    const { WSLENV, ...env } = bridge?.env ?? {};
+    expect(WSLENV?.split(':')).toEqual(Object.keys(env).map((name) => `${name}/w`));
+    const wsl = buildTurnMcpServersWithSubagentBridge({ ...inWsl, wslEngine: null });
     expect(wsl.token).toBeUndefined();
   });
 

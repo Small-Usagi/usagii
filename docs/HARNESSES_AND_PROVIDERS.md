@@ -32,7 +32,7 @@ OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sig
 - **Each harness signs in separately**, with its own official command. Being signed in to Codex doesn't sign you in to OpenCode. Usagii only asks the harness whether it is signed in.
 - **A plan turn starts only when** the harness is on the list, you gave the plan to it, and it is signed in. Its plan models appear under that harness only then.
 - **After upgrading**, every plan stays with its own harness until you choose another. A plan always keeps at least one harness, and taking it away from its own harness stops plan turns there.
-- **WSL:** partner harnesses can use a plan only on Windows for now.
+- **WSL:** in a project inside WSL, the sign-in of the partner harness in that distro counts, not the Windows one.
 - **Signed in but no models?** The harness itself may hide them, for example when `openai` is in OpenCode's `disabled_providers`.
 
 ---
@@ -75,6 +75,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **DeepSeek Harness** (`deepseek-harness`, alias `dsh`): `dsh --profile acp`
 - **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
 - **Perch AI** (`perch`): `perch acp`
+- **fx** (`fx`): `fx acp` (0.0.20 or newer; no Windows version, so only in projects inside WSL)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
@@ -93,6 +94,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Factory Droid | Session mode `normal` |
 | Kilo | Session mode `code` and `KILO_PERMISSION` |
 | MiMo Code | Session mode `build` and `MIMOCODE_PERMISSION` |
+| fx | Session mode `ask` and `FX_PERMISSION_MODE` |
 | Perch AI, CommandCode | Session mode `default`, sent as `session/set_mode` |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
@@ -103,9 +105,24 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 ### What Was Checked
 
-Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code` and `junie`. No chat has been run with them in Usagii yet.
+Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie` and `fx`. No chat has been run with them in Usagii yet.
 
 Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
+
+### Harnesses Inside WSL
+
+A chat in a project inside a WSL distro uses that distro's own copy of the harness, never the Windows one (`packages/engine/src/acp/wsl-harnesses.ts`).
+
+- Usagii looks only in distros that one of your projects lives in. It asks your own login shell there for its `PATH`, so npm, nvm and `~/.local/bin` installs are found. Windows folders under `/mnt` are skipped.
+- The checks are the same as on Windows: version, an ACP answer and, for Claude Code, Codex and OpenCode, the sign-in. **Check again** in **Settings → Harnesses** repeats them.
+- The variables that make a harness ask, and those of a custom endpoint, are passed on through `WSLENV`.
+- fx has a guide for testers: **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessWslGuide.tsx`). It goes from installing WSL to the first chat, and opens a filled-in GitHub report. Harnesses in `WSL_GUIDES` get it; take one out once it is known to work.
+- **Settings → Harnesses → Browse** has a switch between Windows and each distro. Inside a distro, **Install** and **Sign in** open a terminal there and run the vendor's own command (`WSL_INSTALLS` in `harness-icon-catalog.ts`). The npm ones need Node.js in the distro. Usagii doesn't update or remove these copies.
+- Plans on partner harnesses count the sign-in of the distro's own OpenCode or Pi.
+- MCP servers, computer use, subagents and the other tools of Usagii work when the distro can start Windows programs (the default). The harness starts the Windows engine as a small relay (`entryFromWsl`); without that ability the chat works, but without these tools.
+- Outside the Default profile every harness gets its own folder in `~/.usagii/accounts/<profile>` of the distro, and terminals there use it as well. Deleting the profile deletes that folder.
+
+The lookup, the folders, the relay, hook commands and terminals were run in a real distro with stand-in programs. No chat has been run with a real harness inside WSL yet.
 
 ### Custom ACP Harnesses
 

@@ -41,10 +41,11 @@ const EXPECTED_HARNESS_IDS = [
   'deepseek-harness',
   'mimo-code',
   'perch',
+  'fx',
 ] as const;
 
 describe('M3 ACP & M6 harness manifests and enums', () => {
-  test('built-in 31-target manifests default to unavailable/uncertified and own auth exclusively', () => {
+  test('built-in 32-target manifests default to unavailable/uncertified and own auth exclusively', () => {
     expect(BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId)).toEqual([...EXPECTED_HARNESS_IDS]);
     for (const m of BUILTIN_HARNESS_MANIFESTS) {
       expect(m.authOwner).toBe('officialBinary');
@@ -75,6 +76,7 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
       'factory-droid': 'normal',
       'mistral-vibe': 'ask',
       kilo: 'code',
+      fx: 'ask',
     };
     for (const [id, value] of Object.entries(asking)) {
       for (const permission of [null, 'always', 'ask', 'risky', 'full'] as const) {

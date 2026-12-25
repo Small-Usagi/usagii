@@ -201,11 +201,51 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'mimo-code': {
     connect: 'mimo auth login',
   },
+  fx: {
+    // Installed only inside WSL (`WSL_INSTALLS`).
+    connect: 'fx login',
+  },
   perch: {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',
   },
 };
+
+/**
+ * The vendors' own Linux installers, for harnesses without an npm package that brings the ACP program or whose vendor
+ * recommends this one. The others use the npm command above.
+ */
+const WSL_INSTALLS: Readonly<Record<string, string>> = {
+  'cursor-agent': 'curl -fsS https://cursor.com/install | bash',
+  antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  'grok-build': 'curl -fsSL https://x.ai/cli/install.sh | bash',
+  'kimi-code': 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+  goose:
+    'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash',
+  hermes: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
+  'mistral-vibe': 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
+  'kiro-cli': 'curl -fsSL https://cli.kiro.dev/install | bash',
+  junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
+  'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
+  fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
+};
+
+/** The commands for a harness inside WSL, before `wslCommand`. */
+export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
+  const commands = getHarnessCliCommands(harnessId);
+  const key = canonicalHarnessIconId(harnessId);
+  const install = Object.hasOwn(WSL_INSTALLS, key) ? WSL_INSTALLS[key] : commands.install;
+  return { ...commands, install };
+}
+
+/**
+ * Runs a command in the user's own shell, which knows where nvm and the vendors' installers put programs; Usagii's WSL
+ * terminal is a plain `sh`. `commandDir`: the open profile's command files, so a sign-in lands in that profile.
+ */
+export function wslCommand(command: string, commandDir?: string): string {
+  const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+  return `"$SHELL" -lic ${quoted(commandDir ? `PATH="${commandDir}:$PATH" ${command}` : command)}`;
+}
 
 /** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */
 const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {

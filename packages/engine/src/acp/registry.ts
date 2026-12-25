@@ -20,6 +20,11 @@ export interface LaunchResolution {
   readonly envAllowlist: readonly string[];
   /** ACP `session/set_config_option` calls the adapter makes once the session opens (per turn). */
   readonly sessionConfig?: readonly HarnessSessionConfigEntry[];
+  /** Set by `WslHarnesses`: the harness runs in a distro, with the open profile's own sign-in. */
+  readonly wsl?: {
+    /** This engine's program as Linux sees it; null when the distro can't start Windows programs. */
+    readonly engine: string | null;
+  };
 }
 
 /** A harness Usagii installed itself; it is used before any other copy on the computer. */

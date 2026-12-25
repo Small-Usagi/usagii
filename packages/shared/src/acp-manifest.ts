@@ -165,7 +165,8 @@ export const harnessManifestSchema = z.strictObject({
    */
   versionProbe: z.enum(['cli', 'acpInitialize']).optional(),
   executableCandidates: z.strictObject({
-    win32: z.array(z.string().min(1).max(256)).min(1).max(8),
+    /** Empty for a harness without a Windows build; it then runs only in projects inside WSL. */
+    win32: z.array(z.string().min(1).max(256)).max(8),
     wsl: z.array(z.string().min(1).max(256)).min(1).max(8),
   }),
   /**
@@ -282,6 +283,7 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'perch',
   'command-code',
   'junie',
+  'fx',
 ]);
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
@@ -1593,6 +1595,45 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // write and command (https://www.perchai.app/docs/using-perch/cli).
     sessionConfig: {
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'fx',
+    displayName: 'fx',
+    vendorDocsUrl: 'https://fx.sh/docs/using-fx/acp',
+    productIdentity: 'Vercel Labs fx (ACP stdio)',
+    minimumVersion: '0.0.20',
+    executableCandidates: {
+      // macOS and Linux only.
+      win32: [],
+      wsl: ['fx'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    approvalEnv: { FX_PERMISSION_MODE: 'ask' },
+    // It has reported `ask` while running on the mode of the user's own settings, so the mode is always written.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
     },
   }),
 ];

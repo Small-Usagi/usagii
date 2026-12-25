@@ -164,6 +164,59 @@ describe('chat-session agents', () => {
   });
 });
 
+test('a project inside WSL only offers what its own distro has', async () => {
+  const harness = (id: string, availability: 'available' | 'unavailable', inUbuntu: boolean) => ({
+    harnessId: id,
+    displayName: id,
+    availability,
+    blocker: availability === 'available' ? null : ('binary_not_found' as const),
+    verifiedVersion: null,
+    enforceableReadOnly: false,
+    isCustom: false,
+    supportsModel: false,
+    supportsEffort: false,
+    customEndpointStyles: [],
+    wsl: [
+      {
+        distro: 'Ubuntu',
+        availability: inUbuntu ? ('available' as const) : ('unavailable' as const),
+        blocker: inUbuntu ? null : ('binary_not_found' as const),
+        verifiedVersion: inUbuntu ? '0.0.21' : null,
+      },
+    ],
+  });
+  let distro: string | null = null;
+  const session = createChatSession(
+    {
+      ...createNoopChatIpc(),
+      listHarnesses: async () => [
+        harness('goose', 'available', false),
+        harness('fx', 'unavailable', true),
+      ],
+    },
+    { distro: () => distro },
+  );
+  const usable = () =>
+    session
+      .harnesses()
+      .filter((entry) => entry.availability === 'available')
+      .map((entry) => entry.harnessId);
+  try {
+    await session.refreshHarnesses();
+    expect(usable()).toEqual(['goose']);
+    expect(session.selectedHarnessId()).toBe('goose');
+    distro = 'ubuntu';
+    await session.refreshHarnesses();
+    expect(usable()).toEqual(['fx']);
+    expect(session.selectedHarnessId()).toBe('fx');
+    // Not checked yet: nothing is offered, instead of the Windows copy.
+    distro = 'Debian';
+    expect(usable()).toEqual([]);
+  } finally {
+    session.dispose();
+  }
+});
+
 describe('chat-session drafts across a blank-session send', () => {
   test('the first send titles the thread from visible text and retains its attachment in the prompt', async () => {
     const titles: string[] = [];

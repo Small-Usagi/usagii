@@ -86,6 +86,26 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
   return [];
 }
 
+/** The plans as they are where a chat runs: on Windows, or in the WSL distro of its project. */
+export function planAccessIn(
+  plans: readonly PlanAccess[],
+  distro: string | null,
+): readonly PlanAccess[] {
+  if (!distro) return plans;
+  return plans.map((plan) => ({
+    ...plan,
+    harnesses: plan.harnesses.map((harness) => {
+      const there = harness.wsl?.find((e) => e.distro.toLowerCase() === distro.toLowerCase());
+      return {
+        ...harness,
+        installed: there?.installed ?? false,
+        signIn: there?.signIn ?? 'unknown',
+        models: there?.models ?? [],
+      };
+    }),
+  }));
+}
+
 /** Models of plans given to this partner harness, only while the harness is signed in with them. */
 function planModels(
   planAccess: readonly PlanAccess[] | undefined,
