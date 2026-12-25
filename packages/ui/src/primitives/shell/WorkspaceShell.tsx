@@ -154,12 +154,26 @@ function createSplitFocus(
   const isFocusedMemo = createMemo(focused);
   (() => {
     let _ran = false;
-    createEffect(isFocusedMemo, (v) => {
+    // W is the canvas's border-box width beside the drawer (Main Chat + the canvas's 1px borders), so the
+    // pinned canvas starts at exactly its resting width and ends at the `.ura-main-compact` width.
+    const measure = (): { D: number; W: number } | undefined => {
+      const { canvas, drawer } = els();
+      if (!canvas || !drawer) return undefined;
+      const D = drawer.getBoundingClientRect().width;
+      return { D, W: Math.max(0, canvas.getBoundingClientRect().width - D) };
+    };
+    // Read the resting widths while computing: by the apply phase the split host already has its expanded
+    // styles, and a push measured from those starts and ends with a visible jump.
+    const change = () => {
+      const isFocused = isFocusedMemo();
+      return { isFocused, resting: isFocused && !cleanup ? measure() : undefined };
+    };
+    createEffect(change, (v) => {
       if (!_ran) {
         _ran = true;
         return;
       }
-      ((isFocused) => {
+      (({ isFocused, resting }) => {
         const { canvas, drawer } = els();
         const interruptedAt = cleanup && canvas ? cssPx(canvas, PUSH_VAR, 0) : null;
         generation += 1;
@@ -170,14 +184,13 @@ function createSplitFocus(
           return;
         }
         const compact = cssPx(canvas, '--ura-chat-compact-width', 360);
-        // W is the canvas's border-box width beside the drawer (Main Chat + the canvas's 1px borders), so the
-        // pinned canvas starts at exactly its resting width and ends at the `.ura-main-compact` width.
-        const measure = (): void => {
-          lastD = drawer.getBoundingClientRect().width;
-          lastW = Math.max(0, canvas.getBoundingClientRect().width - lastD);
+        const remember = (widths: { D: number; W: number } | undefined): void => {
+          if (!widths) return;
+          lastD = widths.D;
+          lastW = widths.W;
         };
         if (isFocused) {
-          if (interruptedAt === null) measure();
+          if (interruptedAt === null) remember(resting ?? measure());
           const to = lastD + Math.max(0, lastW - compact);
           // Settle into the compact class in the same frame the inline pins are removed: no jump.
           run(canvas, drawer, interruptedAt ?? 0, to, () => setSettled(true));
@@ -190,7 +203,7 @@ function createSplitFocus(
         const token = generation;
         queueMicrotask(() => {
           if (token !== generation || isFocusedMemo()) return;
-          if (interruptedAt === null) measure();
+          if (interruptedAt === null) remember(measure());
           const splitHost = canvas.parentElement
             ? [...canvas.parentElement.children].find(
                 (child): child is HTMLElement =>
@@ -260,7 +273,7 @@ function createSplitFocus(
  * - `splitFocused` (expanded split) is a push from the split: the canvas shoves the left drawer out (drawer stays
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
  *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). Paired `pane`
- *   springs animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
+ *   springs (measured before the expanded styles apply, so neither end jumps) animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
  *   without propagating it into `<Timeline />` (skipping `drawer` pins/animation when `lastD <= 0`, so opening
  *   the left drawer while expanded lets `<SecondaryDrawerHost />` slide in unclipped). Settle calls `flush()`
  *   before releasing inline width pins so `.ura-main-compact` is in the DOM before pins clear. Passing

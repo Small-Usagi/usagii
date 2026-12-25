@@ -749,6 +749,7 @@ mod win32_park {
 
     struct SubtreeRegionCtx {
         root_hwnd: *mut c_void,
+        root_size: (i32, i32),
         main_hwnd: *mut c_void,
         eff_scale: f64,
         corner_radii: (f64, f64),
@@ -884,12 +885,18 @@ mod win32_park {
         if target.is_null() || target == ctx.main_hwnd || target == ctx.root_hwnd {
             return 1;
         }
-        let mut rc = WinRect::default();
-        if GetClientRect(target, &mut rc) == 0 {
+        // Chromium's windows live in another process and take their new size a moment after the wrapper, so
+        // clip them to the wrapper's target size: their current size would leave a stale, too small shape.
+        let mut root = WinRect {
+            left: 0,
+            top: 0,
+            right: ctx.root_size.0,
+            bottom: ctx.root_size.1,
+        };
+        if !map_window_rect(ctx.root_hwnd, target, &mut root) {
             return 1;
         }
-        let desc_w = rc.right - rc.left;
-        let desc_h = rc.bottom - rc.top;
+        let (desc_w, desc_h) = (root.right, root.bottom);
         if desc_w <= 1 || desc_h <= 1 {
             return 1;
         }
@@ -953,6 +960,7 @@ mod win32_park {
         apply_combined_region(child_hwnd, phys_w, phys_h, eff_scale, corner_radii, cutouts);
         let mut ctx = SubtreeRegionCtx {
             root_hwnd: child_hwnd,
+            root_size: (phys_w, phys_h),
             main_hwnd,
             eff_scale,
             corner_radii,
@@ -965,6 +973,98 @@ mod win32_park {
             &mut ctx as *mut SubtreeRegionCtx as isize,
         );
     }
+}
+
+/// Physical width and height.
+type PhysicalSize = (i32, i32);
+
+/// Window shapes to apply around a resize from `old` to `new`: one before the move when the view grows in
+/// either direction, one after it when it shrinks in either. The shape then always covers the view, so a
+/// resize never cuts off its new part.
+fn region_sizes_around_resize(
+    old: Option<PhysicalSize>,
+    new: PhysicalSize,
+) -> (Option<PhysicalSize>, Option<PhysicalSize>) {
+    let Some(old) = old else {
+        return (Some(new), None);
+    };
+    let grows = new.0 > old.0 || new.1 > old.1;
+    let cover = (old.0.max(new.0), old.1.max(new.1));
+    let shrinks = cover != new;
+    ((grows || !shrinks).then_some(cover), shrinks.then_some(new))
+}
+
+/// Moves and resizes a preview webview together with its shape (bottom corners and popover cutouts), in one
+/// UI-thread turn.
+#[cfg(windows)]
+pub fn move_webview_with_region(
+    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
+    bounds: (i32, i32, i32, i32),
+    corner_radii: (f64, f64),
+) -> Result<(), String> {
+    use std::ffi::c_void;
+    use tauri::Manager;
+
+    let main_window = app
+        .get_window("main")
+        .ok_or_else(|| "main window unavailable".to_string())?;
+    let scale = main_window.scale_factor().unwrap_or(1.0);
+    let main_hwnd_raw = main_window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let cutouts = app
+        .try_state::<WebView2BridgeState>()
+        .map(|bridge| bridge.active_cutouts(webview.label()))
+        .unwrap_or_default();
+    let (x, y, w, h) = bounds;
+    webview
+        .with_webview(move |platform| {
+            // SAFETY: UI STA thread inside `with_webview`.
+            unsafe {
+                let controller = platform.controller();
+                let main_hwnd = main_hwnd_raw as *mut c_void;
+                let mut hwnd = std::mem::zeroed();
+                let child_hwnd = if controller.ParentWindow(&mut hwnd).is_ok() {
+                    hwnd.0
+                } else {
+                    std::ptr::null_mut()
+                };
+                let dpi = win32_park::GetDpiForWindow(child_hwnd);
+                let eff_scale = if dpi >= 96 { dpi as f64 / 96.0 } else { scale };
+                let clip = |size: PhysicalSize| {
+                    win32_park::apply_combined_region_subtree(
+                        main_hwnd,
+                        child_hwnd,
+                        size.0,
+                        size.1,
+                        eff_scale,
+                        corner_radii,
+                        &cutouts,
+                    );
+                };
+                let mut client = win32_park::WinRect::default();
+                let old = (win32_park::GetClientRect(child_hwnd, &mut client) != 0)
+                    .then_some((client.right - client.left, client.bottom - client.top));
+                let (before, after) = region_sizes_around_resize(old, (w, h));
+                if let Some(size) = before {
+                    clip(size);
+                }
+                if let Err(err) = crate::preview_com::apply_controller_bounds_direct(
+                    &controller,
+                    main_hwnd,
+                    x,
+                    y,
+                    w,
+                    h,
+                ) {
+                    eprintln!("usagii: preview bounds ({x}, {y}, {w}x{h}): {err}");
+                    return;
+                }
+                if let Some(size) = after {
+                    clip(size);
+                }
+            }
+        })
+        .map_err(|_| "operation_failed".to_string())
 }
 
 /// Applies the combined bottom-corner + per-popover cutout `HRGN` onto `webview`'s `WRY_WEBVIEW`
@@ -2073,6 +2173,33 @@ pub async fn webview2_bridge_dispatch_click(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_resize_never_leaves_the_view_wider_than_its_shape() {
+        // Growing: the larger shape comes first, so the new part is never cut off.
+        assert_eq!(
+            region_sizes_around_resize(Some((500, 700)), (800, 700)),
+            (Some((800, 700)), None)
+        );
+        // Shrinking: the old shape still covers the view, so the smaller one comes last.
+        assert_eq!(
+            region_sizes_around_resize(Some((800, 700)), (500, 700)),
+            (None, Some((500, 700)))
+        );
+        assert_eq!(
+            region_sizes_around_resize(Some((800, 600)), (500, 700)),
+            (Some((800, 700)), Some((500, 700)))
+        );
+        // Same size: the corners may still have changed, so the shape is always applied.
+        assert_eq!(
+            region_sizes_around_resize(Some((500, 700)), (500, 700)),
+            (Some((500, 700)), None)
+        );
+        assert_eq!(
+            region_sizes_around_resize(None, (500, 700)),
+            (Some((500, 700)), None)
+        );
+    }
 
     #[test]
     fn compute_screencast_dimensions_scales_overlay_swaps_to_quarter_with_64px_floor() {

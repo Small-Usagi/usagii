@@ -29,8 +29,13 @@ import {
   hasUntrackedPopoverOverlay,
   isModalOverlayActive,
 } from '../primitives/modal/modal-overlay-bridge';
-import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../primitives/motion/animate';
+import {
+  LAYOUT_MOTION_END_EVENT,
+  LAYOUT_MOTION_START_EVENT,
+  layoutMotionCount,
+} from '../primitives/motion/animate';
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
+import { isViewportFrozen } from '../primitives/motion/viewport-freeze';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
 import {
   BrowserControlPill,
@@ -73,6 +78,8 @@ export interface BrowserPreviewPanelProps {
 
 // Below this chrome width the overflow menu absorbs the secondary tools.
 const NARROW_CHROME_PX = 480;
+// How long the picture behind the native view stays after the last size change.
+const RESIZE_UNDERLAY_LINGER_MS = 300;
 
 const CHROME_ICON_BUTTON =
   'ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:cursor-not-allowed disabled:text-fg-disabled transition-colors duration-fast';
@@ -126,7 +133,31 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   let osScale: number | null = null;
   let lastSentBoundsKey = '';
   let scheduledBoundsRaf: number | undefined;
-
+  let followRaf: number | undefined;
+  let resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
+  // Chromium takes a new size a moment after its window does, which leaves a strip at the right edge without
+  // page. While resizing, a picture of the page, held to that edge, stands behind the native view.
+  const [liveResizing, setLiveResizing] = createSignal(false);
+  const [underlay, setUnderlay] = createSignal<{ width: number; color: string } | null>(null);
+  const noteLiveResize = (): void => {
+    if (!props.chrome) return;
+    if (resizeEndTimer === undefined) {
+      setLiveResizing(true);
+      void props.chrome.session.captureSnapshot();
+    } else clearTimeout(resizeEndTimer);
+    resizeEndTimer = setTimeout(() => {
+      resizeEndTimer = undefined;
+      setLiveResizing(false);
+    }, RESIZE_UNDERLAY_LINGER_MS);
+  };
+  /** Sizes the picture to the page's own scale and takes the page colour for the space it does not reach. */
+  const readUnderlay = (img: HTMLImageElement): void => {
+    const width = img.naturalWidth / (osScale ?? fallbackDeviceScale());
+    const context = document.createElement('canvas').getContext('2d');
+    context?.drawImage(img, 0, -Math.floor(img.naturalHeight / 2));
+    const [r = 0, g = 0, b2 = 0, a = 0] = context?.getImageData(1, 0, 1, 1).data ?? [];
+    setUnderlay({ width, color: a > 0 ? `rgb(${r}, ${g}, ${b2})` : 'transparent' });
+  };
   let chromeRef: HTMLDivElement | undefined;
   const [narrow, setNarrow] = createSignal(false);
 
@@ -309,6 +340,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     if (keyStr === lastSentBoundsKey) {
       return;
     }
+    if (lastSentBoundsKey) noteLiveResize();
     lastSentBoundsKey = keyStr;
     const layoutBounds = {
       x: Math.round(rect.left),
@@ -345,6 +377,19 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         flushBounds();
       }
     });
+  };
+
+  // While the split expands, restores or changes its shares, the native view moves with it on every frame.
+  // Left out while the pane slides inside a clipping box: native views can't be clipped, so those sync at the end.
+  const followLayoutMotion = (): void => {
+    if (followRaf !== undefined || typeof requestAnimationFrame !== 'function') return;
+    const step = (): void => {
+      followRaf = undefined;
+      if (layoutMotionCount() === 0 || isViewportFrozen()) return;
+      if (!props.hidden?.() && !slotRef?.closest(`[${MOTION_CLIP_ATTR}]`)) flushBounds();
+      followRaf = requestAnimationFrame(step);
+    };
+    followRaf = requestAnimationFrame(step);
   };
 
   onCleanup(() => {
@@ -389,12 +434,16 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         document.addEventListener('transitioncancel', scheduleSyncBounds);
         // primitives/motion springs (WAAPI) don't fire transition events; sync once on layout motion end.
         document.addEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
+        document.addEventListener(LAYOUT_MOTION_START_EVENT, followLayoutMotion);
       }
       return () => {
         if (scheduledBoundsRaf !== undefined && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(scheduledBoundsRaf);
           scheduledBoundsRaf = undefined;
         }
+        if (followRaf !== undefined) cancelAnimationFrame(followRaf);
+        clearTimeout(resizeEndTimer);
+        followRaf = undefined;
         unsubscribeScale();
         observer?.disconnect();
         if (typeof window !== 'undefined') {
@@ -404,6 +453,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           document.removeEventListener('transitionend', scheduleSyncBounds);
           document.removeEventListener('transitioncancel', scheduleSyncBounds);
           document.removeEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
+          document.removeEventListener(LAYOUT_MOTION_START_EVENT, followLayoutMotion);
         }
       };
     },
@@ -703,6 +753,30 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             'p-3 rounded-panel border border-solid border-border-subtle': !hasChrome(),
           }}
         >
+          <Show
+            when={
+              liveResizing() && !isNativeHidden() && !props.chrome?.session.device()
+                ? props.chrome?.session.snapshotUrl()
+                : undefined
+            }
+          >
+            {(underlayUrl) => (
+              <div
+                aria-hidden="true"
+                data-preview-resize-underlay="true"
+                class="absolute inset-0 overflow-hidden pointer-events-none"
+                style={{ 'background-color': underlay()?.color }}
+              >
+                <img
+                  src={underlayUrl()}
+                  alt=""
+                  onLoad={(event) => readUnderlay(event.currentTarget)}
+                  class="absolute top-0 right-0 h-auto max-w-none"
+                  style={{ width: underlay() ? `${underlay()?.width}px` : undefined }}
+                />
+              </div>
+            )}
+          </Show>
           <Show
             when={isNativeHidden() ? props.chrome?.session.snapshotUrl() : undefined}
             fallback={

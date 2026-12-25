@@ -733,9 +733,12 @@ impl TabWindowManager {
                     return Ok(());
                 }
             }
-            crate::preview_com::apply_direct_physical_bounds(&self.app, &webview, px, py, pw, ph)?;
-            apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
-            Ok(())
+            crate::webview2_bridge::move_webview_with_region(
+                &self.app,
+                &webview,
+                (px, py, pw, ph),
+                corner_radii,
+            )
         }
         #[cfg(not(target_os = "windows"))]
         {
