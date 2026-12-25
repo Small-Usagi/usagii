@@ -197,6 +197,14 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     // Opens its settings page, where the DeepSeek key is entered.
     connect: 'dsh web',
   },
+  'mimo-code': {
+    // No install: its npm package downloads a program without a published checksum.
+    connect: 'mimo auth login',
+  },
+  perch: {
+    install: 'npm install -g perchai-cli',
+    connect: 'perch login',
+  },
 };
 
 /** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */

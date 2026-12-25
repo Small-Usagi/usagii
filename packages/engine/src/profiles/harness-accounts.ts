@@ -89,6 +89,7 @@ const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
   }),
   'cursor-agent': (place) => ({ ...privateHome(place), AGENT_CLI_CREDENTIAL_STORE: 'file' }),
   qoder: (place) => ({ ...privateHome(place), QODER_CONFIG_DIR: join(place.dir, 'qoder') }),
+  'mimo-code': (place) => ({ ...privateHome(place), MIMOCODE_HOME: join(place.dir, 'mimo') }),
   'mistral-vibe': (place) => ({ ...privateHome(place), VIBE_HOME: join(place.dir, 'vibe') }),
   'copilot-cli': (place) => ({
     ...privateHome(place),

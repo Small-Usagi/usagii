@@ -265,7 +265,8 @@ const EXTRA_DIALECTS: ReadonlyMap<string, AcpDialect> = new Map(
 
 export function dialectForHarness(harnessId: string): AcpDialect {
   if (harnessId === 'gemini-cli') return GEMINI_ACP_DIALECT;
-  if (harnessId === 'opencode') return OPENCODE_ACP_DIALECT;
+  // MiMo Code is an OpenCode fork.
+  if (harnessId === 'opencode' || harnessId === 'mimo-code') return OPENCODE_ACP_DIALECT;
   if (harnessId === 'cline') return CLINE_ACP_DIALECT;
   return EXTRA_DIALECTS.get(harnessId) ?? GENERIC_CUSTOM_ACP_DIALECT;
 }

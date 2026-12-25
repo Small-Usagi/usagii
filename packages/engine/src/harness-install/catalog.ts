@@ -16,7 +16,7 @@ export interface HarnessSource {
  * - The first package has the ACP program. An adapter that starts another CLI lists that CLI too;
  *   `claude-agent-acp` and `codex-acp` bring theirs along.
  * - Harnesses that are missing here can't be installed by Usagii: the vendor publishes no checksum for its Windows
- *   download (Cursor, Junie), only has a Windows installer (Kiro), or it needs Python (Aider).
+ *   download (Cursor, Junie, MiMo Code, whose npm package fetches the same unchecked file), only has a Windows installer (Kiro), or it needs Python (Aider).
  * @consumers `HarnessInstaller`
  */
 export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
@@ -103,4 +103,5 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     approxMb: 50,
   },
   'deepseek-harness': { packages: ['@deepseek-ai/dsh'], bin: 'dsh', approxMb: 670 },
+  perch: { packages: ['perchai-cli'], bin: 'perch', approxMb: 100 },
 };

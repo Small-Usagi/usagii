@@ -184,6 +184,17 @@ describe('AcpAdapter session config options (model / effort / read-only)', () =>
     expect(records.at(-1)?.params).toMatchObject({ configId: 'thinking', value: 'high' });
   });
 
+  test('a session mode goes out as session/set_mode, and a refusal fails the turn', async () => {
+    const mode = [{ configId: 'mode', value: 'default', sessionMode: true }] as const;
+    const { errors, records } = await recordTurn(mode, {}, {});
+    expect(errors).toEqual([]);
+    expect(records.at(-1)?.method).toBe('session/set_mode');
+    expect(records.at(-1)?.params).toMatchObject({ modeId: 'default' });
+
+    const refused = await recordTurn(mode, {}, { MOCK_ACP_REFUSE_CONFIG: '1' });
+    expect(refused.errors.join('\n')).toContain('mode=default');
+  });
+
   test('uses a saved login only when the agent offers it, and says so when it no longer works', async () => {
     const manifest = { savedLoginMethod: 'cached_token' };
     const signedIn = await recordTurn([], manifest, { MOCK_ACP_LOGIN: 'cached_token' });

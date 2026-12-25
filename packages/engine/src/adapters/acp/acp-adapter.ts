@@ -1112,6 +1112,10 @@ export class AcpAdapter implements AdapterContract {
           : entry.value;
       if (value === null) continue;
       try {
+        if (entry.sessionMode) {
+          await peer.request('session/set_mode', { sessionId, modeId: value });
+          continue;
+        }
         const reply = await peer.request<{ configOptions?: unknown } | null>(
           'session/set_config_option',
           { sessionId, configId: entry.configId, value },

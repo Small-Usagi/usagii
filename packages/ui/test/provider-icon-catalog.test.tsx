@@ -89,7 +89,7 @@ describe('provider icon catalog', () => {
 });
 
 /** Built-in harnesses with no MIT-licensed vendor mark (none in LobeHub or Orca); they use the default glyph. */
-const HARNESSES_WITHOUT_VENDOR_MARK = new Set(['factory-droid', 'auggie', 'blackbox']);
+const HARNESSES_WITHOUT_VENDOR_MARK = new Set(['factory-droid', 'auggie', 'blackbox', 'perch']);
 
 describe('harness icon & CLI login catalog', () => {
   test('every built-in harness manifest resolves to its own verified vendor SVG file and provenance row', () => {

@@ -74,6 +74,7 @@ function onLine(line: string): void {
       sessionId = typeof params.sessionId === 'string' ? params.sessionId : sessionId;
       send({ jsonrpc: '2.0', id, result: {} });
       return;
+    case 'session/set_mode':
     case 'session/set_config_option':
       record(msg.method, params);
       if (process.env.MOCK_ACP_REFUSE_CONFIG === '1') {

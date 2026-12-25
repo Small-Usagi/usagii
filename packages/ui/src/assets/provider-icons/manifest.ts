@@ -391,7 +391,17 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'Aider',
     upstream: ORCA,
   },
-  // `factory-droid`, `auggie` and `blackbox` have no LobeHub mark and use the default glyph.
+  {
+    id: 'mimo-code',
+    kind: 'harness',
+    file: 'xiaomimimo.svg',
+    label: 'MiMo Code',
+    tint: '#e6e6e6',
+    owner: 'Xiaomi',
+    upstream: LOBE_ICONS,
+    aliases: ['mimo'],
+  },
+  // `factory-droid`, `auggie`, `blackbox` and `perch` have no LobeHub mark and use the default glyph.
   {
     id: 'codebuddy-code',
     kind: 'harness',

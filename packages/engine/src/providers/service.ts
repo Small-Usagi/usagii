@@ -124,6 +124,8 @@ const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapt
   junie: 'acp',
   blackbox: 'acp',
   'deepseek-harness': 'acp',
+  'mimo-code': 'acp',
+  perch: 'acp',
 };
 
 export interface ProviderTestFetchResponse {
@@ -218,7 +220,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
 
 /**
  * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and 29-target official harness binary certification probing.
+ * model discovery, and 31-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
  * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);

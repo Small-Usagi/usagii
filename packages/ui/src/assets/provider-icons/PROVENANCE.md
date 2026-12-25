@@ -52,14 +52,15 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | qwen.svg          | icons/qwen.svg          | qwen-code                           |
 | vertexai.svg      | icons/vertexai.svg      | vertex                              |
 | xai.svg           | icons/xai.svg           | xai                                 |
+| xiaomimimo.svg    | icons/xiaomimimo.svg    | mimo-code                           |
 
 ## Trademark notice
 
 The marks are trademarks or registered trademarks of their respective owners
 (Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral AI, Groq, OpenRouter, Ollama,
 LM Studio, GitHub, SST/OpenCode, Amazon Web Services, Google Cloud, Pi, Nous
-Research, CommandCode, Cursor, Moonshot AI, Alibaba Qwen, Block, Aider, Tencent,
-Kilo Code, Cline, Amp, Qoder, Cognition, and JetBrains). The MIT license covers
-the LobeHub / Orca icon files and does not grant any rights in these marks. They
-are shown only to identify the provider or coding CLI a user configures; no
-endorsement or affiliation is implied.
+Research, CommandCode, Cursor, Moonshot AI, Alibaba Qwen, Block, Aider, Xiaomi,
+Tencent, Kilo Code, Cline, Amp, Qoder, Cognition, and JetBrains). The MIT
+license covers the LobeHub / Orca icon files and does not grant any rights in
+these marks. They are shown only to identify the provider or coding CLI a user
+configures; no endorsement or affiliation is implied.

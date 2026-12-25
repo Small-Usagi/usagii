@@ -278,6 +278,8 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'devin',
   'auggie',
   'deepseek-harness',
+  'mimo-code',
+  'perch',
 ]);
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
@@ -1492,6 +1494,88 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         configId: 'reasoning_effort',
         values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
       },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'mimo-code',
+    displayName: 'MiMo Code',
+    vendorDocsUrl: 'https://mimo.xiaomi.com/mimocode/start',
+    productIdentity: 'Xiaomi MiMo Code Official CLI (ACP stdio)',
+    // The version its source was read at; it is an OpenCode fork.
+    minimumVersion: '0.1.18',
+    executableCandidates: {
+      win32: ['mimo.exe', 'mimo.cmd', 'mimo'],
+      wsl: ['mimo'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Like Kilo, it edits files without asking unless told to, and its question tool has no answer over ACP.
+    approvalEnv: { MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}' },
+    defaultEnv: { MIMOCODE_ENABLE_QUESTION_TOOL: 'false', MIMOCODE_DISABLE_AUTOUPDATE: 'true' },
+    // No effort option: a model's variant is part of its id.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'build' },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'perch',
+    displayName: 'Perch AI',
+    vendorDocsUrl: 'https://www.perchai.app/docs/using-perch/cli',
+    productIdentity: 'Perch AI Official CLI (ACP stdio)',
+    // First version that answers `--version` (its README).
+    minimumVersion: '2.4.133',
+    executableCandidates: {
+      win32: ['perch.cmd', 'perch.exe', 'perch'],
+      wsl: ['perch'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: false,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+      // Its documentation only names its own `mcp.json` files.
+      mcpTools: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    defaultEnv: { PERCH_NO_UPDATE_NOTIFIER: '1' },
+    // A chat starts in the mode the user last chose in `perch`, which may run everything. `default` asks before every
+    // write and command (https://www.perchai.app/docs/using-perch/cli).
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
     },
   }),
 ];

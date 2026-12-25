@@ -73,6 +73,8 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **JetBrains Junie** (`junie`): `junie --acp=true`
 - **Blackbox CLI** (`blackbox`): `blackbox --experimental-acp`
 - **DeepSeek Harness** (`deepseek-harness`, alias `dsh`): `dsh --profile acp`
+- **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
+- **Perch AI** (`perch`): `perch acp`
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
@@ -90,6 +92,8 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Mistral Vibe | Session mode `ask` |
 | Factory Droid | Session mode `normal` |
 | Kilo | Session mode `code` and `KILO_PERMISSION` |
+| MiMo Code | Session mode `build` and `MIMOCODE_PERMISSION` |
+| Perch AI | Session mode `default`, sent as `session/set_mode` |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
 | Auggie | `--permission <tool>:ask-user` |
@@ -99,9 +103,9 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 ### What Was Checked
 
-Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie` and `deepseek-harness`. No chat has been run with them in Usagii yet.
+Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code` and `perch`. No chat has been run with them in Usagii yet.
 
-Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
+Usagii can't install `kiro-cli`, `cursor-agent`, `hermes` and `mimo-code`; they work once installed by hand.
 
 ### Custom ACP Harnesses
 
