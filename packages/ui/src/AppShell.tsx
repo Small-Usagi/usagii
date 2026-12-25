@@ -1425,10 +1425,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
+      // A terminal that is already open may be waiting for input, e.g. an earlier sign-in asking for its code. The
+      // command would be typed in there as the answer, so it always gets a terminal of its own.
+      const others = terminalSessions.sessions().length > 0;
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
-        if (!terminalSessions.active()) {
-          await terminalSessions.create();
+        if (others || !terminalSessions.active()) {
+          if ((await terminalSessions.create()) === null) return;
           // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
           await new Promise((resolve) => setTimeout(resolve, 350));
         }
