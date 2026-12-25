@@ -11,7 +11,7 @@
 
 /** Where a group of SVG files was taken from, and under which license. */
 export interface IconUpstream {
-  readonly kind: 'lobe-icons' | 'orca';
+  readonly kind: 'lobe-icons' | 'orca' | 'acp-registry' | 'vendor';
   /** Human name used in `PROVENANCE.md`. */
   readonly name: string;
   /** Short owner name used in the license sentence of the trademark notice. */
@@ -25,8 +25,11 @@ export interface IconUpstream {
   readonly fetchedAt?: string;
   /** Path of the source file(s) inside the upstream repo. */
   readonly path: string;
-  /** SPDX license identifier. Full text lives in `./LICENSE`. */
-  readonly license: 'MIT';
+  /**
+   * SPDX license identifier. Full texts live in `./LICENSE` and `./LICENSE-APACHE-2.0`. `null`: the vendor's own mark from
+   * its website, published without a license and shown only to name its product.
+   */
+  readonly license: 'MIT' | 'Apache-2.0' | null;
   readonly copyright?: string;
 }
 
@@ -51,6 +54,38 @@ export const ORCA: IconUpstream = {
   commit: null,
   path: 'src/renderer/src/components/agent/icons/agent-icon-glyphs.tsx',
   license: 'MIT',
+};
+
+export const ACP_REGISTRY: IconUpstream = {
+  kind: 'acp-registry',
+  name: 'the ACP registry',
+  shortName: 'ACP registry',
+  repo: 'https://github.com/agentclientprotocol/registry',
+  commit: 'd934b25683b08405aff636439f5fd4826ba41e9d',
+  path: '<name>/icon.svg',
+  license: 'Apache-2.0',
+};
+
+export const PERCH_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'Perch AI',
+  shortName: 'Perch AI',
+  repo: 'https://www.perchai.app/',
+  commit: null,
+  fetchedAt: '2026-12-25',
+  path: 'home page mark',
+  license: null,
+};
+
+export const BLACKBOX_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'Blackbox AI',
+  shortName: 'Blackbox AI',
+  repo: 'https://docs.blackbox.ai/',
+  commit: null,
+  fetchedAt: '2026-12-25',
+  path: 'favicon.svg',
+  license: null,
 };
 
 export interface IconManifestEntry {
@@ -401,7 +436,43 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     upstream: LOBE_ICONS,
     aliases: ['mimo'],
   },
-  // `factory-droid`, `auggie`, `blackbox` and `perch` have no LobeHub mark and use the default glyph.
+  {
+    id: 'factory-droid',
+    kind: 'harness',
+    file: 'factory-droid.svg',
+    label: 'Factory Droid',
+    tint: '#e6e6e6',
+    owner: 'Factory',
+    upstream: ACP_REGISTRY,
+    aliases: ['droid'],
+  },
+  {
+    id: 'auggie',
+    kind: 'harness',
+    file: 'auggie.svg',
+    label: 'Auggie CLI',
+    tint: '#e6e6e6',
+    owner: 'Augment Code',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'blackbox',
+    kind: 'harness',
+    file: 'blackbox.svg',
+    label: 'Blackbox CLI',
+    tint: '#e6e6e6',
+    owner: 'Blackbox AI',
+    upstream: BLACKBOX_SITE,
+  },
+  {
+    id: 'perch',
+    kind: 'harness',
+    file: 'perch.svg',
+    label: 'Perch AI',
+    tint: '#3d7a52',
+    owner: 'Perch AI',
+    upstream: PERCH_SITE,
+  },
   {
     id: 'codebuddy-code',
     kind: 'harness',

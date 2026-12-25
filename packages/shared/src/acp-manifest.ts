@@ -280,6 +280,8 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'deepseek-harness',
   'mimo-code',
   'perch',
+  'command-code',
+  'junie',
 ]);
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
@@ -679,32 +681,42 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     manifestVersion: 1,
     harnessId: 'command-code',
     displayName: 'CommandCode',
-    vendorDocsUrl: 'https://commandcode.ai/docs',
-    productIdentity: 'CommandCode Official CLI',
-    minimumVersion: '0.1.0',
+    vendorDocsUrl: 'https://commandcode.ai/docs/acp',
+    productIdentity: 'CommandCode Official CLI (ACP stdio)',
+    // ACP came in 1.74.0; Orca needs 1.93.0 (stablyai/orca#64433).
+    minimumVersion: '1.93.0',
     executableCandidates: {
       win32: ['command-code.cmd', 'command-code.exe', 'command-code'],
       wsl: ['command-code'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp', '--no-auto-update'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // From its docs and package. A chat starts in the mode of the user's own settings, which may never ask.
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'effort',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
     },
   }),
   harnessManifestSchema.parse({
@@ -1390,33 +1402,38 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     manifestVersion: 1,
     harnessId: 'junie',
     displayName: 'JetBrains Junie',
-    vendorDocsUrl: 'https://junie.jetbrains.com/docs/junie-cli.html',
+    vendorDocsUrl: 'https://junie.jetbrains.com/docs/junie-cli-acp.html',
     productIdentity: 'JetBrains Junie Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    // The version whose ACP answers the ACP registry recorded.
+    minimumVersion: '26.12.2',
     executableCandidates: {
       win32: ['junie.cmd', 'junie.exe', 'junie'],
       wsl: ['junie'],
     },
-    acpArgs: ['--acp=true'],
+    acpArgs: ['--acp=true', '--skip-update-check'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
-      modelSelection: false,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
+      // It asks before commands, MCP tools and files outside the project, but its docs name no question for edits inside
+      // the project, so the engine starts it only in a chat with full access.
       nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // From JetBrains' own Hermes plugin (JetBrains/junie, hermes-plugin).
+    sessionConfig: { model: 'model' },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,

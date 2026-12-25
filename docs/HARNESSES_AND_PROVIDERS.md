@@ -57,7 +57,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **xAI Grok Build** (`grok-build`)
 - **Kimi Code** (`kimi-code`)
 - **Qwen Code** (`qwen-code`)
-- **CommandCode** (`command-code`)
+- **CommandCode** (`command-code`): `command-code acp` (1.93.0 or newer)
 - **Block Goose** (`goose`)
 - **Aider** (`aider`)
 - **Tencent CodeBuddy Code** (`codebuddy-code`, aliases `codebuddy`, `workbuddy`): `codebuddy --acp`
@@ -70,7 +70,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **Qoder CLI** (`qoder`, alias `qodercli`): `qodercli --acp --permission-mode default`
 - **Devin** (`devin`): `devin acp --process-model in-process`
 - **Augment Auggie** (`auggie`): `auggie --acp` with `--permission <tool>:ask-user` for `bash`, `edit` and `write`
-- **JetBrains Junie** (`junie`): `junie --acp=true`
+- **JetBrains Junie** (`junie`): `junie --acp=true` (only in chats with full access)
 - **Blackbox CLI** (`blackbox`): `blackbox --experimental-acp`
 - **DeepSeek Harness** (`deepseek-harness`, alias `dsh`): `dsh --profile acp`
 - **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
@@ -78,7 +78,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
-> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/acp-manifest.ts`) plus `custom:<id>` harnesses can become available. Four built-ins are not in that set and cannot be launched: `command-code`, `aider`, `blackbox` (no working ACP route is known) and `junie` (whether it asks before it acts is not known). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
+> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/acp-manifest.ts`) plus `custom:<id>` harnesses can become available. Two built-ins are not in that set and cannot be launched: `aider` (no ACP of its own; the bridges other apps use never ask before editing) and `blackbox` (its documented Windows installer no longer exists, and its npm package was last updated in January 2026). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
 
 ### Asking Before Tools Run
 
@@ -93,19 +93,19 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Factory Droid | Session mode `normal` |
 | Kilo | Session mode `code` and `KILO_PERMISSION` |
 | MiMo Code | Session mode `build` and `MIMOCODE_PERMISSION` |
-| Perch AI | Session mode `default`, sent as `session/set_mode` |
+| Perch AI, CommandCode | Session mode `default`, sent as `session/set_mode` |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
 | Auggie | `--permission <tool>:ask-user` |
 | DeepSeek Harness | `DSH_PERMISSION_MODE=read-only`; it asks for every wider step |
 | Devin | Mode `ask` changes no files at all, so the two strict levels only answer questions. The two wider levels use `accept-edits`: file edits run without a request, commands ask |
-| Amp, Kiro | They run tools without asking. Without full access a turn is refused with `approvals_unsupported` |
+| Amp, Kiro, Junie | They run tools without asking (Junie: edits inside the project). Without full access a turn is refused with `approvals_unsupported` |
 
 ### What Was Checked
 
-Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code` and `perch`. No chat has been run with them in Usagii yet.
+Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code` and `junie`. No chat has been run with them in Usagii yet.
 
-Usagii can't install `kiro-cli`, `cursor-agent`, `hermes` and `mimo-code`; they work once installed by hand.
+Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
 
 ### Custom ACP Harnesses
 

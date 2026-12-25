@@ -9,7 +9,7 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 | Document | Audience | Description |
 | :--- | :--- | :--- |
 | [**Getting Started**](GETTING_STARTED.md) | Users & Developers | Prerequisites (Windows 10/11, Bun, Rust, WebView2, optional WSL2), running in dev mode & isolated worktrees, building the desktop app and engine sidecar, scripts, and troubleshooting |
-| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), 31 built-in CLI manifests (27 certified), custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
+| [**Harnesses, Providers & Auth Boundary**](HARNESSES_AND_PROVIDERS.md) | Users & Contributors | How Usagii's locked auth boundary works (`OfficialBinaryRoute` vs. `DirectApiKeyRoute`), 31 built-in CLI manifests (29 certified), custom ACP binaries, API/local endpoints, multi-harness bindings, and prompt-cache governance |
 | [**Workspace & Workflows**](WORKSPACE_AND_WORKFLOWS.md) | Users & Contributors | The 3-pane workspace layout, 8-harness chat imports, Lean Switch handoffs, mid-stream queueing/steering, checkpoint `/rewind`, clipboard error chip, session recaps, browser preview & takeover, and subagents (`/spawn:`) |
 
 ---

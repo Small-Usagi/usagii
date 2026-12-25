@@ -123,7 +123,8 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'agy auth login',
   },
   'command-code': {
-    connect: 'command-code',
+    install: 'npm install -g command-code',
+    connect: 'command-code login',
   },
   'grok-build': {
     connect: 'grok login',
@@ -198,7 +199,6 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'dsh web',
   },
   'mimo-code': {
-    // No install: its npm package downloads a program without a published checksum.
     connect: 'mimo auth login',
   },
   perch: {

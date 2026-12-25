@@ -65,7 +65,7 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     // These run tools without asking; the engine starts them only with full access.
     expect(
       [...ACP_CERTIFIABLE_HARNESS_IDS].filter((id) => !manifest(id).capabilities.nativeApprovals),
-    ).toEqual(['kiro-cli', 'amp']);
+    ).toEqual(['kiro-cli', 'amp', 'junie']);
 
     // These would otherwise start in a mode that runs tools by itself, whatever the chat's level is.
     const asking = {
@@ -86,9 +86,11 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     expect(manifest('mimo-code').approvalEnv).toEqual({
       MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });
-    expect(
-      buildHarnessSessionConfig(manifest('perch').sessionConfig, { permission: 'full' }),
-    ).toEqual([{ configId: 'mode', value: 'default', sessionMode: true }]);
+    for (const id of ['perch', 'command-code']) {
+      expect(buildHarnessSessionConfig(manifest(id).sessionConfig, { permission: 'full' })).toEqual(
+        [{ configId: 'mode', value: 'default', sessionMode: true }],
+      );
+    }
     expect(manifest('kilo').approvalEnv).toEqual({
       KILO_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });
