@@ -174,6 +174,7 @@ const sessionConfigValueSchema = z.string().min(1).max(64);
  * - `model`: the config option id that takes the model id; the id must pass `modelIdSchema`.
  * - `effort`: the config option id and the value sent per non-default level; unmapped levels set nothing.
  * - `readOnly`: the config option id and value that make the session read-only, and optional normalValue for resumed turns.
+ *   `sessionMode` sends it as `session/set_mode`, for agents that offer modes but no config option for them.
  *   `levels` replaces `normalValue` for a harness whose own default would not ask the user at that permission level.
  * - `buildHarnessSessionConfig` is pure; entries come out in model, effort, read-only order, so a
  *   model switch never resets an effort sent after it.
@@ -199,6 +200,7 @@ export const harnessSessionConfigSchema = z.strictObject({
       configId: sessionConfigIdSchema,
       value: sessionConfigValueSchema,
       normalValue: sessionConfigValueSchema.optional(),
+      sessionMode: z.literal(true).optional(),
       levels: z
         .strictObject({
           always: sessionConfigValueSchema,
@@ -212,10 +214,11 @@ export const harnessSessionConfigSchema = z.strictObject({
 });
 export type HarnessSessionConfig = z.infer<typeof harnessSessionConfigSchema>;
 
-/** One ACP `session/set_config_option` call: `{ configId, value }`. */
+/** One ACP `session/set_config_option` call, or `session/set_mode` when `sessionMode` is set. */
 export interface HarnessSessionConfigEntry {
   readonly configId: string;
   readonly value: string;
+  readonly sessionMode?: true;
 }
 
 /** The ACP session config entries for one turn's composer controls (see `harnessSessionConfigSchema`). */
@@ -232,12 +235,12 @@ export function buildHarnessSessionConfig(
   const out: HarnessSessionConfigEntry[] = [];
   // The mode goes first: Claude Code answers a model that can't run the user's own default mode with a notice.
   if (sessionConfig.readOnly) {
-    const { configId, value, normalValue, levels } = sessionConfig.readOnly;
+    const { configId, value, normalValue, levels, sessionMode } = sessionConfig.readOnly;
     const readOnly = input.readOnly || input.permission === 'read_only';
     const mode = readOnly
       ? value
       : (levels?.[chatPermission(input.permission ?? 'ask')] ?? normalValue);
-    if (mode) out.push({ configId, value: mode });
+    if (mode) out.push({ configId, value: mode, ...(sessionMode ? { sessionMode } : {}) });
   }
   if (input.modelId && sessionConfig.model && modelIdSchema.safeParse(input.modelId).success) {
     out.push({ configId: sessionConfig.model, value: input.modelId });

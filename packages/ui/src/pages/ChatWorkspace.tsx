@@ -277,6 +277,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return t('chat.error.harnessUnavailable');
       case 'plan_disabled':
         return t('chat.error.planDisabled');
+      case 'approvals_unsupported':
+        return t('chat.error.approvalsUnsupported');
       case 'prompt_blocked':
         return t('chat.error.promptBlocked');
       case 'thread_busy':

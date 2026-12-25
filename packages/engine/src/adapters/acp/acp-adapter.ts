@@ -30,6 +30,7 @@ import {
   WorktreeBrokerError,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import { forwardToWsl } from '../../process/cli-env';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
 import { addProjectEnv } from '../../process/project-env';
@@ -498,6 +499,11 @@ function callKey(kind: MutationKind, worktreeRoot: string, subject: string): str
   return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
 }
 
+interface OpenedSession {
+  readonly sessionId?: string;
+  readonly configOptions?: unknown;
+}
+
 /** CodeBuddy reports a failed request (such as an unavailable model) as a refusal with the error in `_meta`. */
 function refusalError(result: unknown): AcpAgentError | null {
   const reply = result as { stopReason?: unknown; _meta?: Record<string, unknown> } | null;
@@ -510,6 +516,8 @@ function refusalError(result: unknown): AcpAgentError | null {
 export class AcpAdapter implements AdapterContract {
   private readonly spawnImpl: typeof spawn;
   private readonly broker: WorktreeBroker;
+  /** The `configOptions` the agent listed when it opened the session. */
+  private openedConfig: unknown;
   private child: ChildProcess | undefined;
   private managedChild: ManagedChildHandle | undefined;
   private jobGuard: ProcessTreeGuard | null = null;
@@ -1038,6 +1046,7 @@ export class AcpAdapter implements AdapterContract {
     this.promptedSessionId = null;
     this.activeSessionId = undefined;
     this.sessionLoaded = false;
+    this.openedConfig = undefined;
     this.loadingSession = false;
     this.handoffInjectedForSession = false;
     this.contextInjectedForSession = false;
@@ -1095,7 +1104,7 @@ export class AcpAdapter implements AdapterContract {
     if (!peer) return;
     const effort = this.options.launch.manifest.sessionConfig?.effort;
     // What the agent last said it offers; every change answers with the whole list.
-    let offered: unknown;
+    let offered = this.openedConfig;
     for (const entry of this.options.launch.sessionConfig ?? []) {
       if (this.stopRequested) return;
       const value =
@@ -1104,6 +1113,10 @@ export class AcpAdapter implements AdapterContract {
           : entry.value;
       if (value === null) continue;
       try {
+        if (entry.sessionMode) {
+          await peer.request('session/set_mode', { sessionId, modeId: value });
+          continue;
+        }
         const reply = await peer.request<{ configOptions?: unknown } | null>(
           'session/set_config_option',
           { sessionId, configId: entry.configId, value },
@@ -1120,12 +1133,26 @@ export class AcpAdapter implements AdapterContract {
     }
   }
 
+  /** Signs in with the login the CLI already saved (`savedLoginMethod`), when the agent offers that. */
+  private async useSavedLogin(initRes: unknown): Promise<void> {
+    const methodId = this.options.launch.manifest.savedLoginMethod;
+    const methods = (initRes as { authMethods?: unknown } | null)?.authMethods;
+    if (!methodId || !Array.isArray(methods)) return;
+    if (!methods.some((method: { id?: unknown } | null) => method?.id === methodId)) return;
+    try {
+      await this.peer?.request('authenticate', { methodId });
+    } catch (err) {
+      if (err instanceof AcpRpcError) throw new AcpAuthRequiredError();
+      throw err;
+    }
+  }
+
   private async spawnAndOpenSession(
     counters: { tokenIndex: number; ordinal: number },
     queue: AsyncEventQueue<AdapterEvent>,
     systemPrompt?: string,
   ): Promise<void> {
-    const defaultEnv = this.options.launch.manifest.defaultEnv ?? {};
+    const { defaultEnv = {}, approvalEnv = {} } = this.options.launch.manifest;
     const env = sanitizeChildEnv({
       route: 'OfficialBinaryRoute',
       baseEnv: { ...defaultEnv, ...this.options.baseEnv },
@@ -1148,7 +1175,12 @@ export class AcpAdapter implements AdapterContract {
       this.options.worktreeRoot,
       this.options.distro,
     );
-    addHarnessAccount(env, this.options.launch.manifest.harnessId);
+    // A harness inside WSL has its account in the command `WslHarnesses` made.
+    if (!this.options.launch.wsl) addHarnessAccount(env, this.options.launch.manifest.harnessId);
+    // After the project's own variables: none of them may switch the questions off.
+    const approvalKeys = new Set(Object.keys(approvalEnv).map((k) => k.toUpperCase()));
+    for (const name of Object.keys(env)) if (approvalKeys.has(name.toUpperCase())) delete env[name];
+    Object.assign(env, approvalEnv);
 
     let proc: ChildProcess;
     const spec = buildWorktreeSpawnSpec({
@@ -1157,7 +1189,15 @@ export class AcpAdapter implements AdapterContract {
       args: this.options.launch.args,
       distro: this.options.distro,
     });
-    requireSeparateAccount(spec.kind === 'wsl');
+    requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
+    if (spec.kind === 'wsl') {
+      // Linux only sees the variables named in `WSLENV`. Without these a harness might not ask before it acts.
+      const needed = { ...defaultEnv, ...this.options.endpointEnv, ...approvalEnv };
+      forwardToWsl(
+        env,
+        Object.keys(needed).filter((name) => name in env),
+      );
+    }
     // ACP `cwd` must be the path the agent sees: the Linux path inside WSL, not the UNC root.
     const cdIdx = spec.kind === 'wsl' ? spec.args.indexOf('--cd') : -1;
     const specCwd = cdIdx !== -1 ? spec.args[cdIdx + 1] : spec.cwd;
@@ -1258,6 +1298,7 @@ export class AcpAdapter implements AdapterContract {
       return;
     }
 
+    await this.useSavedLogin(initRes);
     this.sessionTitleSupported = supportsSessionTitle(initRes);
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
@@ -1279,13 +1320,14 @@ export class AcpAdapter implements AdapterContract {
     if (this.options.resumeSessionId && supportsSessionResume(initRes)) {
       this.loadingSession = true;
       try {
-        await this.peer.request('session/resume', {
+        const resumed = await this.peer.request<OpenedSession | null>('session/resume', {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
           ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
+        this.openedConfig = resumed?.configOptions;
         this.sessionLoaded = true;
         this.systemPromptInjectedOnSession = sendSystemPrompt;
         return;
@@ -1299,13 +1341,14 @@ export class AcpAdapter implements AdapterContract {
     if (this.options.resumeSessionId && this.options.dialect.supportsSessionLoad(initRes)) {
       this.loadingSession = true;
       try {
-        await this.peer.request('session/load', {
+        const loaded = await this.peer.request<OpenedSession | null>('session/load', {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
           ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
+        this.openedConfig = loaded?.configOptions;
         this.sessionLoaded = true;
         this.systemPromptInjectedOnSession = sendSystemPrompt;
         return;
@@ -1316,7 +1359,7 @@ export class AcpAdapter implements AdapterContract {
       }
     }
 
-    const created = await this.peer.request<{ sessionId?: string }>('session/new', {
+    const created = await this.peer.request<OpenedSession | null>('session/new', {
       cwd: sessionCwd,
       mcpServers,
       ...sessionExtras,
@@ -1325,6 +1368,7 @@ export class AcpAdapter implements AdapterContract {
       throw new AcpRpcError(-32603, 'ACP session/new returned invalid sessionId');
     }
     this.activeSessionId = created.sessionId;
+    this.openedConfig = created.configOptions;
     this.systemPromptInjectedOnSession = sendSystemPrompt;
     if (this.options.resumeSessionId && this.options.onResumeFallback) {
       const fallback = await this.options.onResumeFallback();

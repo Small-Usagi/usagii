@@ -197,33 +197,48 @@ async function answersAcp(
   return answer;
 }
 
+function createDefaultCheckAuth(
+  baseEnv: Readonly<Record<string, string | undefined>>,
+): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
+  return createCheckAuth({
+    run: (harnessId, binaryPath, args, timeoutMs) =>
+      runCliCommand(binaryPath, args, harnessEnv(baseEnv, harnessId), timeoutMs),
+    findCli: (harnessId, name) => {
+      for (const candidate of [`${name}.cmd`, `${name}.exe`, name]) {
+        const hit = defaultResolveBinary(candidate, harnessId, baseEnv);
+        if (hit) return hit;
+      }
+      return null;
+    },
+  });
+}
+
 /**
  * Checks login state strictly via official non-interactive vendor CLI status subcommands.
  * Never reads or parses credential/token files; returns `'unknown'` when uncertain.
  */
-function createDefaultCheckAuth(
-  baseEnv: Readonly<Record<string, string | undefined>>,
-): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
-  const resolveAuthCli = (candidates: readonly string[], harnessId: string): string | null => {
-    for (const candidate of candidates) {
-      const hit = defaultResolveBinary(candidate, harnessId, baseEnv);
-      if (hit) return hit;
-    }
-    return null;
-  };
+export function createCheckAuth(where: {
+  readonly run: (
+    harnessId: string,
+    binaryPath: string,
+    args: readonly string[],
+    timeoutMs?: number,
+  ) => Promise<CliCommandResult | null>;
+  /** Finds the vendor's own CLI, by its name without an extension. */
+  readonly findCli: (harnessId: string, name: string) => string | null;
+}): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
   const check = async (
     harnessId: string,
     binaryPath: string,
     vendorCli: string | null,
   ): Promise<HarnessAuthProbeState> => {
-    const safeEnv = harnessEnv(baseEnv, harnessId);
     if (harnessId === 'claude-code') {
       // `claude-agent-acp` is the ACP stdio adapter; auth status lives on the `claude` CLI.
       const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
-      const res = await runCliCommand(
+      const res = await where.run(
+        harnessId,
         cmd.binaryPath,
         cmd.args,
-        safeEnv,
         vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
@@ -241,10 +256,10 @@ function createDefaultCheckAuth(
     }
     if (harnessId === 'codex') {
       const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
-      const res = await runCliCommand(
+      const res = await where.run(
+        harnessId,
         cmd.binaryPath,
         cmd.args,
-        safeEnv,
         vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
@@ -258,14 +273,14 @@ function createDefaultCheckAuth(
       // Without `--standalone`, OpenCode 2 starts its background service, which resumes every session that looks
       // interrupted, including ones another OpenCode server is still running.
       // OpenCode 1 has neither. The private server takes seconds.
-      let res = await runCliCommand(
+      let res = await where.run(
+        harnessId,
         binaryPath,
         ['auth', 'list', '--standalone'],
-        safeEnv,
         ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (res && res.exitCode !== 0 && /unknown arg/i.test(`${res.stdout}\n${res.stderr}`)) {
-        res = await runCliCommand(binaryPath, ['auth', 'list'], safeEnv);
+        res = await where.run(harnessId, binaryPath, ['auth', 'list']);
       }
       if (res?.exitCode !== 0) return 'unknown';
       const output = res.stdout.trim();
@@ -282,9 +297,9 @@ function createDefaultCheckAuth(
   return async (harnessId, binaryPath) => {
     const vendorCli =
       harnessId === 'claude-code'
-        ? resolveAuthCli(['claude.cmd', 'claude.exe', 'claude'], harnessId)
+        ? where.findCli(harnessId, 'claude')
         : harnessId === 'codex'
-          ? resolveAuthCli(['codex.cmd', 'codex.exe', 'codex'], harnessId)
+          ? where.findCli(harnessId, 'codex')
           : null;
     const state = await check(harnessId, binaryPath, vendorCli);
     // A broken vendor CLI says nothing; the adapter brings its own and reads the same sign-in.

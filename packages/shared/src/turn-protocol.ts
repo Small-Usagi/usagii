@@ -583,6 +583,20 @@ export const harnessSummarySchema = z.strictObject({
   /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
   customEndpointStyles: z.array(providerApiStyleSchema).max(2).default([]),
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
+  /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */
+  wsl: z
+    .array(
+      z.strictObject({
+        distro: z.string().min(1).max(128),
+        availability: z.enum(['available', 'unavailable']),
+        endpointOnly: z.literal(true).optional(),
+        blocker: harnessBlockerCodeSchema.nullable(),
+        verifiedVersion: z.string().min(1).max(64).nullable(),
+        /** Outside the Default profile: the folder with the commands that sign in this profile. */
+        commandDir: z.string().min(1).max(4096).optional(),
+      }),
+    )
+    .optional(),
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
 
@@ -1471,6 +1485,8 @@ export const ERROR_CODES = [
   /** The harness runs on a plan that is switched off in Settings → Model providers. */
   'plan_disabled',
   'read_only_unenforceable',
+  /** The harness runs its tools without asking, and the chat doesn't have full access. */
+  'approvals_unsupported',
   'invalid_worktree',
   /** An extension `input.receive` hook blocked the prompt; no turn was started. */
   'prompt_blocked',

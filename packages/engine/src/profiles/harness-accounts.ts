@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
-import { BUILTIN_HARNESS_MANIFESTS, DEFAULT_PROFILE_ID } from '@usagii/shared';
+import { delimiter, dirname, join, posix } from 'node:path';
+import { BUILTIN_HARNESS_MANIFESTS, DEFAULT_PROFILE_ID, profileIdSchema } from '@usagii/shared';
 import { buildSafeChildEnv } from '../acp/transport/process-tree';
+import { buildDistroArgv } from '../wsl/cli';
 
 type Env = Record<string, string>;
 type BaseEnv = Readonly<Record<string, string | undefined>>;
@@ -13,21 +14,29 @@ interface AccountPlace {
   /** The user's real home folder. */
   readonly home: string;
   readonly profileId: string;
+  /** Builds paths the way the harness's system writes them. */
+  readonly join: (...parts: string[]) => string;
+  readonly inWsl: boolean;
 }
 
 /** A home folder of its own. Git keeps the user's name, and `HOME` keeps their SSH keys where that is known to be safe. */
-function privateHome({ dir, home }: AccountPlace, keepHome = false): Env {
+function privateHome({ dir, home, join, inWsl }: AccountPlace, keepHome = false): Env {
   const own = join(dir, 'home');
   const gitConfig = join(home, '.gitconfig');
   return {
-    USERPROFILE: own,
-    HOME: keepHome ? home : own,
-    APPDATA: join(own, 'AppData', 'Roaming'),
-    LOCALAPPDATA: join(own, 'AppData', 'Local'),
+    // Linux programs know only `HOME`, so keeping it there would share the Default profile's sign-in.
+    ...(inWsl
+      ? { HOME: own }
+      : {
+          USERPROFILE: own,
+          HOME: keepHome ? home : own,
+          APPDATA: join(own, 'AppData', 'Roaming'),
+          LOCALAPPDATA: join(own, 'AppData', 'Local'),
+        }),
     XDG_CONFIG_HOME: join(own, '.config'),
     XDG_DATA_HOME: join(own, '.local', 'share'),
     XDG_STATE_HOME: join(own, '.local', 'state'),
-    ...(existsSync(gitConfig) ? { GIT_CONFIG_GLOBAL: gitConfig } : {}),
+    ...(inWsl || existsSync(gitConfig) ? { GIT_CONFIG_GLOBAL: gitConfig } : {}),
   };
 }
 
@@ -44,7 +53,7 @@ function servicePort(profileId: string): number {
 const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
   // Signed out here.
   'claude-code': ({ dir }) => ({ CLAUDE_CONFIG_DIR: dir }),
-  opencode: ({ dir }) => ({
+  opencode: ({ dir, join }) => ({
     XDG_CONFIG_HOME: join(dir, 'config'),
     XDG_DATA_HOME: join(dir, 'data'),
     XDG_STATE_HOME: join(dir, 'state'),
@@ -56,45 +65,55 @@ const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
   }),
   'codebuddy-code': (place) => ({
     ...privateHome(place, true),
-    CODEBUDDY_CONFIG_DIR: join(place.dir, 'config'),
+    CODEBUDDY_CONFIG_DIR: place.join(place.dir, 'config'),
   }),
   // Codex keeps its sign-in in this folder, or in the keychain under a name made from this folder.
   codex: ({ dir }) => ({ CODEX_HOME: dir }),
   // From their documentation or program files.
   'gemini-cli': (place) => ({
     ...privateHome(place),
-    GEMINI_CLI_HOME: join(place.dir, 'gemini'),
+    GEMINI_CLI_HOME: place.join(place.dir, 'gemini'),
     GEMINI_FORCE_FILE_STORAGE: 'true',
   }),
-  'grok-build': (place) => ({ ...privateHome(place), GROK_HOME: join(place.dir, 'grok') }),
-  'kimi-code': (place) => ({ ...privateHome(place), KIMI_CODE_HOME: join(place.dir, 'kimi') }),
-  junie: (place) => ({ ...privateHome(place), JUNIE_HOME: join(place.dir, 'junie') }),
-  hermes: (place) => ({ ...privateHome(place), HERMES_HOME: join(place.dir, 'hermes') }),
-  'oh-my-pi': (place) => ({ ...privateHome(place), PI_CODING_AGENT_DIR: join(place.dir, 'omp') }),
+  'grok-build': (place) => ({ ...privateHome(place), GROK_HOME: place.join(place.dir, 'grok') }),
+  'kimi-code': (place) => ({
+    ...privateHome(place),
+    KIMI_CODE_HOME: place.join(place.dir, 'kimi'),
+  }),
+  junie: (place) => ({ ...privateHome(place), JUNIE_HOME: place.join(place.dir, 'junie') }),
+  hermes: (place) => ({ ...privateHome(place), HERMES_HOME: place.join(place.dir, 'hermes') }),
+  'oh-my-pi': (place) => ({
+    ...privateHome(place),
+    PI_CODING_AGENT_DIR: place.join(place.dir, 'omp'),
+  }),
   cline: (place) => ({
     ...privateHome(place),
-    CLINE_DIR: join(place.dir, 'cline'),
-    CLINE_DATA_DIR: join(place.dir, 'cline', 'data'),
+    CLINE_DIR: place.join(place.dir, 'cline'),
+    CLINE_DATA_DIR: place.join(place.dir, 'cline', 'data'),
   }),
-  'deepseek-harness': (place) => ({ ...privateHome(place), DSH_HOME: join(place.dir, 'dsh') }),
+  'deepseek-harness': (place) => ({
+    ...privateHome(place),
+    DSH_HOME: place.join(place.dir, 'dsh'),
+  }),
   goose: (place) => ({
     ...privateHome(place),
-    GOOSE_PATH_ROOT: join(place.dir, 'goose'),
+    GOOSE_PATH_ROOT: place.join(place.dir, 'goose'),
     GOOSE_DISABLE_KEYRING: '1',
   }),
   'factory-droid': (place) => ({
     ...privateHome(place),
-    FACTORY_HOME_OVERRIDE: join(place.dir, 'factory'),
+    FACTORY_HOME_OVERRIDE: place.join(place.dir, 'factory'),
     FACTORY_DISABLE_KEYRING: '1',
   }),
   'cursor-agent': (place) => ({ ...privateHome(place), AGENT_CLI_CREDENTIAL_STORE: 'file' }),
-  qoder: (place) => ({ ...privateHome(place), QODER_CONFIG_DIR: join(place.dir, 'qoder') }),
-  'mistral-vibe': (place) => ({ ...privateHome(place), VIBE_HOME: join(place.dir, 'vibe') }),
+  qoder: (place) => ({ ...privateHome(place), QODER_CONFIG_DIR: place.join(place.dir, 'qoder') }),
+  'mimo-code': (place) => ({ ...privateHome(place), MIMOCODE_HOME: place.join(place.dir, 'mimo') }),
+  'mistral-vibe': (place) => ({ ...privateHome(place), VIBE_HOME: place.join(place.dir, 'vibe') }),
   'copilot-cli': (place) => ({
     ...privateHome(place),
-    COPILOT_HOME: join(place.dir, 'copilot'),
+    COPILOT_HOME: place.join(place.dir, 'copilot'),
     // Without its own sign-in Copilot uses the GitHub CLI's.
-    GH_CONFIG_DIR: join(place.dir, 'gh'),
+    GH_CONFIG_DIR: place.join(place.dir, 'gh'),
   }),
 };
 
@@ -112,13 +131,17 @@ interface OpenAccounts {
   readonly dir: string;
   readonly home: string;
   readonly ghConfig: string;
+  readonly inWsl?: boolean;
 }
 
 let open: OpenAccounts | undefined;
 
 function accountPlace(accounts: OpenAccounts, harnessId: string): AccountPlace {
+  const inWsl = accounts.inWsl === true;
+  const paths = inWsl ? posix.join : join;
   // `custom:name` can't be a folder name on Windows.
-  return { ...accounts, dir: join(accounts.dir, harnessId.replace(/[^a-z0-9-]/gi, '_')) };
+  const dir = paths(accounts.dir, harnessId.replace(/[^a-z0-9-]/gi, '_'));
+  return { ...accounts, dir, join: paths, inWsl };
 }
 
 function accountEnv(accounts: OpenAccounts, harnessId: string): Env {
@@ -177,11 +200,11 @@ export function harnessEnv(baseEnv: BaseEnv, harnessId: string): Env {
   return env;
 }
 
-/** Linux programs don't use the profile's folders yet, so a harness there would run on the user's own WSL sign-in. */
-export function requireSeparateAccount(isWsl: boolean): void {
-  if (open && isWsl) {
+/** A harness inside WSL gets its account from `WslHarnesses`; started any other way it would use the Default one. */
+export function requireSeparateAccount(isWsl: boolean, hasAccount: boolean): void {
+  if (open && isWsl && !hasAccount) {
     throw new Error(
-      'Harnesses inside WSL have no separate sign-in per profile yet. Use the Default profile for this project.',
+      'This harness has no separate sign-in inside WSL for this profile. Use the Default profile for this project.',
     );
   }
 }
@@ -220,17 +243,23 @@ function shFile(name: string, vars: Env): string {
 
 const commandDir = (accounts: OpenAccounts) => join(accounts.dir, '.bin');
 
+/** The names a harness's programs are typed with. */
+function commandNames(harnessId: string, files: readonly string[]): Set<string> {
+  const names = new Set([
+    ...files.map((file) => file.replace(/\.(?:cmd|exe|bat)$/i, '')),
+    ...(SIGN_IN_COMMANDS[harnessId] ?? []),
+  ]);
+  // Cursor's second name is too common a word to take over in the user's terminal.
+  names.delete('agent');
+  return names;
+}
+
 function writeCommands(accounts: OpenAccounts): void {
   const binDir = commandDir(accounts);
   mkdirSync(binDir, { recursive: true });
   for (const { harnessId, executableCandidates } of BUILTIN_HARNESS_MANIFESTS) {
     const vars = accountEnv(accounts, harnessId);
-    const names = new Set([
-      ...executableCandidates.win32.map((file) => file.replace(/\.(?:cmd|exe|bat)$/i, '')),
-      ...(SIGN_IN_COMMANDS[harnessId] ?? []),
-    ]);
-    // Cursor's second name is too common a word to take over in the user's terminal.
-    names.delete('agent');
+    const names = commandNames(harnessId, executableCandidates.win32);
     for (const name of names) {
       writeFileSync(join(binDir, `${name}.cmd`), cmdFile(name, vars, binDir));
       writeFileSync(join(binDir, name), shFile(name, vars), { mode: 0o755 });
@@ -251,6 +280,121 @@ export function addHarnessCommands(env: Env): void {
   setVariables(env, { [key]: `${commandDir(open)}${delimiter}${env[key] ?? ''}` });
 }
 
+/** Where a profile keeps its accounts inside a distro, seen from the user's Linux home folder. */
+const WSL_ACCOUNTS = '.usagii/accounts';
+/** One command line on Windows holds 32,767 characters, so the command files are written in several goes. */
+const MAX_SETUP_SCRIPT = 12_000;
+
+export interface WslAccounts {
+  /** Variables that give a harness its own sign-in. */
+  readonly env: (harnessId: string) => Env;
+  /** Holds a command file per harness, like the one Windows terminals get. */
+  readonly commandDir: string;
+  /** `sh` scripts that make the folders and command files. */
+  readonly setup: readonly string[];
+}
+
+/** The open profile's accounts inside a distro, for the user whose home folder is `home`; null in Default. */
+export function wslAccounts(home: string, customIds: readonly string[] = []): WslAccounts | null {
+  if (!open) return null;
+  const dir = posix.join(home, WSL_ACCOUNTS, open.profileId);
+  const accounts: OpenAccounts = {
+    profileId: open.profileId,
+    dir,
+    home,
+    ghConfig: posix.join(home, '.config', 'gh'),
+    inWsl: true,
+  };
+  const binDir = posix.join(dir, '.bin');
+  const steps = [`umask 077; mkdir -p ${shValue(binDir)}`];
+  const harnesses = BUILTIN_HARNESS_MANIFESTS.map(({ harnessId, executableCandidates }) => ({
+    harnessId,
+    names: [...commandNames(harnessId, executableCandidates.wsl)],
+  }));
+  for (const { harnessId, names } of [
+    ...harnesses,
+    ...customIds.map((harnessId) => ({ harnessId, names: [] })),
+  ]) {
+    const vars = accountEnv(accounts, harnessId);
+    const own = accountPlace(accounts, harnessId).dir;
+    const folders = new Set([own, ...Object.values(vars).filter((path) => path.startsWith(own))]);
+    steps.push(`mkdir -p ${[...folders].map(shValue).join(' ')}`);
+    if (harnessId === 'opencode' && vars.XDG_CONFIG_HOME) {
+      const file = posix.join(vars.XDG_CONFIG_HOME, 'opencode', 'service.json');
+      const saved = JSON.stringify({ port: servicePort(open.profileId) });
+      steps.push(
+        `mkdir -p ${shValue(posix.dirname(file))}; [ -e ${shValue(file)} ] || printf %s ${shValue(saved)} > ${shValue(file)}`,
+      );
+    }
+    for (const name of names) {
+      const file = shValue(posix.join(binDir, name));
+      steps.push(`printf %s ${shValue(shFile(name, vars))} > ${file}; chmod 700 ${file}`);
+    }
+  }
+  const setup: string[] = [];
+  let script = '';
+  for (const step of steps) {
+    if (script && script.length + step.length > MAX_SETUP_SCRIPT) {
+      setup.push(script);
+      script = 'umask 077\n';
+    }
+    script += `${step}\n`;
+  }
+  setup.push(script);
+  return { env: (harnessId) => accountEnv(accounts, harnessId), commandDir: binDir, setup };
+}
+
+/**
+ * What a shell inside WSL has to run first, so a sign-in typed there belongs to the open profile. Empty in Default.
+ * The shell itself knows the home folder.
+ */
+export function wslCommandsFirst(): string {
+  return open ? `PATH="$HOME/${WSL_ACCOUNTS}/${open.profileId}/.bin:$PATH"; ` : '';
+}
+
+/** Remembers that the open profile has accounts in this distro, so deleting the profile removes them there too. */
+export function rememberWslAccounts(distro: string): void {
+  if (!open) return;
+  const dir = join(open.dir, '.wsl');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, encodeURIComponent(distro.toLowerCase())), distro);
+}
+
+/** Removes a profile's sign-ins from the distros it was used in. Call before deleting the profile. */
+export async function removeWslAccounts(
+  profileId: string,
+  profileDir: string,
+  run: (distro: string, command: readonly string[]) => Promise<unknown> = runInDistro,
+): Promise<void> {
+  if (profileId === DEFAULT_PROFILE_ID || !profileIdSchema.safeParse(profileId).success) return;
+  const dir = join(harnessAccountsDir(profileDir), '.wsl');
+  if (!existsSync(dir)) return;
+  await Promise.all(
+    readdirSync(dir).map((file) =>
+      // A distro the user removed must not keep the profile from being deleted.
+      run(readFileSync(join(dir, file), 'utf8'), [
+        'sh',
+        '-c',
+        `rm -rf -- "$HOME/${WSL_ACCOUNTS}/$1"`,
+        'usagii',
+        profileId,
+      ]).catch(() => undefined),
+    ),
+  );
+}
+
+async function runInDistro(distro: string, command: readonly string[]): Promise<void> {
+  const child = Bun.spawn(['wsl.exe', ...buildDistroArgv(distro, command)], {
+    env: buildSafeChildEnv(process.env, []),
+    stdin: 'ignore',
+    stdout: 'ignore',
+    stderr: 'ignore',
+    windowsHide: true,
+    timeout: 30_000,
+  });
+  await child.exited;
+}
+
 /**
  * @primitive HarnessAccounts
  * @invariants
@@ -260,6 +404,8 @@ export function addHarnessCommands(env: Env): void {
  * - Everything that starts a harness goes through `addHarnessAccount` or `harnessEnv`: chats, sign-in and version
  *   checks, model lists, usage, headless prompts. Terminals get `addHarnessCommands` instead.
  * - Folders and settings only. Usagii never opens, copies or moves a sign-in.
+ * - Inside WSL the folders are in `~/.usagii/accounts/<profile>` of the distro (`wslAccounts`), and are removed with
+ *   the profile.
  * - Git, SSH and GitHub CLI logins stay those of the Windows user. Copilot is the exception: it would sign itself in
  *   with the GitHub CLI's login.
  * @consumers `main.ts`, `AcpAdapter`, `probe.ts`, `HarnessModels`, `PlanAccessService`, `registerUsageFeature`,

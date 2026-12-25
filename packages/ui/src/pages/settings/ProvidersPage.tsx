@@ -91,7 +91,7 @@ export interface ProvidersPageProps {
   readonly initialProviderId?: string;
   readonly onConsumedInitialProvider?: () => void;
   readonly installs: HarnessInstalls;
-  readonly onRunCommand?: (command: string) => void;
+  readonly onRunCommand?: (command: string, distro?: string) => void;
 }
 
 /** Settings → Model providers. */

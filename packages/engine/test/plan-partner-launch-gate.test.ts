@@ -76,7 +76,9 @@ describe('partner plan launch gate', () => {
     }
   });
 
-  async function setup(options: { readonly withPlanAccess?: boolean } = {}) {
+  async function setup(
+    options: { readonly withPlanAccess?: boolean; readonly signedInWsl?: boolean } = {},
+  ) {
     const dir = mkdtempSync(join(tmpdir(), 'usagii-plan-gate-'));
     dirs.push(dir);
     const worker = new SqliteWorkerClient();
@@ -123,6 +125,19 @@ describe('partner plan launch gate', () => {
       registry,
       defaultWorktreeRoot: dir,
       ...(options.withPlanAccess === false ? {} : { planAccess }),
+      ...(options.signedInWsl === undefined
+        ? {}
+        : {
+            wslHarnesses: {
+              check: async () => undefined,
+              status: () => [],
+              launch: async (_distro: string, harnessId: string) => ({
+                ...registry.resolveLaunchable(harnessId),
+                wsl: { engine: null },
+              }),
+              plans: async () => ({ isSignedIn: async () => options.signedInWsl }),
+            },
+          }),
       acpAdapterFactory: (input) => {
         launches.push({
           harnessId: input.launch.manifest.harnessId,
@@ -150,6 +165,14 @@ describe('partner plan launch gate', () => {
     const created = await chat.handleCommand(cmd('thread.create', { title: 'Plan' }));
     if (created.type !== 'thread.accepted') throw new Error(created.type);
     const threadId = (Reflect.get(created, 'payload') as { threadId: string }).threadId;
+    if (options.signedInWsl !== undefined) {
+      await worker.acpOp('setThreadWorktree', {
+        threadId,
+        rootPath: '/home/me/app',
+        envKind: 'wsl',
+        distro: 'Ubuntu',
+      });
+    }
     const send = (overrides: object = {}) =>
       chat.handleCommand(
         cmd('thread.send', {
@@ -207,6 +230,21 @@ describe('partner plan launch gate', () => {
     t.signedIn.value = false;
     expect(code(await t.send())).toBe('harness_unavailable');
     expect(t.launches).toEqual([]);
+  });
+
+  test("inside WSL only the sign-in of the distro's own harness counts", async () => {
+    const there = await setup({ signedInWsl: true });
+    await there.give(['codex', 'opencode']);
+    there.signedIn.value = false;
+    expect(code(await there.send())).toBe('thread.accepted');
+    await waitIdle(there.chat);
+    expect(there.launches[0]?.sessionConfig).toEqual([
+      { configId: 'model', value: 'openai/gpt-6-sol' },
+    ]);
+    const onlyWindows = await setup({ signedInWsl: false });
+    await onlyWindows.give(['codex', 'opencode']);
+    expect(code(await onlyWindows.send())).toBe('harness_unavailable');
+    expect(onlyWindows.launches).toEqual([]);
   });
 
   test('unlisted pair: can neither be given nor launched', async () => {

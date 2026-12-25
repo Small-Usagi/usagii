@@ -336,6 +336,32 @@
   color: var(--ura-fg-secondary);
 }
 
+/* Numbered steps of a guide; done ones carry a check. */
+.ura-set-step {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-set-step[data-done] {
+  background: var(--ura-accent-solid);
+  border-color: transparent;
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-set-guide-list {
+  margin: 0;
+  padding-inline-start: var(--ura-space-4);
+  list-style: disc;
+}
+
 /* General: one column, no preview. */
 .ura-set-sections-single {
   max-width: 760px;

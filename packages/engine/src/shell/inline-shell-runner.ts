@@ -23,7 +23,7 @@ import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { type ManagedChildHandle, ProcessRunner } from '../process/process-runner';
 import { addProjectEnv } from '../process/project-env';
 import { windowsPowerShellExe } from '../process/windows-cmd';
-import { addHarnessCommands } from '../profiles/harness-accounts';
+import { addHarnessCommands, wslCommandsFirst } from '../profiles/harness-accounts';
 import { evaluatePermissionRules } from '../security/permission-rules';
 import { DisplayBatchScheduler } from '../stream/scheduler';
 
@@ -370,7 +370,7 @@ function resolveShellInvocation(
   if (isWslPath(cwd, distro)) {
     return {
       executable: 'sh',
-      args: ['-lc', command],
+      args: ['-lc', `${wslCommandsFirst()}${command}`],
       shellTarget: 'wsl2',
     };
   }

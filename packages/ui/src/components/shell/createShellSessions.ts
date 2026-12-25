@@ -69,6 +69,7 @@ import { createHotkeySettings, type HotkeySettingsIpcPort } from '../../lib/hotk
 import { createImportSession } from '../../lib/import-session';
 import { createInlineShellSession } from '../../lib/inline-shell-session';
 import { createMockPreviewController } from '../../lib/mock-preview-controller';
+import { planAccessIn } from '../../lib/model-catalog';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -186,6 +187,8 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       return result;
     },
   };
+  const distroOf = (rootPath: string | null): string | null =>
+    workspaceSession.projects().find((item) => item.rootPath === rootPath)?.distro ?? null;
   const projectRootOf = (projectId: string | null): string | null =>
     workspaceSession.projects().find((item) => item.projectId === projectId)?.rootPath ?? null;
   // The open draft's branch and Local / New worktree choice (its project lives in chatSession).
@@ -197,6 +200,8 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
         ? 'auto'
         : 'text-only',
     projectPermission: () => chatProject.own()?.permission ?? null,
+    distro: (projectId) =>
+      distroOf(projectId === undefined ? chatProject.root() : projectRootOf(projectId)),
     agents: {
       all: () => agentSettings.value().agents,
       menu: () => agentMenu(agentSettings.value(), chatProject.own()),
@@ -326,7 +331,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   const composerModels = {
     registry: providerSession.models,
     providers: providerSession.providers,
-    planAccess: providerSession.planAccess,
+    planAccess: () => planAccessIn(providerSession.planAccess(), distroOf(chatProject.root())),
     toggleRegistryFavorite: (routeId: string) => {
       void providerSession.toggleFavorite(routeId);
     },
@@ -807,6 +812,18 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     void chatSession.refreshHarnesses();
   });
   onCleanup(stopModelEvents);
+  onCleanup(
+    appRpc.on('harnesses.wslChanged', () => {
+      void chatSession.refreshHarnesses();
+      void providerSession.refreshPlanAccess();
+    }),
+  );
+  // Windows and every WSL distro have their own harnesses, so the picked one may not exist in the other project.
+  createEffect(
+    () => distroOf(chatProject.root()),
+    () => void chatSession.refreshHarnesses(),
+    { defer: true },
+  );
 
   const [engineLink, setEngineLink] = createSignal<EngineLinkStatus>('online');
   const engineReconnecting = () => engineLink() !== 'online';
@@ -1374,6 +1391,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     chatIpc,
     chatSession,
     chatProject,
+    distroOf,
     draftTarget,
     inlineShell,
     workspaceIpc,

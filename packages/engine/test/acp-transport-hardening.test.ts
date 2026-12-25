@@ -155,6 +155,31 @@ describe('1. per-dialect auth and quota classification', () => {
   });
 
   test('Cline: the sign-in reason sits in the details of an internal error', () => {
+    const rpc = (code: number, message: string, data?: unknown) =>
+      new AcpAgentError(code, message, data);
+    const noKey = rpc(-32603, 'Internal error', { details: 'No API key found for anthropic.' });
+    expect(dialectForHarness('oh-my-pi').isAuthRequired(noKey)).toBe(true);
+    expect(dialectForHarness('auggie').isAuthRequired(noKey)).toBe(true);
+    expect(dialectForHarness('kimi-code').isAuthRequired(noKey)).toBe(false);
+    const vibe = dialectForHarness('mistral-vibe');
+    expect(vibe.isAuthRequired(rpc(-32000, 'Missing Mistral key'))).toBe(true);
+    expect(vibe.classifyFailure(rpc(-31001, 'Slow down')).kind).toBe('rate_limit');
+    expect(dialectForHarness('grok-build').classifyFailure(rpc(-32003, 'x')).kind).toBe(
+      'rate_limit',
+    );
+    const kiro = dialectForHarness('kiro-cli');
+    expect(
+      kiro.isAuthRequired(
+        rpc(-32000, 'Model error', { errorType: 'ModelRegistryUnauthenticatedError' }),
+      ),
+    ).toBe(true);
+    expect(kiro.isAuthRequired(rpc(-32000, 'Model error', { errorType: 'Other' }))).toBe(false);
+    expect(
+      dialectForHarness('deepseek-harness').isAuthRequired(
+        rpc(-32603, 'turn failed: no api key for provider route deepseek'),
+      ),
+    ).toBe(true);
+
     const cline = dialectForHarness('cline');
     const failed = (details: string) => new AcpAgentError(-32603, 'Internal error', { details });
     expect(cline.isAuthRequired(failed('cline requires re-authentication.'))).toBe(true);
