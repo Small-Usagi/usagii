@@ -78,6 +78,7 @@ function SendButtonDemo(props: { readonly state: SendState }): JSX.Element {
       canSendCurrent={props.state === 'ready'}
       canSendMidStream={props.state === 'steer' || props.state === 'queue'}
       effectiveMidStreamMode={props.state === 'queue' ? 'queue' : 'steer'}
+      defaultMidStreamMode={props.state === 'queue' ? 'queue' : 'steer'}
       midStreamSending={false}
       onSendDraft={() => undefined}
       onStopActiveTurn={() => undefined}

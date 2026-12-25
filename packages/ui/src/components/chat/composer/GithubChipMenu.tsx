@@ -115,6 +115,11 @@ export function GithubChipMenu(props: GithubChipMenuProps): JSX.Element {
       <div class="ura-gh-chip-size" role="status">
         {size()}
       </div>
+      <Show when={props.mention.secretWarnings}>
+        {(count) => (
+          <div class="ura-gh-chip-size">{t('composer.pill.secretsMasked', { count: count() })}</div>
+        )}
+      </Show>
     </ComposerPopover>
   );
 }
