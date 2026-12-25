@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AccountUsage, ProviderRecord, UsageWindow } from '@usagii/shared';
 import { runCliCommand } from '../acp/probe';
-import { buildSafeChildEnv } from '../acp/transport/process-tree';
+import { harnessEnv } from '../profiles/harness-accounts';
 import type { DurableChatLifecycle } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import type { AppRouter } from './router';
@@ -295,7 +295,7 @@ function planUsage(
       mkdirSync(cwd, { recursive: true });
       return ask({
         binaryPath: ctx.registry.resolveLaunchable(harnessId).binaryPath,
-        env: buildSafeChildEnv(process.env, []),
+        env: harnessEnv(process.env, harnessId),
         cwd,
       });
     },

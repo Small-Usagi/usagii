@@ -196,6 +196,7 @@ struct EngineHello {
     pid: u32,
     version: String,
     build_stamp: Option<String>,
+    profile_id: Option<String>,
 }
 
 /// Errors returned by supervisor lifecycle operations.
@@ -495,6 +496,7 @@ impl Supervisor {
             if !force_fresh && self.attach_decision(&hello) == AttachDecision::Reattach {
                 self.install_client(&mut guard, client);
                 self.bind_engine(hello.pid);
+                crate::open_profile::set(hello.profile_id.as_deref());
                 return Ok(self.attached_info(hello, true));
             }
             eprintln!(
@@ -532,6 +534,7 @@ impl Supervisor {
                 guard.force_fresh_pending = false;
                 self.install_client(&mut guard, client);
                 self.bind_engine(hello.pid);
+                crate::open_profile::set(hello.profile_id.as_deref());
                 return Ok(self.attached_info(hello, false));
             }
             if Instant::now() >= deadline {
@@ -790,12 +793,18 @@ impl Supervisor {
             .get("buildStamp")
             .and_then(|v| v.as_str())
             .map(str::to_owned);
+        let profile_id = env
+            .payload
+            .get("profileId")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
         Ok((
             client,
             EngineHello {
                 pid,
                 version,
                 build_stamp,
+                profile_id,
             },
         ))
     }

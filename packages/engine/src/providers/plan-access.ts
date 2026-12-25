@@ -14,8 +14,8 @@ import {
 } from '@usagii/shared';
 import { type CliCommandResult, runCliCommand } from '../acp/probe';
 import type { HarnessRegistry } from '../acp/registry';
-import { buildSafeChildEnv } from '../acp/transport/process-tree';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
+import { harnessEnv } from '../profiles/harness-accounts';
 
 /** A launch re-checks a sign-in older than this; a turn admission reuses its own early check. */
 const LAUNCH_MAX_AGE_MS = 15_000;
@@ -91,9 +91,10 @@ export function parsePiSignIn(
 const PARTNER_CLI: Readonly<Record<string, PartnerCli>> = {
   opencode: {
     candidates: ['opencode.exe', 'opencode'],
-    statusArgs: () => ['auth', 'list', '--format', 'json'],
+    // `--standalone`: never start the background service, which resumes sessions other servers are running.
+    statusArgs: () => ['auth', 'list', '--format', 'json', '--standalone'],
     parseStatus: parseOpenCodeSignIn,
-    modelArgs: () => ['models'],
+    modelArgs: () => ['models', '--standalone'],
     parseModels: (stdout, signIn) =>
       stdout
         .split(/\r?\n/)
@@ -131,6 +132,7 @@ export interface PlanAccessOptions {
   readonly runCli?: (
     binaryPath: string,
     args: readonly string[],
+    harnessId: string,
   ) => Promise<CliCommandResult | null>;
 }
 
@@ -171,8 +173,8 @@ export class PlanAccessService {
         null);
     this.runCli =
       options.runCli ??
-      ((binaryPath, args) =>
-        runCliCommand(binaryPath, args, buildSafeChildEnv(baseEnv, []), CLI_TIMEOUT_MS));
+      ((binaryPath, args, harnessId) =>
+        runCliCommand(binaryPath, args, harnessEnv(baseEnv, harnessId), CLI_TIMEOUT_MS));
   }
 
   /** Launch gate: true only for an allowlisted pair whose harness confirms the plan sign-in. */
@@ -288,7 +290,7 @@ export class PlanAccessService {
   ): Promise<PlanSignInState> {
     const binaryPath = this.findCli(cli, harnessId);
     if (!binaryPath) return 'unknown';
-    const result = await this.runCli(binaryPath, cli.statusArgs(signIn));
+    const result = await this.runCli(binaryPath, cli.statusArgs(signIn), harnessId);
     return result ? cli.parseStatus(result, signIn) : 'unknown';
   }
 
@@ -303,7 +305,9 @@ export class PlanAccessService {
     const cli = PARTNER_CLI[harnessId];
     const binaryPath = cli ? this.findCli(cli, harnessId) : null;
     if (!cli || !binaryPath) return [];
-    const result = await this.runCli(binaryPath, cli.modelArgs(signIn)).catch(() => null);
+    const result = await this.runCli(binaryPath, cli.modelArgs(signIn), harnessId).catch(
+      () => null,
+    );
     // A failed listing is not cached: the next read tries again.
     if (result?.exitCode !== 0) return [];
     const ids = [...new Set(cli.parseModels(result.stdout, signIn))].filter((id) =>

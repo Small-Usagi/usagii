@@ -29,6 +29,7 @@ pub mod preview_tabs;
 pub mod private_key;
 pub mod protocol;
 pub mod profile_switch;
+pub mod open_profile;
 pub mod provider_keys;
 pub mod secrets;
 pub mod supervisor;
@@ -432,7 +433,7 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                         status.set_reconnecting(false);
                     }
                     if switching {
-                        profile_switch::finish(&app);
+                        profile_switch::finish(&app).await;
                     } else {
                         let _ =
                             tauri::Emitter::emit_to(&app, "main", ENGINE_STATUS_EVENT, "online");
@@ -460,6 +461,23 @@ async fn engine_attach(
     push_stored_keys(&info.pipe_name, &vault).await;
     supervisor.start_genui_listener();
     Ok(info)
+}
+
+/// The open profile. `wait` starts the engine first when that hasn't happened; without it the answer is `None` then.
+#[tauri::command]
+async fn open_profile_id(
+    webview: tauri::Webview,
+    supervisor: State<'_, Supervisor>,
+    wait: bool,
+) -> Result<Option<String>, String> {
+    require_main_window(&webview)?;
+    if wait && open_profile::get().is_none() {
+        supervisor
+            .attach_or_start()
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(open_profile::get())
 }
 
 #[tauri::command]
@@ -658,9 +676,15 @@ async fn provider_key_set_inner(
     if !native_key_prompt::is_valid_provider_id(provider_id) {
         return Err("invalid_provider".to_string());
     }
+    let profile = open_profile::get();
     let Some(mut secret) = native_key_prompt::prompt_provider_key(locale, title).await? else {
         return Ok(false);
     };
+    // The key was meant for the profile that asked for it.
+    if open_profile::get() != profile {
+        native_key_prompt::zeroize(&mut secret);
+        return Ok(false);
+    }
     if vault.set(provider_id, &secret).is_err() {
         native_key_prompt::zeroize(&mut secret);
         return Err(native_key_prompt::safe_failure(locale).to_string());
@@ -974,6 +998,9 @@ pub mod preview_ipc {
 
 use preview_ipc::{build_preview_status_dto, PreviewBrokerStatusDto, TabFindOpts};
 
+/// What the preview's address is before anything is opened.
+const FIRST_PREVIEW_URL: &str = "http://127.0.0.1:4173/";
+
 struct PreviewRuntimeState {
     attach_nonce: std::sync::Mutex<String>,
     active_target: std::sync::Mutex<Option<String>>,
@@ -1037,7 +1064,7 @@ impl PreviewRuntimeState {
                 preview_tabs::random_nonce("nonce-").unwrap_or_default(),
             ),
             active_target: std::sync::Mutex::new(None),
-            current_url: std::sync::Mutex::new("http://127.0.0.1:4173/".to_string()),
+            current_url: std::sync::Mutex::new(FIRST_PREVIEW_URL.to_string()),
             navigation_generation: std::sync::atomic::AtomicU64::new(1),
             #[cfg(windows)]
             broker_pipe: std::sync::Mutex::new(None),
@@ -1170,7 +1197,7 @@ async fn preview_open(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir);
         let (proof, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         if verdict != preview::IsolationVerdict::Proven {
             return Err("automation_blocked".to_string());
@@ -1283,7 +1310,7 @@ async fn preview_navigate(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir);
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let state = app
             .try_state::<PreviewRuntimeState>()
@@ -1413,7 +1440,7 @@ async fn preview_broker_status(
             .app_local_data_dir()
             .map_err(|err| format!("app_local_data_dir failed: {err}"))?;
         let main_dir = base_dir.join("main-webview2");
-        let preview_dir = preview::preview_data_directory(&base_dir);
+        let preview_dir = open_profile::open_browser_dir(&base_dir);
         let (_, verdict) = evaluate_runtime_isolation(&main_dir, &preview_dir);
         let sid = user::current_user_sid().unwrap_or_else(|_| "local".to_string());
         let pipe_name = state
@@ -1504,6 +1531,41 @@ async fn tab_close(
 ) -> Result<(), String> {
     require_main_caller(&webview)?;
     close_preview_tab(&app, &state, &tab_id)
+}
+
+/// Closes the single `"preview"` browser and the automation pipe that holds on to it, so neither its page nor its
+/// cookies reach the next profile. The next `preview_open` makes both again.
+pub(crate) async fn close_single_preview(app: &tauri::AppHandle) {
+    let label = preview::PREVIEW_WINDOW_LABEL;
+    #[cfg(windows)]
+    {
+        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.stop_for_target(app, label);
+        }
+        if let Some(state) = app.try_state::<PreviewRuntimeState>() {
+            let server = state.broker_server.lock().await.take();
+            if let Some(server) = server {
+                let limit = std::time::Duration::from_secs(1);
+                let _ = tokio::time::timeout(limit, server.shutdown()).await;
+            }
+            if let Ok(mut pipe) = state.broker_pipe.lock() {
+                *pipe = None;
+            }
+        }
+    }
+    if let Some(state) = app.try_state::<PreviewRuntimeState>() {
+        if let Ok(mut target) = state.active_target.lock() {
+            *target = None;
+        }
+        if let Ok(mut url) = state.current_url.lock() {
+            *url = FIRST_PREVIEW_URL.to_string();
+        }
+    }
+    if let Some(webview) = app.get_webview(label) {
+        if let Err(err) = webview.close() {
+            eprintln!("usagii: the preview stayed open after a profile switch: {err}");
+        }
+    }
 }
 
 pub(crate) fn close_preview_tab(
@@ -2628,6 +2690,7 @@ pub fn run() {
             bootstrap_snapshot,
             engine_link_status,
             engine_attach,
+            open_profile_id,
             engine_detach,
             engine_send,
             engine_stream,

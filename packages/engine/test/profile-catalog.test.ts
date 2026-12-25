@@ -184,6 +184,7 @@ describe('profiles.* methods', () => {
     attachProfiles(router, new ProfileCatalog(defaultDb(root())), {
       work: () => ({ chats: [], terminals: 0 }),
       restart: async () => undefined,
+      forget: async () => undefined,
     });
     const { profile } = await router.call('profiles.create', work);
     await expect(router.call('profiles.create', { ...work, name: ' WORK ' })).rejects.toThrow(

@@ -5,8 +5,8 @@
 //! - The engine decides which profile opens (`ProfileCatalog`); the host only restarts it. When the new profile
 //!   can't start, the engine itself goes back to the one before, so the host needs no name or path.
 //! - The engine's stop is not a crash: it isn't counted by the watchdog, which does start the next engine.
-//! - Nothing of the old profile stays open: browser tabs, detached windows and the taskbar badge are cleared before
-//!   the page reloads. The page reloads even when the engine could not be stopped, so it never stays blocked.
+//! - Nothing of the old profile stays open: browsers close before the engine stops, because they would cover the
+//!   dialog; detached windows and the taskbar badge are cleared before the page reloads. The page reloads even when the engine could not be stopped, so it never stays blocked.
 //!
 //! @consumers `host_bridge.rs` (`engine.switch`), `lib.rs` (`spawn_engine_lifecycle`)
 
@@ -42,19 +42,22 @@ pub fn request(app: &tauri::AppHandle) -> Result<Value, String> {
                 .flush_ui(&app, Duration::from_millis(FLUSH_LIMIT_MS))
                 .await;
         }
+        // Browsers are drawn above the page, so an open one would cover the "Switching profile" dialog.
+        close_browsers(&app).await;
         // The watchdog sees the engine stop, starts the next one and calls `finish`.
         if let Err(err) = supervisor.quit_engine(DRAIN_MS).await {
             eprintln!("usagii: could not stop the engine to switch profiles: {err}");
             supervisor.keep_watching();
-            finish(&app);
+            finish(&app).await;
         }
     });
     Ok(json!({}))
 }
 
 /// Clears what belongs to the old profile and loads the window again.
-pub fn finish(app: &tauri::AppHandle) {
-    close_browser_tabs(app);
+pub async fn finish(app: &tauri::AppHandle) {
+    // Again, for one that was opened while the engine stopped.
+    close_browsers(app).await;
     for (label, window) in app.webview_windows() {
         if detached_pane::is_detached_window_label(&label) {
             let _ = window.close();
@@ -70,6 +73,11 @@ pub fn finish(app: &tauri::AppHandle) {
     if !reloaded {
         let _ = tauri::Emitter::emit_to(app, "main", ENGINE_STATUS_EVENT, "online");
     }
+}
+
+async fn close_browsers(app: &tauri::AppHandle) {
+    close_browser_tabs(app);
+    crate::close_single_preview(app).await;
 }
 
 fn close_browser_tabs(app: &tauri::AppHandle) {

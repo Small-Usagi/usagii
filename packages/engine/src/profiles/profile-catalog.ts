@@ -242,10 +242,14 @@ export class ProfileCatalog {
     return { ...profile };
   }
 
-  async delete(id: string): Promise<void> {
+  requireDeletable(id: string): void {
     this.find(id);
     if (id === DEFAULT_PROFILE_ID) throw new AppError('default_profile');
     if (id === this.openId || id === this.activeId) throw new AppError('profile_open');
+  }
+
+  async delete(id: string): Promise<void> {
+    this.requireDeletable(id);
     const folder = join(this.profilesDir, id);
     const aside = join(this.profilesDir, `${DELETED_PREFIX}${id}-${this.now()}`);
     const exists = existsSync(folder);

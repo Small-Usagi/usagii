@@ -23,6 +23,7 @@ import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { type ManagedChildHandle, ProcessRunner } from '../process/process-runner';
 import { addProjectEnv } from '../process/project-env';
 import { windowsPowerShellExe } from '../process/windows-cmd';
+import { addHarnessCommands } from '../profiles/harness-accounts';
 import { evaluatePermissionRules } from '../security/permission-rules';
 import { DisplayBatchScheduler } from '../stream/scheduler';
 
@@ -352,6 +353,7 @@ function buildSanitizedEnv(
   env.TERM = 'dumb';
   env.NO_COLOR = '1';
   addProjectEnv(env, profileEnv, cwd, distro);
+  if (!isWslPath(cwd, distro)) addHarnessCommands(env);
   return env;
 }
 

@@ -33,6 +33,7 @@ import {
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
 import { addProjectEnv } from '../../process/project-env';
+import { addHarnessAccount, requireSeparateAccount } from '../../profiles/harness-accounts';
 import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
@@ -1147,6 +1148,7 @@ export class AcpAdapter implements AdapterContract {
       this.options.worktreeRoot,
       this.options.distro,
     );
+    addHarnessAccount(env, this.options.launch.manifest.harnessId);
 
     let proc: ChildProcess;
     const spec = buildWorktreeSpawnSpec({
@@ -1155,6 +1157,7 @@ export class AcpAdapter implements AdapterContract {
       args: this.options.launch.args,
       distro: this.options.distro,
     });
+    requireSeparateAccount(spec.kind === 'wsl');
     // ACP `cwd` must be the path the agent sees: the Linux path inside WSL, not the UNC root.
     const cdIdx = spec.kind === 'wsl' ? spec.args.indexOf('--cd') : -1;
     const specCwd = cdIdx !== -1 ? spec.args[cdIdx + 1] : spec.cwd;

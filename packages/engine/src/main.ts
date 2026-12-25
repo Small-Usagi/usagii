@@ -44,6 +44,7 @@ import { EnginePipeServer } from './pipe-server';
 import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
+import { useHarnessAccounts } from './profiles/harness-accounts';
 import { ProfileCatalog } from './profiles/profile-catalog';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ModelFacts } from './providers/model-facts';
@@ -181,6 +182,7 @@ async function main(): Promise<void> {
     });
     // Terminals, checks and chats all find Usagii's own copies here, before any other.
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
+    useHarnessAccounts(profiles.openId, dirname(path));
     rememberAcpAnswers(join(profiles.sharedDir, 'harness-checks.json'));
     // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
     registry.waitFor(probeInstalledHarnesses(registry));
@@ -445,6 +447,7 @@ async function main(): Promise<void> {
 
     server = new EnginePipeServer({
       pipeName,
+      profileId: profiles.openId,
       appearance,
       chat,
       workspace,

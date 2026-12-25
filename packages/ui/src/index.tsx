@@ -23,6 +23,7 @@ import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
+import { openProfileStorage, storageProfile } from './lib/profile-storage';
 import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
 import { installSpringTokens } from './primitives/motion/springs';
 import { paneRegistry } from './registries';
@@ -116,7 +117,23 @@ function clearBootShell(): void {
   root.replaceChildren();
 }
 
+/**
+ * Gives the window the open profile's stored state before the app reads it. Only someone with more than one profile
+ * waits for the engine here; a switch reloads the window when the engine is already up.
+ */
+async function openStoredProfile(): Promise<void> {
+  if (!inTauri || detachedWindowLabel) return;
+  try {
+    const wait = storageProfile(localStorage) !== undefined;
+    const profileId = await invoke<string | null>('open_profile_id', { wait });
+    if (profileId) openProfileStorage(localStorage, profileId);
+  } catch (error) {
+    console.warn("the profile's window state could not be opened", error);
+  }
+}
+
 async function bootstrap(): Promise<() => void> {
+  await openStoredProfile();
   if (detachedWindowLabel && detachedPaneIpc) {
     const payload: DetachedWindowPayload | null = await detachedPaneIpc
       .getDetachedPayload(detachedWindowLabel)

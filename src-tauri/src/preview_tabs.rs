@@ -580,7 +580,7 @@ impl TabWindowManager {
             return Err("forbidden_target".to_string());
         }
         let main_dir = self.base_dir.join("main-webview2");
-        let preview_dir = crate::preview::preview_data_directory(&self.base_dir);
+        let preview_dir = crate::open_profile::open_browser_dir(&self.base_dir);
         crate::preview::validate_preview_data_directory(&main_dir, &preview_dir)?;
         let parsed = tauri::Url::parse(url).map_err(|_| "forbidden_target".to_string())?;
         let main_window = self
