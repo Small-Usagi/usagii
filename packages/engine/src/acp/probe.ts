@@ -254,10 +254,24 @@ function createDefaultCheckAuth(
       return 'unknown';
     }
     if (harnessId === 'opencode') {
-      const res = await runCliCommand(binaryPath, ['auth', 'list'], safeEnv);
+      // Without `--standalone`, OpenCode 2 starts its background service, which resumes every session that looks
+      // interrupted, including ones another OpenCode server is still running.
+      // OpenCode 1 has neither. The private server takes seconds.
+      let res = await runCliCommand(
+        binaryPath,
+        ['auth', 'list', '--standalone'],
+        safeEnv,
+        ADAPTER_AUTH_TIMEOUT_MS,
+      );
+      if (res && res.exitCode !== 0 && /unknown arg/i.test(`${res.stdout}\n${res.stderr}`)) {
+        res = await runCliCommand(binaryPath, ['auth', 'list'], safeEnv);
+      }
       if (res?.exitCode !== 0) return 'unknown';
       const output = res.stdout.trim();
-      if (output.length === 0 || /0 credentials|no credentials/i.test(output)) {
+      if (
+        output.length === 0 ||
+        /\b0 credentials|no credentials|no authenticated integrations/i.test(output)
+      ) {
         return 'auth_required';
       }
       return 'authenticated';

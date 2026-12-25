@@ -91,9 +91,10 @@ export function parsePiSignIn(
 const PARTNER_CLI: Readonly<Record<string, PartnerCli>> = {
   opencode: {
     candidates: ['opencode.exe', 'opencode'],
-    statusArgs: () => ['auth', 'list', '--format', 'json'],
+    // `--standalone`: never start the background service, which resumes sessions other servers are running.
+    statusArgs: () => ['auth', 'list', '--format', 'json', '--standalone'],
     parseStatus: parseOpenCodeSignIn,
-    modelArgs: () => ['models'],
+    modelArgs: () => ['models', '--standalone'],
     parseModels: (stdout, signIn) =>
       stdout
         .split(/\r?\n/)
