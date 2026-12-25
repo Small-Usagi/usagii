@@ -50,10 +50,15 @@ pub fn request(app: &tauri::AppHandle) -> Result<Value, String> {
             Some(pid) => supervisor.quit_engine_if_pid(pid, DRAIN_MS).await,
             None => supervisor.quit_engine(DRAIN_MS).await.map(|()| true),
         };
-        if let Err(err) = quit_result {
-            if old_pid.is_none() || supervisor.engine_pid() == old_pid {
-                eprintln!("usagii: could not stop the engine to switch profiles: {err}");
-                supervisor.keep_watching();
+        match quit_result {
+            Ok(true) => {}
+            // The replacement engine is already running; complete the switch if the watchdog didn't.
+            Ok(false) => finish(&app).await,
+            Err(err) => {
+                if old_pid.is_none() || supervisor.engine_pid() == old_pid {
+                    eprintln!("usagii: could not stop the engine to switch profiles: {err}");
+                    supervisor.keep_watching();
+                }
                 finish(&app).await;
             }
         }
@@ -62,7 +67,13 @@ pub fn request(app: &tauri::AppHandle) -> Result<Value, String> {
 }
 
 /// Clears what belongs to the old profile and loads the window again.
+/// Idempotent: only the first caller that clears `switching` performs the reload.
 pub async fn finish(app: &tauri::AppHandle) {
+    if let Some(status) = app.try_state::<EngineStatusState>() {
+        if !status.end_switch() {
+            return;
+        }
+    }
     // Again, for one that was opened while the engine stopped.
     close_browsers(app).await;
     for (label, window) in app.webview_windows() {
@@ -71,9 +82,6 @@ pub async fn finish(app: &tauri::AppHandle) {
         }
     }
     let _ = crate::attention::badge(app, &json!({ "count": 0 }));
-    if let Some(status) = app.try_state::<EngineStatusState>() {
-        status.end_switch();
-    }
     let reloaded = app
         .get_webview("main")
         .is_some_and(|webview| webview.reload().is_ok());

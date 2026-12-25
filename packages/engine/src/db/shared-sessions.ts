@@ -17,6 +17,8 @@ export interface SharedSessionsPlace {
   readonly profiles: readonly string[];
   readonly blobsDir: string;
   readonly sharedBlobsDir: string;
+  /** Read-only fallback for shared blobs written before `shared-blobs` existed; never deleted from. */
+  readonly legacySharedBlobsDir?: string;
 }
 
 /** What a database remembers of one shared session. */
@@ -223,13 +225,19 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
       return digest;
     }
   };
+  const takeFrom = (sharedDir: string, digest: string): boolean => {
+    if (copyFile(sharedDir, place.blobsDir, digest)) return true;
+    const from = join(sharedDir, 'text');
+    if (!existsSync(join(from, digest))) return false;
+    mkdirSync(join(place.blobsDir, 'text'), { recursive: true });
+    return copyFile(from, join(place.blobsDir, 'text'), digest);
+  };
   const takeBlobs = (json: unknown): void => {
     for (const digest of digestsIn(json)) {
-      if (copyFile(place.sharedBlobsDir, place.blobsDir, digest)) continue;
-      const from = join(place.sharedBlobsDir, 'text');
-      if (!existsSync(join(from, digest))) continue;
-      mkdirSync(join(place.blobsDir, 'text'), { recursive: true });
-      copyFile(from, join(place.blobsDir, 'text'), digest);
+      if (takeFrom(place.sharedBlobsDir, digest)) continue;
+      if (place.legacySharedBlobsDir && place.legacySharedBlobsDir !== place.blobsDir) {
+        takeFrom(place.legacySharedBlobsDir, digest);
+      }
     }
   };
   const outgoing = (text: string): string => (DIGEST_RE.test(text) ? shareBlob(text) : text);

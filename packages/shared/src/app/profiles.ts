@@ -78,15 +78,15 @@ const profileListSchema = z.strictObject({
   /** The groups only the open profile uses. Missing while no settings are shared. */
   ownSettings: z.array(settingsGroupSchema).max(SETTINGS_GROUPS.length).optional(),
   /** Ids of the projects every profile has. Missing together with `ownSettings`. */
-  sharedProjects: z.array(z.string().min(1).max(128)).max(1000).optional(),
+  sharedProjects: z.array(z.string().min(1).max(128)).optional(),
   /** Those of them whose sessions all profiles have too. */
-  sharedSessions: z.array(z.string().min(1).max(128)).max(1000).optional(),
+  sharedSessions: z.array(z.string().min(1).max(128)).optional(),
 });
 export type ProfileList = z.infer<typeof profileListSchema>;
 
 /** What a switch would stop: chats at work, by id, and open terminals (dev servers run in one). */
 const profileWorkSchema = z.strictObject({
-  chats: z.array(z.string().min(1).max(128)).max(1000),
+  chats: z.array(z.string().min(1).max(128)),
   terminals: z.int().nonnegative(),
 });
 export type ProfileWork = z.infer<typeof profileWorkSchema>;

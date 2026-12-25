@@ -197,9 +197,9 @@ impl EngineStatusState {
             .swap(true, std::sync::atomic::Ordering::SeqCst)
     }
 
-    fn end_switch(&self) {
+    fn end_switch(&self) -> bool {
         self.switching
-            .store(false, std::sync::atomic::Ordering::SeqCst);
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
     }
 
     fn is_switching(&self) -> bool {
@@ -432,7 +432,11 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     if let Some(status) = app.try_state::<EngineStatusState>() {
                         status.set_reconnecting(false);
                     }
-                    if switching {
+                    let switching_now = switching
+                        || app
+                            .try_state::<EngineStatusState>()
+                            .is_some_and(|status| status.is_switching());
+                    if switching_now {
                         profile_switch::finish(&app).await;
                     } else {
                         let _ =

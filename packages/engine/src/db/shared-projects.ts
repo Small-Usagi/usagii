@@ -88,7 +88,12 @@ export function createSharedProjects(db: Database, now: () => number) {
         if (keyOf(row) === target) return true;
         if (row.distro !== project.distro) return false;
         const main = mainCheckoutOf(projectFolder(row.root_path, row.distro));
-        if (main !== null) return keyOf({ root_path: main, distro: row.distro }) === target;
+        if (main !== null) {
+          return (
+            keyOf({ root_path: main, distro: row.distro }) === target ||
+            keyOf({ root_path: projectFolder(main, row.distro), distro: row.distro }) === target
+          );
+        }
         return pathKey(row.root_path).startsWith(beside);
       });
   };

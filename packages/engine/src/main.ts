@@ -181,6 +181,7 @@ async function main(): Promise<void> {
         profiles: allProfiles.list().map((profile) => profile.id),
         blobsDir: join(dirname(path), 'blobs'),
         sharedBlobsDir: allProfiles.sharedBlobsDir,
+        legacySharedBlobsDir: join(allProfiles.sharedDir, 'blobs'),
       }),
       isDefault: profiles.openId === DEFAULT_PROFILE_ID,
     });

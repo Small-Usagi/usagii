@@ -57,9 +57,7 @@ export const IMPORT_METHODS = {
   'import.homes': appMethod(
     z.strictObject({}),
     z.strictObject({
-      projects: z
-        .record(z.string().min(1).max(128), z.array(z.string().min(1).max(128)).max(10_000))
-        .refine((value) => Object.keys(value).length <= 1000, 'too many projects'),
+      projects: z.record(z.string().min(1).max(128), z.array(z.string().min(1).max(128))),
     }),
   ),
 } as const satisfies AppMethodMap;
