@@ -10,11 +10,14 @@
 //! - `update.install` does nothing slow before it stops the engine, so no agent can start unseen.
 //! - A copy without a public key in `tauri.conf.json` can't update itself. A debug build downloads and checks, but
 //!   never installs.
+//! - `update.status` says `opening` once per run of Usagii. The engine also restarts after a crash or for another
+//!   profile, and nothing may install by itself then.
 //! - Not reachable from the webview: the plugin's own commands are in no capability.
 //!
 //! @consumers `host_bridge.rs`, `packages/engine/src/app/update-installer.ts`
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -30,6 +33,8 @@ const RELEASES: &str = "https://github.com/Small-Usagi/usagii/releases/download"
 pub struct UpdaterState {
     cancel: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     prepared: Mutex<Option<Prepared>>,
+    /// Set by the first engine that asks. A later one started while Usagii was open.
+    opened: AtomicBool,
 }
 
 /// A checked installer, ready to run.
@@ -55,6 +60,7 @@ pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Val
             Ok(json!({
                 "enabled": public_key(app).is_some(),
                 "webview": tauri::webview_version().ok(),
+                "opening": !app.state::<UpdaterState>().opened.swap(true, Ordering::SeqCst),
                 "waiting": folder(app).and_then(|dir| waiting_version(&dir, &current)),
             }))
         }

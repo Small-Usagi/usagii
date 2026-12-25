@@ -41,6 +41,7 @@ function fakeInstaller(
     backupFails?: boolean;
     stallMs?: number;
     prepare?: () => Promise<void>;
+    opening?: boolean;
   } = {},
 ) {
   const requests: string[] = [];
@@ -57,6 +58,7 @@ function fakeInstaller(
             enabled: true,
             webview: '144.0',
             waiting: options.waiting,
+            opening: options.opening ?? true,
           } as T);
         }
         if (kind === 'update.prepare') {
@@ -208,6 +210,32 @@ describe('installing', () => {
     t.installer.dispose();
   });
 
+  test('installs by itself only while Usagii opens, and never late', async () => {
+    const open = fakeInstaller({ waiting: '0.2.0', opening: false });
+    await open.installer.start();
+    await open.installer.installAtOpening();
+    expect(open.requests).toEqual(['update.status']);
+    expect(open.installer.state().phase).toBe('ready');
+    open.installer.dispose();
+
+    const offline = fakeInstaller({
+      waiting: '0.2.0',
+      prepare: () => Promise.reject(new AppError('host_timeout')),
+    });
+    await offline.installer.start();
+    await offline.installer.installAtOpening();
+    expect(offline.installer.state().phase).toBe('ready');
+    expect(offline.requests).not.toContain('backup');
+    offline.installer.dispose();
+
+    const opening = fakeInstaller({ waiting: '0.2.0' });
+    await opening.installer.start();
+    void opening.installer.installAtOpening();
+    await Bun.sleep(5);
+    expect(opening.requests.slice(1)).toEqual(['update.prepare', 'backup', 'update.install']);
+    opening.installer.dispose();
+  });
+
   test('offline or refused while preparing: no backup, nothing installed', async () => {
     for (const [code, phase] of [
       ['host_failed', 'failed'],
@@ -220,7 +248,7 @@ describe('installing', () => {
       await t.installer.start();
       await t.installer.install('now');
       expect(t.installer.state().phase).toBe(phase);
-      expect(t.requests).toEqual(['update.status', 'update.prepare']);
+      expect(t.requests).toEqual(['update.status', 'update.prepare', 'update.cancel']);
       t.installer.dispose();
     }
   });
@@ -277,6 +305,42 @@ describe('channels', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+
+  test('installing automatically looks and downloads as soon as it is switched on', async () => {
+    const router = new AppRouter();
+    const t = fakeInstaller();
+    await t.installer.start();
+    const value = { ...UPDATE_SETTINGS_DEFAULTS, install: 'ask' as 'ask' | 'auto' };
+    let change = (): void => {};
+    let checks = 0;
+    const updates = attachUpdates({
+      router,
+      version: '0.1.0',
+      fetchLatest: async () => {
+        checks += 1;
+        return { status: 'available', version: '0.2.0', url: 'https://example.com' };
+      },
+      openUrl: async () => {},
+      settings: {
+        get: async () => value,
+        onChange: (_key: string, listener: () => void) => {
+          change = listener;
+          return () => {};
+        },
+      } as unknown as Parameters<typeof attachUpdates>[0]['settings'],
+      installer: t.installer,
+    });
+    change();
+    await Bun.sleep(5);
+    expect(checks).toBe(0);
+    value.install = 'auto';
+    change();
+    await Bun.sleep(5);
+    expect(checks).toBe(1);
+    expect(t.installer.state()).toMatchObject({ phase: 'downloading', version: '0.2.0' });
+    updates.dispose();
+    t.installer.dispose();
   });
 
   test('going back to Stable drops the beta that was found and downloaded', async () => {

@@ -51,7 +51,7 @@ nobody can, so it needs a backup outside GitHub.
 4. Put the content of `usagii.key.pub` in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. This one is public.
 5. Delete `usagii.key` from the computer.
 
-Until step 4 a copy of Usagii finds new versions but opens the download page instead of installing them, and
+Without step 4 a copy of Usagii finds new versions but opens the download page instead of installing them, and
 `release.yml` stops before building.
 
 ## What a tag does

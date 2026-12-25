@@ -5,6 +5,7 @@ import {
   parseReleaseNotes,
   type UpdateCheck,
   type UpdateRelease,
+  type UpdateSettings,
   type UpdatesCheckStatus,
 } from '@usagii/shared';
 import changelog from '../../../../CHANGELOG.md' with { type: 'text' };
@@ -42,6 +43,10 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   const b = current.trim().replace(/^v/, '');
   return VERSION_RE.test(a) && VERSION_RE.test(b) && Bun.semver.order(a, b) > 0;
 }
+
+/** Installing automatically needs someone to look, so it looks every day too. */
+const looksDaily = (settings: Pick<UpdateSettings, 'automatic' | 'install'>): boolean =>
+  settings.automatic || settings.install === 'auto';
 
 /** Our tags carry a `-` exactly when they are pre-releases (`release.yml`). */
 const isPrerelease = (version: string): boolean => version.includes('-');
@@ -170,17 +175,26 @@ export function attachUpdates(deps: AttachUpdatesDeps): {
     return { checkId };
   };
   const followChannel = async (): Promise<void> => {
-    const { channel, automatic } = await deps.settings.get('updates');
+    const settings = await deps.settings.get('updates');
+    const { channel } = settings;
     if (channel === 'stable' && isPrerelease(installer.state().version ?? '')) installer.discard();
     if (!checkedChannel || checkedChannel === channel) return;
     checkedChannel = undefined;
     last = undefined;
     releases = [];
     // "When I ask" stays true: only a check that was already running starts over.
-    if (automatic || checking) check();
+    if (looksDaily(settings) || checking) check();
+  };
+  const follow = async (): Promise<void> => {
+    await followChannel();
+    const settings = await deps.settings.get('updates');
+    if (checking || !looksDaily(settings)) return;
+    // Just switched on: look now, or download what was already found, instead of a day later.
+    const found = last?.status === 'available' && installer.state().phase === 'none';
+    if (!last || (found && installer.canInstall && settings.install === 'auto')) check();
   };
   const stopFollowing = deps.settings.onChange('updates', () => {
-    followChannel().catch((error) => console.warn('[updates] could not follow the channel', error));
+    follow().catch((error) => console.warn('[updates] could not follow the settings', error));
   });
   router.handle('updates.check', check);
   router.handle('updates.download', () => {
@@ -255,19 +269,19 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
   const run = (): void => {
     void ctx.settings
       .get('updates')
-      .then(({ automatic }) => {
-        if (automatic) check();
+      .then((settings) => {
+        if (looksDaily(settings)) check();
       })
       .catch(() => undefined);
   };
-  // Automatic updates are installed as Usagii opens, before anyone has started working.
+  // Automatic updates are installed as Usagii opens, never while someone is using it.
   void installer
     .start()
     .then(async () => {
       // The channel may have changed since the download, for example while Usagii had another profile open.
       await followChannel();
-      if (installer.state().phase !== 'ready') return;
-      if ((await ctx.settings.get('updates')).install === 'auto') await installer.install('now');
+      if ((await ctx.settings.get('updates')).install === 'auto')
+        await installer.installAtOpening();
     })
     .catch((error) => console.warn('[updates] could not install at start', error));
   const first = setTimeout(run, 30_000);

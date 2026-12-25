@@ -10,6 +10,7 @@ import {
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
+import { UpdateTitlebarButton } from '../src/features/updates/UpdateTitlebarButton';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
@@ -34,7 +35,11 @@ const RELEASES = [
 const settle = (): Promise<void> => flushMacrotasks(2);
 
 function mount(
-  options: { page?: 'updates' | 'about'; canInstall?: boolean; updatedFrom?: string } = {},
+  options: {
+    page?: 'updates' | 'about' | 'titlebar';
+    canInstall?: boolean;
+    updatedFrom?: string;
+  } = {},
 ) {
   const info: { last?: UpdateCheck; state: UpdateState } = { state: { phase: 'none', working: 0 } };
   const [updates, setUpdates] = createSignal<UpdateSettings>(UPDATE_SETTINGS_DEFAULTS);
@@ -149,7 +154,11 @@ function mount(
     <AppRpcContext value={rpc}>
       <AppSettingsContext value={settings}>
         <PrimitiveI18nProvider i18n={i18n}>
-          {options.page === 'about' ? (
+          {options.page === 'titlebar' ? (
+            <UpdateTitlebarButton
+              onOpen={() => calls.push({ method: 'go to updates', params: {} })}
+            />
+          ) : options.page === 'about' ? (
             <AboutPage onOpenUpdates={() => calls.push({ method: 'go to updates', params: {} })} />
           ) : (
             <UpdatesPage
@@ -258,8 +267,34 @@ describe('UpdatesPage', () => {
     await settle();
     expect(page.settingSaves).toEqual([
       { key: 'updates', patch: { automatic: true } },
-      { key: 'updates', patch: { install: 'auto' } },
+      { key: 'updates', patch: { install: 'auto', automatic: true } },
     ]);
+    // Only looking when asked can't go with installing by itself.
+    fireEvent.click(page.view.getByRole('button', { name: 'When I ask' }));
+    await settle();
+    expect(page.settingSaves.at(-1)).toEqual({
+      key: 'updates',
+      patch: { automatic: false, install: 'ask' },
+    });
+  });
+
+  test('the title bar shows a found or ready update, and only leads to its page', async () => {
+    const page = mount({ page: 'titlebar' });
+    await settle();
+    expect(page.view.queryByRole('button')).toBeNull();
+    page.emit('updates.checked', { checkId: 'daily', ...FOUND });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Version 0.2.0 is here' }));
+    expect(page.calls.at(-1)).toEqual({ method: 'go to updates', params: {} });
+    expect(page.calls.some(({ method }) => /download|install/.test(method))).toBe(false);
+    page.emit('updates.state', { phase: 'downloading', version: '0.2.0', working: 0 });
+    await settle();
+    expect(page.view.queryByRole('button')).toBeNull();
+    page.emit('updates.state', { phase: 'ready', version: '0.2.0', working: 1 });
+    await settle();
+    expect(
+      page.view.queryByRole('button', { name: 'Version 0.2.0 is ready to install.' }),
+    ).not.toBeNull();
   });
 
   test('About names the version and hands its details to a problem report', async () => {
