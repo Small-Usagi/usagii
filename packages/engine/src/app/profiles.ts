@@ -1,8 +1,9 @@
 import { dirname } from 'node:path';
-import type { ProfileList } from '@usagii/shared';
+import type { ProfileList, SettingsGroup } from '@usagii/shared';
 import { stopAccountPrograms } from '../profiles/harness-accounts';
 import type { ProfileCatalog } from '../profiles/profile-catalog';
 import { ProfileSwitcher, type ProfileSwitcherDeps } from '../profiles/profile-switcher';
+import { reloadSettingsGroup, type SharedSettings } from '../profiles/shared-settings';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import type { AppRouter } from './router';
 
@@ -11,6 +12,7 @@ import type { AppRouter } from './router';
  * @invariants Registers `profiles.*` over one `ProfileCatalog` and emits `profiles.changed` after every change.
  * Creating a profile never opens it; `profiles.switch` does, through one `ProfileSwitcher`. Deleting one first removes
  * its API keys and browser data, so a failure leaves a profile that can be deleted again and never a lost key.
+ * Creating the first other profile starts sharing Default's settings.
  * @consumers `registerProfilesFeature`, `packages/engine/test/profile-catalog.test.ts`
  */
 export function attachProfiles(
@@ -19,6 +21,9 @@ export function attachProfiles(
   deps: Pick<ProfileSwitcherDeps, 'work' | 'restart'> & {
     /** Removes the API keys and browser data the desktop host keeps for a profile. */
     readonly forget: (id: string) => Promise<unknown>;
+    readonly shared: Pick<SharedSettings, 'own' | 'open' | 'setOwn'>;
+    /** The shared values of this group came back into the open profile. */
+    readonly onSharedAgain: (group: SettingsGroup) => Promise<void>;
   },
 ): ProfileSwitcher {
   const list = (): ProfileList => ({
@@ -26,13 +31,16 @@ export function attachProfiles(
     openId: catalog.openId,
     ...(switcher.waitingFor ? { waitingFor: switcher.waitingFor } : {}),
     ...(catalog.failedId ? { failedId: catalog.failedId } : {}),
+    ...(deps.shared.own ? { ownSettings: [...deps.shared.own] } : {}),
   });
   const changed = (): void => router.emit('profiles.changed', list());
   const switcher = new ProfileSwitcher({ ...deps, catalog, onChange: changed });
 
   router.handle('profiles.list', list);
-  router.handle('profiles.create', (look) => {
+  router.handle('profiles.create', async (look) => {
     const profile = catalog.create(look);
+    // The first other profile: from now on there is someone to share Default's settings with.
+    if (catalog.list().length === 2) await deps.shared.open('restart');
     changed();
     return { profile };
   });
@@ -59,6 +67,12 @@ export function attachProfiles(
     switcher.cancel();
     return {};
   });
+  router.handle('profiles.setOwnSettings', async ({ group, own }) => {
+    await deps.shared.setOwn(group, own);
+    if (!own) await deps.onSharedAgain(group);
+    changed();
+    return {};
+  });
   router.handle('profiles.dismissFailed', () => {
     catalog.dismissFailed();
     changed();
@@ -72,6 +86,8 @@ export function registerProfilesFeature(ctx: AppFeatureContext): AppFeatureHandl
     work: ctx.profileWork,
     restart: () => ctx.host.request('engine.switch'),
     forget: (id) => ctx.host.request('profile.forget', { id }),
+    shared: ctx.sharedSettings,
+    onSharedAgain: (group) => reloadSettingsGroup(group, ctx),
   });
   return { dispose: () => switcher.dispose() };
 }

@@ -23,7 +23,7 @@ import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-foll
 
 const FILTER_META_KEY = 'thread_list_filter';
 const SPLIT_CMD_PREFIX = 'split_cmd:';
-const AUTO_TITLES_META_KEY = 'auto_generate_thread_titles';
+export const AUTO_TITLES_META_KEY = 'auto_generate_thread_titles';
 const RECAP_DISMISSED_PREFIX = 'recap_dismissed:';
 
 interface RawEventRow {

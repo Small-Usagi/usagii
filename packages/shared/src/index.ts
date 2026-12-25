@@ -187,6 +187,8 @@ export {
   type ProfileSwitchResult,
   type ProfileSwitchWhen,
   type ProfileWork,
+  SETTINGS_GROUPS,
+  type SettingsGroup,
 } from './app/profiles';
 export {
   type ContextPreview,

@@ -10,6 +10,7 @@ import {
   ProfileNotes,
   ProfileSwitcher,
 } from '../src/features/profiles/ProfileSwitcher';
+import { SettingsScope } from '../src/features/profiles/SettingsScope';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
@@ -74,6 +75,10 @@ function setup(
         const profile = { ...WORK, ...params, id: 'p-new' } as Profile;
         push({ profiles: [...state.profiles, profile] });
         return { profile };
+      }
+      if (method === 'profiles.setOwnSettings') {
+        const others = (state.ownSettings ?? []).filter((group) => group !== params.group);
+        push({ ownSettings: params.own ? [...others, params.group as never] : others });
       }
       if (method === 'profiles.delete') {
         push({ profiles: state.profiles.filter((profile) => profile.id !== params.id) });
@@ -286,5 +291,77 @@ describe('where harnesses sign in', () => {
     const view = await show(setup(), Notes);
     expect(view.container.textContent).toContain('You are in Default.');
     expect(view.container.textContent?.match(/may sign you out/g)).toHaveLength(1);
+  });
+});
+
+describe('what a settings page applies to', () => {
+  const shared: ProfileList = { profiles: [DEFAULT, WORK], openId: WORK.id, ownSettings: [] };
+  const draw = async (fake: Fake, page: string) => {
+    let reloads = 0;
+    const view = await show(fake, () => (
+      <SettingsScope page={page} onSharedAgain={() => (reloads += 1)} />
+    ));
+    return { view, reloads: () => reloads };
+  };
+
+  test('keeps a page to the open profile, and loads the shared values when that is given up', async () => {
+    const fake = setup(shared);
+    const { view, reloads } = await draw(fake, 'notifications');
+    const toggle = view.getByRole('switch', { name: 'Only for Work' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(view.container.textContent).toContain('show in all your profiles');
+    fireEvent.click(toggle);
+    await settle();
+    expect(fake.calls.at(-1)).toEqual(['setOwnSettings', { group: 'notifications', own: true }]);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(view.container.textContent).toContain('stay in Work');
+    expect(reloads()).toBe(0);
+    fireEvent.click(toggle);
+    await settle();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(reloads()).toBe(1);
+  });
+
+  test('shows the choice at once, and the last of several quick clicks wins', async () => {
+    const fake = setup(shared);
+    const { view, reloads } = await draw(fake, 'skills');
+    const toggle = view.getByRole('switch');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await settle();
+    expect(fake.calls.map(([, params]) => params.own)).toEqual([true, false]);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(reloads()).toBe(1);
+  });
+  test('says so when it did not work and leaves the switch alone', async () => {
+    const fake = setup(shared);
+    const { view } = await draw(fake, 'general');
+    expect(view.container.textContent).toContain('Covers General and Appearance.');
+    fake.refuseWith('failed');
+    fireEvent.click(view.getByRole('switch'));
+    await settle();
+    expect(view.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    expect(view.container.textContent).toContain("Couldn't change this");
+  });
+
+  test('settings about what agents may reach only say where they count', async () => {
+    const { view } = await draw(setup(shared), 'mcp');
+    expect(view.queryByRole('switch')).toBeNull();
+    expect(view.container.textContent).toContain('These settings only count in this profile.');
+  });
+
+  test('shows nothing with one profile, before sharing began, and on other pages', async () => {
+    const lists: [ProfileList, string][] = [
+      [{ profiles: [DEFAULT], openId: DEFAULT.id }, 'mcp'],
+      [{ profiles: [DEFAULT, WORK], openId: WORK.id }, 'general'],
+      [shared, 'usage'],
+    ];
+    for (const [list, page] of lists) {
+      const { view } = await draw(setup(list), page);
+      expect(view.container.textContent).toBe('');
+      view.unmount();
+    }
   });
 });

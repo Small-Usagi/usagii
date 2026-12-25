@@ -5,6 +5,7 @@ import type {
   ProfileList,
   ProfileSwitchWhen,
   ProfileWork,
+  SettingsGroup,
 } from '@usagii/shared';
 import { createContext, useContext } from 'solid-js';
 import { AppCallError, type AppRpc } from './app-rpc';
@@ -80,6 +81,10 @@ export interface ProfileSession {
   remove(id: string): Promise<void>;
   /** Whether signing in to this harness may sign the user out in another profile. */
   mayShareSignIn(harnessId: string): boolean;
+  /** Whether the open profile keeps this group to itself; `undefined` while no settings are shared. */
+  ownSettings(group: SettingsGroup): boolean | undefined;
+  /** Rejects with `AppCallError`. */
+  setOwnSettings(group: SettingsGroup, own: boolean): Promise<void>;
   /** True once after "Create and switch", in the profile that was created. */
   takeOpenProviders(): boolean;
   dispose(): void;
@@ -187,6 +192,10 @@ export function createProfileSession(
     },
     mayShareSignIn: (harnessId) =>
       (state()?.profiles.length ?? 0) > 1 && MAY_SHARE_SIGN_IN.has(harnessId),
+    ownSettings: (group) => state()?.ownSettings?.includes(group),
+    setOwnSettings: async (group, own) => {
+      await rpc.call('profiles.setOwnSettings', { group, own });
+    },
     takeOpenProviders: () => {
       if (arrivedFor === undefined || arrivedFor !== state()?.openId) return false;
       arrivedFor = undefined;

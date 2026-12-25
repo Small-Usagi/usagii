@@ -8,6 +8,7 @@ import type { SubagentOrchestrator } from '../orchestrator/subagent-orchestrator
 import type { BrowserAgentService } from '../preview/browser-agent-service';
 import type { ProcessRunner } from '../process/process-runner';
 import type { ProfileCatalog } from '../profiles/profile-catalog';
+import type { SharedSettings } from '../profiles/shared-settings';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { ProviderRegistryService } from '../providers/service';
 import type { DurableChatService } from '../turns/durable-chat';
@@ -47,6 +48,7 @@ export interface AppFeatureContext {
   /** Path of the engine's database; feature files belong in folders next to it. */
   readonly dbPath: string;
   readonly profiles: ProfileCatalog;
+  readonly sharedSettings: SharedSettings;
   /** What stopping the engine would interrupt. */
   readonly profileWork: () => ProfileWork;
   /** Owner of every chat in that database. */

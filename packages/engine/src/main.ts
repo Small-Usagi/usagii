@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { delimiter, dirname, join } from 'node:path';
 import type { ProjectRecord } from '@usagii/shared';
+import { DEFAULT_PROFILE_ID } from '@usagii/shared';
 import { checkHarnessesAtStart } from './acp/custom-harnesses';
 import { HarnessModels } from './acp/harness-models';
 import { rememberAcpAnswers } from './acp/probe';
@@ -47,6 +48,7 @@ import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { useHarnessAccounts } from './profiles/harness-accounts';
 import { ProfileCatalog } from './profiles/profile-catalog';
+import { SharedSettings } from './profiles/shared-settings';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ModelFacts } from './providers/model-facts';
 import { PlanAccessService } from './providers/plan-access';
@@ -167,9 +169,16 @@ async function main(): Promise<void> {
     prepareProfilePath(path);
     void profiles.removeLeftovers();
     installEngineLog(join(dirname(path), 'logs'));
-    applyPendingRestore(path);
+    const wasRestored = applyPendingRestore(path);
     worker = new SqliteWorkerClient();
     const opened = await worker.open(path);
+    const sharedSettings = new SharedSettings({
+      worker,
+      path: profiles.sharedSettingsPath,
+      isDefault: profiles.openId === DEFAULT_PROFILE_ID,
+    });
+    // A restored backup brings its settings along; otherwise the shared ones are newer.
+    if (profiles.list().length > 1) await sharedSettings.open(wasRestored ? 'give' : 'take');
     if (shutdown) return;
 
     const userHint = readEnv('USERNAME') ?? readEnv('USER') ?? pipeName;
@@ -426,6 +435,7 @@ async function main(): Promise<void> {
       worker,
       dbPath: path,
       profiles,
+      sharedSettings,
       profileWork: () => ({
         chats: [...new Set([...chatService.activeThreadIds(), ...shellRunner.activeThreadIds()])],
         terminals: pty.openCount(),
