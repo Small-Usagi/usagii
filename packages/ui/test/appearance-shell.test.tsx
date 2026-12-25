@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import {
   type AppearanceSettings,
   type AppearanceState,
@@ -15,11 +14,8 @@ import {
   COLOR_TOKEN_VARS,
   type ColorTokenVar,
   DEFAULT_APPEARANCE_SETTINGS,
-  decodeMessage,
-  encodeMessage,
   evaluateThemeContrast,
   LOCKED_SAFETY_TOKENS,
-  PROTOCOL_VERSION,
   type ThemeColorMap,
   type ThemeSlotKind,
   type ThemeSnapshot,
