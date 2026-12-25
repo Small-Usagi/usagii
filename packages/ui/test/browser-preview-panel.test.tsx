@@ -679,7 +679,20 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       );
       await tabSession.captureSnapshot();
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
-      expect(view.container.querySelector('[data-preview-snapshot="true"]')).toBeNull();
+      const picture = () => view.container.querySelector('[data-preview-snapshot="true"]');
+      await waitFor(() => expect(picture()).toBeNull());
+
+      // While the pane slides in its clipping box, the page picture slides with it and the native view waits.
+      view.container.setAttribute('data-motion-clip', 'true');
+      const endSlide = trackLayoutMotion();
+      flush();
+      expect(slot.getAttribute('data-native-preview-hidden')).toBe('true');
+      expect(picture()).not.toBeNull();
+      view.container.removeAttribute('data-motion-clip');
+      endSlide();
+      await waitFor(() => expect(slot.getAttribute('data-native-preview-hidden')).toBe('false'));
+      expect(picture()).not.toBeNull();
+      await waitFor(() => expect(picture()).toBeNull());
 
       // Its edge colours stand behind the native view, and one resize refreshes them once.
       expect(

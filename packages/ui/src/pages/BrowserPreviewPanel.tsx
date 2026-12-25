@@ -80,6 +80,8 @@ export interface BrowserPreviewPanelProps {
 const NARROW_CHROME_PX = 480;
 // Size changes closer together than this count as one resize.
 const RESIZE_SETTLED_MS = 300;
+// How long the page picture stays after the native view is told to show, so nothing blank appears in between.
+const PICTURE_LINGER_MS = 250;
 
 const CHROME_ICON_BUTTON =
   'ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:cursor-not-allowed disabled:text-fg-disabled transition-colors duration-fast';
@@ -375,13 +377,21 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   };
 
   // While the split expands, restores or changes its shares, the native view moves with it on every frame.
-  // Left out while the pane slides inside a clipping box: native views can't be clipped, so those sync at the end.
+  // While the pane slides in or out inside a clipping box it can't: native views can't be clipped, so the page
+  // picture slides instead. That stays set while the pane is closed, so opening it doesn't show the native view
+  // at its final place before the frame gets there; the sync at the end of the slide clears it.
+  const slidesInClip = (): boolean => {
+    if (!slotRef?.closest(`[${MOTION_CLIP_ATTR}]`)) return false;
+    setClippedByMotion(true);
+    return true;
+  };
   const followLayoutMotion = (): void => {
+    slidesInClip();
     if (followRaf !== undefined || typeof requestAnimationFrame !== 'function') return;
     const step = (): void => {
       followRaf = undefined;
       if (layoutMotionCount() === 0 || isViewportFrozen()) return;
-      if (!props.hidden?.() && !slotRef?.closest(`[${MOTION_CLIP_ATTR}]`)) flushBounds();
+      if (!slidesInClip() && !props.hidden?.()) flushBounds();
       followRaf = requestAnimationFrame(step);
     };
     followRaf = requestAnimationFrame(step);
@@ -488,6 +498,17 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       else props.session.setCoveredByOverlay(covered);
     },
   );
+  const [pictureShown, setPictureShown] = createSignal(true);
+  createEffect(isNativeHidden, (nativeHidden) => {
+    if (nativeHidden) {
+      setPictureShown(true);
+      return;
+    }
+    const timer = setTimeout(() => setPictureShown(false), PICTURE_LINGER_MS);
+    return () => clearTimeout(timer);
+  });
+  const pictureUrl = () =>
+    isNativeHidden() || pictureShown() ? props.chrome?.session.snapshotUrl() : undefined;
   const errorText = () => {
     const code = props.session.errorCode();
     return code ? t(previewErrorKey(code)) : undefined;
@@ -750,7 +771,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         >
           <Show
             when={
-              !isNativeHidden() && !props.chrome?.session.device()
+              !isNativeHidden() && !pictureUrl() && !props.chrome?.session.device()
                 ? props.chrome?.session.snapshotUrl()
                 : undefined
             }
@@ -778,7 +799,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             )}
           </Show>
           <Show
-            when={isNativeHidden() ? props.chrome?.session.snapshotUrl() : undefined}
+            when={pictureUrl()}
             fallback={
               <Show
                 when={hasChrome()}
