@@ -223,12 +223,13 @@ test('New session in a project opens its draft without creating a session; both 
     `explore:${worktreePath}`,
   ];
   await waitFor(() => expect(newInBravo.disabled).toBe(false));
-  expect(operations.slice(2)).toEqual(checkout);
+  await waitFor(() => expect(operations.slice(2)).toEqual(checkout));
 
   fireEvent.click(view.getByRole('button', { name: 'New project' }));
   fireEvent.click(view.getByRole('menuitem', { name: 'New worktree session' }));
   await waitFor(() => expect(newInBravo.disabled).toBe(false));
-  expect(operations.slice(6)).toEqual(checkout);
+  // The same checkout again: the side panels already show it.
+  expect(operations.slice(6)).toEqual(checkout.slice(0, 3));
 });
 
 test('a git log reply for a superseded project selection is dropped', async () => {

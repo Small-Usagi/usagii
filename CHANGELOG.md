@@ -20,7 +20,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - Updates & Backup has a new look, with your backups on a calendar strip.
 - **Look inside a chip before you send.** Click a file or other context chip in your message for its size, hidden secrets and first lines.
 - While the agent works, the send button tells you which key queues your message and which steers.
+- **See why a check failed.** The result of your check command now sits under the reply it belongs to. Click it for the output.
 
 ### Fixed
 
+- **Side panels follow the open chat.** Files, Git and the project panel now switch to the project or worktree of the chat you open.
 - The sidebar now shows all your chats. Before, only the 64 newest ones appeared.

@@ -590,29 +590,35 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'Compact 9999px status pill showing automated verification results (running with OrbitalIconSpinner, passed, failed, or cancelled).',
+      'What the check command said, as the same card as the tool calls, under the reply it belongs to. Opens in place to the command, its output and exit code.',
     guidelines: {
       doUse: [
         "Show it after automated checks run on a turn's changes.",
-        'Keep the summary short: it shows on hover over the pill, and the block has no link to full results.',
+        'Leave it closed: the label says what happened, a click shows the output.',
       ],
       avoid: ['Showing it when no checks ran.', 'Using it for general status; use a Badge.'],
     },
     importStatement: "import { AutoVerifyReceiptBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/blocks/AutoVerifyReceipt.tsx',
-    keywords: ['verify', 'receipt', 'tests', 'status', 'pill'],
+    keywords: ['verify', 'receipt', 'tests', 'status', 'card'],
     props: [
       {
         name: 'status',
-        type: '"running" | "passed" | "failed" | "cancelled"',
+        type: '"running" | "passed" | "failed" | "skipped"',
         description: 'Current verification state.',
       },
       { name: 'command', type: 'string', description: 'Verification command executed.' },
-      { name: 'summary', type: 'string', description: 'One-line outcome summary.' },
+      {
+        name: 'summary',
+        type: 'string',
+        description: 'One-line outcome, shown when there is no output.',
+      },
+      { name: 'diagnostics', type: 'string', description: 'Output of a failed command.' },
+      { name: 'fixing', type: 'boolean', description: 'The agent is fixing this failure now.' },
       {
         name: 'attempt / maxRetries',
         type: 'number',
-        description: 'Retry counter shown when self-heal retries are configured.',
+        description: 'Which try this was, shown from the second one on.',
       },
     ],
     playground: () => {
@@ -627,14 +633,20 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
               attempt: 1,
               maxRetries: 2,
               command: 'bun run verify:changed',
+              willRetry: true,
+              fixing: true,
+              exitCode: status() === 'failed' ? 1 : 0,
+              durationMs: 41_000,
+              startedAt: Date.now(),
+              ...(status() === 'failed'
+                ? {
+                    diagnostics: 'badge.test.tsx:12\nexpected "New", received ""\n\n1 test failed.',
+                  }
+                : {}),
               summary:
                 status() === 'passed'
-                  ? '42 tests passed in 1.8s'
-                  : status() === 'running'
-                    ? 'Running changed UI specs…'
-                    : status() === 'failed'
-                      ? '1 assertion failed in badge.test.tsx'
-                      : 'Cancelled by user',
+                  ? '[check passed (exit 0): bun run verify:changed — 42 pass]'
+                  : 'bun run verify:changed failed (exit 1)',
             }}
           />
           <SegmentedControl
@@ -646,7 +658,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
               { value: 'running', label: 'running' },
               { value: 'passed', label: 'passed' },
               { value: 'failed', label: 'failed' },
-              { value: 'cancelled', label: 'cancelled' },
+              { value: 'skipped', label: 'cancelled' },
             ]}
           />
         </div>

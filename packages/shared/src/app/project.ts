@@ -115,10 +115,13 @@ export const PROJECT_METHODS = {
     }),
     z.strictObject({ paths: z.array(z.string().max(4096)).max(50) }),
   ),
-  /** The project a chat belongs to: a worktree counts as its repository's project. */
+  /**
+   * The project a chat belongs to (a worktree counts as its repository's project), and the folder the
+   * chat works in: the project's own, or the worktree.
+   */
   'project.ofChat': appMethod(
     z.strictObject({ chat: chatPlaceSchema }),
-    z.strictObject({ project: projectRoot.nullable() }),
+    z.strictObject({ project: projectRoot.nullable(), folder: projectRoot.nullable() }),
   ),
   /** The project's `AGENTS.md`. */
   'project.rules': appMethod(z.strictObject({ project: projectRoot }), projectRules),
