@@ -69,7 +69,7 @@ import { defaultBrowserDevice } from './lib/browser-default-device';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatProject } from './lib/chat-project';
+import { createChatProject, followChatProject } from './lib/chat-project';
 import {
   type CompactionInProgress,
   createChatSession,
@@ -516,21 +516,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
       }
       await chatIpc.setThreadWorktree(threadId, rootPath);
-      chatProject.remember(threadId, project.rootPath);
-      // Git, explorer and terminal follow the new session's checkout, unless another session
-      // took over the selection meanwhile.
-      const owner = chatSession.activeThreadId();
-      const stillOwns = owner === null || owner === threadId;
-      const sameCheckout =
-        workspaceSession.activeProjectId() === projectId &&
-        workspaceSession.activeWorktreePath() === rootPath;
-      if (stillOwns && !sameCheckout) {
-        try {
-          await workspaceSession.selectProject(projectId, rootPath);
-        } catch {
-          // The thread is bound; only the side panels failed to follow.
-        }
-      }
+      // Git, explorer and terminal follow through `followChatProject` while this session is open.
+      chatProject.remember(threadId, project.rootPath, rootPath);
       return checkout;
     },
   });
@@ -566,6 +553,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const workspaceIpc = resolveWorkspaceIpc(props);
   const workspaceSession = createWorkspaceSession(workspaceIpc);
+  followChatProject({
+    chat: chatProject,
+    threadId: chatSession.activeThreadId,
+    workspace: workspaceSession,
+  });
   const [importOpen, setImportOpen] = createSignal(false);
   const importSession = createImportSession(appRpc, (result) => {
     void workspaceSession.refreshProjects?.();
@@ -829,6 +821,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
             query: query.slice(0, 256),
           })
         ).paths,
+      readContext: async (ref, kind, content) =>
+        (
+          await appRpc.call('project.context', {
+            chat: chatPlace(),
+            ref,
+            kind,
+            ...(content === undefined ? {} : { content }),
+          })
+        ).context,
       commits: () => workspaceSession.commits(),
       hasGitRepo: () => workspaceSession.gitStatus() !== null,
       // Active terminal's scrollback; the engine masks `!terminal` content before dispatch.
@@ -1812,9 +1813,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (!threadId) throw new Error('thread_create_failed');
       // Use the new ID even if the user selects another thread while creation is in flight.
       await chatIpc.setThreadWorktree(threadId, rootPath);
-      if (chatSession.activeThreadId() === threadId) {
-        await workspaceSession.selectProject(projectId, rootPath);
-      }
+      chatProject.remember(threadId, project.rootPath, rootPath);
       return { threadId, branch: checkout?.branch };
     } catch (error) {
       const key =

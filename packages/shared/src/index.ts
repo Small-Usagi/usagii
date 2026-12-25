@@ -189,6 +189,7 @@ export {
   type ProfileWork,
 } from './app/profiles';
 export {
+  type ContextPreview,
   PROJECT_ENV_MAX,
   PROJECT_OVERRIDES_DEFAULTS,
   type ProjectOverrides,
@@ -204,6 +205,7 @@ export {
 } from './app/providers';
 export * from './app/settings-change';
 export {
+  AGENT_SKILLS_MAX,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
@@ -588,6 +590,7 @@ export * from './model-controls';
 export {
   AUTO_VERIFY_DEFAULT_MAX_RETRIES,
   AUTO_VERIFY_DEFAULT_TIMEOUT_MS,
+  AUTO_VERIFY_PROMPT_PREFIX,
   AUTO_VERIFY_ROW_KIND,
   AUTO_VERIFY_STATUSES,
   type AutoVerifyConfig,

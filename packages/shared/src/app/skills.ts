@@ -61,6 +61,9 @@ export type SkillText = z.infer<typeof skillTextSchema>;
 export const SKILL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 export const SKILL_NAME_MAX = 64;
 
+/** Skills from Usagii's own folders an agent is told about at most, so the list can't fill its context. */
+export const AGENT_SKILLS_MAX = 60;
+
 /** Key of a skill's on/off choice: its name, whatever the case. */
 export const skillKey = (skillName: string): string => skillName.trim().toLowerCase().slice(0, 128);
 

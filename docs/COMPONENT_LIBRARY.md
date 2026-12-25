@@ -209,7 +209,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, min/max, `onChange` | Calendar popover date selector. |
 | `ColorPicker` | `primitives/controls/ColorPicker.tsx` | Hex/color value, swatches, `onChange` | Theme/color picker control. |
 | `TagChipInput` | `primitives/controls/TagChipInput.tsx` | `tags`, `placeholder?`, `maxTags?`, `error?`, `onChange` | Multi-tag pill chip editor. |
-| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment chip strip. |
+| `AttachmentChip` | `primitives/controls/AttachmentChip.tsx` | `label`, `icon?`, `preview?`, `onRemove?`, `removeLabel?`, `open?`, `data?`, `as?` | The one attachment pill (file, picture, annotation, quote, session, pull request, issue); pressing it opens a short preview. |
+| `InlineAttachmentBar` | `primitives/controls/InlineAttachmentBar.tsx` | `attachments`, `disabled?`, `onAdd`, `onRemove`, `maxAttachments?` | Compact file/image attachment strip of `AttachmentChip` pills. |
 
 ### 6.3 Form Layout & Persistence
 
@@ -306,7 +307,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `GitGraphBlock` | `features/chat/ChatInlineBlocks.tsx` | `git-graph` *(untyped in union)* | Inline `CommitGraph` embedded in chat. |
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
-| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Verification command receipt & pass/fail summary. |
+| `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Result of the check command, as a tool card that opens in place. |
 | `QueuedFollowUpStrip` | `features/composer/QueuedFollowUpStrip.tsx` *(`features/chat/QueuedFollowUpStrip.tsx` re-exports it)* | `<Composer queuedFollowUps>` | Follow-ups queued while a turn runs, in an inset list at the top of the composer box, above where you type, so it never stacks with the plan dock. Each can become a steer, go back to the composer or be deleted. |
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
@@ -328,7 +329,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 - **Git changes toolbar:** two rows in `pages/GitWorkspace.tsx`. Top: branch switcher and sync menu, then More options (stash, project and worktree, History, Terminal) and Commit. Second: the Unstaged / Staged switch with line totals, then icon-only view tools (stage or unstage all, Split view and Wrap lines toggles with `aria-pressed`, Refresh). Actions are `IconButton`s; a `PillButton` with a leading icon is used only where the words carry the meaning (Refresh on the stale-index warning, Open shell, load-more rows). File status shows as a tinted `.ura-git-status-chip`.
 - **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`, `ExplorerHeaderActions` (the Explorer drawer header's Collapse folders and Open in file manager buttons, beside its title; in `mode="sidebar"` the pane's search row holds only the search)
-- **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationChipPopover`
+- **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationChipPopover`, `MentionChipPopover`
 
 ---
 

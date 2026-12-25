@@ -72,6 +72,8 @@ export interface MentionDraftPart {
   readonly secretWarnings?: number;
   /** Resolved, already-masked content (absent = the engine expands the bare ref on send). */
   readonly content?: string;
+  /** Start of the masked text for the chip's preview; never sent. */
+  readonly preview?: { readonly text: string; readonly truncated: boolean };
   /** Set for a pull request or issue: where it is from and what goes along with it. */
   readonly github?: GithubSource;
 }
@@ -614,6 +616,7 @@ export function setMentionResolution(
     readonly tokenCount: number;
     readonly secretWarnings: number;
     readonly content?: string;
+    readonly preview?: MentionDraftPart['preview'];
     readonly github?: GithubSource;
   },
 ): OrderedDraftState {
@@ -626,6 +629,7 @@ export function setMentionResolution(
       tokenCount: resolution.tokenCount,
       secretWarnings: resolution.secretWarnings,
       ...(resolution.content !== undefined ? { content: resolution.content } : {}),
+      ...(resolution.preview ? { preview: resolution.preview } : {}),
       ...(resolution.github ? { github: resolution.github } : {}),
     };
   };

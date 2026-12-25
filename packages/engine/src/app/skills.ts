@@ -11,6 +11,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  AGENT_SKILLS_MAX,
   type AppSettingValue,
   isSwitchedOn,
   SKILL_NAME_MAX,
@@ -34,8 +35,6 @@ import { watchFolder } from './watch-folder';
 const DESCRIPTION_MAX = 4096;
 const INSTRUCTIONS_MAX = 262_144;
 const FRONTMATTER = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/;
-/** Skills from Usagii's own folders an agent is told about at most, so the list can't fill its context. */
-const AGENT_LIST_MAX = 60;
 const AGENT_DESCRIPTION_MAX = 400;
 
 const sha256 = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex');
@@ -277,6 +276,7 @@ const agentPath = (file: string, root: string | null): string =>
  *   instructions, so unused skills cost a line each. '' when there are none.
  * - Only skills in Usagii's folders (built-in, `~/.usagii/skills`, `<repo>/.usagii/skills`) that are on `auto` and that
  *   the harness does not already find in a folder of its own.
+ * - At most `AGENT_SKILLS_MAX`; past that the last line says how many are left out.
  * @consumers `registerSkillsFeature` (through `DurableChatService.setAgentSkills`)
  */
 export function agentSkillList(input: {
@@ -308,13 +308,19 @@ export function agentSkillList(input: {
     ).map((skill) => ({ ...skill, file: input.builtInFiles.get(skill.name) ?? '' })),
   ].filter((skill) => skill.file !== '');
   if (skills.length === 0) return '';
+  const left = skills.length - AGENT_SKILLS_MAX;
   return [
     '# Usagii skills',
     'When a task matches one of these descriptions, read its file first and follow it.',
-    ...skills.slice(0, AGENT_LIST_MAX).map((skill) => {
+    ...skills.slice(0, AGENT_SKILLS_MAX).map((skill) => {
       const text = skill.description.replace(/\s+/g, ' ').trim().slice(0, AGENT_DESCRIPTION_MAX);
       return `- ${skill.name}: ${text} (${agentPath(skill.file, root)})`;
     }),
+    ...(left > 0
+      ? [
+          `Not listed for space: ${left} more. If the user names a skill that is not here, ask them to type $ and its name.`,
+        ]
+      : []),
   ].join('\n');
 }
 

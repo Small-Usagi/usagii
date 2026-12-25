@@ -1,5 +1,9 @@
 import type { JSX } from '@solidjs/web';
-import type { QueuedFollowUpItem, TimeFormat } from '@usagii/shared';
+import {
+  AUTO_VERIFY_PROMPT_PREFIX,
+  type QueuedFollowUpItem,
+  type TimeFormat,
+} from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -656,6 +660,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                             : currentTurn.reason === 'adapter_failed'
                               ? 'failed'
                               : currentTurn.status;
+                        const isCheckFix = (): boolean =>
+                          currentTurn.prompt.startsWith(AUTO_VERIFY_PROMPT_PREFIX) &&
+                          (turns()[virtualRow.index - 1]?.autoVerify ?? []).some(
+                            (receipt) => receipt.willRetry === true,
+                          );
                         const statusText = () => {
                           switch (status()) {
                             case 'approval':
@@ -725,20 +734,23 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   />
                                 )}
                               </Show>
-                              <UserPromptBubble
-                                turn={currentTurn}
-                                stickyHeader={isStickyUserHeader()}
-                                collapseLongMessages={shouldCollapseUser()}
-                                expanded={isUserExpanded()}
-                                is12HourTime={is12HourTime()}
-                                readImage={props.session.readImage}
-                                onToggleExpanded={() =>
-                                  setExpandedUserTurns((prev) => ({
-                                    ...prev,
-                                    [currentTurn.turnId]: !prev[currentTurn.turnId],
-                                  }))
-                                }
-                              />
+                              {/* Usagii's own message about a failed check: the check's card above says it. */}
+                              <Show when={!isCheckFix()}>
+                                <UserPromptBubble
+                                  turn={currentTurn}
+                                  stickyHeader={isStickyUserHeader()}
+                                  collapseLongMessages={shouldCollapseUser()}
+                                  expanded={isUserExpanded()}
+                                  is12HourTime={is12HourTime()}
+                                  readImage={props.session.readImage}
+                                  onToggleExpanded={() =>
+                                    setExpandedUserTurns((prev) => ({
+                                      ...prev,
+                                      [currentTurn.turnId]: !prev[currentTurn.turnId],
+                                    }))
+                                  }
+                                />
+                              </Show>
 
                               <div class="ura-chat-assistant">
                                 {(() => {
@@ -822,22 +834,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             summary: tool.summary,
                                             exitCode: tool.exitCode,
                                           }}
-                                        />
-                                      )}
-                                    </For>
-                                  </div>
-                                </Show>
-
-                                <Show when={(currentTurn.autoVerify?.length ?? 0) > 0}>
-                                  <div class="flex flex-col gap-1">
-                                    {/* `Index`: a receipt updating running → passed keeps its pill mounted. */}
-                                    <For keyed={false} each={currentTurn.autoVerify}>
-                                      {(receipt) => (
-                                        <InlineBlockHost<AutoVerifyReceiptPayload>
-                                          id={`auto-verify-${currentTurn.turnId}-${receipt().attempt}`}
-                                          kind="auto-verify-receipt"
-                                          registry={activeRegistry()}
-                                          payload={receipt()}
                                         />
                                       )}
                                     </For>
@@ -949,6 +945,28 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     </Show>
                                   );
                                 })()}
+
+                                {/* Under the reply: checks run once the agent is done. */}
+                                <Show when={(currentTurn.autoVerify?.length ?? 0) > 0}>
+                                  <div class="flex flex-col gap-1">
+                                    {/* `Index`: a receipt updating running → passed keeps its card mounted. */}
+                                    <For keyed={false} each={currentTurn.autoVerify}>
+                                      {(receipt) => (
+                                        <InlineBlockHost<AutoVerifyReceiptPayload>
+                                          id={`auto-verify-${currentTurn.turnId}-${receipt().attempt}`}
+                                          kind="auto-verify-receipt"
+                                          registry={activeRegistry()}
+                                          payload={{
+                                            ...receipt(),
+                                            fixing:
+                                              receipt().willRetry === true &&
+                                              turns()[virtualRow.index + 1]?.status === 'open',
+                                          }}
+                                        />
+                                      )}
+                                    </For>
+                                  </div>
+                                </Show>
                                 {(() => {
                                   const receipts = () =>
                                     props.mockPreviewReceiptsForTurn?.(currentTurn.turnId) ?? [];

@@ -52,6 +52,7 @@ function setup() {
     },
   };
   const router = new AppRouter();
+  const chats = new Map<string, string>();
   const app = new AppSettingsService(worker, router);
   const root = join(dir, 'repo');
   mkdirSync(root);
@@ -63,7 +64,11 @@ function setup() {
   });
   attachProject({
     router,
-    chat: { chatRoot: async () => null },
+    chat: {
+      chatRoot: async ({ threadId }) => chats.get(threadId ?? '') ?? null,
+      previewContext: async (_chat, { ref }) =>
+        ref === '!file:long.txt' ? { text: 'a'.repeat(5_000), tokens: 625, secrets: 1 } : null,
+    },
     projects: async () => projects,
     overrides,
   });
@@ -80,8 +85,21 @@ function setup() {
     if (reply.type !== 'app.result') throw new Error((reply.payload as { code: string }).code);
     return reply.payload.result as AppMethodResult<M>;
   };
-  return { app, call, overrides, root, blobs };
+  return { app, call, overrides, root, blobs, chats };
 }
+
+test('a chip preview carries the size and only the start of the text', async () => {
+  const { call } = setup();
+  const { context } = await call('project.context', {
+    chat: {},
+    ref: '!file:long.txt',
+    kind: 'file',
+  });
+  expect(context).toMatchObject({ tokens: 625, secrets: 1, truncated: true });
+  expect(context?.text).toHaveLength(2_000);
+  const none = await call('project.context', { chat: {}, ref: '!file:gone.txt', kind: 'file' });
+  expect(none.context).toBeNull();
+});
 
 describe('project overrides', () => {
   test('a project changes only what it sets and can follow the app again', async () => {
@@ -104,11 +122,19 @@ describe('project overrides', () => {
   });
 
   test("a worktree of a project uses that project's settings", async () => {
-    const { app, overrides, root } = setup();
+    const { app, call, chats, overrides, root } = setup();
     const linked = join(dir, 'repo-fix');
     mkdirSync(linked);
     writeFileSync(join(linked, '.git'), `gitdir: ${join(root, '.git', 'worktrees', 'fix')}\n`);
     expect(mainCheckoutOf(linked)).toBe(root);
+    const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    chats.set(a, linked);
+    chats.set(b, root.replaceAll('\\', '/'));
+    chats.set(c, dir);
+    const place = (threadId: string) => call('project.ofChat', { chat: { threadId } });
+    expect(await place(a)).toEqual({ project: root, folder: linked });
+    expect(await place(b)).toEqual({ project: root, folder: root });
+    expect(await place(c)).toEqual({ project: null, folder: null });
     await app.patch('project', { notifications: false }, root);
     expect((await overrides.get(linked))?.notifications).toBe(false);
     expect((await overrides.get(join(dir, 'other')))?.notifications).toBeNull();

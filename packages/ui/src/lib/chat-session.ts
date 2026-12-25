@@ -212,6 +212,12 @@ export interface HydratedAutoVerifyReceipt {
   readonly command: string;
   readonly summary: string;
   readonly willRetry?: boolean;
+  readonly exitCode?: number | null;
+  readonly durationMs?: number;
+  /** The end of a failed command's output, with secrets removed. */
+  readonly diagnostics?: string;
+  /** When a check that still runs began. */
+  readonly startedAt?: number;
 }
 
 export interface HydratedTurn {
@@ -831,6 +837,12 @@ export function parseRowsIntoTurns(
           command: r.command,
           summary: r.summary,
           ...(r.willRetry !== undefined ? { willRetry: r.willRetry } : {}),
+          ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
+          ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
+          ...(r.diagnostics !== undefined ? { diagnostics: r.diagnostics } : {}),
+          ...(r.status === 'running' && row.createdAt !== undefined
+            ? { startedAt: row.createdAt }
+            : {}),
         });
       }
     } else if (row.kind === 'plan.update' && Array.isArray(payload.entries)) {

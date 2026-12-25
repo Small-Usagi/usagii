@@ -254,6 +254,7 @@ import {
   snapshotWorkingTreeBase,
 } from '../parallel/worktrees';
 import type { BrowserAgentService, BrowserToolReply } from '../preview/browser-agent-service';
+import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import type { ProcessRunner } from '../process/process-runner';
 import { buildEndpointLaunch, isLocalEndpoint } from '../providers/endpoint';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from '../providers/key-store';
@@ -2666,10 +2667,32 @@ export class DurableChatService implements ContextChatDelegate {
     return binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
   }
 
-  private async defaultComposerResolver(threadId: string): Promise<ComposerMentionResolver> {
-    const binding = await this.worker
-      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
-      .catch(() => null);
+  /** What a composer reference would send from `chat` now, with secrets hidden; nothing is sent or kept. */
+  async previewContext(
+    chat: ChatPlace,
+    source: { readonly ref: string; readonly kind: string; readonly content?: string | undefined },
+  ): Promise<{ readonly text: string; readonly tokens: number; readonly secrets: number } | null> {
+    if (source.content !== undefined) {
+      const { text, findings } = maskSecretsWithPlaceholders(source.content);
+      return { text, tokens: this.tokenCounter.countTokens(text), secrets: findings.length };
+    }
+    const resolver = this.composerMentionResolver ?? (await this.defaultComposerResolver(chat));
+    const pill = await resolver.resolve(source.ref, source.kind);
+    if (!pill?.content) return null;
+    return {
+      text: pill.content,
+      tokens: pill.tokenCount,
+      secrets: pill.secretlintWarnings.length,
+    };
+  }
+
+  private async defaultComposerResolver(chat: ChatPlace): Promise<ComposerMentionResolver> {
+    const { threadId } = chat;
+    const binding = threadId
+      ? await this.worker
+          .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
+          .catch(() => null)
+      : null;
     const listed = await this.worker
       .threadOp<ReturnType<ThreadOpsStore['listThreads']>>('listThreads', {
         principalId: this.principalId,
@@ -2678,10 +2701,12 @@ export class DurableChatService implements ContextChatDelegate {
       })
       .catch(() => null);
     const threads = (listed?.items ?? []).map((t) => ({ threadId: t.threadId, title: t.title }));
-    const root = binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
+    const root = threadId
+      ? (binding?.rootPath ?? this.defaultWorktreeRoot ?? null)
+      : (chat.project ?? null);
     const skills = await this.composerSkills?.(root);
     return createDefaultComposerResolver({
-      threadId,
+      threadId: threadId ?? '',
       root,
       ...(skills ? { skills } : {}),
       // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
@@ -5293,7 +5318,9 @@ export class DurableChatService implements ContextChatDelegate {
           // within the turn store's prompt limit. Any failure falls back to the sanitized text.
           const resolver =
             this.composerMentionResolver ??
-            (await this.defaultComposerResolver(msg.payload.threadId).catch(() => null));
+            (await this.defaultComposerResolver({ threadId: msg.payload.threadId }).catch(
+              () => null,
+            ));
           const expanded = resolver
             ? await resolver
                 .expandUserTurnEnvelope(sanitized, { maxBytes: THREAD_SEND_PROMPT_MAX_BYTES })

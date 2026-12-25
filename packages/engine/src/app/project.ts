@@ -6,13 +6,20 @@ import type { ProjectRecord } from '@usagii/shared';
 import { createFileSource, createFolderSource } from '../composer/mention-resolver';
 import type { DurableChatService } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
-import { isFolder, type ProjectOverridesService, projectFolder } from './project-overrides';
+import {
+  folderKey,
+  isFolder,
+  type ProjectOverridesService,
+  projectFolder,
+} from './project-overrides';
 import { AppError, type AppRouter } from './router';
 
 type ProjectSources = Record<'file' | 'folder', ReturnType<typeof createFileSource>>;
 
 const RULES_FILE = 'AGENTS.md';
 const RULES_MAX_BYTES = 65_536;
+/** A chip's preview shows a few lines; the rest stays in the engine. */
+const CONTEXT_PREVIEW_CHARS = 2_000;
 const revisionOf = (text: string | null): string =>
   text === null ? 'none' : createHash('sha256').update(text).digest('hex');
 
@@ -47,7 +54,7 @@ async function readRules(folder: string): Promise<RulesFile & { readonly crlf: b
 
 export interface AttachProjectDeps {
   readonly router: AppRouter;
-  readonly chat: Pick<DurableChatService, 'chatRoot'>;
+  readonly chat: Pick<DurableChatService, 'chatRoot' | 'previewContext'>;
   readonly projects: () => Promise<readonly ProjectRecord[]>;
   readonly overrides: Pick<ProjectOverridesService, 'envNames' | 'setEnv' | 'removeEnv' | 'owner'>;
 }
@@ -59,6 +66,8 @@ export interface AttachProjectDeps {
  * - `AGENTS.md` is written through a temporary file, keeps its line endings, and only when the file still says what
  *   the editor read (`changed_on_disk`). A link that leads out of the project is refused.
  * - Values of environment variables are accepted and never sent back.
+ * - `project.context` reads what a chip would send with the same resolver as a real send; the text it answers with is
+ *   masked first and cut to its start.
  * @consumers `registerProjectFeature`, `packages/engine/test/app-project.test.ts`
  */
 export function attachProject(deps: AttachProjectDeps): void {
@@ -78,6 +87,20 @@ export function attachProject(deps: AttachProjectDeps): void {
     return { paths: found.map((item) => item.label.replace(/\/$/, '')) };
   });
 
+  router.handle('project.context', async ({ chat, ...source }) => {
+    const found = await deps.chat.previewContext(chat, source);
+    if (!found) return { context: null };
+    const text = found.text.slice(0, CONTEXT_PREVIEW_CHARS);
+    return {
+      context: {
+        tokens: found.tokens,
+        secrets: found.secrets,
+        text,
+        truncated: text.length < found.text.length,
+      },
+    };
+  });
+
   const known = async (project: string): Promise<ProjectRecord> => {
     const record = (await deps.projects()).find((item) => item.rootPath === project);
     if (!record) throw new AppError('unknown_project');
@@ -92,10 +115,12 @@ export function attachProject(deps: AttachProjectDeps): void {
 
   router.handle('project.ofChat', async ({ chat }) => {
     const root = await deps.chat.chatRoot(chat);
-    if (!root) return { project: null };
+    if (!root) return { project: null, folder: null };
     const owner = await overrides.owner(root);
     const isProject = (await deps.projects()).some((item) => item.rootPath === owner);
-    return { project: isProject ? owner : null };
+    if (!isProject) return { project: null, folder: null };
+    // The project's own spelling of its folder, so the window can compare the two.
+    return { project: owner, folder: folderKey(root) === folderKey(owner) ? owner : root };
   });
   router.handle('project.rules', async ({ project }) => {
     const { text, revision } = await readRules(await folderOf(project));

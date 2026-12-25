@@ -63,6 +63,7 @@ import {
   type DraftPosition,
   draftAnnotations,
   draftHasWords,
+  draftMentions,
   hasPendingOrFailedImages,
   insertMentionAt,
   insertTextAt,
@@ -120,6 +121,7 @@ import {
   withEfforts,
 } from './composer/index';
 import { CHIP_ATTR } from './composer/inline-editor-dom';
+import { MentionChipPopover } from './composer/MentionChipPopover';
 import { permissionIcon, permissionOptions } from './composer/permission-options';
 import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/SlashCommandMenu';
 
@@ -449,6 +451,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             tokenCount: resolved.tokenCount,
             secretWarnings: resolved.secretWarnings ?? 0,
             ...(resolved.content !== undefined ? { content: resolved.content } : {}),
+            ...(resolved.preview ? { preview: resolved.preview } : {}),
           });
         if (props.session.updateDraftForThread) props.session.updateDraftForThread(threadId, apply);
         else props.session.updateCurrentDraft(apply);
@@ -522,14 +525,19 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     if (next !== draft()) props.session.updateCurrentDraft(() => next);
   };
-  /** The pull request or issue chip whose choices are open. */
-  const [githubChip, setGithubChip] = createSignal<{ partId: string; anchor: HTMLElement } | null>(
-    null,
-  );
-  const githubChipPart = () => {
-    const open = githubChip();
+  /** The mention chip whose preview, or choices for a pull request or issue, are open. */
+  const [openMention, setOpenMention] = createSignal<{
+    partId: string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const openMentionPart = () => {
+    const open = openMention();
     const part = open && draft().parts.find((p) => p.id === open.partId);
-    return part?.kind === 'mention' && part.github ? part : null;
+    return part?.kind === 'mention' ? part : undefined;
+  };
+  const githubChipPart = () => {
+    const part = openMentionPart();
+    return part?.github ? part : undefined;
   };
   /** Applies a popover pick: scope rows drill in, snippets expand inline, the rest become pills. */
   const pickTrigger = (candidate: MentionCandidate): void => {
@@ -1512,7 +1520,13 @@ export function Composer(props: ComposerProps): JSX.Element {
           onKeyDown={handleGlobalKeyDown}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
-          onOpenGithubChip={(partId, anchor) => setGithubChip({ partId, anchor })}
+          onOpenMention={(partId, anchor) => {
+            const opening = openMention()?.partId !== partId;
+            setOpenMention(opening ? { partId, anchor } : null);
+            // The file may have changed since it was picked. A chip with its own content stays as it is.
+            const part = draftMentions(draft()).find((p) => p.id === partId);
+            if (opening && part && part.content === undefined) resolveMention(partId, part.ref);
+          }}
           commandMenu={
             triggers.open()
               ? {
@@ -1542,14 +1556,19 @@ export function Composer(props: ComposerProps): JSX.Element {
           onClose={() => setOpenAnnotation(undefined)}
         />
 
-        <Show when={githubChip()} keyed>
+        <MentionChipPopover
+          part={openMentionPart()?.github ? undefined : openMentionPart()}
+          anchor={() => openMention()?.anchor}
+          onClose={() => setOpenMention(null)}
+        />
+        <Show when={openMention()} keyed>
           {(open) => (
             <Show when={githubChipPart()}>
               {(part) => (
                 <GithubChipMenu
                   mention={part()}
                   anchor={open.anchor}
-                  onClose={() => setGithubChip(null)}
+                  onClose={() => setOpenMention(null)}
                   onChange={(read, include) => {
                     const github = part().github;
                     if (!github) return;
@@ -1726,6 +1745,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               canSendCurrent={canSendCurrent()}
               canSendMidStream={draftHasWords(draft()) && canSendDraft(draft())}
               effectiveMidStreamMode={effectiveMidStreamMode()}
+              defaultMidStreamMode={defaultMidStreamMode()}
               midStreamSending={midStreamSending()}
               onSendDraft={() => {
                 void sendDraft();

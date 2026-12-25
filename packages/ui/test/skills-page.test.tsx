@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { SkillItem, SkillText } from '@usagii/shared';
+import { AGENT_SKILLS_MAX, type SkillItem, type SkillText } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
@@ -122,6 +122,24 @@ describe('SkillsPage', () => {
     });
     const row = page.view.getByRole('switch', { name: 'Use code-review' });
     expect(row.getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('says when agents are not told about every skill, until there is room again', async () => {
+    const own = (count: number): SkillItem[] =>
+      Array.from({ length: count }, (_, i) => ({
+        ...SKILL,
+        id: i.toString(16).padStart(24, '0'),
+        key: `skill-${i}`,
+        name: `skill-${i}`,
+        origins: ['usagii'],
+      }));
+    // Skills other apps find themselves don't count.
+    const page = mount({ skills: [SKILL, ...own(AGENT_SKILLS_MAX + 1)] });
+    await settle();
+    expect(page.view.container.textContent).toContain('Left out now: 1.');
+    fireEvent.click(page.view.getByRole('switch', { name: 'Use skill-0' }));
+    await settle();
+    expect(page.view.container.textContent).not.toContain('Left out now');
   });
 
   test('sets when a skill is used without losing text that is being edited', async () => {
