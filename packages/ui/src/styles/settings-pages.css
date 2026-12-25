@@ -2157,6 +2157,7 @@
   background: var(--ura-role-bg);
   color: var(--ura-role-fg);
   flex: none;
+  border-radius: var(--ura-radius-pill);
 }
 
 .ura-profile-choice:focus-visible {
@@ -2250,8 +2251,10 @@
   border: 0;
 }
 
-.ura-profile-choice {
+.ura-subagent-icon-choice.ura-profile-choice {
   width: 38px;
+  height: 38px;
+  border-radius: var(--ura-radius-pill);
 }
 
 .ura-profile-actions {

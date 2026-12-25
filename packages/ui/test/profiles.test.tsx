@@ -250,6 +250,14 @@ describe('Settings > Profiles', () => {
     expect(fake.calls).toEqual([]);
   });
 
+  test('marks only the open profile as active, where the others can be switched to', async () => {
+    const fake = setup({ profiles: [DEFAULT, WORK], openId: WORK.id });
+    const view = await show(fake, () => <ProfilesPage session={fake.session} />);
+    expect(view.getAllByText('Active')).toHaveLength(1);
+    expect(view.queryByRole('button', { name: 'Switch to Work' })).toBeNull();
+    expect(view.getByRole('button', { name: 'Switch to Default' })).toBeTruthy();
+  });
+
   test('Default and the open profile have no delete button', async () => {
     const fake = setup({ profiles: [DEFAULT, WORK], openId: WORK.id });
     const view = await show(fake, () => <ProfilesPage session={fake.session} />);

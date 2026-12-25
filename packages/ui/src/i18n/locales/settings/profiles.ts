@@ -5,6 +5,7 @@ export const profilesText = {
     'profiles.description':
       'Separate chats, projects and sign-ins, for example for work and private.',
     'profiles.current': 'Profile: {name}',
+    'profiles.active': 'Active',
     'profiles.waiting': 'Opens when the running chats are finished',
     'profiles.new': 'New profile',
     'profiles.manage': 'Manage profiles',
@@ -75,6 +76,7 @@ export const profilesText = {
     'profiles.description':
       'チャット、プロジェクト、サインインを分けられます。仕事用と個人用などに使えます。',
     'profiles.current': 'プロファイル: {name}',
+    'profiles.active': '使用中',
     'profiles.waiting': '実行中のチャットが終わったら開きます',
     'profiles.new': '新しいプロファイル',
     'profiles.manage': 'プロファイルを管理',
@@ -150,6 +152,7 @@ export const profilesText = {
     'profiles.title': '配置文件',
     'profiles.description': '将聊天、项目和登录分开，例如分为工作和个人。',
     'profiles.current': '配置文件：{name}',
+    'profiles.active': '使用中',
     'profiles.waiting': '正在运行的聊天结束后打开',
     'profiles.new': '新建配置文件',
     'profiles.manage': '管理配置文件',
@@ -217,6 +220,7 @@ export const profilesText = {
     'profiles.title': '設定檔',
     'profiles.description': '將聊天、專案和登入分開，例如分為工作和個人。',
     'profiles.current': '設定檔：{name}',
+    'profiles.active': '使用中',
     'profiles.waiting': '執行中的聊天結束後開啟',
     'profiles.new': '新增設定檔',
     'profiles.manage': '管理設定檔',

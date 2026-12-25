@@ -8,7 +8,7 @@ import {
   type ProfileIcon,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
+import { Badge, Button, usePrimitiveTranslate } from '../../components/primitives';
 import { switchErrorKey } from '../../features/profiles/ProfileSwitcher';
 import { PROFILE_GLYPHS, ProfileTile } from '../../features/profiles/ProfileTile';
 import type { CatalogKey } from '../../i18n/types';
@@ -235,7 +235,7 @@ function ProfileRow(props: {
       settingId={`profiles.${props.profile.id}`}
       leading={<ProfileTile icon={props.profile.icon} color={props.profile.color} />}
     >
-      <Show when={!isOpen()}>
+      <Show when={!isOpen()} fallback={<Badge tone="success">{t('profiles.active')}</Badge>}>
         <Show
           when={!isWaiting()}
           fallback={
