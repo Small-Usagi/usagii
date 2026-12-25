@@ -777,6 +777,14 @@
 @layer base {
   button {
     border: 0;
+  }
+
+  /* Browsers give form fields a font of their own; this brings back the text settings, roundness and letter
+     shapes included. */
+  button,
+  input,
+  textarea,
+  select {
     font: inherit;
   }
 
@@ -3619,7 +3627,10 @@ body,
   outline: none;
   background: transparent;
   color: var(--ura-fg-primary);
-  font: var(--ura-chat-body-size) / 1.6 var(--ura-font-ui);
+  /* Not the `font` shorthand: it would reset the roundness and letter shapes from the text settings. */
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.6;
 }
 
 .ura-chat-textarea::placeholder {
