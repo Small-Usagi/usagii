@@ -2,13 +2,13 @@ import type { JSX } from '@solidjs/web';
 import { type QueuedFollowUpItem, readAnnotationTokens } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
-import { promptWithTitles } from '../../lib/github-attach';
+import { promptWithNames } from '../../lib/sent-references';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { ArrowRight, PencilLine, Queue, Trash2 } from '../../primitives/icon';
 
 /** Display text of a queued prompt: the user's words without the composer envelope blocks. */
 export function queuedPromptDisplay(prompt: string): string {
-  return readAnnotationTokens(promptWithTitles(prompt));
+  return readAnnotationTokens(promptWithNames(prompt));
 }
 
 export interface QueuedFollowUpStripProps {
@@ -26,7 +26,7 @@ export interface QueuedFollowUpStripProps {
  * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.
  * - The `aria-live="polite"` region stays mounted while the strip content comes and goes, so the first queued item is announced (a live region inserted together with its content is often missed).
  * - No header and no fold: each queued prompt is one dashed row, like the dashed steer bubble in the timeline, with a `Queue` glyph. Its uniform `w-3 h-3` icon-only actions (`ArrowRight` one-click Promote to Steer when running, `PencilLine` edit, `Trash2` cancel) show on hover or keyboard focus, and always on touch screens. Past three rows the list scrolls.
- * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt, and an attached pull request or issue reads as its title.
+ * - Shows the user's words only: composer envelope blocks (`<attached_context>` …) are stripped from the displayed prompt, and everything attached reads as its name.
  * @consumers `<Composer />` (its `queuedFollowUps` prop, at the top of the composer box), `packages/ui/test/queued-followup-strip.test.tsx`, `packages/ui/test/composer-triggers.test.tsx`
  */
 export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Element {

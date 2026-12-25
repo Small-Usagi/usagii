@@ -17,7 +17,12 @@ import type {
 /** Live data the composer already has; every source is optional. */
 export interface ComposerMentionSources {
   readonly agents?: () => readonly { readonly id: string; readonly name: string }[];
-  readonly threads?: () => readonly { readonly threadId: string; readonly title: string }[];
+  /** `detail` tells sessions with the same name apart, e.g. their project. */
+  readonly threads?: () => readonly {
+    readonly threadId: string;
+    readonly title: string;
+    readonly detail?: string;
+  }[];
   /** Skills that are switched on. */
   readonly skills?: () => Promise<
     readonly { readonly name: string; readonly description?: string }[]
@@ -55,14 +60,9 @@ export function terminalTail(raw: string): string {
   return newline >= 0 ? tail.slice(newline + 1) : '';
 }
 
-function rank<T>(
-  items: readonly T[],
-  query: string,
-  labelOf: (item: T) => string,
-  limit = 50,
-): T[] {
+function rank<T>(items: readonly T[], query: string, textOf: (item: T) => string, limit = 50): T[] {
   const q = query.toLowerCase();
-  return items.filter((item) => !q || labelOf(item).toLowerCase().includes(q)).slice(0, limit);
+  return items.filter((item) => !q || textOf(item).toLowerCase().includes(q)).slice(0, limit);
 }
 
 function named<T>(input: {
@@ -70,7 +70,10 @@ function named<T>(input: {
   readonly kind: string;
   readonly label: string;
   readonly items: () => readonly T[] | Promise<readonly T[]>;
+  /** The name people know the item by; it is what the menu and the tag show. */
   readonly nameOf: (item: T) => string;
+  /** Another way to type it (default: only the name). */
+  readonly keywordOf?: (item: T) => string;
   readonly detailOf?: (item: T) => string | undefined;
   /** Canonical ref of a picked item (default `<prefix><name>`), e.g. `#thread:<id>`. */
   readonly refOf?: (item: T) => string;
@@ -83,8 +86,10 @@ function named<T>(input: {
     mode: 'named',
     label: input.label,
     search: async (query) => {
-      const rows = rank(await input.items(), query, input.nameOf).map((item): MentionCandidate => {
+      const textOf = (item: T): string => `${input.nameOf(item)}\n${input.keywordOf?.(item) ?? ''}`;
+      const rows = rank(await input.items(), query, textOf).map((item): MentionCandidate => {
         const name = input.nameOf(item);
+        const keyword = input.keywordOf?.(item);
         const detail = input.detailOf?.(item);
         const ref = input.refOf?.(item) ?? `${input.prefix}${name}`;
         return {
@@ -93,6 +98,7 @@ function named<T>(input: {
           kind: input.kind,
           ref,
           label: name,
+          ...(keyword ? { keyword } : {}),
           ...(detail ? { detail } : {}),
           ...(input.disabled ? { disabled: true } : {}),
         };
@@ -106,7 +112,11 @@ function named<T>(input: {
 function scoped(input: {
   readonly kind: string;
   readonly label: string;
-  readonly items?: () => readonly { readonly value: string; readonly detail?: string }[];
+  readonly items?: () => readonly {
+    readonly value: string;
+    /** Shown instead of `value`, which then becomes the detail. */
+    readonly name?: string;
+  }[];
   /** Ranked matches from elsewhere, used instead of filtering `items`. */
   readonly find?: (query: string) => Promise<readonly string[]>;
   /** Checked live; when false every row, the typed literal included, renders disabled. */
@@ -119,9 +129,9 @@ function scoped(input: {
     label: input.label,
     search: async (query) => {
       const disabled = input.available ? !input.available() : false;
-      const found: readonly { readonly value: string; readonly detail?: string }[] = input.find
+      const found: readonly { readonly value: string; readonly name?: string }[] = input.find
         ? (await input.find(query.trim())).map((value) => ({ value }))
-        : rank(input.items?.() ?? [], query, (i) => i.value);
+        : rank(input.items?.() ?? [], query, (i) => `${i.value}\n${i.name ?? ''}`);
       const rows = found.map(
         (i): MentionCandidate => ({
           id: `!${input.kind}:${i.value}`,
@@ -129,14 +139,19 @@ function scoped(input: {
           kind: input.kind,
           // Percent-escaped so paths with spaces survive the trigger grammar intact.
           ref: `!${input.kind}:${encodeComposerRefArg(i.value)}`,
-          label: i.value,
-          ...(i.detail ? { detail: i.detail } : {}),
+          label: i.name || i.value,
+          ...(i.name ? { detail: i.value } : {}),
           ...(disabled ? { disabled: true } : {}),
         }),
       );
       const literal = query.trim();
       // A search that found nothing has nothing to attach.
-      if (!input.find && literal && !/\s/.test(literal) && !rows.some((r) => r.label === literal)) {
+      if (
+        !input.find &&
+        literal &&
+        !/\s/.test(literal) &&
+        !found.some((i) => i.value === literal)
+      ) {
         rows.push({
           id: `!${input.kind}:${literal}`,
           prefix: '!',
@@ -183,7 +198,7 @@ function single(
 
 /**
  * Binds the composer's built-in trigger providers into `registry`: `@` agents (subagent profiles)
- * and execution targets (`@codex`, `@claude`, `@gemini`); `#` threads (slugged titles; the engine
+ * and execution targets (`@codex`, `@claude`, `@gemini`); `#` sessions (by title; the engine
  * injects a `< 400`-token `HandoffCompiler` slice) and projects; `!` workspace context (`file`,
  * `folder`, `symbol`, `commit`, `branch`, `diff`, `staged`, `terminal`). Workspace context binds
  * exclusively under `!`. Pills carry refs; the engine resolves, token-counts and secret-masks on
@@ -200,8 +215,9 @@ export function bindComposerMentionProviders(
       kind: 'agent',
       label: 'Subagents',
       items: sources.agents ?? (() => DEFAULT_SUBAGENT_PROFILES),
-      nameOf: (p) => p.id,
-      detailOf: (p) => p.name,
+      nameOf: (p) => p.name,
+      keywordOf: (p) => p.id,
+      refOf: (p) => `@${p.id}`,
     }),
     named({
       prefix: '@',
@@ -230,11 +246,13 @@ export function bindComposerMentionProviders(
       named({
         prefix: '#',
         kind: 'thread',
-        label: 'Threads',
+        label: 'Sessions',
         items: threads,
-        nameOf: (t) => threadSlug(t.title),
-        detailOf: (t) => t.title,
-        // The stable id, not the slug: equal titles must not resolve to the wrong thread.
+        nameOf: (t) => t.title,
+        // A typed tag has no spaces, so `#auth-refactor` finds "Auth refactor" too.
+        keywordOf: (t) => threadSlug(t.title),
+        detailOf: (t) => t.detail,
+        // The stable id, not the title: equal titles must not resolve to the wrong session.
         refOf: (t) => threadRef(t.threadId),
       }),
     );
@@ -246,8 +264,9 @@ export function bindComposerMentionProviders(
         kind: 'project',
         label: 'Projects',
         items: projects,
-        nameOf: (p) => threadSlug(p.name),
-        detailOf: (p) => p.name,
+        nameOf: (p) => p.name,
+        keywordOf: (p) => threadSlug(p.name),
+        refOf: (p) => `#${threadSlug(p.name)}`,
         // Listed as a hint only: the engine has no project source to resolve it yet.
         disabled: true,
       }),
@@ -271,7 +290,7 @@ export function bindComposerMentionProviders(
       scoped({
         kind: 'commit',
         label: 'Commits',
-        items: () => commits().map((c) => ({ value: c.oid.slice(0, 12), detail: c.subject })),
+        items: () => commits().map((c) => ({ value: c.oid.slice(0, 12), name: c.subject })),
       }),
     );
   }

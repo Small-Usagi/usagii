@@ -174,7 +174,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      "Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions; the answer then shows on the tool's own row.",
+      "Inline permission gate for sensitive tool executions with Allow Once, Allow in session, and Reject actions; the answer then shows on the tool's own row.",
     guidelines: {
       doUse: [
         'Let the engine raise it before a sensitive tool runs.',

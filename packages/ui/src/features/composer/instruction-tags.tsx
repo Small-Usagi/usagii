@@ -50,7 +50,12 @@ export function useInstructionTags(
         kind: 'agent',
         mode: 'named',
         label: 'Subagents',
-        search: () => sources.agents().map(({ id, name }) => row('@', 'agent', id, `@${id}`, name)),
+        search: () =>
+          sources.agents().map(({ id, name }) => ({
+            ...row('@', 'agent', name, `@${id}`, `@${id}`),
+            id: `@${id}`,
+            keyword: id,
+          })),
       },
       {
         prefix: FILE,

@@ -568,7 +568,7 @@ export const ZH_HANS_CATALOG = {
   'chat.timeline.unknownUpdate': '未支持的更新：{variant}',
   'chat.timeline.approvalHeading': '待处理的工具授权',
   'chat.timeline.approvalAllowOnce': '仅本次允许',
-  'chat.timeline.approvalAllowThread': '本对话内允许',
+  'chat.timeline.approvalAllowThread': '本会话内允许',
   'chat.timeline.approvalReject': '拒绝',
   'chat.passage.toolbarLabel': '片段操作',
   'chat.passage.comment': '评论',

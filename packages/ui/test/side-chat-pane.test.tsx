@@ -161,9 +161,9 @@ describe('SideChatPane with a quote', () => {
       expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Side Chat');
       expect(container.querySelector('.ura-sidechat-quote-text')?.textContent).toBe(ANCHOR.text);
       expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
-      expect(container.textContent).toContain('Ask a side question. Answers stay in this thread.');
+      expect(container.textContent).toContain('Ask a side question. Answers stay in this side chat.');
       // The full composer either way: the note and a two-row box, no compact variant.
-      expect(container.textContent).toContain('Side answers stay in this thread');
+      expect(container.textContent).toContain('Side answers stay in this side chat');
       const box = container.querySelector('.ura-sidechat-composer-input');
       expect(box?.getAttribute('rows')).toBe('2');
       expect(box?.hasAttribute('data-compact')).toBe(false);

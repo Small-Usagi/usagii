@@ -14,13 +14,7 @@ import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { GithubAttachWindow } from '../src/features/github/GithubAttachWindow';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
-import {
-  type GithubMention,
-  githubLabels,
-  githubMention,
-  promptWithTitles,
-  timeAgo,
-} from '../src/lib/github-attach';
+import { type GithubMention, githubMention, timeAgo } from '../src/lib/github-attach';
 import {
   appendPromptToDraft,
   createOrderedDraft,
@@ -29,6 +23,7 @@ import {
   setMentionResolution,
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
+import { promptWithNames, sentReferences } from '../src/lib/sent-references';
 
 afterEach(cleanup);
 
@@ -327,7 +322,7 @@ describe('pull request and issue chips', () => {
 
   test('a waiting message reads by title, and editing it brings the chips back, not their text', () => {
     const prompt = toPlainPrompt(withChip());
-    expect(promptWithTitles(prompt)).toBe('Fix #12 Faster start this');
+    expect(promptWithNames(prompt)).toBe('Fix #12 Faster start this');
     const draft = appendPromptToDraft(createOrderedDraft('More'), prompt);
     expect(toPlainPrompt(draft)).toContain('More\nFix !pr:12 this');
     expect(draft.parts.map((part) => (part.kind === 'text' ? part.text : part.kind))).toEqual([
@@ -453,7 +448,7 @@ describe('pull request and issue chips', () => {
       pills: [{ prefix: '!', kind: 'pr', ref: '!pr:12', label: '#12 Faster start', content: 'x' }],
     });
     const view = render(() => (
-      <MessageText text="Fix !pr:12, not !pr:99" github={githubLabels(prompt)} />
+      <MessageText text="Fix !pr:12, not !pr:99" references={sentReferences(prompt)} />
     ));
     expect(view.container.querySelectorAll('[data-reference="pr"]')).toHaveLength(1);
     expect(view.container.textContent).toBe('Fix #12 Faster start, not !pr:99');

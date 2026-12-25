@@ -34,7 +34,7 @@ const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidat
       prefix: '@',
       kind: 'agent',
       ref: '@explore',
-      label: 'explore',
+      label: 'Explorer',
       detail: 'Read-only search',
     },
     {
@@ -42,7 +42,7 @@ const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidat
       prefix: '@',
       kind: 'agent',
       ref: '@review',
-      label: 'review',
+      label: 'Reviewer',
       detail: 'Code review',
     },
     {
@@ -96,14 +96,14 @@ const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidat
       prefix: '#',
       kind: 'thread',
       ref: '#thread:t1',
-      label: 'fix-login-redirect',
-      detail: '2h ago',
+      label: 'Fix the login redirect',
+      detail: 'web',
     },
     {
       id: 'p-web',
       prefix: '#',
       kind: 'project',
-      ref: '#project',
+      ref: '#web',
       label: 'web',
       detail: 'Not available yet',
       disabled: true,
@@ -355,7 +355,7 @@ function PendingSteersDemo(): JSX.Element {
 
 function CommandDemo(): JSX.Element {
   const [picked, setPicked] = createSignal('');
-  const rows = ['Open Settings', 'Toggle Theme', 'New Thread', 'Split Right: Browser'];
+  const rows = ['Open Settings', 'Toggle Theme', 'New Session', 'Split Right: Browser'];
   return (
     <div class="flex flex-col gap-2">
       <div class="rounded-panel border border-border-subtle bg-bg-elevated ura-kit-max-w-420">
@@ -408,15 +408,15 @@ function CommandPaletteDemo(): JSX.Element {
             onToggleBottomTerminal: say('Toggle terminal'),
             onOpenSettings: say('Settings'),
             onToggleTheme: say('Switch light or dark'),
-            onNewThread: say('New thread'),
-            onNewWorktreeThread: say('New worktree thread'),
+            onNewThread: say('New session'),
+            onNewWorktreeThread: say('New worktree session'),
             onCompactContext: say('Compact context'),
             threads: [
               { threadId: 't1', title: 'Fix the login redirect', updatedLabel: '2h ago' },
               { threadId: 't2', title: 'Composer trigger grammar', updatedLabel: 'Yesterday' },
             ],
             onSelectThread: (id) => {
-              setLast(`Thread ${id}`);
+              setLast(`Session ${id}`);
             },
             projects: [{ projectId: 'p1', name: 'usagii', rootPath: '~/code/usagii' }],
             onSelectProject: (id) => {
@@ -437,7 +437,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The menu that opens above the composer when you type one of the five triggers at the start of a word: @ for agents and harnesses, / for commands, $ for skills and snippets, # for threads and projects, and ! for workspace context such as files, folders, diffs and terminal output.',
+      'The menu that opens above the composer when you type one of the five triggers at the start of a word: @ for agents and harnesses, / for commands, $ for skills and snippets, # for sessions and projects, and ! for workspace context such as files, folders, diffs and terminal output.',
     importStatement:
       "import { ComposerTriggerPopover } from '../features/composer/ComposerTriggerPopover';",
     sourcePath: 'packages/ui/src/features/composer/ComposerTriggerPopover.tsx',
@@ -651,7 +651,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     section: 'overlays',
     status: 'canonical',
     summary:
-      'Ctrl+K (Cmd+K) opens the command palette. Each row has an icon, a label, a muted detail and, where it has one, its shortcut. Groups run Actions (new thread, new worktree thread, switch harness or model, compact context), View (terminal, light or dark, settings), Open beside the chat (panes, disabled with a note at the pane limit), Recent threads and Projects. Key hints sit at the bottom. It stays shut while the engine is reconnecting and while you are composing text with an input method.',
+      'Ctrl+K (Cmd+K) opens the command palette. Each row has an icon, a label, a muted detail and, where it has one, its shortcut. Groups run Actions (new session, new worktree session, switch harness or model, compact context), View (terminal, light or dark, settings), Open beside the chat (panes, disabled with a note at the pane limit), Recent sessions and Projects. Key hints sit at the bottom. It stays shut while the engine is reconnecting and while you are composing text with an input method.',
     importStatement: "import { CommandPalette } from '../features/command-palette/CommandPalette';",
     sourcePath: 'packages/ui/src/features/command-palette/CommandPalette.tsx',
     guidelines: {
@@ -674,17 +674,17 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
       {
         name: 'payload.onNewWorktreeThread',
         type: '() => void',
-        description: 'Creates a worktree and opens a thread bound to it.',
+        description: 'Creates a worktree and opens a session bound to it.',
       },
       {
         name: 'payload.onCompactContext',
         type: '() => void',
-        description: "Compacts the active thread's context.",
+        description: "Compacts the active session's context.",
       },
       {
         name: 'payload.threads / projects',
         type: 'items + select handlers',
-        description: 'Recent threads and projects to jump to.',
+        description: 'Recent sessions and projects to jump to.',
       },
     ],
     playground: () => <CommandPaletteDemo />,
