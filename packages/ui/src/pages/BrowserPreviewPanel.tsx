@@ -78,8 +78,8 @@ export interface BrowserPreviewPanelProps {
 
 // Below this chrome width the overflow menu absorbs the secondary tools.
 const NARROW_CHROME_PX = 480;
-// How long the picture behind the native view stays after the last size change.
-const RESIZE_UNDERLAY_LINGER_MS = 300;
+// Size changes closer together than this count as one resize.
+const RESIZE_SETTLED_MS = 300;
 
 const CHROME_ICON_BUTTON =
   'ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:cursor-not-allowed disabled:text-fg-disabled transition-colors duration-fast';
@@ -135,28 +135,23 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   let scheduledBoundsRaf: number | undefined;
   let followRaf: number | undefined;
   let resizeEndTimer: ReturnType<typeof setTimeout> | undefined;
-  // Chromium takes a new size a moment after its window does, which leaves a strip at the right edge without
-  // page. While resizing, a picture of the page, held to that edge, stands behind the native view.
-  const [liveResizing, setLiveResizing] = createSignal(false);
-  const [underlay, setUnderlay] = createSignal<{ width: number; color: string } | null>(null);
-  const noteLiveResize = (): void => {
+  // Chromium draws a new size a moment after its window takes it, which leaves a strip at the right edge without
+  // page. The page's outermost pixel column, stretched sideways, always stands behind the native view: every row
+  // keeps its colour, and there is no text or scrollbar in it that could appear twice. A resize refreshes it once.
+  const refreshUnderlay = (): void => {
     if (!props.chrome) return;
-    if (resizeEndTimer === undefined) {
-      setLiveResizing(true);
-      void props.chrome.session.captureSnapshot();
-    } else clearTimeout(resizeEndTimer);
+    if (resizeEndTimer === undefined) void props.chrome.session.captureSnapshot();
+    else clearTimeout(resizeEndTimer);
     resizeEndTimer = setTimeout(() => {
       resizeEndTimer = undefined;
-      setLiveResizing(false);
-    }, RESIZE_UNDERLAY_LINGER_MS);
+    }, RESIZE_SETTLED_MS);
   };
-  /** Sizes the picture to the page's own scale and takes the page colour for the space it does not reach. */
-  const readUnderlay = (img: HTMLImageElement): void => {
-    const width = img.naturalWidth / (osScale ?? fallbackDeviceScale());
-    const context = document.createElement('canvas').getContext('2d');
-    context?.drawImage(img, 0, -Math.floor(img.naturalHeight / 2));
-    const [r = 0, g = 0, b2 = 0, a = 0] = context?.getImageData(1, 0, 1, 1).data ?? [];
-    setUnderlay({ width, color: a > 0 ? `rgb(${r}, ${g}, ${b2})` : 'transparent' });
+  let underlayCanvas: HTMLCanvasElement | undefined;
+  const drawUnderlay = (img: HTMLImageElement): void => {
+    const context = underlayCanvas?.getContext('2d');
+    if (!underlayCanvas || !context || img.naturalWidth < 1) return;
+    underlayCanvas.height = img.naturalHeight;
+    context.drawImage(img, 1 - img.naturalWidth, 0);
   };
   let chromeRef: HTMLDivElement | undefined;
   const [narrow, setNarrow] = createSignal(false);
@@ -340,7 +335,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     if (keyStr === lastSentBoundsKey) {
       return;
     }
-    if (lastSentBoundsKey) noteLiveResize();
+    if (lastSentBoundsKey) refreshUnderlay();
     lastSentBoundsKey = keyStr;
     const layoutBounds = {
       x: Math.round(rect.left),
@@ -755,7 +750,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         >
           <Show
             when={
-              liveResizing() && !isNativeHidden() && !props.chrome?.session.device()
+              !isNativeHidden() && !props.chrome?.session.device()
                 ? props.chrome?.session.snapshotUrl()
                 : undefined
             }
@@ -765,14 +760,19 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                 aria-hidden="true"
                 data-preview-resize-underlay="true"
                 class="absolute inset-0 overflow-hidden pointer-events-none"
-                style={{ 'background-color': underlay()?.color }}
               >
                 <img
                   src={underlayUrl()}
                   alt=""
-                  onLoad={(event) => readUnderlay(event.currentTarget)}
-                  class="absolute top-0 right-0 h-auto max-w-none"
-                  style={{ width: underlay() ? `${underlay()?.width}px` : undefined }}
+                  class="hidden"
+                  onLoad={(event) => drawUnderlay(event.currentTarget)}
+                />
+                <canvas
+                  ref={(el) => {
+                    underlayCanvas = el;
+                  }}
+                  width="1"
+                  class="block w-full h-full"
                 />
               </div>
             )}

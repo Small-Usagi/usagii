@@ -408,6 +408,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     ) {
       throw new Error('Recording IPC is missing preview tab commands');
     }
+    let captures = 0;
     const tabSession = createPreviewTabSession({
       ipc: {
         ...recording.port,
@@ -418,7 +419,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         setZoom,
         setTheme,
         subscribeTabEvents,
-        captureTabPreview: async () => 'data:image/jpeg;base64,AA==',
+        captureTabPreview: async () => {
+          captures += 1;
+          return 'data:image/jpeg;base64,AA==';
+        },
       },
     });
     await tabSession.loadTabs();
@@ -677,14 +681,19 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');
       expect(view.container.querySelector('[data-preview-snapshot="true"]')).toBeNull();
 
-      // While the pane changes size, that picture stands behind the native view; at rest it is gone again.
-      const underlay = () => view.container.querySelector('[data-preview-resize-underlay="true"]');
-      expect(underlay()).toBeNull();
+      // Its edge colours stand behind the native view, and one resize refreshes them once.
+      expect(
+        view.container.querySelector('[data-preview-resize-underlay="true"] canvas'),
+      ).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const capturesBefore = captures;
       const slotRect = slot.getBoundingClientRect;
-      slot.getBoundingClientRect = () => new window.DOMRect(20, 40, 400, 600);
-      window.dispatchEvent(new window.Event('resize'));
-      await waitFor(() => expect(underlay()).not.toBeNull());
-      await waitFor(() => expect(underlay()).toBeNull());
+      for (const width of [400, 380, 360]) {
+        slot.getBoundingClientRect = () => new window.DOMRect(420 - width, 40, width, 600);
+        window.dispatchEvent(new window.Event('resize'));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      expect(captures).toBe(capturesBefore + 1);
       slot.getBoundingClientRect = slotRect;
 
       // The annotate button mirrors the tool of the active tab.

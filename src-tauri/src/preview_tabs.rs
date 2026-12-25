@@ -597,6 +597,7 @@ impl TabWindowManager {
         let builder = tauri::WebviewBuilder::new(label, tauri::WebviewUrl::External(parsed))
             .data_directory(preview_dir.clone())
             .additional_browser_args(&crate::preview::production_preview_browser_args())
+            .scroll_bar_style(crate::preview::PREVIEW_SCROLL_BAR_STYLE)
             .devtools(false)
             .initialization_script(crate::preview_events::key_relay_script(&relay_token))
             .on_navigation(move |target| {

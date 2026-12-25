@@ -266,6 +266,12 @@ pub fn production_preview_browser_args() -> String {
     preview_browser_args(None)
 }
 
+/// Overlay scrollbars for every preview webview (they share one data directory, so the value must match).
+/// Chromium draws a frame after its window moves, so a classic scrollbar on the right edge jumps while the
+/// pane is resized from the left.
+pub const PREVIEW_SCROLL_BAR_STYLE: tauri::webview::ScrollBarStyle =
+    tauri::webview::ScrollBarStyle::FluentOverlay;
+
 /// Logical and optional integer physical coordinates placing the embedded preview child webview inside the main window.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PreviewBounds {
@@ -974,6 +980,7 @@ pub fn ensure_isolated_preview_window(
     )
     .data_directory(preview_dir)
     .additional_browser_args(&args)
+    .scroll_bar_style(PREVIEW_SCROLL_BAR_STYLE)
     .devtools(false)
     .on_navigation(|target| preview_navigation_allowed(PREVIEW_WINDOW_LABEL, target.as_str()));
     let resolved = bounds.unwrap_or(PreviewBounds {
