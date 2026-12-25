@@ -22,12 +22,6 @@ export type EngineLinkStatus = 'reconnecting' | 'switching' | 'online';
  */
 export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 
-/** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
-export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
-
-/** How many recent `open_mock_preview` envelope ids `subscribeMockPreview` remembers for dedupe. */
-export const MOCK_PREVIEW_DEDUPE_WINDOW = 256;
-
 export interface RecentIdSet {
   add(id: string): boolean;
   clear(): void;

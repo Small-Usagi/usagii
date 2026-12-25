@@ -5,7 +5,7 @@ import type {
   SendQueueMode,
   ThreadFilter,
 } from '@usagii/shared';
-import type { PushFrameBus } from './push-bus';
+import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
 import {
   AppearanceIpcError,
   ENGINE_STATUS_EVENT,
@@ -519,26 +519,15 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       // Never evict seen ids while subscribed: a long compaction (up to the 5-minute deadline at
       // 4 Hz) can emit >1,024 frames, and a bounded FIFO window would thrash during a buffered
       // request-socket replay and re-deliver the terminal `done` frame.
-      const seen = new Set<string>();
-      const unsubscribe = pushBus.subscribe(
-        'context.compaction.state',
-        (msg) => {
-          if (seen.has(msg.id)) return;
-          seen.add(msg.id);
-          listener(msg.payload);
-        },
-        { onReset: () => seen.clear() },
-      );
-      return () => {
-        seen.clear();
-        unsubscribe();
-      };
+      return subscribeReplaySafe(pushBus, ['context.compaction.state'], (msg) => {
+        listener(msg.payload);
+      });
     },
 
     subscribeThreadTitles(
       listener: (payload: PayloadOf<'thread_title_updated'>) => void,
     ): () => void {
-      return pushBus.subscribe('thread_title_updated', (msg) => {
+      return subscribeReplaySafe(pushBus, ['thread_title_updated'], (msg) => {
         listener(msg.payload);
       });
     },
@@ -569,7 +558,7 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
     subscribeBrowserControl(
       listener: (payload: PayloadOf<'browser.control.state'>) => void,
     ): () => void {
-      return pushBus.subscribe('browser.control.state', (msg) => {
+      return subscribeReplaySafe(pushBus, ['browser.control.state'], (msg) => {
         listener(msg.payload);
       });
     },
@@ -581,7 +570,8 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
     },
 
     subscribeBrowserAnnotations(listener): () => void {
-      return pushBus.subscribeMany(
+      return subscribeReplaySafe(
+        pushBus,
         ['browser.annotation.state', 'browser.annotation.created'],
         (msg) => {
           if (msg.type === 'browser.annotation.state') listener.onState(msg.payload);

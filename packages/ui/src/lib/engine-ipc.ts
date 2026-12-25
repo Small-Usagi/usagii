@@ -44,10 +44,8 @@ import {
   GENUI_FRAME_EVENT,
   type InvokeFn,
   type ListenFn,
-  MOCK_PREVIEW_DEDUPE_WINDOW,
   type PayloadOf,
   type RecentIdSet,
-  SUBAGENT_UPDATE_DEDUPE_WINDOW,
 } from './engine-ipc/transport';
 import { createWorkspaceIpc, type WorkspaceSessionIpc } from './engine-ipc/workspace';
 
@@ -68,7 +66,6 @@ export {
   type HotkeySettingsIpc,
   type InvokeFn,
   type ListenFn,
-  MOCK_PREVIEW_DEDUPE_WINDOW,
   type OptionalToolsSessionIpc,
   type ParallelSessionIpc,
   type PayloadOf,
@@ -81,7 +78,6 @@ export {
   type QualificationSessionIpc,
   type RecentIdSet,
   type SkillsImportSessionIpc,
-  SUBAGENT_UPDATE_DEDUPE_WINDOW,
   type SubagentDispatchIpc,
   type SubagentSessionIpc,
   type ThreadTitleSettingsIpc,

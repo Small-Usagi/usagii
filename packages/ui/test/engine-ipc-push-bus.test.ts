@@ -6,6 +6,7 @@ import {
   ENGINE_RECONNECTED_EVENT,
   GENUI_FRAME_EVENT,
   type ListenFn,
+  PUSH_BUS_DEDUPE_WINDOW,
 } from '../src/lib/engine-ipc';
 
 const THREAD_ID = '11111111-1111-4111-8111-111111111111';
@@ -252,5 +253,91 @@ describe('engine-ipc shared PushFrameBus', () => {
     uThrow?.();
     uSibling?.();
     uOther?.();
+  });
+
+  test('a burst of one frame type never evicts the ids of another', async () => {
+    const fake = createFakeListen();
+    const bus = createPushFrameBus(fake.listen, { dedupeWindow: 2 });
+    const titles: string[] = [];
+    const queues: string[] = [];
+    bus.subscribe('thread_title_updated', (msg) => titles.push(msg.id));
+    bus.subscribe('queue.updated', (msg) => queues.push(msg.id));
+
+    fake.emit(GENUI_FRAME_EVENT, makeFrame('t-1', 'thread_title_updated', 'One'));
+    for (let i = 0; i < 5; i += 1) {
+      fake.emit(GENUI_FRAME_EVENT, makeFrame(`q-${i}`, 'queue.updated'));
+    }
+    fake.emit(GENUI_FRAME_EVENT, makeFrame('t-1', 'thread_title_updated', 'One'));
+
+    expect(titles).toEqual(['t-1']);
+    expect(queues).toHaveLength(5);
+  });
+
+  test('titles replayed from beyond the bus window stay deduped until the engine reconnects', async () => {
+    const fake = createFakeListen();
+    const ipc = createEngineIpc(async () => undefined, fake.listen);
+    const titles: string[] = [];
+    const unsub = ipc.subscribeThreadTitles?.((payload) => titles.push(payload.title));
+
+    const total = PUSH_BUS_DEDUPE_WINDOW + 1;
+    const replay = () => {
+      for (let i = 0; i < total; i += 1) {
+        fake.emit(GENUI_FRAME_EVENT, makeFrame(`t-${i}`, 'thread_title_updated', `T${i}`));
+      }
+    };
+    replay();
+    replay();
+    expect(titles).toHaveLength(total);
+
+    fake.emit(ENGINE_RECONNECTED_EVENT, undefined);
+    fake.emit(GENUI_FRAME_EVENT, makeFrame('t-0', 'thread_title_updated', 'After restart'));
+    expect(titles.at(-1)).toBe('After restart');
+    unsub?.();
+  });
+
+  test('retries a rejected listen() on the next subscribe without attaching the other twice', async () => {
+    const fake = createFakeListen();
+    let failures = 1;
+    const listen: ListenFn = (event, handler) => {
+      if (event === GENUI_FRAME_EVENT && failures > 0) {
+        failures -= 1;
+        return Promise.reject(new Error('listen refused'));
+      }
+      return fake.listen(event, handler);
+    };
+    const bus = createPushFrameBus(listen);
+    const first: string[] = [];
+    const second: string[] = [];
+    const unsubFirst = bus.subscribe('thread_title_updated', (msg) => first.push(msg.id));
+    await Promise.resolve();
+    await Promise.resolve();
+    const unsubSecond = bus.subscribe('thread_title_updated', (msg) => second.push(msg.id));
+    await Promise.resolve();
+
+    fake.emit(GENUI_FRAME_EVENT, makeFrame('t-1', 'thread_title_updated', 'One'));
+    expect(first).toEqual(['t-1']);
+    expect(second).toEqual(['t-1']);
+    expect(fake.listenCounts.get(GENUI_FRAME_EVENT)).toBe(1);
+    expect(fake.listenCounts.get(ENGINE_RECONNECTED_EVENT)).toBe(1);
+
+    unsubFirst();
+    unsubSecond();
+    expect(fake.unlistenCounts.get(GENUI_FRAME_EVENT)).toBe(1);
+    expect(fake.unlistenCounts.get(ENGINE_RECONNECTED_EVENT)).toBe(1);
+  });
+
+  test('subscriptions sharing one onReset keep their own reset', async () => {
+    const fake = createFakeListen();
+    const bus = createPushFrameBus(fake.listen);
+    let resets = 0;
+    const onReset = () => {
+      resets += 1;
+    };
+    const unsub1 = bus.subscribe('queue.updated', () => {}, { onReset });
+    const unsub2 = bus.subscribe('queue.updated', () => {}, { onReset });
+    unsub1();
+    fake.emit(ENGINE_RECONNECTED_EVENT, undefined);
+    expect(resets).toBe(1);
+    unsub2();
   });
 });
