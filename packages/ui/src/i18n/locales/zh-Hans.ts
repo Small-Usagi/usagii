@@ -369,6 +369,12 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.markNotDone': '标记为未完成',
   'chat.threads.moveTo': '移动到',
   'chat.threads.deleteSession': '删除会话',
+  'chat.threads.shareProject': '与所有配置文件共享',
+  'chat.threads.unshareProject': '仅此配置文件',
+  'chat.threads.projectShared': '已与所有配置文件共享',
+  'chat.threads.shareProjectFailed': '无法更改共享设置。',
+  'chat.threads.removeSharedProjectConfirmBody':
+    '项目将从列表中移除，其他配置文件仍会保留它。其文件夹和文件仍保留在磁盘上，会话会移到工作区。',
   'chat.threads.removeProject': '移除项目',
   'chat.threads.deleted': '已删除“{title}”',
   'chat.threads.deletedUntitled': '已删除会话',

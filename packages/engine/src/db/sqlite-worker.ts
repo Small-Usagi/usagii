@@ -405,6 +405,13 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     reply = await handle(event.data);
     const changed = reply.ok ? changedPart(event.data) : undefined;
     if (changed) sharedOps?.mirror(changed);
+    if (
+      reply.ok &&
+      event.data.op === 'projectOp' &&
+      ['upsertProject', 'removeProject'].includes(event.data.method)
+    ) {
+      sharedOps?.projectsChanged();
+    }
   } catch (error) {
     if (error instanceof SubagentFileClaimConflictError) {
       reply = {

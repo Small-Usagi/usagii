@@ -83,6 +83,8 @@ function makeSessions(archived: readonly string[] = [], savedFilter = 'active') 
 interface SidebarOptions {
   readonly onDeleteThread?: (threadId: string) => void;
   readonly onRemoveProject?: (projectId: string) => void;
+  readonly projectShared?: (projectId: string) => boolean | undefined;
+  readonly onShareProject?: (projectId: string, shared: boolean) => void;
   readonly filters?: string[];
   readonly noWorkspace?: boolean;
   readonly archived?: readonly string[];
@@ -131,6 +133,8 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
         onDeleteThread={options.onDeleteThread}
         hiddenThreadIds={options.hiddenThreadIds}
         onRemoveProject={options.onRemoveProject}
+        projectShared={options.projectShared}
+        onShareProject={options.onShareProject}
         mode={options.mode}
         onToggleArchive={options.onToggleArchive}
         newSessionShortcut={options.newSessionShortcut}
@@ -540,6 +544,39 @@ describe('ThreadSidebar redesign', () => {
     await waitFor(() => expect(line.getAttribute('aria-expanded')).toBe('false'));
     fireEvent.click(line);
     await waitFor(() => expect(line.getAttribute('aria-expanded')).toBe('true'));
+  });
+
+  test('a project can be shared with all profiles, or kept to this one', async () => {
+    const asked: unknown[] = [];
+    const { container, getByRole } = renderSidebar(undefined, {
+      projectShared: (id) => id === 'p-site',
+      onShareProject: (id, shared) => asked.push([id, shared]),
+    });
+    const globes = [...container.querySelectorAll('[aria-label="Shared with all profiles"]')];
+    expect(
+      globes.map((el) => el.closest('[data-sb-project]')?.getAttribute('data-sb-project')),
+    ).toEqual(['p-site']);
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Only this profile' })));
+    fireEvent.click(getByRole('button', { name: 'Options for app' }));
+    fireEvent.click(
+      await waitFor(() => getByRole('menuitem', { name: 'Share with all profiles' })),
+    );
+    expect(asked).toEqual([
+      ['p-site', false],
+      ['p-app', true],
+    ]);
+  });
+
+  test('with one profile there is nothing about sharing', async () => {
+    const { getByRole, queryByRole } = renderSidebar(undefined, {
+      projectShared: () => undefined,
+      onShareProject: () => {},
+      onRemoveProject: () => {},
+    });
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    await waitFor(() => getByRole('menuitem', { name: 'Remove project' }));
+    expect(queryByRole('menuitem', { name: 'Share with all profiles' })).toBeNull();
   });
 
   test('Remove project is last in the project menu, in red', async () => {

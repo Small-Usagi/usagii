@@ -105,6 +105,12 @@ const projectRules = z.strictObject({
   revision: z.string().max(64),
 });
 
+const projectEnv = z.strictObject({
+  names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX),
+  /** Names another profile set for a shared project and this one did not. */
+  missing: z.array(z.string().max(128)),
+});
+
 /** What a context chip sends, for its preview. The text is only its start, with secrets hidden. */
 export const contextPreviewSchema = z.strictObject({
   tokens: z.int().nonnegative(),
@@ -157,10 +163,7 @@ export const PROJECT_METHODS = {
     projectRules,
   ),
   /** Names of the project's environment variables. Their values never leave the engine. */
-  'project.env': appMethod(
-    z.strictObject({ project: projectRoot }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
-  ),
+  'project.env': appMethod(z.strictObject({ project: projectRoot }), projectEnv),
   /** Adds, renames or replaces one variable. `value` may be left out when `from` names a saved one. */
   'project.setEnv': appMethod(
     z.strictObject({
@@ -169,11 +172,11 @@ export const PROJECT_METHODS = {
       name: z.string().max(128).regex(PROJECT_ENV_NAME),
       value: z.string().max(16_384).optional(),
     }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
+    projectEnv,
   ),
   'project.removeEnv': appMethod(
     z.strictObject({ project: projectRoot, name: z.string().max(128) }),
-    z.strictObject({ names: z.array(z.string().max(128)).max(PROJECT_ENV_MAX) }),
+    projectEnv,
   ),
 } as const satisfies AppMethodMap;
 

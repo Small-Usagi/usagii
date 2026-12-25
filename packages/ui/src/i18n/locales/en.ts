@@ -370,6 +370,12 @@ export const EN_CATALOG = {
   'chat.threads.markNotDone': 'Mark as not done',
   'chat.threads.moveTo': 'Move to',
   'chat.threads.deleteSession': 'Delete session',
+  'chat.threads.shareProject': 'Share with all profiles',
+  'chat.threads.unshareProject': 'Only this profile',
+  'chat.threads.projectShared': 'Shared with all profiles',
+  'chat.threads.shareProjectFailed': "Sharing couldn't be changed.",
+  'chat.threads.removeSharedProjectConfirmBody':
+    'The project leaves this list, and other profiles keep it. Its folder and files stay on disk, and its sessions move to the Workspace.',
   'chat.threads.removeProject': 'Remove project',
   'chat.threads.deleted': 'Deleted "{title}"',
   'chat.threads.deletedUntitled': 'Session deleted',

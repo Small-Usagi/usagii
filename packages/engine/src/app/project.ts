@@ -4,6 +4,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import type { ProjectRecord } from '@usagii/shared';
 import { createFileSource, createFolderSource } from '../composer/mention-resolver';
+import type { SharedSettings } from '../profiles/shared-settings';
 import type { DurableChatService } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import {
@@ -57,6 +58,8 @@ export interface AttachProjectDeps {
   readonly chat: Pick<DurableChatService, 'chatRoot' | 'previewContext'>;
   readonly projects: () => Promise<readonly ProjectRecord[]>;
   readonly overrides: Pick<ProjectOverridesService, 'envNames' | 'setEnv' | 'removeEnv' | 'owner'>;
+  /** For projects all profiles have. */
+  readonly shared?: Pick<SharedSettings, 'missingEnv' | 'noteEnv'>;
 }
 
 /**
@@ -65,7 +68,8 @@ export interface AttachProjectDeps {
  * - Rules and variables can be read and changed only for a project in the sidebar (`unknown_project` otherwise).
  * - `AGENTS.md` is written through a temporary file, keeps its line endings, and only when the file still says what
  *   the editor read (`changed_on_disk`). A link that leads out of the project is refused.
- * - Values of environment variables are accepted and never sent back.
+ * - Values of environment variables are accepted and never sent back. For a shared project `missing` names the ones
+ *   other profiles set; removing one of those only stops asking for it.
  * - `project.context` reads what a chip would send with the same resolver as a real send; the text it answers with is
  *   masked first and cut to its start.
  * @consumers `registerProjectFeature`, `packages/engine/test/app-project.test.ts`
@@ -145,17 +149,36 @@ export function attachProject(deps: AttachProjectDeps): void {
     return { text, revision: revisionOf(body) };
   });
 
+  /** Never fails over the shared part: the change itself is already saved. */
+  const envAnswer = async (
+    project: string,
+    names: string[],
+    change?: { readonly add?: string; readonly remove?: string | undefined },
+  ) => {
+    try {
+      if (change) await deps.shared?.noteEnv(project, change);
+      return { names, missing: (await deps.shared?.missingEnv(project, names)) ?? [] };
+    } catch (error) {
+      console.warn(
+        `usagii-engine: shared variable names unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { names, missing: [] };
+    }
+  };
   router.handle('project.env', async ({ project }) => {
     await known(project);
-    return { names: await overrides.envNames(project) };
+    return envAnswer(project, await overrides.envNames(project));
   });
   router.handle('project.setEnv', async ({ project, ...change }) => {
     await known(project);
-    return { names: await overrides.setEnv(project, change) };
+    return envAnswer(project, await overrides.setEnv(project, change), {
+      add: change.name,
+      remove: change.from,
+    });
   });
   router.handle('project.removeEnv', async ({ project, name }) => {
     await known(project);
-    return { names: await overrides.removeEnv(project, name) };
+    return envAnswer(project, await overrides.removeEnv(project, name), { remove: name });
   });
 }
 
@@ -166,6 +189,7 @@ export function registerProjectFeature(ctx: AppFeatureContext): AppFeatureHandle
     chat: ctx.chat,
     projects: () => ctx.worker.projectOp<ProjectRecord[]>('listProjects', undefined),
     overrides: ctx.projectOverrides,
+    shared: ctx.sharedSettings,
   });
   return undefined;
 }

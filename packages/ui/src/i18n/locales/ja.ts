@@ -386,6 +386,12 @@ export const JA_CATALOG = {
   'chat.threads.markNotDone': '未完了に戻す',
   'chat.threads.moveTo': '移動',
   'chat.threads.deleteSession': 'セッションを削除',
+  'chat.threads.shareProject': 'すべてのプロファイルと共有',
+  'chat.threads.unshareProject': 'このプロファイルのみ',
+  'chat.threads.projectShared': 'すべてのプロファイルと共有中',
+  'chat.threads.shareProjectFailed': '共有を変更できませんでした。',
+  'chat.threads.removeSharedProjectConfirmBody':
+    'プロジェクトは一覧から外れますが、ほかのプロファイルには残ります。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
   'chat.threads.removeProject': 'プロジェクトを削除',
   'chat.threads.deleted': '「{title}」を削除しました',
   'chat.threads.deletedUntitled': 'セッションを削除しました',

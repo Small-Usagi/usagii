@@ -149,6 +149,9 @@ export interface ThreadSidebarProps {
   readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
+  /** Whether all profiles have a project; `undefined` while there is nobody to share with. */
+  readonly projectShared?: (projectId: string) => boolean | undefined;
+  readonly onShareProject?: (projectId: string, shared: boolean) => void;
   /**
    * `'archive'` shows the archived sessions pane: the archived sessions filed by project, under a
    * back button, with no new-session actions. Defaults to `'sessions'`.
@@ -1094,6 +1097,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
               ? () => setPendingRemoval({ id: projectId, label: proj().name })
               : undefined
           }
+          shared={props.projectShared?.(projectId)}
+          onShare={
+            props.onShareProject ? (shared) => props.onShareProject?.(projectId, shared) : undefined
+          }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
           onCreateThread={(worktree) => void createProjectThread(projectId, worktree)}
           renderThreadRow={renderThreadRow}
@@ -1608,7 +1615,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         size="sm"
         closeLabel={t('primitive.close')}
         title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
-        description={t('chat.threads.removeProjectConfirmBody')}
+        description={t(
+          props.projectShared?.(pendingRemoval()?.id ?? '')
+            ? 'chat.threads.removeSharedProjectConfirmBody'
+            : 'chat.threads.removeProjectConfirmBody',
+        )}
         onClose={() => setPendingRemoval(null)}
         footer={
           <>

@@ -77,6 +77,8 @@ const profileListSchema = z.strictObject({
   failedId: profileIdSchema.optional(),
   /** The groups only the open profile uses. Missing while no settings are shared. */
   ownSettings: z.array(settingsGroupSchema).optional(),
+  /** Ids of the projects every profile has. Missing together with `ownSettings`. */
+  sharedProjects: z.array(z.string().min(1).max(128)).optional(),
 });
 export type ProfileList = z.infer<typeof profileListSchema>;
 
@@ -132,6 +134,14 @@ export const PROFILES_METHODS = {
   /** Keeps a group of settings to the open profile, or gives that up and takes the shared ones again. */
   'profiles.setOwnSettings': appMethod(
     z.strictObject({ group: settingsGroupSchema, own: z.boolean() }),
+    z.strictObject({}),
+  ),
+  /**
+   * Gives a project (its name and folder, nothing else) to all profiles, or keeps it to this one. The others see the
+   * change when they open; one that already has chats there keeps the project.
+   */
+  'profiles.shareProject': appMethod(
+    z.strictObject({ projectId: z.string().min(1).max(128), shared: z.boolean() }),
     z.strictObject({}),
   ),
   /** Closes the "could not open" message. */

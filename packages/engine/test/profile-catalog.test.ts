@@ -196,7 +196,14 @@ describe('profiles.* methods', () => {
     const events: Message[] = [];
     router.subscribe((message) => events.push(message));
     attachProfiles(router, new ProfileCatalog(defaultDb(root())), {
-      shared: { own: undefined, open: async () => undefined, setOwn: async () => undefined },
+      shared: {
+        own: undefined,
+        projects: undefined,
+        open: async () => undefined,
+        setOwn: async () => undefined,
+        setProject: async () => undefined,
+      },
+      envNames: async () => [],
       onSharedAgain: async () => undefined,
       work: () => ({ chats: [], terminals: 0 }),
       restart: async () => undefined,

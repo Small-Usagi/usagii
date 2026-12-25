@@ -369,6 +369,12 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.markNotDone': '標記為未完成',
   'chat.threads.moveTo': '移動到',
   'chat.threads.deleteSession': '刪除工作階段',
+  'chat.threads.shareProject': '與所有設定檔共用',
+  'chat.threads.unshareProject': '僅此設定檔',
+  'chat.threads.projectShared': '已與所有設定檔共用',
+  'chat.threads.shareProjectFailed': '無法變更共用設定。',
+  'chat.threads.removeSharedProjectConfirmBody':
+    '專案將從清單中移除，其他設定檔仍會保留它。其資料夾和檔案仍保留在磁碟上，工作階段會移到工作區。',
   'chat.threads.removeProject': '移除專案',
   'chat.threads.deleted': '已刪除「{title}」',
   'chat.threads.deletedUntitled': '已刪除工作階段',
