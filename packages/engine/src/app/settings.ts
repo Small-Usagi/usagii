@@ -133,6 +133,18 @@ export class AppSettingsService {
     });
   }
 
+  /** Reads a document again after the database changed underneath, and tells everyone. */
+  reload(key: AppSettingKey): Promise<void> {
+    const run = this.queue.then(async () => {
+      this.cache.delete(key);
+      const { value, projects } = await this.stored(key);
+      this.router.emit('settings.changed', { key, value, projects });
+      for (const listener of this.listeners.get(key) ?? []) listener(null);
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   /** Back to the defaults everywhere, projects included. Used by "Reset all settings". */
   async resetAll(): Promise<void> {
     for (const key of Object.keys(APP_SETTINGS) as AppSettingKey[]) {

@@ -20,6 +20,7 @@ import { createParallelStore, type ParallelStore } from './parallel-store';
 import { createProjectSettingsStore, type ProjectSettingsStore } from './project-settings-store';
 import { createProjectStore, type ProjectStore } from './project-store';
 import { createProviderStore, type ProviderStore } from './provider-store';
+import { changedPart, createSharedSettingsStore } from './shared-settings';
 import { callStoreMethod } from './store-dispatch';
 import {
   createSubagentStore,
@@ -55,6 +56,7 @@ let hotkeySettingsOps: HotkeySettingsStore | undefined;
 let projectSettingsOps: ProjectSettingsStore | undefined;
 let checkpointOps: CheckpointStore | undefined;
 let appOps: AppStore | undefined;
+let sharedOps: ReturnType<typeof createSharedSettingsStore> | undefined;
 
 function closeProfile(): void {
   const current = db;
@@ -78,6 +80,7 @@ function closeProfile(): void {
   projectSettingsOps = undefined;
   checkpointOps = undefined;
   appOps = undefined;
+  sharedOps = undefined;
   current?.close();
 }
 
@@ -106,6 +109,7 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     projectSettingsOps = createProjectSettingsStore(db, Date.now);
     checkpointOps = createCheckpointStore(db, Date.now);
     appOps = createAppStore(db, Date.now);
+    sharedOps = createSharedSettingsStore(db, Date.now);
     return { ok: true, op, journalMode: opened.journalMode, schemaVersion: opened.schemaVersion };
   }
   if (op === 'close') {
@@ -131,7 +135,8 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     !hotkeySettingsOps ||
     !projectSettingsOps ||
     !checkpointOps ||
-    !appOps
+    !appOps ||
+    !sharedOps
   ) {
     return { ok: false, op, code: 'worker_failed', message: 'SQLite worker has no open profile' };
   }
@@ -377,6 +382,12 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     }
     case 'appOp':
       return { ok: true, op, result: callStoreMethod(appOps, request.method, request.input, op) };
+    case 'sharedOp':
+      return {
+        ok: true,
+        op,
+        result: callStoreMethod(sharedOps, request.method, request.input, op),
+      };
     case 'checkpointOp': {
       if (!isCheckpointStoreMethod(request.method)) {
         throw new DbError('malformed', `Unsupported checkpointOp method: ${request.method}`);
@@ -392,6 +403,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   let reply: WorkerReply;
   try {
     reply = await handle(event.data);
+    const changed = reply.ok ? changedPart(event.data) : undefined;
+    if (changed) sharedOps?.mirror(changed);
   } catch (error) {
     if (error instanceof SubagentFileClaimConflictError) {
       reply = {
@@ -436,7 +449,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       op === 'hotkeySettingsOp' ||
       op === 'projectSettingsOp' ||
       op === 'checkpointOp' ||
-      op === 'appOp'
+      op === 'appOp' ||
+      op === 'sharedOp'
     ) {
       reply =
         error instanceof DbError

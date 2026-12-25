@@ -36,7 +36,7 @@ interface AreaDef {
   readonly access: readonly string[] | 'all';
   /** Fields that hold named entries: a change names only those it is about, and `null` removes one. */
   readonly entries?: readonly string[];
-  /** Fields agents don't get, because the value is kept elsewhere. */
+  /** Fields agents don't get. */
   readonly hidden?: readonly string[];
   /** The field with a list of agents or subagents, changed one at a time with `item`. */
   readonly list?: 'agents' | 'profiles';
@@ -55,6 +55,7 @@ const AREAS: Readonly<Record<AgentSettingsArea, AreaDef>> = {
   browser: {
     about: 'Screen size of new browser tabs, and what agents may do in the browser.',
     access: ['agentControl', 'agentPasswords', 'agentResize'],
+    hidden: ['homepage', 'playwrightEnabled'],
   },
   agents: {
     about:

@@ -29,9 +29,10 @@ export function createThreadTitleSettings(ipc: ThreadTitleSettingsIpc): ThreadTi
     ready,
     saveFailed,
     async load() {
+      const before = saves;
       try {
         const saved = await ipc.getThreadTitleSettings();
-        if (saves === 0) setLocal(saved.autoGenerateThreadTitles);
+        if (before === saves) setLocal(saved.autoGenerateThreadTitles);
         setReady(true);
       } catch {
         // Stays disabled until the next load.

@@ -84,7 +84,12 @@ export function McpPage(props: { readonly openLink: (url: string) => void }): JS
       fallback={
         <div class="ura-set-sections ura-set-sections-single">
           <section class="ura-set-section" aria-labelledby="ura-set-h-mcp">
-            <ListHead id="ura-set-h-mcp" title={t('mcp.list.title')} note={t('mcp.list.note')}>
+            <ListHead
+              first
+              id="ura-set-h-mcp"
+              title={t('mcp.list.title')}
+              note={t('mcp.list.note')}
+            >
               <Button
                 variant="ghost"
                 leadingIcon={<Download class="stroke-icon w-4 h-4" aria-hidden="true" />}

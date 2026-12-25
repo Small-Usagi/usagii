@@ -25,6 +25,14 @@ describe('Design System & Primitive Enforcement', () => {
     expect(BLOOM_OPEN_DURATION_MS).toBeLessThan(ACCORDION_OPEN_DURATION_MS);
   });
 
+  test('form fields and the message box keep the text settings (roundness, letter shapes)', () => {
+    const css = readRepoFile('packages/ui/src/styles/index.css');
+    expect(css).toMatch(/\n {2}button,\s+input,\s+textarea,\s+select \{\s+font: inherit;/);
+    // The shorthand resets both; code text has no such settings.
+    const shorthands = [...css.matchAll(/[\s;{]font:\s*([^;]+);/g)].map((match) => match[1] ?? '');
+    const resets = shorthands.filter((v) => v !== 'inherit' && !v.includes('--ura-font-code'));
+    expect(resets).toEqual([]);
+  });
   test('animated accordions (.ura-accordion) never carry backdrop-filter rules', () => {
     const motionCss = readRepoFile('packages/ui/src/styles/motion.css');
     const accordionRule = motionCss.match(/\.ura-accordion\s*\{[^}]*\}/)?.[0] ?? '';

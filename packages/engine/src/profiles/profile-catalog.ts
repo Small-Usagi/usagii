@@ -214,6 +214,11 @@ export class ProfileCatalog {
       : join(this.profilesDir, id, 'profile.db');
   }
 
+  /** The settings all profiles share; beside the list, because they belong to no profile. */
+  get sharedSettingsPath(): string {
+    return join(dirname(this.file), 'shared-settings.db');
+  }
+
   /** Chooses the profile the next start opens. */
   setActive(id: string): void {
     this.find(id);

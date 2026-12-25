@@ -16,6 +16,23 @@ const look = {
   color: z.enum(PROFILE_COLORS),
 };
 
+/**
+ * Settings that are the same in every profile until one of them keeps its own. `general` is General and Appearance.
+ * What decides what agents may reach (MCP servers, integrations, plugins, computer use) is never shared.
+ */
+export const SETTINGS_GROUPS = [
+  'general',
+  'notifications',
+  'keybindings',
+  'browser',
+  'context',
+  'agents',
+  'subagents',
+  'skills',
+] as const;
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+const settingsGroupSchema = z.enum(SETTINGS_GROUPS);
+
 const profileListSchema = z.strictObject({
   profiles: z.array(ProfileSchema).min(1).max(MAX_PROFILES),
   /** The profile this engine has open. */
@@ -24,6 +41,8 @@ const profileListSchema = z.strictObject({
   waitingFor: profileIdSchema.optional(),
   /** Could not start, so the profile before it was opened again. */
   failedId: profileIdSchema.optional(),
+  /** The groups only the open profile uses. Missing while no settings are shared. */
+  ownSettings: z.array(settingsGroupSchema).optional(),
 });
 export type ProfileList = z.infer<typeof profileListSchema>;
 
@@ -71,6 +90,11 @@ export const PROFILES_METHODS = {
   ),
   /** Stops waiting for running chats and stays in this profile. */
   'profiles.cancelSwitch': appMethod(z.strictObject({}), z.strictObject({})),
+  /** Keeps a group of settings to the open profile, or gives that up and takes the shared ones again. */
+  'profiles.setOwnSettings': appMethod(
+    z.strictObject({ group: settingsGroupSchema, own: z.boolean() }),
+    z.strictObject({}),
+  ),
   /** Closes the "could not open" message. */
   'profiles.dismissFailed': appMethod(z.strictObject({}), z.strictObject({})),
 } as const satisfies AppMethodMap;

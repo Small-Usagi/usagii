@@ -1183,7 +1183,7 @@
 
 /* Alone on its line: the text, not the hover surface, lines up with the values above. */
 .ura-set-key-test[data-flush] {
-  margin-inline-start: calc(-1 * var(--ura-space-1_5));
+  margin-inline-start: -2px;
 }
 
 .ura-set-key-test[data-icon-only] {
@@ -1377,6 +1377,18 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--ura-space-4);
+}
+
+/* A title alone lines up with the tools beside it. */
+.ura-set-role-head[data-plain="true"] {
+  align-items: center;
+}
+
+.ura-set-head-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-2);
 }
 
 .ura-set-role-model {
@@ -2139,7 +2151,7 @@
   overflow: hidden;
 }
 
-/* Profiles: the tile in the rail with its menu, the line above the chat, and the choices on the settings page. */
+/* Profiles: the tile in the rail with its menu, and the choices on the settings page. */
 .ura-prop-icon.ura-profile-tile {
   border-color: transparent;
   background: var(--ura-role-bg);
@@ -2183,15 +2195,47 @@
   color: var(--ura-safety-warning-fg);
 }
 
-.ura-profile-here {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--ura-fg-secondary);
-  font-size: 14px;
+/* At the end of a settings page's tab row or first heading: which profiles the page applies to. */
+.ura-profile-scope {
+  max-width: 240px;
 }
 
+/* As tall as the search button beside it. */
+.ura-index-sheet-body .ura-profile-scope button.ura-select-trigger {
+  height: var(--ura-space-8);
+  min-height: 0;
+  padding: 0 var(--ura-space-3) 0 var(--ura-space-1_5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.ura-profile-mark .ura-prop-icon {
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-profile-mark .ura-prop-icon + .ura-prop-icon {
+  margin-inline-start: -2px;
+}
+
+.ura-profile-scope-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-profile-scope-error {
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+}
 .ura-profile-sign-in-note {
   color: var(--ura-safety-warning-fg);
 }

@@ -348,6 +348,7 @@ export function SkillsPage(): JSX.Element {
             <Show when={builtIn().length > 0}>
               <section class="ura-set-section" aria-labelledby="ura-set-h-usagii-skills">
                 <ListHead
+                  first
                   id="ura-set-h-usagii-skills"
                   title={t('slash.group.usagii')}
                   note={t('settingsShared.group.builtIn')}
@@ -365,6 +366,7 @@ export function SkillsPage(): JSX.Element {
             </For>
             <section class="ura-set-section" aria-labelledby="ura-set-h-skills">
               <ListHead
+                first={builtIn().length === 0}
                 id="ura-set-h-skills"
                 title={t('skills.list.title')}
                 note={t('skills.list.note')}

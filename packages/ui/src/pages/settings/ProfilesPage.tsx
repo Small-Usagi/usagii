@@ -95,9 +95,7 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
       return profile
         ? {
             title: profile.name,
-            description: t(
-              profile.id === session.open()?.id ? 'profiles.openNow' : 'profiles.edit.info',
-            ),
+            description: t('profiles.edit.info'),
           }
         : null;
     },
@@ -233,9 +231,7 @@ function ProfileRow(props: {
   return (
     <PropertyRow
       label={props.profile.name}
-      description={
-        isOpen() ? t('profiles.openNow') : isWaiting() ? t('profiles.waiting') : undefined
-      }
+      description={isWaiting() ? t('profiles.waiting') : undefined}
       settingId={`profiles.${props.profile.id}`}
       leading={<ProfileTile icon={props.profile.icon} color={props.profile.color} />}
     >

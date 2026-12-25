@@ -19,7 +19,7 @@ import {
 } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import { SpinnerIcon } from '../../../components/primitives/shared';
-import { SignInNote } from '../../../features/profiles/ProfileHere';
+import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';

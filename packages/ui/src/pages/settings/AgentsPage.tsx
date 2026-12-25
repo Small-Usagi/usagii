@@ -58,7 +58,7 @@ import {
   useHarnessModels,
 } from './shared/HarnessModelField';
 import { ItemText } from './shared/ItemEditor';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
@@ -196,9 +196,7 @@ function AgentList(props: {
     <div class="ura-set-sections ura-set-sections-single">
       <SaveError api={props.api} />
       <section class="ura-set-section" aria-labelledby="ura-set-h-agents-general">
-        <h3 id="ura-set-h-agents-general" class="ura-set-section-title">
-          {t('agents.general')}
-        </h3>
+        <ListHead first id="ura-set-h-agents-general" title={t('agents.general')} />
         <PropertyGroup label={t('agents.general')}>
           <PropertyRow
             label={t('agents.default.label')}

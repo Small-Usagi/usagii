@@ -47,6 +47,7 @@ import {
   ProfileNotes,
   ProfileSwitcher,
 } from './features/profiles/ProfileSwitcher';
+import { SettingsScope } from './features/profiles/SettingsScope';
 import { SubagentSideChatPane } from './features/subagents/SubagentSideChatPane';
 import { createDemoTerminalIpc } from './features/terminal/demoTerminalIpc';
 import { TerminalHeaderActions, TerminalKeyRow } from './features/terminal/TerminalChrome';
@@ -655,7 +656,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const terminalT = (key: `terminal.${string}`): string =>
     i18n.t(key as Parameters<typeof i18n.t>[0]);
   const browserStorage = resolveBrowserStorage();
-  const browserSettings = createBrowserSettings(browserStorage);
+  const browserSettings = createBrowserSettings(browserStorage, appSettings.setting('browser'));
+  createEffect(
+    () => appSettings.setting('browser').ready(),
+    (ready) => {
+      if (ready) browserSettings.moveToEngine();
+    },
+  );
   const subagentSettingsIpc: SubagentSettingsIpcPort | undefined =
     'getSubagentSettings' in props.ipc &&
     typeof props.ipc.getSubagentSettings === 'function' &&
@@ -685,11 +692,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
   /** "Reset all settings" changed them in the engine; the window still shows the old ones. */
   const reloadSettings = (): void => {
     browserSettings.reset();
+    loadSettings();
+  };
+  /** The engine has other values than this window: loads those that no event brings. */
+  const loadSettings = (): void => {
     void appearanceSession.load();
     void contextSession.load();
     void subagentSettings.syncFromEngine();
     void usageRailSettings.syncFromEngine();
     void hotkeySettings.syncFromEngine();
+    void threadTitleSettings?.load();
   };
   // An agent changed them, with the user's approval; a later save here must not bring the old values back.
   onCleanup(
@@ -3427,6 +3439,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               group: section.group,
             }))}
             value={settingsTab()}
+            pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
             onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
             confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
             leaveGuardRef={(api) => {

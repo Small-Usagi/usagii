@@ -75,6 +75,7 @@ export {
 } from './DetentSlider';
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
+export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
 export {
   createFileDropTarget,
   type FileDragEvent,

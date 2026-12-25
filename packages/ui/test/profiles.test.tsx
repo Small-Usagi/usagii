@@ -3,13 +3,14 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import type { Profile, ProfileList, ProfileSwitchResult } from '@usagii/shared';
 import { Show } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
-import { ProfileHere, SignInNote } from '../src/features/profiles/ProfileHere';
 import {
   BusySwitchActions,
   busySwitchText,
   ProfileNotes,
   ProfileSwitcher,
 } from '../src/features/profiles/ProfileSwitcher';
+import { SettingsScope } from '../src/features/profiles/SettingsScope';
+import { SignInNote } from '../src/features/profiles/SignInNote';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
@@ -74,6 +75,10 @@ function setup(
         const profile = { ...WORK, ...params, id: 'p-new' } as Profile;
         push({ profiles: [...state.profiles, profile] });
         return { profile };
+      }
+      if (method === 'profiles.setOwnSettings') {
+        const others = (state.ownSettings ?? []).filter((group) => group !== params.group);
+        push({ ownSettings: params.own ? [...others, params.group as never] : others });
       }
       if (method === 'profiles.delete') {
         push({ profiles: state.profiles.filter((profile) => profile.id !== params.id) });
@@ -269,7 +274,6 @@ describe('Settings > Profiles', () => {
 describe('where harnesses sign in', () => {
   const Notes = () => (
     <>
-      <ProfileHere />
       <Show when>
         <SignInNote harnessId="kiro-cli" />
       </Show>
@@ -282,9 +286,92 @@ describe('where harnesses sign in', () => {
     expect(view.container.textContent).toBe('');
   });
 
-  test('several: names the open one, and warns only for harnesses that may share a sign-in', async () => {
+  test('several: warns only for harnesses that may share a sign-in', async () => {
     const view = await show(setup(), Notes);
-    expect(view.container.textContent).toContain('You are in Default.');
     expect(view.container.textContent?.match(/may sign you out/g)).toHaveLength(1);
+  });
+});
+
+describe('what a settings page applies to', () => {
+  const shared: ProfileList = { profiles: [DEFAULT, WORK], openId: WORK.id, ownSettings: [] };
+  const draw = async (fake: Fake, page: string) => {
+    let reloads = 0;
+    const view = await show(fake, () => (
+      <SettingsScope page={page} onSharedAgain={() => (reloads += 1)} />
+    ));
+    return { view, reloads: () => reloads };
+  };
+
+  type View = Awaited<ReturnType<typeof draw>>['view'];
+  const pick = (view: View, name: string) => {
+    fireEvent.click(view.getByRole('combobox'));
+    const option = [...document.querySelectorAll('[role=option]')].find((row) =>
+      row.textContent?.includes(name),
+    );
+    fireEvent.click(option as HTMLElement);
+  };
+  const shown = (view: View) => view.getByRole('combobox').textContent?.trim();
+
+  test('keeps a page to the open profile, and loads the shared values when that is given up', async () => {
+    const fake = setup(shared);
+    const { view, reloads } = await draw(fake, 'notifications');
+    expect(shown(view)).toBe('All profiles');
+    pick(view, 'Work');
+    await settle();
+    expect(fake.calls.at(-1)).toEqual(['setOwnSettings', { group: 'notifications', own: true }]);
+    expect(shown(view)).toBe('Work');
+    expect(reloads()).toBe(0);
+    pick(view, 'All profiles');
+    await settle();
+    expect(shown(view)).toBe('All profiles');
+    expect(reloads()).toBe(1);
+  });
+
+  test('shows the choice at once, and the last of several quick choices wins', async () => {
+    const fake = setup(shared);
+    const { view, reloads } = await draw(fake, 'skills');
+    pick(view, 'Work');
+    expect(shown(view)).toBe('Work');
+    pick(view, 'All profiles');
+    expect(shown(view)).toBe('All profiles');
+    await settle();
+    expect(fake.calls.map(([, params]) => params.own)).toEqual([true, false]);
+    expect(shown(view)).toBe('All profiles');
+    expect(reloads()).toBe(1);
+  });
+
+  test('says so when it did not work and goes back to what counts', async () => {
+    const fake = setup(shared);
+    const { view } = await draw(fake, 'general');
+    expect(view.getByRole('combobox', { name: 'General and Appearance apply to' })).toBeTruthy();
+    fake.refuseWith('failed');
+    pick(view, 'Work');
+    await settle();
+    expect(shown(view)).toBe('All profiles');
+    expect(view.getByRole('alert').textContent).toContain("Couldn't change this");
+  });
+
+  test('settings about what agents may reach only name the profile', async () => {
+    const { view } = await draw(setup(shared), 'mcp');
+    expect(view.queryByRole('combobox')).toBeNull();
+    expect(view.container.textContent).toBe('Only Work');
+    view.unmount();
+    const { view: providers } = await draw(setup(shared), 'providers');
+    expect(providers.container.textContent).toBe('Only Work');
+    expect(
+      providers.container.querySelector('[data-tooltip]')?.getAttribute('data-tooltip'),
+    ).toContain('What you connect here is only used in this profile.');
+  });
+  test('shows nothing with one profile, before sharing began, and on other pages', async () => {
+    const lists: [ProfileList, string][] = [
+      [{ profiles: [DEFAULT], openId: DEFAULT.id }, 'mcp'],
+      [{ profiles: [DEFAULT, WORK], openId: WORK.id }, 'general'],
+      [shared, 'usage'],
+    ];
+    for (const [list, page] of lists) {
+      const { view } = await draw(setup(list), page);
+      expect(view.container.textContent).toBe('');
+      view.unmount();
+    }
   });
 });

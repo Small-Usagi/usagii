@@ -10,6 +10,7 @@ import type { SupportedLocale } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
+import { useProfiles } from '../../lib/profile-session';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Download,
@@ -49,6 +50,7 @@ export interface UpdatesPageProps {
 
 /** Settings → Updates & Backup. */
 export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
+  const profiles = useProfiles();
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const updateSetting = useAppSetting('updates');
@@ -132,6 +134,12 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
     if (state.kind === 'slow') return t('recovery.speed.slow', { ms: state.ms ?? 0 });
     if (state.kind === 'error') return t('recovery.speed.failed');
     return t('recovery.speed.info');
+  };
+
+  const resetNote = (): string => {
+    if (resetFailed()) return t('backups.error.create');
+    const note = t('recovery.reset.description');
+    return profiles?.several() ? `${note} ${t('recovery.reset.shared')}` : note;
   };
 
   return (
@@ -298,7 +306,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
           id="recovery"
           action="reset"
           label={t('recovery.reset.label')}
-          description={t(resetFailed() ? 'backups.error.create' : 'recovery.reset.description')}
+          description={resetNote()}
           ariaLabel={t('recovery.reset.aria')}
           onConfirm={() => void resetAll()}
         />

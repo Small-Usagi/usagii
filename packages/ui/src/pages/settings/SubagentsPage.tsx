@@ -70,7 +70,7 @@ import {
   useHarnessModels,
 } from './shared/HarnessModelField';
 import { ItemText } from './shared/ItemEditor';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
@@ -336,9 +336,7 @@ function RoleList(props: {
   return (
     <div class="ura-set-sections ura-set-sections-single">
       <section class="ura-set-section" aria-labelledby="ura-set-h-subagents-general">
-        <h3 id="ura-set-h-subagents-general" class="ura-set-section-title">
-          {t('subagentsPage.general')}
-        </h3>
+        <ListHead first id="ura-set-h-subagents-general" title={t('subagentsPage.general')} />
         <PropertyGroup label={t('subagentsPage.general')}>
           <PropertyRow
             label={t('subagentsPage.enabled.label')}

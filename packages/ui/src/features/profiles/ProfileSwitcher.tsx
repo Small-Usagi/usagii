@@ -41,7 +41,6 @@ export function ProfileSwitcher(props: {
     act();
   };
   const noteOf = (id: string): string | undefined => {
-    if (props.session.open()?.id === id) return t('profiles.openNow');
     if (props.session.waitingFor()?.id === id) return t('profiles.waiting');
     return undefined;
   };
