@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessBlockerCode } from '@usagii/shared';
+import {
+  ACP_CERTIFIABLE_HARNESS_IDS,
+  type HarnessBlockerCode,
+  type HarnessManifest,
+} from '@usagii/shared';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
@@ -37,6 +41,7 @@ export interface ProbeHarnessesOptions {
     binaryPath: string,
     args: readonly string[],
     isCertifiable: boolean,
+    defaultEnv?: Readonly<Record<string, string>>,
   ) => Promise<boolean>;
   readonly checkAuth?: (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState>;
   readonly todayIso?: () => string;
@@ -321,9 +326,14 @@ export async function probeInstalledHarnesses(
 ): Promise<ProbeOutcome[]> {
   const baseEnv = options.baseEnv ?? process.env;
   const handshakeFor =
-    (harnessId: string): Handshake =>
+    (manifest: HarnessManifest): Handshake =>
     (path, args, timeoutMs) =>
-      acpHandshake(path, args, harnessEnv(baseEnv, harnessId), timeoutMs);
+      acpHandshake(
+        path,
+        args,
+        { ...manifest.defaultEnv, ...harnessEnv(baseEnv, manifest.harnessId) },
+        timeoutMs,
+      );
   const resolveBinary =
     options.resolveBinary ?? ((candidate, id) => defaultResolveBinary(candidate, id, baseEnv));
   const runVersion = options.runVersion ?? createDefaultRunVersion(baseEnv);
@@ -335,7 +345,7 @@ export async function probeInstalledHarnesses(
   const manifests = registry.list();
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
-      const handshake = handshakeFor(manifest.harnessId);
+      const handshake = handshakeFor(manifest);
       const runAcpVersion =
         options.runAcpVersion ??
         options.runVersion ??
@@ -386,7 +396,7 @@ export async function probeInstalledHarnesses(
         (parsedVersion || !isCertifiable) &&
         manifest.versionProbe !== 'acpInitialize' &&
         !manifest.harnessId.startsWith('custom:') &&
-        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable))
+        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable, manifest.defaultEnv))
       ) {
         registry.setCertification(manifest.harnessId, {
           state: 'unavailable',

@@ -209,6 +209,9 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',
   },
+  'muse-code': {
+    connect: 'muse',
+  },
 };
 
 /**
@@ -228,6 +231,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
   'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
   fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
+  'muse-code': 'curl -fsSL https://dev.meta.ai/install.sh | bash',
 };
 
 /** The commands for a harness inside WSL, before `wslCommand`. */

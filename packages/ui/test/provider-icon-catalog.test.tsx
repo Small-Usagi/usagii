@@ -41,6 +41,8 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['chatgpt-subscription']?.assetPath).toBe('openai.svg');
     expect(PROVIDER_ICON_CATALOG['gemini-subscription']?.assetPath).toBe('gemini.svg');
     expect(PROVIDER_ICON_CATALOG['grok-subscription']?.assetPath).toBe('grok.svg');
+    expect(PROVIDER_ICON_CATALOG.muse?.assetPath).toBe('muse-code.svg');
+    expect(PROVIDER_ICON_CATALOG['muse-subscription']?.assetPath).toBe('muse-code.svg');
     expect(PROVIDER_ICON_CATALOG['github-copilot']?.assetPath).toBe('githubcopilot.svg');
     expect(PROVIDER_ICON_CATALOG['opencode-go']?.assetPath).toBe('opencode.svg');
     const mapped = new Set([
@@ -50,6 +52,8 @@ describe('provider icon catalog', () => {
       'chatgpt-subscription',
       'gemini-subscription',
       'grok-subscription',
+      'muse',
+      'muse-subscription',
       'github-copilot',
       'opencode-go',
     ]);

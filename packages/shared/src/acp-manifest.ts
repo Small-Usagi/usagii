@@ -284,6 +284,7 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'command-code',
   'junie',
   'fx',
+  'muse-code',
 ]);
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
@@ -1635,5 +1636,62 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       model: 'model',
       readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
     },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'muse-code',
+    displayName: 'Muse Code',
+    vendorDocsUrl: 'https://dev.meta.ai/docs/muse-code',
+    productIdentity: 'Meta Muse Code Official CLI (ACP stdio)',
+    // ACP registry ships 1.5.x with `muse acp` + `MUSE_EXPERIMENTAL_ACP=on`.
+    minimumVersion: '1.5.0',
+    executableCandidates: {
+      win32: ['muse.exe', 'muse.cmd', 'muse'],
+      wsl: ['muse'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    // Required by the official ACP registry entry to enable `muse acp`.
+    defaultEnv: { MUSE_EXPERIMENTAL_ACP: 'on' },
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    models: [
+      {
+        modelId: 'muse-spark-1.3',
+        displayName: 'Muse Spark 1.3',
+        provider: 'Meta',
+        contextWindow: '1M',
+        default: true,
+      },
+      {
+        modelId: 'muse-wonder-1.0',
+        displayName: 'Muse Wonder 1.0',
+        provider: 'Meta',
+        contextWindow: '1M',
+      },
+      {
+        modelId: 'muse-ember-1.1',
+        displayName: 'Muse Ember 1.1',
+        provider: 'Meta',
+        contextWindow: '1M',
+        tag: 'fast',
+      },
+    ],
   }),
 ];

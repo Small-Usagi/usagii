@@ -14,12 +14,13 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 21 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 23 built-in providers, with Bedrock and Vertex unavailable', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
       'google',
       'xai',
+      'muse',
       'deepseek',
       'mistral',
       'groq',
@@ -30,6 +31,7 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'chatgpt-subscription',
       'gemini-subscription',
       'grok-subscription',
+      'muse-subscription',
       'github-copilot',
       'opencode-go',
       'tokenharbor',

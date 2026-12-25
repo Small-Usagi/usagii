@@ -159,6 +159,15 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     upstream: LOBE_ICONS,
   },
   {
+    id: 'muse',
+    kind: 'provider',
+    file: 'muse-code.svg',
+    label: 'Meta Muse',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
+  },
+  {
     id: 'deepseek',
     kind: 'provider',
     file: 'deepseek.svg',
@@ -249,6 +258,15 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     tint: '#e6e6e6',
     owner: 'xAI',
     upstream: LOBE_ICONS,
+  },
+  {
+    id: 'muse-subscription',
+    kind: 'provider',
+    file: 'muse-code.svg',
+    label: 'Muse Subscription',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
   },
   {
     id: 'github-copilot',
@@ -588,6 +606,16 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'DeepSeek',
     upstream: LOBE_ICONS,
     aliases: ['dsh'],
+  },
+  {
+    id: 'muse-code',
+    kind: 'harness',
+    file: 'muse-code.svg',
+    label: 'Muse Code',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
+    aliases: ['muse'],
   },
 ];
 

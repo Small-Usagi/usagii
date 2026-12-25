@@ -5,10 +5,10 @@ Upstream commit: `05260484d9f4de68f90cc87a634ae68fa4043efd` (master at fetch tim
 Upstream path: `packages/static-svg/icons/<name>.svg`
 License: MIT, copyright (c) 2023 LobeHub. Full text in [LICENSE](./LICENSE).
 
-Additional MIT/Apache-2.0-licensed monochrome harness marks:
+Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 
 - `oh-my-pi.svg`, `aider.svg`: adapted from Stably AI Orca (`https://github.com/stablyai/orca`, `src/renderer/src/components/agent/icons/agent-icon-glyphs.tsx`, MIT License).
-- `factory-droid.svg`, `auggie.svg`: adapted from the ACP registry (`https://github.com/agentclientprotocol/registry`, `<name>/icon.svg`, commit `d934b25683b08405aff636439f5fd4826ba41e9d`, Apache-2.0 License).
+- `muse-code.svg`, `factory-droid.svg`, `auggie.svg`: adapted from the ACP registry (`https://github.com/agentclientprotocol/registry`, `<name>/icon.svg`, commit `d934b25683b08405aff636439f5fd4826ba41e9d`, Apache-2.0 License).
 - `blackbox.svg`: Blackbox AI's own mark, reduced to one color, from its website (`https://docs.blackbox.ai/`, favicon.svg, 2026-12-25). Published without a license; see the trademark notice.
 - `fx.svg`: fx's own mark, reduced to one color, from its website (`https://fx.sh/`, icon.svg, 2026-12-26). Published without a license; see the trademark notice.
 - `perch.svg`: Perch AI's own mark, reduced to one color, from its website (`https://www.perchai.app/`, home page mark, 2026-12-25). Published without a license; see the trademark notice.
@@ -50,6 +50,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | kiro.svg          | icons/kiro.svg          | kiro-cli                            |
 | lmstudio.svg      | icons/lmstudio.svg      | lmstudio                            |
 | mistral.svg       | icons/mistral.svg       | mistral, mistral-vibe               |
+| muse-code.svg     | muse-code/icon.svg      | muse, muse-subscription, muse-code  |
 | oh-my-pi.svg      | orca agent-icon-glyphs  | oh-my-pi                            |
 | ollama.svg        | icons/ollama.svg        | ollama                              |
 | openai.svg        | icons/openai.svg        | openai, chatgpt-subscription        |
@@ -66,11 +67,11 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 ## Trademark notice
 
 The marks are trademarks or registered trademarks of their respective owners
-(Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral AI, Groq, OpenRouter, Ollama,
-LM Studio, GitHub, SST/OpenCode, Amazon Web Services, Google Cloud, Pi, Nous
-Research, CommandCode, Cursor, Moonshot AI, Alibaba Qwen, Block, Aider, Xiaomi,
-Factory, Augment Code, Blackbox AI, Vercel, Perch AI, Tencent, Kilo Code, Cline,
-Amp, Qoder, Cognition, and JetBrains). The MIT and Apache-2.0 licenses cover the
-LobeHub / Orca / ACP registry icon files and do not grant any rights in these
-marks. They are shown only to identify the provider or coding CLI a user
-configures; no endorsement or affiliation is implied.
+(Anthropic, OpenAI, Google, xAI, Meta, DeepSeek, Mistral AI, Groq, OpenRouter,
+Ollama, LM Studio, GitHub, SST/OpenCode, Amazon Web Services, Google Cloud, Pi,
+Nous Research, CommandCode, Cursor, Moonshot AI, Alibaba Qwen, Block, Aider,
+Xiaomi, Factory, Augment Code, Blackbox AI, Vercel, Perch AI, Tencent, Kilo
+Code, Cline, Amp, Qoder, Cognition, and JetBrains). The MIT and Apache-2.0
+licenses cover the LobeHub / ACP registry / Orca icon files and do not grant any
+rights in these marks. They are shown only to identify the provider or coding
+CLI a user configures; no endorsement or affiliation is implied.

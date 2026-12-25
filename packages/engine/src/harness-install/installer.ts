@@ -314,7 +314,15 @@ export class HarnessInstaller {
       const runtime = programs.some((program) => program.script)
         ? await this.ensureRuntime()
         : undefined;
-      const args = await this.findStart(trial, source.bin, programs, runtime, starts, signal);
+      const args = await this.findStart(
+        harnessId,
+        trial,
+        source.bin,
+        programs,
+        runtime,
+        starts,
+        signal,
+      );
       if (!args) throw new InstallError('not_working', 'no answer over ACP');
 
       this.removeCommands(this.installed.get(harnessId)?.commands ?? []);
@@ -345,6 +353,7 @@ export class HarnessInstaller {
 
   /** Writes the commands and returns the arguments that made the harness answer over ACP, if any did. */
   private async findStart(
+    harnessId: string,
     trial: string,
     bin: string,
     programs: readonly Program[],
@@ -353,12 +362,13 @@ export class HarnessInstaller {
     signal: AbortSignal,
   ): Promise<readonly string[] | undefined> {
     const hasNode = runtime && Bun.which('node', { PATH: process.env.PATH ?? '' });
+    const env = { ...this.registry.builtInDefaultEnv(harnessId), ...childEnv([trial]) };
     for (const runner of hasNode ? (['bun', 'node'] as const) : (['bun'] as const)) {
       this.writeCommands(trial, programs, runtime, runner);
       for (const start of starts) {
         signal.throwIfAborted();
         const command = join(trial, `${bin}.cmd`);
-        if (await this.handshake(command, start, childEnv([trial]), HANDSHAKE_TIMEOUT_MS)) {
+        if (await this.handshake(command, start, env, HANDSHAKE_TIMEOUT_MS)) {
           signal.throwIfAborted();
           return start;
         }

@@ -121,4 +121,5 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   junie: { registryId: 'junie', bin: 'junie', approxMb: 300 },
   'command-code': { packages: ['command-code'], bin: 'command-code', approxMb: 60 },
   perch: { packages: ['perchai-cli'], bin: 'perch', approxMb: 100 },
+  'muse-code': { registryId: 'muse-code', bin: 'muse', approxMb: 120 },
 };

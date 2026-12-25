@@ -11,7 +11,7 @@ Usagii enforces a strict, type-checked separation (`packages/shared/src/auth.ts`
 | Route | Used For | How Credentials Are Handled |
 | :--- | :--- | :--- |
 | **`OfficialBinaryRoute`** | Consumer subscriptions (e.g., Claude Pro/Max, ChatGPT Plus/Pro, Gemini CLI, GitHub Copilot, Antigravity, Cursor) | Authentication stays **100% inside the official vendor CLI binary**. Usagii spawns the binary you installed and never reads, scrapes, stores, or proxies subscription OAuth tokens or cookies. Harness `envAllowlist` rules explicitly reject secret-like environment variable names. |
-| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, DeepSeek, OpenRouter, xAI, Mistral, Groq, Bedrock, Vertex, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
+| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, Bedrock, Vertex, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
 
 Local providers (such as **Ollama** and **LM Studio**) run over local HTTP endpoints with no external credentials required.
 
@@ -24,7 +24,7 @@ A subscription runs in its vendor's own harness, plus the harnesses the vendor o
 | **ChatGPT** | Codex | OpenCode, Pi | [Sign in with ChatGPT](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) |
 | **GitHub Copilot** | Copilot CLI | OpenCode | [GitHub changelog](https://github.blog/changelog/2026-01-16-github-copilot-now-supports-opencode/) |
 | **Claude** | Claude Code | None | [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) |
-| **Gemini**, **Grok**, **OpenCode Go** | Antigravity, Grok Build, OpenCode | None in Usagii | |
+| **Gemini**, **Grok**, **Muse**, **OpenCode Go** | Antigravity, Grok Build, Muse Code, OpenCode | None in Usagii | |
 
 OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sign-ins yet, so they stay locked.
 
@@ -76,6 +76,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
 - **Perch AI** (`perch`): `perch acp`
 - **fx** (`fx`): `fx acp` (0.0.20 or newer; no Windows version, so only in projects inside WSL)
+- **Muse Code** (`muse-code`, alias `muse`): `muse acp` with `MUSE_EXPERIMENTAL_ACP=on` (1.5.0 or newer; native Windows binary via ACP registry or Linux/WSL installer)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
@@ -105,7 +106,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 ### What Was Checked
 
-Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie` and `fx`. No chat has been run with them in Usagii yet.
+Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx` and `muse-code`. No chat has been run with them in Usagii yet.
 
 Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
 
@@ -144,7 +145,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 ## Prompt-Cache Governance
 
-Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii ships **18 built-in per-provider cache policies** in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`), summarized by family below:
+Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii ships **20 built-in per-provider cache policies** in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`), summarized by family below:
 
 | Provider Family | Default TTL | Extended TTL | Notes |
 | :--- | :--- | :--- | :--- |
