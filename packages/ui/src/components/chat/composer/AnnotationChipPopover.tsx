@@ -62,6 +62,18 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
     },
   );
 
+  createEffect(
+    () => Boolean(props.annotation),
+    (open) => {
+      if (!open) return undefined;
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.key === 'Escape') dropEdit = true;
+      };
+      document.addEventListener('keydown', onKeyDown, true);
+      return () => document.removeEventListener('keydown', onKeyDown, true);
+    },
+  );
+
   const close = (): void => {
     const annotation = props.annotation;
     if (annotation && !dropEdit && comment().trim() !== annotation.comment) {

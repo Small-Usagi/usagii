@@ -76,7 +76,7 @@ const profileListSchema = z.strictObject({
   /** Could not start, so the profile before it was opened again. */
   failedId: profileIdSchema.optional(),
   /** The groups only the open profile uses. Missing while no settings are shared. */
-  ownSettings: z.array(settingsGroupSchema).optional(),
+  ownSettings: z.array(settingsGroupSchema).max(SETTINGS_GROUPS.length).optional(),
   /** Ids of the projects every profile has. Missing together with `ownSettings`. */
   sharedProjects: z.array(z.string().min(1).max(128)).optional(),
   /** Those of them whose sessions all profiles have too. */

@@ -186,7 +186,7 @@ export function requireSeparateAccount(isWsl: boolean): void {
   }
 }
 
-const cmdValue = (value: string) => value.replaceAll('%', '%%');
+const cmdValue = (value: string) => value.replace(/[\r\n"]/g, '').replaceAll('%', '%%');
 const shValue = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** A command file that sets the account and then runs the real program, which the rest of the PATH finds. */
@@ -281,7 +281,9 @@ export function useHarnessAccounts(
     home,
     ghConfig:
       baseEnv.GH_CONFIG_DIR ??
-      join(baseEnv.APPDATA ?? join(home, 'AppData', 'Roaming'), 'GitHub CLI'),
+      (baseEnv.APPDATA || baseEnv.USERPROFILE || process.platform === 'win32'
+        ? join(baseEnv.APPDATA ?? join(home, 'AppData', 'Roaming'), 'GitHub CLI')
+        : join(baseEnv.XDG_CONFIG_HOME ?? join(home, '.config'), 'gh')),
   };
   writeCommands(open);
 }

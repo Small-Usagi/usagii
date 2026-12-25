@@ -1062,7 +1062,7 @@ pub fn move_webview_with_region(
                 };
                 let dpi = win32_park::GetDpiForWindow(child_hwnd);
                 let eff_scale = if dpi >= 96 { dpi as f64 / 96.0 } else { scale };
-                let clip = |size: PhysicalSize| {
+                let clip = |size: PhysicalSize, redraw: bool| {
                     win32_park::apply_combined_region_subtree(
                         main_hwnd,
                         child_hwnd,
@@ -1070,7 +1070,7 @@ pub fn move_webview_with_region(
                         eff_scale,
                         corner_radii,
                         &cutouts,
-                        false,
+                        redraw,
                     );
                 };
                 let mut client = win32_park::WinRect::default();
@@ -1078,7 +1078,7 @@ pub fn move_webview_with_region(
                     .then_some((client.right - client.left, client.bottom - client.top));
                 let (before, after) = region_sizes_around_resize(old, (w, h), !cutouts.is_empty());
                 if let Some(size) = before {
-                    clip(size);
+                    clip(size, false);
                 }
                 if let Err(err) = crate::preview_com::apply_controller_bounds_direct(
                     &controller,
@@ -1092,7 +1092,7 @@ pub fn move_webview_with_region(
                     return;
                 }
                 if let Some(size) = after {
-                    clip(size);
+                    clip(size, old == Some((w, h)));
                 }
             }
         })

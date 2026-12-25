@@ -56,6 +56,7 @@ export function createGithubClient(rpc: AppRpc) {
   const prefix = crypto.randomUUID().slice(0, 8);
   let seq = 0;
   const waiting = new Map<string, (data: never) => void>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   const settle = (data: GithubFound | GithubRead): void => {
     waiting.get(data.id)?.(data as never);
   };
@@ -70,10 +71,12 @@ export function createGithubClient(rpc: AppRpc) {
     return new Promise<T>((resolve) => {
       const done = (data: T): void => {
         clearTimeout(timer);
+        timers.delete(timer);
         waiting.delete(id);
         resolve(data);
       };
       const timer = setTimeout(() => done(failed(id)), ANSWER_TIMEOUT_MS);
+      timers.add(timer);
       waiting.set(id, done);
       call(id).catch(() => {
         if (waiting.has(id)) done(failed(id));
@@ -104,6 +107,8 @@ export function createGithubClient(rpc: AppRpc) {
       ),
     dispose: (): void => {
       for (const stop of off) stop();
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       waiting.clear();
     },
   };

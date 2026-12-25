@@ -17,6 +17,8 @@ export interface SharedSessionsPlace {
   readonly profiles: readonly string[];
   readonly blobsDir: string;
   readonly sharedBlobsDir: string;
+  /** Read-only fallback for shared blobs written before `shared-blobs` existed; never deleted from. */
+  readonly legacySharedBlobsDir?: string;
 }
 
 /** What a database remembers of one shared session. */
@@ -223,19 +225,27 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
       return digest;
     }
   };
+  const takeFrom = (sharedDir: string, digest: string): boolean => {
+    if (copyFile(sharedDir, place.blobsDir, digest)) return true;
+    const from = join(sharedDir, 'text');
+    if (!existsSync(join(from, digest))) return false;
+    mkdirSync(join(place.blobsDir, 'text'), { recursive: true });
+    return copyFile(from, join(place.blobsDir, 'text'), digest);
+  };
   const takeBlobs = (json: unknown): void => {
     for (const digest of digestsIn(json)) {
-      if (copyFile(place.sharedBlobsDir, place.blobsDir, digest)) continue;
-      const from = join(place.sharedBlobsDir, 'text');
-      if (!existsSync(join(from, digest))) continue;
-      mkdirSync(join(place.blobsDir, 'text'), { recursive: true });
-      copyFile(from, join(place.blobsDir, 'text'), digest);
+      if (takeFrom(place.sharedBlobsDir, digest)) continue;
+      if (place.legacySharedBlobsDir && place.legacySharedBlobsDir !== place.blobsDir) {
+        takeFrom(place.legacySharedBlobsDir, digest);
+      }
     }
   };
   const outgoing = (text: string): string => (DIGEST_RE.test(text) ? shareBlob(text) : text);
-  const hideJson = (json: string): string => {
+  const hideJson = (json: string, publishBlobs = true): string => {
     try {
-      return JSON.stringify(hideSecretsIn(JSON.parse(json), outgoing));
+      return JSON.stringify(
+        hideSecretsIn(JSON.parse(json), publishBlobs ? outgoing : (text) => text),
+      );
     } catch {
       return hideSecrets(json);
     }
@@ -303,23 +313,26 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
 
   const copyTables = (from: Schema, id: string): void => {
     const to = from === 'main' ? 'shared' : 'main';
+    const remappedDigests = new Map<string, string>();
     for (const { table, where, text = [], json = [] } of TABLES) {
       const keys = all<{ name: string; pk: number }>(`PRAGMA ${from}.table_info(${table})`)
         .filter((column) => column.pk > 0)
         .map((column) => column.name);
-      const hidden = (row: Row): Row => {
+      const hidden = (row: Row, publishBlobs = true): Row => {
         const next = { ...row };
         for (const column of text) {
           if (typeof next[column] === 'string') next[column] = hideSecrets(next[column] as string);
         }
         for (const column of json) {
-          if (typeof next[column] === 'string') next[column] = hideJson(next[column] as string);
+          if (typeof next[column] === 'string') {
+            next[column] = hideJson(next[column] as string, publishBlobs);
+          }
         }
         return next;
       };
       if (table === 'context_pins') run(`DELETE FROM ${to}.${table} WHERE thread_id = ?1`, id);
       for (const source of all(`SELECT * FROM ${from}.${table} WHERE ${where(from)}`, id)) {
-        const row = from === 'main' ? hidden(source) : source;
+        const row = from === 'main' ? hidden(source, true) : source;
         if (table === 'compaction_checkpoints' && row.up_to_event_id !== null) {
           // Event numbers differ between databases; the position within the session does not.
           row.up_to_event_id =
@@ -330,8 +343,14 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
             )?.seq ?? null;
         }
         if (table === 'message_part' && typeof row.digest === 'string') {
-          if (from === 'main') shareBlob(row.digest);
-          else takeBlobs(row.digest);
+          if (from === 'main') {
+            const original = row.digest;
+            const sharedDigest = shareBlob(original);
+            row.digest = sharedDigest;
+            if (sharedDigest !== original) remappedDigests.set(original, sharedDigest);
+          } else {
+            takeBlobs(row.digest);
+          }
         }
         if (from === 'shared' && text.length + json.length > 0) {
           const mine = one(
@@ -340,7 +359,7 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
           );
           // The same row, only without the secrets this profile wrote itself.
           if (mine) {
-            const known = hidden(mine);
+            const known = hidden(mine, false);
             for (const column of [...text, ...json]) {
               if (known[column] === row[column]) row[column] = mine[column] ?? null;
             }
@@ -369,9 +388,19 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
       // Which profile put an image in makes no difference to the others.
       run(
         `INSERT OR IGNORE INTO shared.blob_desc SELECT * FROM main.blob_desc WHERE digest IN
-           (SELECT digest FROM main.message_part WHERE ${TURNS('main')})`,
+           (SELECT digest FROM shared.message_part WHERE ${TURNS('shared')})`,
         id,
       );
+      for (const [original, sharedDigest] of remappedDigests) {
+        const desc = one('SELECT * FROM main.blob_desc WHERE digest = ?1', original);
+        if (desc)
+          insert(
+            'shared',
+            'blob_desc',
+            { ...desc, digest: sharedDigest },
+            'ON CONFLICT DO NOTHING',
+          );
+      }
     } else {
       run(
         `INSERT OR IGNORE INTO main.blob_desc SELECT * FROM shared.blob_desc WHERE digest IN
@@ -595,10 +624,17 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
     homes(): Record<string, string[]> {
       const projects = myProjects();
       const homes: Record<string, string[]> = {};
-      const kept = all<{ scope: string; json: string }>(
+      const kept: [string, string][] = [];
+      for (const { scope, json } of all<{ scope: string; json: string }>(
         'SELECT scope, json FROM main.app_setting WHERE key = ?1',
         KEPT_KEY,
-      ).map(({ scope, json }) => [scope, String(JSON.parse(json))] as const);
+      )) {
+        try {
+          kept.push([scope, String(JSON.parse(json))]);
+        } catch {
+          // Ignore malformed kept-session records.
+        }
+      }
       const shared = [...marks('main')].map(([id, mark]) => [id, mark.project] as const);
       for (const [id, key] of new Map([...kept, ...shared])) {
         const project = projects.get(key);

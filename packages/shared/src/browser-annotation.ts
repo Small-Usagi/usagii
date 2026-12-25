@@ -50,7 +50,7 @@ export const browserAnnotationAttachmentSchema = z.strictObject({
   id: z.string().regex(/^ann-[0-9a-f]{16}$/),
   kind: z.literal('browser_annotation'),
   mode: z.enum(['element', 'area', 'draw']),
-  url: z.string().max(2048),
+  url: z.string().min(1).max(2048),
   viewport: z.strictObject({
     width: z.number().positive().max(32_768),
     height: z.number().positive().max(32_768),
@@ -124,13 +124,18 @@ export const ANNOTATION_OFF_REASONS = [
 export const annotationOffReasonSchema = z.enum(ANNOTATION_OFF_REASONS);
 export type AnnotationOffReason = z.infer<typeof annotationOffReasonSchema>;
 
-export const annotationStateSchema = z.strictObject({
-  tabId: z.string().regex(/^preview-\d{1,9}$/),
-  mode: annotationModeSchema,
-  pinned: z.boolean(),
-  /** Set only while `mode` is `off`. */
-  reason: annotationOffReasonSchema.optional(),
-});
+export const annotationStateSchema = z
+  .strictObject({
+    tabId: z.string().regex(/^preview-\d{1,9}$/),
+    mode: annotationModeSchema,
+    pinned: z.boolean(),
+    /** Set only while `mode` is `off`. */
+    reason: annotationOffReasonSchema.optional(),
+  })
+  .refine((value) => value.mode === 'off' || value.reason === undefined, {
+    message: 'reason is only valid when mode is off',
+    path: ['reason'],
+  });
 export type AnnotationState = z.infer<typeof annotationStateSchema>;
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();

@@ -190,7 +190,7 @@ pub struct WindowStateManager {
     state: Mutex<PersistedWindowState>,
     debounce_gen: AtomicU64,
     closing: AtomicBool,
-    close_flush_notify: Arc<tokio::sync::Notify>,
+    close_flush_tx: tokio::sync::watch::Sender<u64>,
     has_saved_state: bool,
     pending_maximize: AtomicBool,
 }
@@ -201,12 +201,13 @@ impl WindowStateManager {
         let loaded = load_from_disk(&file_path);
         let has_saved_state = loaded.is_some();
         let loaded = loaded.unwrap_or_default();
+        let (close_flush_tx, _) = tokio::sync::watch::channel(0u64);
         Self {
             file_path,
             state: Mutex::new(loaded),
             debounce_gen: AtomicU64::new(0),
             closing: AtomicBool::new(false),
-            close_flush_notify: Arc::new(tokio::sync::Notify::new()),
+            close_flush_tx,
             has_saved_state,
             pending_maximize: AtomicBool::new(false),
         }
@@ -350,13 +351,14 @@ impl WindowStateManager {
 
     /// Acknowledges UI/engine flush completion during `CloseRequested`.
     pub fn notify_close_flush_ack(&self) {
-        self.close_flush_notify.notify_one();
+        self.close_flush_tx.send_modify(|n| *n = n.wrapping_add(1));
     }
 
     /// Lets the UI finish pending work before its page is reloaded; waits at most `limit`.
     pub async fn flush_ui(&self, app: &tauri::AppHandle, limit: Duration) {
+        let mut rx = self.close_flush_tx.subscribe();
         if app.emit_to("main", APP_BEFORE_CLOSE_EVENT, ()).is_ok() {
-            let _ = tokio::time::timeout(limit, self.close_flush_notify.notified()).await;
+            let _ = tokio::time::timeout(limit, rx.changed()).await;
         }
     }
 
@@ -372,15 +374,15 @@ impl WindowStateManager {
         let _ = self.capture_from_window(window);
         let _ = self.flush_sync();
 
+        let mut rx = self.close_flush_tx.subscribe();
         let _ = window.app_handle().emit_to("main", APP_BEFORE_CLOSE_EVENT, ());
-        let notify = Arc::clone(&self.close_flush_notify);
         let this = Arc::clone(self);
         let win = window.clone();
 
         tauri::async_runtime::spawn(async move {
             let _ = tokio::time::timeout(
                 Duration::from_millis(CLOSE_FLUSH_TIMEOUT_MS),
-                notify.notified(),
+                rx.changed(),
             )
             .await;
             let _ = this.flush_sync();

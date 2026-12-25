@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
-import { createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { X } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
 import { UnstyledButton } from './UnstyledButton';
@@ -141,7 +141,20 @@ export function textExcerptFromDataUrl(
       text = new TextDecoder('utf-8').decode(bytes);
       more = take < payload.length;
     } else {
-      text = decodeURIComponent(payload.slice(0, 8000));
+      let chunk = payload.slice(0, 8000).replace(/%[0-9a-fA-F]?$/, '');
+      let decoded: string | undefined;
+      for (let trim = 0; trim <= 3; trim += 1) {
+        try {
+          decoded = decodeURIComponent(chunk);
+          break;
+        } catch {
+          const next = chunk.replace(/%[0-9a-fA-F]{2}$/, '');
+          if (next === chunk) break;
+          chunk = next;
+        }
+      }
+      if (decoded === undefined) return undefined;
+      text = decoded;
       more = payload.length > 8000;
     }
     if (text.includes('\u0000')) return undefined;
@@ -185,13 +198,21 @@ export interface AttachmentChipProps {
 /** The inset box for a file's first lines; the text fades out over its last lines when the file goes on or the box clips it. */
 function AttachmentExcerptBox(props: { readonly excerpt: AttachmentExcerpt }): JSX.Element {
   const [clipped, setClipped] = createSignal(false);
-  const measure = (el: HTMLElement): void => {
-    requestAnimationFrame(() => setClipped(el.scrollHeight > el.clientHeight + 1));
-  };
+  const [el, setEl] = createSignal<HTMLPreElement | undefined>(undefined);
+  createEffect(
+    () => [el(), props.excerpt.text] as const,
+    ([node]) => {
+      if (!node) return undefined;
+      const frame = requestAnimationFrame(() =>
+        setClipped(node.scrollHeight > node.clientHeight + 1),
+      );
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   return (
     <div class="ura-attach-preview-excerpt" data-mono={props.excerpt.mono ? 'true' : undefined}>
       <pre
-        ref={measure}
+        ref={setEl}
         class="ura-attach-preview-excerpt-text"
         data-faded={props.excerpt.truncated || clipped() ? 'true' : undefined}
       >

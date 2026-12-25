@@ -74,6 +74,8 @@ interface ArmedTab {
   editing: boolean;
   /** The overlay lives in the current document. */
   injected: boolean;
+  /** An injection is currently in flight. */
+  injecting: boolean;
 }
 
 /** Vision APIs reject single images above about 5 MB. */
@@ -178,7 +180,7 @@ export class AnnotationController {
         mode === 'credential_fill' ? 'credential_prompt' : 'agent_in_control',
       );
     }
-    const armed: ArmedTab = { request, editing: false, injected: false };
+    const armed: ArmedTab = { request, editing: false, injected: false, injecting: false };
     this.tabs.set(tabId, armed);
     try {
       if (!(await this.inject(tabId, armed))) return this.turnOff(tabId, 'failed');
@@ -210,7 +212,7 @@ export class AnnotationController {
   /** Second chance for a page whose document was not ready right after the navigation. */
   onLoaded(tabId: string): void {
     const armed = this.tabs.get(tabId);
-    if (!armed || armed.injected) return;
+    if (!armed || armed.injected || armed.injecting) return;
     void this.inject(tabId, armed)
       .catch(() => false)
       .then((ok) => {
@@ -298,35 +300,40 @@ export class AnnotationController {
   }
 
   private async inject(tabId: string, armed: ArmedTab): Promise<boolean> {
-    const { world } = await this.ports.page(tabId);
-    if (!this.bound.has(world)) {
-      await world.addBinding(this.bindingName);
-      this.bound.add(world);
-    }
-    if (this.tabs.get(tabId) !== armed) throw new Error('superseded');
-    const { mode, pinned, theme, labels } = armed.request;
-    const config = {
-      binding: this.bindingName,
-      mode,
-      pinned,
-      ...(this.palette ? { palette: this.palette } : {}),
-      theme,
-      labels,
-      maxComment: ANNOTATION_COMMENT_MAX_CHARS,
-    };
-    const ok = await this.run<boolean>(
-      tabId,
-      `${ANNOTATION_OVERLAY_SOURCE};globalThis.__usagiiAnnotate.arm(${JSON.stringify(config)})`,
-    );
-    if (this.tabs.get(tabId) !== armed) {
-      // Turned off, or replaced, while the script was on its way.
-      if (!this.tabs.has(tabId)) {
-        await this.run(tabId, 'globalThis.__usagiiAnnotate?.disarm()').catch(() => undefined);
+    armed.injecting = true;
+    try {
+      const { world } = await this.ports.page(tabId);
+      if (!this.bound.has(world)) {
+        await world.addBinding(this.bindingName);
+        this.bound.add(world);
       }
-      throw new Error('superseded');
+      if (this.tabs.get(tabId) !== armed) throw new Error('superseded');
+      const { mode, pinned, theme, labels } = armed.request;
+      const config = {
+        binding: this.bindingName,
+        mode,
+        pinned,
+        ...(this.palette ? { palette: this.palette } : {}),
+        theme,
+        labels,
+        maxComment: ANNOTATION_COMMENT_MAX_CHARS,
+      };
+      const ok = await this.run<boolean>(
+        tabId,
+        `${ANNOTATION_OVERLAY_SOURCE};globalThis.__usagiiAnnotate.arm(${JSON.stringify(config)})`,
+      );
+      if (this.tabs.get(tabId) !== armed) {
+        // Turned off, or replaced, while the script was on its way.
+        if (!this.tabs.has(tabId)) {
+          await this.run(tabId, 'globalThis.__usagiiAnnotate?.disarm()').catch(() => undefined);
+        }
+        throw new Error('superseded');
+      }
+      armed.injected = ok === true;
+      return armed.injected;
+    } finally {
+      armed.injecting = false;
     }
-    armed.injected = ok === true;
-    return armed.injected;
   }
 
   /** True when the overlay still had this commit open. */
