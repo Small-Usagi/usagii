@@ -5,7 +5,7 @@ import type { SendQueueMode, ThreadListItem } from '@usagii/shared';
 import { Composer } from '../src/components/chat/Composer';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { GlobalToastStack } from '../src/components/primitives/shared';
+import { GlobalGlassTooltip, GlobalToastStack } from '../src/components/primitives/shared';
 import {
   type InlineDiffPayload,
   type InlineQuestionPayload,
@@ -267,6 +267,20 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     // Steer vs Queue mid-stream send: Enter / the send button queue by default, Ctrl+Enter
     // steers. A synchronous double click hits the in-flight guard: exactly one send.
     const queueBtn = view.getByRole('button', { name: 'Queue follow-up' });
+    // Its tooltip names both keys.
+    render(() => <GlobalGlassTooltip />);
+    queueBtn.getBoundingClientRect = () => new window.DOMRect(0, 0, 32, 32);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.pointerOver(queueBtn);
+    await waitForCondition(() => document.querySelector('[data-global-tooltip="true"]') !== null);
+    const tip = document.querySelector('[data-global-tooltip="true"]');
+    expect(Array.from(tip?.children ?? [], (el) => el.textContent)).toEqual([
+      'Queue until it is done',
+      'Enter',
+      'Steer at its next step',
+      'Ctrl+Enter',
+    ]);
+    fireEvent.pointerOut(queueBtn);
     fireEvent.click(queueBtn);
     fireEvent.click(queueBtn);
     expect(midStreamCalls).toEqual([{ mode: 'queue', prompt: 'Please check edge cases' }]);

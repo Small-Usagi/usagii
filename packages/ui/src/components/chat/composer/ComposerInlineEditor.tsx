@@ -35,8 +35,8 @@ export interface ComposerInlineEditorProps {
   readonly onUnwrapMention?: (partId: string) => void;
   /** Opens the preview of the annotation chip with this part id. */
   readonly onOpenAnnotation?: (partId: string) => void;
-  /** Opens the choices of a pull request or issue chip, next to `anchor`. */
-  readonly onOpenGithubChip?: (partId: string, anchor: HTMLElement) => void;
+  /** Opens the preview of a mention chip, or the choices of a pull request or issue, next to `anchor`. */
+  readonly onOpenMention?: (partId: string, anchor: HTMLElement) => void;
   /** The caret, as a draft position; attachments and pasted images go there. */
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
@@ -71,7 +71,7 @@ const withoutSpaces = (text: string): string => text.replace(/\s+/g, '');
  *   does its own remove button; undo brings it back.
  * - Chips are not editable text. The draft keeps them as their own parts, so a session chip still
  *   sends as a session reference and an image chip as an image.
- * - A browser annotation chip is also a button that opens its preview, by mouse or keyboard.
+ * - Browser annotation and mention chips are also buttons that open their preview, by mouse or keyboard.
  * - Pasting takes plain text only; formatting shortcuts do nothing. Enter is the composer's (send,
  *   or the `/` menu); Shift+Enter is a line break.
  * - While an IME composes, the box is never rebuilt, so CJK input is not interrupted.
@@ -187,12 +187,13 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? t('chat.composer.removePart', { label: part.label })
         : t('chat.composer.attachments.remove', { label });
     // Plain DOM: chips are built while the draft changes, outside any component.
-    const github = part.kind === 'mention' && part.github && props.onOpenGithubChip;
-    const labelEl = doc.createElement(isAnnotation || github ? 'button' : 'span');
+    const mention = part.kind === 'mention' && props.onOpenMention !== undefined;
+    const github = part.kind === 'mention' && mention && part.github !== undefined;
+    const labelEl = doc.createElement(isAnnotation || mention ? 'button' : 'span');
     labelEl.className = 'ura-chat-ref-chip-label';
     if (labelEl instanceof HTMLButtonElement) {
       labelEl.type = 'button';
-      labelEl.setAttribute('aria-haspopup', isAnnotation ? 'dialog' : 'menu');
+      labelEl.setAttribute('aria-haspopup', github ? 'menu' : 'dialog');
     }
     labelEl.append(iconFor(part));
     const sr = doc.createElement('span');
@@ -211,12 +212,15 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     remove.append(cloneIcon('x'));
     const onDown = (ev: Event): void => ev.preventDefault();
     const onOpen = (): void => {
-      if (github) props.onOpenGithubChip?.(part.id, labelEl);
+      if (mention) props.onOpenMention?.(part.id, labelEl);
       else if (isAnnotation) props.onOpenAnnotation?.(part.id);
     };
-    if (github) {
-      labelEl.tabIndex = -1;
-      labelEl.setAttribute('aria-label', t('github.chip.edit', { label }));
+    if (mention) {
+      if (github) labelEl.tabIndex = -1;
+      labelEl.setAttribute(
+        'aria-label',
+        t(github ? 'github.chip.edit' : 'composer.pill.preview', { label }),
+      );
       labelEl.addEventListener('mousedown', onDown);
       labelEl.addEventListener('click', onOpen);
     } else if (isAnnotation) {

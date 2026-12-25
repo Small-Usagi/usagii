@@ -8276,6 +8276,14 @@ aside[data-dragging] * {
   background: var(--ura-border-subtle);
 }
 
+/* Two actions with their keys: one row each, keys in line. */
+.ura-glass-tooltip[data-rows="true"] {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: start;
+  gap: var(--ura-space-1) var(--ura-space-2);
+}
+
 .ura-glass-tooltip {
   z-index: 70;
   pointer-events: none;

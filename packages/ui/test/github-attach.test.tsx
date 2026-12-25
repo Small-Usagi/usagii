@@ -353,7 +353,7 @@ describe('pull request and issue chips', () => {
           onActivePosChange={() => {}}
           onPaste={() => {}}
           onKeyDown={() => {}}
-          onOpenGithubChip={(id) => opened.push(id)}
+          onOpenMention={(id) => opened.push(id)}
         />
       </PrimitiveI18nProvider>
     ));
@@ -395,7 +395,9 @@ describe('pull request and issue chips', () => {
     let failing = true;
     const engine = fakeEngine({
       read: () =>
-        failing ? { ...READ, outcome: 'unreachable' } : { ...READ, content: 'short', tokens: 10 },
+        failing
+          ? { ...READ, outcome: 'unreachable' }
+          : { ...READ, content: 'short', tokens: 10, masked: 2 },
     });
     const [draft, setDraft] = createSignal(withChip());
     const part = () => {
@@ -441,6 +443,7 @@ describe('pull request and issue chips', () => {
     expect(engine.calls.at(-1)?.params.include).toEqual(['comments']);
     expect(changes.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Under 1k tokens')).toBeTruthy();
+    expect(screen.getByText('Secrets hidden: 2')).toBeTruthy();
     anchor.remove();
   });
 
