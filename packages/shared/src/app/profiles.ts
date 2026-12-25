@@ -79,6 +79,8 @@ const profileListSchema = z.strictObject({
   ownSettings: z.array(settingsGroupSchema).optional(),
   /** Ids of the projects every profile has. Missing together with `ownSettings`. */
   sharedProjects: z.array(z.string().min(1).max(128)).optional(),
+  /** Those of them whose sessions all profiles have too. */
+  sharedSessions: z.array(z.string().min(1).max(128)).optional(),
 });
 export type ProfileList = z.infer<typeof profileListSchema>;
 
@@ -88,6 +90,10 @@ const profileWorkSchema = z.strictObject({
   terminals: z.int().nonnegative(),
 });
 export type ProfileWork = z.infer<typeof profileWorkSchema>;
+
+const projectSharingSchema = z.enum(['nothing', 'project', 'sessions']);
+/** What all profiles have of a project. */
+export type ProjectSharing = z.infer<typeof projectSharingSchema>;
 
 const switchWhenSchema = z.enum(['ask', 'finished', 'now']);
 export type ProfileSwitchWhen = z.infer<typeof switchWhenSchema>;
@@ -137,11 +143,12 @@ export const PROFILES_METHODS = {
     z.strictObject({}),
   ),
   /**
-   * Gives a project (its name and folder, nothing else) to all profiles, or keeps it to this one. The others see the
-   * change when they open; one that already has chats there keeps the project.
+   * Gives a project (its name and folder) to all profiles, also with its sessions, or keeps it to this one. The others
+   * see the change when they open. A session goes back to the profile it was started in once its project stops sharing
+   * them; a profile with sessions of its own there keeps the project.
    */
   'profiles.shareProject': appMethod(
-    z.strictObject({ projectId: z.string().min(1).max(128), shared: z.boolean() }),
+    z.strictObject({ projectId: z.string().min(1).max(128), share: projectSharingSchema }),
     z.strictObject({}),
   ),
   /** Closes the "could not open" message. */
@@ -150,6 +157,8 @@ export const PROFILES_METHODS = {
 
 export const PROFILES_EVENTS = {
   'profiles.changed': profileListSchema,
+  /** After the start, sessions of other profiles came in. */
+  'profiles.sessionsArrived': z.strictObject({}),
 } as const satisfies AppEventMap;
 
 export const PROFILES_SETTINGS = {} as const satisfies AppSettingMap;

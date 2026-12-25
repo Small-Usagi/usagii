@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type {
+  ProjectSharing,
   SearchHitItem,
   SubagentRunState,
   ThreadFilter,
@@ -149,9 +150,10 @@ export interface ThreadSidebarProps {
   readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
-  /** Whether all profiles have a project; `undefined` while there is nobody to share with. */
-  readonly projectShared?: (projectId: string) => boolean | undefined;
-  readonly onShareProject?: (projectId: string, shared: boolean) => void;
+  /** What all profiles have of a project; `undefined` while there is nobody to share with. */
+  readonly projectSharing?: (projectId: string) => ProjectSharing | undefined;
+  /** Sharing sessions is confirmed here first. */
+  readonly onShareProject?: (projectId: string, share: ProjectSharing) => void;
   /**
    * `'archive'` shows the archived sessions pane: the archived sessions filed by project, under a
    * back button, with no new-session actions. Defaults to `'sessions'`.
@@ -467,6 +469,24 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     readonly id: string;
     readonly label: string;
   } | null>(null);
+  const [pendingShare, setPendingShare] = createSignal<{
+    readonly id: string;
+    readonly label: string;
+  } | null>(null);
+  const confirmShare = (): void => {
+    const pending = pendingShare();
+    setPendingShare(null);
+    if (pending) props.onShareProject?.(pending.id, 'sessions');
+  };
+  const shareTitle = (): string => {
+    const name = pendingShare()?.label ?? '';
+    const count = (props.session.threads() ?? []).filter(
+      (item) => threadProjects()[item.threadId] === pendingShare()?.id,
+    ).length;
+    if (count === 0) return t('chat.threads.shareSessionsTitle.none', { name });
+    if (count === 1) return t('chat.threads.shareSessionsTitle.one', { name });
+    return t('chat.threads.shareSessionsTitle.many', { name, count });
+  };
   const confirmRemoval = (): void => {
     const pending = pendingRemoval();
     setPendingRemoval(null);
@@ -1097,9 +1117,14 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
               ? () => setPendingRemoval({ id: projectId, label: proj().name })
               : undefined
           }
-          shared={props.projectShared?.(projectId)}
+          sharing={props.projectSharing?.(projectId)}
           onShare={
-            props.onShareProject ? (shared) => props.onShareProject?.(projectId, shared) : undefined
+            props.onShareProject
+              ? (share) =>
+                  share === 'sessions'
+                    ? setPendingShare({ id: projectId, label: proj().name })
+                    : props.onShareProject?.(projectId, share)
+              : undefined
           }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
           onCreateThread={(worktree) => void createProjectThread(projectId, worktree)}
@@ -1611,12 +1636,35 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       />
 
       <ModalShell
+        open={pendingShare() !== null}
+        size="sm"
+        closeLabel={t('primitive.close')}
+        title={shareTitle()}
+        onClose={() => setPendingShare(null)}
+        footer={
+          <>
+            <Button size="xs" variant="secondary" onClick={() => setPendingShare(null)}>
+              {t('chat.threads.removalCancel')}
+            </Button>
+            <Button size="xs" variant="primary" onClick={confirmShare}>
+              {t('chat.threads.shareSessionsConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <ul class="m-0 flex list-disc flex-col gap-2 pl-4 text-caption text-fg-secondary">
+          <li>{t('chat.threads.shareSessionsPoint.all')}</li>
+          <li>{t('chat.threads.shareSessionsPoint.secrets')}</li>
+          <li>{t('chat.threads.shareSessionsPoint.signIns')}</li>
+        </ul>
+      </ModalShell>
+      <ModalShell
         open={pendingRemoval() !== null}
         size="sm"
         closeLabel={t('primitive.close')}
         title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
         description={t(
-          props.projectShared?.(pendingRemoval()?.id ?? '')
+          (props.projectSharing?.(pendingRemoval()?.id ?? '') ?? 'nothing') !== 'nothing'
             ? 'chat.threads.removeSharedProjectConfirmBody'
             : 'chat.threads.removeProjectConfirmBody',
         )}

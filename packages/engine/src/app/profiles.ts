@@ -34,7 +34,12 @@ export function attachProfiles(
     ...(switcher.waitingFor ? { waitingFor: switcher.waitingFor } : {}),
     ...(catalog.failedId ? { failedId: catalog.failedId } : {}),
     ...(deps.shared.own ? { ownSettings: [...deps.shared.own] } : {}),
-    ...(deps.shared.projects ? { sharedProjects: [...deps.shared.projects] } : {}),
+    ...(deps.shared.projects
+      ? {
+          sharedProjects: [...deps.shared.projects.projects],
+          sharedSessions: [...deps.shared.projects.withSessions],
+        }
+      : {}),
   });
   const changed = (): void => router.emit('profiles.changed', list());
   const switcher = new ProfileSwitcher({ ...deps, catalog, onChange: changed });
@@ -77,8 +82,9 @@ export function attachProfiles(
     changed();
     return {};
   });
-  router.handle('profiles.shareProject', async ({ projectId, shared }) => {
-    await deps.shared.setProject(projectId, shared, shared ? await deps.envNames(projectId) : []);
+  router.handle('profiles.shareProject', async ({ projectId, share }) => {
+    const envNames = share === 'nothing' ? [] : await deps.envNames(projectId);
+    await deps.shared.setProject(projectId, share, envNames);
     changed();
     return {};
   });
@@ -103,5 +109,9 @@ export function registerProfilesFeature(ctx: AppFeatureContext): AppFeatureHandl
     },
     onSharedAgain: (group) => reloadSettingsGroup(group, ctx),
   });
+  void ctx.sharedSettings
+    .receiveSessions()
+    .then((any) => any && ctx.router.emit('profiles.sessionsArrived', {}))
+    .catch(() => undefined);
   return { dispose: () => switcher.dispose() };
 }

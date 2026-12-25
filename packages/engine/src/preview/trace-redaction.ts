@@ -499,9 +499,13 @@ function secretPlaceholder(value: string): string {
  * - Also applied to `#thread` slices by `HandoffCompiler.compileThreadSlice`.
  * - Findings carry rule id, placeholder and 1-based line only, never the secret value.
  * @consumers `ComposerMentionResolver` (`!file`, `!terminal` attachment scanning),
- *   `HandoffCompiler.compileThreadSlice`, `packages/engine/test/composer-grammar-queue.test.ts`
+ *   `HandoffCompiler.compileThreadSlice`, `hideSecrets`, `packages/engine/test/composer-grammar-queue.test.ts`
  */
-export function maskSecretsWithPlaceholders(text: string): {
+export function maskSecretsWithPlaceholders(
+  text: string,
+  /** Refuses a finding: gets the rule, the value and what stands before it in the match. */
+  isSecret: (ruleId: string, value: string, before: string) => boolean = () => true,
+): {
   readonly text: string;
   readonly findings: readonly SecretMaskFinding[];
 } {
@@ -525,6 +529,8 @@ export function maskSecretsWithPlaceholders(text: string): {
       ) {
         return match;
       }
+      const before = groups.slice(0, Math.max(0, rule.group - 1)).join('');
+      if (!isSecret(rule.id, secret, before)) return match;
       // Every rule's groups run back to back from the match start, so the secret starts after the
       // groups before it: a bearer value on the line after `Bearer` is reported on its own line.
       const secretOffset =

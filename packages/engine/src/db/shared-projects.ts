@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 
-interface ProjectRow {
+export interface ProjectRow {
   readonly project_id: string;
   readonly root_path: string;
   readonly distro: string | null;
@@ -18,7 +18,7 @@ const pathKey = (path: string): string =>
   /^[a-z]:|^[\\/]{2}/i.test(path)
     ? path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
     : path.replace(/\/+$/, '');
-const keyOf = ({ root_path, distro }: Pick<ProjectRow, 'root_path' | 'distro'>): string =>
+export const keyOf = ({ root_path, distro }: Pick<ProjectRow, 'root_path' | 'distro'>): string =>
   `${distro ?? ''}|${pathKey(root_path)}`;
 
 const names = (json: string | undefined): string[] => {
@@ -34,8 +34,8 @@ const names = (json: string | undefined): string[] => {
  * @primitive SharedProjects
  * @invariants
  * - A shared project is a row of the shared database's `project` table. Every profile has its own row as well, so
- *   nothing that reads projects knows about sharing. Only name and folder are shared: settings, chats and the values of
- *   variables stay in each profile; the names of variables are shared, to show which are missing.
+ *   nothing that reads projects knows about sharing. Only name and folder are shared here (sessions: `createSharedSessions`);
+ *   settings and the values of variables stay in each profile; the names of variables are shared, to show which are missing.
  * - `sync` runs when a profile opens. It adds shared projects the profile lacks, except ones removed from it, and takes
  *   away a project that came from another profile once it is no longer shared, but never one with chats.
  * - Projects are matched by folder, not by id.

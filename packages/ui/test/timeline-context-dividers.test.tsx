@@ -17,6 +17,7 @@ import {
   type HydratedTurn,
   parseRowsIntoTurns,
 } from '../src/lib/chat-session';
+import { type ProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
 
 const T1 = '00000000-0000-4000-8000-0000000000b1';
 const T2 = '00000000-0000-4000-8000-0000000000b2';
@@ -279,6 +280,61 @@ describe('Timeline context dividers', () => {
     // The same words typed by the user stay: no failed check came before them.
     const typed = show([turn(T1, 'codex'), turn(T2, 'codex', fix)]);
     expect(typed.querySelectorAll('.ura-chat-user-bubble')).toHaveLength(2);
+  });
+
+  test('says where a shared session went on in another profile', () => {
+    const profiles = [
+      { id: 'default', name: 'Default' },
+      { id: 'w1', name: 'Work' },
+    ];
+    const show = (openId: string, turns: HydratedTurn[]) => {
+      const session = {
+        harnesses: () => [],
+        modelsByHarness: () => ({}),
+        threads: () => [],
+        activeThreadId: () => 'th',
+        activeThread: () => ({ threadId: 'th', title: 'T', archived: false, pinned: false, turns }),
+        streamingTextByTurn: () => ({}),
+        pendingApprovals: () => [],
+        checklistItems: () => [],
+        checklistStale: () => false,
+        highlightedAnchor: () => null,
+        savedNotes: () => [],
+        sideChat: () => [],
+        thumbsUp: () => ({}),
+        error: () => null,
+        permission: () => 'ask',
+        selectedPreset: () => 'builder',
+        compactionInProgress: () => null,
+      } as unknown as ChatSession;
+      const profileSession = {
+        list: () => profiles,
+        open: () => profiles.find((profile) => profile.id === openId),
+      } as unknown as ProfileSession;
+      const { container } = render(() => (
+        <PrimitiveI18nProvider i18n={createI18n('en')}>
+          <ProfileSessionContext value={profileSession}>
+            <Timeline session={session} />
+          </ProfileSessionContext>
+        </PrimitiveI18nProvider>
+      ));
+      const lines = [...container.querySelectorAll('[data-timeline-divider="profile"]')].map((el) =>
+        el.getAttribute('aria-label'),
+      );
+      cleanup();
+      return lines;
+    };
+    // The open profile's own turns carry no name.
+    expect(show('default', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'w1' })])).toEqual([
+      'Continued in Work',
+    ]);
+    expect(show('w1', [turn(T1, 'codex', { profile: 'default' }), turn(T2, 'codex')])).toEqual([
+      'Continued in Work',
+    ]);
+    expect(show('w1', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'w1' })])).toEqual([]);
+    expect(show('w1', [turn(T1, 'codex'), turn(T2, 'codex', { profile: 'gone' })])).toEqual([
+      'Continued in another profile',
+    ]);
   });
 
   test('draws the wavy switch above the first turn on the new harness and the rule after a compaction', () => {

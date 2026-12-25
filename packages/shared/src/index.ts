@@ -187,6 +187,7 @@ export {
   type ProfileSwitchResult,
   type ProfileSwitchWhen,
   type ProfileWork,
+  type ProjectSharing,
   SETTINGS_GROUPS,
   type SettingsGroup,
 } from './app/profiles';
