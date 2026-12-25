@@ -13,12 +13,7 @@ import {
   withoutSessionContext,
 } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
-import {
-  createOrderedDraft,
-  insertForgeRefAt,
-  insertMentionAt,
-  toPlainPrompt,
-} from '../src/lib/ordered-draft';
+import { createOrderedDraft, insertForgeRefAt, insertMentionAt } from '../src/lib/ordered-draft';
 
 const THREAD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -284,8 +279,7 @@ describe('chat-session drafts across a blank-session send', () => {
       session.updateCurrentDraft(() => createOrderedDraft('second draft'));
       resolveCreate({ threadId: THREAD });
       await sending;
-      session.startNewSession();
-      expect(toPlainPrompt(session.currentDraft())).toBe('second draft');
+      expect(session.newSessionDrafts?.().map((draft) => draft.title)).toEqual(['second draft']);
     } finally {
       session.dispose();
     }

@@ -234,6 +234,7 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
       saved = JSON.stringify(preferences);
     },
   };
+  const [draftOpen, setDraftOpen] = createSyncedSignal(false);
   const base = createChatSession(
     createEngineIpc(async () => {
       throw new Error('The component kit has no engine.');
@@ -321,12 +322,23 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     // The thread only exists once a message is sent, so the kit just leaves the open session.
     startNewSession: (projectId?: string | null) => {
       setActiveId(null);
+      setDraftOpen(false);
       const project = projects().find((item) => item.projectId === projectId);
       toast.info(
         project
-          ? `New session in ${project.name}: its own draft opens, and the session is created on the first message`
+          ? `New session in ${project.name}: a blank draft opens, and the session is created on the first message`
           : 'New session: a blank chat opens, and the session is created on the first message',
       );
+    },
+    // One unsent new session, to show its row.
+    newSessionDrafts: () =>
+      options.empty()
+        ? []
+        : [{ id: 'kit-draft', projectId: null, title: 'Compare the two parsers' }],
+    openDraftId: () => (activeId() === null && draftOpen() ? 'kit-draft' : null),
+    openNewSessionDraft: () => {
+      setActiveId(null);
+      setDraftOpen(true);
     },
     // There is no composer on this page, so attaching a session says what it attached.
     updateCurrentDraft: (updater) => {
@@ -539,7 +551,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         'Share one chat session with the timeline, so selecting a row opens that chat.',
         'Use groups for projects you work on together; groups hold projects, and projects hold sessions.',
         'Use folders to sort sessions inside a project; Move to and drag only offer folders of the same project.',
-        "Call session.startNewSession(projectId) for a project's New session, so each project keeps its own blank draft.",
+        "Call session.startNewSession(projectId) for a project's New session, so it opens a blank draft there; drafts with anything in them are listed from session.newSessionDrafts().",
       ],
       avoid: [
         'Moving a session to another project: it keeps running in the worktree it started in, so the pane refuses that move.',

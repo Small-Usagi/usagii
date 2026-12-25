@@ -21,6 +21,7 @@ import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { createWorkerHotkeySettingsStore } from '../src/db/hotkey-settings-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
+import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';
 import { createWorkerUsageRailStore } from '../src/db/usage-rail-store';
 import { SqliteWorkerClient } from '../src/db/worker-client';
 
@@ -56,6 +57,7 @@ function marker(dbPath: string): string {
 function memoryWorker(): AppStoreWorker {
   const db = new Database(':memory:');
   m0040AppSettings.up(db);
+  m0042NewSessionDrafts.up(db);
   const store = createAppStore(db);
   return {
     async appOp<T>(method: string, input?: unknown): Promise<T> {

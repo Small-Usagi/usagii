@@ -774,6 +774,23 @@ aside[data-dragging] * {
   white-space: nowrap;
 }
 
+/* An unsent new session: a session row whose trailing slot reads "Draft". */
+.ura-thread-row.ura-thread-draft-row {
+  padding-inline-end: var(--ura-space-2);
+}
+
+.ura-thread-draft-row .ura-thread-row-text {
+  flex: 1;
+}
+
+.ura-thread-draft-label {
+  flex-shrink: 0;
+  margin-inline-start: var(--ura-space-1_5);
+  font-size: 10.5px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+}
+
 .ura-thread-subagent-mark {
   display: inline-flex;
   align-items: center;

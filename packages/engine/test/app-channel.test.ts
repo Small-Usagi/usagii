@@ -8,10 +8,12 @@ import { EngineSecretStore, memoryKeychain } from '../src/app/secrets';
 import { AppSettingsService, type AppStoreWorker, projectScope } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
+import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';
 
 function memoryWorker(): { worker: AppStoreWorker; db: Database } {
   const db = new Database(':memory:');
   m0040AppSettings.up(db);
+  m0042NewSessionDrafts.up(db);
   const store = createAppStore(db);
   return {
     db,

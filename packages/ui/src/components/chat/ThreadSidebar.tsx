@@ -18,6 +18,7 @@ import {
 } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
+import type { NewSessionDraft } from '../../lib/new-session-drafts';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
 import {
@@ -69,6 +70,7 @@ import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
+import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
 import { SidebarFooter } from './sidebar/SidebarFooter';
@@ -651,8 +653,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const createProjectThread = async (projectId: string, worktree: boolean): Promise<void> => {
     if (!worktree) {
-      // A plain new session is the project's own draft: it comes back as it was left, and its
-      // thread is made (and joins this project) when the first message is sent.
+      // A plain new session is a blank draft in the project: its thread is made (and joins this
+      // project) when the first message is sent.
       props.session.startNewSession(projectId);
       props.onSessionStarted?.();
       if (projectId !== activeProjectId()) void props.workspaceSession?.selectProject(projectId);
@@ -721,9 +723,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     );
   };
 
-  // A new session is only a blank draft until its first message creates the thread. Each project
-  // has its own draft; the top button opens the shown project's in the segmented view, else the
-  // Workspace's.
+  // A new session is only a blank draft until its first message creates the thread. The top button
+  // opens one in the shown project in the segmented view, else in the Workspace.
   const handleNewThread = (): void => {
     props.session.startNewSession(segmented() ? segmentProjectId() || null : null);
     props.onSessionStarted?.();
@@ -733,6 +734,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const handleNewWorkspaceThread = (): void => {
     props.session.startNewSession(null);
     props.onSessionStarted?.();
+  };
+
+  /** Goes back to an unsent new session, with its project's Git and explorer beside it. */
+  const openDraft = (id: string, projectId: string | null): void => {
+    props.session.openNewSessionDraft?.(id);
+    props.onSessionStarted?.();
+    if (projectId !== null && projectId !== activeProjectId()) {
+      void props.workspaceSession?.selectProject(projectId);
+    }
   };
 
   // A draft's first message made its thread: file it under the draft's project.
@@ -941,6 +951,27 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const projectThreads = (projectId: string): ThreadListItem[] =>
     viewThreads().filter((item) => threadProjects()[item.threadId] === projectId);
 
+  // Unsent new sessions sit above the sessions, in the active list only. A removed project's drafts
+  // are not listed: they can't start there, and come back with the project.
+  const allDrafts = createMemo(() =>
+    showActive() ? (props.session.newSessionDrafts?.() ?? []) : [],
+  );
+
+  const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
+    allDrafts().filter((draft) => draft.projectId === projectId);
+
+  const renderDrafts = (projectId: string | null): JSX.Element => (
+    <For each={draftsOf(projectId)} keyed={(draft) => draft.id}>
+      {(draft) => (
+        <DraftRow
+          title={draft().title}
+          selected={props.session.openDraftId?.() === draft().id}
+          onSelect={() => openDraft(draft().id, draft().projectId)}
+        />
+      )}
+    </For>
+  );
+
   const threadFolder = (item: ThreadListItem, projectId: string): string | null =>
     folderOfThread(folderState(), item.threadId, projectId);
 
@@ -1093,7 +1124,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           showActive
           threads={projectLooseThreads(projectId)}
           folders={renderFolders(projectId)}
+          drafts={renderDrafts(projectId)}
           hasContent={
+            draftsOf(projectId).length > 0 ||
             projectThreads(projectId).length > 0 ||
             foldersOfProject(folderState(), projectId).length > 0
           }
@@ -1511,7 +1544,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       <Collapse id={groupId} open={groupOpen()}>
                         <div class="ura-sidebar-group-body">
                           <Show
-                            when={workspaceThreads().length > 0}
+                            when={workspaceThreads().length > 0 || draftsOf(null).length > 0}
                             fallback={
                               <button
                                 type="button"
@@ -1533,6 +1566,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                             }
                           >
                             <ul class="ura-thread-list" ref={looseFlipRef}>
+                              {renderDrafts(null)}
                               <For each={workspaceThreads()}>{renderThreadRow}</For>
                             </ul>
                           </Show>
