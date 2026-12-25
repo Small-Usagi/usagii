@@ -32,7 +32,7 @@ Fonts are bundled locally via `@fontsource/inter` and `@fontsource/jetbrains-mon
 
 ## 3. Shape & Radius Grammar (Concentric 4-Step + Pill Scale)
 
-Every surface uses the consolidated 4-step (+ pill) radius scale defined in `packages/ui/src/styles/tokens.css` and bridged in `packages/ui/src/styles/index.css` (`outerRadius − inset = innerRadius`). Legacy `20px`/`22px`/`24px` radii and role-based `.rounded-floating` overrides are forbidden (enforced by `bun run check:ui-tokens`).
+Every surface uses the consolidated 4-step (+ pill) radius scale defined in `packages/ui/src/styles/tokens.css` and bridged in `packages/ui/src/styles/theme.css` (`outerRadius − inset = innerRadius`). Legacy `20px`/`22px`/`24px` radii and role-based `.rounded-floating` overrides are forbidden (enforced by `bun run check:ui-tokens`).
 
 | Surface / Control | Radius | CSS / Tailwind Token | Where Used |
 | :--- | :--- | :--- | :--- |
@@ -81,7 +81,7 @@ A nested corner runs parallel to its parent's when its radius is the parent's ra
 
 ### Raw-Literal & Contrast Guardrails
 
-- `packages/ui/test/no-raw-literals.test.ts` forbids raw `#hex`, `rgb(...)`, raw `px`/`rem` inside `.tsx` `style` objects, arbitrary Tailwind brackets (`[...]`), and unregistered utility classes. Fixed px component rules belong in `.ura-*` classes in [index.css](../packages/ui/src/styles/index.css).
+- `packages/ui/test/no-raw-literals.test.ts` forbids raw `#hex`, `rgb(...)`, raw `px`/`rem` inside `.tsx` `style` objects, arbitrary Tailwind brackets (`[...]`), and unregistered utility classes. Fixed px component rules belong in `.ura-*` classes in the [`styles/*.css`](../packages/ui/src/styles) partial that owns the area; [index.css](../packages/ui/src/styles/index.css) only lists the partials in cascade order.
 - `@shadcn/lint` in [oxlint.config.ts](../oxlint.config.ts) enforces `shadcn/no-restyle` (`allow: ['layout']`), `shadcn/no-raw-colors`, `shadcn/no-arbitrary-values`, `shadcn/no-inline-styles`, and `shadcn/no-unknown-classes` on `packages/ui/src/features/**` and `packages/ui/src/dev/**`, paired with `shadcn-ui/cn` (`packages/ui/src/lib/cn.ts`) across primitives and [scripts/check-ui-tokens.ts](../scripts/check-ui-tokens.ts).
 - `packages/ui/test/contrast.test.ts` verifies WCAG 2.1 AA contrast across Light, Dark, and High-Contrast themes, 1:1 `@theme inline` aliases, and `STRUCTURAL_TOKENS` parity with [theme-tokens.ts](../packages/shared/src/theme-tokens.ts).
 
@@ -95,7 +95,7 @@ imperative lifecycle, measurement, or coordination. Both use the same spring tok
 
 | Kind of motion | Owner | How |
 | :-- | :-- | :-- |
-| Decorative one-shots (cascade, shimmer, aurora, sparkle) | CSS `@keyframes` | `styles/index.css`, easing `--ura-ease-expo-out` / `--ura-ease-spring-soft` / `--ura-ease-snap-in` |
+| Decorative one-shots (cascade, shimmer, aurora, sparkle) | CSS `@keyframes` | `styles/*.css`, easing `--ura-ease-expo-out` / `--ura-ease-spring-soft` / `--ura-ease-snap-in` |
 | Origin bloom helper | `animateOriginBloom`, default motion of `<Presence />` | `M3 · Playful yui540 Pop` (`Expressive 1.25×`): opacity and uniform scale (`BLOOM_FROM_SCALE = 0.9` ↔ `1`) about the trigger centre clamped to the surface (opens on the `popover` spring, `BLOOM_OPEN_DURATION_MS = 300ms`; closes in `BLOOM_CLOSE_DURATION_MS = 150ms` `[0.7, 0, 0.84, 0]`); glass bloom roots rest at `scale: var(--ura-glass-rest-scale)` (`1.00001`), never at exact identity, because Chromium renders a `backdrop-filter` differently there than under any other transform and the spring landing on `scale(1)` would show as a blur step after the open; retain the same inert, pointer-disabled root on exit so reversal does not remount it |
 | Modal entry | `ModalShell` → `motionAnimate` | `soft` for scrim opacity and frame opacity/transform; current close has no visual exit tail after the native overlay hook releases |
 | Docked panel open / close (left drawer, right split, split columns, bottom drawer) | `createPresence` presets | `pane` in both directions; `sizePresence` (width/height), `flexPresence` (flex/layout reveal, optional `spring: 'pane'`), inert ghost on exit. Right split host, Main Card and split columns spring their `flex-grow` in step when a second pane opens/closes; right split overlay mode uses `pane` opacity only |

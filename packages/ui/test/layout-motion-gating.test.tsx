@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { cleanup, render } from '@solidjs/testing-library';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'solid-js';
@@ -33,6 +31,7 @@ import {
   createDrawerRegistry,
   createRightPaneRegistry,
 } from '../src/registries';
+import { readStyles } from './helpers/read-styles';
 
 class FakeResizeObserver {
   static instances: FakeResizeObserver[] = [];
@@ -191,7 +190,7 @@ afterEach(() => {
 
 describe('layout motion CSS contract', () => {
   test('--ura-sidebar-reveal and --ura-right-pane-reveal are declared inherits: false', () => {
-    const css = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
+    const css = readStyles();
     for (const prop of ['--ura-sidebar-reveal', '--ura-right-pane-reveal', '--ura-shell-push']) {
       const match = new RegExp(`@property\\s+${prop}\\s*\\{([^}]*)\\}`).exec(css);
       expect(match).not.toBeNull();

@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { render } from '@solidjs/web';
 import { flush } from 'solid-js';
 import { AppLogo, ShellTitleBar } from '../src/primitives';
-
-const readRepoFile = (relPath: string): string =>
-  readFileSync(resolve(import.meta.dir, '../../..', relPath), 'utf8');
+import { readStyles } from './helpers/read-styles';
 
 function mount(platform: 'mac' | 'default'): HTMLElement {
   const root = document.createElement('div');
@@ -84,7 +80,7 @@ describe('<AppLogo />', () => {
     expect(svg?.querySelector('.ura-app-logo-ink')).not.toBeNull();
     expect(svg?.querySelector('[fill^="#"]')).toBeNull();
 
-    const css = readRepoFile('packages/ui/src/styles/index.css');
+    const css = readStyles();
     expect(css).toMatch(/\.ura-app-logo-accent\s*\{\s*fill:\s*var\(--ura-accent-solid\)/);
     expect(css).toMatch(/\.ura-app-logo-ink\s*\{\s*fill:\s*var\(--ura-fg-primary\)/);
   });

@@ -8,7 +8,7 @@ import {
 
 /**
  * Teaches `cn()` the design system's `@theme inline` scales and custom `@utility` classes from
- * `packages/ui/src/styles/index.css`.
+ * `packages/ui/src/styles/theme.css`.
  *
  * tailwind-merge semantics sort an unknown suffix into its prefix's catch-all group, so without
  * this `border-glass-hairline` (a width) reads as a border colour and is dropped by
@@ -17,11 +17,11 @@ import {
  *
  * The `satisfies` clause types every theme key and class-group id against the built-in ids, so a
  * misspelled id is a compile error instead of a silently dead group. `test/cn.test.ts` fails when
- * `index.css` gains a token or `@utility` that is not listed here, unless the test lists it as
+ * `theme.css` gains a token or `@utility` that is not listed here, unless the test lists it as
  * deliberately unregistered (e.g. a token that a hand-written CSS rule also styles).
  */
 /**
- * Every `--spacing-*` key in `index.css`, as `concentric-p-<key>` takes it. `test/cn.test.ts` keeps
+ * Every `--spacing-*` key in `theme.css`, as `concentric-p-<key>` takes it. `test/cn.test.ts` keeps
  * this list equal to the spacing scale, so a new spacing token cannot leave its concentric twin
  * unmerged.
  */
@@ -76,7 +76,7 @@ export const CN_THEME_EXTENSION = {
       text: ['display', 'heading-size', 'heading', 'body', 'code', 'caption', 'cjk'],
       font: ['ui', 'code', 'zh-hans', 'zh-hant', 'ja'],
       'font-weight': ['label', 'display', 'heading'],
-      // Not 'glass-floating': `.backdrop-blur-glass-floating` is hand-written in index.css and also
+      // Not 'glass-floating': `.backdrop-blur-glass-floating` is hand-written in glass-overlays.css and also
       // sets `contain` and `backface-visibility`, so cn() must never drop it for another blur.
       blur: ['surface', 'safety'],
       ease: ['motion', 'spring', 'press'],

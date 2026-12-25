@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 export interface TokenViolation {
   file: string;
@@ -368,6 +368,54 @@ export function checkRadiusOverridesFile(filePath: string, content: string): Tok
   return violations;
 }
 
+interface Stylesheet {
+  file: string;
+  content: string;
+}
+
+const RELATIVE_IMPORT_RE = /@import\s+["'](\.[^"']+)["']/g;
+
+/** The stylesheet at `entryPath` and every relative `@import` below it, each file once. */
+function collectStylesheets(
+  rootDir: string,
+  entryPath: string,
+  violations: TokenViolation[],
+  seen = new Set<string>(),
+): Stylesheet[] {
+  if (seen.has(entryPath)) return [];
+  seen.add(entryPath);
+  const file = toPosixRelative(rootDir, entryPath);
+  const content = readFileSync(entryPath, 'utf8');
+  const sheets: Stylesheet[] = [{ file, content }];
+  const stripped = stripCommentsPreserveLines(content, true);
+  for (const match of stripped.matchAll(RELATIVE_IMPORT_RE)) {
+    const target = resolve(dirname(entryPath), match[1] ?? '');
+    if (existsSync(target)) {
+      sheets.push(...collectStylesheets(rootDir, target, violations, seen));
+    } else {
+      violations.push({
+        file,
+        line: lineNumberAt(stripped, match.index ?? 0),
+        rule: 'missing-style-import',
+        message: `Imported stylesheet "${match[1]}" does not exist.`,
+      });
+    }
+  }
+  return sheets;
+}
+
+/** The first match of `pattern` in any sheet, with the file and line it was found at. */
+function matchStylesheets(
+  sheets: readonly Stylesheet[],
+  pattern: RegExp,
+): { file: string; line: number; text: string } | null {
+  for (const { file, content } of sheets) {
+    const match = content.match(pattern);
+    if (match) return { file, line: lineNumberAt(content, match.index ?? 0), text: match[1] ?? '' };
+  }
+  return null;
+}
+
 export function runUiTokenChecks(rootDir: string): TokenViolation[] {
   const resolvedRoot = resolve(rootDir);
   const violations: TokenViolation[] = [];
@@ -406,13 +454,16 @@ export function runUiTokenChecks(rootDir: string): TokenViolation[] {
   }
   const indexCssPath = join(resolvedRoot, 'packages/ui/src/styles/index.css');
   if (existsSync(indexCssPath)) {
-    const indexCss = readFileSync(indexCssPath, 'utf8');
     const indexRel = toPosixRelative(resolvedRoot, indexCssPath);
-    violations.push(...checkRadiusOverridesFile(indexRel, indexCss));
-    const restRule = indexCss.match(
+    const sheets = collectStylesheets(resolvedRoot, indexCssPath, violations);
+    for (const { file, content } of sheets) {
+      violations.push(...checkRadiusOverridesFile(file, content));
+    }
+    const restRule = matchStylesheets(
+      sheets,
       /:where\(([^{]*)\)\s*\{\s*scale:\s*var\(--ura-glass-rest-scale\);\s*\}/,
     );
-    const selectors = restRule?.[1] ?? '';
+    const selectors = restRule?.text ?? '';
     for (const root of [
       '[data-motion-bloom="true"]',
       '.ura-modal-shell:not([data-layout="split"])',
@@ -424,19 +475,21 @@ export function runUiTokenChecks(rootDir: string): TokenViolation[] {
     ]) {
       if (!selectors.includes(root)) {
         violations.push({
-          file: indexRel,
-          line: 1,
+          file: restRule?.file ?? indexRel,
+          line: restRule?.line ?? 1,
           rule: 'missing-glass-rest-scale-selector',
           message: `Glass rest-scale rule must cover "${root}".`,
         });
       }
     }
-    const curtain =
-      indexCss.match(/@keyframes uraCurtainUnfold\s*\{[\s\S]*?100%\s*\{([^}]*)\}/)?.[1] ?? '';
-    if (!curtain.includes('scale: var(--ura-glass-rest-scale)')) {
+    const curtain = matchStylesheets(
+      sheets,
+      /@keyframes uraCurtainUnfold\s*\{[\s\S]*?100%\s*\{([^}]*)\}/,
+    );
+    if (!curtain?.text.includes('scale: var(--ura-glass-rest-scale)')) {
       violations.push({
-        file: indexRel,
-        line: 1,
+        file: curtain?.file ?? indexRel,
+        line: curtain?.line ?? 1,
         rule: 'invalid-curtain-rest-scale',
         message:
           '@keyframes uraCurtainUnfold 100% must land on scale: var(--ura-glass-rest-scale).',

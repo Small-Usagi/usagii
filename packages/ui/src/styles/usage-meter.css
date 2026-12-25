@@ -1,0 +1,472 @@
+/* ── Usage Meter Primitive & Popover ─────────────────────────────────────────── */
+.ura-usage-trigger {
+  width: var(--ura-control-height);
+  height: var(--ura-control-height);
+  padding: 0;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-press-duration) var(--ura-press-ease);
+}
+
+.ura-usage-trigger:active {
+  transform: scale(var(--ura-press-scale));
+}
+
+.ura-usage-meter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ura-usage-meter[data-size="sm"] {
+  width: 26px;
+  height: 26px;
+}
+
+.ura-usage-meter[data-size="md"] {
+  width: 36px;
+  height: 36px;
+}
+
+.ura-usage-meter[data-size="lg"] {
+  width: 44px;
+  height: 44px;
+}
+
+/* Component kit's usage lab: the meter drawn large so its arcs can be read. */
+/* Kit example frames: fixed heights for panes that fill their parent (see `KitFrameHeight`). */
+.ura-kit-frame-h-200 {
+  height: 200px;
+}
+.ura-kit-frame-h-240 {
+  height: 240px;
+}
+.ura-kit-frame-h-320 {
+  height: 320px;
+}
+.ura-kit-frame-h-360 {
+  height: 360px;
+}
+.ura-kit-frame-h-420 {
+  height: 420px;
+}
+.ura-kit-frame-h-520 {
+  height: 520px;
+}
+.ura-kit-frame-h-560 {
+  height: 560px;
+}
+
+/* Component kit's composer trigger pages: room above the anchor for menus that open upward,
+   and the width of the inline command list and palette demos. */
+.ura-kit-frame-h-440 {
+  height: 440px;
+}
+.ura-kit-max-w-420 {
+  max-width: 420px;
+}
+/* Component kit's side chat pages: the right pane's width in a real window. */
+.ura-kit-side-pane {
+  width: 400px;
+  max-width: 100%;
+}
+/* The hairline between the stand-in main chat and the side pane, as in the app's split. */
+.ura-kit-side-pane-edge {
+  border-left: 1px solid var(--ura-border-subtle);
+}
+.ura-kit-max-w-560 {
+  max-width: 560px;
+}
+
+/* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
+.ura-kit-stub-long {
+  width: 84%;
+}
+.ura-kit-stub-short {
+  width: 66%;
+}
+
+.ura-kit-usage-meters {
+  min-width: 240px;
+}
+
+.ura-kit-usage-rail {
+  width: 56px;
+}
+
+.ura-kit-narrow {
+  max-width: 320px;
+}
+
+.ura-kit-usage-overflow-dot {
+  border: 1.5px dashed var(--ura-status-info-fg);
+}
+
+/* Component kit's animation lab stages and the MiddleTruncate width demo. */
+.ura-kit-anim-stage {
+  min-height: 96px;
+}
+
+.ura-kit-anim-presence {
+  min-height: 56px;
+}
+
+.ura-kit-anim-label {
+  width: 96px;
+}
+
+.ura-kit-truncate-box {
+  width: var(--ura-kit-truncate-width, 100%);
+  max-width: 100%;
+}
+
+.ura-usage-meter.ura-kit-usage-hero {
+  width: 112px;
+  height: 112px;
+}
+
+.ura-usage-meter-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+
+.ura-usage-meter-track {
+  stroke: var(--ura-element-fill-selected);
+}
+
+.ura-usage-meter-stroke {
+  transition:
+    stroke-dashoffset 280ms var(--ura-motion-ease),
+    stroke 220ms var(--ura-motion-ease),
+    opacity 220ms var(--ura-motion-ease);
+}
+
+.ura-usage-meter-stroke[data-tone="success"] {
+  stroke: var(--ura-status-success-fg);
+}
+
+.ura-usage-meter-stroke[data-tone="warning"] {
+  stroke: var(--ura-safety-warning-fg);
+}
+
+.ura-usage-meter-stroke[data-tone="error"] {
+  stroke: var(--ura-safety-error-fg);
+}
+
+.ura-usage-meter-stroke[data-tone="info"] {
+  stroke: var(--ura-status-info-fg);
+}
+
+.ura-usage-meter-layer {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+  transition:
+    opacity 320ms var(--ura-motion-ease),
+    transform 380ms var(--ura-motion-ease);
+}
+
+.ura-usage-meter-layer[data-active="false"] {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+}
+
+.ura-usage-meter-layer[data-active="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.ura-usage-meter-overflow-layer[data-active="false"] {
+  opacity: 0;
+  transform: scale(1.07) rotate(-28deg);
+}
+
+.ura-usage-meter-overflow-layer[data-active="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.ura-usage-meter-dash {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+}
+
+.ura-usage-meter-overflow-layer[data-active="true"] .ura-usage-meter-dash {
+  animation: ura-usage-dash-march 24s linear infinite;
+}
+
+@keyframes ura-usage-dash-march {
+  to {
+    stroke-dashoffset: -128;
+  }
+}
+
+.ura-usage-meter-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--ura-fg-primary);
+}
+
+.ura-usage-meter-icon {
+  display: block;
+  flex-shrink: 0;
+  background-color: var(--ura-usage-icon-tint, currentColor);
+  mask: var(--ura-usage-icon-src) center / 100% 100% no-repeat;
+  -webkit-mask: var(--ura-usage-icon-src) center / 100% 100% no-repeat;
+}
+
+.ura-usage-meter-icon-img {
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.ura-usage-meter-icon[data-placement="meter"],
+.ura-usage-meter-icon-img[data-placement="meter"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-usage-meter[data-size="sm"] .ura-usage-meter-icon[data-placement="meter"],
+.ura-usage-meter[data-size="sm"] .ura-usage-meter-icon-img[data-placement="meter"] {
+  width: 12px;
+  height: 12px;
+}
+
+.ura-usage-meter[data-size="lg"] .ura-usage-meter-icon[data-placement="meter"],
+.ura-usage-meter[data-size="lg"] .ura-usage-meter-icon-img[data-placement="meter"] {
+  width: 20px;
+  height: 20px;
+}
+
+.ura-usage-meter-center[data-compact="true"] .ura-usage-meter-icon[data-placement="meter"],
+.ura-usage-meter-center[data-compact="true"] .ura-usage-meter-icon-img[data-placement="meter"] {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-usage-meter[data-size="lg"]
+  .ura-usage-meter-center[data-compact="true"]
+  .ura-usage-meter-icon[data-placement="meter"],
+.ura-usage-meter[data-size="lg"]
+  .ura-usage-meter-center[data-compact="true"]
+  .ura-usage-meter-icon-img[data-placement="meter"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-usage-meter-icon[data-placement="well"],
+.ura-usage-meter-icon-img[data-placement="well"] {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-usage-popover {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+}
+
+.ura-usage-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.ura-usage-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-usage-pop-kind {
+  padding: 1px 8px;
+  border-radius: var(--ura-radius-pill);
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  white-space: nowrap;
+  color: var(--ura-status-info-fg);
+  background: color-mix(in srgb, var(--ura-status-info-fg) 15%, transparent);
+}
+
+.ura-usage-row {
+  display: grid;
+  gap: 5px;
+}
+
+.ura-usage-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ura-usage-row-pct {
+  flex-shrink: 0;
+  font-weight: var(--ura-heading-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+}
+
+.ura-usage-row-pct[data-low="true"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-usage-row-reset {
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+.ura-usage-bar-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-selected);
+  overflow: hidden;
+}
+
+.ura-usage-bar-fill {
+  width: var(--ura-usage-pct, 0%);
+  height: 100%;
+  border-radius: var(--ura-radius-pill);
+  transition:
+    width 260ms var(--ura-motion-ease),
+    background-color 220ms var(--ura-motion-ease);
+}
+
+.ura-usage-bar-fill[data-tone="success"] {
+  background: var(--ura-status-success-fg);
+}
+
+.ura-usage-bar-fill[data-tone="warning"] {
+  background: var(--ura-safety-warning-fg);
+}
+
+.ura-usage-bar-fill[data-tone="error"] {
+  background: var(--ura-safety-error-fg);
+}
+
+.ura-usage-bar-fill[data-tone="info"] {
+  background: var(--ura-status-info-fg);
+}
+
+.ura-usage-bar-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ura-bg-canvas);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.ura-usage-bar-notch-20 {
+  left: 20%;
+}
+
+.ura-usage-bar-notch-50 {
+  left: 50%;
+}
+
+.ura-usage-overflow-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ura-status-info-fg) 42%, transparent);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-usage-spend-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ura-usage-spend-cell {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-usage-sparkbar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 22px;
+  padding-top: 2px;
+}
+
+.ura-usage-sparkbar-col {
+  height: var(--ura-usage-bar-h, 20%);
+  border-radius: 3px;
+  opacity: 0.38;
+  background: var(--ura-status-info-fg);
+}
+
+.ura-usage-sparkbar-col[data-tone="success"] {
+  background: var(--ura-status-success-fg);
+}
+
+.ura-usage-sparkbar-col[data-tone="warning"] {
+  background: var(--ura-safety-warning-fg);
+}
+
+.ura-usage-sparkbar-col[data-tone="error"] {
+  background: var(--ura-safety-error-fg);
+}
+
+.ura-usage-sparkbar-col[data-current="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-usage-trigger,
+  .ura-usage-meter-stroke,
+  .ura-usage-meter-layer,
+  .ura-usage-meter-dash,
+  .ura-usage-bar-fill {
+    animation: none;
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-usage-trigger,
+[data-reduced-motion="true"] .ura-usage-meter-stroke,
+[data-reduced-motion="true"] .ura-usage-meter-layer,
+[data-reduced-motion="true"] .ura-usage-meter-dash,
+[data-reduced-motion="true"] .ura-usage-bar-fill {
+  animation: none;
+  transition: none;
+}

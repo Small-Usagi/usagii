@@ -22,6 +22,7 @@ import {
   toast,
 } from '../src/primitives';
 import { CommitGraph } from '../src/primitives/display';
+import { readStyles } from './helpers/read-styles';
 
 afterEach(() => {
   cleanup();
@@ -129,7 +130,7 @@ describe('@usagii/ui premade component library', () => {
 
   test('Motion and index stylesheets enforce stationary no-zoom buttons, optical SVG sizing, popover cascade, bounded Inspector scroll, and smooth DetentSlider transitions', () => {
     const motionCss = readFileSync(resolve(import.meta.dir, '../src/styles/motion.css'), 'utf8');
-    const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
+    const indexCss = readStyles();
 
     expect(motionCss).toContain('.ura-icon-pressable svg');
     expect(motionCss).toContain('display: block;');

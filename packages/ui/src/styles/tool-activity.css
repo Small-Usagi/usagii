@@ -1,0 +1,790 @@
+.ura-thinking-trail-wrap {
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  max-block-size: 240px;
+  overflow-y: auto;
+  padding: 10px 16px 12px;
+}
+
+/* Thought, the tool card and its rows share columns: 16px, a 22px icon, 8px, text. */
+.ura-thinking-header .ura-orbital-spinner {
+  margin-inline: -3px;
+}
+
+.ura-thinking-trail-wrap .ura-thinking-step {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+/* The cards reach 17px past the reply (border, margin, padding), so their icons start where its text does. */
+.ura-chat-assistant .ura-thinking-stack {
+  width: calc(100% + 34px);
+  margin-inline: -17px;
+}
+
+.ura-thinking-trail-wrap[data-capped="true"] {
+  max-block-size: 240px;
+  overflow-y: auto;
+}
+
+.ura-thinking-trail-toggle {
+  margin-top: var(--ura-space-2);
+  margin-inline-start: calc(var(--ura-thinking-rail-width) + var(--ura-space-2));
+  padding: 2px var(--ura-space-2);
+  font-size: var(--ura-chat-meta-size);
+}
+
+.ura-thinking-chapter-item + .ura-thinking-chapter-item {
+  margin-block-start: var(--ura-space-2);
+}
+
+[data-reduced-motion="true"] .ura-orbital-arc,
+[data-reduced-motion="true"] .ura-orbital-dash,
+[data-reduced-motion="true"] .ura-orbital-dot-orbit,
+[data-reduced-motion="true"] .ura-orbital-spinner[data-active="true"] .ura-orbital-icon,
+[data-reduced-motion="true"] .ura-thinking[data-live="true"] .ura-thinking-label,
+[data-reduced-motion="true"] .ura-tool-row[data-state="current"] .ura-tool-row-title {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-orbital-arc,
+  .ura-orbital-dash,
+  .ura-orbital-dot-orbit,
+  .ura-orbital-spinner[data-active="true"] .ura-orbital-icon,
+  .ura-thinking[data-live="true"] .ura-thinking-label,
+  .ura-tool-row[data-state="current"] .ura-tool-row-title {
+    animation: none;
+  }
+}
+
+.ura-tools-card {
+  width: 100%;
+  border: var(--ura-hairline) solid transparent;
+  background: transparent;
+  border-radius: var(--ura-radius-panel);
+  overflow: hidden;
+  max-width: 100%;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-tools-card[data-expanded="true"],
+.ura-tools-card[data-live="true"] {
+  background: var(--ura-bg-surface);
+  border-color: var(--ura-border-subtle);
+}
+
+.ura-tools-card[data-expanded="false"]:not([data-live="true"]) .ura-tools-hdr:hover {
+  background: var(--ura-bg-surface);
+}
+
+.ura-tools-hdr {
+  width: calc(100% - 8px);
+  margin: 4px;
+  block-size: 36px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  cursor: pointer;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  text-align: left;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-tools-hdr:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* A card with nothing to open. */
+.ura-tools-hdr[data-static="true"] {
+  cursor: default;
+}
+.ura-tools-hdr[data-static="true"]:hover {
+  background: transparent;
+  color: var(--ura-fg-muted);
+}
+.ura-tools-hdr:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: -2px;
+}
+
+.ura-tools-hdr[aria-expanded="true"] .ura-thinking-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-tools-hdr-left,
+.ura-tools-hdr-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-tools-hdr-right {
+  flex-shrink: 0;
+}
+
+.ura-tools-body {
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: transparent;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-tool-icon-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ura-tool-icon-stack > .ura-tool-icon-badge + .ura-tool-icon-badge {
+  margin-inline-start: -4px;
+}
+
+/* The kinds of tools behind a mixed card, after its label. */
+.ura-tool-kinds {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-chat-detail-size);
+}
+
+.ura-tool-note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ura-tools-hdr .ura-tool-group-label {
+  flex-shrink: 0;
+}
+.ura-tool-dur-track {
+  inline-size: 32px;
+  block-size: 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-selected);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ura-tool-dur-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-tool-dur-fill[data-dur-tier="1"] {
+  inline-size: 20%;
+}
+
+.ura-tool-dur-fill[data-dur-tier="2"] {
+  inline-size: 40%;
+}
+
+.ura-tool-dur-fill[data-dur-tier="3"] {
+  inline-size: 60%;
+}
+
+.ura-tool-dur-fill[data-dur-tier="4"] {
+  inline-size: 80%;
+}
+
+.ura-tool-dur-fill[data-dur-tier="5"] {
+  inline-size: 100%;
+}
+
+.ura-tool-dur-label {
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-tool-approvals {
+  display: flex;
+  flex-direction: column;
+  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-tool-approval-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-2) 16px;
+  background: var(--ura-bg-elevated);
+}
+
+.ura-tool-approval-info > svg {
+  margin-inline: 3px;
+}
+
+.ura-tool-approval-info {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-tool-approval-title {
+  min-width: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-tool-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-thinking-time {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.ura-thinking-preview {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+  font-size: var(--ura-chat-meta-size);
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ura-thinking-sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.ura-thinking-rollup {
+  min-width: 0;
+}
+
+.ura-thinking-rollup-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  margin: var(--ura-space-2) 0 0 calc(var(--ura-thinking-rail-width) / 2);
+  padding: var(--ura-space-1) 0 var(--ura-space-1) var(--ura-space-3);
+  border-inline-start: var(--ura-cmp-hairline) solid
+    color-mix(in srgb, var(--ura-border-strong) 38%, transparent);
+}
+
+.ura-thinking-steps-compact {
+  margin: 0;
+}
+
+.ura-tool-single-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-thinking-interleaved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+.ura-thinking-segment {
+  min-width: 0;
+}
+
+/* Borderless stacked-icon tool group (Option A1). */
+.ura-tool-group {
+  min-width: 0;
+}
+
+.ura-tool-group-hdr {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-6);
+  padding: 2px var(--ura-space-2) 2px 0;
+  border: 0;
+  border-radius: var(--ura-thinking-chip-radius);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-tool-group-hdr:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-tool-group-hdr[aria-expanded="true"] .ura-thinking-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-tool-group-hdr:focus-visible,
+.ura-tool-row-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-tool-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  box-shadow: none;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-tool-group-label {
+  color: var(--ura-fg-primary);
+}
+
+.ura-tool-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--ura-space-1) 0 0 calc(var(--ura-thinking-rail-width) / 2);
+  padding: 0 0 0 var(--ura-space-3);
+  border-inline-start: var(--ura-cmp-hairline) solid
+    color-mix(in srgb, var(--ura-border-strong) 38%, transparent);
+  list-style: none;
+}
+
+.ura-tool-row {
+  min-width: 0;
+}
+
+.ura-tool-row-btn {
+  width: calc(100% - 8px);
+  margin: 0 4px;
+  min-block-size: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-body);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-tool-row-btn:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-tool-row-left {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-tool-row-left svg {
+  flex-shrink: 0;
+}
+
+.ura-tool-row-prefix {
+  color: var(--ura-fg-muted);
+  font-weight: var(--ura-label-weight);
+  flex-shrink: 0;
+}
+
+.ura-tool-row-left > .ura-thinking-command,
+.ura-tool-row-left > .ura-tool-row-title,
+.ura-tool-row-left > .ura-tool-row-title-group {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
+}
+
+/* Sit the tool-row icon rail on the same centerline as the thought dots. */
+.ura-thinking-rollup-rail .ura-tool-group-list {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.ura-thinking-rollup-rail .ura-tool-row-btn {
+  padding-inline-start: 0;
+}
+
+.ura-tools-body .ura-tool-group-list {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border-inline-start: 0;
+}
+
+/* Rows share the card header's columns: 22px icon, 8px gap, text; then time, 12px status, 16px chevron. */
+.ura-tools-body .ura-tool-row-left {
+  gap: var(--ura-space-2);
+}
+
+.ura-tool-row-icon,
+.ura-tool-status-slot,
+.ura-tool-chevron-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ura-tools-body .ura-tool-row-icon {
+  inline-size: 22px;
+}
+
+.ura-tool-status-slot {
+  inline-size: 12px;
+}
+
+.ura-tool-chevron-slot {
+  inline-size: 16px;
+}
+
+.ura-tools-body .ura-tool-row-btn {
+  font-size: var(--ura-type-caption);
+}
+
+.ura-tools-body .ura-tool-row-verb {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-tools-body .ura-tool-row-detail {
+  padding-inline-start: 46px;
+}
+
+.ura-tools-hdr-right .ura-thinking-time {
+  font-size: var(--ura-chat-detail-size);
+}
+
+.ura-tool-row-btn[data-expandable="false"] {
+  cursor: default;
+}
+
+.ura-tool-row-chevron {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+  opacity: 0.65;
+}
+
+.ura-tool-row-btn[aria-expanded="true"] .ura-tool-row-chevron {
+  transform: rotate(90deg);
+  opacity: 1;
+}
+
+.ura-tool-row-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-tool-row-desc {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ura-tool-row-cmd-inline {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-chat-detail-size);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ura-tool-cmd-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-tool-cmd-box {
+  padding: 6px 8px;
+  border-radius: var(--ura-space-2);
+  background: var(--ura-bg-subtle);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  overflow-x: auto;
+}
+
+.ura-tool-cmd-code {
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ura-tool-output-pre {
+  padding: 6px 8px;
+  border-radius: var(--ura-space-2);
+  background: var(--ura-bg-subtle);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: var(--ura-chat-detail-size);
+  line-height: 1.45;
+}
+
+.ura-tool-exit-detail {
+  align-self: flex-start;
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-muted);
+}
+
+.ura-tool-exit-detail[data-ok="false"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-tool-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-tool-row-verb {
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+  flex-shrink: 0;
+}
+
+.ura-tool-row-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  color: var(--ura-fg-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-tool-row-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  text-underline-offset: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-tool-row-file-link:hover,
+.ura-tool-row-file-link:focus-visible {
+  color: var(--ura-accent-fg);
+  text-decoration: underline;
+  outline: none;
+}
+
+.ura-tool-cmd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-rest);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+  line-height: 1.45;
+}
+
+.ura-tool-cmd-prompt {
+  color: var(--ura-fg-muted);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* FileTypeIcon / FolderTypeIcon: a vendored Material Icon Theme SVG (solid, Catppuccin --ura-ctp-* colors). */
+.ura-file-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.ura-file-icon > svg,
+.ura-file-icon > .ura-icon-frame,
+.ura-file-icon > .ura-icon-frame > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* The plain folder glyph standing in while the icon set loads. */
+.ura-file-icon-glyph {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-file-ext-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 4px;
+  font-family: var(--ura-font-code);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-file-ext-icon[data-tone="info"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+.ura-file-ext-icon[data-tone="warning"] {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-file-ext-icon[data-tone="accent"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-file-ext-icon[data-tone="success"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-file-ext-icon[data-tone="error"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-tool-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-tool-row-detail {
+  padding: 4px 16px 12px 44px;
+}
+
+.ura-tool-spinner,
+.ura-thread-running-spinner {
+  inline-size: 11px;
+  block-size: 11px;
+  border-radius: var(--ura-radius-pill);
+  border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 55%, transparent);
+  border-top-color: var(--ura-accent-solid);
+  flex-shrink: 0;
+}
+
+.ura-thread-menu {
+  min-inline-size: 184px;
+}
+
+.ura-add-project-popover {
+  min-inline-size: 248px;
+}
+
+.ura-sidebar-worktree-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-inline-start: var(--ura-space-4);
+  padding-inline-start: var(--ura-space-2);
+  border-inline-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-thread-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--ura-thinking-chip-radius);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-menu-item:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-thread-menu-item:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-thread-menu-item.is-danger {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-thread-menu-item.is-danger:hover {
+  background: color-mix(in srgb, var(--ura-safety-error-bg) 70%, transparent);
+}
+
+.ura-thread-menu-sep {
+  border: 0;
+  block-size: 1px;
+  margin: var(--ura-space-1) var(--ura-space-1);
+  background: var(--ura-border-subtle);
+}

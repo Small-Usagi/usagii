@@ -6,6 +6,7 @@ import { shouldOpenExternal } from '../src/lib/preview-address-bar';
 import type { OverlayCutoutRect } from '../src/primitives/overlay/OverlayBoundsRegistry';
 import { computeEdgeAlignedPhysicalBounds } from '../src/primitives/webview-surface/scale-factor';
 import { computePhysicalCutouts } from '../src/primitives/webview-surface/WebView2Surface';
+import { readStyles } from './helpers/read-styles';
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
 
@@ -144,7 +145,7 @@ describe('WebView2Surface computePhysicalCutouts inward DPI rounding', () => {
 });
 
 describe('cross-OS CSS invariants (WebKit / WebKitGTK)', () => {
-  const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
+  const indexCss = readStyles();
   const tokensCss = readFileSync(resolve(import.meta.dir, '../src/styles/tokens.css'), 'utf8');
 
   it('does not animate filter: blur() in @keyframes ura-stream-token-in', () => {

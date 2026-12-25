@@ -1,0 +1,179 @@
+/* Context menus (••• and right-click menus): tighter than a popover, with the model picker's inset,
+   1px between rows, and rows whose corners are concentric with the surface. */
+:root {
+  --ura-context-menu-min-width: 216px;
+  --ura-context-menu-pad: var(--ura-cmp-picker-pad);
+  --ura-context-menu-row-radius: calc(
+    var(--ura-radius-floating) -
+    var(--ura-context-menu-pad) -
+    var(--ura-cmp-hairline)
+  );
+}
+
+.ura-context-menu {
+  min-inline-size: var(--ura-context-menu-min-width);
+  padding: var(--ura-context-menu-pad);
+  gap: 1px;
+}
+
+/* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+.ura-context-menu.ura-context-menu-has-footer {
+  overflow: hidden;
+}
+
+.ura-context-menu-body,
+.ura-context-menu-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.ura-context-menu-footer {
+  flex: none;
+}
+
+.ura-context-menu-item {
+  width: 100%;
+  min-block-size: var(--ura-cmp-row-min-h);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding: var(--ura-cmp-row-pad-block) 9px;
+  border: 0;
+  border-radius: var(--ura-context-menu-row-radius);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-context-menu-item:hover,
+.ura-context-menu-item.ura-context-menu-sub[data-open="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-context-menu-item:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-context-menu-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+  background: transparent;
+}
+
+.ura-context-menu-item.is-danger {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-context-menu-item.is-danger:hover {
+  background: color-mix(in srgb, var(--ura-safety-error-bg) 70%, transparent);
+}
+
+.ura-context-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-context-menu-label.has-description {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: normal;
+}
+
+.ura-context-menu-label-text,
+.ura-context-menu-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-context-menu-description {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+}
+
+.ura-context-menu-hint {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.ura-context-menu-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 14px;
+  justify-content: center;
+}
+
+.ura-context-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-heading {
+  padding: 6px 9px 3px;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-context-menu-sep {
+  flex-shrink: 0;
+  border: 0;
+  block-size: 1px;
+  margin: 2px 6px;
+  background: var(--ura-border-subtle);
+}
+
+/* Two actions with their keys: one row each, keys in line. */
+.ura-glass-tooltip[data-rows="true"] {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: start;
+  gap: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-glass-tooltip {
+  z-index: 70;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(var(--ura-tooltip-max-width, 280px), calc(100vw - 16px));
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* `data-tooltip-single-line="true"` anchors (explorer rows): keep the long path on one line, ellipsized. */
+.ura-glass-tooltip:has(> .ura-glass-tooltip-single-line) {
+  white-space: nowrap;
+}
+
+.ura-glass-tooltip-single-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'tailwindcss';
+import { readStyles } from './helpers/read-styles';
 
 const UI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRY = resolve(UI_ROOT, 'src/styles/index.css');
@@ -116,7 +117,7 @@ describe('concentric corner @utility rules (Tailwind v4)', () => {
   test('every surface that publishes a radius context keeps its inset equal to its block padding', () => {
     // Source text: a rule that pads a popover surface or a SectionCard must also publish the inset
     // it really has, or rounded-concentric children inherit a stale one.
-    const source = readFileSync(ENTRY, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const source = readStyles(ENTRY).replace(/\/\*[\s\S]*?\*\//g, '');
     const firstToken = (value: string) => value.trim().match(/^(var\([^)]*\)|\S+)/)?.[1];
     const checked: string[] = [];
     for (const match of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

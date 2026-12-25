@@ -1,0 +1,872 @@
+.ura-sidebar-header {
+  block-size: var(--ura-control-height);
+  min-block-size: var(--ura-control-height);
+}
+
+.ura-sidebar-title {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-9);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-bg-elevated);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-search:focus-within {
+  border-color: var(--ura-border-strong);
+}
+
+/* 26px: a comfortable hit area that still fits inside the 36px search field. */
+.ura-sidebar-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: calc(var(--ura-space-6) + 2px);
+  block-size: calc(var(--ura-space-6) + 2px);
+  padding: 0;
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-filter-btn:hover,
+.ura-sidebar-filter-btn[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-filter-btn[data-active="true"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-sidebar-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* New session full width under the search field (8px aside gap), then 12px to the tool row.
+   No divider: the gap separates the actions from the list. */
+.ura-sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+/* DraftTargetBar (components/chat/composer): the row under the composer on a blank new-session draft.
+   Quiet 24px pill chips (project, branch, Local / New worktree) separated by short hairlines. */
+.ura-draft-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-1) 0;
+}
+
+.ura-draft-target-chip {
+  max-inline-size: 220px;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-chip:hover,
+.ura-draft-target-chip[aria-expanded="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-draft-target-sep {
+  inline-size: 0;
+  block-size: 12px;
+  margin-inline: var(--ura-space-1);
+  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Inspector: the Workspace draft's note, and a project draft's branch plan under its card. */
+.ura-ctx-draft-note {
+  margin: 0;
+  padding-inline: var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  line-height: 1.45;
+  color: var(--ura-fg-muted);
+}
+
+/* New branch…: the branch chip becomes an inline name field, same height and corners. */
+.ura-draft-target-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 24px;
+  inline-size: 180px;
+  padding-inline: var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-field input {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+}
+
+/* New session: icon and label start-aligned, like a list action, on the raised elevated fill. */
+.ura-sidebar-new-btn {
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  background: var(--ura-bg-elevated);
+}
+
+/* The key hint (Ctrl N / ⌘ N) rides the button's right edge. */
+.ura-sidebar-new-btn > :last-child:has(> .ura-sidebar-kbd) {
+  margin-inline-start: auto;
+}
+
+.ura-sidebar-kbd {
+  padding: 0 5px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 5px;
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+/* The Active | Done switch on the left; New project and New group as toolbar icons at the right. */
+.ura-sidebar-toolrow {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+}
+
+.ura-sidebar-toolrow-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* An empty Workspace or project offers its first session: the dashed folder-empty grammar,
+   clickable. */
+.ura-sidebar-new-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  inline-size: 100%;
+  min-block-size: 30px;
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-new-row:hover {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-new-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Active | Archive switch at the top of the list: full width, two equal halves, with the New
+   session button's corner radius (12px). The pill and segments sit 3px in (2px padding + 1px
+   border), so their radius is 12 - 3 = 9px to stay concentric. */
+/* The sessions pane's bottom row: the archived sessions button, then the environment button. */
+/* New session before its first message: heading and composer centred, a touch above the middle. */
+.ura-chat-blank-spacer {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+.ura-chat-blank-spacer.is-after {
+  flex-grow: 1.4;
+}
+
+.ura-chat-blank-heading {
+  margin: 0 auto 16px;
+  padding-inline: 24px;
+  max-inline-size: var(--ura-chat-column-width, 760px);
+  text-align: center;
+  font-size: calc(var(--ura-type-title) * 1.3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.ura-sidebar-segment-select {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 28px;
+  margin-inline-end: auto;
+  padding: 0 var(--ura-space-1_5) 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-control);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-segment-select:hover,
+.ura-sidebar-segment-select[aria-expanded="true"] {
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-segment-select:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-segment-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-footer:has(.ura-sidebar-segment-select) {
+  gap: var(--ura-space-1);
+}
+
+/* The tool row's Active | Done switch: a pill track sized to its content, recessed onto the
+   canvas fill with a hairline edge. Track 32px - 2 x 2px padding - 2 x 1px border = 26px pill
+   and segments, 10px segment padding, caption labels. */
+.ura-sidebar-view {
+  min-inline-size: 0;
+}
+
+.ura-sidebar-view .ura-segmented-track.ura-segmented-compact {
+  height: 32px;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
+  height: 26px;
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
+  height: 26px;
+  min-block-size: 26px;
+  padding-inline: var(--ura-space-2_5);
+  font-size: var(--ura-type-caption);
+}
+
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. Top-level
+   blocks sit 6px apart so each project reads as its own block; rows inside keep 2px. */
+.ura-sidebar-tree,
+.ura-sidebar-folder-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-sidebar-tree {
+  gap: var(--ura-space-1_5);
+}
+
+.ura-sidebar-folder-empty {
+  margin: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* Dragging in the sessions pane (sidebar-drag.ts). */
+[data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Element + attribute outranks the pane's single-class `cursor: pointer` rules. */
+aside[data-dragging],
+aside[data-dragging] * {
+  cursor: grabbing;
+}
+
+[data-drag-source="true"] {
+  opacity: 0.4;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-group[data-drop="into"] {
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-accent-subtle);
+  box-shadow: inset 0 0 0 var(--ura-hairline) var(--ura-accent-fg);
+}
+
+.ura-sidebar-group[data-drop="before"]::before,
+.ura-sidebar-group[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  block-size: 2px;
+  border-radius: 9999px;
+  background: var(--ura-accent-fg);
+  pointer-events: none;
+}
+
+.ura-sidebar-group[data-drop="before"]::before {
+  inset-block-start: -2px;
+}
+
+.ura-sidebar-group[data-drop="after"]::after {
+  inset-block-end: -2px;
+}
+
+.ura-sb-drag-ghost {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  max-inline-size: 220px;
+  padding: var(--ura-space-1) var(--ura-space-2_5);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-glass-floating-bg);
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur));
+  backdrop-filter: blur(var(--ura-glass-floating-blur));
+  box-shadow: var(--ura-glass-floating-shadow);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  pointer-events: none;
+  animation: ura-sb-drag-ghost-in var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@keyframes ura-sb-drag-ghost-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-sb-drag-ghost {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-sb-drag-ghost {
+  animation: none;
+}
+
+.ura-sidebar-group-header {
+  width: 100%;
+  min-block-size: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-1_5);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-group-header:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-group-header:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-project-header {
+  padding-inline-start: 2px;
+  padding-inline-end: 4px;
+  cursor: default;
+}
+
+.ura-sidebar-group-toggle,
+.ura-sidebar-group-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ura-space-6);
+  block-size: var(--ura-space-6);
+  padding: 0;
+  flex-shrink: 0;
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+/* The collapse arrow has no hover fill of its own: the header row's hover already marks it, and a
+   fill on the 24px button read as a stray circle behind the arrow. The actions keep theirs. */
+.ura-sidebar-group-toggle:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-group-action:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-group-toggle:focus-visible,
+.ura-sidebar-group-action:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-group-chev {
+  --ura-chevron-open-angle: 90deg;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidebar-group-trail {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* A header's folder (or pin, archive) icon, which turns into the open/close arrow while the
+   header is hovered or focused, so the arrow only shows when it can be used. */
+.ura-sidebar-swap {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidebar-swap > * {
+  grid-area: 1 / 1;
+}
+
+/* Descendant selectors: an icon with an optical offset is wrapped in a span. */
+.ura-sidebar-swap .ura-sidebar-swap-rest,
+.ura-sidebar-swap .ura-sidebar-swap-hover {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-sidebar-swap .ura-sidebar-swap-hover {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  .ura-sidebar-swap-rest {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  .ura-sidebar-swap-hover {
+  opacity: 1;
+}
+
+/* The list's scrollbar runs in the pane's right padding, so it never sits over a row. */
+.ura-sidebar-scroll {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+.ura-sidebar-scroll > .ura-scrollbar-track {
+  inset-inline-end: 1px;
+}
+
+.ura-sidebar-project-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-project-header:hover .ura-sidebar-project-actions,
+.ura-sidebar-project-header:focus-within .ura-sidebar-project-actions {
+  opacity: 1;
+}
+
+/* No guide line, and only a small step in per level, so nested sessions keep their width. */
+.ura-sidebar-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-inline-start: var(--ura-space-2);
+}
+
+/* Thread rows: an <li> holding the open-thread button and the ••• menu button as siblings.
+   Radius, height and selected fill match the shared 8px list-row grammar the rows used to get
+   from `[role="listbox"] [role="option"]`. */
+.ura-thread-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-thread-row {
+  width: 100%;
+  min-block-size: 32px;
+  min-inline-size: 0;
+  padding: 0 4px 0 0;
+  border-radius: 8px;
+  border: var(--ura-hairline) solid transparent;
+  background: transparent;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--ura-space-1_5);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-thread-row:hover .ura-thread-row-title {
+  color: var(--ura-fg-primary);
+}
+
+/* Selected: the amber active-row fill only, no outline. */
+.ura-thread-row.is-selected {
+  background: var(--ura-cmp-active-row);
+}
+
+/* The whole row shows the ring when its main button has keyboard focus. */
+.ura-thread-row:has(> .ura-thread-row-main:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-thread-row-main,
+.ura-thread-row-rename {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  padding: 2px 0 2px 8px;
+}
+
+.ura-thread-row-main {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+}
+
+.ura-thread-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+  font-size: var(--ura-type-caption);
+  line-height: 1.35;
+}
+
+/* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
+.ura-thread-row-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.ura-thread-row[data-two-line="true"] {
+  min-block-size: 42px;
+}
+
+.ura-thread-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
+}
+
+.ura-thread-row-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+/* DisclosurePill (primitives/controls): a 20px pill that shows and hides a region. */
+.ura-disclosure-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  block-size: var(--ura-space-5);
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-disclosure-pill:hover,
+.ura-disclosure-pill[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-disclosure-pill:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-disclosure-pill-chev {
+  --ura-chevron-open-angle: 90deg;
+  inline-size: 10px;
+  block-size: 10px;
+  flex-shrink: 0;
+}
+
+.ura-disclosure-pill-icon {
+  inline-size: 11px;
+  block-size: 11px;
+  flex-shrink: 0;
+}
+
+/* A session's subagents, in an <li> after its row: one small step in, 28px rows. The <li>
+   leaves the list entirely while closed, so it adds no gap. */
+.ura-thread-subagents:has(> [hidden]) {
+  display: none;
+}
+
+.ura-thread-subagent-list {
+  margin-inline-start: var(--ura-space-2);
+}
+
+.ura-thread-row.ura-thread-subagent-row {
+  min-block-size: 28px;
+  padding-inline-end: var(--ura-space-2);
+}
+
+.ura-thread-subagent-icon {
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-thread-subagent-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-thread-subagent-meta {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+}
+
+.ura-thread-subagent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark [data-tone="success"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-thread-subagent-mark [data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-thread-trail-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: var(--ura-space-6);
+  block-size: var(--ura-space-6);
+}
+
+.ura-thread-age {
+  position: absolute;
+  inset-inline-end: 4px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-running-indicator {
+  position: absolute;
+  inset-inline-end: 0;
+  inline-size: var(--ura-space-6);
+  block-size: var(--ura-space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ura-space-6);
+  block-size: var(--ura-space-6);
+  padding: 0;
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-more-btn:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-thread-more-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-thread-row:hover .ura-thread-age,
+.ura-thread-row:focus-within .ura-thread-age,
+.ura-thread-row[data-menu-open="true"] .ura-thread-age,
+.ura-thread-row:hover .ura-thread-running-indicator,
+.ura-thread-row:focus-within .ura-thread-running-indicator,
+.ura-thread-row[data-menu-open="true"] .ura-thread-running-indicator {
+  opacity: 0;
+}
+
+.ura-thread-row:hover .ura-thread-more-btn,
+.ura-thread-row:focus-within .ura-thread-more-btn,
+.ura-thread-row[data-menu-open="true"] .ura-thread-more-btn {
+  opacity: 1;
+}

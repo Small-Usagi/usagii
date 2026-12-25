@@ -4,6 +4,7 @@ import { Composer } from '../src/components/chat/Composer';
 import { type GenUiQuotedReference, GenUiReferenceChips } from '../src/features/genui';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
+import { readStyles } from './helpers/read-styles';
 
 afterEach(cleanup);
 
@@ -87,7 +88,7 @@ test('pressing a chip keeps its comment up, and a focused chip keeps it when the
 
 test('the mode trigger has no pill fill or border, and the permissions trigger is never filled', async () => {
   // The Bun DOM does not compute cascaded styles, so read the composer-scoped rules directly.
-  const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+  const css = readStyles();
   const rule = (selector: string): string | undefined =>
     css.match(
       new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\"=]/g, '\\$&')}[^{]*\\{([^}]+)\\}`),
