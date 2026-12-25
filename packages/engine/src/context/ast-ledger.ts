@@ -850,12 +850,8 @@ async function locateTouchedPath(root: string, path: string): Promise<string> {
     const matches: string[] = [];
     const walk = async (dir: string, depth: number): Promise<void> => {
       if (matches.length > 1 || remaining-- <= 0 || depth > 16) return;
-      let entries;
-      try {
-        entries = await readdir(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
+      if (!entries) return;
       for (const entry of entries) {
         if (matches.length > 1 || remaining-- <= 0) return;
         if (entry.isSymbolicLink()) continue;
@@ -869,6 +865,7 @@ async function locateTouchedPath(root: string, path: string): Promise<string> {
     };
     await walk(resolve(root), 0);
     if (matches.length === 1) return matches[0] ?? path;
+    if (matches.length > 1) return path;
   } catch {
     // Fall through to the existing ripgrep lookup.
   }
