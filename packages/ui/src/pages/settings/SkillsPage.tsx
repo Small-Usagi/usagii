@@ -5,6 +5,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
+  AGENT_SKILLS_MAX,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
@@ -271,6 +272,14 @@ export function SkillsPage(): JSX.Element {
     const { [key]: _dropped, ...rest } = groups();
     void setting.save({ groups: group ? { ...rest, [key]: group } : rest });
   };
+  /** Automatic skills past what an agent is told about; those of other apps' folders are found by those apps. */
+  const leftOut = createMemo(
+    () =>
+      skills().filter(
+        (skill) =>
+          skill.use === 'auto' && skill.scope !== 'plugin' && skill.origins.includes('usagii'),
+      ).length - AGENT_SKILLS_MAX,
+  );
   const builtIn = createMemo(() => skills().filter((skill) => skill.scope === 'builtin'));
   const sorted = createMemo(() =>
     groupItems(
@@ -329,6 +338,11 @@ export function SkillsPage(): JSX.Element {
             <Show when={useError()}>
               <p class="ura-set-error-text" role="status">
                 {t('skills.error.use')}
+              </p>
+            </Show>
+            <Show when={leftOut() > 0}>
+              <p class="ura-set-section-note" role="status">
+                {t('skills.leftOut', { max: AGENT_SKILLS_MAX, count: leftOut() })}
               </p>
             </Show>
             <Show when={builtIn().length > 0}>
