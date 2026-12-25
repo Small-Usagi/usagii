@@ -311,7 +311,11 @@ describe('channels', () => {
     const router = new AppRouter();
     const t = fakeInstaller();
     await t.installer.start();
-    const value = { ...UPDATE_SETTINGS_DEFAULTS, install: 'ask' as 'ask' | 'auto' };
+    const value = {
+      ...UPDATE_SETTINGS_DEFAULTS,
+      automatic: false,
+      install: 'ask' as 'ask' | 'auto',
+    };
     let change = (): void => {};
     let checks = 0;
     const updates = attachUpdates({
@@ -347,7 +351,11 @@ describe('channels', () => {
     const router = new AppRouter();
     const t = fakeInstaller({ waiting: '0.3.0-beta.1' });
     await t.installer.start();
-    const value = { ...UPDATE_SETTINGS_DEFAULTS, channel: 'beta' as 'beta' | 'stable' };
+    const value = {
+      ...UPDATE_SETTINGS_DEFAULTS,
+      automatic: false,
+      channel: 'beta' as 'beta' | 'stable',
+    };
     let change = (): void => {};
     const checks: string[] = [];
     const updates = attachUpdates({
@@ -385,6 +393,10 @@ describe('channels', () => {
     updates.dispose();
     t.installer.dispose();
   });
+});
+
+test('looks by itself but asks before downloading, on Stable, unless changed', () => {
+  expect(UPDATE_SETTINGS_DEFAULTS).toEqual({ automatic: true, install: 'ask', channel: 'stable' });
 });
 
 describe('updates', () => {

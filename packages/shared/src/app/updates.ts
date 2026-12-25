@@ -12,7 +12,8 @@ export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
 /** In-app update preferences: when to look for a new version, who installs it, and which channel to follow. */
 export const updateSettingsSchema = z.strictObject({
-  automatic: z.boolean().default(false),
+  /** Looks after every start and once a day; nothing is downloaded without asking unless `install` is `auto`. */
+  automatic: z.boolean().default(true),
   /** `auto` downloads by itself and installs the next time Usagii is opened. */
   install: z.enum(['ask', 'auto']).default('ask'),
   channel: z.enum(UPDATE_CHANNELS).default('stable'),
