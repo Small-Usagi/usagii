@@ -2149,6 +2149,36 @@ body,
   block-size: 18px;
 }
 
+/* <UpdateTitlebarButton />: pops in when a new version is found; the dot sits on the icon's top corner. */
+.ura-update-button {
+  animation: ura-update-button-in var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+.ura-update-button-dot {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  inline-size: 7px;
+  block-size: 7px;
+}
+
+@keyframes ura-update-button-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-update-button {
+    animation: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-update-button {
+  animation: none;
+}
+
 /* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
 .ura-titlebar-brand {
   display: flex;

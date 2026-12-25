@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
+import { createUpdateStatus } from '../../lib/update-status';
 import { AppWordmark, MoonProgress } from '../../primitives';
 import {
   ArrowRight,
@@ -18,7 +19,6 @@ import {
   Globe,
   WindowsLogo,
 } from '../../primitives/icon';
-import { createUpdateStatus } from './updates/update-status';
 
 const REPO = 'https://github.com/Small-Usagi/usagii';
 

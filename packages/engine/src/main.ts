@@ -445,7 +445,14 @@ async function main(): Promise<void> {
       profiles,
       sharedSettings,
       profileWork: () => ({
-        chats: [...new Set([...chatService.activeThreadIds(), ...shellRunner.activeThreadIds()])],
+        chats: [
+          ...new Set([
+            ...chatService.activeThreadIds(),
+            ...shellRunner.activeThreadIds(),
+            // A background agent can outlive the turn that started it.
+            ...(subagentOrchestrator?.activeParentThreadIds() ?? []),
+          ]),
+        ],
         terminals: pty.openCount(),
       }),
       principalId,

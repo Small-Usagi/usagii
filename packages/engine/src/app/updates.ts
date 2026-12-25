@@ -5,6 +5,7 @@ import {
   parseReleaseNotes,
   type UpdateCheck,
   type UpdateRelease,
+  type UpdateSettings,
   type UpdatesCheckStatus,
 } from '@usagii/shared';
 import changelog from '../../../../CHANGELOG.md' with { type: 'text' };
@@ -27,7 +28,7 @@ export interface AttachUpdatesDeps {
   readonly version: string;
   readonly fetchLatest: (channel: 'stable' | 'beta') => Promise<UpdateCheckResult>;
   readonly openUrl: (url: string) => Promise<void>;
-  readonly settings: Pick<AppSettingsService, 'get'>;
+  readonly settings: Pick<AppSettingsService, 'get' | 'onChange'>;
   readonly installer: UpdateInstaller;
   /** Notes that came with this version, newest first; what a check finds goes on top. */
   readonly shipped?: readonly UpdateRelease[];
@@ -43,7 +44,15 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   return VERSION_RE.test(a) && VERSION_RE.test(b) && Bun.semver.order(a, b) > 0;
 }
 
-const RELEASES_URL = 'https://api.github.com/repos/Small-Usagi/usagii/releases?per_page=20';
+/** Installing automatically needs someone to look, so it looks every day too. */
+const looksDaily = (settings: Pick<UpdateSettings, 'automatic' | 'install'>): boolean =>
+  settings.automatic || settings.install === 'auto';
+
+/** Our tags carry a `-` exactly when they are pre-releases (`release.yml`). */
+const isPrerelease = (version: string): boolean => version.includes('-');
+
+// The most GitHub gives at once, so a long run of betas doesn't hide the newest stable version.
+const RELEASES_URL = 'https://api.github.com/repos/Small-Usagi/usagii/releases?per_page=100';
 
 /** Reads GitHub releases and picks the newest release for the channel. */
 export async function fetchLatestRelease(
@@ -71,9 +80,10 @@ export async function fetchLatestRelease(
         body?: unknown;
       };
       if (release.draft === true) continue;
-      if (release.prerelease === true && channel !== 'beta') continue;
       if (typeof release.tag_name !== 'string') continue;
       const version = release.tag_name.replace(/^v/, '');
+      // The name counts too: the mark on GitHub can be changed by hand.
+      if (channel !== 'beta' && (release.prerelease === true || isPrerelease(version))) continue;
       if (version === '' || version.length > 32) continue;
       releases.push({
         version,
@@ -97,10 +107,16 @@ export async function fetchLatestRelease(
  * @invariants `updates.check` answers at once and reports through `updates.checked`; a failed or offline check is
  * `offline` and keeps the notes from the last one that worked; `updates.info` returns the installed version, those
  * notes with the shipped ones below, and what the newest check found; `updates.download` only takes the version that
- * check found, so nobody can ask for an older one; `updates.open` only opens https links through the host.
+ * check found, so nobody can ask for an older one; `updates.open` only opens https links through the host; changing the
+ * channel forgets what the other one found, and Stable also deletes a downloaded pre-release.
  * @consumers `registerUpdatesFeature`, `packages/engine/test/app-updates.test.ts`
  */
-export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: string } } {
+export function attachUpdates(deps: AttachUpdatesDeps): {
+  check(): { checkId: string };
+  /** Drops what doesn't belong to the chosen channel. */
+  followChannel(): Promise<void>;
+  dispose(): void;
+} {
   const { router, installer } = deps;
   let releases: readonly UpdateRelease[] = [];
   let last: UpdateCheck | undefined;
@@ -116,9 +132,13 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
     ...(deps.updatedFrom ? { updatedFrom: deps.updatedFrom } : {}),
   }));
   let checkSeq = 0;
+  let checking = false;
+  /** The channel the newest check asked for. */
+  let checkedChannel: 'stable' | 'beta' | undefined;
   const check = () => {
     const checkId = crypto.randomUUID();
     const mine = ++checkSeq;
+    checking = true;
     void (async () => {
       await Promise.resolve();
       let result: UpdateCheckResult;
@@ -126,11 +146,13 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
       try {
         const { channel, install } = await deps.settings.get('updates');
         automatic = install === 'auto';
+        if (mine === checkSeq) checkedChannel = channel;
         result = await deps.fetchLatest(channel);
       } catch {
         result = { status: 'offline' };
       }
       if (mine !== checkSeq) return;
+      checking = false;
       if (result.releases) releases = result.releases;
       last = {
         status: result.status,
@@ -145,12 +167,35 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
       }
       if (last.status !== 'available' || !last.version) return;
       installer.found(last.version);
-      if (automatic && installer.canInstall && installer.state().phase === 'none') {
+      // A download that broke off is tried again by the next check; a refused one is not.
+      if (automatic && installer.canInstall && /^(none|failed)$/.test(installer.state().phase)) {
         installer.download(last.version);
       }
     })();
     return { checkId };
   };
+  const followChannel = async (): Promise<void> => {
+    const settings = await deps.settings.get('updates');
+    const { channel } = settings;
+    if (channel === 'stable' && isPrerelease(installer.state().version ?? '')) installer.discard();
+    if (!checkedChannel || checkedChannel === channel) return;
+    checkedChannel = undefined;
+    last = undefined;
+    releases = [];
+    // "When I ask" stays true: only a check that was already running starts over.
+    if (looksDaily(settings) || checking) check();
+  };
+  const follow = async (): Promise<void> => {
+    await followChannel();
+    const settings = await deps.settings.get('updates');
+    if (checking || !looksDaily(settings)) return;
+    // Just switched on: look now, or download what was already found, instead of a day later.
+    const found = last?.status === 'available' && installer.state().phase === 'none';
+    if (!last || (found && installer.canInstall && settings.install === 'auto')) check();
+  };
+  const stopFollowing = deps.settings.onChange('updates', () => {
+    follow().catch((error) => console.warn('[updates] could not follow the settings', error));
+  });
   router.handle('updates.check', check);
   router.handle('updates.download', () => {
     const version = last?.status === 'available' ? last.version : installer.state().version;
@@ -188,7 +233,7 @@ export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: st
     }
     return {};
   });
-  return { check };
+  return { check, followChannel, dispose: stopFollowing };
 }
 
 /** In-app updates: version, release log, the daily check, downloading and installing. */
@@ -202,10 +247,10 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
       store.create(folderFor(store, folder), 'before_update', keep);
       ctx.router.emit('backups.changed', {});
     },
-    working: () => ctx.chat.activeTurnCount(),
+    working: () => ctx.profileWork().chats.length,
     onState: (state) => ctx.router.emit('updates.state', state),
   });
-  const { check } = attachUpdates({
+  const { check, followChannel, dispose } = attachUpdates({
     router: ctx.router,
     version,
     fetchLatest: (channel) => fetchLatestRelease(channel, version),
@@ -224,17 +269,19 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
   const run = (): void => {
     void ctx.settings
       .get('updates')
-      .then(({ automatic }) => {
-        if (automatic) check();
+      .then((settings) => {
+        if (looksDaily(settings)) check();
       })
       .catch(() => undefined);
   };
-  // Automatic updates are installed as Usagii opens, before anyone has started working.
+  // Automatic updates are installed as Usagii opens, never while someone is using it.
   void installer
     .start()
     .then(async () => {
-      if (installer.state().phase !== 'ready') return;
-      if ((await ctx.settings.get('updates')).install === 'auto') await installer.install('now');
+      // The channel may have changed since the download, for example while Usagii had another profile open.
+      await followChannel();
+      if ((await ctx.settings.get('updates')).install === 'auto')
+        await installer.installAtOpening();
     })
     .catch((error) => console.warn('[updates] could not install at start', error));
   const first = setTimeout(run, 30_000);
@@ -243,6 +290,7 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
     dispose() {
       clearTimeout(first);
       clearInterval(daily);
+      dispose();
       installer.dispose();
     },
   };

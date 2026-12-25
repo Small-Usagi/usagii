@@ -2,16 +2,16 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
 import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import type { SupportedLocale } from '../../../i18n/types';
-import { MoonProgress } from '../../../primitives';
-import { Clock, Download, ExternalLink, RefreshCw, type Sun, X } from '../../../primitives/icon';
-import { hasNotes, ReleaseNotes } from './ReleaseNotes';
 import {
   formatDate,
   formatSize,
   formatWhen,
   type UpdateMoment,
   type UpdateStatus,
-} from './update-status';
+} from '../../../lib/update-status';
+import { MoonProgress } from '../../../primitives';
+import { Clock, Download, ExternalLink, RefreshCw, type Sun, X } from '../../../primitives/icon';
+import { hasNotes, ReleaseNotes } from './ReleaseNotes';
 
 const icon = (Glyph: typeof Sun) => <Glyph class="stroke-icon w-4 h-4" aria-hidden="true" />;
 

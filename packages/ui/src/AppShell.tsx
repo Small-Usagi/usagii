@@ -63,6 +63,7 @@ import { createDemoTerminalIpc } from './features/terminal/demoTerminalIpc';
 import { TerminalHeaderActions, TerminalKeyRow } from './features/terminal/TerminalChrome';
 import { createTerminalSessions } from './features/terminal/terminalSessions';
 import { registerJitInstallBlock } from './features/tools/JitInstallCard';
+import { UpdateTitlebarButton } from './features/updates/UpdateTitlebarButton';
 import { resolveRailUsageMeters } from './features/usage/railMeters';
 import { UsageLimitRings } from './features/usage/UsageLimitRings';
 import { createI18n } from './i18n/catalog';
@@ -4774,6 +4775,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         onAbortSubagent={handleAbortSubagent}
         onRetrySubagent={handleRetrySubagent}
       />
+      <UpdateTitlebarButton onOpen={() => openSettingsOn('recovery')} />
       <ChromeIconButton
         variant="toolbar"
         pressed={bottomDrawer.open()}
