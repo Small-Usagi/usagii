@@ -2138,3 +2138,80 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+/* Profiles: the tile in the rail with its menu, the line above the chat, and the choices on the settings page. */
+.ura-prop-icon.ura-profile-tile {
+  border-color: transparent;
+  background: var(--ura-role-bg);
+  color: var(--ura-role-fg);
+  flex: none;
+}
+
+.ura-profile-choice:focus-visible {
+  outline: var(--ura-focus-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-offset);
+}
+
+.ura-profile-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ura-bg-surface);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+.ura-profile-note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 8px 12px 0;
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
+}
+
+.ura-profile-note[data-tone="warning"] {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-profile-here {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ura-fg-secondary);
+  font-size: 14px;
+}
+
+.ura-profile-sign-in-note {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-profile-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-profile-choice {
+  width: 38px;
+}
+
+.ura-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

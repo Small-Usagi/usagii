@@ -33,6 +33,7 @@ import {
   BookmarkAdd01Icon,
   BookOpen01Icon,
   Brain01Icon,
+  Briefcase01Icon,
   BubbleChatIcon,
   Bug01Icon,
   Cancel01Icon,
@@ -171,6 +172,7 @@ import {
   TransparencyIcon,
   Undo02Icon,
   UnfoldMoreIcon,
+  UserIcon,
   Video01Icon,
   ViewIcon,
   ViewOffSlashIcon,
@@ -223,6 +225,10 @@ export const Brain = makeIcon(Brain01Icon);
 export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
 /** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers None in the sidebar now; kept for done states elsewhere. */
+/** @primitive Briefcase @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Briefcase = makeIcon(Briefcase01Icon);
+/** @primitive User @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`, Settings > Profiles. */
+export const User = makeIcon(UserIcon);
 export const CircleCheck = makeIcon(CheckmarkCircle02Icon);
 /** @primitive MarkDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as done). */
 export const MarkDone = makeIcon(Tick01Icon);

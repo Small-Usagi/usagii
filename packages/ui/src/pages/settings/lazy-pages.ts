@@ -39,6 +39,9 @@ export const NotificationsPage = lazy(() =>
 export const PluginsPage = lazy(() =>
   import('./PluginsPage').then((m) => ({ default: m.PluginsPage })),
 );
+export const ProfilesPage = lazy(() =>
+  import('./ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
+);
 export const ProjectPage = lazy(() =>
   import('./ProjectPage').then((m) => ({ default: m.ProjectPage })),
 );
@@ -62,6 +65,7 @@ export const KeybindingsSettingsPanel = lazy(() =>
 /** In the order of the navigation. */
 const PAGES = [
   GeneralPanel,
+  ProfilesPage,
   NotificationsPage,
   KeybindingsSettingsPanel,
   AppearancePanel,

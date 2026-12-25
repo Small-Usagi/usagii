@@ -24,6 +24,7 @@ import {
   untrack,
 } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
+import { ProfileHere, SignInNote } from '../../features/profiles/ProfileHere';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
@@ -265,6 +266,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       }
     >
       <div class="ura-set-sections ura-set-sections-single">
+        <ProfileHere />
         <section
           class="ura-set-section"
           aria-labelledby="ura-set-h-harness-active"
@@ -486,7 +488,8 @@ function HarnessItem(props: {
                     </Show>
                   }
                 >
-                  <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>
+                  <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>{' '}
+                  <SignInNote harnessId={row().id} />
                 </Show>
                 <Show when={props.install?.update}>
                   {(version) => (
@@ -739,6 +742,10 @@ function InstallPage(props: {
                               : t('harnessesPage.install.size', {
                                   size: megabytes(state().approxBytes),
                                 })}
+                            <Show when={signIn()}>
+                              {' '}
+                              <SignInNote harnessId={row().id} />
+                            </Show>
                           </InstallStatus>
                         )}
                       </Show>

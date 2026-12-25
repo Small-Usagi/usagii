@@ -42,7 +42,7 @@ export interface ContextMenuProps {
  * - Keyboard: ArrowUp/ArrowDown move between enabled rows (wrapping), Home/End jump to the ends, Enter and Space
  *   activate natively. While focus is still on the trigger that opened the menu, ArrowDown/Home focus the first row
  *   and ArrowUp/End the last, ArrowRight opens a nested menu and focuses its first row, ArrowLeft closes it again.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />` (sort and filter), `<AddProjectPopover />`
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />` (sort and filter), `<AddProjectPopover />`, `<ProfileSwitcher />`
  */
 export function ContextMenu(props: ContextMenuProps): JSX.Element {
   const fallbackId = createUniqueId();
@@ -146,7 +146,7 @@ export interface ContextMenuItemProps {
  * - The click stops propagating, so the row behind the menu never sees it. Selecting does not close the menu: the
  *   caller owns the open state and closes it in `onSelect` when the action is done.
  * - `disabled` rows are skipped by the menu's arrow-key navigation.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />`, `<AddProjectPopover />`
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />`, `<AddProjectPopover />`, `<ProfileSwitcher />`
  */
 export function ContextMenuItem(props: ContextMenuItemProps): JSX.Element {
   const select = (ev: MouseEvent): void => {
@@ -265,7 +265,7 @@ export function ContextMenuGroup(props: ContextMenuGroupProps): JSX.Element {
  * @primitive ContextMenuSeparator
  * @invariants
  * - A plain `<hr>` hairline between groups of rows; it holds no state and is never focusable.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<ThreadSidebar />`, `<AddProjectPopover />`
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<ThreadSidebar />`, `<AddProjectPopover />`, `<ProfileSwitcher />`
  */
 export function ContextMenuSeparator(): JSX.Element {
   return <hr class="ura-context-menu-sep" />;
