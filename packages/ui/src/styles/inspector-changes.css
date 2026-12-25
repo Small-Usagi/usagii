@@ -1461,7 +1461,7 @@
   gap: 6px;
   padding: 8px 8px 6px 10px;
   border: 1px solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
+  border-radius: var(--ura-radius-row);
   background: var(--ura-bg-subtle);
 }
 

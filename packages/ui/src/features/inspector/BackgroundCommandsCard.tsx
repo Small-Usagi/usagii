@@ -127,6 +127,16 @@ function BackgroundCommandRow(props: BackgroundCommandRowProps): JSX.Element {
   // A failed command opens onto its output, since that is what the reader comes for.
   const [open, setOpen] = createSignal(untrack(() => props.command.status === 'failed'));
   const outputId = untrack(() => `ura-bg-cmd-output-${props.command.id}`);
+  // A command that fails while shown opens onto its output too. Only the change into
+  // failed opens it, so a reader who folds it again keeps it folded.
+  let lastStatus = untrack(() => props.command.status);
+  createEffect(
+    () => props.command.status,
+    (status) => {
+      if (status === 'failed' && lastStatus !== 'failed') setOpen(true);
+      lastStatus = status;
+    },
+  );
   const statusLabel = (): string => {
     const cmd = props.command;
     if (cmd.status === 'running') return t('chat.inspector.backgroundStatus.running');

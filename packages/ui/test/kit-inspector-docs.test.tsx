@@ -1,7 +1,9 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { inspectorDocs } from '../src/dev/kit/docs/inspector';
+import { type BackgroundCommand, BackgroundCommandsCard } from '../src/features/inspector';
 
 afterEach(() => cleanup());
 
@@ -121,5 +123,31 @@ describe('kit Inspector pages', () => {
     await waitFor(() => expect(view.container.textContent).toContain('Background commands'));
     const text = view.container.textContent ?? '';
     expect(text.indexOf('Subagents')).toBeLessThan(text.indexOf('Background commands'));
+  });
+
+  test('a command that fails while shown opens onto its output, and stays folded once closed', async () => {
+    const base: BackgroundCommand = {
+      id: 'build',
+      command: 'cargo build',
+      status: 'running',
+      startedAt: Date.now() - 5000,
+      output: ['Compiling usagii'],
+    };
+    const [cmd, setCmd] = createSignal<BackgroundCommand>(base);
+    const view = render(() => <BackgroundCommandsCard commands={[cmd()]} />);
+    const toggle = (): HTMLElement => view.getByRole('button', { name: /output/i });
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    setCmd({
+      ...base,
+      status: 'failed',
+      finishedAt: Date.now(),
+      exitCode: 101,
+      output: ['error[E0425]'],
+    });
+    await waitFor(() => expect(toggle().getAttribute('aria-expanded')).toBe('true'));
+    fireEvent.click(toggle());
+    setCmd({ ...cmd(), output: ['error[E0425]', 'aborting'] });
+    await waitFor(() => expect(view.getByText('Failed')).not.toBeNull());
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 });

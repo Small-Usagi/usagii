@@ -559,7 +559,7 @@ const KIT_BUILD_LINES = [
 function createKitBackgroundCommands(state: () => KitBackgroundState) {
   const baseMs = Date.now();
   const [ticks, setTicks] = createSignal(0);
-  const [stopped, setStopped] = createSignal<ReadonlySet<string>>(new Set());
+  const [stopped, setStopped] = createSignal<ReadonlyMap<string, number>>(new Map());
   const timer = setInterval(() => setTicks((n) => n + 1), 2500);
   onCleanup(() => clearInterval(timer));
   const commands = (): readonly BackgroundCommand[] => {
@@ -567,10 +567,12 @@ function createKitBackgroundCommands(state: () => KitBackgroundState) {
     if (current === 'none') return [];
     const live = KIT_DEV_SERVER_LIVE.slice(0, Math.min(KIT_DEV_SERVER_LIVE.length, ticks()));
     const finishedAll = current === 'done';
-    const stop = (cmd: BackgroundCommand): BackgroundCommand =>
-      stopped().has(cmd.id) && cmd.status === 'running'
-        ? { ...cmd, status: 'stopped', finishedAt: Date.now() }
+    const stop = (cmd: BackgroundCommand): BackgroundCommand => {
+      const stoppedAt = stopped().get(cmd.id);
+      return stoppedAt !== undefined && cmd.status === 'running'
+        ? { ...cmd, status: 'stopped', finishedAt: stoppedAt }
         : cmd;
+    };
     const list: BackgroundCommand[] = [
       {
         id: 'dev-server',
@@ -606,7 +608,7 @@ function createKitBackgroundCommands(state: () => KitBackgroundState) {
   return {
     commands,
     onStop: (cmd: BackgroundCommand) => {
-      setStopped((prev) => new Set([...prev, cmd.id]));
+      setStopped((prev) => (prev.has(cmd.id) ? prev : new Map([...prev, [cmd.id, Date.now()]])));
       toast.warning(`Stopped ${cmd.command}`);
     },
     onOpenInTerminal: (cmd: BackgroundCommand) =>

@@ -330,6 +330,33 @@ describe('@usagii/ui premade component library', () => {
     }
   });
 
+  test('a toast waits until both the pointer and focus have left it', () => {
+    jest.useFakeTimers();
+    try {
+      const view = render(() => <GlassToastHost />);
+      toast.info('Saved draft');
+      const card = view.getByRole('status');
+      const close = card.querySelector('.ura-toast-close') as HTMLElement;
+      // Pointer leaves while focus stays inside: still paused.
+      fireEvent.pointerEnter(card);
+      fireEvent.focusIn(close);
+      fireEvent.pointerLeave(card);
+      jest.advanceTimersByTime(TOAST_DURATION_MS * 2);
+      expect(view.queryByText('Saved draft')).not.toBeNull();
+      // Focus leaves while the pointer is back over it: still paused.
+      fireEvent.pointerEnter(card);
+      fireEvent.focusOut(close, { relatedTarget: null });
+      jest.advanceTimersByTime(TOAST_DURATION_MS * 2);
+      expect(view.queryByText('Saved draft')).not.toBeNull();
+      // Both gone: the timer runs again.
+      fireEvent.pointerLeave(card);
+      jest.advanceTimersByTime(TOAST_DURATION_MS + 100);
+      expect(view.queryByText('Saved draft')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('DetentSlider updates CSS custom property smoothly on selection change', () => {
     const [value, setValue] = createSignal(0);
     const view = render(() => (
