@@ -1,8 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { delimiter, dirname, join } from 'node:path';
 import type { ProjectRecord } from '@usagii/shared';
+import { checkHarnessesAtStart } from './acp/custom-harnesses';
 import { HarnessModels } from './acp/harness-models';
-import { probeInstalledHarnesses, rememberAcpAnswers } from './acp/probe';
+import { rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
 import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
@@ -185,7 +186,7 @@ async function main(): Promise<void> {
     useHarnessAccounts(profiles.openId, dirname(path));
     rememberAcpAnswers(join(profiles.sharedDir, 'harness-checks.json'));
     // Not awaited: it starts every installed CLI, and the slowest one would hold back the whole window.
-    registry.waitFor(probeInstalledHarnesses(registry));
+    registry.waitFor(checkHarnessesAtStart(registry, worker));
     const harnessModels = new HarnessModels({
       registry,
       // Per profile: which models a harness offers depends on the account.

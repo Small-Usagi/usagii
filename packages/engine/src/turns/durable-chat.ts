@@ -85,6 +85,7 @@ import {
   toPendingApprovalItem,
 } from '../acp/approvals';
 import { claudeToolRules } from '../acp/claude-rules';
+import { loadCustomHarnesses } from '../acp/custom-harnesses';
 import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
 import { toolTitle } from '../acp/normalize';
@@ -9516,14 +9517,7 @@ export class DurableChatService implements ContextChatDelegate {
 
   private async hydrateRegistry(): Promise<void> {
     await this.registry.checked();
-    try {
-      const customs = await this.worker.acpOp<CustomAcpHarness[]>('listCustomHarnesses', undefined);
-      for (const c of customs) {
-        this.registry.upsertCustomHarness(c);
-      }
-    } catch {
-      // Ignore if database has no custom entries.
-    }
+    await loadCustomHarnesses(this.registry, this.worker);
   }
 
   private toHarnessSummaries(): HarnessSummary[] {
