@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
 import { Badge, Button, Textarea } from '../../components/primitives';
+import { isModKey } from '../../lib/platform';
 import { X } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import type { GenUiQuoteRequest } from './GenUiBlock';
@@ -107,7 +108,7 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
               placeholder="Add a comment or question about this block…"
               onInput={setComment}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                if (event.key === 'Enter' && isModKey(event)) {
                   event.preventDefault();
                   commit();
                 }

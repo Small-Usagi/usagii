@@ -18,6 +18,8 @@ import {
   fallbackDeviceScale,
   isTauriRuntime,
   physicalBoundsKey,
+  snapEndEdge,
+  snapStartEdge,
   subscribeOsScaleFactor,
 } from './scale-factor';
 
@@ -37,7 +39,7 @@ interface PhysicalCutoutRect {
   readonly radius: number;
 }
 
-function computePhysicalCutouts(
+export function computePhysicalCutouts(
   cutouts: readonly OverlayCutoutRect[],
   slotRect: DOMRectReadOnly | null,
   inset: WebView2ViewportInset | null | undefined,
@@ -50,16 +52,19 @@ function computePhysicalCutouts(
   const wvWidth = inset?.width ?? slotRect.width;
   const wvHeight = inset?.height ?? slotRect.height;
   if (wvWidth <= 0 || wvHeight <= 0) return [];
-  const wvOriginX = Math.round(wvLeft * scale);
-  const wvOriginY = Math.round(wvTop * scale);
-  const wvPhysW = Math.max(1, Math.round(wvWidth * scale));
-  const wvPhysH = Math.max(1, Math.round(wvHeight * scale));
+  // Same snapping as computeEdgeAlignedPhysicalBounds, so cutouts share the native view's origin.
+  const wvOriginX = snapStartEdge(wvLeft * scale);
+  const wvOriginY = snapStartEdge(wvTop * scale);
+  const wvPhysW = Math.max(1, snapEndEdge((wvLeft + wvWidth) * scale) - wvOriginX);
+  const wvPhysH = Math.max(1, snapEndEdge((wvTop + wvHeight) * scale) - wvOriginY);
   const result: PhysicalCutoutRect[] = [];
   for (const rect of cutouts) {
-    const x1 = Math.round(rect.left * scale) - wvOriginX;
-    const y1 = Math.round(rect.top * scale) - wvOriginY;
-    const x2 = Math.round(rect.right * scale) - wvOriginX;
-    const y2 = Math.round(rect.bottom * scale) - wvOriginY;
+    // Snap tight cutouts inward so fractional-DPI rounding
+    // never overshoots an overlay's 1px border into visible seam bleed.
+    const x1 = snapStartEdge(rect.left * scale) - wvOriginX;
+    const y1 = snapStartEdge(rect.top * scale) - wvOriginY;
+    const x2 = snapEndEdge(rect.right * scale) - wvOriginX;
+    const y2 = snapEndEdge(rect.bottom * scale) - wvOriginY;
     if (x2 <= 0 || y2 <= 0 || x1 >= wvPhysW || y1 >= wvPhysH || x2 <= x1 || y2 <= y1) {
       continue;
     }
