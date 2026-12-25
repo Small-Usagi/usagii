@@ -91,7 +91,6 @@ export const EN_CATALOG = {
   'shell.layout.resizeLeft': 'Resize left sidebar',
   'shell.layout.resizeSplit': 'Resize split pane',
   'shell.layout.resizeTerminal': 'Resize terminal',
-  'shell.view.diagnostics': 'Diagnostics',
   'shell.settings.context': 'Context & Cache',
   'shell.header.walkthrough': 'Toggle walkthroughs',
   'shell.header.sideChat': 'Toggle side chat',
@@ -100,7 +99,7 @@ export const EN_CATALOG = {
   'shell.window.restore': 'Restore',
   'shell.window.close': 'Close window',
   'shell.error.engineAttach':
-    "Couldn't start the Usagii engine. Chat, settings and the browser preview won't work until it starts. Check Diagnostics for details.",
+    "Couldn't start the Usagii engine. Chat, settings and the browser preview won't work until it starts.",
   'shell.split.expand': 'Expand panel',
   'shell.split.collapse': 'Restore panel',
   'shell.header.terminal': 'Toggle terminal',
@@ -1561,7 +1560,6 @@ export const EN_CATALOG = {
   'settings.description.harnesses':
     'Official CLI harnesses, model picker order, and binary re-probing.',
   'settings.description.context': 'Switch replay, cache, and compaction controls.',
-  'settings.description.diagnostics': 'Engine connectivity status.',
   'genui.streaming': 'Generating view…',
   'genui.submit': 'Submit',
   'genui.submitting': 'Submitting…',

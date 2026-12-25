@@ -289,9 +289,10 @@ export function IndexTabsHost<TId extends string = string>(
       setHeaderSearch(null);
     },
   );
-  // Each page change starts at the top of the body.
+  // Each page change starts at the top of the body. By title: a page announces itself again on every edit made on it.
+  const subpageTitle = createMemo(() => subpage()?.title);
   let initializedSubpage = false;
-  createEffect(subpage, () => {
+  createEffect(subpageTitle, () => {
     if (!initializedSubpage) {
       initializedSubpage = true;
       return;

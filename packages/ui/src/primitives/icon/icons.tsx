@@ -36,6 +36,8 @@ import {
   Briefcase01Icon,
   BubbleChatIcon,
   Bug01Icon,
+  Building03Icon,
+  Camera01Icon,
   Cancel01Icon,
   Chat01Icon,
   ChatDownload01Icon,
@@ -48,6 +50,7 @@ import {
   ClockFadingIcon,
   CloudServerIcon,
   CodeIcon,
+  Coffee01Icon,
   CollapseIcon,
   CommandLineIcon,
   Comment02Icon,
@@ -68,6 +71,7 @@ import {
   Eraser01Icon,
   ExpandIcon,
   ExpandParagraphIcon,
+  FavouriteIcon,
   File01Icon,
   File02Icon,
   FilterHorizontalIcon,
@@ -81,6 +85,7 @@ import {
   FolderRemoveIcon,
   FoldersIcon,
   FolderTreeIcon,
+  GameController03Icon,
   GitBranchIcon,
   GitCommitIcon,
   GitCompareIcon,
@@ -95,6 +100,7 @@ import {
   BrainIcon as HugeBrainIcon,
   IdeaIcon,
   Image01Icon,
+  ImageAdd02Icon,
   InformationCircleIcon,
   InstallingUpdates02Icon,
   KeyboardIcon,
@@ -104,6 +110,7 @@ import {
   Layers01Icon,
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
+  Leaf01Icon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
   LeftToRightListTriangleIcon,
@@ -122,6 +129,8 @@ import {
   MinusSignIcon,
   Moon02Icon,
   MoreHorizontalIcon,
+  Mortarboard01Icon,
+  MusicNote01Icon,
   Notification03Icon,
   PackageIcon,
   PaintBoardIcon,
@@ -144,6 +153,7 @@ import {
   RefreshIcon,
   Robot01Icon,
   RoboticIcon,
+  Rocket01Icon,
   RotateClockwiseIcon,
   Search01Icon,
   SecurityLockIcon,
@@ -152,6 +162,7 @@ import {
   Settings05Icon,
   Shield01Icon,
   ShieldEnergyIcon,
+  ShoppingBag01Icon,
   SlidersHorizontalIcon,
   SmartPhone01Icon,
   SparklesIcon,
@@ -172,6 +183,7 @@ import {
   TransparencyIcon,
   Undo02Icon,
   UnfoldMoreIcon,
+  UserGroupIcon,
   UserIcon,
   Video01Icon,
   ViewIcon,
@@ -229,6 +241,30 @@ export const Check = makeIcon(Tick02Icon);
 export const Briefcase = makeIcon(Briefcase01Icon);
 /** @primitive User @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`, Settings > Profiles. */
 export const User = makeIcon(UserIcon);
+/** @primitive ImageAdd @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfilesPage` (Upload image). */
+export const ImageAdd = makeIcon(ImageAdd02Icon);
+/** @primitive Users @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Users = makeIcon(UserGroupIcon);
+/** @primitive Building @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Building = makeIcon(Building03Icon);
+/** @primitive GraduationCap @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const GraduationCap = makeIcon(Mortarboard01Icon);
+/** @primitive Camera @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Camera = makeIcon(Camera01Icon);
+/** @primitive Music @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Music = makeIcon(MusicNote01Icon);
+/** @primitive Gamepad @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Gamepad = makeIcon(GameController03Icon);
+/** @primitive Coffee @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Coffee = makeIcon(Coffee01Icon);
+/** @primitive ShoppingBag @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const ShoppingBag = makeIcon(ShoppingBag01Icon);
+/** @primitive Rocket @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Rocket = makeIcon(Rocket01Icon);
+/** @primitive Heart @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Heart = makeIcon(FavouriteIcon);
+/** @primitive Leaf @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
+export const Leaf = makeIcon(Leaf01Icon);
 export const CircleCheck = makeIcon(CheckmarkCircle02Icon);
 /** @primitive MarkDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as done). */
 export const MarkDone = makeIcon(Tick01Icon);

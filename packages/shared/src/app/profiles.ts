@@ -1,11 +1,45 @@
 import { z } from 'zod';
-import { ProfileSchema, profileIdSchema } from '../profiles';
+import { ProfileSchema, profileIdSchema, profileImageSchema } from '../profiles';
 import { type AppEventMap, type AppMethodMap, type AppSettingMap, appMethod } from './contract';
 
-export const PROFILE_ICONS = ['home', 'briefcase', 'code', 'user'] as const;
+export const PROFILE_ICONS = [
+  'home',
+  'briefcase',
+  'code',
+  'user',
+  'team',
+  'building',
+  'school',
+  'book',
+  'terminal',
+  'bot',
+  'brain',
+  'flask',
+  'lightbulb',
+  'compass',
+  'palette',
+  'camera',
+  'music',
+  'game',
+  'coffee',
+  'shopping',
+  'rocket',
+  'star',
+  'heart',
+  'leaf',
+] as const;
 export type ProfileIcon = (typeof PROFILE_ICONS)[number];
 
-export const PROFILE_COLORS = ['honey', 'sky', 'emerald', 'violet'] as const;
+export const PROFILE_COLORS = [
+  'honey',
+  'sky',
+  'emerald',
+  'violet',
+  'coral',
+  'amber',
+  'rose',
+  'slate',
+] as const;
 export type ProfileColor = (typeof PROFILE_COLORS)[number];
 
 export const MAX_PROFILES = 32;
@@ -68,13 +102,18 @@ export type ProfileSwitchResult = z.infer<typeof switchResultSchema>;
 export const PROFILES_METHODS = {
   'profiles.list': appMethod(z.strictObject({}), profileListSchema),
   /** Adds an empty profile. It is not opened. */
-  'profiles.create': appMethod(z.strictObject(look), z.strictObject({ profile: ProfileSchema })),
+  'profiles.create': appMethod(
+    z.strictObject({ ...look, image: profileImageSchema.optional() }),
+    z.strictObject({ profile: ProfileSchema }),
+  ),
   'profiles.update': appMethod(
     z.strictObject({
       id: profileIdSchema,
       name: look.name.optional(),
       icon: look.icon.optional(),
       color: look.color.optional(),
+      /** `null` removes it. */
+      image: profileImageSchema.nullable().optional(),
     }),
     z.strictObject({ profile: ProfileSchema }),
   ),

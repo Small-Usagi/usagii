@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show, untrack } from 'solid-js';
 import { SegmentedControl } from '../../components/primitives/SegmentedControl';
 import {
   createPrimitiveId,
@@ -39,6 +39,34 @@ export interface MarkdownVariable {
   readonly hint: string;
 }
 
+/** What an addon can see and do in the text. */
+export interface MarkdownEditorApi {
+  /** The text and caret as last typed; empty while something is selected. */
+  readonly typing: () => { readonly text: string; readonly caret: number };
+  /** Replaces a range and puts the caret behind it; Ctrl+Z takes it back. */
+  readonly replace: (from: number, to: number, text: string) => void;
+  /** Stands at the letter `anchorAt` names, for a menu to open at. */
+  readonly anchor: () => HTMLElement | undefined;
+}
+
+/** Suggestions while typing, such as subagents after `@`. */
+export interface MarkdownAddon {
+  /** Toolbar buttons that type `token`, which opens its menu. */
+  readonly buttons?: readonly {
+    readonly token: string;
+    readonly hint: string;
+    readonly disabled?: boolean;
+  }[];
+  /** Words to color like a variable. */
+  readonly tokens?: () => readonly string[];
+  readonly anchorAt?: () => number | undefined;
+  /** The open menu, for screen readers. */
+  readonly menu?: () => { readonly id: string; readonly option: string } | null;
+  /** Gets each key first; true when it used it. */
+  readonly onKeyDown?: (event: KeyboardEvent) => boolean;
+  readonly view?: () => JSX.Element;
+}
+
 /** Props for {@link MarkdownEditor}. */
 export interface MarkdownEditorProps {
   readonly id?: string;
@@ -47,6 +75,8 @@ export interface MarkdownEditorProps {
   readonly value: string;
   readonly placeholder?: string;
   readonly variables?: readonly MarkdownVariable[];
+  /** Read once. Not used when `readOnly`. */
+  readonly addon?: (editor: MarkdownEditorApi) => MarkdownAddon;
   readonly disabled?: boolean;
   /** Opens on the preview, without the formatting buttons. */
   readonly readOnly?: boolean;
@@ -101,6 +131,7 @@ const SHORTCUTS: Readonly<Record<string, MarkdownFormat>> = {
  * - Toolbar and Enter-in-a-list edits go through `insertText`, so Ctrl+Z takes them back.
  * - Ctrl+B, Ctrl+I and Ctrl+K are kept from the app's own shortcuts while the field has focus; every other key reaches
  *   `onKeyDown`.
+ * - `addon` adds suggestions while typing. It gets keys first, and its menu opens at a mark in a hidden copy of the text.
  * - The preview is `<MarkdownStream />`, which cleans unsafe HTML. `readOnly` opens on it.
  * - `maxLength` also holds for toolbar edits: one that would go past it is not made.
  * - Text and preview scroll together inside one box; the toolbar stays above it.
@@ -114,7 +145,21 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
   const view = () => chosen() ?? (props.readOnly ? 'preview' : 'write');
   const colored = () => props.value.length <= HIGHLIGHT_MAX;
   const lines = createMemo(() => (colored() ? markdownLines(props.value) : []));
-  const tokens = createMemo(() => (props.variables ?? []).map((variable) => variable.token));
+  const [typing, setTyping] = createSignal({ text: '', caret: 0 });
+  let anchor: HTMLElement | undefined;
+  const addon = untrack(() => (props.readOnly ? undefined : props.addon))?.({
+    typing,
+    replace: (from, to, text) => {
+      const caret = from + text.length;
+      apply({ from, to, text, start: caret, end: caret });
+    },
+    anchor: () => anchor,
+  });
+  const anchorAt = () => (view() === 'write' ? addon?.anchorAt?.() : undefined);
+  const tokens = createMemo(() => [
+    ...(props.variables ?? []).map((variable) => variable.token),
+    ...(addon?.tokens?.() ?? []),
+  ]);
   const previewText = () =>
     (props.variables ?? []).reduce(
       (text, variable) => text.replaceAll(variable.token, `‹${variable.label}›`),
@@ -131,6 +176,11 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
       .filter(Boolean)
       .join(' ') || undefined;
   let field: HTMLTextAreaElement | undefined;
+  const noteCaret = (): void => {
+    if (!addon || !field) return;
+    const { selectionStart: caret, selectionEnd, value } = field;
+    setTyping(caret === selectionEnd ? { text: value, caret } : { text: '', caret: 0 });
+  };
 
   const apply = (edit: TextEdit): void => {
     if (!field) return;
@@ -149,6 +199,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
       }
     }
     field.setSelectionRange(edit.start, edit.end);
+    noteCaret();
   };
   const run = (format: MarkdownFormat): void => {
     if (!field || props.disabled || props.readOnly) return;
@@ -160,9 +211,18 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
     const caret = field.selectionStart + text.length;
     apply({ from: field.selectionStart, to: field.selectionEnd, text, start: caret, end: caret });
   };
+  /** A sign only opens its menu at the start of a word. */
+  const insertSign = (sign: string): void => {
+    const before = field?.value[field.selectionStart - 1];
+    insert(before === undefined || /\s/.test(before) ? sign : ` ${sign}`);
+  };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.isComposing) return;
+    if (addon?.onKeyDown?.(event)) {
+      event.stopPropagation();
+      return;
+    }
     if (!props.readOnly && field) {
       const format =
         (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
@@ -246,6 +306,27 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
                   </For>
                 </div>
               </Show>
+              <Show when={(addon?.buttons?.length ?? 0) > 0}>
+                <div class="ura-md-tool-group">
+                  <For each={addon?.buttons}>
+                    {(button) => (
+                      <span data-tooltip={button.hint}>
+                        <button
+                          type="button"
+                          class="ura-md-variable-btn"
+                          data-tag="true"
+                          aria-label={button.hint}
+                          disabled={off() || button.disabled === true}
+                          onMouseDown={keepFocus}
+                          onClick={() => insertSign(button.token)}
+                        >
+                          {button.token}
+                        </button>
+                      </span>
+                    )}
+                  </For>
+                </div>
+              </Show>
             </div>
           </Show>
           <div class="ura-md-view">
@@ -280,6 +361,18 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
                 </For>
               </pre>
             </Show>
+            <Show when={anchorAt() !== undefined}>
+              <pre class="ura-md-text ura-md-anchor" aria-hidden="true">
+                {props.value.slice(0, anchorAt())}
+                <span
+                  ref={(el) => {
+                    anchor = el;
+                  }}
+                >
+                  {'\u200b'}
+                </span>
+              </pre>
+            </Show>
             <textarea
               ref={(el) => {
                 field = el;
@@ -295,8 +388,15 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
               aria-label={props.label}
               aria-invalid={props.error ? 'true' : undefined}
               aria-describedby={described()}
-              onInput={(event) => props.onInput(event.currentTarget.value)}
+              aria-controls={addon?.menu?.()?.id}
+              aria-activedescendant={addon?.menu?.()?.option}
+              onInput={(event) => {
+                props.onInput(event.currentTarget.value);
+                noteCaret();
+              }}
               onKeyDown={onKeyDown}
+              onKeyUp={noteCaret}
+              onClick={noteCaret}
             />
           </div>
           <Show when={view() === 'preview'}>
@@ -311,6 +411,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
           </Show>
         </div>
       </div>
+      {addon?.view?.()}
       <Show when={props.helperText || showCount()}>
         <div class="ura-md-helper">
           <span id={`${fieldId}-helper`}>{props.helperText}</span>

@@ -61,7 +61,13 @@ export interface ProfileLook {
   readonly name: string;
   readonly icon: ProfileIcon;
   readonly color: ProfileColor;
+  readonly image?: string | undefined;
 }
+
+/** `image: null` removes the image. */
+export type ProfileLookChange = Partial<Omit<ProfileLook, 'image'>> & {
+  readonly image?: string | null | undefined;
+};
 
 function readList(file: string): ListState | undefined {
   try {
@@ -236,10 +242,11 @@ export class ProfileCatalog {
     return { ...profile };
   }
 
-  update(id: string, change: Partial<ProfileLook>): Profile {
+  update(id: string, change: ProfileLookChange): Profile {
     const old = this.find(id);
     if (change.name !== undefined) this.requireFreeName(change.name, id);
-    const profile = ProfileSchema.parse({ ...old, ...change });
+    const { image = old.image, ...rest } = change;
+    const profile = ProfileSchema.parse({ ...old, ...rest, image: image ?? undefined });
     this.save({
       ...this.state,
       profiles: this.state.profiles.map((other) => (other.id === id ? profile : other)),

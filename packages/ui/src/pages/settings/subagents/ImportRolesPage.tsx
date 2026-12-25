@@ -90,7 +90,7 @@ export function ImportRolesPage(props: {
   };
 
   return (
-    <div class="ura-set-gallery ura-set-sections-single ura-set-page-in">
+    <div class="ura-set-gallery ura-set-sections-single">
       <PropertyGroup label={t('subagentsPage.import.where')}>
         <PropertyRow
           label={t('subagentsPage.import.others.label')}

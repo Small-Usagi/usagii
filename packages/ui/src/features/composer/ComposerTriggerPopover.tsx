@@ -13,6 +13,8 @@ export interface ComposerTriggerPopoverProps {
   readonly candidates: readonly MentionCandidate[];
   readonly activeIndex: number;
   readonly anchorEl: () => HTMLElement | undefined;
+  /** Default `up`, over the composer. */
+  readonly placement?: 'up' | 'down';
   readonly onHover: (index: number) => void;
   readonly onPick: (candidate: MentionCandidate) => void;
   readonly onClose: () => void;
@@ -54,7 +56,7 @@ const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
  *   WebView2 pane never dismisses the trigger, so the menu is still there (re-positioned) when the
  *   window comes back. Esc and an outside click still dismiss until the text changes.
  * - Zero layout chrome of its own (glass, portal, backdrop and scroll live in primitives).
- * @consumers `<Composer />`, `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
+ * @consumers `<Composer />`, `useInstructionTags` (Settings), `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
  */
 export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -66,7 +68,7 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       onClose={props.onClose}
       role="dialog"
       ariaLabel={t('composer.trigger.label')}
-      placement="up"
+      placement={props.placement ?? 'up'}
       align="start"
       originBloom
       shadow

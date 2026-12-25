@@ -4,6 +4,7 @@ import {
   agentMenu,
   type ChatPlace,
   chatPermission,
+  isSubagentProfileEnabled,
   type SubagentRunState,
   startAgent,
   TERMINAL_PROFILE_IDS,
@@ -32,6 +33,10 @@ import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import {
+  type InstructionTagSources,
+  InstructionTagsContext,
+} from './features/composer/instruction-tags';
 import { DevServerPill } from './features/devserver/DevServerPill';
 import { useDevServerStore } from './features/devserver/useDevServerStore';
 import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
@@ -183,7 +188,6 @@ import {
 import { createWorkspaceSession } from './lib/workspace-session';
 import { AutomationPanel } from './pages/AutomationPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
-import { Diagnostics } from './pages/Diagnostics';
 import {
   AboutPage,
   AgentsPage,
@@ -210,6 +214,7 @@ import {
 } from './pages/settings/lazy-pages';
 import { harnessInstalled, plansLeftOff } from './pages/settings/providers/provider-data';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
+import { ListSkeleton } from './pages/settings/shared/Skeletons';
 import type { RepoRoles } from './pages/settings/subagents/ImportRolesPage';
 
 const loadFileExplorerPane = () => import('./features/explorer/FileExplorerPane');
@@ -274,7 +279,6 @@ import {
   WorkspaceShell,
 } from './primitives';
 import {
-  Activity,
   AiProgramming,
   Archive,
   Bell,
@@ -344,7 +348,6 @@ const DISPATCH_APPROVAL_UNSEEN_WATCH_MS = 130_000;
 
 /** Production ports come from the entrypoint; tests inject fakes. */
 export interface AppShellProps {
-  readonly showDiagnostics?: boolean;
   readonly ipc: ShellIpcInput;
   readonly chatIpc?: ChatSessionIpc;
   /** Tauri bridge for the AHP relay (desktop only). Absent: chat stays on v1. */
@@ -402,7 +405,6 @@ type SettingsTab =
   | 'keybindings'
   | 'browser'
   | 'project'
-  | 'diagnostics'
   | 'providers'
   | 'harnesses'
   | 'context'
@@ -435,7 +437,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     untrack(() => props.appRpc) ?? createAppRpc(() => Promise.reject(new Error('no_engine')));
   const appSettings = createAppSettings(appRpc);
   const agentSettings = appSettings.setting('agents');
-  const showDiagnostics = (): boolean => props.showDiagnostics === true;
   const appearanceSession = createAppearanceSession(props.ipc);
   const ahpClient = props.ahpPort ? createAhpClient(props.ahpPort) : undefined;
   const authoritativeThreadBindings = new Map<
@@ -817,6 +818,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
     const projectId = chatSession.newSessionProjectId?.();
     const project = workspaceSession.projects().find((item) => item.projectId === projectId);
     return project ? { project: project.rootPath } : {};
+  };
+  const openProjectRoot = (): string | undefined =>
+    workspaceSession
+      .projects()
+      .find((item) => item.projectId === workspaceSession.activeProjectId())?.rootPath;
+  const instructionTags: InstructionTagSources = {
+    agents: () => subagentSettings.settings().profiles.filter(isSubagentProfileEnabled),
+    hasProject: () => openProjectRoot() !== undefined,
+    searchFiles: async (query, project = openProjectRoot()) =>
+      (
+        await appRpc.call('project.search', {
+          chat: project ? { project } : chatPlace(),
+          kind: 'file',
+          query: query.slice(0, 256),
+        })
+      ).paths,
   };
   // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
   // workspace context) over live session data; pills carry refs the engine expands and masks on send.
@@ -1658,10 +1675,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     if (settingsOpen() && settingsGuard) settingsGuard.requestLeave(proceed);
     else proceed();
   };
-  const resolveSettingsTab = (tab: SettingsTab): SettingsTab =>
-    tab === 'diagnostics' && !showDiagnostics() ? 'general' : tab;
-  const openSettingsOn = (tab: SettingsTab): void => {
-    const target = resolveSettingsTab(tab);
+  const openSettingsOn = (target: SettingsTab): void => {
     // Open: a guarded jump that also leaves a sub-page of the same section (e.g. Add provider from Providers / X).
     if (settingsOpen() && settingsGuard) settingsGuard.goToSection(target);
     else if (settingsOpen()) setSettingsTab(target);
@@ -1678,7 +1692,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (id !== undefined && profileSession.takeOpenProviders()) openSettingsOn('providers');
     },
   );
-  const diagnosticsPressed = (): boolean => settingsOpen() && settingsTab() === 'diagnostics';
   const [envKind, setEnvKind] = createSignal<'local' | 'wsl'>('local');
 
   const isPanePreviewActive = (paneId: 'primary' | 'secondary'): boolean =>
@@ -2908,6 +2921,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
       component: () => (
         <ProjectPage
           projects={workspaceSession.projects}
+          workspace={workspaceSession}
+          pickDirectory={props.pickDirectory}
           activeProjectId={workspaceSession.activeProjectId}
           appearance={() => appearanceSession.state().settings}
           newSession={() => ({
@@ -3296,22 +3311,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         ];
       },
     },
-    ...(showDiagnostics()
-      ? [
-          {
-            id: 'diagnostics' as const,
-            get label() {
-              return i18n.t('shell.view.diagnostics');
-            },
-            get description() {
-              return i18n.t('settings.description.diagnostics');
-            },
-            icon: () => <Activity class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-            group: settingsGroups.system,
-            component: () => <Diagnostics ahpStatus={() => ahpClient?.state.status ?? 'idle'} />,
-          },
-        ]
-      : []),
   ]);
 
   const profileBusyText = () => {
@@ -3427,49 +3426,53 @@ export function AppShell(props: AppShellProps): JSX.Element {
       modal: false,
       component: () => (
         <HarnessModelsContext value={{ session: chatSession, models: composerModels }}>
-          <IndexTabsHost<SettingsTab>
-            ariaLabel={i18n.t('shell.view.settings')}
-            title={i18n.t('shell.view.settings')}
-            navToggleLabel={i18n.t('settings.navToggle')}
-            tabs={settingsRegistry.list().map((section) => ({
-              id: section.id,
-              label: section.label,
-              description: section.description,
-              icon: section.icon,
-              group: section.group,
-            }))}
-            value={settingsTab()}
-            pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
-            onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
-            confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
-            leaveGuardRef={(api) => {
-              settingsGuard = api;
-            }}
-            search={{
-              get label() {
-                return i18n.t('settings.search.label');
-              },
-              get clearLabel() {
-                return i18n.t('settings.search.clear');
-              },
-              get resultsLabel() {
-                return i18n.t('settings.search.results');
-              },
-              get emptyLabel() {
-                return i18n.t('settings.search.empty');
-              },
-              query: (text) => settingsRegistry.search(text),
-            }}
-          >
-            {/* A boundary per page, so a page still loading never holds back the navigation. */}
-            <Show when={settingsTab()} keyed>
-              {(tab) => (
-                <Loading>
-                  <Dynamic component={settingsRegistry.get(tab)?.component} />
-                </Loading>
-              )}
-            </Show>
-          </IndexTabsHost>
+          <InstructionTagsContext value={instructionTags}>
+            <IndexTabsHost<SettingsTab>
+              ariaLabel={i18n.t('shell.view.settings')}
+              title={i18n.t('shell.view.settings')}
+              navToggleLabel={i18n.t('settings.navToggle')}
+              tabs={settingsRegistry.list().map((section) => ({
+                id: section.id,
+                label: section.label,
+                description: section.description,
+                icon: section.icon,
+                group: section.group,
+              }))}
+              value={settingsTab()}
+              pageTool={() => <SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
+              onChange={(id) => setSettingsTab(id)}
+              confirmLeave={(proceed, saveAndProceed) =>
+                setPendingLeave({ proceed, saveAndProceed })
+              }
+              leaveGuardRef={(api) => {
+                settingsGuard = api;
+              }}
+              search={{
+                get label() {
+                  return i18n.t('settings.search.label');
+                },
+                get clearLabel() {
+                  return i18n.t('settings.search.clear');
+                },
+                get resultsLabel() {
+                  return i18n.t('settings.search.results');
+                },
+                get emptyLabel() {
+                  return i18n.t('settings.search.empty');
+                },
+                query: (text) => settingsRegistry.search(text),
+              }}
+            >
+              {/* A boundary per page, so a page still loading never holds back the navigation. */}
+              <Show when={settingsTab()} keyed>
+                {(tab) => (
+                  <Loading fallback={<ListSkeleton count={4} />}>
+                    <Dynamic component={settingsRegistry.get(tab)?.component} />
+                  </Loading>
+                )}
+              </Show>
+            </IndexTabsHost>
+          </InstructionTagsContext>
         </HarnessModelsContext>
       ),
     },
@@ -4246,7 +4249,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   );
 
-  // Leaving the engine attached on unmount is deliberate: only Diagnostics' explicit Quit stops it.
+  // Leaving the engine attached on unmount is deliberate: the host stops it when the app quits.
   onCleanup(() => {
     controller.dispose();
     appearanceSession.dispose();
@@ -4909,18 +4912,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                             }}
                             onManage={() => openSettingsOn('profiles')}
                           />
-                          <Show when={showDiagnostics()}>
-                            <ChromeIconButton
-                              variant="nav"
-                              pressed={diagnosticsPressed()}
-                              ariaLabel={i18n.t('shell.view.diagnostics')}
-                              title={i18n.t('shell.view.diagnostics')}
-                              onClick={() => openSettingsOn('diagnostics')}
-                              icon={() => (
-                                <Activity class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                              )}
-                            />
-                          </Show>
                           <ChromeIconButton
                             variant="nav"
                             pressed={settingsOpen()}

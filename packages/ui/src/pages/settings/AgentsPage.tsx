@@ -63,6 +63,7 @@ import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 import { RoleTools } from './subagents/RoleTools';
 
 const TABS = ['about', 'model', 'work', 'tools', 'subagents'] as const;
@@ -253,63 +254,65 @@ function AgentList(props: {
             </Button>
           </span>
         </div>
-        <ol
-          ref={drag.ref}
-          class="ura-harness-list ura-set-harness-list"
-          aria-label={t('agents.title')}
-        >
-          <For each={props.api.agents()} keyed={(agent) => agent.id}>
-            {(agent) => (
-              <li
-                class="ura-harness-item"
-                data-flip-item=""
-                data-dragging={drag.dragging() === agent().id ? 'true' : undefined}
-              >
-                <div class="ura-harness-card">
-                  <div class="ura-harness-row-head">
-                    <button
-                      type="button"
-                      class="ura-harness-drag-handle"
-                      aria-label={t('agents.move', { name: agent().name })}
-                      data-tooltip={t('agents.drag')}
-                      disabled={!props.api.ready()}
-                      onPointerDown={(event) => {
-                        if (event.button !== 0) return;
-                        event.preventDefault();
-                        drag.start(agent().id);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                        event.preventDefault();
-                        drag.step(agent().id, event.key === 'ArrowUp' ? -1 : 1);
-                      }}
-                    >
-                      <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <RoleTile icon={agent().icon} color={agent().color} />
-                    <div class="ura-set-harness-copy">
+        <Show when={props.api.ready() || props.api.failed()} fallback={<ListSkeleton />}>
+          <ol
+            ref={drag.ref}
+            class="ura-harness-list ura-set-harness-list"
+            aria-label={t('agents.title')}
+          >
+            <For each={props.api.agents()} keyed={(agent) => agent.id}>
+              {(agent) => (
+                <li
+                  class="ura-harness-item"
+                  data-flip-item=""
+                  data-dragging={drag.dragging() === agent().id ? 'true' : undefined}
+                >
+                  <div class="ura-harness-card">
+                    <div class="ura-harness-row-head">
                       <button
                         type="button"
-                        class="ura-set-harness-name"
-                        onClick={() => props.onOpen(agent().id)}
+                        class="ura-harness-drag-handle"
+                        aria-label={t('agents.move', { name: agent().name })}
+                        data-tooltip={t('agents.drag')}
+                        disabled={!props.api.ready()}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          event.preventDefault();
+                          drag.start(agent().id, event.clientY);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                          event.preventDefault();
+                          drag.step(agent().id, event.key === 'ArrowUp' ? -1 : 1);
+                        }}
                       >
-                        {agent().name}
-                        <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
+                        <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
                       </button>
-                      <span class="ura-set-harness-note">
-                        {agentAbout(t, agent()) || t('projectPage.member.noDescription')}
-                      </span>
-                    </div>
-                    <div class="ura-harness-row-controls">
-                      <ModelNote agent={agent()} />
-                      <OnSwitch api={props.api} agent={agent()} />
+                      <RoleTile icon={agent().icon} color={agent().color} />
+                      <div class="ura-set-harness-copy">
+                        <button
+                          type="button"
+                          class="ura-set-harness-name"
+                          onClick={() => props.onOpen(agent().id)}
+                        >
+                          {agent().name}
+                          <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <span class="ura-set-harness-note">
+                          {agentAbout(t, agent()) || t('projectPage.member.noDescription')}
+                        </span>
+                      </div>
+                      <div class="ura-harness-row-controls">
+                        <ModelNote agent={agent()} />
+                        <OnSwitch api={props.api} agent={agent()} />
+                      </div>
                     </div>
                   </div>
-                </div>
-              </li>
-            )}
-          </For>
-        </ol>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
       </section>
     </div>
   );
@@ -415,7 +418,7 @@ function AgentEditor(props: {
   // Goes up on a reset, so the fields drop what was being typed.
   const [revision, setRevision] = createSignal(1);
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('agents.sections')}
         tabs={TABS.map((id) => ({ id, label: t(`agents.tab.${id}`) }))}

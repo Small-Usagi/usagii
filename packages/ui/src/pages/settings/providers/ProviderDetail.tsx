@@ -149,7 +149,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
   };
 
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('providersPage.detail.sections', { name: name() })}
         tabs={[

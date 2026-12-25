@@ -1,23 +1,19 @@
 /** Settings > Profiles: the profiles, a page to edit one, and a page to add one. */
 import type { JSX } from '@solidjs/web';
-import {
-  PROFILE_COLORS,
-  PROFILE_ICONS,
-  type Profile,
-  type ProfileColor,
-  type ProfileIcon,
-} from '@usagii/shared';
+import { PROFILE_COLORS, PROFILE_ICONS, type Profile } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
+import { Badge, Button, usePrimitiveTranslate } from '../../components/primitives';
 import { switchErrorKey } from '../../features/profiles/ProfileSwitcher';
-import { PROFILE_GLYPHS, ProfileTile } from '../../features/profiles/ProfileTile';
+import { PROFILE_GLYPHS, ProfileMark, ProfileTile } from '../../features/profiles/ProfileTile';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError } from '../../lib/app-rpc';
-import type { ProfileLook, ProfileSession } from '../../lib/profile-session';
-import { DashedAddButton } from '../../primitives/controls';
+import type { ProfileLook, ProfileLookChange, ProfileSession } from '../../lib/profile-session';
+import { SQUARE_IMAGE_TYPES, squareImage } from '../../lib/square-image';
+import { DashedAddButton, FilePickButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { Palette, Pencil, Sparkles } from '../../primitives/icon';
+import { Image, ImageAdd, Pencil } from '../../primitives/icon';
 import { ListHead, useSubpage } from './shared/ItemList';
+import { LookPickerRow } from './shared/LookPickerRow';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
 
 const isProfileName = (name: string): boolean => name !== '' && name.length <= 40;
@@ -169,7 +165,7 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
           }
         >
           {(profile) => (
-            <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+            <div class="ura-set-sections ura-set-sections-single ura-set-form">
               <LookRows
                 look={profile()}
                 onChange={(change) => void attempt(() => session.update(profile().id, change))}
@@ -200,10 +196,12 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
         </Show>
       }
     >
-      <div class="ura-set-sections ura-set-sections-single ura-set-form ura-set-page-in">
+      <div class="ura-set-sections ura-set-sections-single ura-set-form">
         <LookRows
           look={draft()}
-          onChange={(change) => setDraft({ ...draft(), ...change })}
+          onChange={({ image = draft().image, ...change }) =>
+            setDraft({ ...draft(), ...change, image: image ?? undefined })
+          }
           onNameDraft={setTypedName}
         />
         <Failure />
@@ -233,9 +231,9 @@ function ProfileRow(props: {
       label={props.profile.name}
       description={isWaiting() ? t('profiles.waiting') : undefined}
       settingId={`profiles.${props.profile.id}`}
-      leading={<ProfileTile icon={props.profile.icon} color={props.profile.color} />}
+      leading={<ProfileTile {...props.profile} />}
     >
-      <Show when={!isOpen()}>
+      <Show when={!isOpen()} fallback={<Badge tone="success">{t('profiles.active')}</Badge>}>
         <Show
           when={!isWaiting()}
           fallback={
@@ -264,14 +262,27 @@ function ProfileRow(props: {
   );
 }
 
-/** Name, icon and color. */
+/** Name, image, icon and color. */
 function LookRows(props: {
-  readonly look: { readonly name: string; readonly icon: string; readonly color: string };
-  readonly onChange: (change: Partial<ProfileLook>) => void;
+  readonly look: Pick<Profile, 'name' | 'icon' | 'color' | 'image'>;
+  readonly onChange: (change: ProfileLookChange) => void;
   /** Every keystroke in the name field. */
   readonly onNameDraft?: (name: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
+  const [reading, setReading] = createSignal(false);
+  const [unreadable, setUnreadable] = createSignal(false);
+  const useImage = async (file: File): Promise<void> => {
+    if (reading()) return;
+    setReading(true);
+    setUnreadable(false);
+    try {
+      props.onChange({ image: await squareImage(file) });
+    } catch {
+      setUnreadable(true);
+    }
+    setReading(false);
+  };
   return (
     <PropertyGroup label={t('profiles.look')}>
       <FieldRow
@@ -284,43 +295,48 @@ function LookRows(props: {
         onDraft={(name) => props.onNameDraft?.(name)}
         onSave={(name) => props.onChange({ name })}
       />
-      <PropertyRow label={t('profiles.icon')} settingId="profiles.icon" leading={rowIcon(Sparkles)}>
-        <fieldset class="ura-profile-choices" aria-label={t('profiles.icon')}>
-          <For each={PROFILE_ICONS}>
-            {(icon: ProfileIcon) => (
-              <button
-                type="button"
-                class="ura-role-tint ura-subagent-icon-choice ura-profile-choice"
-                data-role-color={props.look.color}
-                aria-label={t(`profiles.icon.${icon}`)}
-                aria-pressed={props.look.icon === icon ? 'true' : 'false'}
-                onClick={() => props.onChange({ icon })}
-              >
-                {PROFILE_GLYPHS[icon]({ class: 'stroke-icon w-4 h-4', 'aria-hidden': 'true' })}
-              </button>
-            )}
-          </For>
-        </fieldset>
-      </PropertyRow>
+      <LookPickerRow
+        settingId="profiles.looks"
+        icons={PROFILE_ICONS}
+        colors={PROFILE_COLORS}
+        glyphs={PROFILE_GLYPHS}
+        icon={props.look.icon}
+        color={props.look.color}
+        preview={<ProfileMark profiles={[{ icon: props.look.icon, color: props.look.color }]} />}
+        colorLabel={(color) => t(`profiles.color.${color}`)}
+        iconLabel={(icon) => t(`profiles.icon.${icon}`)}
+        round
+        disabled={props.look.image !== undefined}
+        onChange={(change) => props.onChange(change)}
+      />
       <PropertyRow
-        label={t('profiles.color')}
-        settingId="profiles.color"
-        leading={rowIcon(Palette)}
+        label={t('profiles.image')}
+        description={
+          <Show when={unreadable()} fallback={t('profiles.image.info')}>
+            <span class="ura-set-error-text" role="alert">
+              {t('profiles.image.error')}
+            </span>
+          </Show>
+        }
+        settingId="profiles.image"
+        leading={
+          <Show when={props.look.image} fallback={rowIcon(Image)}>
+            <ProfileTile {...props.look} />
+          </Show>
+        }
       >
-        <fieldset class="ura-profile-choices" aria-label={t('profiles.color')}>
-          <For each={PROFILE_COLORS}>
-            {(color: ProfileColor) => (
-              <button
-                type="button"
-                class="ura-role-tint ura-subagent-swatch"
-                data-role-color={color}
-                aria-label={t(`profiles.color.${color}`)}
-                aria-pressed={props.look.color === color ? 'true' : 'false'}
-                onClick={() => props.onChange({ color })}
-              />
-            )}
-          </For>
-        </fieldset>
+        <Show when={props.look.image}>
+          <Button variant="ghost" onClick={() => props.onChange({ image: null })}>
+            {t('profiles.image.remove')}
+          </Button>
+        </Show>
+        <FilePickButton
+          label={t(props.look.image ? 'profiles.image.change' : 'profiles.image.upload')}
+          icon={<ImageAdd class="stroke-icon w-4 h-4" aria-hidden="true" />}
+          accept={SQUARE_IMAGE_TYPES}
+          loading={reading()}
+          onPick={(file) => void useImage(file)}
+        />
       </PropertyRow>
     </PropertyGroup>
   );

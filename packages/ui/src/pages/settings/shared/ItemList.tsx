@@ -6,7 +6,7 @@ import { ChevronRight } from '../../../primitives/icon';
 import { IndexPageTool, useIndexSubpage } from '../../../primitives/tabs';
 import { type RowGlyph, rowIcon } from './SettingsRows';
 
-/** Gives a sub-page its title and back button, and starts every page at the top. */
+/** Gives a sub-page its title and back button. The host starts every page at the top. */
 export function useSubpage(
   page: () => { readonly title: string; readonly description: string } | null,
   onBack: () => void,
@@ -15,12 +15,6 @@ export function useSubpage(
   createEffect(page, (next) => {
     announce(next && { ...next, onBack });
   });
-  createEffect(
-    () => page() !== null,
-    () => {
-      document.querySelector('.ura-index-sheet-body')?.scrollTo(0, 0);
-    },
-  );
   onCleanup(() => announce(null));
 }
 

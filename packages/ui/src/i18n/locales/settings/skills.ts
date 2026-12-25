@@ -62,7 +62,6 @@ export const skillsText = {
     'skills.field.instructions.helper': "Saved in the skill's file.",
     'skills.field.instructions.helperCopies':
       "Saved in the skill's file. All {count} copies are changed.",
-    'skills.loading': 'Loading...',
     'skills.error.invalid_name': 'Use small letters, numbers and dashes, like code-review.',
     'skills.error.already_exists': 'Another skill has this name.',
     'skills.error.empty_description': 'Agents need this to know when to use the skill.',
@@ -139,7 +138,6 @@ export const skillsText = {
     'skills.field.instructions.helper': 'スキルのファイルに保存されます。',
     'skills.field.instructions.helperCopies':
       'スキルのファイルに保存されます。{count} 個のコピーがすべて変更されます。',
-    'skills.loading': '読み込み中...',
     'skills.error.invalid_name':
       'code-review のように、英小文字・数字・ハイフンで入力してください。',
     'skills.error.already_exists': '同じ名前のスキルがすでにあります。',
@@ -214,7 +212,6 @@ export const skillsText = {
     'skills.field.instructions.helper': '保存在技能的文件中。',
     'skills.field.instructions.helperCopies':
       '保存在技能的文件中。全部 {count} 份副本都会一起更改。',
-    'skills.loading': '正在加载...',
     'skills.error.invalid_name': '请使用小写字母、数字和连字符，例如 code-review。',
     'skills.error.already_exists': '已有另一个技能使用此名称。',
     'skills.error.empty_description': '智能体需要它来判断何时使用该技能。',
@@ -287,7 +284,6 @@ export const skillsText = {
     'skills.field.instructions.helper': '儲存在技能的檔案中。',
     'skills.field.instructions.helperCopies':
       '儲存在技能的檔案中。全部 {count} 份副本都會一起變更。',
-    'skills.loading': '正在載入...',
     'skills.error.invalid_name': '請使用小寫字母、數字和連字號，例如 code-review。',
     'skills.error.already_exists': '已有另一個技能使用此名稱。',
     'skills.error.empty_description': '代理程式需要它來判斷何時使用該技能。',

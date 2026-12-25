@@ -517,7 +517,6 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
 
     const view = render(() => (
       <AppShell
-        showDiagnostics={false}
         ipc={createFakeAppearanceIpc()}
         chatIpc={createNoopChatIpc()}
         workspaceIpc={ws.ipc}

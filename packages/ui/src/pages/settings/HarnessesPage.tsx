@@ -52,6 +52,7 @@ import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
 import { FieldRow, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 
 type View = 'list' | 'install' | 'custom';
 
@@ -224,7 +225,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           row={row()}
           draggable={active}
           dragging={active && drag.dragging() === id}
-          onDrag={() => drag.start(id)}
+          onDrag={(pointerY) => drag.start(id, pointerY)}
           onStep={(by) => {
             const target = activeIds()[activeIds().indexOf(id) + by];
             if (target) moveRow(id, target);
@@ -279,7 +280,14 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           />
           <Show
             when={activeIds().length > 0}
-            fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+            fallback={
+              <Show
+                when={rows().length === 0 && props.session.loading()}
+                fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+              >
+                <ListSkeleton />
+              </Show>
+            }
           >
             <ol
               ref={drag.ref}
@@ -397,7 +405,7 @@ function HarnessItem(props: {
   readonly onInstall: () => void;
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
-  readonly onDrag?: () => void;
+  readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
   readonly onRemove: () => void;
 }): JSX.Element {
@@ -430,7 +438,7 @@ function HarnessItem(props: {
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.preventDefault();
-                props.onDrag?.();
+                props.onDrag?.(event.clientY);
               }}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;

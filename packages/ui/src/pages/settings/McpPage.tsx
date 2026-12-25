@@ -51,6 +51,7 @@ import {
 } from './mcp/McpParts';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { FieldRow, isName, ResetSection, rowIcon } from './shared/SettingsRows';
+import { ListSkeleton } from './shared/Skeletons';
 import { VariableList } from './shared/VariableList';
 
 type View = 'list' | 'add' | 'import' | { readonly server: string };
@@ -99,6 +100,9 @@ export function McpPage(props: { readonly openLink: (url: string) => void }): JS
               </Button>
             </ListHead>
             <CallError api={api} />
+            <Show when={!api.ready() && !api.loadFailed()}>
+              <ListSkeleton />
+            </Show>
             <Show when={own().length > 0}>
               <ServerCards api={api} servers={own()} onOpen={(server) => setView({ server })} />
             </Show>
@@ -275,7 +279,7 @@ function ServerPage(props: {
     }
   };
   return (
-    <div class="ura-set-appearance ura-set-page-in">
+    <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('mcp.server.sections')}
         tabs={TABS.map((id) => ({ id, label: t(`mcp.${id}.title`) }))}
@@ -472,7 +476,7 @@ function AddPage(props: {
     if (added) props.onAdded(added.id);
   };
   return (
-    <div class="ura-set-gallery ura-set-sections-single ura-set-form ura-set-page-in">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label={t('mcp.add.title')}>
         <FieldRow
           label={t('mcp.name.label')}
@@ -611,7 +615,7 @@ function ImportPage(props: {
     }
   };
   return (
-    <div class="ura-set-gallery ura-set-sections-single ura-set-page-in">
+    <div class="ura-set-gallery ura-set-sections-single">
       <div class="ura-set-mcp-paste">
         <Textarea
           label={t('mcp.paste.label')}

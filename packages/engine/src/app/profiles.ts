@@ -44,11 +44,12 @@ export function attachProfiles(
     changed();
     return { profile };
   });
-  router.handle('profiles.update', ({ id, name, icon, color }) => {
+  router.handle('profiles.update', ({ id, name, icon, color, image }) => {
     const profile = catalog.update(id, {
       ...(name === undefined ? {} : { name }),
       ...(icon === undefined ? {} : { icon }),
       ...(color === undefined ? {} : { color }),
+      ...(image === undefined ? {} : { image }),
     });
     changed();
     return { profile };

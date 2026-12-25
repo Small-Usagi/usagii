@@ -18,7 +18,6 @@ import { createAppCloseBridge } from './lib/app-close';
 import { createAppRpc } from './lib/app-rpc';
 import { createDesktopSettingsPort } from './lib/desktop-settings';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
-import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
@@ -47,10 +46,6 @@ try {
 
 // One spring model for CSS and motion/mini: publish --ura-spring-* easings before first paint.
 installSpringTokens(document.documentElement);
-
-const showDiagnostics = shouldShowDiagnostics({
-  DEV: import.meta.env.DEV,
-});
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -162,7 +157,6 @@ async function bootstrap(): Promise<() => void> {
         </Loading>
       ) : (
         <AppShell
-          showDiagnostics={showDiagnostics}
           ipc={createEngineIpc(
             (cmd, args) => invoke(cmd, args),
             inTauri
