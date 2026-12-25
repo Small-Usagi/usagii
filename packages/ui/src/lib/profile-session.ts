@@ -16,7 +16,14 @@ export interface ProfileLook {
   readonly name: string;
   readonly icon: ProfileIcon;
   readonly color: ProfileColor;
+  /** Shown instead of the icon and color. */
+  readonly image?: string | undefined;
 }
+
+/** `image: null` removes the image. */
+export type ProfileLookChange = Partial<Omit<ProfileLook, 'image'>> & {
+  readonly image?: string | null | undefined;
+};
 
 /** What a switch would stop, and where it would go. */
 export interface BusySwitch {
@@ -77,7 +84,7 @@ export interface ProfileSession {
   dismissFailed(): void;
   /** These reject with `AppCallError`. */
   create(look: ProfileLook): Promise<Profile>;
-  update(id: string, change: Partial<ProfileLook>): Promise<void>;
+  update(id: string, change: ProfileLookChange): Promise<void>;
   remove(id: string): Promise<void>;
   /** Whether signing in to this harness may sign the user out in another profile. */
   mayShareSignIn(harnessId: string): boolean;

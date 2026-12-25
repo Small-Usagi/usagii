@@ -61,7 +61,7 @@ export function ProfileSwitcher(props: {
             onClick={() => setOpen(!open())}
             icon={() => (
               <>
-                <ProfileTile icon={current().icon} color={current().color} />
+                <ProfileTile {...current()} />
                 <Show when={props.session.waitingFor()}>
                   <span class="ura-profile-dot" />
                 </Show>
@@ -95,7 +95,7 @@ export function ProfileSwitcher(props: {
             <For each={props.session.list()} keyed={(profile) => profile.id}>
               {(profile) => (
                 <ContextMenuItem
-                  icon={<ProfileTile icon={profile().icon} color={profile().color} />}
+                  icon={<ProfileTile {...profile()} />}
                   checked={profile().id === current().id}
                   description={noteOf(profile().id)}
                   onSelect={() =>

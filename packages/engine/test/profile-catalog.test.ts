@@ -69,6 +69,20 @@ describe('ProfileCatalog', () => {
     expect(existsSync(join(dir, 'profiles.json'))).toBe(true);
   });
 
+  test('an own image is kept with the icon and color, and can be removed', () => {
+    const dir = root();
+    const catalog = new ProfileCatalog(defaultDb(dir));
+    const image = 'data:image/webp;base64,AAAA';
+    const { id } = catalog.create({ ...work, image });
+    catalog.update(id, { color: 'rose' });
+    const saved = () => new ProfileCatalog(defaultDb(dir)).list().find((one) => one.id === id);
+    expect(saved()).toMatchObject({ image, icon: 'briefcase', color: 'rose' });
+    expect(() => catalog.update(id, { image: 'data:image/svg+xml;base64,AAAA' })).toThrow();
+    expect(() => catalog.update(id, { image: 'https://example.com/a.png' })).toThrow();
+    catalog.update(id, { image: null });
+    expect(saved()?.image).toBeUndefined();
+  });
+
   test('a damaged list is read from its copy, and is kept', () => {
     const dir = root();
     const made = new ProfileCatalog(defaultDb(dir)).create(work);

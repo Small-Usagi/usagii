@@ -224,7 +224,9 @@ describe('Settings > Profiles', () => {
     const name = view.getByRole('textbox') as HTMLInputElement;
     expect(name.value).toBe('Work');
     fireEvent.input(name, { target: { value: 'Client' } });
-    fireEvent.click(view.getByRole('button', { name: 'Code' }));
+    fireEvent.click(view.getByRole('button', { name: 'Icon and color' }));
+    await settle();
+    fireEvent.click(document.querySelector('[aria-label="Code"]') as HTMLElement);
     fireEvent.click(view.getByText('Create and switch'));
     await settle();
     expect(fake.calls).toEqual([
@@ -258,6 +260,38 @@ describe('Settings > Profiles', () => {
     expect(view.getByRole('button', { name: 'Switch to Default' })).toBeTruthy();
   });
 
+  test('an own image replaces the icon and color until it is removed', async () => {
+    const image = 'data:image/webp;base64,AAAA';
+    const fake = setup({ profiles: [DEFAULT, { ...WORK, image }], openId: DEFAULT.id });
+    const view = await show(fake, () => <ProfilesPage session={fake.session} />);
+    expect(view.container.querySelectorAll('img')).toHaveLength(1);
+    fireEvent.click(view.getByRole('button', { name: 'Edit Work' }));
+    await settle();
+    const picker = () => view.getByRole('button', { name: 'Icon and color' }) as HTMLButtonElement;
+    expect(picker().disabled).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: 'Remove' }));
+    await settle();
+    expect(fake.calls).toEqual([['update', { id: WORK.id, image: null }]]);
+    fake.push({ profiles: [DEFAULT, WORK] });
+    await settle();
+    expect(picker().disabled).toBe(false);
+    expect(view.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  test('says when a file is no usable image', async () => {
+    const fake = setup();
+    const view = await show(fake, () => <ProfilesPage session={fake.session} />);
+    fireEvent.click(view.getByRole('button', { name: 'Edit Work' }));
+    await settle();
+    const input = view.container.querySelector('input[type=file]') as HTMLInputElement;
+    const file = new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    fireEvent.change(input);
+    await settle();
+    expect(view.getByRole('alert').textContent).toContain("Couldn't use this file");
+    expect(fake.calls).toEqual([]);
+  });
+
   test('Default and the open profile have no delete button', async () => {
     const fake = setup({ profiles: [DEFAULT, WORK], openId: WORK.id });
     const view = await show(fake, () => <ProfilesPage session={fake.session} />);
@@ -273,7 +307,9 @@ describe('Settings > Profiles', () => {
     fireEvent.click(view.getByRole('button', { name: 'Edit Work' }));
     await settle();
     fake.refuseWith('name_taken');
-    fireEvent.click(view.getByRole('button', { name: 'Violet' }));
+    fireEvent.click(view.getByRole('button', { name: 'Icon and color' }));
+    await settle();
+    fireEvent.click(document.querySelector('[aria-label="Violet"]') as HTMLElement);
     await settle();
     expect(view.getByRole('alert').textContent).toBe('Another profile already has this name.');
   });

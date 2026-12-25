@@ -96,11 +96,19 @@ export function assertProfileOnlyScope(
   }
 }
 
+/** A picture made small by the window. Only these types: an SVG could hold more than a picture. */
+export const profileImageSchema = z
+  .string()
+  .max(100_000)
+  .regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/);
+
 export const ProfileSchema = z.strictObject({
   id: profileIdSchema,
   name: z.string().trim().min(1).max(64),
   icon: z.string().min(1).max(64).default('user'),
   color: z.string().min(1).max(32).default('honey'),
+  /** Shown instead of the icon and color, which are kept for when it is removed. */
+  image: profileImageSchema.optional(),
   isDefault: z.boolean().default(false),
   createdAt: z.int().nonnegative(),
 });

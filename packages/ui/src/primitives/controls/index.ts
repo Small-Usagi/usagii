@@ -76,6 +76,7 @@ export {
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
 export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
+export { FilePickButton, type FilePickButtonProps } from './FilePickButton';
 export {
   createFileDropTarget,
   type FileDragEvent,

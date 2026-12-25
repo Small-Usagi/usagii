@@ -2160,9 +2160,16 @@
   border-radius: var(--ura-radius-pill);
 }
 
-.ura-profile-choice:focus-visible {
-  outline: var(--ura-focus-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-offset);
+.ura-prop-icon.ura-profile-tile:has(> .ura-profile-image) {
+  border: 0;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-profile-image {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 
 .ura-profile-dot {
@@ -2241,20 +2248,16 @@
   color: var(--ura-safety-warning-fg);
 }
 
-.ura-profile-choices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.ura-subagent-icon-choice.ura-look-choice-round {
+  justify-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ura-radius-pill);
 }
 
-.ura-subagent-icon-choice.ura-profile-choice {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--ura-radius-pill);
+.ura-look-choice-round:focus-visible {
+  outline: var(--ura-focus-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-offset);
 }
 
 .ura-profile-actions {
