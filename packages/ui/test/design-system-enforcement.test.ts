@@ -26,7 +26,8 @@ describe('Design System & Primitive Enforcement', () => {
   });
 
   test('form fields and the message box keep the text settings (roundness, letter shapes)', () => {
-    const css = readRepoFile('packages/ui/src/styles/index.css');
+    // Declarations only: a comment such as "Interface font: ..." is not a shorthand.
+    const css = readRepoFile('packages/ui/src/styles/index.css').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).toMatch(/\n {2}button,\s+input,\s+textarea,\s+select \{\s+font: inherit;/);
     // The shorthand resets both; code text has no such settings.
     const shorthands = [...css.matchAll(/[\s;{]font:\s*([^;]+);/g)].map((match) => match[1] ?? '');
