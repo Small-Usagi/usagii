@@ -2171,7 +2171,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               session={previewSession}
               locale={i18n.locale()}
               hidden={paneProps.hidden}
-              coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
+              coveredBySheet={isModalOverlayActive() || narrowWindow()}
               layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
               chrome={{
                 session: previewSessionForPane(paneId()),
@@ -2211,7 +2211,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               session={previewSession}
               locale={i18n.locale()}
               hidden={paneProps.hidden}
-              coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
+              coveredBySheet={isModalOverlayActive() || narrowWindow()}
               layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
               chrome={{
                 session: previewSessionForPane(paneId()),
