@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The browser view only ever mounts through the shell pane registry, i.e. inside a
@@ -31,6 +31,15 @@ describe('browser views hosted in PaneTabBar panes', () => {
   );
 
   test('no single-tab-only rule is left to bring the duplicate strip back', () => {
-    expect(SHELL_PANES).not.toContain('hasSingleEmbeddedPreviewHeaderForPane');
+    // The pane header the rule drew lives in AppShell.tsx (`renderPaneLeading`), so check every
+    // file the shell is built from, not only the registrations.
+    const shellDir = join(import.meta.dir, '../src/components/shell');
+    const sources = [
+      join(import.meta.dir, '../src/AppShell.tsx'),
+      ...readdirSync(shellDir).map((name) => join(shellDir, name)),
+    ];
+    for (const path of sources) {
+      expect(readFileSync(path, 'utf8')).not.toContain('hasSingleEmbeddedPreviewHeaderForPane');
+    }
   });
 });

@@ -133,7 +133,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     onEngineReconnectingChange: (reconnecting) => {
       if (reconnecting) modalsRef?.setCommandPaletteOpen(false);
     },
-    sideThreadIds: () => shellLayoutRef?.sideThreadIds() ?? [],
   });
 
   const shellLayout = createShellLayout({

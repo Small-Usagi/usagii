@@ -158,7 +158,6 @@ export interface ShellSessionCallbacks {
   readonly onFocusTerminal: (ptyId: string, label?: string) => void;
   readonly onOpenNotifiedChat: (threadId: string) => void;
   readonly onEngineReconnectingChange: (reconnecting: boolean) => void;
-  readonly sideThreadIds: () => readonly string[];
 }
 
 export type PreviewTabSessionInstance = ReturnType<typeof createPreviewTabSession>;
@@ -1238,9 +1237,12 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       .call('notifications.viewing', { threadIds: [...threadIds], locale })
       .catch(() => undefined);
   };
+  // Side chat threads open in their own panes (the layout records them). Owned here so the viewing
+  // report below tracks them from its first run.
+  const [sideThreadIds, setSideThreadIds] = createSignal<readonly string[]>([]);
   const viewing = createMemo(() => {
     const active = chatSession.activeThreadId();
-    const sides = callbacks.sideThreadIds();
+    const sides = sideThreadIds();
     return { ids: active ? [active, ...sides] : sides, locale: i18n.locale() };
   });
   createEffect(viewing, ({ ids, locale }) => reportViewing(ids, locale));
@@ -1423,6 +1425,8 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     setPreviewFindOpen,
     focusPreviewAddress,
     setFocusPreviewAddress,
+    sideThreadIds,
+    setSideThreadIds,
     resolved,
     recheckHarnesses,
     harnessInstalls,

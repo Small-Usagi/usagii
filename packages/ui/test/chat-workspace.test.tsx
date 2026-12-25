@@ -22,6 +22,7 @@ import type {
   AhpClientListener,
   AhpDispatchResult,
 } from '../src/lib/ahp-client';
+import type { AppRpc } from '../src/lib/app-rpc';
 import { createChatSession } from '../src/lib/chat-session';
 import { createLocalStorageComposerPort } from '../src/lib/composer-preferences';
 import {
@@ -800,6 +801,53 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       }),
     );
   });
+
+  test('tells the engine an open Side chat is on screen, so its replies are not announced', async () => {
+    const fake = createStatefulChatIpc();
+    const viewing: (readonly string[])[] = [];
+    const appRpc = {
+      call: async (method: string, params: { readonly threadIds?: readonly string[] }) => {
+        if (method === 'notifications.viewing') {
+          viewing.push(params.threadIds ?? []);
+          return {};
+        }
+        throw new Error('no_engine');
+      },
+      on: () => () => undefined,
+      onReconnect: () => () => undefined,
+    } as unknown as AppRpc;
+    const themeRoot = document.createElement('div');
+    document.body.appendChild(themeRoot);
+    roots.push(themeRoot);
+    const view = render(() => (
+      <AppShell
+        ipc={createFakeAppearanceIpc()}
+        chatIpc={fake.ipc}
+        appRpc={appRpc}
+        pickFile={async () => null}
+        mediaPort={createStaticMediaPort()}
+        themeRoot={themeRoot}
+        locale="en"
+      />
+    ));
+    await flush();
+    const main = viewing.at(-1) ?? [];
+    expect(main).toHaveLength(1);
+
+    const body = document.querySelector('[data-passage-turn]');
+    if (!body) throw new Error('expected a selectable assistant message');
+    selectPassage(body, 'selectable passage');
+    fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
+    const pane = await view.findByRole('region', { name: 'Side Chat' });
+    const send = within(pane).getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    fireEvent.input(within(pane).getByPlaceholderText('Ask a side question…'), {
+      target: { value: 'Quick question' },
+    });
+    // Send turns on once the side thread exists, which is when the shell records its id.
+    await waitFor(() => expect(send.disabled).toBe(false));
+    await waitFor(() => expect(viewing.at(-1)).toHaveLength(2));
+    expect(viewing.at(-1)?.[0]).toBe(main[0]);
+  }, 20_000);
 
   test('supports ordered image paste slots, passage toolbar actions, Side Chat clear vs promote, grant denial, and split', async () => {
     const fake = createStatefulChatIpc();

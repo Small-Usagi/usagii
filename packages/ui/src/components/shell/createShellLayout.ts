@@ -106,6 +106,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     terminalSessions,
     subagentSession,
     devServerStore,
+    sideThreadIds,
+    setSideThreadIds,
   } = sessions;
 
   const layout = createWorkspaceLayout({
@@ -298,7 +300,6 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   }
   // Every Side chat tab lives on its own engine thread in this session, with an optional quoted passage.
   // Lifecycle, promotion draft preservation, tab-move store transfer, and cleanup live in side-chat-lifecycle.ts.
-  const [sideThreadIds, setSideThreadIds] = createSignal<readonly string[]>([]);
   const sideChatLifecycle = createSideChatLifecycle({
     ipc: chatIpc,
     chatSession,
@@ -1538,7 +1539,6 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     visibleRightPanes,
     browserLabeledPanes,
     secondaryOpenSessionIds,
-    sideThreadIds,
     sideChatLifecycle,
     stageRef,
     mainStageHeightPx,
