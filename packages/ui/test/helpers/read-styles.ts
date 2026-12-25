@@ -8,7 +8,7 @@ export const INDEX_CSS_PATH = resolve(
   '../../src/styles/index.css',
 );
 
-const IMPORT_RE = /^@import\s+["']([^"']+)["']([^;\n]*);[ \t]*(?:\n|$)/gm;
+const IMPORT_RE = /^@import\s+["']([^"']+)["']([^;\r\n]*);[ \t]*(?:\r?\n|$)/gm;
 
 /**
  * The text of a stylesheet with every relative `@import` replaced, in place and recursively, by the
@@ -16,15 +16,24 @@ const IMPORT_RE = /^@import\s+["']([^"']+)["']([^;\n]*);[ \t]*(?:\n|$)/gm;
  * (`tailwindcss/...`) stay as they are. A missing file throws, and so does a relative import with a
  * layer, `supports()` or media condition, because inlining it would drop that condition.
  */
-export function readStyles(entryPath: string = INDEX_CSS_PATH): string {
-  return readFileSync(entryPath, 'utf8').replace(
+export function readStyles(
+  entryPath: string = INDEX_CSS_PATH,
+  stack: ReadonlySet<string> = new Set(),
+): string {
+  const canonical = resolve(entryPath);
+  if (stack.has(canonical)) {
+    throw new Error(`${canonical}: circular stylesheet @import`);
+  }
+  const nextStack = new Set(stack);
+  nextStack.add(canonical);
+  return readFileSync(canonical, 'utf8').replace(
     IMPORT_RE,
     (statement: string, specifier: string, condition: string) => {
       if (!specifier.startsWith('.')) return statement;
       if (condition.trim() !== '') {
-        throw new Error(`${entryPath}: cannot inline conditional ${statement.trim()}`);
+        throw new Error(`${canonical}: cannot inline conditional ${statement.trim()}`);
       }
-      return `${readStyles(resolve(dirname(entryPath), specifier))}\n`;
+      return `${readStyles(resolve(dirname(canonical), specifier), nextStack)}\n`;
     },
   );
 }

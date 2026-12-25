@@ -31,8 +31,26 @@ describe('readStyles', () => {
     );
   });
 
-  test('throws for a missing file and for a conditional relative import', () => {
+  test('inlines relative imports with CRLF line endings', () => {
+    const entry = sheets({
+      'index.css': '@import "./a.css";\r\n@import "./b.css";\r\n',
+      'a.css': '.a {}\r\n',
+      'b.css': '.b {}\r\n',
+    });
+    expect(readStyles(entry).replace(/\r?\n+/g, '\n')).toBe('.a {}\n.b {}\n');
+  });
+
+  test('throws for a missing file, a circular import, and a conditional relative import', () => {
     expect(() => readStyles(sheets({ 'index.css': '@import "./gone.css";\n' }))).toThrow();
+    expect(() =>
+      readStyles(
+        sheets({
+          'index.css': '@import "./a.css";\n',
+          'a.css': '@import "./b.css";\n',
+          'b.css': '@import "./a.css";\n',
+        }),
+      ),
+    ).toThrow('circular stylesheet @import');
     expect(() =>
       readStyles(sheets({ 'index.css': '@import "./a.css" layer(x);\n', 'a.css': '' })),
     ).toThrow('cannot inline conditional');
