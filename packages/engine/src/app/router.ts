@@ -55,7 +55,7 @@ export class AppRouter {
   async call<M extends AppMethodName>(method: M, params: unknown): Promise<AppMethodResult<M>> {
     const def = Object.hasOwn(APP_METHODS, method) ? APP_METHODS[method] : undefined;
     const handler = this.handlers.get(method);
-    if (!def || !handler) throw new AppError('unknown_method');
+    if (!def || typeof handler !== 'function') throw new AppError('unknown_method');
     const parsed = def.params.safeParse(params);
     if (!parsed.success) throw new AppError('invalid_params');
     let timer: ReturnType<typeof setTimeout> | undefined;

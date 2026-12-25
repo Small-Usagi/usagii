@@ -101,8 +101,8 @@ describe('Phase 4 UI: ContextCachePanel, Composer pre-flight pill & UsageLimitRi
     });
     expect(view.getByText('handoff_pruning')).toBeTruthy();
 
-    // Switch default mode from Lean Switch to Full Replay
-    const fullBtn = view.getByRole('button', { name: 'Full Replay' });
+    // Switch default mode from Summary to Full history
+    const fullBtn = view.getByRole('button', { name: 'Full history' });
     fireEvent.click(fullBtn);
     await waitFor(() => {
       expect(session.settings().switchReplayMode).toBe('full');
@@ -187,14 +187,14 @@ describe('Phase 4 UI: ContextCachePanel, Composer pre-flight pill & UsageLimitRi
     ));
 
     await waitFor(() => {
-      expect(view.getByText(/11\.4k uncached replay/i)).toBeTruthy();
+      expect(view.getByText(/11\.4k new context/i)).toBeTruthy();
     });
 
-    // Toggle to Full Replay
-    const toggleBtn = view.getByRole('button', { name: 'Full Replay' });
+    // Toggle to Full history
+    const toggleBtn = view.getByRole('button', { name: 'Full history' });
     fireEvent.click(toggleBtn);
     await waitFor(() => {
-      expect(view.getByText(/48\.0k uncached replay/i)).toBeTruthy();
+      expect(view.getByText(/48\.0k new context/i)).toBeTruthy();
     });
 
     // Click Compact

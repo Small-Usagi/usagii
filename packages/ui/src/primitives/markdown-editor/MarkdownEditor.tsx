@@ -8,6 +8,7 @@ import {
 } from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { isModKey } from '../../lib/platform';
 import { IconButton } from '../controls/IconButton';
 import {
   Code,
@@ -225,7 +226,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
     }
     if (!props.readOnly && field) {
       const format =
-        (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+        isModKey(event) && !event.altKey && !event.shiftKey
           ? SHORTCUTS[event.key.toLowerCase()]
           : undefined;
       const next =

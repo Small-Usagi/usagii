@@ -11,6 +11,7 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { useProfiles } from '../../lib/profile-session';
+import { createUpdateStatus } from '../../lib/update-status';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Download,
@@ -25,7 +26,6 @@ import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { BackupsSection } from './updates/BackupsSection';
 import { UpdateLog } from './updates/ReleaseNotes';
 import { UpdateStatusCard } from './updates/UpdateStatusCard';
-import { createUpdateStatus } from './updates/update-status';
 
 const TABS = [
   { id: 'updates', label: 'updates.tabs.updates' },
@@ -66,6 +66,9 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
     alive = false;
   });
 
+  /** Installing automatically only works when Usagii also looks by itself, so the two rows never disagree. */
+  const looksItself = (): boolean =>
+    updateSetting.value().automatic || updateSetting.value().install === 'auto';
   const saveUpdate = (patch: Partial<UpdateSettings>): void => {
     if (!updateSetting.ready()) return;
     void updateSetting.save(patch);
@@ -164,22 +167,24 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
             <PropertyRow
               label={t('updates.automatic.label')}
               description={t(
-                updateSetting.value().automatic
-                  ? 'updates.automatic.auto.info'
-                  : 'updates.automatic.ask.info',
+                looksItself() ? 'updates.automatic.auto.info' : 'updates.automatic.ask.info',
               )}
               settingId="updates.automatic"
               leading={rowIcon(RefreshCw)}
             >
               <SegmentedControl<'auto' | 'ask'>
                 ariaLabel={t('updates.automatic.label')}
-                value={updateSetting.value().automatic ? 'auto' : 'ask'}
+                value={looksItself() ? 'auto' : 'ask'}
                 disabled={!updateSetting.ready()}
                 options={[
                   { value: 'auto', label: t('updates.automatic.auto') },
                   { value: 'ask', label: t('updates.automatic.ask') },
                 ]}
-                onChange={(next) => saveUpdate({ automatic: next === 'auto' })}
+                onChange={(next) =>
+                  saveUpdate(
+                    next === 'auto' ? { automatic: true } : { automatic: false, install: 'ask' },
+                  )
+                }
               />
             </PropertyRow>
             <PropertyRow
@@ -200,7 +205,11 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
                   { value: 'ask', label: t('updates.install.ask') },
                   { value: 'auto', label: t('updates.install.auto') },
                 ]}
-                onChange={(next) => saveUpdate({ install: next })}
+                onChange={(next) =>
+                  saveUpdate(
+                    next === 'auto' ? { install: 'auto', automatic: true } : { install: 'ask' },
+                  )
+                }
               />
             </PropertyRow>
             <PropertyRow

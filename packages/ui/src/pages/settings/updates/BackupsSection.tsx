@@ -6,6 +6,7 @@ import type { CatalogKey, SupportedLocale } from '../../../i18n/types';
 import { useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../../lib/file-picker';
+import { formatSize, formatWhen } from '../../../lib/update-status';
 import { IconButton, NumberStepper } from '../../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
@@ -19,7 +20,6 @@ import {
   X,
 } from '../../../primitives/icon';
 import { rowIcon } from '../shared/SettingsRows';
-import { formatSize, formatWhen } from './update-status';
 
 const DAYS = 14;
 const OLDER = 'older';

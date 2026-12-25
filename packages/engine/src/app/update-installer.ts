@@ -7,6 +7,8 @@ import { AppError } from './router';
 const POLL_MS = 2_000;
 /** A download that brings nothing for this long is given up. */
 const STALL_MS = 120_000;
+/** How long opening Usagii may take before an automatic install is left for the next time. */
+const OPENING_MS = 10_000;
 /** The desktop side may still be connecting when the engine starts. */
 const HOST_TRIES = 10;
 
@@ -25,6 +27,7 @@ interface HostStatus {
   readonly enabled?: boolean;
   readonly webview?: string | null;
   readonly waiting?: string | null;
+  readonly opening?: boolean;
 }
 
 const codeOf = (error: unknown): string => (error instanceof AppError ? error.code : '');
@@ -36,6 +39,9 @@ const codeOf = (error: unknown): string => (error instanceof AppError ? error.co
  *   signature; this decides when.
  * - A download never touches a running agent. Installing does, so it needs either no agent at work, or a clear yes.
  * - A backup is made right before every install; without one nothing is installed.
+ * - Installing first gets everything slow done (`update.prepare`, the backup), then looks for working agents again: one
+ *   that started meanwhile is waited for or asked about, never stopped.
+ * - Nothing installs by itself while Usagii is open: `installAtOpening` does nothing once it has been opened.
  * - `waiting` installs only after two looks in a row without a working agent, so a queued message isn't cut off.
  * @consumers `attachUpdates`, `packages/engine/test/app-updates.test.ts`
  */
@@ -85,6 +91,11 @@ export class UpdateInstaller {
     return this.host.enabled === true;
   }
 
+  /** Usagii itself is being opened; false when only the engine started again. */
+  get opening(): boolean {
+    return this.host.opening === true;
+  }
+
   get webview(): string | undefined {
     return this.host.webview ?? undefined;
   }
@@ -102,7 +113,8 @@ export class UpdateInstaller {
 
   /** A check found `version` (or nothing when current): a different one that was downloaded before is out of date. */
   found(version?: string): void {
-    if (this.version === version || this.busy()) return;
+    // "Restart when done" is a promise about the version that waits; a newer one is found again after the restart.
+    if (this.version === version || this.phase === 'waiting' || this.busy()) return;
     this.set('none');
   }
 
@@ -140,7 +152,24 @@ export class UpdateInstaller {
     }
   }
 
-  async install(when: 'now' | 'idle', stopAgents = false): Promise<void> {
+  /** Forgets a download and deletes it, so it isn't offered or installed at the next start either. */
+  discard(): void {
+    if (this.phase === 'installing') return;
+    if (this.phase === 'downloading') this.stopDownload();
+    void this.deps.host.request('update.discard').catch(() => undefined);
+    this.set('none');
+  }
+
+  /**
+   * Installs by itself, only while Usagii opens. If that takes too long or the internet is missing, the update stays
+   * ready: closing a window someone already uses is worse than waiting for the next time.
+   */
+  async installAtOpening(limitMs = OPENING_MS): Promise<void> {
+    if (!this.opening || this.phase !== 'ready') return;
+    await this.install('now', false, limitMs);
+  }
+
+  async install(when: 'now' | 'idle', stopAgents = false, openingMs?: number): Promise<void> {
     const version = this.version;
     if (!version || (this.phase !== 'ready' && this.phase !== 'waiting')) {
       throw new AppError('not_ready');
@@ -155,10 +184,31 @@ export class UpdateInstaller {
     }
     this.set('installing', version);
     try {
+      await this.deps.host.request(
+        'update.prepare',
+        { version },
+        { timeoutMs: openingMs ?? 120_000 },
+      );
+    } catch (error) {
+      this.release();
+      const other = openingMs === undefined ? 'failed' : 'ready';
+      this.set(codeOf(error) === 'host_refused' ? 'refused' : other, version);
+      return;
+    }
+    try {
       await this.deps.backup();
     } catch {
+      this.release();
       this.set('ready', version);
       throw new AppError('backup_failed');
+    }
+    // Preparing took a while: an agent may have started since the first look.
+    if (this.deps.working() > 0 && !stopAgents) {
+      this.release();
+      this.quietLooks = 0;
+      this.set(when === 'idle' ? 'waiting' : 'ready', version);
+      if (when === 'idle') return;
+      throw new AppError('agents_working');
     }
     try {
       // Usagii closes when this works, so an answer means it didn't.
@@ -185,6 +235,11 @@ export class UpdateInstaller {
     this.abort = undefined;
     clearTimeout(this.stall);
     abort?.abort();
+    this.release();
+  }
+
+  /** The desktop side stops a download and lets go of a prepared installer. */
+  private release(): void {
     void this.deps.host.request('update.cancel').catch(() => undefined);
   }
 

@@ -1562,23 +1562,23 @@ export const JA_CATALOG = {
   'auto.bridges.dispatchAction': 'コマンド送信',
   'auto.bridges.empty': 'ブリッジ通知はまだありません。',
 
-  'chat.composer.switchPill.summary': '~{tokens} 未キャッシュ再生 ({mode})',
-  'chat.composer.switchPill.toggleFull': 'Full Replay',
-  'chat.composer.switchPill.toggleLean': 'Lean Switch',
+  'chat.composer.switchPill.summary': '~{tokens} 新規コンテキスト ({mode})',
+  'chat.composer.switchPill.toggleFull': '全履歴',
+  'chat.composer.switchPill.toggleLean': '要約',
   'chat.composer.switchPill.compact': '圧縮',
   'chat.composer.switchPill.compacting': '圧縮中…',
 
   'context.title': 'Zero-Spike コンテキスト＆キャッシュ',
   'context.subtitle':
-    'プロバイダー切替時の再生予算、SQLite キャッシュ節約量、バックグラウンド圧縮を設定します。',
+    'プロバイダー切替時の引き継ぎ予算、SQLite キャッシュ節約量、バックグラウンド圧縮を設定します。',
   'context.badge.zeroSpike': '0-LLM 切替',
   'context.error.generic': 'コンテキスト操作に失敗しました ({code})',
   'context.switchMode.label': 'プロバイダー切替モード',
   'context.switchMode.hint':
-    'Lean Switch は決定論的スナップショット＋直近ターン（約12k上限）を構築します。全履歴は SQLite に保持されます。',
-  'context.switchMode.lean': 'Lean Switch',
-  'context.switchMode.full': 'Full Replay',
-  'context.switchBudget.label': 'Lean 切替トークン上限 (2,000–64,000)',
+    '要約モードでは簡潔なまとめと直近メッセージ（約12k上限）を送ります。全履歴はローカルにそのまま残ります。',
+  'context.switchMode.lean': '要約',
+  'context.switchMode.full': '全履歴',
+  'context.switchBudget.label': '要約引き継ぎトークン上限 (2,000–64,000)',
   'context.applyAction': '適用',
   'context.compactor.label': 'バックグラウンド圧縮',
   'context.compactor.hint':

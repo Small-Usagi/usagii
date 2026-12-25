@@ -5,14 +5,19 @@
 //! - The engine names a version; where it comes from is fixed here: that version's `latest.json` in Usagii's own
 //!   GitHub releases. One address per version serves both channels.
 //! - Nothing runs that Usagii's key didn't sign for exactly that version (`requireSignedVersion`). It is checked after
-//!   the download and again right before installing, because the file waits on disk in between.
+//!   the download and again before installing, because the file waits on disk in between. The checked bytes stay in
+//!   memory from `update.prepare` to `update.install`, so nothing can change them.
+//! - `update.install` does nothing slow before it stops the engine, so no agent can start unseen.
 //! - A copy without a public key in `tauri.conf.json` can't update itself. A debug build downloads and checks, but
 //!   never installs.
+//! - `update.status` says `opening` once per run of Usagii. The engine also restarts after a crash or for another
+//!   profile, and nothing may install by itself then.
 //! - Not reachable from the webview: the plugin's own commands are in no capability.
 //!
 //! @consumers `host_bridge.rs`, `packages/engine/src/app/update-installer.ts`
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -27,6 +32,25 @@ const RELEASES: &str = "https://github.com/Small-Usagi/usagii/releases/download"
 #[derive(Default)]
 pub struct UpdaterState {
     cancel: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    prepared: Mutex<Option<Prepared>>,
+    /// Set by the first engine that asks. A later one started while Usagii was open.
+    opened: AtomicBool,
+}
+
+/// A checked installer, ready to run.
+struct Prepared {
+    version: String,
+    update: Update,
+    bytes: Vec<u8>,
+}
+
+impl UpdaterState {
+    fn release(&self) {
+        if let Some(tx) = self.cancel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = tx.send(());
+        }
+        *self.prepared.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Value, String> {
@@ -36,6 +60,7 @@ pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Val
             Ok(json!({
                 "enabled": public_key(app).is_some(),
                 "webview": tauri::webview_version().ok(),
+                "opening": !app.state::<UpdaterState>().opened.swap(true, Ordering::SeqCst),
                 "waiting": folder(app).and_then(|dir| waiting_version(&dir, &current)),
             }))
         }
@@ -59,12 +84,17 @@ pub async fn run(app: &tauri::AppHandle, kind: &str, args: &Value) -> Result<Val
             result.map(|()| json!({}))
         }
         "update.cancel" => {
-            let state = app.state::<UpdaterState>();
-            if let Some(tx) = state.cancel.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                let _ = tx.send(());
+            app.state::<UpdaterState>().release();
+            Ok(json!({}))
+        }
+        "update.discard" => {
+            app.state::<UpdaterState>().release();
+            if let Some(dir) = folder(app) {
+                delete_downloads(&dir);
             }
             Ok(json!({}))
         }
+        "update.prepare" => prepare(app, version_arg(args)?).await.map(|()| json!({})),
         "update.install" => install(app, version_arg(args)?).await.map(|()| json!({})),
         _ => Err("unknown_request".to_string()),
     }
@@ -179,6 +209,12 @@ fn waiting_version(dir: &Path, current: &str) -> Option<String> {
     newest.map(|version| version.to_string())
 }
 
+fn delete_downloads(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(entry.path());
+    }
+}
+
 async fn download(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
     let update = find(app, version).await?;
     let mut received = 0_u64;
@@ -217,8 +253,8 @@ async fn download(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
     .map_err(failed)
 }
 
-/// Ends this process when it works: Windows installers can't replace a running program.
-async fn install(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
+/// Reads and checks the download. Needs the internet, so it runs while agents may still work.
+async fn prepare(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
     let path = file(&folder(app).ok_or_else(|| "failed".to_string())?, version);
     let update = find(app, version).await?;
     let bytes = tokio::fs::read(&path).await.map_err(failed)?;
@@ -226,11 +262,34 @@ async fn install(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
         let _ = std::fs::remove_file(&path);
         return Err(code(&error));
     }
+    *app.state::<UpdaterState>()
+        .prepared
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(Prepared {
+        version: version.to_string(),
+        update,
+        bytes,
+    });
+    Ok(())
+}
+
+/// Ends this process when it works: Windows installers can't replace a running program.
+async fn install(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
+    let Prepared { update, bytes, .. } = app
+        .state::<UpdaterState>()
+        .prepared
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .filter(|prepared| prepared.version == version)
+        .ok_or_else(|| "not_prepared".to_string())?;
     if cfg!(debug_assertions) {
         return Err("dev_build".to_string());
     }
     // One try per download, so a version that won't install doesn't come back at every start.
-    let _ = std::fs::remove_file(&path);
+    if let Some(dir) = folder(app) {
+        let _ = std::fs::remove_file(file(&dir, version));
+    }
     if let Some(window) = app.try_state::<std::sync::Arc<crate::window_state::WindowStateManager>>()
     {
         let _ = window.flush_sync();
@@ -287,6 +346,9 @@ mod tests {
         assert!(!dir.join("0.1.0.update").exists());
         assert!(!dir.join("0.3.0.part").exists());
         assert_eq!(waiting_version(&dir, "0.2.0"), None);
+        std::fs::write(dir.join("0.4.0-beta.1.update"), b"x").expect("file");
+        delete_downloads(&dir);
+        assert_eq!(waiting_version(&dir, "0.1.0"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

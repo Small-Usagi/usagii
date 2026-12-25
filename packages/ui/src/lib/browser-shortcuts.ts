@@ -1,6 +1,6 @@
 import { getHotkeyManager, matchesAppHotkey, triggerAppHotkey } from '../primitives/hotkeys';
 import { appHotkeys, HOTKEY_SCOPES, type UsagiiHotkeyId } from '../registries/appHotkeys';
-import { isMacPlatform } from './platform';
+import { isModKey } from './platform';
 import type { createPreviewTabSession } from './preview-tab-session';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
@@ -14,6 +14,12 @@ export interface BrowserShortcutKey {
   readonly altKey?: boolean | undefined;
   readonly metaKey?: boolean | undefined;
   readonly isComposing?: boolean | undefined;
+}
+
+/** The OS shortcut modifier; Ctrl+Tab also counts on macOS, where the system keeps Cmd+Tab. */
+function hasPrimaryModifier(key: BrowserShortcutKey): boolean {
+  const pressed = { ctrlKey: Boolean(key.ctrlKey), metaKey: Boolean(key.metaKey) };
+  return isModKey(pressed) || (key.key === 'Tab' && pressed.ctrlKey);
 }
 
 /** Shell-owned actions the shortcut dispatcher cannot perform through the tab session. */
@@ -48,6 +54,7 @@ export interface BrowserShortcuts {
 
 // Mirrors KEY_RELAY_SCRIPT in src-tauri/src/preview_events.rs: only the manifest-backed
 // browser and shell chords leave the page with exact modifier matching, never ordinary typing.
+// Either Ctrl or Meta passes here; the dispatcher below decides which one counts on this OS.
 // Escape keeps its page default; layout chords stay with editable page fields.
 const RELAY_SCRIPT = `(() => {
   const host = (window.chrome && window.chrome.webview) || window.ipc;
@@ -141,7 +148,7 @@ export function createBrowserShortcuts(options: {
 
   function dispatchLayout(key: BrowserShortcutKey): boolean {
     if (disposed || key.isComposing || key.shiftKey || key.altKey) return false;
-    const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
+    const ctrl = hasPrimaryModifier(key);
     if (!ctrl) return false;
     const toggle = layoutToggle(key.key.length === 1 ? key.key.toLowerCase() : key.key);
     if (!toggle) return false;
@@ -152,7 +159,7 @@ export function createBrowserShortcuts(options: {
   function dispatchExpand(key: BrowserShortcutKey): boolean {
     const toggle = layout?.toggleSplitExpand;
     if (disposed || key.isComposing || !toggle || !key.shiftKey || key.altKey) return false;
-    const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
+    const ctrl = hasPrimaryModifier(key);
     if (!ctrl || key.key.toLowerCase() !== 'f') return false;
     toggle();
     return true;
@@ -169,7 +176,7 @@ export function createBrowserShortcuts(options: {
   function dispatch(key: BrowserShortcutKey): boolean {
     if (disposed || key.isComposing) return false;
     const session = currentSession();
-    const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
+    const ctrl = hasPrimaryModifier(key);
     const shift = Boolean(key.shiftKey);
     const alt = Boolean(key.altKey);
     const name = key.key.length === 1 ? key.key.toLowerCase() : key.key;
@@ -204,7 +211,7 @@ export function createBrowserShortcuts(options: {
           return false;
       }
     }
-    if (ctrl || key.metaKey) return false;
+    if (key.ctrlKey || key.metaKey) return false;
     if (alt && !shift && (name === 'ArrowLeft' || name === 'ArrowRight')) {
       void (name === 'ArrowLeft' ? session.back() : session.forward());
       return true;
@@ -229,7 +236,7 @@ export function createBrowserShortcuts(options: {
 
   function resolveRelayedHotkeyId(key: BrowserShortcutKey): UsagiiHotkeyId | null {
     if (disposed || key.isComposing) return null;
-    const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
+    const ctrl = hasPrimaryModifier(key);
     const shift = Boolean(key.shiftKey);
     const alt = Boolean(key.altKey);
     const name = key.key.length === 1 ? key.key.toLowerCase() : key.key;
@@ -279,7 +286,7 @@ export function createBrowserShortcuts(options: {
           return null;
       }
     }
-    if (ctrl || key.metaKey) return null;
+    if (key.ctrlKey || key.metaKey) return null;
     if (alt && !shift && name === 'ArrowLeft') return 'browser.back';
     if (alt && !shift && name === 'ArrowRight') return 'browser.forward';
     if (alt || shift) return null;
