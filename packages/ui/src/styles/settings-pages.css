@@ -2192,16 +2192,24 @@
   font-size: 14px;
 }
 
+/* Beside a settings page's title: which profiles the page applies to. */
 .ura-profile-scope {
-  max-width: 760px;
-  margin-block-end: var(--ura-space-8);
+  max-width: 220px;
 }
 
-/* The group's label would repeat its only row. */
-.ura-profile-scope .ura-prop-group-head {
-  display: none;
+.ura-profile-scope-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
 }
 
+.ura-profile-scope-error {
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+}
 .ura-profile-sign-in-note {
   color: var(--ura-safety-warning-fg);
 }

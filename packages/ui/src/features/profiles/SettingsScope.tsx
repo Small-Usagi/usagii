@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import type { SettingsGroup } from '@usagii/shared';
+import type { Profile, SettingsGroup } from '@usagii/shared';
 import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { Switch, usePrimitiveTranslate } from '../../components/primitives';
+import { Select, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useProfiles } from '../../lib/profile-session';
-import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { ProfileTile } from './ProfileTile';
+import { Layers } from '../../primitives/icon';
+import { ProfileGlyph } from './ProfileTile';
 
 /** The group each settings page belongs to. General and Appearance are saved as one. */
 const PAGE_GROUPS: Readonly<Record<string, SettingsGroup>> = {
@@ -22,9 +22,10 @@ const PAGE_GROUPS: Readonly<Record<string, SettingsGroup>> = {
 /** What agents may reach is decided in each profile. */
 const SEPARATE_PAGES: ReadonlySet<string> = new Set(['computer', 'integrations', 'mcp', 'plugins']);
 
-const NOTES: Partial<Record<SettingsGroup, CatalogKey>> = {
-  general: 'profiles.only.general',
-  agents: 'profiles.only.agents',
+/** Heads the list; two pages need to say more than "Applies to". */
+const HEADINGS: Partial<Record<SettingsGroup, CatalogKey>> = {
+  general: 'profiles.scope.general',
+  agents: 'profiles.scope.agents',
 };
 
 export interface SettingsScopeProps {
@@ -37,17 +38,17 @@ export interface SettingsScopeProps {
 /**
  * @primitive SettingsScope
  * @invariants
- * - First thing on a settings page once there is more than one profile: a switch to keep the page's settings to the
- *   open profile, or a line that says they always are. Nothing on pages where neither is true.
- * - The switch shows the choice at once and takes it back if the engine refuses. The last click wins.
- * @consumers `AppShell` (above every settings page), `packages/ui/test/profiles.test.tsx`
+ * - Beside the title of a settings page once there is more than one profile: a dropdown with "All profiles" and the
+ *   open profile, or only the profile's name where settings are never shared. Nothing on pages where neither is true.
+ * - The dropdown shows the choice at once and takes it back if the engine refuses. The last choice wins.
+ * @consumers `AppShell` (`IndexTabsHost` `titleAside`), `packages/ui/test/profiles.test.tsx`
  */
 export function SettingsScope(props: SettingsScopeProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const profiles = useProfiles();
   /** What the user just chose, until the engine has answered. */
   const [wanted, setWanted] = createSignal<boolean>();
-  const [failed, setFailed] = createSignal(false);
+  const [failedOn, setFailedOn] = createSignal<string>();
   let isAlive = true;
   onCleanup(() => {
     isAlive = false;
@@ -60,15 +61,16 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
     return saved === undefined ? undefined : (wanted() ?? saved);
   };
 
-  /** The last choice, and whether one is on its way: a click meanwhile is sent right after it. */
+  /** The last choice, and whether one is on its way: a choice meanwhile is sent right after it. */
   let target = false;
   let isSending = false;
   const change = async (next: boolean): Promise<void> => {
     const current = group();
     if (!current || !profiles) return;
+    const page = props.page;
     target = next;
     setWanted(next);
-    setFailed(false);
+    setFailedOn(undefined);
     if (isSending) return;
     isSending = true;
     try {
@@ -79,46 +81,61 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
       } while (sent !== target);
       if (!sent) props.onSharedAgain();
     } catch {
-      if (isAlive) setFailed(true);
+      if (isAlive) setFailedOn(page);
     } finally {
       isSending = false;
       if (isAlive) setWanted(undefined);
     }
   };
-  const description = (name: string): string => {
-    if (failed()) return t('profiles.only.failed');
+  const heading = (): string => {
     const current = group();
-    const note = current && NOTES[current];
-    const state = t(own() ? 'profiles.only.on' : 'profiles.only.off', { name });
-    return note ? `${state} ${t(note, { name })}` : state;
+    return t((current && HEADINGS[current]) ?? 'profiles.scope.label');
   };
+  const options = (profile: Profile) => [
+    {
+      value: 'all' as const,
+      label: t('profiles.scope.all'),
+      icon: () => <Layers class="stroke-icon w-4 h-4" aria-hidden="true" />,
+      group: heading(),
+    },
+    {
+      value: 'own' as const,
+      label: profile.name,
+      icon: () => <ProfileGlyph icon={profile.icon} />,
+      group: heading(),
+    },
+  ];
 
   return (
     <Show when={open()}>
       {(profile) => (
         <>
+          <Show when={failedOn() === props.page}>
+            <span class="ura-profile-scope-error" role="alert">
+              {t('profiles.scope.failed')}
+            </span>
+          </Show>
           <Show when={own() !== undefined}>
             <div class="ura-profile-scope">
-              <PropertyGroup label={t('profiles.only.label', { name: profile().name })}>
-                <PropertyRow
-                  label={t('profiles.only.label', { name: profile().name })}
-                  description={description(profile().name)}
-                  leading={<ProfileTile icon={profile().icon} color={profile().color} />}
-                >
-                  <Switch
-                    ariaLabel={t('profiles.only.label', { name: profile().name })}
-                    checked={own() === true}
-                    onChange={(next) => void change(next)}
-                  />
-                </PropertyRow>
-              </PropertyGroup>
+              <Select
+                label={heading()}
+                hideLabel
+                compact
+                align="start"
+                value={own() ? 'own' : 'all'}
+                options={options(profile())}
+                onChange={(next) => void change(next === 'own')}
+              />
             </div>
           </Show>
           <Show when={SEPARATE_PAGES.has(props.page)}>
-            <p class="ura-profile-here ura-profile-scope">
-              <ProfileTile icon={profile().icon} color={profile().color} />
-              <span>{t('profiles.hereSettings', { name: profile().name })}</span>
-            </p>
+            <span
+              class="ura-profile-scope-fixed"
+              title={t('profiles.hereSettings', { name: profile().name })}
+            >
+              <ProfileGlyph icon={profile().icon} />
+              <span>{t('profiles.scope.separate', { name: profile().name })}</span>
+            </span>
           </Show>
         </>
       )}

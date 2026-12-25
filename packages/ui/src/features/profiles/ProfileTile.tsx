@@ -15,6 +15,11 @@ export const PROFILE_GLYPHS: Readonly<Record<ProfileIcon, typeof Home>> = {
 const glyphOf = (icon: string): typeof Home =>
   Object.hasOwn(PROFILE_GLYPHS, icon) ? PROFILE_GLYPHS[icon as ProfileIcon] : User;
 
+/** The icon alone, for a list row or a line of text. */
+export function ProfileGlyph(props: Pick<Profile, 'icon'>): JSX.Element {
+  return <Dynamic component={glyphOf(props.icon)} class="stroke-icon w-4 h-4" aria-hidden="true" />;
+}
+
 export function ProfileTile(props: Pick<Profile, 'icon' | 'color'>): JSX.Element {
   return (
     <span
@@ -22,7 +27,7 @@ export function ProfileTile(props: Pick<Profile, 'icon' | 'color'>): JSX.Element
       data-role-color={props.color}
       aria-hidden="true"
     >
-      <Dynamic component={glyphOf(props.icon)} class="stroke-icon w-4 h-4" aria-hidden="true" />
+      <ProfileGlyph icon={props.icon} />
     </span>
   );
 }

@@ -304,54 +304,60 @@ describe('what a settings page applies to', () => {
     return { view, reloads: () => reloads };
   };
 
+  type View = Awaited<ReturnType<typeof draw>>['view'];
+  const pick = (view: View, name: string) => {
+    fireEvent.click(view.getByRole('combobox'));
+    const option = [...document.querySelectorAll('[role=option]')].find((row) =>
+      row.textContent?.includes(name),
+    );
+    fireEvent.click(option as HTMLElement);
+  };
+  const shown = (view: View) => view.getByRole('combobox').textContent?.trim();
+
   test('keeps a page to the open profile, and loads the shared values when that is given up', async () => {
     const fake = setup(shared);
     const { view, reloads } = await draw(fake, 'notifications');
-    const toggle = view.getByRole('switch', { name: 'Only for Work' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(view.container.textContent).toContain('show in all your profiles');
-    fireEvent.click(toggle);
+    expect(shown(view)).toBe('All profiles');
+    pick(view, 'Work');
     await settle();
     expect(fake.calls.at(-1)).toEqual(['setOwnSettings', { group: 'notifications', own: true }]);
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(view.container.textContent).toContain('stay in Work');
+    expect(shown(view)).toBe('Work');
     expect(reloads()).toBe(0);
-    fireEvent.click(toggle);
+    pick(view, 'All profiles');
     await settle();
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(shown(view)).toBe('All profiles');
     expect(reloads()).toBe(1);
   });
 
-  test('shows the choice at once, and the last of several quick clicks wins', async () => {
+  test('shows the choice at once, and the last of several quick choices wins', async () => {
     const fake = setup(shared);
     const { view, reloads } = await draw(fake, 'skills');
-    const toggle = view.getByRole('switch');
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    pick(view, 'Work');
+    expect(shown(view)).toBe('Work');
+    pick(view, 'All profiles');
+    expect(shown(view)).toBe('All profiles');
     await settle();
     expect(fake.calls.map(([, params]) => params.own)).toEqual([true, false]);
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(shown(view)).toBe('All profiles');
     expect(reloads()).toBe(1);
   });
-  test('says so when it did not work and leaves the switch alone', async () => {
+
+  test('says so when it did not work and goes back to what counts', async () => {
     const fake = setup(shared);
     const { view } = await draw(fake, 'general');
-    expect(view.container.textContent).toContain('Covers General and Appearance.');
+    expect(view.getByRole('combobox', { name: 'General and Appearance apply to' })).toBeTruthy();
     fake.refuseWith('failed');
-    fireEvent.click(view.getByRole('switch'));
+    pick(view, 'Work');
     await settle();
-    expect(view.getByRole('switch').getAttribute('aria-checked')).toBe('false');
-    expect(view.container.textContent).toContain("Couldn't change this");
+    expect(shown(view)).toBe('All profiles');
+    expect(view.getByRole('alert').textContent).toContain("Couldn't change this");
   });
 
-  test('settings about what agents may reach only say where they count', async () => {
+  test('settings about what agents may reach only name the profile', async () => {
     const { view } = await draw(setup(shared), 'mcp');
-    expect(view.queryByRole('switch')).toBeNull();
-    expect(view.container.textContent).toContain('These settings only count in this profile.');
+    expect(view.queryByRole('combobox')).toBeNull();
+    expect(view.container.textContent).toBe('Only Work');
   });
-
   test('shows nothing with one profile, before sharing began, and on other pages', async () => {
     const lists: [ProfileList, string][] = [
       [{ profiles: [DEFAULT], openId: DEFAULT.id }, 'mcp'],

@@ -76,6 +76,8 @@ export interface IndexTabsHostProps<TId extends string = string> {
   readonly confirmLeave?: (proceed: () => void, saveAndProceed?: () => Promise<boolean>) => void;
   /** Receives the guard API once, so the shell can route its own close through it. */
   readonly leaveGuardRef?: (api: IndexLeaveGuardApi) => void;
+  /** Right after the page title; hidden while a sub-page is open. */
+  readonly titleAside?: JSX.Element;
   /** The active page; the host draws the header and the independently scrolling body around it. */
   readonly children: JSX.Element;
 }
@@ -183,6 +185,7 @@ const REVEAL_FRAMES = 60;
  * - Sub-pages: a section calls `useIndexSubpage()` to open a nested page; the header then reads
  *   "Section / Sub-page" with the section name as a back button, Escape inside the page steps back first, and
  *   switching sections drops the sub-page. The host holds only the title and back action, never the page content.
+ * - `titleAside` puts one small control about the whole page beside its title; the caller decides per page.
  * - Leave guard: forms call `useLeaveGuard(isDirty)`; while any is dirty, switching section, picking a search hit,
  *   or leaving a sub-page first asks `confirmLeave(proceed)`, and `leaveGuardRef` hands the shell the same check for
  *   closing Settings. Without `confirmLeave` the host leaves immediately.
@@ -594,6 +597,9 @@ export function IndexTabsHost<TId extends string = string>(
                     </div>
                   );
                 }}
+              </Show>
+              <Show when={props.titleAside !== undefined && !subpage()}>
+                <div class="ura-index-title-aside">{props.titleAside}</div>
               </Show>
             </div>
             <Show when={subpage()?.description ?? active()?.description}>

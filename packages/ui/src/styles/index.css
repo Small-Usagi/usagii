@@ -11925,6 +11925,15 @@ span.ura-thinking-detail {
     var(--ura-index-sheet-pad-x);
 }
 
+/* One small control about the whole page, right after its title. */
+.ura-index-title-aside {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-3);
+  margin-inline-start: var(--ura-space-3);
+}
+
 /* Soft scroll edge instead of a hard divider: a short canvas-to-transparent fade that only shows
    once page content has scrolled beneath the header. */
 .ura-index-sheet-head::after {

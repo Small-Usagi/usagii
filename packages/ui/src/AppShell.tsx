@@ -3439,6 +3439,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               group: section.group,
             }))}
             value={settingsTab()}
+            titleAside={<SettingsScope page={settingsTab()} onSharedAgain={loadSettings} />}
             onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
             confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
             leaveGuardRef={(api) => {
@@ -3464,7 +3465,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             <Show when={settingsTab()} keyed>
               {(tab) => (
                 <Loading>
-                  <SettingsScope page={tab} onSharedAgain={loadSettings} />
                   <Dynamic component={settingsRegistry.get(tab)?.component} />
                 </Loading>
               )}
