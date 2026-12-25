@@ -96,7 +96,10 @@ export function ListHead(props: {
   readonly children?: JSX.Element;
 }) {
   return (
-    <div class="ura-set-section-head ura-set-role-head">
+    <div
+      class="ura-set-section-head ura-set-role-head"
+      data-plain={props.note ? undefined : 'true'}
+    >
       <div>
         <h3 id={props.id} class="ura-set-section-title">
           {props.title}

@@ -23,7 +23,6 @@ import {
   Switch as Switcher,
 } from 'solid-js';
 import { Badge, Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
-import { ProfileHere } from '../../features/profiles/ProfileHere';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
@@ -52,7 +51,7 @@ import {
   toEndpointModel,
   usedIn,
 } from './providers/provider-data';
-import { SearchField } from './shared/SettingsRows';
+import { ListHead } from './shared/ItemList';
 
 const ADDED_KEY = 'usagii.providers.added.v1';
 const REMOVED_KEY = 'usagii.providers.removed.v1';
@@ -480,14 +479,10 @@ function ProviderList(props: {
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
     <div ref={flip} class="ura-set-sections ura-set-cards ura-set-page-in">
-      <ProfileHere />
       <section class="ura-set-section" aria-labelledby="ura-set-h-providers">
-        <div class="ura-set-toolbar">
-          <h3 id="ura-set-h-providers" class="ura-set-section-title">
-            {t('providersPage.list.active')}
-          </h3>
-          <SearchField label={t('providersPage.search')} value={query()} onInput={setQuery} />
-        </div>
+        <ListHead first id="ura-set-h-providers" title={t('providersPage.list.active')}>
+          <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
+        </ListHead>
         <Show when={error()}>
           {(message) => (
             <p class="ura-set-error-text" role="alert">

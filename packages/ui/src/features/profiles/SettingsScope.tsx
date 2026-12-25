@@ -18,8 +18,15 @@ const PAGE_GROUPS: Readonly<Record<string, SettingsGroup>> = {
   subagents: 'subagents',
   skills: 'skills',
 };
-/** What agents may reach is decided in each profile. */
-const SEPARATE_PAGES: ReadonlySet<string> = new Set(['computer', 'integrations', 'mcp', 'plugins']);
+/** Never shared: what agents may reach, and everything that signs in. The text is the tooltip. */
+const SEPARATE_PAGES: Readonly<Record<string, CatalogKey>> = {
+  computer: 'profiles.hereSettings',
+  integrations: 'profiles.hereSettings',
+  mcp: 'profiles.hereSettings',
+  plugins: 'profiles.hereSettings',
+  providers: 'profiles.here',
+  harnesses: 'profiles.here',
+};
 
 /** Heads the list; two pages need to say more than "Applies to". */
 const HEADINGS: Partial<Record<SettingsGroup, CatalogKey>> = {
@@ -127,14 +134,16 @@ export function SettingsScope(props: SettingsScopeProps): JSX.Element {
               />
             </div>
           </Show>
-          <Show when={SEPARATE_PAGES.has(props.page)}>
-            <span
-              class="ura-profile-scope-fixed"
-              title={t('profiles.hereSettings', { name: profile().name })}
-            >
-              <ProfileMark profiles={[profile()]} />
-              <span>{t('profiles.scope.separate', { name: profile().name })}</span>
-            </span>
+          <Show when={SEPARATE_PAGES[props.page]}>
+            {(text) => (
+              <span
+                class="ura-profile-scope-fixed"
+                data-tooltip={t(text(), { name: profile().name })}
+              >
+                <ProfileMark profiles={[profile()]} />
+                <span>{t('profiles.scope.separate', { name: profile().name })}</span>
+              </span>
+            )}
           </Show>
         </>
       )}

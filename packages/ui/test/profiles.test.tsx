@@ -3,7 +3,6 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import type { Profile, ProfileList, ProfileSwitchResult } from '@usagii/shared';
 import { Show } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
-import { ProfileHere, SignInNote } from '../src/features/profiles/ProfileHere';
 import {
   BusySwitchActions,
   busySwitchText,
@@ -11,6 +10,7 @@ import {
   ProfileSwitcher,
 } from '../src/features/profiles/ProfileSwitcher';
 import { SettingsScope } from '../src/features/profiles/SettingsScope';
+import { SignInNote } from '../src/features/profiles/SignInNote';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
@@ -274,7 +274,6 @@ describe('Settings > Profiles', () => {
 describe('where harnesses sign in', () => {
   const Notes = () => (
     <>
-      <ProfileHere />
       <Show when>
         <SignInNote harnessId="kiro-cli" />
       </Show>
@@ -287,9 +286,8 @@ describe('where harnesses sign in', () => {
     expect(view.container.textContent).toBe('');
   });
 
-  test('several: names the open one, and warns only for harnesses that may share a sign-in', async () => {
+  test('several: warns only for harnesses that may share a sign-in', async () => {
     const view = await show(setup(), Notes);
-    expect(view.container.textContent).toContain('You are in Default.');
     expect(view.container.textContent?.match(/may sign you out/g)).toHaveLength(1);
   });
 });
@@ -357,6 +355,12 @@ describe('what a settings page applies to', () => {
     const { view } = await draw(setup(shared), 'mcp');
     expect(view.queryByRole('combobox')).toBeNull();
     expect(view.container.textContent).toBe('Only Work');
+    view.unmount();
+    const { view: providers } = await draw(setup(shared), 'providers');
+    expect(providers.container.textContent).toBe('Only Work');
+    expect(
+      providers.container.querySelector('[data-tooltip]')?.getAttribute('data-tooltip'),
+    ).toContain('What you connect here is only used in this profile.');
   });
   test('shows nothing with one profile, before sharing began, and on other pages', async () => {
     const lists: [ProfileList, string][] = [

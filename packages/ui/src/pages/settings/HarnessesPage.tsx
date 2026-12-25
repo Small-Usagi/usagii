@@ -24,7 +24,7 @@ import {
   untrack,
 } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
-import { ProfileHere, SignInNote } from '../../features/profiles/ProfileHere';
+import { SignInNote } from '../../features/profiles/SignInNote';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
@@ -32,7 +32,7 @@ import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
-import { HoldToConfirmButton } from '../../primitives/controls';
+import { ExpandingSearch, HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -49,9 +49,9 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
-import { useSubpage } from './shared/ItemList';
+import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
-import { FieldRow, rowIcon, SearchField } from './shared/SettingsRows';
+import { FieldRow, rowIcon } from './shared/SettingsRows';
 
 type View = 'list' | 'install' | 'custom';
 
@@ -266,18 +266,17 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       }
     >
       <div class="ura-set-sections ura-set-sections-single">
-        <ProfileHere />
         <section
           class="ura-set-section"
           aria-labelledby="ura-set-h-harness-active"
           data-setting-id="harnesses.picker"
         >
-          <div class="ura-set-section-head">
-            <h3 id="ura-set-h-harness-active" class="ura-set-section-title">
-              {t('harnessesPage.active.title')}
-            </h3>
-            <p class="ura-set-section-note">{t('harnessesPage.active.note')}</p>
-          </div>
+          <ListHead
+            first
+            id="ura-set-h-harness-active"
+            title={t('harnessesPage.active.title')}
+            note={t('harnessesPage.active.note')}
+          />
           <Show
             when={activeIds().length > 0}
             fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
@@ -698,7 +697,11 @@ function InstallPage(props: {
     <div class="ura-set-gallery ura-set-sections-single">
       <div class="ura-set-toolbar">
         <p class="ura-set-gallery-note">{countText(t, props.installs, available())}</p>
-        <SearchField label={t('harnessesPage.install.search')} value={query()} onInput={setQuery} />
+        <ExpandingSearch
+          label={t('harnessesPage.install.search')}
+          value={query()}
+          onInput={setQuery}
+        />
       </div>
       <Show
         when={hits().length > 0}

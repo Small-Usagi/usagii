@@ -128,7 +128,7 @@ describe('HarnessesPage', () => {
     fireEvent.click(install);
     await settle();
     expect(page.engine.calls).toEqual(['install:codex']);
-    expect(page.view.container.textContent).toContain('Search harnesses');
+    expect(page.view.getByRole('button', { name: 'Search harnesses' })).toBeTruthy();
     expect(page.view.container.textContent).toContain('About 520 MB');
 
     page.engine.emit('codex', {

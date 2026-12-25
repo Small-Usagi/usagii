@@ -617,7 +617,7 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Search providers')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Search providers' })).toBeTruthy();
     expect(view.queryByRole('list', { name: 'Official CLI harnesses' })).toBeNull();
     fireEvent.click(view.getByRole('tab', { name: 'Harnesses' }));
     await flush();
@@ -656,7 +656,7 @@ describe('AppShell views', () => {
     expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Search providers')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Search providers' })).toBeTruthy();
     expect(view.queryByText(/Usagii M1 Diagnostics/)).toBeNull();
   });
 });
@@ -1253,7 +1253,7 @@ describe('AppShell settings hub integration', () => {
     );
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Providers');
-    expect(within(settingsDialog()).getByLabelText('Search providers')).toBeTruthy();
+    expect(within(settingsDialog()).getByRole('button', { name: 'Search providers' })).toBeTruthy();
   });
 
   test('search finds real provider and harness names and focuses their anchors, read-only', async () => {

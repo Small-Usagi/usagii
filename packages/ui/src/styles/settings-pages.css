@@ -1379,6 +1379,11 @@
   gap: var(--ura-space-4);
 }
 
+/* A title alone lines up with the tools beside it. */
+.ura-set-role-head[data-plain="true"] {
+  align-items: center;
+}
+
 .ura-set-head-tools {
   display: flex;
   flex: none;
@@ -2146,7 +2151,7 @@
   overflow: hidden;
 }
 
-/* Profiles: the tile in the rail with its menu, the line above the chat, and the choices on the settings page. */
+/* Profiles: the tile in the rail with its menu, and the choices on the settings page. */
 .ura-prop-icon.ura-profile-tile {
   border-color: transparent;
   background: var(--ura-role-bg);
@@ -2188,15 +2193,6 @@
 .ura-profile-note[data-tone="warning"] {
   background: var(--ura-safety-warning-bg);
   color: var(--ura-safety-warning-fg);
-}
-
-.ura-profile-here {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--ura-fg-secondary);
-  font-size: 14px;
 }
 
 /* At the end of a settings page's tab row or first heading: which profiles the page applies to. */

@@ -21,7 +21,7 @@ export interface ExpandingSearchProps {
  *   dialog around it, and focus goes back to the button.
  * - Closed, the field can't be reached by Tab or assistive tech.
  * - Reduced motion opens it at once.
- * @consumers `<SectionTabs tools>` (Keybindings, Providers), Integrations heading
+ * @consumers `<SectionTabs tools>` (Keybindings, provider list), Providers, Integrations and harness install headings
  */
 export function ExpandingSearch(props: ExpandingSearchProps): JSX.Element {
   const t = usePrimitiveTranslate();
