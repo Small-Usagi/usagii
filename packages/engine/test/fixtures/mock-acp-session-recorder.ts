@@ -34,6 +34,9 @@ function onLine(line: string): void {
         id,
         result: {
           protocolVersion: 1,
+          ...(process.env.MOCK_ACP_LOGIN
+            ? { authMethods: [{ id: process.env.MOCK_ACP_LOGIN, name: 'Saved login' }] }
+            : {}),
           agentCapabilities: {
             loadSession: true,
             sessionResume: process.env.MOCK_ACP_RESUME === '1',
@@ -41,9 +44,29 @@ function onLine(line: string): void {
         },
       });
       return;
+    case 'authenticate':
+      record(msg.method, params);
+      if (process.env.MOCK_ACP_LOGIN_FAILS === '1') {
+        send({ jsonrpc: '2.0', id, error: { code: -32603, message: 'token expired' } });
+      } else {
+        send({ jsonrpc: '2.0', id, result: {} });
+      }
+      return;
     case 'session/new':
       record('session/new', params);
-      send({ jsonrpc: '2.0', id, result: { sessionId } });
+      if (process.env.MOCK_ACP_RECORD_ENV) {
+        record('env', { value: process.env[process.env.MOCK_ACP_RECORD_ENV] ?? null });
+      }
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          sessionId,
+          ...(process.env.MOCK_ACP_OPTIONS
+            ? { configOptions: JSON.parse(process.env.MOCK_ACP_OPTIONS) }
+            : {}),
+        },
+      });
       return;
     case 'session/load':
     case 'session/resume':
@@ -51,6 +74,7 @@ function onLine(line: string): void {
       sessionId = typeof params.sessionId === 'string' ? params.sessionId : sessionId;
       send({ jsonrpc: '2.0', id, result: {} });
       return;
+    case 'session/set_mode':
     case 'session/set_config_option':
       record(msg.method, params);
       if (process.env.MOCK_ACP_REFUSE_CONFIG === '1') {

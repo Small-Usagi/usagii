@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const REGISTRY_URL = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json';
 const MAX_AGE_MS = 60 * 60_000;
+const RELEASE_FILE =
+  /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/download\/([\w.-]+)\/([\w.-]+)$/;
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -32,11 +34,21 @@ export interface HarnessDownload {
   readonly program: string;
 }
 
+/** A vendor's release on GitHub, for harnesses that aren't in the ACP registry. */
+export interface GithubSource {
+  readonly repo: string;
+  readonly asset: string;
+  /** Path of the program inside the archive. */
+  readonly program: string;
+}
+
 export interface RegistryAgent {
   readonly version: string;
   /** What starts ACP mode. */
   readonly args: readonly string[];
   readonly download: HarnessDownload | null;
+  /** Set instead when the registry has no checksum but the file is a GitHub release, which has one. */
+  readonly release?: { readonly url: string; readonly program: string };
 }
 
 /** Reads the official ACP registry. An entry that doesn't parse is skipped, not fatal. */
@@ -55,6 +67,9 @@ export function parseAcpRegistry(raw: unknown): Map<string, RegistryAgent> {
       version,
       args: (build ?? distribution.npx)?.args ?? [],
       download: build && checked ? { url: build.archive, sha256, program: build.cmd } : null,
+      ...(build && !sha256 && RELEASE_FILE.test(build.archive)
+        ? { release: { url: build.archive, program: build.cmd } }
+        : {}),
     });
   }
   return out;
@@ -75,5 +90,57 @@ export function createAcpRegistry(
       // Offline: keep what is known.
     }
     return cached?.agents ?? new Map();
+  };
+}
+
+const releaseSchema = z.object({
+  tag_name: z.string().min(1).max(64),
+  assets: z.array(
+    z.object({
+      name: z.string(),
+      browser_download_url: z.string(),
+      digest: z.string().nullish(),
+    }),
+  ),
+});
+
+async function readRelease(fetchFn: Fetch, repo: string, which: string) {
+  try {
+    const response = await fetchFn(`https://api.github.com/repos/${repo}/releases/${which}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    return response.ok ? releaseSchema.parse(await response.json()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The checksum GitHub made when the vendor uploaded this release file, or `undefined`. */
+export async function checkedRelease(
+  fetchFn: Fetch,
+  file: { readonly url: string; readonly program: string },
+): Promise<HarnessDownload | undefined> {
+  const [, repo, tag] = RELEASE_FILE.exec(file.url) ?? [];
+  if (!repo || !tag) return undefined;
+  const release = await readRelease(fetchFn, repo, `tags/${tag}`);
+  const digest = release?.assets.find((asset) => asset.browser_download_url === file.url)?.digest;
+  const sha256 = /^sha256:([a-f0-9]{64})$/.exec(digest ?? '')?.[1];
+  return sha256 ? { ...file, sha256 } : undefined;
+}
+
+/** The newest release of a vendor that isn't in the ACP registry. */
+export async function latestRelease(
+  fetchFn: Fetch,
+  source: GithubSource,
+): Promise<{ readonly version: string; readonly download: HarnessDownload | null } | undefined> {
+  const release = await readRelease(fetchFn, source.repo, 'latest');
+  if (!release) return undefined;
+  const asset = release.assets.find(({ name }) => name === source.asset);
+  const sha256 = /^sha256:([a-f0-9]{64})$/.exec(asset?.digest ?? '')?.[1];
+  const url = asset?.browser_download_url ?? '';
+  const isTheirs = url.startsWith(`https://github.com/${source.repo}/releases/download/`);
+  return {
+    version: release.tag_name.replace(/^v/, ''),
+    download: sha256 && isTheirs ? { url, sha256, program: source.program } : null,
   };
 }

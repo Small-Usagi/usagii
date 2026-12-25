@@ -38,6 +38,19 @@ export function mcpRelayEntry(input: {
 }
 
 /**
+ * The same entry for a harness inside WSL. Linux can start Windows programs, and `WSLENV` names the variables they get.
+ * `engine`: this engine's program as Linux sees it.
+ */
+export function entryFromWsl(entry: AcpMcpServerEntry, engine: string): AcpMcpServerEntry {
+  const names = Object.keys(entry.env ?? {});
+  return {
+    ...entry,
+    command: engine,
+    env: { ...entry.env, WSLENV: names.map((name) => `${name}/w`).join(':') },
+  };
+}
+
+/**
  * @primitive McpRelayServer
  * @invariants
  * - Its own owner-only named pipe. A connection sends its token on the first line and gets exactly the one session

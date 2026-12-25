@@ -337,6 +337,8 @@ export interface ChatSessionOptions {
   readonly ahp?: AhpClient;
   /** The permission level of the open chat's project, when it sets its own. */
   readonly projectPermission?: () => PermissionLevel | null;
+  /** The WSL distro the project of a new chat lives in; without `projectId`, the open chat's project. */
+  readonly distro?: (projectId?: string | null) => string | null;
   /** The model new chats of a project start with, when it sets its own. */
   readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
   /** The agents a chat can use. Omitted: Build and Ask. */
@@ -352,6 +354,19 @@ export interface ChatSessionOptions {
     threadId: string,
     projectId: string | null,
   ) => Promise<NewSessionCheckout | undefined> | NewSessionCheckout | undefined;
+}
+
+/** What a chat in this distro can use: only the distro's own copy counts. */
+function harnessInDistro(harness: HarnessSummary, distro: string): HarnessSummary {
+  const { endpointOnly: _onWindows, ...rest } = harness;
+  const there = harness.wsl?.find((entry) => entry.distro.toLowerCase() === distro.toLowerCase());
+  return {
+    ...rest,
+    availability: there?.availability ?? 'unavailable',
+    blocker: there ? there.blocker : 'binary_not_found',
+    verifiedVersion: there?.verifiedVersion ?? null,
+    ...(there?.endpointOnly ? { endpointOnly: true as const } : {}),
+  };
 }
 
 const AHP_GATE_DECISION: Readonly<
@@ -1483,7 +1498,26 @@ export function createChatSession(
   const [route, setRouteSignal] = createSyncedSignal<ComposerRoute>(
     initialComposer.lastTarget?.route ?? 'acp',
   );
-  const [harnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
+  const [allHarnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
+  let shownHarnesses: {
+    readonly all: readonly HarnessSummary[];
+    readonly distro: string | null;
+    readonly list: readonly HarnessSummary[];
+  } | null = null;
+  /** The harnesses as they are where a chat runs: on Windows, or in the WSL distro of its project. */
+  const harnesses = (projectId?: string | null): readonly HarnessSummary[] => {
+    const all = allHarnesses();
+    if (all.length === 0) return all;
+    const distro = options.distro?.(projectId) ?? null;
+    if (shownHarnesses?.all !== all || shownHarnesses.distro !== distro) {
+      shownHarnesses = {
+        all,
+        distro,
+        list: distro ? all.map((harness) => harnessInDistro(harness, distro)) : all,
+      };
+    }
+    return shownHarnesses.list;
+  };
   const [selectedHarnessId, setSelectedHarnessIdSignal] = createSyncedSignal<string | null>(
     initialComposer.lastTarget?.harnessId ?? null,
   );
@@ -2102,10 +2136,11 @@ export function createChatSession(
     }, pollIntervalMs);
   };
 
-  const applyHarnesses = (list: readonly HarnessSummary[]): void => {
+  const applyHarnesses = (all: readonly HarnessSummary[]): void => {
+    setHarnesses(all);
+    const list = harnesses();
     const currentId = selectedHarnessId();
     const current = list.find((h) => h.harnessId === currentId);
-    setHarnesses(list);
     if (current?.availability === 'available' || (current?.endpointOnly && providerId())) return;
 
     // The selected harness is missing or unavailable (uninstalled, or a restored target from an
@@ -2371,10 +2406,13 @@ export function createChatSession(
     return agentSource.all().find((entry) => entry.id === agent)?.model ?? null;
   };
   /** Puts the chat on a project's or an agent's model; false when there is none or it can't run now. */
-  const applyModelChoice = (choice: HarnessModelChoice | null): boolean => {
+  const applyModelChoice = (
+    choice: HarnessModelChoice | null,
+    projectId?: string | null,
+  ): boolean => {
     const usable =
       choice &&
-      harnesses().some(
+      harnesses(projectId).some(
         (h) =>
           h.harnessId === choice.harnessId &&
           (h.availability === 'available' || (h.endpointOnly && !!choice.providerId)),
@@ -2397,7 +2435,7 @@ export function createChatSession(
   };
   /** Starts a new chat on the model it has to use, or gives back what was picked before one did. */
   const applyProjectModel = (projectId: string | null): boolean => {
-    if (applyModelChoice(newSessionChoice(projectId))) return true;
+    if (applyModelChoice(newSessionChoice(projectId), projectId)) return true;
     const before = beforeProject;
     beforeProject = null;
     if (before) {
@@ -2416,7 +2454,7 @@ export function createChatSession(
     if (
       pinnedDefault &&
       (pinnedDefault.route !== 'acp' ||
-        harnesses().some(
+        harnesses(projectId).some(
           (h) =>
             h.harnessId === pinnedDefault.harnessId &&
             (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
@@ -4230,7 +4268,7 @@ export function createChatSession(
     agents: chatAgents,
     route,
     setRoute,
-    harnesses,
+    harnesses: () => harnesses(),
     harnessPicker: () => composer().harnessPicker,
     setHarnessPicker: (harnessPicker) => saveComposer({ ...composer(), harnessPicker }),
     selectedHarnessId,

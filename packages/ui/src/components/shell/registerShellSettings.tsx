@@ -97,7 +97,7 @@ export interface RegisterShellSettingsArgs {
   readonly pickDirectory?: DirectoryPickerFn;
   readonly desktopSettings?: DesktopSettingsPort;
   readonly sessions: ShellSessions;
-  readonly openTerminalForCommand: (command: string) => void;
+  readonly openTerminalForCommand: (command: string, distro?: string) => void;
 }
 
 export function registerShellSettings(args: RegisterShellSettingsArgs) {
@@ -170,11 +170,11 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     setPendingProviderId(providerId);
     setSettingsTab('providers');
   };
-  const runHarnessCommandInTerminal = (command: string): void => {
+  const runHarnessCommandInTerminal = (command: string, distro?: string): void => {
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
-      args.openTerminalForCommand(command);
+      args.openTerminalForCommand(command, distro);
     });
   };
 

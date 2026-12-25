@@ -72,7 +72,7 @@ SOFTWARE.
 
 Source: https://github.com/lobehub/lobe-icons
 
-The other provider icons in `packages/ui/src/assets/provider-icons/` come from lobe-icons (MIT, Copyright (c) 2023 LobeHub). The per-file list is in [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) and the full license text is in [`LICENSE`](packages/ui/src/assets/provider-icons/LICENSE), both in that folder.
+Except for the icons named in the sections above and below, the provider icons in `packages/ui/src/assets/provider-icons/` come from lobe-icons (MIT, Copyright (c) 2023 LobeHub). The per-file list is in [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) and the full license text is in [`LICENSE`](packages/ui/src/assets/provider-icons/LICENSE), both in that folder.
 
 ## Material Icon Theme (PKief/vscode-material-icon-theme)
 
@@ -96,3 +96,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 Source: https://github.com/joshpuckett/allo (npm `allo-font`)
 
 - The default interface font, bundled from `allo-font` (`AlloVariable.woff2` and the oblique WOFF2 files). Licensed under the SIL Open Font License 1.1, shipped with the package as `OFL.txt`; the fonts are not sold on their own.
+
+## ACP registry (agentclientprotocol/registry)
+
+Source: https://github.com/agentclientprotocol/registry
+
+`auggie.svg` and `factory-droid.svg` in `packages/ui/src/assets/provider-icons/` come from the ACP registry (Apache-2.0). The full license text is in [`LICENSE-APACHE-2.0`](packages/ui/src/assets/provider-icons/LICENSE-APACHE-2.0) in that folder.
+
+## Vendor marks
+
+`blackbox.svg`, `perch.svg` and `fx.svg` in the same folder are Blackbox AI's, Perch AI's and fx's own marks from their websites, reduced to one color. They were published without a license and are shown only to identify those products.

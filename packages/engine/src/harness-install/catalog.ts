@@ -1,7 +1,11 @@
+import type { GithubSource } from './acp-registry';
+
 /** How Usagii installs one harness into its own folder. */
 export interface HarnessSource {
   /** Its id in the official ACP registry, which has the vendor's downloads and how to start each agent. */
   readonly registryId?: string;
+  /** The vendor's own GitHub release, for harnesses the registry doesn't have. */
+  readonly github?: GithubSource;
   /** npm packages, for harnesses without a checked Windows download or when that download fails. */
   readonly packages?: readonly string[];
   /** The program that speaks ACP. */
@@ -16,7 +20,7 @@ export interface HarnessSource {
  * - The first package has the ACP program. An adapter that starts another CLI lists that CLI too;
  *   `claude-agent-acp` and `codex-acp` bring theirs along.
  * - Harnesses that are missing here can't be installed by Usagii: the vendor publishes no checksum for its Windows
- *   download (Cursor, Devin, Junie), has no Windows build (Kiro), or it needs Python (Aider).
+ *   download (Cursor), only has a Windows installer (Kiro), or it needs Python (Aider, Hermes).
  * @consumers `HarnessInstaller`
  */
 export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
@@ -95,6 +99,7 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     bin: 'qodercli',
     approxMb: 130,
   },
+  devin: { registryId: 'devin', packages: ['devin'], bin: 'devin', approxMb: 270 },
   auggie: {
     registryId: 'auggie',
     packages: ['@augmentcode/auggie'],
@@ -102,4 +107,18 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     approxMb: 50,
   },
   'deepseek-harness': { packages: ['@deepseek-ai/dsh'], bin: 'dsh', approxMb: 670 },
+  // GitHub's checksum. Its npm package fetches the program from a server without one.
+  'mimo-code': {
+    github: {
+      repo: 'XiaomiMiMo/MiMo-Code',
+      asset: 'mimocode-windows-x64-baseline.zip',
+      program: 'mimo.exe',
+    },
+    bin: 'mimo',
+    approxMb: 140,
+  },
+  // The registry has no checksum for it, but its GitHub release does. Its npm package doesn't support Windows.
+  junie: { registryId: 'junie', bin: 'junie', approxMb: 300 },
+  'command-code': { packages: ['command-code'], bin: 'command-code', approxMb: 60 },
+  perch: { packages: ['perchai-cli'], bin: 'perch', approxMb: 100 },
 };

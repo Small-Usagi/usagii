@@ -8,7 +8,7 @@ import {
   type ProcessTreeGuard,
 } from '../acp/transport/process-tree';
 import { addProjectEnv } from '../process/project-env';
-import { addHarnessCommands } from '../profiles/harness-accounts';
+import { addHarnessCommands, wslCommandsFirst } from '../profiles/harness-accounts';
 import {
   defaultShellProbe,
   listAvailableProfiles,
@@ -209,6 +209,7 @@ export class PtyTerminalManager {
           : resolveDefaultShell(this.probe);
     if (spec.kind !== 'wsl' && !shell) throw new Error('profile_unavailable');
     const profile: TerminalProfileId = shell?.profile ?? 'wsl';
+    const commandsFirst = wslCommandsFirst();
     const command =
       spec.kind === 'wsl' || !shell
         ? [
@@ -217,8 +218,7 @@ export class PtyTerminalManager {
             spec.distro ?? input.distro ?? 'Ubuntu',
             '--cd',
             spec.args[3] ?? '/',
-            '--',
-            'sh',
+            ...(commandsFirst ? ['--exec', 'sh', '-c', `${commandsFirst}exec sh`] : ['--', 'sh']),
           ]
         : [...shell.command];
     const safeEnv = buildSafeChildEnv(this.baseEnv, []);

@@ -284,14 +284,20 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     }
   }
 
-  /** Opens a new session with `profile` (null = platform default) and makes it active. */
-  async function create(profile: string | null = null): Promise<string | null> {
+  /**
+   * Opens a new session with `profile` (null = platform default) and makes it active. `place` starts it somewhere else
+   * than in the open project; with `cwd: null`, in the user's Windows home folder.
+   */
+  async function create(
+    profile: string | null = null,
+    place?: { readonly cwd: string | null; readonly distro?: string },
+  ): Promise<string | null> {
     if (!options.available()) {
       setError('unavailable');
       return null;
     }
     // No project open is fine: the engine starts the shell in the user's home folder.
-    const cwd = options.cwd();
+    const cwd = place ? place.cwd : options.cwd();
     setError(null);
     sessionSeq += 1;
     const id = `term-${sessionSeq}`;
@@ -328,7 +334,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
     await nextFrame();
     const size = screen.fit() ?? DEFAULT_SIZE;
     try {
-      const distro = options.distro?.();
+      const distro = place ? place.distro : options.distro?.();
       const requested = terminalProfileIdSchema.safeParse(profile);
       const opened = await options.ipc.openTerminal({
         ...(cwd ? { worktreeRoot: cwd } : {}),

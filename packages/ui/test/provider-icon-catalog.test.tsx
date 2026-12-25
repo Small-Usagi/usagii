@@ -6,6 +6,7 @@ import {
   getHarnessCliCommands,
   getHarnessIconSpec,
   HARNESS_ICON_CATALOG,
+  wslCommand,
 } from '../src/lib/harness-icon-catalog';
 import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
 
@@ -88,24 +89,14 @@ describe('provider icon catalog', () => {
   });
 });
 
-/** Built-in harnesses with no MIT-licensed vendor mark (none in LobeHub or Orca); they use the default glyph. */
-const HARNESSES_WITHOUT_VENDOR_MARK = new Set(['factory-droid', 'auggie', 'blackbox']);
-
 describe('harness icon & CLI login catalog', () => {
   test('every built-in harness manifest resolves to its own verified vendor SVG file and provenance row', () => {
     const provenance = readFileSync(PROVENANCE_PATH, 'utf8');
     const manifestIds = BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId);
-    expect(Object.keys(HARNESS_ICON_CATALOG).sort()).toEqual(
-      manifestIds.filter((id) => !HARNESSES_WITHOUT_VENDOR_MARK.has(id)).sort(),
-    );
+    expect(Object.keys(HARNESS_ICON_CATALOG).sort()).toEqual([...manifestIds].sort());
 
     for (const { harnessId } of BUILTIN_HARNESS_MANIFESTS) {
       const spec = getHarnessIconSpec(harnessId);
-      if (HARNESSES_WITHOUT_VENDOR_MARK.has(harnessId)) {
-        expect(spec.assetPath, `${harnessId} unexpectedly has a mark`).toBeUndefined();
-        expect(spec.glyph, `${harnessId} glyph`).toBe('terminal');
-        continue;
-      }
       expect(spec.assetPath, `${harnessId} missing assetPath`).toBeDefined();
       const assetPath = spec.assetPath ?? '';
       expect(existsSync(`${ASSET_DIR}${assetPath}`), `${assetPath} missing`).toBe(true);
@@ -142,6 +133,13 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('codex').install?.split(' ')).toContain('@openai/codex');
     expect(getHarnessCliCommands('pi').install?.split(' ')).toContain(
       '@earendil-works/pi-coding-agent',
+    );
+  });
+
+  test('wslCommand safely quotes commandDir, exports PATH across pipelines, and falls back when SHELL is unset', () => {
+    expect(wslCommand('fx login')).toBe(`"\${SHELL:-/bin/sh}" -lic 'fx login'`);
+    expect(wslCommand('curl -fsSL https://fx.sh/setup.sh | bash', '/home/a"b$(id)/.bin')).toBe(
+      `"\${SHELL:-/bin/sh}" -lic 'export PATH='\\''/home/a"b$(id)/.bin'\\'':"$PATH"; curl -fsSL https://fx.sh/setup.sh | bash'`,
     );
   });
 });

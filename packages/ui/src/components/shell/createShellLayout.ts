@@ -448,14 +448,26 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     bottomDrawer.toggleTerminalButton(mainStageHeightPx());
     layout.setTerminalOpen(bottomDrawer.open());
   };
-  const openTerminalForCommand = (command: string): void => {
+  /** `distro`: run it inside WSL. Otherwise it is a Windows command, also while a WSL project is open. */
+  const openTerminalForCommand = (command: string, distro?: string): void => {
+    const here = sessions.distroOf(sessions.chatProject.root());
+    const place = distro
+      ? {
+          cwd:
+            sessions.workspaceSession.projects().find((item) => item.distro === distro)?.rootPath ??
+            null,
+          distro,
+        }
+      : here
+        ? { cwd: null }
+        : undefined;
     // A terminal that is already open may be waiting for input, e.g. an earlier sign-in asking for its code. The
     // command would be typed in there as the answer, so it always gets a terminal of its own.
     const others = terminalSessions.sessions().length > 0;
     if (!bottomDrawer.open()) handleToggleTerminalButton();
     void (async () => {
-      if (others || !terminalSessions.active()) {
-        if ((await terminalSessions.create()) === null) return;
+      if (others || place || !terminalSessions.active()) {
+        if ((await terminalSessions.create(null, place)) === null) return;
         // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
         await new Promise((resolve) => setTimeout(resolve, 350));
       }

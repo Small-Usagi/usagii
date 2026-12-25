@@ -8,8 +8,12 @@ import {
   addHarnessCommands,
   harnessAccountsDir,
   harnessEnv,
+  rememberWslAccounts,
+  removeWslAccounts,
   requireSeparateAccount,
   useHarnessAccounts,
+  wslAccounts,
+  wslCommandsFirst,
 } from '../src/profiles/harness-accounts';
 
 const HARNESSES = BUILTIN_HARNESS_MANIFESTS.map(({ harnessId }) => harnessId);
@@ -124,13 +128,55 @@ describe('harness accounts', () => {
     expect(readFileSync(file, 'utf8')).toBe('broken');
   });
 
+  test('inside WSL every harness has its own place too, in the home folder of the distro', async () => {
+    const { open, work } = setup();
+    open('default');
+    expect(wslAccounts('/home/me')).toBeNull();
+    expect(wslCommandsFirst()).toBe('');
+    open('work');
+    const accounts = wslAccounts('/home/me', ['custom:mine']);
+    if (!accounts) throw new Error('no accounts');
+    const place = '/home/me/.usagii/accounts/work/';
+    const seen = new Set<string>();
+    for (const id of [...HARNESSES, 'custom:mine']) {
+      const env = accounts.env(id);
+      expect(Object.values(env).some((value) => value.includes('\\'))).toBe(false);
+      const own = Object.values(env).filter((value) => value.startsWith(place));
+      expect(own.length).toBeGreaterThan(0);
+      for (const path of own) expect(seen.has(path)).toBe(false);
+      for (const path of own) seen.add(path);
+      // Only `HOME` separates these on Linux.
+      if (['antigravity', 'codebuddy-code', 'fx'].includes(id)) {
+        expect(env.HOME?.startsWith(place)).toBe(true);
+      }
+    }
+    for (const script of accounts.setup) expect(script.length).toBeLessThan(16_000);
+    expect(accounts.setup.join('')).toContain("/.bin/claude'");
+    expect(wslCommandsFirst()).toBe('PATH="$HOME/.usagii/accounts/work/.bin:$PATH"; ');
+
+    // Deleting the profile removes the sign-ins from every distro it was used in.
+    rememberWslAccounts('Ubuntu');
+    rememberWslAccounts('ubuntu');
+    rememberWslAccounts('gone');
+    const ran: string[] = [];
+    await removeWslAccounts('work', work, async (distro, command) => {
+      if (distro === 'gone') throw new Error('no such distro');
+      ran.push([distro, ...command.slice(2)].join(' '));
+    });
+    expect(ran).toEqual(['ubuntu rm -rf -- "$HOME/.usagii/accounts/$1" usagii work']);
+    await removeWslAccounts('../..', work, async (distro) => ran.push(distro));
+    await removeWslAccounts('default', work, async (distro) => ran.push(distro));
+    expect(ran).toHaveLength(1);
+  });
+
   test('a harness inside WSL is refused instead of using the wrong account', () => {
     const { open } = setup();
     open('default');
-    expect(() => requireSeparateAccount(true)).not.toThrow();
+    expect(() => requireSeparateAccount(true, false)).not.toThrow();
     open('work');
-    expect(() => requireSeparateAccount(false)).not.toThrow();
-    expect(() => requireSeparateAccount(true)).toThrow('WSL');
+    expect(() => requireSeparateAccount(false, false)).not.toThrow();
+    expect(() => requireSeparateAccount(true, true)).not.toThrow();
+    expect(() => requireSeparateAccount(true, false)).toThrow('WSL');
   });
 
   test.if(process.platform === 'win32')(
