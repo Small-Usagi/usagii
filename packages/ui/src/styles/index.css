@@ -71,8 +71,7 @@
 .ura-btn-compact {
   height: 28px;
   min-height: 28px;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   line-height: 1;
 }
 
@@ -8441,8 +8440,7 @@ aside[data-dragging] * {
   padding: 2px 0;
   border: 0;
   background: transparent;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
   cursor: pointer;
   transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
@@ -9457,15 +9455,13 @@ span.ura-thinking-detail {
 }
 
 .ura-ctx-count {
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   line-height: 1;
   color: var(--ura-fg-muted);
 }
 
 .ura-ctx-active-count {
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 1;
   color: var(--ura-accent-fg);
@@ -9707,8 +9703,7 @@ span.ura-thinking-detail {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
 }
 
 .ura-ctx-diff-add {
@@ -10046,8 +10041,7 @@ span.ura-thinking-detail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-secondary);
 }
 
@@ -10110,8 +10104,7 @@ span.ura-thinking-detail {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
 }
 
@@ -10529,8 +10522,7 @@ span.ura-thinking-detail {
   justify-content: center;
   gap: 8px;
   padding: 4px 10px;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
 }
 
@@ -10607,8 +10599,7 @@ span.ura-thinking-detail {
 
 .ura-ctx-diff-name-wrap::before {
   content: attr(data-base);
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--ura-fg-primary);
   white-space: nowrap;
@@ -16876,8 +16867,7 @@ span.ura-thinking-detail {
 
 .ura-genui-pele-host .pele-node .pele-label tspan + tspan {
   font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   font-weight: 400;
   fill: var(--ura-fg-muted);
 }
@@ -18904,8 +18894,7 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-step-label {
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -19225,8 +19214,7 @@ span.ura-thinking-detail {
 
 .ura-sa-pop-summary {
   margin: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   line-height: 1.4;
   color: var(--ura-fg-secondary);
 }
@@ -19398,8 +19386,7 @@ span.ura-thinking-detail {
   justify-content: space-between;
   gap: 10px;
   min-height: 22px;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
 }
 
 .ura-sa-pop-overflow-left {
@@ -19561,8 +19548,7 @@ span.ura-thinking-detail {
 
 .ura-sa-sc-event-summary {
   margin: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   line-height: 1.45;
   color: var(--ura-fg-secondary);
 }
@@ -21411,8 +21397,7 @@ span.ura-thinking-detail {
   border-right: 1px solid var(--ura-border-subtle);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ura-fg-muted);
   flex-shrink: 0;
@@ -21561,8 +21546,7 @@ span.ura-thinking-detail {
   border: 1px solid var(--ura-border-subtle);
   background: var(--ura-bg-canvas);
   font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-secondary);
 }
 
@@ -24200,15 +24184,13 @@ button.ura-chat-ref-chip-label[aria-haspopup="dialog"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
 }
 
 .ura-palette-meta {
   flex-shrink: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
 }
