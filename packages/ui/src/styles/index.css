@@ -23394,18 +23394,31 @@ line.ura-genui-radar-ring[data-active="true"] {
   overflow-wrap: anywhere;
 }
 
-.ura-attach-preview-excerpt {
-  max-block-size: calc(8lh + var(--ura-space-4));
-}
-
 .ura-attach-preview-excerpt[data-mono="true"] {
   font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
   line-height: 1.5;
 }
 
-.ura-attach-preview-excerpt[data-truncated="true"] {
-  mask-image: linear-gradient(to bottom, black 62%, transparent);
+.ura-attach-preview-excerpt-text {
+  max-block-size: 9lh;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+
+/* Fade the text, not the box: fully clear for most of it, then a long, soft ease to nothing over the last lines. */
+.ura-attach-preview-excerpt-text[data-faded="true"] {
+  mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - 4lh),
+    rgb(0 0 0 / 0.72) calc(100% - 2.75lh),
+    rgb(0 0 0 / 0.38) calc(100% - 1.5lh),
+    rgb(0 0 0 / 0.12) calc(100% - 0.6lh),
+    transparent 100%
+  );
 }
 
 .ura-attach-preview-body {

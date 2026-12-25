@@ -94,8 +94,8 @@ describe('AttachmentChip text previews', () => {
       />
     ));
     fireEvent.click(getByRole('button', { name: 'Preview notes.md' }));
-    const box = document.querySelector('.ura-attach-preview-excerpt');
+    const box = document.querySelector('.ura-attach-preview-excerpt-text');
     expect(box?.textContent).toBe('# Notes\n\nHello');
-    expect(box?.hasAttribute('data-truncated')).toBe(false);
+    expect(box?.hasAttribute('data-faded')).toBe(false);
   });
 });

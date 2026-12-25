@@ -182,6 +182,25 @@ export interface AttachmentChipProps {
   readonly ref?: (el: HTMLElement) => void;
 }
 
+/** The inset box for a file's first lines; the text fades out over its last lines when the file goes on or the box clips it. */
+function AttachmentExcerptBox(props: { readonly excerpt: AttachmentExcerpt }): JSX.Element {
+  const [clipped, setClipped] = createSignal(false);
+  const measure = (el: HTMLElement): void => {
+    requestAnimationFrame(() => setClipped(el.scrollHeight > el.clientHeight + 1));
+  };
+  return (
+    <div class="ura-attach-preview-excerpt" data-mono={props.excerpt.mono ? 'true' : undefined}>
+      <pre
+        ref={measure}
+        class="ura-attach-preview-excerpt-text"
+        data-faded={props.excerpt.truncated || clipped() ? 'true' : undefined}
+      >
+        {props.excerpt.text}
+      </pre>
+    </div>
+  );
+}
+
 /**
  * @primitive AttachmentPreviewCard
  * @invariants
@@ -212,15 +231,7 @@ export function AttachmentPreviewCard(props: {
         )}
       </Show>
       <Show when={props.preview.excerpt}>
-        {(excerpt) => (
-          <pre
-            class="ura-attach-preview-excerpt"
-            data-mono={excerpt().mono ? 'true' : undefined}
-            data-truncated={excerpt().truncated ? 'true' : undefined}
-          >
-            {excerpt().text}
-          </pre>
-        )}
+        {(excerpt) => <AttachmentExcerptBox excerpt={excerpt()} />}
       </Show>
       <Show when={props.preview.body?.trim()}>
         {(body) => <p class="ura-attach-preview-body">{body()}</p>}
