@@ -166,14 +166,15 @@ describe('endpoint helpers', () => {
 
   test('binding rules: direct is rejected and harnesses need a declared mapping', () => {
     const manifests = BUILTIN_HARNESS_MANIFESTS;
-    expect(isBindingSupported(manifests, 'openai', 'direct')).toBe(false);
-    expect(isBindingSupported(manifests, 'anthropic', 'direct')).toBe(false);
-    expect(isBindingSupported(manifests, 'anthropic', 'claude-code')).toBe(true);
-    expect(isBindingSupported(manifests, 'openai', 'claude-code')).toBe(false);
-    expect(isBindingSupported(manifests, 'openai', 'codex')).toBe(true);
-    expect(isBindingSupported(manifests, 'openai', 'opencode')).toBe(true);
-    expect(isBindingSupported(manifests, 'anthropic', 'opencode')).toBe(true);
-    expect(isBindingSupported(manifests, 'openai', 'does-not-exist')).toBe(false);
+    const custom = (apiStyle: ProviderRecord['apiStyle']) => ({ providerId: 'custom:x', apiStyle });
+    expect(isBindingSupported(manifests, custom('openai'), 'direct')).toBe(false);
+    expect(isBindingSupported(manifests, custom('anthropic'), 'direct')).toBe(false);
+    expect(isBindingSupported(manifests, custom('anthropic'), 'claude-code')).toBe(true);
+    expect(isBindingSupported(manifests, custom('openai'), 'claude-code')).toBe(false);
+    expect(isBindingSupported(manifests, custom('openai'), 'codex')).toBe(true);
+    expect(isBindingSupported(manifests, custom('openai'), 'opencode')).toBe(true);
+    expect(isBindingSupported(manifests, custom('anthropic'), 'opencode')).toBe(true);
+    expect(isBindingSupported(manifests, custom('openai'), 'does-not-exist')).toBe(false);
   });
 
   test('url validation allows https and loopback http only, without credentials', () => {

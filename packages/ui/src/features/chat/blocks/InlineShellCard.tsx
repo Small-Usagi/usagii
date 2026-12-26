@@ -142,7 +142,7 @@ export function InlineShellCard(
     <CollapsibleCard
       id={`inline-shell-${run().runId}`}
       title={<span class="font-code">{run().command}</span>}
-      subtitle={run().cwd}
+      subtitle={run().cwd && <span class="font-code">{run().cwd}</span>}
       icon={
         <SquareTerminal class="stroke-icon w-4 h-4 shrink-0 text-accent-fg" aria-hidden="true" />
       }
@@ -240,7 +240,7 @@ export function InlineShellCard(
           when={displayOutput().length > 0}
           fallback={
             <Show when={!isRunning() && !run().errorMessage}>
-              <p class="m-0 text-caption text-fg-muted font-code">No output.</p>
+              <p class="m-0 text-caption text-fg-muted font-ui tabular-nums">No output.</p>
             </Show>
           }
         >
@@ -253,7 +253,7 @@ export function InlineShellCard(
         </Show>
 
         <Show when={run().spilledArtifactId || run().maskedSecretCount > 0}>
-          <div class="flex flex-wrap items-center gap-2 text-caption text-fg-muted font-code">
+          <div class="flex flex-wrap items-center gap-2 text-caption text-fg-muted font-ui tabular-nums">
             <Show when={run().spilledArtifactId}>
               {(artId) => (
                 <Badge tone="info">

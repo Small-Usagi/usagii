@@ -416,7 +416,7 @@
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-detail-size);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
@@ -770,8 +770,9 @@
 
 .ura-genui-svg-axis {
   fill: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-genui-chart-fill {
@@ -908,7 +909,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-genui-radar-vals {
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-secondary);
@@ -1065,7 +1066,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-genui-donut-val {
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-secondary);
@@ -1080,7 +1081,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 }
 
 .ura-genui-chart-readout {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-fg-secondary);
   font-variant-numeric: tabular-nums;

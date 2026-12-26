@@ -281,6 +281,28 @@ describe('composer model catalog', () => {
       expect(rows.map((row) => row.providerId)).toEqual(['custom:acme', 'custom:acme']);
     });
 
+    test('a harness that takes single providers lists only their models', () => {
+      const harness: HarnessSummary = {
+        ...gemini,
+        availability: 'unavailable',
+        blocker: 'auth_required',
+        endpointOnly: true,
+        customEndpointStyles: [],
+        customEndpointProviders: ['custom:acme'],
+      };
+      const rows = modelCatalog({
+        route: 'acp',
+        harnessId: harness.harnessId,
+        harnesses: [harness],
+        models: [],
+        providers: [
+          endpoint({ useWith: harness.harnessId }),
+          endpoint({ providerId: 'custom:other', useWith: harness.harnessId }),
+        ],
+      });
+      expect([...new Set(rows.map((row) => row.providerId))]).toEqual(['custom:acme']);
+    });
+
     test('legacy direct endpoints are not shown on any harness tab', () => {
       const providers = [
         endpoint({ useWith: 'direct' }),

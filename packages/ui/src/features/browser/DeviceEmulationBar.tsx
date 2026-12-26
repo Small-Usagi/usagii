@@ -153,7 +153,7 @@ export function DeviceEmulationBar(props: {
         <Hand aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
       </PillButton>
       <span
-        class="ura-emulation-scale shrink-0 font-code text-caption text-fg-muted"
+        class="ura-emulation-scale shrink-0 font-ui tabular-nums text-caption text-fg-muted"
         title={t('preview.device.scale')}
       >
         <span class="sr-only">{t('preview.device.scale')} </span>

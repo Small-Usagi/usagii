@@ -179,7 +179,7 @@
   padding: 0 var(--ura-space-1_5);
   background: var(--ura-element-fill-selected);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   line-height: 1.6;

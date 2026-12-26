@@ -478,7 +478,7 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
           <Show when={syncState()}>
             {(sync) => (
               <span
-                class="ura-git-sync font-code"
+                class="ura-git-sync font-ui tabular-nums"
                 role="img"
                 aria-label={sync().title}
                 title={sync().title}

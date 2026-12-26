@@ -289,7 +289,7 @@
 }
 
 .ura-subagent-step-counter {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-muted);
@@ -303,9 +303,10 @@
 }
 
 .ura-subagent-step-meta {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-accent-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-subagent-step-summary {
@@ -324,9 +325,10 @@
 }
 
 .ura-subagent-envelope-heading {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-subagent-envelope-body {

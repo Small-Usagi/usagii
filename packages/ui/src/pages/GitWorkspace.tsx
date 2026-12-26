@@ -1368,7 +1368,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             <span class="inline-flex items-center gap-1.5">
                               <span>{t('git.changes.unstaged')}</span>
                               <Show when={unstagedFileCount() > 0}>
-                                <span class="font-code text-fg-muted">{unstagedFileCount()}</span>
+                                <span class="font-ui tabular-nums text-fg-muted">
+                                  {unstagedFileCount()}
+                                </span>
                               </Show>
                             </span>
                           ),
@@ -1379,7 +1381,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             <span class="inline-flex items-center gap-1.5">
                               <span>{t('git.changes.staged')}</span>
                               <Show when={stagedFileCount() > 0}>
-                                <span class="font-code text-fg-muted">{stagedFileCount()}</span>
+                                <span class="font-ui tabular-nums text-fg-muted">
+                                  {stagedFileCount()}
+                                </span>
                               </Show>
                             </span>
                           ),
@@ -1980,7 +1984,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   }}
                 />
               </div>
-              <span class="font-code text-caption text-fg-muted shrink-0">
+              <span class="font-ui tabular-nums text-caption text-fg-muted shrink-0">
                 {t('git.history.commitCount', { count: filteredCommits().length })}
               </span>
             </div>
@@ -2042,7 +2046,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                         <span class="font-heading text-caption text-fg-primary truncate">
                           {t('git.blame.heading', { file: file() })}
                         </span>
-                        <span class="font-code text-caption text-fg-muted shrink-0">
+                        <span class="font-ui tabular-nums text-caption text-fg-muted shrink-0">
                           {t('git.blame.lineCount', { count: props.session.blameLines().length })}
                         </span>
                       </div>

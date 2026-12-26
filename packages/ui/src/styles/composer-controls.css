@@ -175,12 +175,13 @@
 
 .ura-cmp-section {
   padding: var(--ura-space-1) var(--ura-space-2);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-section);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ura-fg-muted);
   user-select: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cmp-option {
@@ -361,9 +362,10 @@
 
 .ura-cmp-option-hint {
   margin-left: auto;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-detail-size);
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cmp-section-gap {
@@ -840,7 +842,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-provider-count {
   color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -1021,9 +1023,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-mono {
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-mono);
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cmp-tag {
@@ -1032,8 +1035,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   border-radius: var(--ura-radius-pill);
   background-color: var(--ura-cmp-tag-bg);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-tag);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cmp-star {

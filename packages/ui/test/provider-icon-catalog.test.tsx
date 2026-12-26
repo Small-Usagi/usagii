@@ -41,6 +41,8 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['chatgpt-subscription']?.assetPath).toBe('openai.svg');
     expect(PROVIDER_ICON_CATALOG['gemini-subscription']?.assetPath).toBe('gemini.svg');
     expect(PROVIDER_ICON_CATALOG['grok-subscription']?.assetPath).toBe('grok.svg');
+    expect(PROVIDER_ICON_CATALOG.muse?.assetPath).toBe('muse-code.svg');
+    expect(PROVIDER_ICON_CATALOG['muse-subscription']?.assetPath).toBe('muse-code.svg');
     expect(PROVIDER_ICON_CATALOG['github-copilot']?.assetPath).toBe('githubcopilot.svg');
     expect(PROVIDER_ICON_CATALOG['opencode-go']?.assetPath).toBe('opencode.svg');
     const mapped = new Set([
@@ -50,8 +52,15 @@ describe('provider icon catalog', () => {
       'chatgpt-subscription',
       'gemini-subscription',
       'grok-subscription',
+      'muse',
+      'muse-subscription',
       'github-copilot',
       'opencode-go',
+      // These share the mark of the vendor's own harness.
+      'zai',
+      'zai-coding',
+      'minimax',
+      'gitlab',
     ]);
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
@@ -125,6 +134,12 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('opencode').connect).toBe('opencode auth login');
     expect(getHarnessCliCommands('copilot-cli').connect).toBe('copilot login');
     expect(getHarnessCliCommands('pi').connect).toBe('pi');
+    expect(getHarnessCliCommands('autohand').connect).toBe('autohand --login');
+    // Set up with a provider's key, so there is nothing to sign in to.
+    expect(getHarnessCliCommands('crow-cli').connect).toBeUndefined();
+    // Bare, these two start an ACP server that waits forever.
+    expect(getHarnessCliCommands('glm-acp-agent').connect).toBeUndefined();
+    expect(getHarnessCliCommands('deepagents').connect).toBeUndefined();
 
     // Adapter installs also install the vendor CLI their Connect command runs.
     expect(getHarnessCliCommands('claude-code').install?.split(' ')).toContain(

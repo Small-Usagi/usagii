@@ -490,7 +490,7 @@
 }
 
 .ura-git-commit-count {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   font-weight: 700;
   padding: 0 5px;
@@ -593,7 +593,7 @@
 }
 
 .ura-git-menu-badge {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: var(--ura-radius-pill);
@@ -1101,7 +1101,7 @@
   background: var(--ura-element-fill-rest);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }

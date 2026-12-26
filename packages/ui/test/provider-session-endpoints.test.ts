@@ -265,12 +265,20 @@ describe('provider session: custom endpoints', () => {
     const fake = fakeIpc();
     const session = createProviderSession(fake.ipc);
     await session.load();
-    expect(session.bindingTargets('openai').map((t) => t.id)).toEqual(['opencode', 'codex']);
-    expect(session.bindingTargets('anthropic').map((t) => t.id)).toEqual([
-      'opencode',
-      'claude-code',
-    ]);
-    expect(session.bindingTargets('anthropic').find((t) => t.id === 'claude-code')).toMatchObject({
+    expect(session.bindingTargets({ providerId: '', apiStyle: 'openai' }).map((t) => t.id)).toEqual(
+      ['opencode', 'codex', 'crow-cli', 'poolside'],
+    );
+    expect(
+      session.bindingTargets({ providerId: '', apiStyle: 'anthropic' }).map((t) => t.id),
+    ).toEqual(['opencode', 'claude-code', 'deepagents']);
+    expect(
+      session.bindingTargets({ providerId: 'gitlab', apiStyle: 'openai' }).map((t) => t.id),
+    ).toEqual(['gitlab-duo']);
+    expect(
+      session
+        .bindingTargets({ providerId: '', apiStyle: 'anthropic' })
+        .find((t) => t.id === 'claude-code'),
+    ).toMatchObject({
       label: 'Claude Code',
       unavailable: 'notInstalled',
     });

@@ -49,7 +49,7 @@ describe('ACP CLI startup probe', () => {
       runVersion: async () => 'opencode v2.3.2',
     });
 
-    expect(outcomes.length).toBe(32);
+    expect(outcomes.length).toBe(43);
     expect(outcomes.slice(0, 2)).toEqual([
       {
         harnessId: 'gemini-cli',
@@ -161,7 +161,11 @@ describe('ACP CLI startup probe', () => {
     for (const auth of ['unknown', 'auth_required'] as const) {
       const outcomes = await probe(auth);
       expect(() => registry.resolveLaunchable('claude-code')).toThrow();
-      const endpoint = () => registry.resolveLaunchable('claude-code', undefined, 'anthropic');
+      const endpoint = () =>
+        registry.resolveLaunchable('claude-code', undefined, {
+          providerId: 'anthropic',
+          apiStyle: 'anthropic',
+        });
       if (auth === 'unknown') expect(endpoint().manifest.harnessId).toBe('claude-code');
       else expect(endpoint).toThrow();
       for (const id of ['claude-code', 'codex']) {
@@ -194,6 +198,21 @@ describe('ACP CLI startup probe', () => {
     expect(pi?.verifiedVersion).toBe('0.0.36');
     expect(pi?.blocker).not.toBe('uncertified_build');
     expect(pi?.blocker).not.toBe('version_unsupported');
+  });
+
+  test('reads a version over ACP with the arguments that start ACP', async () => {
+    const started: (readonly string[])[] = [];
+    const outcomes = await probeInstalledHarnesses(new HarnessRegistry(), {
+      resolveBinary: (_candidate, id) => (id === 'minimax-code' ? 'C:\\bin\\code-acp.cmd' : null),
+      runAcpVersion: async (_path, args) => {
+        started.push(args);
+        return '0.9.2';
+      },
+      checkAuth: async () => 'unknown',
+    });
+    // Without `acp` it opens its terminal app instead, and never answers.
+    expect(started).toEqual([['acp']]);
+    expect(outcomes.find((o) => o.harnessId === 'minimax-code')?.verifiedVersion).toBe('0.9.2');
   });
 
   test('login status falls back to the adapter passthrough when no vendor CLI is on PATH', () => {

@@ -93,7 +93,9 @@ export function CollapsibleCard(props: CollapsibleCardProps): JSX.Element {
             </span>
             <Show when={props.subtitle}>
               {(subtitle) => (
-                <span class="text-caption font-code text-fg-muted truncate">{subtitle()}</span>
+                <span class="text-caption font-ui tabular-nums text-fg-muted truncate">
+                  {subtitle()}
+                </span>
               )}
             </Show>
           </span>

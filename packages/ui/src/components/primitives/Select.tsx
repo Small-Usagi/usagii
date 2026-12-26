@@ -614,7 +614,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
                       </Show>
                     }
                   >
-                    <span class="ml-auto font-code text-caption text-fg-muted shrink-0">
+                    <span class="ml-auto font-ui tabular-nums text-caption text-fg-muted shrink-0">
                       {option.detail}
                     </span>
                   </Show>

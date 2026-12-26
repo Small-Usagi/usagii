@@ -11,6 +11,7 @@ import {
   OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
   PROTOCOL_VERSION,
+  PROVIDERS_WITHOUT_KEY_CHECK,
   type ProviderRecord,
   type ProviderTestResult,
 } from '@usagii/shared';
@@ -128,6 +129,17 @@ const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapt
   'mimo-code': 'acp',
   perch: 'acp',
   fx: 'acp',
+  'muse-code': 'acp',
+  autohand: 'acp',
+  'crow-cli': 'acp',
+  'glm-acp-agent': 'acp',
+  'minimax-code': 'acp',
+  'gitlab-duo': 'acp',
+  bob: 'acp',
+  deepagents: 'acp',
+  poolside: 'acp',
+  vtcode: 'acp',
+  stakpak: 'acp',
 };
 
 export interface ProviderTestFetchResponse {
@@ -222,7 +234,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
 
 /**
  * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and 32-target official harness binary certification probing.
+ * model discovery, and 43-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
  * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
@@ -384,7 +396,13 @@ export class ProviderRegistryService {
     const useWiths = [...new Set(rawBindings)];
     const manifests = this.registry.list();
     for (const binding of useWiths) {
-      if (!isBindingSupported(manifests, input.apiStyle, binding)) {
+      if (
+        !isBindingSupported(
+          manifests,
+          { providerId: input.providerId ?? '', apiStyle: input.apiStyle },
+          binding,
+        )
+      ) {
         throw new ProviderServiceError('unsupported_binding');
       }
     }
@@ -455,6 +473,7 @@ export class ProviderRegistryService {
       !isOpenRouter &&
       (target.accessMode === 'cloud_iam_unavailable' ||
         target.accessMode === 'subscription' ||
+        PROVIDERS_WITHOUT_KEY_CHECK.has(id) ||
         !target.available)
     ) {
       return testFailure(id, 'unsupported', null);
@@ -673,7 +692,13 @@ export class ProviderRegistryService {
             }
             continue;
           }
-          if (!isBindingSupported(manifests, effectiveStyle, binding)) {
+          if (
+            !isBindingSupported(
+              manifests,
+              { providerId: target.providerId, apiStyle: effectiveStyle },
+              binding,
+            )
+          ) {
             throw new ProviderServiceError('unsupported_binding');
           }
         }

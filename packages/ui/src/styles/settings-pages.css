@@ -414,7 +414,8 @@
   justify-content: space-between;
 }
 
-.ura-set-cards .ura-choice-card-text {
+/* The grid's class outranks the tall grid's own rule in selection-cards.css, which loads later. */
+.ura-set-cards .ura-action-grid .ura-choice-card-text {
   flex: none;
   max-width: 100%;
 }
@@ -679,7 +680,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ura-set-key-test:not(:disabled), .ura-set-website):active {
+  .ura-set-key-test:not(:disabled):active {
     transform: scale(0.95);
   }
 }
@@ -1102,32 +1103,6 @@
   gap: var(--ura-space-1) var(--ura-space-4);
 }
 
-.ura-set-website {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  height: 32px;
-  padding-inline: var(--ura-space-3);
-  border: 1px solid transparent;
-  border-radius: var(--ura-radius-pill);
-  background: none;
-  color: var(--ura-fg-primary);
-  font: inherit;
-  font-size: var(--ura-type-caption);
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-set-website {
-  justify-content: center;
-  width: 32px;
-  padding: 0;
-  color: var(--ura-fg-secondary);
-}
-
 /* An install's step, with its bar underneath. */
 .ura-set-install-status {
   display: flex;
@@ -1148,16 +1123,6 @@
 .ura-set-install-list .ura-prop-row {
   min-height: 48px;
   padding-block: var(--ura-space-2);
-}
-
-.ura-set-website:hover {
-  background: var(--ura-element-fill-hover);
-  color: var(--ura-fg-primary);
-}
-
-.ura-set-website:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
 }
 
 /* The page title already names the form's only group. */
@@ -1563,6 +1528,50 @@
 /* Room for "Ask before changes". */
 #ura-set-integration-tools .ura-set-tool-policy {
   width: 184px;
+}
+
+/* Harnesses to install. The status sits under the name, outside the link, and a long one makes the card taller. */
+.ura-set-install-cards {
+  --ura-choice-card-min: 244px;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: auto;
+  min-height: var(--ura-action-card-tall-height);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-open {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-head {
+  gap: var(--ura-space-2);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-trailing {
+  margin-block-start: calc(var(--ura-space-1) * -1);
+  margin-inline-end: calc(var(--ura-space-2) * -1);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-footer {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  margin-block-start: 2px;
+  font-family: var(--ura-font-ui);
+  line-height: 1.35;
+  color: var(--ura-fg-secondary);
+  text-wrap: pretty;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-set-install-status {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-set-install-status > .ura-progress-track {
+  max-width: none;
 }
 
 .ura-set-volume {

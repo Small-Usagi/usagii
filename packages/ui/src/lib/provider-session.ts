@@ -1,12 +1,14 @@
-import type {
-  CustomProviderUpsert,
-  FetchModelsDiff,
-  HarnessRosterEntry,
-  ModelRouteRecord,
-  PlanAccess,
-  ProviderApiStyle,
-  ProviderRecord,
-  ProviderTestResult,
+import {
+  acceptsProvider,
+  type CustomProviderUpsert,
+  endpointReach,
+  type FetchModelsDiff,
+  type HarnessRosterEntry,
+  type ModelRouteRecord,
+  type PlanAccess,
+  type ProviderApiStyle,
+  type ProviderRecord,
+  type ProviderTestResult,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import type { ProviderSessionIpc } from './engine-ipc';
@@ -17,7 +19,10 @@ const PLAN_SIGN_IN_POLL_MS = 3_000;
 
 export type ProviderFilterTab = 'all' | 'favorites' | 'recent';
 
-/** A place an endpoint can be bound to: direct or one harness that accepts its API style. */
+/** What decides which harnesses can use a provider's key. A provider that isn't saved yet has the id `''`. */
+export type KeyProvider = Pick<ProviderRecord, 'providerId' | 'apiStyle'>;
+
+/** A harness an endpoint can be bound to. */
 export interface BindingTarget {
   /** direct or the harness id; this is the endpoint's useWith. */
   readonly id: string;
@@ -51,8 +56,8 @@ export interface ProviderSession {
   readonly testResults: Accessor<Readonly<Record<string, ProviderTestResult>>>;
   /** Provider id whose test request is in flight, if any. */
   readonly testingProviderId: Accessor<string | null>;
-  /** direct (OpenAI style only) plus every harness whose manifest accepts style (D2). */
-  bindingTargets(style: ProviderApiStyle): readonly BindingTarget[];
+  /** Every harness that can use this provider's key. */
+  bindingTargets(provider: KeyProvider): readonly BindingTarget[];
   setAxisTab(tab: string): void;
   setFilterTab(tab: ProviderFilterTab): void;
   setSearchQuery(query: string): void;
@@ -345,9 +350,9 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     }
   }
 
-  const bindingTargets = (style: ProviderApiStyle): readonly BindingTarget[] => [
+  const bindingTargets = (provider: KeyProvider): readonly BindingTarget[] => [
     ...harnesses()
-      .filter((h) => h.manifest.customEndpoint?.styles.includes(style) === true)
+      .filter((h) => acceptsProvider(endpointReach(h.manifest.customEndpoint), provider))
       .map(
         (h): BindingTarget => ({
           id: h.manifest.harnessId,
