@@ -118,10 +118,9 @@ const DROPDOWN_FROM_WIDTH = 0.5;
 const DROPDOWN_FROM_HEIGHT = 0.15;
 
 /**
- * Sizes and offsets that unroll a surface from the corner that meets its trigger: the top corner
- * when it opens below, the bottom one when above, on the side it is aligned to (right when the
- * trigger sits right of its centre). The offsets move the box's own left and top, so nothing is
- * transformed and nothing re-renders when the motion ends.
+ * Sizes that unroll a surface from the corner that meets its trigger: the top corner when it opens
+ * below, the bottom one when above, on the side it is aligned to (right when the trigger sits right
+ * of its centre). Only the two far edges move; the corner's own edges stay where they rest.
  */
 export function dropdownFromTrigger(
   trigger: BloomRect,
@@ -129,30 +128,17 @@ export function dropdownFromTrigger(
 ): {
   readonly fromRight: boolean;
   readonly fromBottom: boolean;
-  readonly from: { width: string; height: string; left: string; top: string };
-  readonly to: { width: string; height: string; left: string; top: string };
+  readonly from: { width: string; height: string };
+  readonly to: { width: string; height: string };
 } {
-  const width = Math.max(1, surface.width * DROPDOWN_FROM_WIDTH);
-  const height = Math.max(1, surface.height * DROPDOWN_FROM_HEIGHT);
-  const fromRight = trigger.left + trigger.width / 2 > surface.left + surface.width / 2;
-  const fromBottom = trigger.top + trigger.height / 2 > surface.top + surface.height / 2;
-  const dx = fromRight ? surface.width - width : 0;
-  const dy = fromBottom ? surface.height - height : 0;
   return {
-    fromRight,
-    fromBottom,
+    fromRight: trigger.left + trigger.width / 2 > surface.left + surface.width / 2,
+    fromBottom: trigger.top + trigger.height / 2 > surface.top + surface.height / 2,
     from: {
-      width: px(width),
-      height: px(height),
-      left: px(surface.left + dx),
-      top: px(surface.top + dy),
+      width: px(Math.max(1, surface.width * DROPDOWN_FROM_WIDTH)),
+      height: px(Math.max(1, surface.height * DROPDOWN_FROM_HEIGHT)),
     },
-    to: {
-      width: px(surface.width),
-      height: px(surface.height),
-      left: px(surface.left),
-      top: px(surface.top),
-    },
+    to: { width: px(surface.width), height: px(surface.height) },
   };
 }
 
@@ -162,7 +148,31 @@ export const DROPDOWN_UNROLLING_ATTR = 'data-unrolling';
 const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 const pinned = new WeakMap<HTMLElement, () => void>();
 const latestDropdown = new WeakMap<HTMLElement, MotionHandle>();
-/** The left and top the positioner gave a surface, kept while an unroll moves them. */
+/** Inline styles an unroll sets on its surface, all cleared when it settles. */
+const UNROLL_INLINE = [
+  'width',
+  'height',
+  'opacity',
+  'align-items',
+  'justify-content',
+  'right',
+  'bottom',
+];
+
+/**
+ * Positions a fixed surface from its right or bottom edge instead of its left or top, keeping that
+ * edge exactly where it is: one measured correction absorbs any scrollbar or containing-block offset.
+ */
+function holdEdge(el: HTMLElement, edge: 'right' | 'bottom', at: number): void {
+  const viewport = edge === 'right' ? window.innerWidth : window.innerHeight;
+  const start = edge === 'right' ? 'left' : 'top';
+  el.style.setProperty(start, 'auto');
+  el.style.setProperty(edge, `${viewport - at}px`);
+  const drawn = el.getBoundingClientRect()[edge];
+  el.style.setProperty(edge, `${viewport - at + (drawn - at)}px`);
+}
+
+/** The left and top the positioner gave a surface, kept while an unroll repositions it. */
 const latestRest = new WeakMap<HTMLElement, { left: string; top: string }>();
 
 /** Holds the surface's content at its resting width so text never reflows while the box resizes. */
@@ -195,9 +205,10 @@ function pinContent(el: HTMLElement): () => void {
  *   sliver of its height to its own size, fading in, and folds back into that corner on close.
  * - Its content keeps its resting width and place throughout, so the box reveals the rows rather than
  *   carrying or squashing them.
- * - Size and position share one `popover` spring (unless `spring` is given), so the corner stays fixed
- *   through the spring's overshoot; a reopen mid-close starts over. No transform is used, so the
- *   settled surface draws exactly as its last frame did.
+ * - Only width and height move, on one `popover` spring (unless `spring` is given): the surface is
+ *   positioned from the corner's own edges while it unrolls, so that corner and the rows against it
+ *   never move, through the overshoot and as it settles. No transform is used, so the settled surface
+ *   draws exactly as its last frame did. A reopen mid-close starts over.
  * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
  * @consumers `PopoverPortal` (`bloomMotion="dropdown"`), `GlassPopover` (`openMotion="dropdown"`)
  */
@@ -213,15 +224,16 @@ export function animateOriginDropdown(
   if (!triggerRect || triggerRect.width <= 0 || triggerRect.height <= 0) {
     return animateOriginBloom(el, options);
   }
-  // Measure the resting box: end a running unroll (and any size it kept inline) first, then
+  // Measure the resting box: end a running unroll (and anything it kept inline) first, then
   // start from the trigger again, since a box caught mid-close has no size worth keeping.
-  stopMotionProps(el, ['width', 'height', 'left', 'top', 'opacity']);
+  stopMotionProps(el, ['width', 'height', 'opacity']);
   const rest = latestRest.get(el) ?? { left: el.style.left, top: el.style.top };
-  for (const prop of ['width', 'height', 'opacity', 'align-items', 'justify-content']) {
-    el.style.removeProperty(prop);
-  }
-  el.style.left = rest.left;
-  el.style.top = rest.top;
+  const settleAtRest = (box: HTMLElement): void => {
+    for (const prop of UNROLL_INLINE) box.style.removeProperty(prop);
+    box.style.left = rest.left;
+    box.style.top = rest.top;
+  };
+  settleAtRest(el);
   latestRest.delete(el);
   el.removeAttribute(DROPDOWN_UNROLLING_ATTR);
   const rect = el.getBoundingClientRect();
@@ -230,24 +242,24 @@ export function animateOriginDropdown(
   const spring = options.spring ?? 'popover';
   el.setAttribute(DROPDOWN_UNROLLING_ATTR, 'true');
   latestRest.set(el, rest);
-  // The box springs open from that corner while its content, pinned to the same corner by the
-  // box's own alignment, stays where it will rest: the box reveals the rows instead of carrying
-  // them, and nothing is transformed, so the last frame and the resting page draw the same pixels.
-  if (fromRight) el.style.alignItems = 'flex-end';
-  if (fromBottom) el.style.justifyContent = 'flex-end';
+  // Hold the corner's own edges still by positioning from them (right instead of left, bottom
+  // instead of top), so only width and height move. Moving an edge and resizing at once rounds
+  // two values to the pixel grid on every frame, which jiggles the rows as the spring settles.
+  // The content sits against the same corner through the box's own alignment.
+  el.style.width = to.width;
+  el.style.height = to.height;
+  if (fromRight) {
+    el.style.alignItems = 'flex-end';
+    holdEdge(el, 'right', rect.right);
+  }
+  if (fromBottom) {
+    el.style.justifyContent = 'flex-end';
+    holdEdge(el, 'bottom', rect.bottom);
+  }
   const frames: MotionKeyframes = {
     width: [from.width, to.width],
     height: [from.height, to.height],
-    left: [from.left, to.left],
-    top: [from.top, to.top],
     opacity: [0, 1],
-  };
-  const settleAtRest = (box: HTMLElement): void => {
-    for (const prop of ['width', 'height', 'opacity', 'align-items', 'justify-content']) {
-      box.style.removeProperty(prop);
-    }
-    box.style.left = rest.left;
-    box.style.top = rest.top;
   };
   const handle = options.open
     ? motionAnimate(el, frames, { spring, settle: settleAtRest })
