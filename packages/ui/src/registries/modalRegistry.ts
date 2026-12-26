@@ -11,14 +11,25 @@ export type ModalSize = ModalShellSize;
 /** `default` pads and scrolls the body; `split` gives the body edge-to-edge ownership of its layout; `flush` does so below a visible header; `bare` has neither header nor close control. */
 export type ModalLayout = ModalShellLayout;
 
+/** Every modal id the app registers itself, plus reserved ones; see `BUILT_IN_PANE_KINDS`. */
+export const BUILT_IN_MODAL_IDS = [
+  'command-palette',
+  'settings-hub',
+  'confirm-gate',
+  'confirm-rewind',
+  'github-attach',
+  'import-chats',
+  'profile-busy',
+  'engine-reconnecting',
+  'custom-provider-wizard',
+  'onboarding',
+] as const;
+
+/** A modal id the app registers itself. */
+export type BuiltInModalId = (typeof BUILT_IN_MODAL_IDS)[number];
+
 /** Built-in and extensible modal identifiers. */
-export type ModalId =
-  | 'command-palette'
-  | 'settings-hub'
-  | 'confirm-gate'
-  | 'custom-provider-wizard'
-  | 'onboarding'
-  | (string & {});
+export type ModalId = BuiltInModalId | (string & {});
 
 /** Props passed to every modal component rendered inside `<ModalHost />`. */
 export interface ModalComponentProps<TPayload = unknown> {
