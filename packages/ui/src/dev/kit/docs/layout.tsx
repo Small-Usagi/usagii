@@ -122,10 +122,13 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         });
       };
 
-      return (
-        <div class="rounded-panel border border-solid border-border-subtle bg-bg-subtle overflow-hidden">
+      const pane = (fill: boolean) => (
+        <div
+          data-tab-style={fill ? 'fill' : undefined}
+          class="rounded-panel border border-solid border-border-subtle bg-bg-subtle overflow-hidden"
+        >
           <PaneTabBar
-            ariaLabel="Workspace pane tabs"
+            ariaLabel={fill ? 'Workspace pane tabs, fill only' : 'Workspace pane tabs'}
             tabs={tabs()}
             activeTabId={activeId()}
             spawnEntries={spawnEntries}
@@ -138,6 +141,21 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
             Active tab: <span class="font-code text-fg-primary">{activeId()}</span> — hover any tab
             icon to reveal its close button, or click{' '}
             <span class="font-code text-fg-primary">+</span>.
+          </div>
+        </div>
+      );
+
+      return (
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-2">
+            <span class="text-caption text-fg-muted">Today: outlined active tab</span>
+            {pane(false)}
+          </div>
+          <div class="flex flex-col gap-2">
+            <span class="text-caption text-fg-muted">
+              Mock: fill-only tabs (no lines; the bar is one step darker)
+            </span>
+            {pane(true)}
           </div>
         </div>
       );

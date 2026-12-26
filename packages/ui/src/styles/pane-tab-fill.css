@@ -1,0 +1,24 @@
+/*
+ * Mock (kit only): fill-only pane tabs. Under `[data-tab-style="fill"]` the tab strip draws no lines at
+ * all: the bar sits one surface step darker than the pane's content, and the active tab takes the
+ * content's own fill, so it reads as the top of the page below it. Only fills meet, so no hairline has
+ * to join another one. The outward foot curves stay, as fills.
+ */
+[data-tab-style="fill"] .ura-pane-tab-bar {
+  --ura-tab-active-bg: var(--ura-bg-canvas);
+  background: var(--ura-bg-surface);
+}
+
+[data-tab-style="fill"] .ura-pane-tab-bar.ura-divider-b {
+  box-shadow: none;
+}
+
+[data-tab-style="fill"] .ura-pane-tab-bar .ura-strip-tab[data-active="true"],
+[data-tab-style="fill"] .ura-pane-tab-bar .ura-strip-tab:first-child[data-active="true"] {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+[data-tab-style="fill"] .ura-pane-tab-bar .ura-strip-tab[data-active="false"]:hover {
+  box-shadow: none;
+}
