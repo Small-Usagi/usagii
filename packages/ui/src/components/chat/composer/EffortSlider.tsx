@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { type DetentOption, DetentSlider } from '../../../primitives/controls/DetentSlider';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { clampEffortIndex, EFFORT_LEVELS, effortIdAt, effortMeta } from './effort-levels';
 
 export interface EffortSliderProps {

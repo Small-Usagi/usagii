@@ -420,10 +420,7 @@ export function runUiTokenChecks(rootDir: string): TokenViolation[] {
   const resolvedRoot = resolve(rootDir);
   const violations: TokenViolation[] = [];
   const featuresDir = join(resolvedRoot, 'packages/ui/src/features');
-  const primitiveDirs = [
-    join(resolvedRoot, 'packages/ui/src/primitives'),
-    join(resolvedRoot, 'packages/ui/src/components/primitives'),
-  ];
+  const primitiveDirs = [join(resolvedRoot, 'packages/ui/src/primitives')];
 
   for (const filePath of collectFiles(featuresDir, ['.ts', '.tsx', '.css'])) {
     const rel = toPosixRelative(resolvedRoot, filePath);

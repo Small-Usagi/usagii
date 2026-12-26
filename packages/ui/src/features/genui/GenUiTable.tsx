@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { Badge } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { stripInlineBadgeMarkup } from '../../lib/inline-badges';
+import { Badge } from '../../primitives';
 import { Pagination } from '../../primitives/controls/Pagination';
 import { DataTable, type DataTableSort } from '../../primitives/genui/DataTable';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface GenUiTableProps {
   readonly title?: string;

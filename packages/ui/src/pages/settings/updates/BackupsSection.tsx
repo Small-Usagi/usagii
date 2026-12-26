@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { BackupEntry, BackupReason, BackupSettings } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, SegmentedControl, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey, SupportedLocale } from '../../../i18n/types';
 import { useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../../lib/file-picker';
 import { formatSize, formatWhen } from '../../../lib/update-status';
+import { Button, SegmentedControl, usePrimitiveTranslate } from '../../../primitives';
 import { IconButton, NumberStepper } from '../../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {

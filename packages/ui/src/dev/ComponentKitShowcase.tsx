@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { PrimitiveI18nProvider } from '../components/primitives/shared';
 import { createI18n } from '../i18n/catalog';
 import {
   Badge,
@@ -13,6 +12,7 @@ import {
   VerticalTabList,
 } from '../primitives';
 import { Search, Sparkles } from '../primitives/icon';
+import { PrimitiveI18nProvider } from '../primitives/shared';
 import { ComponentDocPage } from './kit/ComponentDocPage';
 import { animationDocs } from './kit/docs/animations';
 import { auditDocs } from './kit/docs/audit';

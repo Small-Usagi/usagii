@@ -9,7 +9,6 @@ import {
 } from '@usagii/shared';
 import { createRoot, createSignal } from 'solid-js';
 import { ComposerAttachMenu } from '../src/components/chat/composer/ComposerAttachMenu';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { bindComposerMentionProviders } from '../src/features/composer/bind-mention-providers';
 import {
   applyArgumentDefaults,
@@ -43,6 +42,7 @@ import {
   undo,
   unwrapMentionPart,
 } from '../src/lib/ordered-draft';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createMentionProviderRegistry } from '../src/registries/mentionRegistry';
 import { createSlashCommandRegistry } from '../src/registries/slashCommandRegistry';
 

@@ -6,8 +6,7 @@ import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
   setPopoverOverlayActive,
-} from '../../primitives/modal/modal-overlay-bridge';
-import { createPopoverBloom, PopoverPortal } from '../../primitives/overlay/PopoverPortal';
+} from '../modal/modal-overlay-bridge';
 import {
   clampFloatingPopover,
   createPrimitiveId,
@@ -16,7 +15,8 @@ import {
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
-} from './shared';
+} from '../shared';
+import { createPopoverBloom, PopoverPortal } from './PopoverPortal';
 
 /**
  * Action entry rendered inside {@link Menu}.
@@ -93,7 +93,13 @@ function findNextEnabledIndex(
 }
 
 /**
- * Frosted floating action menu with pill trigger, roving focus, and trigger focus restoration.
+ * @primitive Menu
+ * @invariants
+ * - Frosted floating action menu (`role="menu"`) with a pill trigger (`aria-haspopup`, `aria-expanded`), roving
+ *   focus, `PopoverPortal` bloom placement (`placement`, `align`, optional `concentric` corners) and trigger
+ *   focus restoration.
+ * - The base layer under `<GlassMenu />`: features use `GlassMenu`, which adds the glass variants and danger rows.
+ * @consumers `<GlassMenu />`
  */
 export function Menu(props: MenuProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);

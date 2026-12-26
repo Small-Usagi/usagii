@@ -9,7 +9,6 @@ import {
   HarnessSwitchDivider,
   harnessSwitchBetween,
 } from '../src/components/chat/timeline/ContextDividers';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import {
   type ChatSession,
@@ -18,6 +17,7 @@ import {
   parseRowsIntoTurns,
 } from '../src/lib/chat-session';
 import { type ProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const T1 = '00000000-0000-4000-8000-0000000000b1';
 const T2 = '00000000-0000-4000-8000-0000000000b2';

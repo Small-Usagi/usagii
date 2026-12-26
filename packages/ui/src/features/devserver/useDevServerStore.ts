@@ -4,7 +4,7 @@ import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
 
 /**
- * @primitive useDevServerStore (`packages/ui/src/features/devserver/useDevServerStore.ts`)
+ * @feature useDevServerStore (`packages/ui/src/features/devserver/useDevServerStore.ts`)
  * @invariants
  * - Solid 2.0 imperative store (`EXTERNAL_STORE_SIGNAL` + `syncFlush`) managing per-worktree
  *   `DevTarget[]` state from `dev_server_detected`, `dev_server_ready`, and `dev_server_stopped`.

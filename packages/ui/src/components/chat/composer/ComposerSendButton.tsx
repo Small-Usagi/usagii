@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { SendQueueMode } from '@usagii/shared';
 import { Show } from 'solid-js';
 import { ArrowRight, ArrowUp, Queue, Square } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface ComposerSendButtonProps {
   readonly activeOpenTurnId: string | null;

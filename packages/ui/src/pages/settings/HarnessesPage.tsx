@@ -14,7 +14,6 @@ import {
   runsOnKeysOnly,
 } from '@usagii/shared';
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
@@ -23,6 +22,7 @@ import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
+import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {

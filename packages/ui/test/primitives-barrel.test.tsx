@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { createI18n, translate } from '../src/i18n/catalog';
+import type { SupportedLocale } from '../src/i18n/types';
 import {
   Badge,
   Button,
   Checkbox,
-  Dialog,
   Input,
   List,
   Menu,
@@ -17,9 +18,7 @@ import {
   Tabs,
   Tooltip,
   VirtualList,
-} from '../src/components/primitives';
-import { createI18n, translate } from '../src/i18n/catalog';
-import type { SupportedLocale } from '../src/i18n/types';
+} from '../src/primitives';
 
 const EXPECTED_EXPORTS = [
   Button,
@@ -35,7 +34,6 @@ const EXPECTED_EXPORTS = [
   Tooltip,
   Menu,
   Sheet,
-  Dialog,
   PrimitiveI18nProvider,
 ] as const;
 
@@ -128,9 +126,6 @@ describe('primitives barrel export and 4-locale live rendering', () => {
           <Sheet id="barrel-sheet" open title="Sheet Title" onClose={() => {}}>
             <div>Sheet body</div>
           </Sheet>
-          <Dialog id="barrel-dialog" open title="Dialog Title" onClose={() => {}}>
-            <div>Dialog body</div>
-          </Dialog>
         </div>
       </PrimitiveI18nProvider>
     ));
@@ -154,7 +149,7 @@ describe('primitives barrel export and 4-locale live rendering', () => {
       expect(container.querySelector(`button[aria-label="${clearLabel}"]`)).not.toBeNull();
 
       const closeLabel = translate(locale, 'primitive.close');
-      expect(container.querySelectorAll(`button[aria-label="${closeLabel}"]`).length).toBe(2);
+      expect(container.querySelectorAll(`button[aria-label="${closeLabel}"]`).length).toBe(1);
 
       expect(document.getElementById('barrel-input')).toBe(initialInput);
     }

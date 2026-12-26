@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
 import { ComposerInlineEditor } from '../src/components/chat/composer/ComposerInlineEditor';
 import { MentionChipPopover } from '../src/components/chat/composer/MentionChipPopover';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import {
   createOrderedDraft,
@@ -12,6 +11,7 @@ import {
   insertMentionAt,
   setMentionResolution,
 } from '../src/lib/ordered-draft';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(cleanup);
 

@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
+import { Button } from '../../../primitives/controls/Button';
 import {
   BrainIcon,
   Check,
@@ -30,8 +31,7 @@ import {
   ShimmerText,
   StreamingText,
 } from '../../../primitives/motion';
-import { Button } from '../../primitives';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { useChatDetail } from '../chat-detail';
 import { SettingsChangeView, settingsChangeTitle } from '../SettingsChangeView';
 import { CommandDetail, ToolCard } from './ToolCard';

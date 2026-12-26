@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { OptionalToolSpec, OptionalToolStatus } from '@usagii/shared';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
-import { Button, Input, Switch } from '../components/primitives';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { createBrowserSettings } from '../lib/browser-settings';
 import { cn } from '../lib/cn';
 import type { OptionalToolsSessionIpc } from '../lib/engine-ipc';
+import { Button, Input, Switch } from '../primitives';
 import { PropertyGroup, PropertyRow } from '../primitives/form';
 import { useLeaveGuard } from '../primitives/tabs';
 

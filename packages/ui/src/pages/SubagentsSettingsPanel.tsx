@@ -35,15 +35,6 @@ import { effortIdAt, effortIndexOf } from '../components/chat/composer/effort-le
 import { HarnessIcon } from '../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';
 import type { PickerHarness } from '../components/chat/composer/ModelHarnessStrip';
-import {
-  Badge,
-  Input,
-  Select,
-  type SelectOption,
-  Switch,
-  Textarea,
-} from '../components/primitives';
-import { PrimitiveErrorNote, PrimitiveStatusNote } from '../components/primitives/shared';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HarnessPickerPreferences } from '../lib/composer-preferences';
@@ -60,6 +51,7 @@ import {
   type SubagentSettingsSaveResult,
   type SubagentSettingsStore,
 } from '../lib/subagent-settings';
+import { Badge, Input, Select, type SelectOption, Switch, Textarea } from '../primitives';
 import { DashedAddButton } from '../primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../primitives/controls/HoldToConfirmButton';
 import { IconButton } from '../primitives/controls/IconButton';
@@ -92,6 +84,7 @@ import {
 import { ListDetailHost, type ListDetailItem } from '../primitives/list-detail';
 import { GlassPopover } from '../primitives/overlay/GlassPopover';
 import { ReorderList } from '../primitives/reorder/ReorderList';
+import { PrimitiveErrorNote, PrimitiveStatusNote } from '../primitives/shared';
 
 type SubagentHarnessInfo = Pick<
   HarnessSummary,

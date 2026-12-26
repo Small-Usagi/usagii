@@ -24,8 +24,7 @@ export interface SplitterProps {
 /**
  * @primitive Splitter
  * @invariants
- * - Lives in `components/primitives/` (outside `src/primitives/`) but is the only resize divider used by layout hosts;
- *   zero `features/*` imports. Focusable native `<hr>` (implicit separator role, `aria-value*`) with keyboard steps
+ * - The only resize divider used by layout hosts; zero `features/*` imports. Focusable native `<hr>` (implicit separator role, `aria-value*`) with keyboard steps
  *   (`step` / `shiftStep`), double-click reset (`onReset`), pointer drag (`resolvePointerValue`) and `onChange(next, commit)`; `data-dragging` while dragging.
  * - Three closed modes: default (`w-1` / `h-1` strip lit by `--element-fill-*` on hover/focus), `seam` (zero-width:
  *   `8px` grab area overlapping both neighbours via `-mx-1` / `-my-1`), and `gutter` (`8px` `w-2` / `h-2` recessed gap

@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import type { SupportedLocale } from '../../../i18n/types';
 import {
   formatDate,
@@ -9,7 +8,7 @@ import {
   type UpdateMoment,
   type UpdateStatus,
 } from '../../../lib/update-status';
-import { MoonProgress } from '../../../primitives';
+import { Button, MoonProgress, usePrimitiveTranslate } from '../../../primitives';
 import { Clock, Download, ExternalLink, RefreshCw, type Sun, X } from '../../../primitives/icon';
 import { hasNotes, ReleaseNotes } from './ReleaseNotes';
 

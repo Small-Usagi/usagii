@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { type QueuedFollowUpItem, readAnnotationTokens } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { promptWithNames } from '../../lib/sent-references';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { ArrowRight, PencilLine, Queue, Trash2 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 /** Display text of a queued prompt: the user's words without the composer envelope blocks. */
 export function queuedPromptDisplay(prompt: string): string {
@@ -21,7 +21,7 @@ export interface QueuedFollowUpStripProps {
 }
 
 /**
- * @primitive QueuedFollowUpStrip
+ * @feature QueuedFollowUpStrip
  * @invariants
  * - Renders ONLY queued follow-up items (`mode === 'queue' && status === 'queued'`); pending steer items render inline in `<Timeline />` and consumed/cancelled items are hidden.
  * - Sits inside the composer box, at the top above the editor (`.ura-cmp-queue`), so it never stacks with the plan dock on the shell's edge. Uses only `usagii` primitives (`<PillButton />`, Hugeicons `<Icon />`) and semantic `--ura-*` tokens.

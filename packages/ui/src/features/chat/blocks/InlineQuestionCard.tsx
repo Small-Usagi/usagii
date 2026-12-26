@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { InlineQuestionOption } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
-import { Badge, Input } from '../../../components/primitives';
-import { usePrimitiveTranslate } from '../../../components/primitives/shared';
+import { Badge, Input } from '../../../primitives';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import { Check, MessageSquare } from '../../../primitives/icon';
 import { CollapsibleCard } from '../../../primitives/inline-block/CollapsibleCard';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { InlineBlockComponentProps } from '../../../registries/inlineBlockRegistry';
 
 export interface InlineQuestionAnswer {

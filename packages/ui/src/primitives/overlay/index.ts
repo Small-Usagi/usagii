@@ -19,6 +19,7 @@ export {
   type ToastTone,
   toast,
 } from './GlassToastHost';
+export { Menu, type MenuItem, type MenuProps } from './Menu';
 export {
   getSurfaceIntersection,
   notifyNativeSurfaceMoved,
@@ -38,4 +39,5 @@ export {
   PopoverPortal,
   type PopoverPortalProps,
 } from './PopoverPortal';
+export { Sheet, type SheetProps } from './Sheet';
 export { Tooltip, type TooltipProps, type TooltipTriggerProps } from './Tooltip';

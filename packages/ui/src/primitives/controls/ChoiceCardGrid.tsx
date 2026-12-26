@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { isInstantMotion, motionAnimate, stopMotion } from '../motion';
+import type { SemanticTone } from '../types';
 
 /** Current translate of an element's transform, for starting a slide where it visually is. */
 export function currentTranslateXY(el: HTMLElement): { x: number; y: number } {
@@ -28,7 +29,7 @@ export function currentTranslateXY(el: HTMLElement): { x: number; y: number } {
 }
 
 /** Tones a {@link ChoiceCardBadge} may take. */
-export type ChoiceCardBadgeTone = 'neutral' | 'info' | 'success';
+export type ChoiceCardBadgeTone = Extract<SemanticTone, 'neutral' | 'info' | 'success'>;
 
 /** A status badge shown under a card's description. */
 export interface ChoiceCardBadge {

@@ -23,16 +23,11 @@ import {
   permissionIcon,
   permissionOptions,
 } from '../../components/chat/composer/permission-options';
-import {
-  Button,
-  SegmentedControl,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
+import { Button, SegmentedControl, Switch, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,

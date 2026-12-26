@@ -35,6 +35,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
@@ -57,8 +58,7 @@ import {
   X,
 } from '../../primitives/icon';
 import { LiveStatusPill } from '../../primitives/motion';
-import { Button } from '../primitives';
-import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import type { ComposerModelSource } from './Composer';
 import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
@@ -156,7 +156,7 @@ export interface SideChatPaneProps {
 }
 
 /**
- * @primitive SideChatPane
+ * @feature SideChatPane
  * @invariants
  * - Domain view mounted strictly inside `shellRightPaneRegistry` (`'side-chat'`, `chat` non-main fallback);
  *   owns zero pane shell, tab strip, or resize chrome — `<RightSplitHost />` + `<PaneTabBar />` provide those.

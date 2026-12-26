@@ -2,11 +2,11 @@
 import type { JSX } from '@solidjs/web';
 import type { HarnessSummary } from '@usagii/shared';
 import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import { getWslHarnessCommands, wslCommand } from '../../lib/harness-icon-catalog';
 import { type AboutDetails, detailsOf, reportUrl } from '../../lib/report-link';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { GuideStep } from './shared/GuideStep';
 

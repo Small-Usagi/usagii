@@ -2,13 +2,13 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { Eye, EyeOff, X } from '../../primitives/icon';
+import { Eye, EyeOff, X } from '../icon';
 import {
   createPrimitiveId,
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
-} from './shared';
+} from '../shared';
 
 /**
  * Props for {@link Input}.

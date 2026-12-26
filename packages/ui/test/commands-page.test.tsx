@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { AppCommand } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { CommandsPage } from '../src/pages/settings/CommandsPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

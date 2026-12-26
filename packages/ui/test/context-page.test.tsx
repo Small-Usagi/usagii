@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { type ContextSettings, type ContextStats, DEFAULT_CONTEXT_SETTINGS } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { ContextSession } from '../src/lib/context-session';
 import { ContextPage } from '../src/pages/settings/ContextPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

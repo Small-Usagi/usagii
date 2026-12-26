@@ -7,11 +7,11 @@ import {
   settingsChangeTitle,
 } from '../../components/chat/SettingsChangeView';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
-import { Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
+import { Button } from '../../primitives';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
 import { FileTypeIcon, GitCommitHorizontal } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mergeStatements } from '@openuidev/lang-core';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { For, flush } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import {
   buildMockCanvasCsp,
   compileMockSrcdoc,
@@ -20,6 +19,7 @@ import { createI18n } from '../src/i18n/catalog';
 import type { GenUiBlockState } from '../src/lib/genui-store';
 import { createMockPreviewController } from '../src/lib/mock-preview-controller';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { type RightPaneColumnState, RightSplitHost } from '../src/primitives/split-pane';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
 

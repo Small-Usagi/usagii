@@ -13,6 +13,7 @@ import {
   parseMcpConfig,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, Match, Show, Switch as Switcher } from 'solid-js';
+import { useAppRpc } from '../../lib/app-rpc';
 import {
   Button,
   Checkbox,
@@ -20,8 +21,7 @@ import {
   Select,
   Textarea,
   usePrimitiveTranslate,
-} from '../../components/primitives';
-import { useAppRpc } from '../../lib/app-rpc';
+} from '../../primitives';
 import { DashedAddButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {

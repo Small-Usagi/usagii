@@ -6,8 +6,8 @@ import {
   RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
-import { Input, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { Input, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyRow } from '../../../primitives/form';
 import { Home } from '../../../primitives/icon';
 import { rowIcon } from './SettingsRows';

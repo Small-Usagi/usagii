@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { Menu, type MenuItem, type MenuProps } from '../../components/primitives/Menu';
+import { Menu, type MenuItem, type MenuProps } from './Menu';
 
 export type GlassMenuItem = MenuItem;
 export type GlassMenuVariant = 'default' | 'ghost';

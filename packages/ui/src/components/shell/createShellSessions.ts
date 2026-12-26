@@ -114,6 +114,7 @@ import { plansLeftOff } from '../../pages/settings/providers/provider-data';
 import type { RepoRoles } from '../../pages/settings/subagents/ImportRolesPage';
 import { formatForDisplay } from '../../primitives/hotkeys';
 import { isInstantMotion } from '../../primitives/motion';
+import { spawnToast, TOAST_DURATION_MS } from '../../primitives/shared';
 import {
   createTerminalProfileRegistry,
   inlineBlockRegistry,
@@ -125,7 +126,6 @@ import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
 import { readStoredMap } from '../chat/ThreadSidebar';
-import { spawnToast, TOAST_DURATION_MS } from '../primitives/shared';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
 /** `/spawn:` approval polling cadence, and how long to poll before the run is first seen. */

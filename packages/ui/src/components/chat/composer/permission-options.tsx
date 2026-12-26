@@ -28,7 +28,7 @@ export function permissionIcon(level: ChatPermission): JSX.Element {
 }
 
 /**
- * @primitive permissionOptions & permissionIcon
+ * @feature permissionOptions & permissionIcon
  * @invariants The one list of permission levels a user picks from, strictest first, with their text, glyph and color.
  *   `read_only` is never offered: that is an agent's setting. Pass saved levels through `chatPermission` first.
  * @consumers `<Composer />`, `<SideChatPane />`, `ProjectPage`, `AgentsPage`

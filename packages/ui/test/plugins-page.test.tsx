@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { PluginItem } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { PluginsPage } from '../src/pages/settings/PluginsPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

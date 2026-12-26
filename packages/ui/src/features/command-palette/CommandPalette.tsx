@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
   CommandEmpty,
   CommandGroup,
@@ -23,6 +22,7 @@ import {
   SquareTerminal,
   Sun,
 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import type { ModalComponentProps } from '../../registries/modalRegistry';
 
@@ -94,7 +94,7 @@ function PaletteRow(props: {
 const ICON = 'stroke-icon w-3.5 h-3.5 shrink-0';
 
 /**
- * @primitive CommandPalette (feature view registered as `command-palette` in `ModalRegistry`)
+ * @feature CommandPalette (feature view registered as `command-palette` in `ModalRegistry`)
  * @invariants
  * - Mounted strictly inside `<ModalHost />` / `<ModalShell size="palette" />` so opening automatically
  *   signals `setModalOverlayActive(true)` for WebView2 snapshot/hide coordination.

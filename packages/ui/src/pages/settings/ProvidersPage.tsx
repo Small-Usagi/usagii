@@ -22,11 +22,11 @@ import {
   Show,
   Switch as Switcher,
 } from 'solid-js';
-import { Badge, Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
+import { Badge, Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';

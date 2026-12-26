@@ -1,4 +1,4 @@
-import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
+import { POPOVER_ITEM_BASE_CLASS } from '../shared';
 
 /**
  * Closed recipes for {@link UnstyledButton}. Each recipe is a domain-free structural/visual role;

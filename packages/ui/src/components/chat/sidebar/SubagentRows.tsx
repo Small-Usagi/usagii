@@ -4,7 +4,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { Bot, CircleCheck, X } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface SubagentRowsProps {
   /** Id of the nested list, named by the session row's disclosure pill (`aria-controls`). */

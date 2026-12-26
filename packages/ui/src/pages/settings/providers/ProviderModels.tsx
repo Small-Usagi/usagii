@@ -14,9 +14,9 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { Button, Input, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import type { ProviderSession } from '../../../lib/provider-session';
+import { Button, Input, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Brain,

@@ -8,8 +8,8 @@ import {
   USAGII_CANONICAL_TOOL_IDS,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Select, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { Select, usePrimitiveTranslate } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls';
 import { DashedAddButton } from '../../../primitives/controls/DashedAddButton';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';

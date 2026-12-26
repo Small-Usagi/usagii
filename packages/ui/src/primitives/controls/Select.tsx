@@ -2,16 +2,14 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { Plus, Search } from '../../primitives/icon';
+import { Plus, Search } from '../icon';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
   setPopoverOverlayActive,
-} from '../../primitives/modal/modal-overlay-bridge';
-import { createPopoverBloom, PopoverPortal } from '../../primitives/overlay/PopoverPortal';
+} from '../modal/modal-overlay-bridge';
+import { createPopoverBloom, PopoverPortal } from '../overlay/PopoverPortal';
 import {
-  CheckIcon,
-  ChevronDownIcon,
   clampFloatingPopover,
   createPrimitiveId,
   POPOVER_ITEM_BASE_CLASS,
@@ -20,7 +18,8 @@ import {
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
-} from './shared';
+} from '../shared';
+import { CheckIcon, ChevronDownIcon } from '../shared-icons';
 
 /**
  * Option entry rendered inside {@link Select}.

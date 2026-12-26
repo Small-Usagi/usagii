@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import { EffortSlider, type EffortSliderProps } from './EffortSlider';
 import {

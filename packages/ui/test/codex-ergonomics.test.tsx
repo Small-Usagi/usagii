@@ -4,8 +4,6 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { SendQueueMode, ThreadListItem } from '@usagii/shared';
 import { Composer } from '../src/components/chat/Composer';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { GlobalGlassTooltip, GlobalToastStack } from '../src/components/primitives/shared';
 import {
   type InlineDiffPayload,
   type InlineQuestionPayload,
@@ -19,6 +17,11 @@ import { createOrderedDraft } from '../src/lib/ordered-draft';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { ChatWorkspace } from '../src/pages/ChatWorkspace';
 import { InlineBlockHost } from '../src/primitives';
+import {
+  GlobalGlassTooltip,
+  GlobalToastStack,
+  PrimitiveI18nProvider,
+} from '../src/primitives/shared';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { makeBaseChatSession } from './helpers/chat-session';
 import { waitForCondition } from './helpers/timing';

@@ -3,12 +3,12 @@ import { createEffect, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
 import {
-  CloseIcon,
   createPrimitiveId,
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
-} from './shared';
+} from '../shared';
+import { CloseIcon } from '../shared-icons';
 
 /**
  * Props for {@link Sheet}.
@@ -32,7 +32,14 @@ export interface SheetProps {
 }
 
 /**
- * Non-modal frosted floating side sheet that keeps background streaming and workspace controls interactive.
+ * @primitive Sheet
+ * @deprecated For new side panels use `<PaneAside />` (in a pane) or `<SecondaryDrawerHost />` (left rail),
+ *   which take part in the workspace layout; `Sheet` floats over it uncoordinated.
+ * @invariants
+ * - Non-modal frosted floating side sheet (`<dialog open>`, `aria-modal="false"`) that keeps background streaming
+ *   and workspace controls interactive; title and description are linked by ARIA, and Escape or the localized
+ *   Close button calls `onClose`.
+ * @consumers `BrowserPreviewPanel` (preview inspector)
  */
 export function Sheet(props: SheetProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);

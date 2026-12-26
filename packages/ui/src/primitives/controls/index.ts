@@ -28,6 +28,7 @@ export {
   STANDARD_BUTTON_SIZES,
   type StandardButtonSize,
 } from './Button';
+export { Checkbox, type CheckboxProps } from './Checkbox';
 export {
   CheckboxRowList,
   type CheckboxRowListProps,
@@ -77,6 +78,7 @@ export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
 export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
 export { FilePickButton, type FilePickButtonProps } from './FilePickButton';
+export { FloatingScrollbar } from './FloatingScrollbar';
 export {
   createFileDropTarget,
   type FileDragEvent,
@@ -126,5 +128,6 @@ export {
 } from './SplitMenuButton';
 export { SubpageBackButton, type SubpageBackButtonProps } from './SubpageBackButton';
 export { TagChipInput, type TagChipInputProps } from './TagChipInput';
+export { Textarea, type TextareaProps } from './Textarea';
 export { UnstyledButton, type UnstyledButtonProps } from './UnstyledButton';
 export { UnstyledInput, type UnstyledInputProps } from './UnstyledInput';

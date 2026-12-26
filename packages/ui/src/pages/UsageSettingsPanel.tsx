@@ -1,8 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { resolveUsageMeterItems } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Switch } from '../components/primitives';
-import { PrimitiveErrorNote, PrimitiveStatusNote } from '../components/primitives/shared';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type {
@@ -10,8 +8,10 @@ import type {
   UsageRailSettingsError,
   UsageRailSettingsStore,
 } from '../lib/usage-rail-settings';
+import { Badge, Switch } from '../primitives';
 import { PropertyGroup, PropertyRow } from '../primitives/form';
 import { ReorderList } from '../primitives/reorder';
+import { PrimitiveErrorNote, PrimitiveStatusNote } from '../primitives/shared';
 import type { UsageMeterRegistration } from '../registries';
 
 export interface UsageSettingsPanelProps {

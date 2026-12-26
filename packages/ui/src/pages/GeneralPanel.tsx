@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../components/primitives';
 import type { AppearanceSession } from '../lib/appearance-session';
 import type { DesktopSettingsPort } from '../lib/desktop-settings';
 import type { ThreadTitleSettingsStore } from '../lib/thread-title-settings';
+import { SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../primitives';
 import {
   PropertyGroup,
   PropertyIcon,

@@ -5,12 +5,12 @@ import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   type SubagentOrchestrationSettings,
 } from '@usagii/shared';
-import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from '../src/lib/subagent-settings';
 import { SubagentsSettingsPanel } from '../src/pages/SubagentsSettingsPanel';
 import { DashedAddButton } from '../src/primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../src/primitives/controls/HoldToConfirmButton';
 import { truncateMiddleText } from '../src/primitives/controls/MiddleTruncate';
+import { GlobalGlassTooltip } from '../src/primitives/shared';
 
 function makeMemoryStorage() {
   const map = new Map<string, string>();

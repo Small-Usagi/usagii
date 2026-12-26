@@ -2,9 +2,9 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
 import { useChatDetail } from '../../../components/chat/chat-detail';
 import { CommandDetail, ToolCard } from '../../../components/chat/thinking/ToolCard';
-import { usePrimitiveTranslate } from '../../../components/primitives/shared';
 import type { HydratedAutoVerifyReceipt } from '../../../lib/chat-session';
 import { Check, ShieldAlert, ShieldCheck, X } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,

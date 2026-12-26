@@ -1,9 +1,9 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { genuiDocs } from '../src/dev/kit/docs/genui';
 import { createI18n } from '../src/i18n/catalog';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => cleanup());
 

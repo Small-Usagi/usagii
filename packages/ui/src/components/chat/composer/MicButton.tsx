@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { Mic } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { Dictation } from './useDictation';
 
 export interface MicButtonProps {

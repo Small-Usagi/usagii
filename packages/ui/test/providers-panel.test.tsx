@@ -10,11 +10,11 @@ import {
   type ProviderRecord,
   unifiedApiPeerId,
 } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createEngineIpc, type ProviderSessionIpc } from '../src/lib/engine-ipc';
 import { createProviderSession } from '../src/lib/provider-session';
 import { ProvidersPanel, type ProvidersPanelProps } from '../src/pages/ProvidersPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 
 afterEach(() => {

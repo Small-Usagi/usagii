@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../components/primitives';
 import type { DesktopSettings, DesktopSettingsPort } from '../lib/desktop-settings';
+import { Button, Switch, usePrimitiveTranslate } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
 import { PropertyGroup, PropertyIcon, PropertyRow, PropertySection } from '../primitives/form';
 import { DownloadTray, Power } from '../primitives/icon';

@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal } from 'solid-js';
-import { clampFloatingPopover, POPOVER_SURFACE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
   setPopoverOverlayActive,
 } from '../modal/modal-overlay-bridge';
+import { clampFloatingPopover, POPOVER_SURFACE_CLASS } from '../shared';
 import { createPopoverBloom, PopoverPortal } from './PopoverPortal';
 
 /** Props for {@link GlassPopover}. */

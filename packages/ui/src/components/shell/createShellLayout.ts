@@ -59,10 +59,10 @@ import {
   subscribeViewportRestore,
   syncViewportFreeze,
 } from '../../primitives/motion';
+import { spawnToast } from '../../primitives/shared';
 import { type PaneKind, type RightPaneKind, slashCommandRegistry } from '../../registries';
 import type { ThreadSidebarSubagents } from '../chat/ThreadSidebar';
 import type { CompactionSummaryTarget } from '../chat/timeline/ContextDividers';
-import { spawnToast } from '../primitives/shared';
 import type { PreviewTabSessionInstance, ShellSessions } from './createShellSessions';
 
 export type DrawerPanel = LeftPanelId;

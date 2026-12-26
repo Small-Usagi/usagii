@@ -2,13 +2,13 @@
 import type { JSX } from '@solidjs/web';
 import { PROFILE_COLORS, PROFILE_ICONS, type Profile } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
-import { Badge, Button, usePrimitiveTranslate } from '../../components/primitives';
 import { switchErrorKey } from '../../features/profiles/ProfileSwitcher';
 import { PROFILE_GLYPHS, ProfileMark, ProfileTile } from '../../features/profiles/ProfileTile';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError } from '../../lib/app-rpc';
 import type { ProfileLook, ProfileLookChange, ProfileSession } from '../../lib/profile-session';
 import { SQUARE_IMAGE_TYPES, squareImage } from '../../lib/square-image';
+import { Badge, Button, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, FilePickButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { Image, ImageAdd, Pencil } from '../../primitives/icon';

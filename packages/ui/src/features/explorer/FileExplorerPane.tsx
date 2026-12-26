@@ -15,10 +15,9 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { Badge, Button, SegmentedControl } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { isMarkdownFilePath } from '../../lib/syntax-theme';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Badge, Button, SegmentedControl } from '../../primitives';
 import { PierreFileView } from '../../primitives/code';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -47,6 +46,7 @@ import {
 import { MarkdownStream } from '../../primitives/markdown';
 import { isReducedMotion, motionAnimate, ShimmerText } from '../../primitives/motion';
 import { toast } from '../../primitives/overlay/GlassToastHost';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual';
 import {
   deriveFlatTreeRows,
@@ -148,7 +148,7 @@ function scheduleIdleTask(cb: () => void): () => void {
 }
 
 /**
- * @primitive FileExplorerPane
+ * @feature FileExplorerPane
  * @invariants
  * - Feature consumer mounted in `<SecondaryDrawerHost />` (`mode="sidebar"`) and `<RightSplitHost />` (`mode="preview"` / `'combined'`).
  * - Renders a single flat visible-row model (`FlatTreeNode[]`) virtualized via `createVirtualizer` (`estimateSize: 26`, `overscan: 12`) inside `<SmartScrollArea />` with `contain: layout paint style;` on `.ura-explorer-viewport` so tree updates never reflow `Timeline.tsx`.

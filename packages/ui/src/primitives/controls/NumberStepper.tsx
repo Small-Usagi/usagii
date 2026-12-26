@@ -1,13 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import {
-  createPrimitiveId,
-  PrimitiveErrorNote,
-  PrimitiveStatusNote,
-} from '../../components/primitives/shared';
 import type { SupportedLocale } from '../../i18n/types';
 import { Minus, Plus, RotateCcw } from '../icon';
 import { isInstantMotion, motionAnimate } from '../motion';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 
 /** Props for {@link NumberStepper}. */
 export interface NumberStepperProps {

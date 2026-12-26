@@ -11,7 +11,7 @@ import {
   Sparkles,
   Terminal,
 } from '../../primitives/icon';
-import type { PrimitiveTranslateFn } from '../primitives/shared';
+import type { PrimitiveTranslateFn } from '../../primitives/shared';
 
 /** Icons of tags in the message box and in sent messages, by {@link referenceIcon}. */
 export const REFERENCE_ICONS = {

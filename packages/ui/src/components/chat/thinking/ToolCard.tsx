@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
 import { ChevronRight } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 interface ToolCardProps {
   /** Glyph in the round badge at the start. */
@@ -23,7 +23,7 @@ interface ToolCardProps {
 }
 
 /**
- * @primitive ToolCard
+ * @feature ToolCard
  * @invariants
  * - The one card for work done in a turn: a 36px header (badge, label, note, time, mark, chevron) and a body that
  *   folds with `<Collapse />`. The label, not the badge, always starts in the same column as the thinking header's.
@@ -104,7 +104,7 @@ interface CommandDetailProps {
 }
 
 /**
- * @primitive CommandDetail
+ * @feature CommandDetail
  * @invariants What a command did, as shown in an opened tool row: the command, its output and the exit code.
  * @consumers `ThinkingBlock` (command rows), `AutoVerifyReceiptBlock`
  */

@@ -19,7 +19,6 @@ import {
 } from '../../../components/chat/composer/effort-levels';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
-import { usePrimitiveTranslate } from '../../../components/primitives';
 import type { ChatSession } from '../../../lib/chat-session';
 import {
   type CatalogModel,
@@ -28,6 +27,7 @@ import {
   harnessTabs,
   visibleHarnessTabs,
 } from '../../../lib/model-catalog';
+import { usePrimitiveTranslate } from '../../../primitives';
 
 /** Picker row for the harness's own default model; saved as `modelId: null`. */
 const DEFAULT_MODEL = '__harness-default__';

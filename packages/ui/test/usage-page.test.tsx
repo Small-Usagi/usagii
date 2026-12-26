@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { DEFAULT_USAGE_RAIL_SETTINGS, type UsageRailSettings } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { UsageRailSettingsStore } from '../src/lib/usage-rail-settings';
 import { UsagePage } from '../src/pages/settings/UsagePage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import type { UsageMeterRegistration } from '../src/registries';
 import { flushMacrotasks } from './helpers/timing';
 

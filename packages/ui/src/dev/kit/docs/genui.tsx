@@ -1,6 +1,5 @@
 import type { JsonPatchOp } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { Dialog, Input } from '../../../components/primitives';
 import {
   GenUiArchitectureStack,
   GenUiChart,
@@ -27,7 +26,7 @@ import {
   GenUiTabs,
   usagiiOpenUiLibrary,
 } from '../../../features/genui';
-import { Button, toast } from '../../../primitives';
+import { Button, Input, ModalShell, toast } from '../../../primitives';
 import { OpenUiRenderer } from '../../../primitives/genui/openui-solid';
 import type { ComponentDocEntry } from '../types';
 
@@ -1017,12 +1016,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
               toast.success('Secret submitted (redacted)');
             }}
           />
-          <Dialog
+          <ModalShell
             open={promptOpen()}
             title="Usagii — Provide secret for this chat interaction"
             description="Kit stand-in for the app's native prompt, which is Windows' own credential window with its own eye button. What you type here is discarded."
             onClose={() => closePrompt(null)}
-            actions={
+            size="sm"
+            footer={
               <>
                 <Button size="xs" variant="secondary" onClick={() => closePrompt(null)}>
                   Cancel
@@ -1047,7 +1047,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
               value={draft()}
               onInput={setDraft}
             />
-          </Dialog>
+          </ModalShell>
           {submitted() !== undefined && (
             <div>
               <Button size="xs" variant="secondary" onClick={() => setSubmitted(undefined)}>
@@ -1203,7 +1203,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             rows={[
               ['PaneTabBar', 'primitives/tabs', ':badge[canonical|success]'],
               ['ModalShell', 'primitives/modal', ':badge[canonical|success]'],
-              ['Dialog', 'components/primitives', ':badge[legacy|warning]'],
+              ['Sheet', 'primitives/overlay', ':badge[legacy|warning]'],
             ]}
           />
         ),

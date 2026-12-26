@@ -9,7 +9,7 @@ import {
   tokensInThousands,
 } from '../../../lib/github-attach';
 import { Check } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
 export interface GithubChipMenuProps {
@@ -23,7 +23,7 @@ export interface GithubChipMenuProps {
 /**
  * What goes along with a pull request or issue chip.
  *
- * @primitive GithubChipMenu (composer chip menu)
+ * @feature GithubChipMenu (composer chip menu)
  * @invariants
  * - Lists only what the item has: its changes, comments and failed checks. The description always goes along.
  * - A switch loads the text again; the chip keeps its old text until the new one is there, so a message sent

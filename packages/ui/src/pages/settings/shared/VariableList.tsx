@@ -1,8 +1,8 @@
 /** A list of names with secret values, for environment variables and headers. */
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
-import { Button, Input, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { Button, Input, usePrimitiveTranslate } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls';
 import { PropertyRow } from '../../../primitives/form';
 import { Code, Plus, X } from '../../../primitives/icon';

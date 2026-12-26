@@ -1,63 +1,13 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
+import { ErrorIcon, WarningIcon } from '../shared-icons';
+import type { SemanticTone } from '../types';
 
 /**
  * Tone of {@link InlineAlert}; both map to locked WCAG AA safety token families in
  * `styles/tokens.css` (`--ura-safety-error-*` / `--ura-safety-warning-*`).
  */
-export type InlineAlertTone = 'error' | 'warning';
-
-/**
- * Renders the 20x20 safety error circle-cross icon.
- *
- * Lives in the primitives layer (instead of `components/primitives/shared.tsx`) so
- * `{@link InlineAlert}` can pair it with `<PrimitiveErrorNote />` without a
- * components <-> primitives import cycle; `components/primitives/shared.tsx` re-exports it
- * as `ErrorIcon` for existing consumers (`ErrorBoundaryCard`, `Badge`).
- */
-export function ErrorIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <circle cx="10" cy="10" r="8" />
-      <path d="M7 7L13 13M13 7L7 13" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 safety warning triangle icon (primitives-layer home, same rationale as {@link ErrorIcon}).
- */
-export function WarningIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <path d="M10 2.5L18.5 17H1.5L10 2.5Z" />
-      <path d="M10 8V12" />
-      <circle cx="10" cy="14.5" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
+export type InlineAlertTone = Extract<SemanticTone, 'error' | 'warning'>;
 
 /** Props for {@link InlineAlert}. */
 export interface InlineAlertProps {
@@ -99,10 +49,10 @@ const TONE_CONTAINER_CLASSES: Record<InlineAlertTone, string> = {
  *   below it: `--ura-bg-elevated`, `--ura-border-subtle` hairline without a bottom edge, top corners
  *   `--ura-radius-control`, neutral `--ura-fg-secondary` text; only the icon takes the safety tone.
  *   It rises in with `--ura-ease-expo-out` (none under reduced motion).
- * - The safety icons live in this primitives-layer file so `<PrimitiveErrorNote />`
- *   (`components/primitives/shared.tsx`) can render `<InlineAlert />` without a components <->
- *   primitives import cycle; zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `<PrimitiveErrorNote />` (`components/primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatWorkspace` chat error banner, `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell)
+ * - The safety icons come from `primitives/shared-icons.tsx`, and nothing here imports `primitives/shared.tsx`, so
+ *   `<PrimitiveErrorNote />` can render `<InlineAlert />` without a shared <-> InlineAlert import cycle; zero
+ *   `features/*`, `adapters/*`, or domain-schema imports.
+ * @consumers `<PrimitiveErrorNote />` (`primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatWorkspace` chat error banner, `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell)
  */
 export function InlineAlert(props: InlineAlertProps): JSX.Element {
   const tone = (): InlineAlertTone => props.tone ?? 'error';

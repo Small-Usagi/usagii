@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { type Accessor, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { UsageMeter } from '../../primitives/display/UsageMeter';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { ProviderUsageMeterEntry, UsageMeterWindowSpec } from '../../registries';
 import { renderUsageProviderMark, UsageProviderCard } from './UsageProviderCard';
 

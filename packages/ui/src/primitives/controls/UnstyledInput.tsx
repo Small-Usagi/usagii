@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { UNIVERSAL_BARE_INPUT_CLASS } from '../../components/primitives/shared';
+import { UNIVERSAL_BARE_INPUT_CLASS } from '../shared';
 
 /** Closed domain-free recipes for {@link UnstyledInput}. */
 export type UnstyledInputVariant = 'bare-inline' | 'bare-numeric' | 'filter-search';

@@ -27,7 +27,7 @@ describe('feature boundaries', () => {
     "import { X } from '../../../primitives/display';",
     "import { X } from '../../../registries';",
     "import { X } from '../../../lib/cn';",
-    "import { X } from '../../../components/primitives';",
+    "import { X } from '../../../primitives/overlay';",
     "import { X } from 'solid-js';",
     "// import { X } from '../../diff/DiffHunkActions';",
   ])('allows %j', (source) => {

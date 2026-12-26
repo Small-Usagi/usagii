@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { CompactionModelSetting, ProviderRecord, SwitchReplayMode } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import type { ContextSession } from '../lib/context-session';
 import {
   Badge,
   Button,
@@ -10,8 +11,7 @@ import {
   type SelectOption,
   Switch,
   usePrimitiveTranslate,
-} from '../components/primitives';
-import type { ContextSession } from '../lib/context-session';
+} from '../primitives';
 
 export interface ContextCachePanelProps {
   readonly session: ContextSession;

@@ -1,13 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import {
-  createPrimitiveId,
-  PrimitiveErrorNote,
-  PrimitiveStatusNote,
-  SpinnerIcon,
-} from '../../components/primitives/shared';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
+import { SpinnerIcon } from '../shared-icons';
 
 /**
  * Visual variant of {@link Button}.
@@ -130,7 +126,7 @@ function opticalPaddingClass(
 /**
  * @primitive Button
  * @invariants
- * - Canonical home in `packages/ui/src/primitives/controls/Button.tsx` (`components/primitives/Button.tsx` re-exports it).
+ * - Canonical home in `packages/ui/src/primitives/controls/Button.tsx`.
  * - Implements the 4-node optical centering DOM split:
  *   1. Stationary outer `<button>` (`position: relative; flex-shrink: 0`) with unclipped `:focus-visible` outline and badge anchor.
  *   2. `.ura-btn-visual` carrying background, resting `1px solid transparent` border (transitioning `border-color` only), border-radius, optional shine, and the press shrink it shares with `.ura-btn-content`.

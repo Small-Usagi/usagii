@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { render as renderPele } from 'pele';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
-import { SegmentedControl } from '../../components/primitives/SegmentedControl';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { Badge, Button } from '../../primitives';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Check, Copy } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface GenUiDiagramProps {
   readonly kind: 'flowchart' | 'sequence' | 'er';

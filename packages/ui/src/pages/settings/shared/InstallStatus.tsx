@@ -2,8 +2,8 @@
 import type { JSX } from '@solidjs/web';
 import type { HarnessInstall } from '@usagii/shared';
 import { Match, Show, Switch as Switcher } from 'solid-js';
-import { usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { usePrimitiveTranslate } from '../../../primitives';
 import { ProgressBar } from '../../../primitives/display';
 
 const ERRORS: Record<NonNullable<HarnessInstall['error']>, CatalogKey> = {

@@ -5,7 +5,7 @@ import { Show } from 'solid-js';
 import { CATALOGS } from '../../i18n/catalog';
 import type { CatalogKey } from '../../i18n/types';
 import { ChangeList } from '../../primitives/display/ChangeList';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
 
@@ -162,7 +162,7 @@ export const settingsChangeTag = (t: Translate, change: SettingsChange): string 
   change.item === undefined ? '' : t(AREA_LABELS[change.area]);
 
 /**
- * @primitive SettingsChangeView
+ * @feature SettingsChangeView
  * @invariants Every value an agent wants to change in Settings, before and after, under the names Settings uses; a
  * warning when it decides what agents may do, and whether it is only for this project.
  * @consumers `ApprovalGateBlock`, `ThinkingBlock`, `SideChatPane`

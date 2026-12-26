@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
-import { Button, Textarea } from '../../components/primitives';
+import { Button, Textarea } from '../../primitives';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,

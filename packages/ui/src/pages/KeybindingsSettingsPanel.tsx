@@ -1,10 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, flush, Show } from 'solid-js';
-import { Button } from '../components/primitives';
-import { PrimitiveErrorNote } from '../components/primitives/shared';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
+import { Button } from '../primitives';
 import { ExpandingSearch, HoldToConfirmButton } from '../primitives/controls';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import {
@@ -47,6 +46,7 @@ import {
   type Sun,
   X,
 } from '../primitives/icon';
+import { PrimitiveErrorNote } from '../primitives/shared';
 import {
   APP_HOTKEY_DESCRIPTION_I18N,
   APP_HOTKEY_GROUP_I18N,

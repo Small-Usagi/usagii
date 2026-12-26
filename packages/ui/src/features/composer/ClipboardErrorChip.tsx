@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { type ClipboardErrorCandidate, encodeComposerRefArg } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { MentionDraftPart } from '../../lib/ordered-draft';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { ShieldAlert, X } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 /** `TypeError in auth.ts:42`, or just the error when no source line is known. */
 export function clipboardErrorLabel(candidate: ClipboardErrorCandidate): string {

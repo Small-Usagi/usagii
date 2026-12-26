@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createRenderEffect, createSignal, For, Show } from 'solid-js';
-import { createVirtualizer } from '../../primitives/virtual';
-import type { ListProps } from './List';
-import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from './shared';
+import type { ListProps } from '../display/List';
+import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from '../shared';
+import { createVirtualizer } from './createVirtualizer';
 
 /**
  * Props for {@link VirtualList}.
@@ -52,8 +52,12 @@ function findEnabledIndex(
 }
 
 /**
- * Renders a virtualized listbox backed by `createVirtualizer` (`@tanstack/virtual-core`) with roving
- * focus, synchronous scroll-anchor preservation across prepends, and inline status/error notes.
+ * @primitive VirtualList
+ * @invariants
+ * - Virtualized `role="listbox"` backed by `createVirtualizer` (`@tanstack/virtual-core`) with roving focus,
+ *   synchronous scroll-anchor preservation across prepends, and inline status/error notes.
+ * - Same contract as `<List />` (`VirtualListProps` extends `ListProps`), so a list can switch without changes.
+ * @consumers Long option and history lists; primitive tests
  */
 export function VirtualList<T>(props: VirtualListProps<T>): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);

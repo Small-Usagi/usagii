@@ -11,11 +11,11 @@ import {
   type OptionalToolStatus,
 } from '@usagii/shared';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
-import { Badge, Button, Select, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useAppSetting } from '../../lib/app-settings';
 import type { createBrowserSettings } from '../../lib/browser-settings';
 import type { OptionalToolsSessionIpc } from '../../lib/engine-ipc';
+import { Badge, Button, Select, Switch, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,

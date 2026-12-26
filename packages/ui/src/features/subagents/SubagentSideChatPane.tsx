@@ -7,12 +7,12 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
-import { Button, Input } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { Button, Input } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Bot, BrainIcon, Lock, Plus, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';
 import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   formatSubagentElapsed,
   formatSubagentModelLabel,
@@ -38,7 +38,7 @@ export interface SubagentSideChatPaneProps {
 }
 
 /**
- * @primitive SubagentSideChatPane
+ * @feature SubagentSideChatPane
  * @invariants
  * - Domain view mounted strictly inside `rightPaneRegistry` (`'subagent-chat'`) hosted by `<RightSplitHost />` + `<PaneTabBar />`; owns zero split, tab, or resize chrome.
  * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and Stop/Retry. View-only: a subagent runs on its own brief and returns one bounded envelope, so where a composer would sit a bottom bar says why the run takes no messages and holds Stop/Retry on its right; a waiting permission sits just above that bar.

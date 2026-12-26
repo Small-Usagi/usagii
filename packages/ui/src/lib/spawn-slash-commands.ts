@@ -7,8 +7,8 @@ import {
   type SubagentProfile,
 } from '@usagii/shared';
 import { createEffect } from 'solid-js';
-import type { ToastTone } from '../components/primitives/shared';
 import type { CatalogKey, CatalogParams } from '../i18n/types';
+import type { ToastTone } from '../primitives/shared';
 import type { SlashCommandGroup, SlashCommandRegistry } from '../registries/slashCommandRegistry';
 import { usagiiSlashGroup } from './usagii-commands';
 

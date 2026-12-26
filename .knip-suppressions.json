@@ -379,63 +379,6 @@
         "pctFromPointer": {}
       }
     },
-    "packages/ui/src/components/primitives/Badge.tsx": {
-      "types": {
-        "BadgeProps": {},
-        "BadgeShape": {},
-        "BadgeSize": {},
-        "BadgeVariant": {}
-      }
-    },
-    "packages/ui/src/components/primitives/Button.tsx": {
-      "exports": {
-        "STANDARD_BUTTON_SIZES": {}
-      },
-      "types": {
-        "ButtonProps": {},
-        "ButtonTone": {},
-        "StandardButtonSize": {}
-      }
-    },
-    "packages/ui/src/components/primitives/Tooltip.tsx": {
-      "types": {
-        "TooltipProps": {},
-        "TooltipTriggerProps": {}
-      }
-    },
-    "packages/ui/src/components/primitives/index.ts": {
-      "exports": {
-        "Splitter": {}
-      },
-      "types": {
-        "BadgeProps": {},
-        "BadgeTone": {},
-        "ButtonProps": {},
-        "ButtonVariant": {},
-        "CheckboxProps": {},
-        "DialogProps": {},
-        "InputProps": {},
-        "ListItemRenderState": {},
-        "ListProps": {},
-        "MenuItem": {},
-        "MenuProps": {},
-        "PrimitiveI18nProviderProps": {},
-        "PrimitiveTranslateFn": {},
-        "SegmentOption": {},
-        "SegmentedControlProps": {},
-        "SelectProps": {},
-        "SheetProps": {},
-        "SplitterProps": {},
-        "SwitchProps": {},
-        "TabItem": {},
-        "TabsProps": {},
-        "TabsSize": {},
-        "TextareaProps": {},
-        "TooltipProps": {},
-        "TooltipTriggerProps": {},
-        "VirtualListProps": {}
-      }
-    },
     "packages/ui/src/components/shell/registerShellPanes.tsx": {
       "types": {
         "ShellPaneRegistries": {}
@@ -671,12 +614,6 @@
         "PillButtonVariant": {}
       }
     },
-    "packages/ui/src/primitives/controls/SegmentedControl.tsx": {
-      "types": {
-        "SegmentOption": {},
-        "SegmentedControlProps": {}
-      }
-    },
     "packages/ui/src/primitives/controls/SubpageBackButton.tsx": {
       "exports": {
         "SubpageBackButton": {}
@@ -709,6 +646,7 @@
         "AttachmentExcerpt": {},
         "ButtonProps": {},
         "ButtonTone": {},
+        "CheckboxProps": {},
         "CheckboxRowListProps": {},
         "CheckboxRowOption": {},
         "ChoiceCardBadge": {},
@@ -752,6 +690,7 @@
         "StandardButtonSize": {},
         "SubpageBackButtonProps": {},
         "TagChipInputProps": {},
+        "TextareaProps": {},
         "UnstyledButtonProps": {},
         "UnstyledInputProps": {}
       }
@@ -768,6 +707,8 @@
         "CommitGraphProps": {},
         "DeviceViewportProps": {},
         "EmptyStateProps": {},
+        "ListItemRenderState": {},
+        "ListProps": {},
         "ProgressBarProps": {},
         "SectionCardProps": {},
         "ThemeSwatchPreviewProps": {},
@@ -803,7 +744,6 @@
         "PropertyPageProps": {},
         "PropertyRowProps": {},
         "PropertySectionProps": {},
-        "SelectOption": {},
         "SelectProps": {},
         "StickyActionBarProps": {},
         "SwitchProps": {},
@@ -896,7 +836,10 @@
     },
     "packages/ui/src/primitives/index.ts": {
       "types": {
-        "DataTableProps": {}
+        "DataTableProps": {},
+        "PrimitiveI18nProviderProps": {},
+        "SemanticTone": {},
+        "StatusTone": {}
       }
     },
     "packages/ui/src/primitives/inline-block/index.ts": {
@@ -1056,10 +999,13 @@
         "GlassMenuItem": {},
         "GlassMenuProps": {},
         "GlassPopoverProps": {},
+        "MenuItem": {},
+        "MenuProps": {},
         "OverlayKind": {},
         "OverlayRegistrationEntry": {},
         "PopoverBloom": {},
         "PopoverPortalProps": {},
+        "SheetProps": {},
         "SurfaceIntersectionState": {},
         "ToastController": {},
         "ToastTone": {},
@@ -1103,6 +1049,7 @@
         "MAX_DOCKED_COLUMNS": {},
         "PANE_KEEP_ALIVE_MAX": {},
         "RIGHT_PANE_REVEAL_VAR": {},
+        "Splitter": {},
         "collectDomDropPaneCandidates": {},
         "resolveColumnMinShares": {}
       },
@@ -1115,6 +1062,7 @@
         "PaneSlotRole": {},
         "ResolveDropTargetInput": {},
         "RightSplitHostProps": {},
+        "SplitterProps": {},
         "WorkspaceDragController": {},
         "WorkspaceDragOverlayProps": {},
         "WorkspaceDragPayload": {},
@@ -1136,13 +1084,17 @@
         "PaneTabBarProps": {},
         "SectionTab": {},
         "SectionTabsProps": {},
+        "TabItem": {},
+        "TabsProps": {},
+        "TabsSize": {},
         "VerticalTabGroup": {},
         "VerticalTabListProps": {}
       }
     },
     "packages/ui/src/primitives/virtual/index.ts": {
       "types": {
-        "SolidVirtualizerOptions": {}
+        "SolidVirtualizerOptions": {},
+        "VirtualListProps": {}
       }
     },
     "packages/ui/src/primitives/webview-surface/drag-freeze.ts": {

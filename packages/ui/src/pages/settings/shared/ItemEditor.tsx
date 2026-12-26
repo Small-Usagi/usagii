@@ -1,9 +1,9 @@
 /** What the pages that edit a skill, command, agent or role share: name and description, the settings card, the text, and saving. */
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { Button, Textarea, usePrimitiveTranslate } from '../../../components/primitives';
 import { useInstructionTags } from '../../../features/composer/instruction-tags';
 import { isModKey } from '../../../lib/platform';
+import { Button, Textarea, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyGroup, PropertyRow, StickyActionBar, TitleInput } from '../../../primitives/form';
 import { FileText, Pencil } from '../../../primitives/icon';
 import { MarkdownEditor, type MarkdownVariable } from '../../../primitives/markdown-editor';

@@ -1,3 +1,18 @@
+/**
+ * @primitive Primitive shared layer (i18n, notes, toasts, popover classes)
+ * @invariants
+ * - `PrimitiveI18nProvider` / `usePrimitiveTranslate` give every primitive one translate function, so primitives
+ *   never import `i18n/catalog` themselves; `createPrimitiveId` makes stable ids for ARIA links.
+ * - `PrimitiveStatusNote` / `PrimitiveErrorNote` are the one loading and error note under every control
+ *   (`PrimitiveErrorNote` renders `<InlineAlert />`).
+ * - `spawnToast` / `dismissToast` / `GlobalToastStack` are the single toast queue (`TOAST_DURATION_MS`), and
+ *   `GlobalGlassTooltip` the single shared tooltip layer.
+ * - `POPOVER_SURFACE_CLASS`, `POPOVER_ITEM_BASE_CLASS`, `POPOVER_SECTION_LABEL_CLASS`, `UNIVERSAL_PILL_FIELD_CLASS`
+ *   and `UNIVERSAL_BARE_INPUT_CLASS` are the shared class strings for popovers and fields, and `clampFloatingPopover`
+ *   keeps a floating surface inside the window.
+ * - Imports nothing from `features/*`.
+ * @consumers Every control and overlay primitive, `AppShell` (`PrimitiveI18nProvider`, toast stack), features that raise toasts
+ */
 import type { JSX } from '@solidjs/web';
 import {
   type Accessor,
@@ -10,14 +25,16 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
-import { type I18nInstance, resolveLocale, translate } from '../../i18n/catalog';
-import type { CatalogKey, CatalogParams, SupportedLocale } from '../../i18n/types';
-import { cn } from '../../lib/cn';
-import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
+import { type I18nInstance, resolveLocale, translate } from '../i18n/catalog';
+import type { CatalogKey, CatalogParams, SupportedLocale } from '../i18n/types';
+import { cn } from '../lib/cn';
+import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 // Direct-file import (not the `primitives/controls` barrel) so shared <-> ErrorBoundaryCard never cycles.
-import { ErrorIcon, InlineAlert, WarningIcon } from '../../primitives/controls/InlineAlert';
-import { CircleCheck, Info, X } from '../../primitives/icon';
-import { createFlipList } from '../../primitives/motion';
+import { InlineAlert } from './controls/InlineAlert';
+import { CircleCheck, Info, X } from './icon';
+import { createFlipList } from './motion';
+import { ErrorIcon, SpinnerIcon, WarningIcon } from './shared-icons';
+import type { SemanticTone } from './types';
 
 /**
  * Translates a localized primitive catalog key with optional interpolation parameters.
@@ -93,194 +110,6 @@ export function createPrimitiveId(prefix: string, explicitId?: string): string {
   }
   nextPrimitiveId += 1;
   return `ura-${prefix}-${nextPrimitiveId}`;
-}
-
-/**
- * Renders the 20x20 animated loading spinner icon with reduced-motion fallback.
- */
-export function SpinnerIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon animate-spin motion-reduce:animate-none ura-motion-shimmer"
-    >
-      <circle cx="10" cy="10" r="7" stroke-opacity="0.25" />
-      <path d="M10 3A7 7 0 0 1 17 10" />
-    </svg>
-  );
-}
-
-/**
- * The 20x20 safety warning/error icons live in `primitives/controls/InlineAlert.tsx` (primitives
- * layer) so `<PrimitiveErrorNote />` can render `<InlineAlert />` without a components <->
- * primitives import cycle; they are re-exported here for existing consumers (`Badge`, `ErrorBoundaryCard`).
- */
-export { ErrorIcon, WarningIcon };
-
-/**
- * Renders the 20x20 informational status icon.
- */
-export function InfoIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <circle cx="10" cy="10" r="8" />
-      <path d="M10 9V14" />
-      <circle cx="10" cy="6.5" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 success checkmark-in-circle status icon.
- */
-export function SuccessIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <circle cx="10" cy="10" r="8" />
-      <path d="M6.5 10.2L9 12.7L13.8 7.5" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 elevated safety shield icon.
- */
-export function ElevatedIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <path d="M10 2L17 5V10.5C17 14.5 14 17.2 10 18.5C6 17.2 3 14.5 3 10.5V5L10 2Z" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 neutral status ring-and-dot icon.
- */
-export function NeutralIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <circle cx="10" cy="10" r="7" />
-      <circle cx="10" cy="10" r="2" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 close cross control icon.
- */
-export function CloseIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 checkmark control icon.
- */
-export function CheckIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <path class="ura-check-path" d="M5 10L8 13L15 6" />
-    </svg>
-  );
-}
-
-/**
- * Renders the 20x20 downward chevron control icon.
- */
-export function ChevronDownIcon(): JSX.Element {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      class="shrink-0 stroke-icon"
-    >
-      <path d="M5.5 7.5L10 12L14.5 7.5" />
-    </svg>
-  );
 }
 
 /**
@@ -850,7 +679,8 @@ export function GlobalGlassTooltip(): JSX.Element {
   );
 }
 
-export type ToastTone = 'info' | 'success' | 'warning' | 'error' | 'action';
+/** A toast's tone: a status tone, or `action` for a toast that offers a step (Undo). */
+export type ToastTone = Extract<SemanticTone, 'info' | 'success' | 'warning' | 'error'> | 'action';
 
 interface ToastEntry {
   readonly id: number;

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { spawnToast, TOAST_DURATION_MS } from '../src/components/primitives/shared';
 import { ComponentKitShowcase } from '../src/dev/ComponentKitShowcase';
 import { DiffHunkActions } from '../src/features/diff/DiffHunkActions';
 import { cn } from '../src/lib/cn';
@@ -23,6 +22,7 @@ import {
   toast,
 } from '../src/primitives';
 import { CommitGraph } from '../src/primitives/display';
+import { spawnToast, TOAST_DURATION_MS } from '../src/primitives/shared';
 import { readStyles } from './helpers/read-styles';
 
 afterEach(() => {

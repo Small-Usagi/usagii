@@ -3,9 +3,9 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import { serializeUserTurnEnvelope } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { UserPromptBubble } from '../src/components/chat/timeline/UserPromptBubble';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { HydratedTurn } from '../src/lib/chat-session';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 function baseTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
   return {

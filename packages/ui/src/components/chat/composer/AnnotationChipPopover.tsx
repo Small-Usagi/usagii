@@ -6,8 +6,9 @@ import {
 } from '@usagii/shared';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
 import { annotationCloseUp } from '../../../lib/annotation-close-up';
-import { Button, Textarea } from '../../primitives';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { Button } from '../../../primitives/controls/Button';
+import { Textarea } from '../../../primitives/controls/Textarea';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
 /** Frame of the close-up, as in `.ura-annotation-popover-shot`. */

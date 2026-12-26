@@ -1,8 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
-import { FloatingScrollbar } from '../../components/primitives/FloatingScrollbar';
-import { ErrorIcon, usePrimitiveTranslate } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
+import { FloatingScrollbar } from '../../primitives';
 import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
@@ -16,6 +15,8 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion/Collapse';
 import { GlassPopover } from '../../primitives/overlay';
+import { usePrimitiveTranslate } from '../../primitives/shared';
+import { ErrorIcon } from '../../primitives/shared-icons';
 import { formatSubagentElapsed } from '../subagents';
 
 /** Where a shell command left running in the background stands. */
@@ -80,7 +81,7 @@ export function BackgroundStatusGlyph(props: {
 }
 
 /**
- * @primitive BackgroundTasksPill
+ * @feature BackgroundTasksPill
  * @invariants
  * - Feature consumer for the session header's trailing slot (`ChatWorkspace` `headerTrailing`):
  *   a pill that sums up the session's background shell commands ("2 running · 1 failed", or

@@ -2,8 +2,8 @@
 import type { JSX } from '@solidjs/web';
 import type { HarnessRosterEntry } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { GuideStep } from './shared/GuideStep';
 

@@ -11,8 +11,8 @@ import {
   type McpVendor,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, Input, Select, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
+import { Button, Input, Select, usePrimitiveTranslate } from '../../primitives';
 import {
   ActionCardGrid,
   type ActionCardItem,

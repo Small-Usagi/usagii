@@ -1,11 +1,17 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, untrack } from 'solid-js';
-import { createLayoutMotionGate } from '../../primitives/motion/animate';
+import { createLayoutMotionGate } from '../motion/animate';
 
 /**
- * Overlay for a native vertical scroller; scrolling by wheel, touch and keyboard stays native.
- * Its `ResizeObserver` sync defers while `layoutMotionCount() > 0` and flushes once in a single rAF
- * after `ura:layoutmotionend`.
+ * @primitive FloatingScrollbar
+ * @invariants
+ * - Overlay thumb for a native vertical scroller (`viewport`); wheel, touch and keyboard scrolling stay native,
+ *   and the thumb is `aria-hidden` with `data-overflow` / `data-dragging` state.
+ * - Its `ResizeObserver` sync defers while `layoutMotionCount() > 0` and flushes once in a single rAF after
+ *   `ura:layoutmotionend`; `watch` re-measures when the content changes without a resize.
+ * - Prefer `<SmartScrollArea />`, which wraps a viewport with this scrollbar and the `.smart-scroll` edges; use it
+ *   directly only where the scroller already exists (a list, a menu, an editor box).
+ * @consumers `<SmartScrollArea />`, `ThreadSidebar`, `ModelPicker`, `ComposerInlineEditor`, `BackgroundTasksPill`
  */
 export function FloatingScrollbar(props: {
   readonly viewport: () => HTMLElement | undefined;

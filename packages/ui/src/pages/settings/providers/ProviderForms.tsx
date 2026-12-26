@@ -8,13 +8,13 @@ import {
   providerBindingsOf,
 } from '@usagii/shared';
 import { createSignal, createStore, Show, untrack } from 'solid-js';
+import type { ProviderSession } from '../../../lib/provider-session';
 import {
   Button,
   type PrimitiveTranslateFn,
   Select,
   usePrimitiveTranslate,
-} from '../../../components/primitives';
-import type { ProviderSession } from '../../../lib/provider-session';
+} from '../../../primitives';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { Code, Globe, ListTree, Lock, Pencil } from '../../../primitives/icon';
 import { duplicateDisplayName, endpointError } from '../../CustomEndpoints';

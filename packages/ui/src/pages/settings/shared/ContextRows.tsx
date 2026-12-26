@@ -2,8 +2,8 @@
 import type { JSX } from '@solidjs/web';
 import type { ContextSettings, HarnessModelChoice, ProviderRecord } from '@usagii/shared';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { SegmentedControl, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { SegmentedControl, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { NumberStepper } from '../../../primitives/controls';
 import { PropertyRow } from '../../../primitives/form';
 import {

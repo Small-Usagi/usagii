@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SectionCard } from '../../primitives/display';
 import { Archive2 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ProjectDetailsCard } from './ProjectDetailsCard';
 import { type InspectorSubagentItem, SubagentsListCard } from './SubagentsListCard';
 

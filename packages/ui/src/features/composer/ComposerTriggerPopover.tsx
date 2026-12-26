@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
 import { CommandGroup, CommandItem, CommandList, CommandRoot } from '../../primitives/command';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { MentionCandidate, MentionPrefix } from '../../registries/mentionRegistry';
 import { formatTokenBadge } from './trigger-controller';
 
@@ -47,7 +47,7 @@ const rowHint = (row: MentionCandidate): string | undefined =>
   isKindRow(row) ? row.ref.replace(/:$/, '') : row.detail;
 
 /**
- * @primitive ComposerTriggerPopover (feature view)
+ * @feature ComposerTriggerPopover (feature view)
  * @invariants
  * - Pure view over `createComposerTriggerController`: mounts `<CommandRoot />` + `<CommandList />`
  *   inside an origin-blooming `<GlassPopover placement="up" width="md" padding="compact" />`

@@ -1,12 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import {
-  UNIVERSAL_BARE_INPUT_CLASS,
-  UNIVERSAL_PILL_FIELD_CLASS,
-} from '../../components/primitives/shared';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { UnstyledInput } from '../../primitives/controls/UnstyledInput';
+import { UNIVERSAL_BARE_INPUT_CLASS, UNIVERSAL_PILL_FIELD_CLASS } from '../../primitives/shared';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 

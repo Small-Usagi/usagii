@@ -2,14 +2,14 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { isInstantMotion, motionAnimate } from '../../primitives/motion';
+import { isInstantMotion, motionAnimate } from '../motion';
 import {
-  CheckIcon,
   createPrimitiveId,
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
-} from './shared';
+} from '../shared';
+import { CheckIcon } from '../shared-icons';
 
 /**
  * Props for {@link Checkbox}.

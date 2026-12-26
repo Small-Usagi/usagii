@@ -5,7 +5,6 @@
 import type { JSX } from '@solidjs/web';
 import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessSummary } from '@usagii/shared';
 import { createMemo, createSignal, Match, Show, Switch as Switcher, untrack } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import {
@@ -15,6 +14,7 @@ import {
 } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import { useProfiles } from '../../lib/profile-session';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
 import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';

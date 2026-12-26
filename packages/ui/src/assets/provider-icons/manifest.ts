@@ -8,7 +8,6 @@
  *
  * Data only: no Vite or DOM imports, so the generator script and tests can load it under plain Bun.
  */
-
 import {
   ACP_REGISTRY,
   BLACKBOX_SITE,

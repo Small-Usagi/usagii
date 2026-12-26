@@ -11,10 +11,10 @@ import {
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, flush, onCleanup, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
 import { USAGII_COMMANDS } from '../../lib/usagii-commands';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton } from '../../primitives/controls';
 import { SquareTerminal } from '../../primitives/icon';
 import { useLeaveGuard } from '../../primitives/tabs';

@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import { Badge, Button, Textarea } from '../../components/primitives';
 import { isModKey } from '../../lib/platform';
+import { Badge, Button, Textarea } from '../../primitives';
 import { X } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import type { GenUiQuoteRequest } from './GenUiBlock';

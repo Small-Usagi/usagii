@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
-import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from './shared';
+import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from '../shared';
 
 /**
  * Per-row state passed to {@link ListProps.renderItem}.
@@ -51,8 +51,12 @@ function findEnabledIndex(
 }
 
 /**
- * Renders a keyboard-navigable listbox with roving tabIndex, localized empty state,
- * and inline loading and error notes.
+ * @primitive List
+ * @invariants
+ * - Keyboard-navigable `role="listbox"` of `role="option"` rows with roving tabIndex, `renderItem` with per-row
+ *   `ListItemRenderState`, a localized empty state, and inline loading and error notes.
+ * - For long lists use `<VirtualList />`, which keeps the same props and only mounts the rows in view.
+ * @consumers `<VirtualList />` (shares `ListProps`); primitive tests
  */
 export function List<T>(props: ListProps<T>): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
