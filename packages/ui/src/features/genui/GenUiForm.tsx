@@ -1,15 +1,15 @@
 import type { JSX } from '@solidjs/web';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Badge, Checkbox, Input, Textarea } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { Badge, Checkbox, Input, Textarea } from '../../primitives';
 import { ColorPicker } from '../../primitives/controls/ColorPicker';
 import { DatePicker } from '../../primitives/controls/DatePicker';
 import { NumberStepper } from '../../primitives/controls/NumberStepper';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { GenUiResponseBar } from './GenUiResponseBar';
 
 /**

@@ -6,14 +6,15 @@ import {
   providerBindingsOf,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Button } from '../components/primitives';
-import { SpinnerIcon, usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
+import { Button } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
 import { Check, Download, Lock, Plus } from '../primitives/icon';
+import { usePrimitiveTranslate } from '../primitives/shared';
+import { SpinnerIcon } from '../primitives/shared-icons';
 
 export interface PlanHarnessPickerProps {
   readonly session: ProviderSession;
@@ -35,7 +36,7 @@ interface Note {
 /**
  * "Use your plan in": the harnesses a subscription may run in, one button each.
  *
- * @primitive PlanHarnessPicker
+ * @feature PlanHarnessPicker
  * @invariants
  * - Offers only the vendor-allowed harnesses of `planHarnessEntries`. A plan with one harness is shown locked
  *   with the reason, and partners Usagii can't run yet are named, not offered.

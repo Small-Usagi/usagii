@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { cn } from '../../lib/cn';
+import type { StatusTone } from '../types';
 
 /** Semantic fill tone for {@link ProgressBar}. */
-export type ProgressBarTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'error';
+export type ProgressBarTone = StatusTone;
 
 /** Props for {@link ProgressBar}. */
 export interface ProgressBarProps {

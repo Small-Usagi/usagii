@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, untrack } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
-import { Input } from '../../components/primitives/Input';
 import { cn } from '../../lib/cn';
 import { ChevronDown } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { Button } from './Button';
+import { Input } from './Input';
 
 /** HSV triple with `h` in `[0, 360]` and `s`, `v` in `[0, 1]`. */
 export interface HsvColor {

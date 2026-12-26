@@ -1,17 +1,14 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
-import { List } from '../src/components/primitives/List';
-import {
-  SegmentedControl,
-  type SegmentOption,
-} from '../src/components/primitives/SegmentedControl';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
-import { type TabItem, Tabs } from '../src/components/primitives/Tabs';
-import { VirtualList } from '../src/components/primitives/VirtualList';
 import { CATALOGS, createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { SegmentedControl, type SegmentOption } from '../src/primitives/controls/SegmentedControl';
+import { List } from '../src/primitives/display/List';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { type TabItem, Tabs } from '../src/primitives/tabs/Tabs';
 import { createVirtualizer } from '../src/primitives/virtual';
+import { VirtualList } from '../src/primitives/virtual/VirtualList';
 
 interface SampleRow {
   readonly id: string;

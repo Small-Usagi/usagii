@@ -2,12 +2,12 @@ import type { JSX } from '@solidjs/web';
 import { invoke } from '@tauri-apps/api/core';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
-import { Badge } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { Badge } from '../../primitives';
 import { InlineAlert, UnstyledButton } from '../../primitives/controls';
 import { Lock } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { GenUiResponseBar } from './GenUiResponseBar';
 
 export interface GenUiSecretInputProps {

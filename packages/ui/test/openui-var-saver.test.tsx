@@ -7,7 +7,6 @@ import {
   type UiCapabilityTier,
   UiInteractionSubmitSchema,
 } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { type GenUiBlockPayload, registerGenUiInlineBlocks } from '../src/features/genui';
 import { OPENUI_TEXT_MAX_CHARS } from '../src/features/genui/openui-live-controls';
 import { createI18n } from '../src/i18n/catalog';
@@ -19,6 +18,7 @@ import {
   oversizeVarNames,
 } from '../src/lib/openui-var-saver';
 import { InlineBlockHost } from '../src/primitives';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 
 afterEach(cleanup);

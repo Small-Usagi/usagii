@@ -18,7 +18,7 @@ import {
   registerOverlayBounds,
 } from '../../primitives/overlay/OverlayBoundsRegistry';
 import { PopoverPortal } from '../../primitives/overlay/PopoverPortal';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const VIEWPORT_GAP_PX = 6;
 const VIEWPORT_MARGIN_PX = 8;

@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { DashedOutline } from '../display/DashedOutline';
 import { Plus } from '../icon';
 import { createFlipList } from '../motion';
 import type { ChoiceCardBadge } from './ChoiceCardGrid';
@@ -195,6 +196,7 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
                 aria-label={action().ariaLabel ?? action().label}
                 onClick={() => action().onClick()}
               >
+                <DashedOutline />
                 <span class="ura-action-card-add-icon" aria-hidden="true">
                   <Plus class="stroke-icon w-4 h-4" aria-hidden="true" />
                 </span>

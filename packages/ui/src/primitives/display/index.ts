@@ -13,11 +13,16 @@ export {
   type CommitGraphProps,
 } from './CommitGraph';
 export {
+  DashedLine,
+  DashedOutline,
+} from './DashedOutline';
+export {
   DeviceViewport,
   type DeviceViewportMode,
   type DeviceViewportProps,
 } from './DeviceViewport';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
+export { List, type ListItemRenderState, type ListProps } from './List';
 export {
   ProgressBar,
   type ProgressBarProps,

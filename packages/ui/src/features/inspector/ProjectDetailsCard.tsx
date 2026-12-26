@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { IconButton } from '../../primitives/controls/IconButton';
@@ -33,6 +32,7 @@ import {
 } from '../../primitives/overlay/ContextMenu';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { toast } from '../../primitives/overlay/GlassToastHost';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createGitTreeView, type GitTreeView } from './git-tree-view';
 import { ProjectTimeline } from './ProjectTimeline';
 

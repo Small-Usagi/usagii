@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { Check, ChevronDown } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
 export type ComposerTone =

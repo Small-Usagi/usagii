@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { AGENT_SKILLS_MAX, type SkillItem, type SkillText } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { SkillsPage } from '../src/pages/settings/SkillsPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

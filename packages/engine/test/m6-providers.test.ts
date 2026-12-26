@@ -467,7 +467,7 @@ describe('M6 discovery, telemetry, fallback, and 43-target roster service', () =
       });
       expect(rosterMsg.type).toBe('provider.roster');
       if (rosterMsg.type === 'provider.roster') {
-        expect(rosterMsg.payload.providers).toHaveLength(31);
+        expect(rosterMsg.payload.providers).toHaveLength(34);
         expect(rosterMsg.payload.harnesses).toHaveLength(43);
         const orRoute = rosterMsg.payload.models.find(
           (m) => m.routeId === makeModelRouteId('direct-api', 'openrouter', 'gpt-4.1-mini'),

@@ -16,6 +16,7 @@ import {
   type UsageMeterBilling,
   UsageMeterSparkbar,
 } from '../../../primitives';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import type { ComponentDocEntry } from '../types';
 
 const caption = (text: string): JSX.Element => (
@@ -98,7 +99,9 @@ function UsageLegend(): JSX.Element {
       {item(dot('bg-safety-warning-fg'), '21–49%')}
       {item(dot('bg-safety-error-fg'), '≤ 20%')}
       {item(
-        <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full ura-kit-usage-overflow-dot" />,
+        <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full ura-kit-usage-overflow-dot">
+          <DashedOutline dash={2} gap={2} />
+        </span>,
         'Pay-as-you-go / overflow active',
       )}
     </div>

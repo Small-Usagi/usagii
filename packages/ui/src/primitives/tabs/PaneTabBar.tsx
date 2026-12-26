@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
-import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { MiddleTruncate } from '../controls/MiddleTruncate';
 import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, X } from '../icon';
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { POPOVER_ITEM_BASE_CLASS } from '../shared';
 
 /** Tab item rendered inside {@link PaneTabBar}. */
 export interface PaneTabItem {
@@ -87,7 +87,12 @@ const ACTION_ICON_BTN_CLASS =
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
 export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
-  const flipRef = createFlipList();
+  const flipRef = createFlipList({
+    spring: 'popover',
+    enterFrom: 'translateY(100%)',
+    exitTo: 'translateY(100%)',
+    fade: false,
+  });
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [tabMenuState, setTabMenuState] = createSignal<{

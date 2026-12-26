@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { UiCapabilityTier } from '@usagii/shared';
 import { z } from 'zod';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import {
   type GenUiBlockPayload,
   registerGenUiInlineBlocks,
@@ -19,6 +18,7 @@ import {
   type OpenUiActionPayload,
   OpenUiRenderer,
 } from '../src/primitives/genui/openui-solid';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 
 afterEach(cleanup);

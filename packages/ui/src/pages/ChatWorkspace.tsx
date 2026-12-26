@@ -10,7 +10,6 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
-import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
 import { WhereYouLeftOffBanner } from '../features/chat/WhereYouLeftOffBanner';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorSubagentItem } from '../features/inspector';
@@ -31,6 +30,7 @@ import {
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
+import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ChatWorkspaceProps {
   readonly session: ChatSession;

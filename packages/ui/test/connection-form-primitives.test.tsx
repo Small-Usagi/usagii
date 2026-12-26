@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
-import { Input } from '../src/components/primitives/Input';
+import { Input } from '../src/primitives/controls/Input';
 import { PropertyGroup, PropertyRow } from '../src/primitives/form';
 
 afterEach(cleanup);

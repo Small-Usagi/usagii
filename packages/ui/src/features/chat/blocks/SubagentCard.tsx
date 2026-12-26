@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentRunState, SubagentStepStatus } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../../components/primitives/shared';
 import { Bot, Check, Clock, X } from '../../../primitives/icon';
 import { CollapsibleCard } from '../../../primitives/inline-block/CollapsibleCard';
 import { OrbitalIconSpinner } from '../../../primitives/motion/OrbitalIconSpinner';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,

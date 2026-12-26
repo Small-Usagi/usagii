@@ -2,8 +2,14 @@ import type { JSX } from '@solidjs/web';
 import { type Component, createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
+/** Every bottom drawer kind the app registers itself (plus reserved ones); see `BUILT_IN_PANE_KINDS`. */
+export const BUILT_IN_BOTTOM_PANE_KINDS = ['terminal', 'verify-output', 'code-mode'] as const;
+
+/** A bottom drawer kind the app registers itself. */
+export type BuiltInBottomPaneKind = (typeof BUILT_IN_BOTTOM_PANE_KINDS)[number];
+
 /** Built-in and plugin-extensible bottom drawer utility kinds (`'terminal'`, `'verify-output'`, `'code-mode'`). */
-export type BottomPaneKind = 'terminal' | 'verify-output' | 'code-mode' | (string & {});
+export type BottomPaneKind = BuiltInBottomPaneKind | (string & {});
 
 /** Props passed to every view mounted inside a bottom drawer tab. `paneId` is always supplied by the host. */
 export interface BottomPaneComponentProps {

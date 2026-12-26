@@ -7,7 +7,7 @@ import {
   type ModelModality,
   type ModelRouteRecord,
   matchesProviderSearch,
-  OPENROUTER_BASE_URLS,
+  openRouterBaseUrl,
   ownHarnessForSubscription,
   POPULAR_PROVIDER_IDS,
   type ProviderApiStyle,
@@ -26,15 +26,15 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { Button, Input, SegmentedControl, Select } from '../components/primitives';
-import { Switch } from '../components/primitives/Switch';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
+import { Button, Input, SegmentedControl, Select } from '../primitives';
 import { ActionCardGrid, type ActionCardItem, InlineAlert } from '../primitives/controls';
+import { Switch } from '../primitives/controls/Switch';
+import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
   ChevronDown,
@@ -47,6 +47,7 @@ import {
   Trash2,
 } from '../primitives/icon';
 import { GlassMenu } from '../primitives/overlay';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { useIndexHeaderSearch, useIndexSubpage, useLeaveGuard } from '../primitives/tabs';
 import {
   AssignedHarnessesGrid,
@@ -862,6 +863,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
                     class="ura-catalog-show-all"
                     onClick={() => setShowAllCatalog(true)}
                   >
+                    <DashedOutline />
                     <Layers class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
                     <span class="ura-catalog-show-all-title">{t('providers.catalog.showAll')}</span>
                     <span class="ura-catalog-show-all-count">
@@ -989,9 +991,7 @@ function ProviderDetail(
   const isCustom = () => provider()?.kind === 'custom';
   const isOpenRouter = () => provider()?.providerId === 'openrouter';
   const effectiveStyleOf = (record: ProviderRecord): ProviderApiStyle =>
-    record.compatibility === 'anthropic' || record.apiStyle === 'anthropic'
-      ? 'anthropic'
-      : 'openai';
+    record.compatibility === 'anthropic' ? 'anthropic' : record.apiStyle;
 
   const [nameDraft, setNameDraft] = createSignal(initialRecord?.displayName ?? '');
   const [urlDraft, setUrlDraft] = createSignal(initialRecord?.baseUrl ?? '');
@@ -1267,7 +1267,7 @@ function ProviderDetail(
 
       if (needsUpsert) {
         const nextStyle = styleDraft();
-        const nextUrl = isOpenRouter() ? OPENROUTER_BASE_URLS[nextStyle] : urlDraft().trim();
+        const nextUrl = isOpenRouter() ? openRouterBaseUrl(nextStyle) : urlDraft().trim();
         const activeOpts = installedHarnessOptions(props, t, nextStyle);
         const validBindings = bindingsDraft().filter((id) => activeOpts.some((o) => o.id === id));
         const finalBindings =

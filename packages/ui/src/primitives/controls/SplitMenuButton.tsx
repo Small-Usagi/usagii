@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
-import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { Check, ChevronDown } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { POPOVER_ITEM_BASE_CLASS } from '../shared';
 
 /** One option in the {@link SplitMenuButton} menu. */
 export interface SplitMenuItem {

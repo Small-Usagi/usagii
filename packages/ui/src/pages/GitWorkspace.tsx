@@ -1,13 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { GitDiffFile, GitDiffHunk, GitDiffLine } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge, Input, SegmentedControl, Select } from '../components/primitives';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { formatHunkReference } from '../features/diff/DiffHunkActions';
 import type { CatalogKey } from '../i18n/types';
 import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
+import { Badge, Input, SegmentedControl, Select } from '../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
 import { PillButton } from '../primitives/controls/PillButton';
@@ -49,6 +48,7 @@ import {
 import { Collapse } from '../primitives/motion/Collapse';
 import { GlassPopover } from '../primitives/overlay/GlassPopover';
 import { toast } from '../primitives/overlay/GlassToastHost';
+import { usePrimitiveTranslate } from '../primitives/shared';
 
 const INITIAL_FILE_BATCH = 12;
 const INITIAL_HUNK_BATCH = 6;

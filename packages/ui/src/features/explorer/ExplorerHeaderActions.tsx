@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { ChromeIconButton } from '../../primitives';
 import { ExternalLink, ListCollapse } from '../../primitives/icon';
 import { toast } from '../../primitives/overlay/GlassToastHost';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { getDirectoryCacheForSession } from './directory-cache';
 
 export interface ExplorerHeaderActionsProps {

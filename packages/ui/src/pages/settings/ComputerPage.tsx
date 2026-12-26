@@ -11,17 +11,12 @@ import {
   type ComputerSettings,
 } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
-import {
-  Button,
-  SegmentedControl,
-  Select,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
+import { Button, SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, IconButton } from '../../primitives/controls';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { CursorPointer, Eye, Hand, LayoutGrid, Power, X } from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
@@ -117,6 +112,7 @@ export function ComputerPage(): JSX.Element {
           </Show>
           <Show when={appsState() === 'error'}>
             <div class="ura-set-usage-empty" role="status">
+              <DashedOutline />
               <p class="ura-set-error-text">{t('computer.add.error')}</p>
               <Button variant="secondary" onClick={() => void loadApps()}>
                 {t('settingsShared.retry')}

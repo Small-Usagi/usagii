@@ -1,7 +1,7 @@
 /** `@` for subagents and `!` for files while writing instructions in Settings, with the chat's own menu. */
 import { createContext, useContext } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { MarkdownAddon, MarkdownEditorApi } from '../../primitives/markdown-editor';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   createMentionProviderRegistry,
   type MentionCandidate,

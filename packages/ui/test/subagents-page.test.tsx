@@ -5,12 +5,12 @@ import {
   type SubagentOrchestrationSettings,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { SubagentSettingsStore } from '../src/lib/subagent-settings';
 import { SubagentsPage } from '../src/pages/settings/SubagentsPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
 import type { RepoRoles } from '../src/pages/settings/subagents/ImportRolesPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

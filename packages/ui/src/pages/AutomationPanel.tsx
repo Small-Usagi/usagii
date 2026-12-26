@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { BridgePlatform, PairedClientMode } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
-import { Badge, Button, Input, SegmentedControl } from '../components/primitives';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import type { AutomationSession } from '../lib/automation-session';
+import { Badge, Button, Input, SegmentedControl } from '../primitives';
+import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface AutomationPanelProps {
   readonly session: AutomationSession;

@@ -1,8 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { DeviceState } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
-import { Badge, Button, Input, Select, Sheet } from '../components/primitives';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { BrowserOverflowMenu } from '../features/browser/BrowserOverflowMenu';
 import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
@@ -24,6 +22,7 @@ import {
 import { shownDevice } from '../lib/preview-tab-devices';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
+import { Badge, Button, Input, Select, Sheet } from '../primitives';
 import { PenTool, ShieldAlert, Smartphone } from '../primitives/icon';
 import {
   hasUntrackedPopoverOverlay,
@@ -38,6 +37,7 @@ import {
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
 import { isViewportFrozen } from '../primitives/motion/viewport-freeze';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import {
   BrowserControlPill,
   createEdgeAlignedBoundsTracker,

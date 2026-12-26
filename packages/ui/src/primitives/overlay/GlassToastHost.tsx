@@ -1,9 +1,4 @@
-import {
-  dismissToast,
-  GlobalToastStack,
-  spawnToast,
-  type ToastTone,
-} from '../../components/primitives/shared';
+import { dismissToast, GlobalToastStack, spawnToast, type ToastTone } from '../shared';
 
 /** Imperative controller for spawning and dismissing notifications in {@link GlassToastHost}. */
 export interface ToastController {

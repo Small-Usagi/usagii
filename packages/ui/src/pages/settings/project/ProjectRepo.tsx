@@ -2,10 +2,10 @@
 import type { JSX } from '@solidjs/web';
 import { projectEnvNameProblem } from '@usagii/shared';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import { useInstructionTags } from '../../../features/composer/instruction-tags';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
+import { Button, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { FileText } from '../../../primitives/icon';
 import { MarkdownEditor } from '../../../primitives/markdown-editor';

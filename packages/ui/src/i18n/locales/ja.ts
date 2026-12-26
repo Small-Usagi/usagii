@@ -1,8 +1,10 @@
 import type { CatalogKey } from '../types';
 import { SETTINGS_TEXT_JA } from './settings';
+import { THINKING_PHRASES_JA } from './thinking-phrases';
 
 export const JA_CATALOG = {
   ...SETTINGS_TEXT_JA,
+  ...THINKING_PHRASES_JA,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'メインナビゲーション',
   'shell.engine.switchingTitle': 'プロファイルを切り替えています…',
@@ -765,6 +767,20 @@ export const JA_CATALOG = {
   'chat.inspector.syncLabel': '{upstream} より {ahead} 件先行、{behind} 件遅れ',
   'chat.inspector.recentCommits': '最近のコミット',
   'chat.inspector.subagentsActive': '{count} 件稼働中',
+  'chat.background.heading': 'バックグラウンドのタスク',
+  'chat.background.running': '{count} 件実行中',
+  'chat.background.status.running': '実行中',
+  'chat.background.status.done': '完了',
+  'chat.background.status.failed': '失敗',
+  'chat.background.status.stopped': '停止済み',
+  'chat.background.showOutput': '出力を表示',
+  'chat.background.hideOutput': '出力を隠す',
+  'chat.background.openTerminal': 'ターミナルで開く',
+  'chat.background.stop': 'コマンドを停止',
+  'chat.background.noOutput': 'まだ出力はありません',
+  'chat.background.failed': '{count} 件失敗',
+  'chat.background.finished': '{count} 件完了',
+  'chat.background.summary': 'バックグラウンドのタスク: {summary}',
   'chat.inspector.tabsLabel': 'インスペクターセクション',
   'chat.inspector.tab.checklist': 'チェックリスト',
   'chat.inspector.tab.attachments': '添付権限',

@@ -3,12 +3,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { McpServer } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { IntegrationsPage } from '../src/pages/settings/IntegrationsPage';
 import { McpPage } from '../src/pages/settings/McpPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);

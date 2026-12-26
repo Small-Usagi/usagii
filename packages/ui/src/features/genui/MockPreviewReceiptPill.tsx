@@ -1,5 +1,5 @@
 /**
- * @primitive MockPreviewReceiptPill
+ * @feature MockPreviewReceiptPill
  * @invariants
  * - Compact `9999px` `<PillButton />` receipt rendered in the chat timeline for Tier 2 full-page
  *   mocks (`.usagii/mocks/<slug>.html`) so the user can reopen/focus `<RightSplitHost />` Browser

@@ -1,5 +1,5 @@
 /**
- * @primitive Neutral Mock* OpenUI App Primitives (render-only legacy compatibility)
+ * @feature Neutral Mock* OpenUI App Primitives (render-only legacy compatibility)
  * @invariants
  * - Kept registered in `usagiiOpenUiLibrary` so saved OpenUI programs written against the retired
  *   `MockCanvas(...)` + `Mock*` vocabulary still render. New generation uses `MockHtmlView`; the
@@ -19,7 +19,7 @@ import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Badge, SegmentedControl } from '../../components/primitives';
+import { Badge, SegmentedControl } from '../../primitives';
 import { DeviceViewport } from '../../primitives/display';
 import { defineComponent, OpenUiLocalActionScope } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';

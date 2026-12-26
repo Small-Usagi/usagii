@@ -3,7 +3,7 @@ import { For } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { promptWithNames } from '../../../lib/sent-references';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface PromptNavigatorProps {
   readonly turns: readonly HydratedTurn[];

@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For } from 'solid-js';
-import { POPOVER_ITEM_BASE_CLASS, POPOVER_SURFACE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { SegmentedControl } from '../../primitives';
+import { POPOVER_ITEM_BASE_CLASS, POPOVER_SURFACE_CLASS } from '../../primitives/shared';
 
 /** The two values of the `corners` option on `GlassPopover`, `GlassMenu` and `Select`. */
 export type CornersMode = 'token' | 'concentric';

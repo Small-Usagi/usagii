@@ -1,10 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, createUniqueId, For, flush, Show } from 'solid-js';
-import {
-  clampFloatingPopover,
-  POPOVER_SECTION_LABEL_CLASS,
-  POPOVER_SURFACE_CLASS,
-} from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { UnstyledButton, type UnstyledButtonProps } from '../../primitives/controls/UnstyledButton';
@@ -27,6 +22,11 @@ import {
   setPopoverOverlayActive,
 } from '../../primitives/modal/modal-overlay-bridge';
 import { createPopoverBloom, PopoverPortal } from '../../primitives/overlay/PopoverPortal';
+import {
+  clampFloatingPopover,
+  POPOVER_SECTION_LABEL_CLASS,
+  POPOVER_SURFACE_CLASS,
+} from '../../primitives/shared';
 import { appHotkeys } from '../../registries/appHotkeys';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;

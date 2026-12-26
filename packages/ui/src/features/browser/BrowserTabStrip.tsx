@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, For, onCleanup, Show } from 'solid-js';
-import { SpinnerIcon } from '../../components/primitives/shared';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
@@ -8,6 +7,7 @@ import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { Globe, Plus, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
+import { SpinnerIcon } from '../../primitives/shared-icons';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 
@@ -26,7 +26,12 @@ export function BrowserTabStrip(props: {
   readonly embedded?: boolean;
   readonly hideNewTabButton?: boolean;
 }): JSX.Element {
-  const flipRef = createFlipList();
+  const flipRef = createFlipList({
+    spring: 'popover',
+    enterFrom: 'translateY(100%)',
+    exitTo: 'translateY(100%)',
+    fade: false,
+  });
   const tabIds = createMemo(() => props.session.tabs().map((tab) => tab.tabId));
   const tabButtons = new Map<string, HTMLButtonElement>();
 

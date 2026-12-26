@@ -1,7 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For } from 'solid-js';
-import { Checkbox } from '../../../components/primitives/Checkbox';
-import { Textarea } from '../../../components/primitives/Textarea';
 import {
   AttachmentChip,
   type AttachmentChipPreview,
@@ -26,6 +24,8 @@ import {
   TagChipInput,
   toast,
 } from '../../../primitives';
+import { Checkbox } from '../../../primitives/controls/Checkbox';
+import { Textarea } from '../../../primitives/controls/Textarea';
 import { TitleInput } from '../../../primitives/form';
 import {
   CircleCheck,
@@ -77,7 +77,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
       avoid: ['Using it for long text; use Textarea.', 'Placeholder text as the only label.'],
     },
     importStatement: "import { Input } from '../primitives';",
-    sourcePath: 'packages/ui/src/components/primitives/Input.tsx',
+    sourcePath: 'packages/ui/src/primitives/controls/Input.tsx',
     props: [
       {
         name: 'label',
@@ -161,8 +161,8 @@ export const formDocs: readonly ComponentDocEntry[] = [
         'Using it for code without the mono face.',
       ],
     },
-    importStatement: "import { Textarea } from '../components/primitives/Textarea';",
-    sourcePath: 'packages/ui/src/components/primitives/Textarea.tsx',
+    importStatement: "import { Textarea } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/controls/Textarea.tsx',
     props: [
       {
         name: 'label',
@@ -229,7 +229,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
       ],
     },
     importStatement: "import { Select } from '../primitives';",
-    sourcePath: 'packages/ui/src/components/primitives/Select.tsx',
+    sourcePath: 'packages/ui/src/primitives/controls/Select.tsx',
     props: [
       { name: 'label', type: 'string', description: 'Required label.' },
       {
@@ -313,7 +313,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
       ],
     },
     importStatement: "import { Switch } from '../primitives';",
-    sourcePath: 'packages/ui/src/components/primitives/Switch.tsx',
+    sourcePath: 'packages/ui/src/primitives/controls/Switch.tsx',
     props: [
       { name: 'checked', type: 'boolean', description: 'Controlled state.' },
       { name: 'label', type: 'JSX.Element', description: 'Visible label to the right.' },
@@ -362,8 +362,8 @@ export const formDocs: readonly ComponentDocEntry[] = [
         'A single checkbox for picking one of several options; use RadioRowList.',
       ],
     },
-    importStatement: "import { Checkbox } from '../components/primitives/Checkbox';",
-    sourcePath: 'packages/ui/src/components/primitives/Checkbox.tsx',
+    importStatement: "import { Checkbox } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/controls/Checkbox.tsx',
     props: [
       { name: 'checked', type: 'boolean', description: 'Controlled state.' },
       { name: 'label', type: 'JSX.Element', description: 'Visible label to the right.' },

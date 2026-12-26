@@ -25,7 +25,7 @@ import {
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;

@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import type { UpdateNote, UpdateRelease } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import type { SupportedLocale } from '../../../i18n/types';
 import { formatDate } from '../../../lib/update-status';
+import { Button, usePrimitiveTranslate } from '../../../primitives';
 
 const KINDS = [
   ['added', 'updates.log.new'],

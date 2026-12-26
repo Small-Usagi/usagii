@@ -1,5 +1,5 @@
 /**
- * @primitive OpenUI live controls
+ * @feature OpenUI live controls
  * @invariants
  * - Live two-way `$variable` controls and live read-outs for the GenUI `Calculator` frame: `Input`, `TextArea`,
  *   `Checkbox`, `Stepper`, `DatePicker`, `ColorPicker`, `Badge` and `Progress`. Each control reads and writes
@@ -16,7 +16,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { z } from 'zod';
-import { Badge, Checkbox, Input, Textarea } from '../../components/primitives';
+import { Badge, Checkbox, Input, Textarea } from '../../primitives';
 import { ColorPicker } from '../../primitives/controls/ColorPicker';
 import { DatePicker } from '../../primitives/controls/DatePicker';
 import { NumberStepper } from '../../primitives/controls/NumberStepper';

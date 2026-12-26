@@ -628,6 +628,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Every endpoint is bound to a real installed harness (no direct route): Acme starts on OpenCode.
     let endpoint: ProviderRecord = {
       ...openrouter,
+      apiStyle: 'openai-responses',
       providerId: 'custom:acme',
       displayName: 'Acme API',
       kind: 'custom',
@@ -677,7 +678,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         isCustom: false,
         supportsModel: true,
         supportsEffort: false,
-        customEndpointStyles: ['openai'],
+        customEndpointStyles: ['openai-responses'],
       },
     ];
     const themeRoot = document.createElement('div');

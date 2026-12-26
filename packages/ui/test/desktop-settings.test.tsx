@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n, translate } from '../src/i18n/catalog';
 import { createDesktopSettingsPort, type DesktopSettings } from '../src/lib/desktop-settings';
 import { DesktopSettingsSection } from '../src/pages/DesktopSettingsSection';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 /** A host that behaves like `desktop_settings_get` / `desktop_settings_set`. */

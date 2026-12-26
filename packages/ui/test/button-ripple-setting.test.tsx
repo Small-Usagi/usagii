@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { appearanceSettingsSchema, DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
-import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { Button } from '../src/primitives';
+import { GlobalGlassTooltip } from '../src/primitives/shared';
 
 function pressButton(): HTMLElement {
   const view = render(() => (

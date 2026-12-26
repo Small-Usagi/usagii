@@ -9,11 +9,11 @@ import {
   planHarnessEntries,
   planLockReason,
 } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createNoopProviderIpc } from '../src/lib/noop-ipc';
 import { createProviderSession, type ProviderSession } from '../src/lib/provider-session';
 import { ProvidersPanel } from '../src/pages/ProvidersPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const CHATGPT = 'chatgpt-subscription';
 const MODELS = [{ modelId: 'openai/gpt-6-sol', displayName: 'gpt-6-sol' }];

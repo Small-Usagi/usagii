@@ -309,7 +309,7 @@ describe('check-ui-tokens', () => {
     );
   });
 
-  test('flags JSX classList in primitives/** and components/primitives/**', () => {
+  test('flags JSX classList in primitives/**', () => {
     const primitive = checkPrimitiveFile(
       'packages/ui/src/primitives/controls/BadClassList.tsx',
       [
@@ -321,7 +321,7 @@ describe('check-ui-tokens', () => {
     expect(primitive.map((v) => `${v.line} ${v.rule}`)).toEqual(['2 no-primitive-classlist']);
 
     const core = checkPrimitiveFile(
-      'packages/ui/src/components/primitives/LeakyCore.tsx',
+      'packages/ui/src/primitives/display/LeakyCore.tsx',
       [
         "import { foo } from '../../features/chat/foo';",
         'export function LeakyCore() {',

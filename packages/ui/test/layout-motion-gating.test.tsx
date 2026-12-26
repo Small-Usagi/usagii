@@ -4,11 +4,11 @@ import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'solid-js';
 import { AppShell } from '../src/AppShell';
 import { observeTimelineElementRect } from '../src/components/chat/Timeline';
-import { FloatingScrollbar } from '../src/components/primitives/FloatingScrollbar';
 import { useInspectorNarrow } from '../src/features/inspector/inspector-narrow';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
 import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
+import { FloatingScrollbar } from '../src/primitives/controls/FloatingScrollbar';
 import { MiddleTruncate } from '../src/primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../src/primitives/controls/SmartScrollArea';
 import {

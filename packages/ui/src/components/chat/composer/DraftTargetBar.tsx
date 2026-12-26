@@ -17,7 +17,7 @@ import {
   Plus,
 } from '../../../primitives/icon';
 import { ContextMenu, ContextMenuGroup, ContextMenuItem } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
+import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
 import { AddProjectPopover } from '../sidebar/AddProjectPopover';
 
 export interface DraftTargetBarProps {

@@ -2,7 +2,6 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import { Timeline } from '../src/components/chat/Timeline';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent, type InspectorSubagentItem } from '../src/features/inspector';
@@ -18,6 +17,7 @@ import {
   RightSplitHost,
   resetModalOverlayState,
 } from '../src/primitives';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';

@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
+import { Button } from '../../primitives/controls/Button';
 import { FileDropHint } from '../../primitives/controls/file-drop';
 import { ArrowUp, Paperclip, Square } from '../../primitives/icon';
-import { Button } from '../primitives';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface SideChatComposerProps {
   readonly value: string;

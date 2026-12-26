@@ -7,8 +7,6 @@ import {
   type PreviewTabSnapshot,
 } from '@usagii/shared';
 import { type Component, flush } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
 import { createBrowserAnnotator, readAnnotationTheme } from '../src/lib/browser-annotator';
@@ -20,6 +18,7 @@ import {
   registerOverlayBounds,
   setSurfacePending,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
+import { GlobalGlassTooltip, PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 const SESSION_MODULE = '../src/lib/preview-session';

@@ -8,6 +8,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::fmt;
 
+mod api_format;
+
+use api_format::{require_api_style, validate_api_format};
+
 /// Wire protocol version this shell speaks.
 pub const PROTOCOL_VERSION: i64 = 1;
 
@@ -1997,6 +2001,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     "providerId",
                     "displayName",
                     "apiStyle",
+                    "apiFormat",
                     "useWith",
                     "useWiths",
                     "baseUrl",
@@ -2022,10 +2027,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             if obj.contains_key("accountAlias") && !bounded_text(obj.get("accountAlias"), 1, 80) {
                 return Err(durable_rejected());
             }
-            match require_str(obj, "apiStyle")? {
-                "openai" | "anthropic" => {}
-                _ => return Err(durable_rejected()),
-            }
+            validate_api_format(obj)?;
             if !is_identifier(require_str(obj, "useWith")?) {
                 return Err(durable_rejected());
             }
@@ -2133,10 +2135,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             if !bounded_text(obj.get("baseUrl"), 8, 256) {
                 return Err(durable_rejected());
             }
-            match require_str(obj, "apiStyle")? {
-                "openai" | "anthropic" => {}
-                _ => return Err(durable_rejected()),
-            }
+            require_api_style(obj)?;
             if obj.contains_key("providerId") && !bounded_text(obj.get("providerId"), 1, 64) {
                 return Err(durable_rejected());
             }
@@ -3305,6 +3304,35 @@ mod tests {
         let mut custom = draft.clone();
         custom["providerId"] = serde_json::json!("custom:example");
         assert!(validate_durable_request("provider.upsert", &custom).is_ok());
+    }
+
+    #[test]
+    fn provider_requests_allow_every_api_format() {
+        let upsert = |style: &str, format: Option<&str>| {
+            let mut draft = serde_json::json!({
+                "displayName": "Acme",
+                "apiStyle": style,
+                "useWith": "pi",
+                "baseUrl": "https://llm.acme.example/v1",
+                "models": [],
+            });
+            if let Some(format) = format {
+                draft["apiFormat"] = serde_json::json!(format);
+            }
+            validate_durable_request("provider.upsert", &draft).is_ok()
+        };
+        for style in ["openai", "openai-responses", "anthropic"] {
+            assert!(upsert(style, None), "{style}");
+            assert!(!upsert(style, Some("google-generative-ai")), "{style}");
+            let probe = serde_json::json!({ "baseUrl": "https://x.example", "apiStyle": style });
+            assert!(validate_durable_request("provider.models.probe", &probe).is_ok());
+        }
+        assert!(upsert("custom", Some("google-generative-ai")));
+        assert!(!upsert("custom", None));
+        for bad in ["", "g", "Google", "9x", "a b", "a_b", &"a".repeat(65)] {
+            assert!(!upsert("custom", Some(bad)), "{bad}");
+        }
+        assert!(!upsert("gemini", None));
     }
 
     #[test]

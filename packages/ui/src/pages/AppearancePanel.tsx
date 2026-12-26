@@ -10,6 +10,10 @@ import {
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
+import type { CatalogKey } from '../i18n/types';
+import { useAppRpc } from '../lib/app-rpc';
+import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
+import type { FilePickerFn } from '../lib/file-picker';
 import {
   Badge,
   Button,
@@ -18,11 +22,7 @@ import {
   Switch,
   Tooltip,
   usePrimitiveTranslate,
-} from '../components/primitives';
-import type { CatalogKey } from '../i18n/types';
-import { useAppRpc } from '../lib/app-rpc';
-import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
-import type { FilePickerFn } from '../lib/file-picker';
+} from '../primitives';
 import { ChoiceCardGrid, type ChoiceCardItem, NumberStepper } from '../primitives/controls';
 import { type SwatchPalette, ThemeSwatchPreview } from '../primitives/display';
 import {

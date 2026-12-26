@@ -15,18 +15,18 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
-import { Button, Input } from '../components/primitives';
-import { Switch } from '../components/primitives/Switch';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import type { ChatSession } from '../lib/chat-session';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import { harnessTabs, orderHarnessTabs } from '../lib/model-catalog';
 import type { ProviderSession } from '../lib/provider-session';
+import { Button, Input } from '../primitives';
+import { Switch } from '../primitives/controls/Switch';
 import { PropertyGroup } from '../primitives/form';
 import { ChevronDown, Download, GripVertical, RefreshCw } from '../primitives/icon';
 import { Collapse, createFlipList, motionAnimate } from '../primitives/motion';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { useIndexHeaderSearch } from '../primitives/tabs';
 import { ProviderLogo } from './ProvidersPanel';
 

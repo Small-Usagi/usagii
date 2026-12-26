@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import { Button, type ButtonVariant } from '../src/components/primitives/Button';
-import { Checkbox } from '../src/components/primitives/Checkbox';
-import { Switch } from '../src/components/primitives/Switch';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { ActionRow } from '../src/primitives/controls/ActionRow';
+import { Button, type ButtonVariant } from '../src/primitives/controls/Button';
+import { Checkbox } from '../src/primitives/controls/Checkbox';
+import { Switch } from '../src/primitives/controls/Switch';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 function describedByIds(element: Element): string[] {
   return (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
@@ -150,6 +150,25 @@ describe('Button primitive', () => {
     expect(button.querySelectorAll('.ura-btn-content')).toHaveLength(1);
     setLoading(false);
     expect(queryByTestId('icon')).not.toBeNull();
+  });
+
+  test('a labeled button presses its icons and label as one group', () => {
+    const { getByRole } = render(() => (
+      <Button
+        leadingIcon={<svg data-testid="lead" aria-hidden="true" />}
+        trailingIcon={<svg data-testid="trail" aria-hidden="true" />}
+      >
+        Commit
+      </Button>
+    ));
+    const button = getByRole('button', { name: 'Commit' });
+    const groups = button.querySelectorAll('.ura-btn-content');
+    // One group shrinks toward the button's middle, so the icons move with the label.
+    expect(groups).toHaveLength(1);
+    const group = groups[0] as HTMLElement;
+    expect(group.querySelector('[data-testid="lead"]')).not.toBeNull();
+    expect(group.querySelector('[data-testid="trail"]')).not.toBeNull();
+    expect(group.textContent).toContain('Commit');
   });
 
   test('localizes loading status fallback via locale prop and PrimitiveI18nProvider', () => {

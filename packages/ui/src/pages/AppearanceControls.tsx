@@ -2,9 +2,9 @@
 import type { JSX } from '@solidjs/web';
 import type { AppearanceSettings } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../components/primitives';
 import { appearanceErrorKey } from '../i18n/appearance-error';
 import type { AppearanceSession } from '../lib/appearance-session';
+import { Button, Switch, usePrimitiveTranslate } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
 import { PropertyIcon, PropertyRow } from '../primitives/form';
 import type { Sun } from '../primitives/icon';

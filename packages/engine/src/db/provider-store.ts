@@ -11,8 +11,8 @@ import {
   type ModelRouteRecord,
   makeModelRouteId,
   modelCapabilitiesSchema,
-  OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  openRouterBaseUrl,
   ownHarnessForSubscription,
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
@@ -21,6 +21,7 @@ import {
   resolveProviderCachePolicy,
 } from '@usagii/shared';
 import { z } from 'zod';
+import { readApiStyle, writeApiStyle } from './api-style-column';
 
 interface ProviderRow {
   provider_id: string;
@@ -35,7 +36,7 @@ interface ProviderRow {
   available: number;
   unavailable_reason: string | null;
   updated_at: number;
-  api_style: ProviderRecord['apiStyle'];
+  api_style: string;
   use_with: string;
   use_withs_json: string;
   models_json: string;
@@ -111,8 +112,7 @@ function subscriptionUseWiths(
 }
 
 function toProviderRecord(row: ProviderRow): ProviderRecord {
-  const apiStyle =
-    row.api_style === 'anthropic' || row.compatibility === 'anthropic' ? 'anthropic' : 'openai';
+  const format = readApiStyle(row, parseUseWiths(row.use_withs_json, row.use_with));
   const openRouter = row.provider_id === 'openrouter';
   const useWiths = subscriptionUseWiths(
     row.provider_id,
@@ -124,7 +124,7 @@ function toProviderRecord(row: ProviderRow): ProviderRecord {
     displayName: row.display_name,
     kind: row.kind,
     compatibility: row.compatibility,
-    baseUrl: openRouter ? OPENROUTER_BASE_URLS[apiStyle] : row.base_url,
+    baseUrl: openRouter ? openRouterBaseUrl(format.apiStyle) : row.base_url,
     modelsEndpoint: openRouter ? OPENROUTER_MODELS_ENDPOINT : row.models_endpoint,
     accessMode: row.access_mode,
     accountAlias: row.account_alias,
@@ -132,7 +132,7 @@ function toProviderRecord(row: ProviderRow): ProviderRecord {
     available: row.available === 1,
     unavailableReason: row.unavailable_reason,
     updatedAt: row.updated_at,
-    apiStyle,
+    ...format,
     useWith: useWiths[0] ?? '',
     useWiths,
     models: parseEndpointModels(row.models_json),
@@ -279,7 +279,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
       record.available ? 1 : 0,
       record.unavailableReason,
       ts,
-      record.apiStyle,
+      writeApiStyle(record),
       primary,
       JSON.stringify(bindings),
       JSON.stringify(record.models),

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { Profile, ProfileList, ProfileSwitchResult } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import {
   BusySwitchActions,
   busySwitchText,
@@ -15,6 +14,7 @@ import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createProfileSession, ProfileSessionContext } from '../src/lib/profile-session';
 import { ProfilesPage } from '../src/pages/settings/ProfilesPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);

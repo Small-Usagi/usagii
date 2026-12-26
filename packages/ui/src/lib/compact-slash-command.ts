@@ -1,5 +1,5 @@
-import type { ToastTone } from '../components/primitives/shared';
 import type { CatalogKey } from '../i18n/types';
+import type { ToastTone } from '../primitives/shared';
 import type { SlashCommandRegistry } from '../registries/slashCommandRegistry';
 import type { PayloadOf } from './engine-ipc';
 import { usagiiSlashGroup } from './usagii-commands';

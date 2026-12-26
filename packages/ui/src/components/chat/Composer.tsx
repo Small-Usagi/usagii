@@ -83,10 +83,12 @@ import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import { usagiiSlashGroup } from '../../lib/usagii-commands';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
 import { Ellipsis } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
+import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { appHotkeys } from '../../registries/appHotkeys';
 import {
   type MentionCandidate,
@@ -98,8 +100,6 @@ import {
   type SlashCommandRegistry,
   slashCommandRegistry,
 } from '../../registries/slashCommandRegistry';
-import { Button } from '../primitives';
-import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { AnnotationChipPopover } from './composer/AnnotationChipPopover';
 import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';

@@ -17,13 +17,13 @@ import {
 } from '../src/components/chat/sidebar/sidebar-folders';
 import { readSidebarLayout } from '../src/components/chat/sidebar/sidebar-layout';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { NewSessionDraft } from '../src/lib/new-session-drafts';
 import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const project = (projectId: string, name: string): ProjectRecord =>
   ({

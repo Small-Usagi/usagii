@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { createUpdateStatus } from '../../lib/update-status';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import { Download } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 /**
  * Says in the title bar that a new version was found or is ready to install, and leads to the Updates page. It never

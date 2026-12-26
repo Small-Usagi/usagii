@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import type { JitInstallBlockPayload } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
+import { Button } from '../../primitives/controls/Button';
 import { Check, Download, Package } from '../../primitives/icon';
 import type {
   InlineBlockComponentProps,
@@ -19,7 +19,7 @@ export interface JitInstallCardProps extends InlineBlockComponentProps<JitInstal
 }
 
 /**
- * @primitive JitInstallCard
+ * @block JitInstallCard
  * @invariants
  * - Feature consumer mounted via `InlineBlockRegistry` (`'jit-tool-install'`) inside `<InlineBlockHost />`.
  * - Renders a borderless tonal `rounded-panel` surface with a circular icon well, single-line metadata,

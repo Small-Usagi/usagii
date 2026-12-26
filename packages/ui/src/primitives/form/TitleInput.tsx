@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import { createPrimitiveId, PrimitiveErrorNote } from '../../components/primitives/shared';
+import { createPrimitiveId, PrimitiveErrorNote } from '../shared';
 
 /** Props for {@link TitleInput}. */
 export interface TitleInputProps {

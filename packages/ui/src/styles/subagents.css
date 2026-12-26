@@ -87,7 +87,10 @@
 
 .ura-user-bubble-steer {
   background: color-mix(in srgb, var(--ura-accent-subtle) 52%, transparent);
-  border: var(--ura-hairline) dashed color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  border: var(--ura-hairline) solid transparent;
+  --ura-dash-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  position: relative;
+  isolation: isolate;
 }
 
 .ura-steer-meta-row {

@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import type { InlineScriptRun } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
-import { Badge } from '../../../components/primitives';
 import { cn } from '../../../lib/cn';
+import { Badge } from '../../../primitives';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import { Check, Code, RefreshCw, RotateCw, Square, X } from '../../../primitives/icon';
 import { CollapsibleCard } from '../../../primitives/inline-block/CollapsibleCard';

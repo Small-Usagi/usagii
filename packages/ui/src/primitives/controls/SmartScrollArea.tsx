@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal } from 'solid-js';
-import { FloatingScrollbar } from '../../components/primitives/FloatingScrollbar';
 import { cn } from '../../lib/cn';
 import { createLayoutMotionGate } from '../motion/animate';
+import { FloatingScrollbar } from './FloatingScrollbar';
 
 /** Props for {@link SmartScrollArea}. */
 export interface SmartScrollAreaProps {

@@ -35,6 +35,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
@@ -56,8 +57,8 @@ import {
   Trash2,
   X,
 } from '../../primitives/icon';
-import { Button } from '../primitives';
-import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { LiveStatusPill } from '../../primitives/motion';
+import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import type { ComposerModelSource } from './Composer';
 import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
@@ -71,6 +72,7 @@ import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
+import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { turnModelName } from './timeline/turn-model-name';
 import { MessageImage, MessageText } from './timeline/UserPromptBubble';
@@ -154,7 +156,7 @@ export interface SideChatPaneProps {
 }
 
 /**
- * @primitive SideChatPane
+ * @feature SideChatPane
  * @invariants
  * - Domain view mounted strictly inside `shellRightPaneRegistry` (`'side-chat'`, `chat` non-main fallback);
  *   owns zero pane shell, tab strip, or resize chrome — `<RightSplitHost />` + `<PaneTabBar />` provide those.
@@ -1052,6 +1054,8 @@ function SideChatTurnView(props: {
   const t = usePrimitiveTranslate();
 
   const isOpen = (): boolean => props.turn.status === 'open';
+  const awaitingApproval = (): boolean =>
+    props.store.pendingApprovals().some((item) => item.turnId === props.turn.turnId);
   const assistantText = (): string =>
     isOpen()
       ? (props.store.streamingText()[props.turn.turnId] ?? props.turn.assistantText)
@@ -1135,6 +1139,22 @@ function SideChatTurnView(props: {
             turnId={props.turn.turnId}
             text={assistantText()}
             isStreaming={isOpen()}
+          />
+        </Show>
+
+        <Show
+          when={
+            isOpen() &&
+            !awaitingApproval() &&
+            (!hasAssistantText() ||
+              props.turn.tools.some(
+                (tool) => tool.status === 'in_progress' || tool.status === 'pending',
+              ))
+          }
+        >
+          <LiveStatusPill
+            active
+            label={formatModelThinkingLabel(t, props.modelName(props.turn), props.turn.turnId)}
           />
         </Show>
 

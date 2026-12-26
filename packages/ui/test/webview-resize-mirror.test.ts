@@ -2,11 +2,11 @@ import './setup-dom';
 import { expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createComponent, createSignal, flush } from 'solid-js';
-import { Splitter } from '../src/components/primitives/Splitter';
 import {
   registerOverlayBounds,
   resetOverlayBoundsRegistry,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
+import { Splitter } from '../src/primitives/split-pane/Splitter';
 import {
   computeEdgeAlignedPhysicalBounds,
   createClonedBackdropBitmap,

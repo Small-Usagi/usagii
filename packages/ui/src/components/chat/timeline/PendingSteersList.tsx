@@ -7,8 +7,9 @@ import {
 import { For, Show } from 'solid-js';
 import { sentReferences } from '../../../lib/sent-references';
 import { PillButton } from '../../../primitives/controls/PillButton';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { PencilLine, Trash2 } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { MessageText } from './UserPromptBubble';
 
 export interface PendingSteersListProps {
@@ -28,6 +29,7 @@ export function PendingSteersList(props: PendingSteersListProps): JSX.Element {
           {(steer) => (
             <div class="ura-user-steer-wrap" data-pending-steer-id={steer.id}>
               <div class="ura-chat-user-bubble ura-user-bubble-steer">
+                <DashedOutline />
                 <span class="ura-chat-user-text">
                   <MessageText
                     text={readAnnotationTokens(parseUserTurnEnvelope(steer.prompt).prompt)}

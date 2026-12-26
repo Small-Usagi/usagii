@@ -8,7 +8,6 @@ import {
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n, translate } from '../src/i18n/catalog';
 import type { CatalogKey, SupportedLocale } from '../src/i18n/types';
 import { AppRpcContext, createAppRpc } from '../src/lib/app-rpc';
@@ -24,6 +23,7 @@ import {
   type ThreadTitleSettingsStore,
 } from '../src/lib/thread-title-settings';
 import { GeneralPanel } from '../src/pages/GeneralPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import {
   type MediaPreferences,

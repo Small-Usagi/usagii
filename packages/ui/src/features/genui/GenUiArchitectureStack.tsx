@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import type { BadgeTone } from '../../components/primitives/Badge';
+import type { BadgeTone } from '../../primitives/display/Badge';
 import { ArrowDown, ArrowUpDown } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import type { StatusTone } from '../../primitives/types';
 
-export type GenUiVisualTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'error';
+export type GenUiVisualTone = StatusTone;
 
 /** Maps GenUI visual tones to canonical {@link BadgeTone} values. */
 export function toGenUiBadgeTone(tone: GenUiVisualTone | undefined): BadgeTone {

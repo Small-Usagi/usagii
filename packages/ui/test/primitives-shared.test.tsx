@@ -1,26 +1,28 @@
 import { describe, expect, test } from 'bun:test';
 import { render } from '@solidjs/testing-library';
+import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import type { SupportedLocale } from '../src/i18n/types';
+import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import {
+  clampFloatingPopover,
+  createPrimitiveId,
+  PrimitiveErrorNote,
+  PrimitiveI18nProvider,
+  PrimitiveStatusNote,
+  usePrimitiveTranslate,
+} from '../src/primitives/shared';
 import {
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
-  clampFloatingPopover,
-  createPrimitiveId,
   ElevatedIcon,
   ErrorIcon,
   InfoIcon,
   NeutralIcon,
-  PrimitiveErrorNote,
-  PrimitiveI18nProvider,
-  PrimitiveStatusNote,
   SpinnerIcon,
   SuccessIcon,
-  usePrimitiveTranslate,
   WarningIcon,
-} from '../src/components/primitives/shared';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
-import type { SupportedLocale } from '../src/i18n/types';
-import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+} from '../src/primitives/shared-icons';
 
 const ICONS = [
   ['SpinnerIcon', SpinnerIcon],

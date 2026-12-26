@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, flush, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { Search, X } from '../icon';
+import { usePrimitiveTranslate } from '../shared';
 
 /** Props for {@link ExpandingSearch}. */
 export interface ExpandingSearchProps {

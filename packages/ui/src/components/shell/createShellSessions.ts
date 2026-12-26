@@ -114,18 +114,18 @@ import { plansLeftOff } from '../../pages/settings/providers/provider-data';
 import type { RepoRoles } from '../../pages/settings/subagents/ImportRolesPage';
 import { formatForDisplay } from '../../primitives/hotkeys';
 import { isInstantMotion } from '../../primitives/motion';
+import { spawnToast, TOAST_DURATION_MS } from '../../primitives/shared';
 import {
+  createTerminalProfileRegistry,
   inlineBlockRegistry,
   mentionProviderRegistry,
   slashCommandRegistry,
   usageMeterRegistry,
 } from '../../registries';
 import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
-import { createTerminalProfileRegistry } from '../../registries/terminalProfileRegistry';
 import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
 import { readStoredMap } from '../chat/ThreadSidebar';
-import { spawnToast, TOAST_DURATION_MS } from '../primitives/shared';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
 /** `/spawn:` approval polling cadence, and how long to poll before the run is first seen. */
@@ -1066,7 +1066,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     activeThreadId: () => chatSession.activeThreadId(),
     startNewSession: (projectId) => chatSession.startNewSession(projectId),
     selectThread: (threadId) => void chatSession.selectThread(threadId),
-    notifyDeleted: (title, undo) =>
+    notifyDeleted: (title, undo, closed) => {
       spawnToast(
         'info',
         title.trim()
@@ -1074,7 +1074,10 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
           : i18n.t('chat.threads.deletedUntitled'),
         i18n.t('chat.threads.deleteUndo'),
         undo,
-      ),
+        closed,
+      );
+      return true;
+    },
     notifyFailed: () => spawnToast('error', i18n.t('chat.threads.deleteFailed')),
     undoWindowMs: TOAST_DURATION_MS,
     store: props.pendingDeleteStore,

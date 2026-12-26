@@ -6,8 +6,8 @@ import {
   useOptionalAppHotkeys,
 } from '../../../primitives/hotkeys';
 import { ChevronDown, Gauge } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { appHotkeys } from '../../../registries/appHotkeys';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { EffortPopover } from './EffortPopover';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
 import { HarnessIcon } from './harness-icons';

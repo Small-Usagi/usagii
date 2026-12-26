@@ -11,7 +11,7 @@ import {
 } from '../../../primitives/icon';
 import { canAnimate, motionAnimate } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem } from '../../../primitives/overlay';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface SidebarFooterProps {
   readonly envKind: 'local' | 'wsl';

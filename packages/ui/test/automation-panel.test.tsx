@@ -13,11 +13,11 @@ import {
   type WorkflowRunRecord,
 } from '@usagii/shared';
 import { createNoopAutomationIpc } from '../src/AppShell';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createAutomationSession } from '../src/lib/automation-session';
 import { type AutomationSessionIpc, createEngineIpc } from '../src/lib/engine-ipc';
 import { AutomationPanel } from '../src/pages/AutomationPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => {
   cleanup();

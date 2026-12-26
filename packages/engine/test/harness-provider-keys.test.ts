@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -67,6 +67,18 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('opencode')).toContain('zai');
   expect(usable('poolside')).toContain('poolside');
   expect(usable('vtcode')).not.toContain('xai');
+  expect(usable('gemini-cli')).toEqual(['google']);
+  // Muse Code and Codex only speak the Responses API, which Z.ai does not document.
+  expect(usable('muse-code')).toEqual(expect.arrayContaining(['muse', 'openai', 'openrouter']));
+  expect(usable('muse-code')).not.toContain('zai');
+  expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
+  expect(usable('codex')).not.toContain('zai');
+  for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
+    expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
+  }
+  // These run on their own account only.
+  for (const id of ['cursor-agent', 'amp', 'factory-droid', 'devin'])
+    expect(usable(id)).toEqual([]);
   for (const id of HARNESS_ONLY_PROVIDER_IDS) {
     const takers = BUILTIN_HARNESS_MANIFESTS.filter((m) => usable(m.harnessId).includes(id));
     expect(takers.map((m) => m.harnessId)).toEqual([...providerBindingsOf(provider(id))]);
@@ -78,14 +90,72 @@ test('the key is only ever in the environment', () => {
     for (const id of usable(harnessId)) {
       const { launch, env } = point(harnessId, provider(id));
       expect(JSON.stringify([launch.args, launch.sessionConfig ?? []])).not.toContain(KEY);
-      const file = launch.args.find((arg) => /[\\/][a-f0-9]{12}(\/config\.toml)?$/.test(arg));
-      if (file) {
-        const path = file.endsWith('.toml') ? file : join(file, 'config.yaml');
-        expect(readFileSync(path, 'utf8')).not.toContain(KEY);
-      }
       if (provider(id).accessMode === 'api_key') expect(Object.values(env).join()).toContain(KEY);
     }
   }
+  const files = (readdirSync(folder, { recursive: true }) as string[])
+    .map((name) => join(folder, name))
+    .filter((path) => statSync(path).isFile());
+  expect(files.length).toBeGreaterThan(10);
+  for (const path of files) expect(readFileSync(path, 'utf8')).not.toContain(KEY);
+});
+
+test('a harness with a sign-in of its own is pointed at the key for that launch only', () => {
+  const kimi = point('kimi-code', provider('kimi-coding'), 'k');
+  expect(kimi.env.KIMI_MODEL_BASE_URL).toBe('https://api.kimi.ai/coding/v1');
+  const grok = point('grok-build', provider('xai'), 'grok-4').launch;
+  expect(grok.manifest.savedLoginMethod).toBe('xai.api_key');
+  expect(harness('grok-build').savedLoginMethod).toBe('cached_token');
+
+  // Any other provider goes in as a model of its own, away from the saved sign-in.
+  const other = point('grok-build', provider('anthropic'), 'claude-x');
+  const toml = readFileSync(join(other.env.GROK_HOME ?? '', 'config.toml'), 'utf8');
+  expect(Bun.TOML.parse(toml)).toMatchObject({
+    model: { usagii: { model: 'claude-x', base_url: 'https://api.anthropic.com/v1' } },
+  });
+  expect(other.launch.sessionConfig).toEqual([{ configId: 'model', value: 'usagii' }]);
+  const dsh = point('deepseek-harness', provider('zai'), 'glm-5');
+  const patch = readFileSync(join(dsh.env.DSH_HOME ?? '', 'cordis.patch.yml'), 'utf8');
+  expect(JSON.parse(patch)[0].insert[0].config).toMatchObject({
+    api: 'openai-completions',
+    baseURL: 'https://api.z.ai/api/paas/v4',
+    models: [{ id: 'glm-5' }],
+  });
+  expect(point('muse-code', provider('openrouter')).launch.args).toContain(
+    'endpoint_transport.base_url="https://openrouter.ai/api/v1"',
+  );
+
+  const junie = point('junie', provider('google'), 'vendor/m:free');
+  const folderArg = junie.launch.args.find((arg) => arg.startsWith('--model-location=')) ?? '';
+  const profile = join(folderArg.slice('--model-location='.length), 'usagii.json');
+  expect(JSON.parse(readFileSync(profile, 'utf8'))).toMatchObject({
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    id: 'vendor/m:free',
+  });
+  for (const id of ['kilo', 'mimo-code']) {
+    const path = Object.values(point(id, provider('openai'), 'm"1').env).find((v) =>
+      v.endsWith('usagii.json'),
+    );
+    expect(JSON.parse(readFileSync(path ?? '', 'utf8')).provider.usagii.models).toEqual({
+      'm"1': { name: 'm"1' },
+    });
+  }
+});
+
+test("a recipe's own model name replaces the plain one, and other session options stay", () => {
+  const mode = { configId: 'mode', value: 'plan' };
+  const options = (id: string) =>
+    applyEndpoint(
+      { ...launchOf(id), sessionConfig: [{ configId: 'model', value: 'm1' }, mode] },
+      provider('openai'),
+      KEY,
+      'm1',
+      null,
+      folder,
+    )?.launch.sessionConfig;
+  expect(options('kilo')).toEqual([{ configId: 'model', value: 'usagii/m1' }, mode]);
+  expect(options('kimi-code')).toEqual([mode]);
+  expect(options('codex')).toEqual([{ configId: 'model', value: 'm1' }, mode]);
 });
 
 test('each harness gets the provider the way it reads it', () => {
@@ -132,6 +202,56 @@ test('settings files name the model, and the arguments point at them, also insid
   if (process.platform === 'win32') expect(inWsl[3]).toStartWith('/mnt/');
   expect(inWsl[4]).toBe('acp');
   expect(existsSync(stakpak[1] ?? '')).toBe(true);
+});
+
+test('an endpoint is used in the format it was given', () => {
+  const url = 'https://x.example/v1';
+  const gemini = { ...custom('custom', 'https://x.example/v1beta'), apiFormat: 'google-genai-x' };
+  const takers = (to: ProviderRecord) =>
+    BUILTIN_HARNESS_MANIFESTS.filter((m) =>
+      acceptsProvider(endpointReach(m.customEndpoint), to),
+    ).map((m) => m.harnessId);
+  expect(takers(custom('openai', url))).not.toContain('codex');
+  expect(takers(custom('openai-responses', url))).toEqual(
+    expect.arrayContaining(['codex', 'muse-code', 'opencode', 'pi', 'kimi-code', 'junie']),
+  );
+  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi']);
+
+  const dsh = (to: ProviderRecord) =>
+    JSON.parse(
+      readFileSync(
+        join(point('deepseek-harness', to).env.DSH_HOME ?? '', 'cordis.patch.yml'),
+        'utf8',
+      ),
+    )[0].insert[0].config;
+  expect(dsh(gemini)).toMatchObject({
+    api: 'google-genai-x',
+    baseURL: 'https://x.example/v1beta',
+  });
+  expect(dsh(custom('openai-responses', url)).api).toBe('openai-responses');
+  expect(point('copilot-cli', custom('openai-responses', url)).env.COPILOT_PROVIDER_WIRE_API).toBe(
+    'responses',
+  );
+  expect(point('opencode', custom('openai-responses', url)).env.OPENCODE_CONFIG_CONTENT).toContain(
+    '@opencode/ai/providers/openai"',
+  );
+});
+
+test('a model name with quotes stays valid JSON in variables and session options', () => {
+  const model = 'm"1\\x';
+  const vibe = point('mistral-vibe', provider('openai'), model).env;
+  expect(JSON.parse(vibe.VIBE_MODELS ?? '')).toEqual([
+    { name: model, provider: 'usagii', alias: model },
+  ]);
+  expect(JSON.parse(vibe.VIBE_PROVIDERS ?? '')[0].api_base).toBe('https://api.openai.com/v1');
+  expect(vibe.VIBE_ACTIVE_MODEL).toBe(model);
+  for (const [id, name] of [
+    ['openai', 'usagii'],
+    ['deepseek', 'deepseek-official'],
+  ] as const) {
+    const option = point('deepseek-harness', provider(id), model).launch.sessionConfig?.[0];
+    expect(JSON.parse(String(option?.value))).toEqual([name, model]);
+  }
 });
 
 test('a bare server address gets the path its API lives under', () => {

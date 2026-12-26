@@ -10,7 +10,7 @@ import {
   clipAttachmentExcerpt,
 } from '../../../primitives/controls/AttachmentChip';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { referenceKindLabel } from '../reference-kinds';
 
 export interface MentionChipPopoverProps {

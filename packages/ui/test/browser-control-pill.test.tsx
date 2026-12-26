@@ -2,7 +2,6 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { BrowserControlLeaseState } from '@usagii/shared';
 import { flush } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { type BrowserControlPort, createBrowserControl } from '../src/lib/browser-control';
 import { createPreviewHistory } from '../src/lib/preview-history';
@@ -10,6 +9,7 @@ import { createPreviewSession } from '../src/lib/preview-session';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { BrowserPreviewPanel } from '../src/pages/BrowserPreviewPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import {
   BrowserControlPill,
   type BrowserControlPillStatus,

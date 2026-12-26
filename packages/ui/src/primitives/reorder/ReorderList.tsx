@@ -54,7 +54,7 @@ export interface ReorderListProps<T> {
  *   both are no-ops under reduced/instant motion.
  * - `disabled` locks every path. Window listeners are removed on release, cancel, blur and unmount.
  * - Rows use `8px` row geometry (`--ura-space-2` gaps); dragged rows follow `--ura-reorder-offset-y`.
- * @consumers `<UsageSettingsPanel />` (Settings › Usage meters); intended for `HarnessesPanel` and `HarnessPickerSettings`
+ * @consumers `<UsageSettingsPanel />` (Settings › Usage meters); intended for `HarnessesPanel`
  */
 export function ReorderList<T>(props: ReorderListProps<T>): JSX.Element {
   const [draggingId, setDraggingId] = createSignal<string | null>(null);

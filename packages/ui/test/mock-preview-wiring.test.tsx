@@ -11,7 +11,6 @@ import {
 import { flush } from 'solid-js';
 import { AppShell, createNoopChatIpc } from '../src/AppShell';
 import { Timeline } from '../src/components/chat/Timeline';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
 import {
@@ -26,6 +25,7 @@ import {
 } from '../src/lib/mock-preview-controller';
 import type { PreviewIpcPort } from '../src/lib/preview-ipc';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const mountedThemeRoots: HTMLElement[] = [];
 

@@ -1,5 +1,4 @@
 import { createSignal } from 'solid-js';
-import { Tabs } from '../../../components/primitives/Tabs';
 import {
   Pagination,
   type PaneSpawnEntry,
@@ -8,6 +7,7 @@ import {
   VerticalTabList,
 } from '../../../primitives';
 import { Bot, FolderOpen, GitBranch, Globe, Terminal } from '../../../primitives/icon';
+import { Tabs } from '../../../primitives/tabs/Tabs';
 import type { ComponentDocEntry } from '../types';
 
 export const layoutDocs: readonly ComponentDocEntry[] = [
@@ -160,8 +160,8 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         'More tabs than fit; use VerticalTabList.',
       ],
     },
-    importStatement: "import { Tabs } from '../components/primitives/Tabs';",
-    sourcePath: 'packages/ui/src/components/primitives/Tabs.tsx',
+    importStatement: "import { Tabs } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/tabs/Tabs.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Accessible label for the tablist.' },
       {

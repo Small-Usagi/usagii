@@ -34,7 +34,7 @@ export interface IconButtonProps {
  * @primitive IconButton
  * @invariants
  * - Equal-dimension (`w === h`, `p-0`, `24/28/32/38px` container heights with even `12/14/16/18px` icons; `md` `32/16` passes strict mod-4/mod-8 DPR parity, while `xs`/`sm`/`lg` retain desktop density with 125%/175% DPI rounding) icon-only button backed by `<Button iconOnly />`.
- * - Uses the 4-node DOM split with `data-press-mode="glyph"`: the outer `<button>` stays stationary, `.ura-btn-visual` and `.ura-btn-content` shrink together to `0.95` on press, and `.ura-icon-glyph` (`<svg>`) grows on hover by a pixel-aligned ratio (`12px`: `1.1667`, `14px`: `1.1428`, `16px`: `1.125`, `18px`: `1.1111`, `20px`: `1.10`, `24px`: `1.0833`) guarded by `@media (hover: hover) and (pointer: fine)`.
+ * - Uses the 4-node DOM split with `data-press-mode="glyph"`: the outer `<button>` stays stationary, `.ura-btn-visual` and `.ura-btn-content` shrink together to `0.95` on press, and `.ura-icon-glyph` (`<svg>`) grows on hover by a pixel-aligned ratio (one extra pixel at every size: `12px`: `1.0833`, `14px`: `1.0714`, `16px`: `1.0625`, `18px`: `1.0556`, `20px`: `1.05`, `24px`: `1.0417`) guarded by `@media (hover: hover) and (pointer: fine)`.
  * - Requires `ariaLabel` so icon-only triggers are never unlabeled for assistive technology.
  * - Merges caller layout overrides cleanly via `cn()` without breaking pill (`9999px`) or control (`12px`) geometry.
  * @consumers Titlebar & sidebar actions, composer dock, pane toolbars, inspector & settings headers

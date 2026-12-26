@@ -3,25 +3,34 @@ import { type Component, createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
 /**
+ * Every pane kind the app itself registers (plus reserved ones), as data so a test can hold the
+ * shell's registrations to it: a kind registered without being listed here is drift.
+ */
+export const BUILT_IN_PANE_KINDS = [
+  'chat',
+  'browser',
+  'preview',
+  'terminal',
+  'side-chat',
+  'subagent-chat',
+  'file-explorer',
+  'context-inspector',
+  'compaction-summary',
+  'git',
+  'git-history',
+  'new-tab',
+  'verify-output',
+  'code-mode',
+] as const;
+
+/** A pane kind the app registers itself. */
+export type BuiltInPaneKind = (typeof BUILT_IN_PANE_KINDS)[number];
+
+/**
  * Built-in and plugin-extensible workspace pane kinds shared across Main, Bottom Drawer,
  * Right Split Panes, and Detached Pane Windows.
  */
-export type PaneKind =
-  | 'chat'
-  | 'browser'
-  | 'preview'
-  | 'terminal'
-  | 'side-chat'
-  | 'subagent-chat'
-  | 'file-explorer'
-  | 'context-inspector'
-  | 'compaction-summary'
-  | 'git'
-  | 'git-history'
-  | 'new-tab'
-  | 'verify-output'
-  | 'code-mode'
-  | (string & {});
+export type PaneKind = BuiltInPaneKind | (string & {});
 
 /** Props passed to every view mounted inside a {@link PaneContainer} tab. */
 export interface PaneComponentProps {

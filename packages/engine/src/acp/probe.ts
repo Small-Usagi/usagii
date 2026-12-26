@@ -301,6 +301,20 @@ export function createCheckAuth(where: {
       }
       return 'authenticated';
     }
+    if (harnessId === 'kiro-cli') {
+      const res = await where.run(
+        harnessId,
+        binaryPath,
+        ['whoami', '--format', 'json'],
+        ADAPTER_AUTH_TIMEOUT_MS,
+      );
+      if (!res) return 'unknown';
+      // Signed out: `{"account":null}` with exit code 1 (pingdotgg/t3code).
+      if (/"account"\s*:\s*null|not logged in/i.test(`${res.stdout}\n${res.stderr}`)) {
+        return 'auth_required';
+      }
+      return res.exitCode === 0 ? 'authenticated' : 'unknown';
+    }
     return 'unknown';
   };
   return async (harnessId, binaryPath) => {

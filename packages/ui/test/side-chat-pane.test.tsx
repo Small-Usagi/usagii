@@ -5,13 +5,13 @@ import type { JSX } from '@solidjs/web';
 import type { CommittedRow, PendingApprovalItem } from '@usagii/shared';
 import { createSignal, flush } from 'solid-js';
 import { SideChatPane } from '../src/components/chat/SideChatPane';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 import type { PassageAnchor } from '../src/lib/passage-anchor';
 import { createSideThreadStore } from '../src/lib/side-thread';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const TID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const TURN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -284,6 +284,39 @@ describe('SideChatPane with a quote', () => {
           decision: 'reject_once',
         }),
       );
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('SideChatPane live status pill', () => {
+  test('shows while the model works and hides while its turn waits for an approval', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
+      <SideChatPane store={store} anchor={ANCHOR} />
+    ));
+    const pill = () => container.querySelector('[data-live-status-pill="true"]');
+    try {
+      await waitFor(() => expect(store.threadId()).toBe(TID));
+      fireEvent.input(getByPlaceholderText('Ask a side question…'), { target: { value: 'Hi' } });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(pill()).not.toBeNull());
+
+      state.pending = [
+        {
+          requestId: 'req-8',
+          threadId: TID,
+          turnId: TURN,
+          toolCallId: 'tc-2',
+          toolKey: 'run_shell',
+          title: 'Run shell command',
+          toolKind: 'execute',
+        } as unknown as PendingApprovalItem,
+      ];
+      await waitFor(() => expect(container.querySelector('.ura-sa-sc-approval')).not.toBeNull());
+      expect(pill()).toBeNull();
     } finally {
       store.dispose();
     }

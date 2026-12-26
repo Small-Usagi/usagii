@@ -9,11 +9,11 @@ import {
   PROTOCOL_VERSION,
   type WalkthroughItem,
 } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createEngineIpc, type ParallelSessionIpc } from '../src/lib/engine-ipc';
 import { createParallelSession } from '../src/lib/parallel-session';
 import { ParallelPanel } from '../src/pages/ParallelPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);

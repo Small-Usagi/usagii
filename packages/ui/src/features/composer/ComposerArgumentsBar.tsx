@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
-import { Input } from '../../components/primitives/Input';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { isIMECompositionEvent } from '../../lib/ime';
+import { Input } from '../../primitives/controls/Input';
 import { PillButton } from '../../primitives/controls/PillButton';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { SlashCommandArgumentSpec } from '../../registries/slashCommandRegistry';
 
 export interface ComposerArgumentsBarProps {
@@ -49,7 +49,7 @@ export function initialArgumentValues(
 }
 
 /**
- * @primitive ComposerArgumentsBar (feature view)
+ * @feature ComposerArgumentsBar (feature view)
  * @invariants
  * - Inline `$ARGUMENTS` parameter bar shown above the composer text when a `/command` declares
  *   `argumentsSchema`: one `<Input />` per declared variable (defaults pre-filled, required marked).

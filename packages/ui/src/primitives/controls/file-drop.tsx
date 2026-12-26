@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { type Accessor, createEffect, createSignal, Show } from 'solid-js';
+import { DashedOutline } from '../display/DashedOutline';
 
 /** One step of a file drag over the window; `x`/`y` are CSS pixels in the viewport. */
 export type FileDragEvent =
@@ -72,6 +73,7 @@ export function FileDropHint(props: {
   return (
     <Show when={props.show}>
       <div class="ura-file-drop-hint" role="status">
+        <DashedOutline />
         {props.label}
       </div>
     </Show>

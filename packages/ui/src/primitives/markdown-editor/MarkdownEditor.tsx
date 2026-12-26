@@ -1,15 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js';
-import { SegmentedControl } from '../../components/primitives/SegmentedControl';
-import {
-  createPrimitiveId,
-  PrimitiveErrorNote,
-  usePrimitiveTranslate,
-} from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
 import { cn } from '../../lib/cn';
 import { isModKey } from '../../lib/platform';
 import { IconButton } from '../controls/IconButton';
+import { SegmentedControl } from '../controls/SegmentedControl';
 import {
   Code,
   Heading,
@@ -22,6 +17,7 @@ import {
   TextItalic,
 } from '../icon';
 import { MarkdownStream } from '../markdown/MarkdownStream';
+import { createPrimitiveId, PrimitiveErrorNote, usePrimitiveTranslate } from '../shared';
 import {
   continueList,
   formatMarkdown,

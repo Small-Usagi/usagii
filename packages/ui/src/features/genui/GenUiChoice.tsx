@@ -1,9 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { CHOICE_CUSTOM_ANSWER_ID, type UiActionRejectionCode } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from 'solid-js';
-import { Badge, Textarea } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { Badge, Textarea } from '../../primitives';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -16,6 +15,7 @@ import {
 } from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   extractCustomAnswerPayload,
   extractNotePayload,

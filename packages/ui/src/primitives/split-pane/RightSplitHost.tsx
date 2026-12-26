@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { type MotionHandle, motionAnimate } from '../motion/animate';
@@ -13,6 +12,7 @@ import {
   type RightPaneColumnState,
   type RightPaneTabState,
 } from './PaneContainer';
+import { Splitter } from './Splitter';
 
 /**
  * Maximum concurrent right split columns (`1 Main Chat + up to 2 Right Panes = 3 Total Panes max`).

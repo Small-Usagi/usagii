@@ -38,14 +38,14 @@ afterEach(() => {
 });
 
 describe('check-ui-tokens CLI and Biome (integration)', () => {
-  test('fails with exit 1 on JSX classList in primitives/** and components/primitives/** and hsl/oklch raw colors in features/**', () => {
+  test('fails with exit 1 on JSX classList in primitives/** and hsl/oklch raw colors in features/**', () => {
     const root = createTempWorkspace({
       'packages/ui/src/primitives/controls/BadClassList.tsx': [
         'export function BadClassList(props: { active?: boolean }) {',
         '  return <div class="ura-btn" classList={{ \'bg-accent-solid\': Boolean(props.active) }} />;',
         '}',
       ].join('\n'),
-      'packages/ui/src/components/primitives/LeakyCore.tsx': [
+      'packages/ui/src/primitives/display/LeakyCore.tsx': [
         "import { foo } from '../../features/chat/foo';",
         'export function LeakyCore() {',
         '  return <div classList={{ hidden: Boolean(foo) }} />;',
@@ -66,10 +66,10 @@ describe('check-ui-tokens CLI and Biome (integration)', () => {
       'packages/ui/src/primitives/controls/BadClassList.tsx:2 [no-primitive-classlist]',
     );
     expect(stderr).toContain(
-      'packages/ui/src/components/primitives/LeakyCore.tsx:1 [no-primitive-boundary-import]',
+      'packages/ui/src/primitives/display/LeakyCore.tsx:1 [no-primitive-boundary-import]',
     );
     expect(stderr).toContain(
-      'packages/ui/src/components/primitives/LeakyCore.tsx:3 [no-primitive-classlist]',
+      'packages/ui/src/primitives/display/LeakyCore.tsx:3 [no-primitive-classlist]',
     );
     expect(stderr).toContain(
       'packages/ui/src/features/bad/ModernColors.css:2 [no-hardcoded-color]',

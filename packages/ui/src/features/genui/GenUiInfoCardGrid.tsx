@@ -23,9 +23,10 @@ import {
   Zap,
 } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import type { StatusTone } from '../../primitives/types';
 
 /** Semantic tint for an info card's icon tile. */
-export type GenUiInfoCardTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'error';
+export type GenUiInfoCardTone = StatusTone;
 
 /** Icon names a model may pick for an info card. Kept in sync with the shared GenUI schema. */
 export type GenUiInfoCardIcon =

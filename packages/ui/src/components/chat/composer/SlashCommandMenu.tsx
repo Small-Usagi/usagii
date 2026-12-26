@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { SlashCommandMatch } from '../../../registries/slashCommandRegistry';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface SlashCommandMenuProps {
   readonly open: boolean;

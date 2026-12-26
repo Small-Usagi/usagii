@@ -9,7 +9,6 @@ import {
   type UpdateState,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { UpdateTitlebarButton } from '../src/features/updates/UpdateTitlebarButton';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
@@ -17,6 +16,7 @@ import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { AboutPage } from '../src/pages/settings/AboutPage';
 import { UpdatesPage } from '../src/pages/settings/UpdatesPage';
 import { litMoonPath } from '../src/primitives';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const RELEASES = [

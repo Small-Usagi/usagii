@@ -17,10 +17,9 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
-import { Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import { getHarnessIconSpec } from '../../lib/harness-icon-catalog';
+import { Button } from '../../primitives';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
 import {
@@ -41,6 +40,7 @@ import {
 } from '../../primitives/icon';
 import { canAnimate, isReducedMotion, motionAnimate, stopMotion } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const EASE_EXPO = [0.16, 1, 0.3, 1] as const;
 const EASE_POP = [0.34, 1.24, 0.64, 1] as const;
@@ -266,7 +266,7 @@ type PopoverTarget =
   | { readonly kind: 'overflow'; readonly anchor: HTMLElement };
 
 /**
- * @primitive SubagentInspectorCard
+ * @feature SubagentInspectorCard
  * @invariants
  * - Renders inside the 320px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
  * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `Menu01` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.

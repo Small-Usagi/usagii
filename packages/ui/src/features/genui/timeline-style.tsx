@@ -1,5 +1,5 @@
 /**
- * @primitive GenUiStyleScope
+ * @feature GenUiStyleScope
  * @invariants
  * - Layer 2 scoped styling wrapper (`.genui-block-content`) for standard timeline GenUI widgets.
  * - Maps optional per-widget styling props (`accent`, `tone`, `variant`, `density`, `striped`,

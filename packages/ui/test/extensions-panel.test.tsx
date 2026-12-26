@@ -11,11 +11,11 @@ import {
   type VaultHandleRecord,
 } from '@usagii/shared';
 import { createNoopExtensibilityIpc, createNoopParallelIpc } from '../src/AppShell';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createEngineIpc, type ExtensibilitySessionIpc } from '../src/lib/engine-ipc';
 import { createExtensibilitySession } from '../src/lib/extensibility-session';
 import { ExtensionsPanel } from '../src/pages/ExtensionsPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => {
   cleanup();

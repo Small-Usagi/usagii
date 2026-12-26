@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
-import { Button } from '../src/components/primitives';
+import { Button } from '../src/primitives/controls/Button';
 import { StickyActionBar } from '../src/primitives/form/StickyActionBar';
 
 describe('StickyActionBar', () => {

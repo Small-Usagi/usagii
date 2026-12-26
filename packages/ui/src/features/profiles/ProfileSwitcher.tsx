@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import type { BusySwitch, ProfileSession } from '../../lib/profile-session';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ChromeIconButton } from '../../primitives/controls';
 import { Plus, Settings } from '../../primitives/icon';
 import { ContextMenu, ContextMenuItem } from '../../primitives/overlay/ContextMenu';
@@ -15,7 +15,7 @@ export const switchErrorKey = (code: string): CatalogKey =>
   SWITCH_ERRORS[code] ?? 'profiles.error.switch';
 
 /**
- * @primitive ProfileSwitcher
+ * @feature ProfileSwitcher
  * @invariants
  * - The open profile's tile in the rail; its `<ContextMenu />` switches, adds a profile or opens Settings > Profiles.
  * - The profiles scroll; "New profile" and "Manage profiles" stay in view under them.
@@ -115,7 +115,7 @@ export function ProfileSwitcher(props: {
   );
 }
 /**
- * @primitive ProfileNotes
+ * @feature ProfileNotes
  * @invariants One quiet line above the chat while a switch waits, or after a profile that could not open or a switch
  * that failed. Each stays until the user answers it.
  * @consumers `AppShell` main column

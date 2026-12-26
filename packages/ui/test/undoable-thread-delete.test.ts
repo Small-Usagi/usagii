@@ -28,10 +28,12 @@ function setup(
     store?: ReturnType<typeof memoryStore>;
     resendFails?: boolean;
     deleteThrows?: boolean;
+    tracksClose?: boolean;
   } = {},
 ) {
   const log: string[] = [];
   let undo: (() => void) | undefined;
+  let closed: (() => void) | undefined;
   let active = options.active ?? null;
   const api = createRoot(() =>
     createUndoableThreadDelete({
@@ -54,9 +56,11 @@ function setup(
         active = threadId;
         log.push(`select:${threadId}`);
       },
-      notifyDeleted: (title, onUndo) => {
+      notifyDeleted: (title, onUndo, onClosed) => {
         log.push(`toast:${title}`);
         undo = onUndo;
+        closed = onClosed;
+        return options.tracksClose;
       },
       notifyFailed: () => log.push('failed'),
       undoWindowMs: WINDOW_MS,
@@ -66,6 +70,7 @@ function setup(
     api,
     log,
     undo: () => undo?.(),
+    closeNotice: () => closed?.(),
     openOther: (threadId: string) => {
       active = threadId;
     },
@@ -73,6 +78,28 @@ function setup(
 }
 
 describe('undoable thread delete', () => {
+  test('waits for a notice that is still showing before the delete goes out', async () => {
+    const { api, log, closeNotice } = setup({ tracksClose: true });
+    api.request('t1', 'p1', 'Parallel chat');
+    // The window has run, but the notice is still up (paused under the pointer): Undo still works.
+    await sleep(WINDOW_MS + 20);
+    expect(log).toEqual(['toast:Parallel chat']);
+    expect([...api.hiddenThreadIds()]).toEqual(['t1']);
+    closeNotice();
+    await sleep(10);
+    expect(log).toContain('delete:t1:p1');
+  });
+
+  test('a notice that closes early still waits out the undo window', async () => {
+    const { api, log, closeNotice } = setup({ tracksClose: true });
+    api.request('t1', 'p1', 'Parallel chat');
+    closeNotice();
+    await sleep(10);
+    expect(log).not.toContain('delete:t1:p1');
+    await sleep(WINDOW_MS + 20);
+    expect(log).toContain('delete:t1:p1');
+  });
+
   test('hides the row at once and deletes only when the undo window ends', async () => {
     const { api, log } = setup();
     api.request('t1', 'p1', 'Parallel chat');

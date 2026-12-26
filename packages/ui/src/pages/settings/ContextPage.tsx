@@ -6,9 +6,9 @@
 import type { JSX } from '@solidjs/web';
 import type { ProviderRecord } from '@usagii/shared';
 import { createEffect, createMemo, For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { ContextSession } from '../../lib/context-session';
+import { usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { Trash2, Zap } from '../../primitives/icon';

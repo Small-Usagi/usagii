@@ -9,7 +9,7 @@ import {
   visibleHarnessTabs,
 } from '../../lib/model-catalog';
 import type { SideModelSelection } from '../../lib/side-thread';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { ComposerModelSource } from './Composer';
 import { effortIdAt, effortIndexOf, withEfforts } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';

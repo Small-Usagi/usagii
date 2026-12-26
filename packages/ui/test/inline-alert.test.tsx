@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
-import { PrimitiveErrorNote } from '../src/components/primitives/shared';
+import { PrimitiveErrorNote } from '../src/primitives/shared';
 
 const INLINE_ALERT_MODULE = '../src/primitives/controls/InlineAlert';
-const BUTTON_MODULE = '../src/components/primitives/Button';
+const BUTTON_MODULE = '../src/primitives/controls/Button';
 
 type InlineAlertTone = 'error' | 'warning';
 

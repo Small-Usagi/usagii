@@ -9,6 +9,7 @@ import {
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
   type ReasoningEffort,
+  sharedApiStyle,
 } from '@usagii/shared';
 import type { LaunchResolution } from '../acp/registry';
 import { compatibleReasoningEffort, openRouterReasoning } from '../adapters/openrouter/adapter';
@@ -95,6 +96,8 @@ export function apiUrl(
   const base = trimSlash(provider.baseUrl);
   if (provider.apiStyle === 'anthropic') return base.endsWith('/v1') ? base : `${base}/v1`;
   if (provider.providerId === 'google') return `${base}/v1beta/openai`;
+  // What a format of the user's own adds to the address isn't known here.
+  if (provider.apiStyle === 'custom') return base;
   return trimSlash(new URL(base).pathname) === '' ? `${base}/v1` : base;
 }
 
@@ -120,7 +123,7 @@ export interface EndpointPlace {
 
 type LaunchProvider = Pick<
   ProviderRecord,
-  'providerId' | 'displayName' | 'baseUrl' | 'apiStyle' | 'models'
+  'providerId' | 'displayName' | 'baseUrl' | 'apiStyle' | 'apiFormat' | 'models'
 >;
 const OPENCODE_ENDPOINT_KEY = 'USAGII_ENDPOINT_API_KEY';
 
@@ -154,7 +157,9 @@ function buildOpenCodeLaunch(
             ...(apiKey ? { env: [OPENCODE_ENDPOINT_KEY] } : {}),
             package: anthropic
               ? '@opencode/ai/providers/anthropic-compatible'
-              : '@opencode/ai/providers/openai-compatible',
+              : provider.apiStyle === 'openai-responses'
+                ? '@opencode/ai/providers/openai'
+                : '@opencode/ai/providers/openai-compatible',
             settings: { baseURL, ...(apiKey ? { apiKey: keyRef } : {}) },
             ...(anthropic && apiKey && openRouter
               ? { headers: { Authorization: `Bearer ${keyRef}` } }
@@ -198,12 +203,19 @@ function buildRecipeLaunch(
     apiKey: apiKey ?? 'local',
     model: modelId,
     apiUrl: url,
+    chatUrl: chatCompletionsUrl(url),
+    messagesUrl: anthropicMessagesUrl(provider.baseUrl),
+    responsesUrl: `${url}/responses`,
+    ...(provider.apiFormat ? { apiFormat: provider.apiFormat } : {}),
     baseUrl: trimSlash(provider.baseUrl).replace(/\/v1$/, ''),
   };
+  // A placeholder between double quotes sits in JSON or TOML, also in variables and arguments.
   const fill = (text: string, write = (value: string) => value): string =>
-    text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-      texts[name] === undefined ? whole : write(texts[name]),
-    );
+    text.replace(/"\{(\w+)\}"|\{(\w+)\}/g, (whole, quoted?: string, plain?: string) => {
+      const value = texts[quoted ?? plain ?? ''];
+      if (value === undefined) return whole;
+      return quoted ? JSON.stringify(value) : write(value);
+    });
   let file: EndpointLaunch['file'];
   if (recipe.file && place) {
     const home = join(place.folder, harnessId);
@@ -245,7 +257,9 @@ export function buildEndpointLaunch(
   const mapping = manifest.customEndpoint;
   if (!mapping || !acceptsProvider(endpointReach(mapping), provider)) return null;
   if (!('env' in mapping) && !('configContent' in mapping)) {
-    const recipe = mapping.providers?.[provider.providerId] ?? mapping.byStyle?.[provider.apiStyle];
+    const recipe =
+      mapping.providers?.[provider.providerId] ??
+      mapping.byStyle?.[sharedApiStyle(mapping, provider) ?? provider.apiStyle];
     return recipe
       ? buildRecipeLaunch(manifest.harnessId, recipe, provider, apiKey, modelId, place)
       : null;
@@ -295,14 +309,19 @@ export function applyEndpoint(
     const at = args.indexOf(manifest.acpArgs[0] ?? '');
     args.splice(Math.max(at, 0), 0, ...built.argsBeforeAcp);
   }
+  // A recipe picks the model itself. The harness knows it under another name there, or not at all.
+  const mapping = manifest.customEndpoint;
+  const byRecipe = mapping && !('env' in mapping) && !('configContent' in mapping);
+  const own = (launch.sessionConfig ?? []).filter(
+    (entry) => !byRecipe || entry.configId !== manifest.sessionConfig?.model,
+  );
+  const sessionConfig = built.modelOption ? [built.modelOption, ...own] : own;
   return {
     env: built.env,
     launch: {
       ...launch,
       args,
-      ...(built.modelOption
-        ? { sessionConfig: [...(launch.sessionConfig ?? []), built.modelOption] }
-        : {}),
+      ...(sessionConfig.length > 0 || launch.sessionConfig ? { sessionConfig } : {}),
       ...(built.loginMethod
         ? { manifest: { ...manifest, savedLoginMethod: built.loginMethod } }
         : {}),
@@ -336,4 +355,27 @@ export function newCustomProviderId(displayName: string, existing: ReadonlySet<s
     n += 1;
   }
   return candidate;
+}
+
+/** The smallest request that proves a key works. Null for a format the user named: how to ask in it isn't known here. */
+export function testRequest(
+  provider: Pick<ProviderRecord, 'baseUrl' | 'apiStyle' | 'providerId'>,
+  model: string,
+): { readonly url: string; readonly body: string } | null {
+  if (provider.apiStyle === 'custom') return null;
+  if (provider.apiStyle === 'openai-responses') {
+    // 16 is the least OpenAI accepts here.
+    const body = { model, max_output_tokens: 16, input: 'ping', stream: false };
+    return { url: `${apiUrl(provider)}/responses`, body: JSON.stringify(body) };
+  }
+  const anthropic = provider.apiStyle === 'anthropic';
+  return {
+    url: anthropic ? anthropicMessagesUrl(provider.baseUrl) : chatCompletionsUrl(provider.baseUrl),
+    body: JSON.stringify({
+      model,
+      max_tokens: 1,
+      messages: [{ role: 'user', content: 'ping' }],
+      ...(anthropic ? {} : { stream: false }),
+    }),
+  };
 }

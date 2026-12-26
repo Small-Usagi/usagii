@@ -1,11 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal } from 'solid-js';
-import { SegmentedControl } from '../../components/primitives/SegmentedControl';
-import { Select } from '../../components/primitives/Select';
-import {
-  UNIVERSAL_PILL_FIELD_CLASS,
-  usePrimitiveTranslate,
-} from '../../components/primitives/shared';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import {
   type DeviceControl,
@@ -15,8 +9,11 @@ import {
   UI_DEVICE_PRESET_GROUPS,
 } from '../../lib/preview-session';
 import { PillButton } from '../../primitives/controls/PillButton';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Select } from '../../primitives/controls/Select';
 import { UnstyledInput } from '../../primitives/controls/UnstyledInput';
 import { Hand, Monitor, Moon, RotateCwSquare, Sun } from '../../primitives/icon';
+import { UNIVERSAL_PILL_FIELD_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
 
 type Scheme = 'system' | 'light' | 'dark';
 type Dimension = 'width' | 'height';

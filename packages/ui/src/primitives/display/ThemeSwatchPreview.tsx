@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { DashedOutline } from './DashedOutline';
 
 /**
  * Resolved CSS colour strings painted by {@link ThemeSwatchPreview}. Structural on purpose: the primitive
@@ -72,6 +73,9 @@ export function ThemeSwatchPreview(props: ThemeSwatchPreviewProps): JSX.Element 
         : { 'aria-hidden': 'true' as const })}
       style={paletteStyle()}
     >
+      <Show when={props.palette === null}>
+        <DashedOutline />
+      </Show>
       <Show when={props.tag}>{(tag) => <span class="ura-swatch-tag">{tag()}</span>}</Show>
       <Show when={props.palette !== null && size() === 'icon'}>
         <div class="ura-swatch-icon">

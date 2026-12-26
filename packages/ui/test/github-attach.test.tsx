@@ -10,7 +10,6 @@ import { createSignal, flush } from 'solid-js';
 import { ComposerInlineEditor } from '../src/components/chat/composer/ComposerInlineEditor';
 import { GithubChipMenu } from '../src/components/chat/composer/GithubChipMenu';
 import { MessageText } from '../src/components/chat/timeline/UserPromptBubble';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { GithubAttachWindow } from '../src/features/github/GithubAttachWindow';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
@@ -24,6 +23,7 @@ import {
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
 import { promptWithNames, sentReferences } from '../src/lib/sent-references';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(cleanup);
 

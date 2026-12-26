@@ -2,15 +2,28 @@ import type { JSX } from '@solidjs/web';
 import { type Component, createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
+/**
+ * Every rail drawer id the app registers itself (`threads`, `archive`, `explorer`, `git`,
+ * `automation`) plus reserved ones; see `BUILT_IN_PANE_KINDS`.
+ */
+export const BUILT_IN_DRAWER_IDS = [
+  'threads',
+  'archive',
+  'explorer',
+  'git',
+  'automation',
+  'agents',
+  'workflows',
+  'checklist',
+  'usage',
+  'skills',
+] as const;
+
+/** A rail drawer id the app registers itself. */
+export type BuiltInDrawerId = (typeof BUILT_IN_DRAWER_IDS)[number];
+
 /** Left activity rail / secondary drawer IDs. */
-export type DrawerId =
-  | 'agents'
-  | 'workflows'
-  | 'checklist'
-  | 'usage'
-  | 'archive'
-  | 'skills'
-  | (string & {});
+export type DrawerId = BuiltInDrawerId | (string & {});
 
 /** Props passed to every secondary drawer panel component. */
 export interface DrawerComponentProps {

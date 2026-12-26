@@ -14,10 +14,10 @@ import {
   skillKey,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, SegmentedControl, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
+import { Button, SegmentedControl, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton } from '../../primitives/controls';
 import { PropertyRow } from '../../primitives/form';
 import { FolderOpen, Power, Sparkles } from '../../primitives/icon';

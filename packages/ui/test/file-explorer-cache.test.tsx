@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { ExplorerEntry } from '@usagii/shared';
 import { createSignal, flush } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import {
   createDirectoryCacheStore,
   deriveFlatTreeRows,
@@ -14,6 +13,7 @@ import {
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { createI18n } from '../src/i18n/catalog';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => cleanup());
 

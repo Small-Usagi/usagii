@@ -1,12 +1,11 @@
 /** Settings → About: which Usagii this is, whether there is a newer one, and where to report a problem. */
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import { type AboutDetails, detailsOf, REPO, reportUrl } from '../../lib/report-link';
 import { createUpdateStatus } from '../../lib/update-status';
-import { AppWordmark, MoonProgress } from '../../primitives';
+import { AppWordmark, Button, MoonProgress, usePrimitiveTranslate } from '../../primitives';
 import {
   ArrowRight,
   ArrowUpRight,

@@ -20,6 +20,7 @@ export {
   type PaneTabItem,
 } from './PaneTabBar';
 export { type SectionTab, SectionTabs, type SectionTabsProps } from './SectionTabs';
+export { type TabItem, Tabs, type TabsProps, type TabsSize } from './Tabs';
 export {
   type VerticalTabGroup,
   type VerticalTabItem,

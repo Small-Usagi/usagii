@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { children, createContext, Show, useContext } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
+import { Button } from '../controls/Button';
 import { QuoteChat } from '../icon';
 
 /**

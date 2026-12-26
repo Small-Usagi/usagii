@@ -1,28 +1,20 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
+import type { SupportedLocale } from '../../i18n/types';
+import { cn } from '../../lib/cn';
+import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from '../shared';
 import {
   ElevatedIcon,
   ErrorIcon,
   InfoIcon,
   NeutralIcon,
-  PrimitiveErrorNote,
-  PrimitiveStatusNote,
   SuccessIcon,
-  usePrimitiveTranslate,
   WarningIcon,
-} from '../../components/primitives/shared';
-import type { SupportedLocale } from '../../i18n/types';
-import { cn } from '../../lib/cn';
+} from '../shared-icons';
+import type { SemanticTone } from '../types';
 
 /** Semantic tone variants supported by {@link Badge}. */
-export type BadgeTone =
-  | 'neutral'
-  | 'accent'
-  | 'info'
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'elevated';
+export type BadgeTone = SemanticTone;
 
 /** Density tiers for {@link Badge}. */
 export type BadgeSize = 'xs' | 'sm';

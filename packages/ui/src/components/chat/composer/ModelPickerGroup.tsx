@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { ChevronDown, ChevronRight, Star } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { EffortLevelId } from './effort-levels';
 import { ProviderMark } from './ProviderMark';
 

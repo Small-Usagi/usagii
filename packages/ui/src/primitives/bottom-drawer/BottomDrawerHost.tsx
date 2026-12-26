@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
-import { Splitter } from '../../components/primitives/Splitter';
 import type { BottomPaneKind, BottomPaneRegistry } from '../../registries/bottomPaneRegistry';
 import type { PaneRegistry } from '../../registries/paneRegistry';
 import { sizePresence } from '../motion/presence';
@@ -11,6 +10,7 @@ import {
   type PaneSlotPolicy,
   type PaneTabState,
 } from '../split-pane/PaneContainer';
+import { Splitter } from '../split-pane/Splitter';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 
 export const BOTTOM_DRAWER_MIN_HEIGHT_PX = 140 as const;

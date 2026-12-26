@@ -9,7 +9,6 @@ import {
   projectOverridesSchema,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
@@ -19,6 +18,7 @@ import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { ProjectPage } from '../src/pages/settings/ProjectPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
 import { parseEnvLines } from '../src/pages/settings/shared/VariableList';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);

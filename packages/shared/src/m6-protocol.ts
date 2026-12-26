@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
+import { KIMI_AND_QWEN_PROVIDERS, PROVIDER_SEARCH_ALIASES } from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -78,6 +79,9 @@ export const OPENROUTER_BASE_URLS = {
   openai: 'https://openrouter.ai/api/v1',
   anthropic: 'https://openrouter.ai/api',
 } as const;
+/** OpenRouter serves both OpenAI styles under one address. */
+export const openRouterBaseUrl = (style: z.infer<typeof providerApiStyleSchema>): string =>
+  OPENROUTER_BASE_URLS[style === 'anthropic' ? 'anthropic' : 'openai'];
 export const OPENROUTER_MODELS_ENDPOINT = '/api/v1/models';
 
 /** One manually-entered (or fetched) model id of an endpoint, with optional metadata and capabilities. */
@@ -95,6 +99,9 @@ export const endpointModelSchema = z.strictObject({
 });
 export type EndpointModel = z.infer<typeof endpointModelSchema>;
 
+/** Name of a request format, the way Pi writes it, such as `google-generative-ai`. */
+export const API_FORMAT_RE = /^[a-z][a-z0-9-]{1,63}$/;
+
 export const providerRecordSchema = z.strictObject({
   providerId: z.union([z.string().regex(ID_RE), z.string().regex(CUSTOM_PROVIDER_ID_RE)]),
   displayName: safeStr(80),
@@ -109,6 +116,8 @@ export const providerRecordSchema = z.strictObject({
   unavailableReason: safeStr(64).nullable(),
   updatedAt: z.int().nonnegative(),
   apiStyle: providerApiStyleSchema.default('openai'),
+  /** Set exactly when `apiStyle` is `custom`. */
+  apiFormat: z.string().regex(API_FORMAT_RE).optional(),
   /** Primary harness binding; `''` (the default) means no harness is bound yet. */
   useWith: providerRecordUseWithSchema.default(''),
   /** Multi-harness bindings (deduped). When omitted or empty, `[useWith]` is the canonical list. */
@@ -221,6 +230,8 @@ export const customProviderUpsertSchema = z.strictObject({
     .optional(),
   displayName: safeStr(80),
   apiStyle: providerApiStyleSchema,
+  /** Needed when `apiStyle` is `custom`. */
+  apiFormat: z.string().regex(API_FORMAT_RE).optional(),
   useWith: providerUseWithSchema,
   useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
   baseUrl: z.string().url().max(256),
@@ -388,40 +399,7 @@ export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
   'openrouter',
 ]);
 
-export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  anthropic: ['claude', 'claude api', 'claude subscription', 'claude code'],
-  'claude-subscription': ['anthropic', 'anthropic subscription', 'claude code'],
-  openai: ['chatgpt', 'chatgpt subscription', 'gpt', 'codex'],
-  'chatgpt-subscription': ['openai', 'openai subscription', 'codex', 'gpt'],
-  google: ['gemini', 'gemini api', 'gemini ai plan', 'antigravity'],
-  'gemini-subscription': ['google', 'google subscription', 'gemini subscription', 'antigravity'],
-  xai: ['grok', 'grok api', 'grok subscription', 'grok build'],
-  'grok-subscription': ['xai', 'xai subscription', 'grok build'],
-  muse: [
-    'meta',
-    'meta model api',
-    'muse api',
-    'muse spark',
-    'muse wonder',
-    'muse ember',
-    'muse code',
-  ],
-  'muse-subscription': ['meta', 'meta subscription', 'muse', 'muse code', 'muse spark'],
-  'github-copilot': ['copilot', 'copilot subscription', 'github'],
-  'opencode-go': ['opencode', 'opencode subscription'],
-  tokenharbor: ['token harbor'],
-  openkodo: ['open kodo'],
-  'experiential-labs': ['experiential', 'experiential labs', 'explabs', 'xplabs'],
-  zai: ['z.ai', 'glm', 'zhipu', 'glm agent'],
-  'zai-coding': ['z.ai', 'glm', 'zhipu', 'glm agent', 'coding plan'],
-  minimax: ['minimax code', 'mcode'],
-  poolside: ['pool'],
-  gitlab: ['duo', 'gitlab duo'],
-  bob: ['ibm', 'ibm bob', 'bob shell'],
-  autohand: ['autohand code', 'fantail'],
-  bedrock: ['aws', 'amazon'],
-  vertex: ['gcp', 'google cloud'],
-});
+export { PROVIDER_SEARCH_ALIASES };
 
 /** Matches a provider against a user search query using displayName, providerId, and hidden aliases. */
 export function matchesProviderSearch(
@@ -897,6 +875,7 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
+  ...KIMI_AND_QWEN_PROVIDERS.map((provider) => providerRecordSchema.parse(provider)),
   providerRecordSchema.parse({
     providerId: 'bedrock',
     displayName: 'Amazon Bedrock',

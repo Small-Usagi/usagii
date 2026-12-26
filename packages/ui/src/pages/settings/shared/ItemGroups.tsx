@@ -1,7 +1,7 @@
 /** The user's own groups on the Commands and Skills pages: sorting items under them, and the row that picks one. */
 import type { JSX } from '@solidjs/web';
 import { ITEM_GROUP_MAX, isAppGroup, itemGroupSchema } from '@usagii/shared';
-import { Select, usePrimitiveTranslate } from '../../../components/primitives';
+import { Select, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyRow } from '../../../primitives/form';
 import { Layers, Minus } from '../../../primitives/icon';
 import { rowIcon } from './SettingsRows';

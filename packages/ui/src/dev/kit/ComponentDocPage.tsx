@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge } from '../../components/primitives/Badge';
 import { Button, DataTable, InlineAlert, toast } from '../../primitives';
+import { Badge } from '../../primitives/display/Badge';
 import { Check, Copy } from '../../primitives/icon';
 import { type ComponentDocEntry, DOC_SECTIONS } from './types';
 

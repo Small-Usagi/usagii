@@ -27,8 +27,11 @@ import {
   threadTitleOverrides,
 } from '../../lib/thread-titles';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { FloatingScrollbar } from '../../primitives';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import {
   Archive2,
   ArrowDown,
@@ -66,9 +69,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { SegmentedControl } from '../primitives';
-import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
+import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
@@ -1553,6 +1554,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 onClick={handleNewWorkspaceThread}
                                 class="ura-sidebar-new-row"
                               >
+                                <DashedOutline />
                                 <PenLine
                                   class="stroke-icon w-3.5 h-3.5 shrink-0"
                                   aria-hidden="true"

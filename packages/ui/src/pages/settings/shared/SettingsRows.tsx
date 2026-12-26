@@ -1,7 +1,7 @@
 /** Rows and sections several Settings pages share. */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
-import { Input, usePrimitiveTranslate } from '../../../components/primitives';
+import { Input, usePrimitiveTranslate } from '../../../primitives';
 import { HoldToConfirmButton } from '../../../primitives/controls';
 import {
   PropertyGroup,

@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import { Dialog } from '../src/components/primitives/Dialog';
-import { Menu } from '../src/components/primitives/Menu';
-import { Sheet } from '../src/components/primitives/Sheet';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
-import { Tooltip } from '../src/components/primitives/Tooltip';
 import { CATALOGS, createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { GlassPopover } from '../src/primitives/overlay/GlassPopover';
+import { Menu } from '../src/primitives/overlay/Menu';
+import { Sheet } from '../src/primitives/overlay/Sheet';
+import { Tooltip } from '../src/primitives/overlay/Tooltip';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 function requireItem(items: readonly HTMLButtonElement[], index: number): HTMLButtonElement {
   const item = items[index];
@@ -347,10 +346,7 @@ describe('Menu', () => {
   });
 });
 
-for (const [name, Overlay] of [
-  ['Sheet', Sheet],
-  ['Dialog', Dialog],
-] as const) {
+for (const [name, Overlay] of [['Sheet', Sheet]] as const) {
   describe(name, () => {
     test('renders non-modal <dialog open>, ARIA links, actions, and 4-locale Close label', () => {
       const showModalSpy = spyDialogShowModal();

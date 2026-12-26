@@ -10,7 +10,7 @@ the default OpenRouter route having no key.
 
 ## Decisions
 
-- D1 A custom endpoint = provider record: `name`, `apiStyle` (`openai` | `anthropic`),
+- D1 A custom endpoint = provider record: `name`, `apiStyle` (`openai` | `openai-responses` | `anthropic` | `custom` + `apiFormat`),
   `baseUrl`, `models` (one or more model ids, optional display names), `useWith`
   (`direct` | an ACP harness id). One endpoint is bound to exactly one target; the user can
   change `useWith` any time in Settings.

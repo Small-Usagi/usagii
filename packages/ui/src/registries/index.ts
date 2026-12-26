@@ -18,10 +18,12 @@ export {
   type BottomPaneKind,
   type BottomPaneRegistration,
   type BottomPaneRegistry,
+  BUILT_IN_BOTTOM_PANE_KINDS,
   bottomPaneRegistry,
   createBottomPaneRegistry,
 } from './bottomPaneRegistry';
 export {
+  BUILT_IN_DRAWER_IDS,
   createDrawerRegistry,
   type DrawerComponentProps,
   type DrawerId,
@@ -30,6 +32,7 @@ export {
   drawerRegistry,
 } from './drawerRegistry';
 export {
+  BUILT_IN_INLINE_BLOCK_KINDS,
   createInlineBlockRegistry,
   type InlineBlockComponentProps,
   type InlineBlockKind,
@@ -49,6 +52,7 @@ export {
   mentionProviderRegistry,
 } from './mentionRegistry';
 export {
+  BUILT_IN_MODAL_IDS,
   createModalRegistry,
   type ModalComponentProps,
   type ModalId,
@@ -59,6 +63,7 @@ export {
   modalRegistry,
 } from './modalRegistry';
 export {
+  BUILT_IN_PANE_KINDS,
   createPaneRegistry,
   type PaneComponentProps,
   type PaneKind,
@@ -92,6 +97,10 @@ export {
   type SlashCommandRegistry,
   slashCommandRegistry,
 } from './slashCommandRegistry';
+export {
+  createTerminalProfileRegistry,
+  type TerminalProfileRegistry,
+} from './terminalProfileRegistry';
 export {
   createUsageMeterRegistry,
   type ProviderUsageMeterEntry,

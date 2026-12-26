@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import {
   type ProviderUsageMeterEntry,
   UsageLimitRings,
@@ -14,6 +13,7 @@ import {
   UsageMeterSparkbar,
   usageMeterTone,
 } from '../src/primitives/display/UsageMeter';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(cleanup);
 

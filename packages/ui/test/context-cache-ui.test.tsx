@@ -9,7 +9,6 @@ import {
 import { createSignal } from 'solid-js';
 import { createNoopChatIpc } from '../src/AppShell';
 import { Composer } from '../src/components/chat/Composer';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createContextSession } from '../src/lib/context-session';
@@ -17,6 +16,7 @@ import type { ContextSessionIpc } from '../src/lib/engine-ipc';
 import { createUsageRailSettings } from '../src/lib/usage-rail-settings';
 import { ContextCachePanel } from '../src/pages/ContextCachePanel';
 import { UsageSettingsPanel } from '../src/pages/UsageSettingsPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => {
   cleanup();

@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { SessionRecap } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { History, X } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion/Collapse';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface WhereYouLeftOffBannerProps {
   readonly recap: SessionRecap | null;

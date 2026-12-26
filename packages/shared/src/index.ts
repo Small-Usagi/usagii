@@ -1,18 +1,14 @@
 export {
   ACP_CERTIFIABLE_HARNESS_IDS,
   type ApprovalDecision,
-  acceptsProvider,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
   type CustomEndpointMapping,
   customAcpHarnessSchema,
   customEndpointSchema,
-  type EndpointReach,
   type EndpointRecipe,
-  endpointReach,
   endpointRecipeSchema,
-  HARNESS_ONLY_PROVIDER_IDS,
   type HarnessBlockerCode,
   type HarnessCapabilities,
   type HarnessCertification,
@@ -327,6 +323,7 @@ export {
   wcagContrastRatio,
 } from './contrast';
 export * from './devserver';
+export * from './endpoint-reach';
 export { ProtocolError, type ProtocolErrorCode } from './errors';
 export {
   type ExtensionContextBlock,
@@ -432,6 +429,7 @@ export {
   terminalProfileIdSchema,
 } from './m4-protocol';
 export {
+  API_FORMAT_RE,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
   type CustomProviderUpsert,
@@ -459,8 +457,8 @@ export {
   modelRouteRecordSchema,
   type NormalizedUsage,
   normalizedUsageSchema,
-  OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  openRouterBaseUrl,
   POPULAR_PROVIDER_IDS,
   PROVIDER_SEARCH_ALIASES,
   PROVIDER_USE_WITH_DIRECT,

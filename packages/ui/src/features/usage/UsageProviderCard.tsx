@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
   getProviderIcon,
   providerColorIconUrl,
@@ -8,6 +7,7 @@ import {
   providerIconUrl,
 } from '../../lib/provider-icon-catalog';
 import { IconButton } from '../../primitives/controls';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import {
   isUsageMeterOverflowActive,
   UsageMeterBar,
@@ -16,6 +16,7 @@ import {
   usageMeterTone,
 } from '../../primitives/display/UsageMeter';
 import { SlidersHorizontal, Sparkles } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { ProviderUsageMeterEntry, UsageMeterWindowSpec } from '../../registries';
 
 function clampDisplayPct(pct: number): number {
@@ -185,6 +186,7 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
 
       <Show when={props.entry.billing !== 'unbounded' && overflow()}>
         <div class="ura-usage-overflow-banner text-caption">
+          <DashedOutline />
           <span>{t('shell.usage.overflowNote')}</span>
           <Show when={props.entry.overflowSpend}>
             {(spend) => <span class="font-heading text-status-info-fg">{spend()}</span>}
