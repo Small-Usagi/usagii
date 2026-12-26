@@ -16,7 +16,7 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion/Collapse';
 import { GlassPopover } from '../../primitives/overlay';
-import { formatSubagentElapsed } from '../subagents/SubagentInspectorCard';
+import { formatSubagentElapsed } from '../subagents';
 
 /** Where a shell command left running in the background stands. */
 export type BackgroundCommandStatus = 'running' | 'done' | 'failed' | 'stopped';
