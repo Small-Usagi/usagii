@@ -54,12 +54,15 @@
   user-select: none;
 }
 
-/* The header's right side: the reset icon (no known default, a level picked) beside the shortcut. */
+/* The header's right side: the reset icon (no known default, a level picked) beside the shortcut.
+   It is always as tall as the xs icon button, so the header keeps its height when the icon comes and
+   goes. */
 .ura-cmp-effort-actions {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--ura-space-1);
+  min-height: var(--ura-space-6);
 }
 
 /* Stop labels keep room for the `def` mark in every state, so the popover never changes height. */
