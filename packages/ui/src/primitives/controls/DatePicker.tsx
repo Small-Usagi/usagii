@@ -153,7 +153,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
         }}
       >
         <span class="ura-picker-trigger-left">
-          <span class={cn('font-code text-caption', !props.value && 'text-fg-muted')}>
+          <span class={cn('font-ui tabular-nums text-caption', !props.value && 'text-fg-muted')}>
             {props.value || (props.placeholder ?? 'YYYY-MM-DD')}
           </span>
         </span>

@@ -191,7 +191,7 @@ export function ProjectChangesAccordion(props: ProjectChangesAccordionProps): JS
                               <span class="sr-only">{summary.newPath}</span>
                             </span>
                             <Show when={file().hunks.length > 1}>
-                              <span class="font-code ura-ctx-diff-hunk-badge">
+                              <span class="font-ui tabular-nums ura-ctx-diff-hunk-badge">
                                 {String(file().hunks.length)}
                               </span>
                             </Show>

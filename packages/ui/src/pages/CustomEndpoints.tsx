@@ -183,7 +183,7 @@ export function installedHarnessOptions(
 ): SelectableHarnessOption[] {
   const out: SelectableHarnessOption[] = [];
   const seen = new Set<string>();
-  const targets = props.session.bindingTargets(style);
+  const targets = props.session.bindingTargets({ providerId: '', apiStyle: style });
   for (const target of targets) {
     if (seen.has(target.id)) continue;
     if (target.unavailable === 'notInstalled') continue;

@@ -244,7 +244,11 @@
 
 .ura-chat-user-time {
   color: var(--ura-fg-muted);
-  font: var(--ura-chat-detail-size) var(--ura-font-code);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-detail-size);
+  font-weight: 400;
+  line-height: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-chat-user:hover .ura-chat-user-meta,
@@ -762,7 +766,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-1);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-variant-numeric: tabular-nums;
 }
 

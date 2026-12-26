@@ -149,9 +149,10 @@
 
 .ura-sidechat-composer-hint {
   padding-inline: var(--ura-space-1);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11px;
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sidechat-composer-note {
@@ -292,9 +293,10 @@
 
 .ura-sidechat-ctx-mono {
   flex: none;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11px;
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sidechat-envelope {

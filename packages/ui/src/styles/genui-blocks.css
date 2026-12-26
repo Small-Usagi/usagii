@@ -147,10 +147,11 @@
 }
 
 .ura-genui-pele-host .pele-node .pele-label tspan + tspan {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11.5px;
   font-weight: 400;
   fill: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* `class X accent` marks the highlighted step */
@@ -506,13 +507,14 @@
 }
 
 .ura-genui-arch-chip {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11px;
   padding: 2px 8px;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   border: 1px solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-genui-arch-bullets {
@@ -607,7 +609,7 @@
 }
 
 .ura-genui-step-num {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-muted);
@@ -679,7 +681,7 @@
 }
 
 .ura-genui-bar-val {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-secondary);
@@ -851,10 +853,11 @@
 }
 
 .ura-approval-sheet-tag {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-approval-code {

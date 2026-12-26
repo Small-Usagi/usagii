@@ -1,6 +1,7 @@
 /** What the Model providers page derives from the provider session: names, connections, harnesses and models. */
 import {
   type EndpointModel,
+  HARNESS_ONLY_PROVIDER_IDS,
   type HarnessModel,
   type HarnessRosterEntry,
   isDualAuthProvider,
@@ -8,14 +9,13 @@ import {
   type ModelRouteRecord,
   ownHarnessForSubscription,
   type PlanHarnessAccess,
-  type ProviderApiStyle,
   type ProviderRecord,
   planHarnessEntries,
   providerBindingsOf,
   unifiedOAuthPeerId,
 } from '@usagii/shared';
 import type { usePrimitiveTranslate } from '../../../components/primitives';
-import type { ProviderSession } from '../../../lib/provider-session';
+import type { KeyProvider, ProviderSession } from '../../../lib/provider-session';
 import { validateBaseUrl } from '../../CustomEndpoints';
 
 export type Translate = ReturnType<typeof usePrimitiveTranslate>;
@@ -76,13 +76,13 @@ export interface HarnessOption {
   readonly name: string;
 }
 
-/** Installed harnesses that can send requests the way this provider expects. */
+/** Installed harnesses that can use this provider's key. */
 export const keyHarnesses = (
   session: ProviderSession,
-  style: ProviderApiStyle,
+  provider: KeyProvider,
 ): readonly HarnessOption[] =>
   session
-    .bindingTargets(style)
+    .bindingTargets(provider)
     .filter((target) => target.unavailable !== 'notInstalled')
     .map((target) => ({ id: target.id, name: target.label }));
 
@@ -228,7 +228,7 @@ export function usedIn(session: ProviderSession, account: Account): readonly str
   const viaKey =
     account.kind !== 'builtin' || account.record.hasKey
       ? providerBindingsOf(account.record).filter((id) =>
-          keyHarnesses(session, account.record.apiStyle).some((option) => option.id === id),
+          keyHarnesses(session, account.record).some((option) => option.id === id),
         )
       : [];
   return [...new Set([...viaPlan, ...viaKey])];
@@ -239,6 +239,7 @@ export const canDuplicate = (account: Account): boolean =>
   account.kind === 'custom' ||
   (account.kind === 'builtin' &&
     account.record.accessMode === 'api_key' &&
+    !HARNESS_ONLY_PROVIDER_IDS.has(account.id) &&
     account.record.compatibility !== 'google');
 
 /* ---------- Address ---------- */

@@ -3,6 +3,7 @@ import {
   type ModelCapabilities,
   type ModelRouteRecord,
   makeModelRouteId,
+  PROVIDERS_WITHOUT_MODEL_LIST,
   type ProviderRecord,
 } from '@usagii/shared';
 import { OPENROUTER_PROVIDER_ID } from './key-store';
@@ -252,6 +253,11 @@ export async function fetchProviderModels(
     },
     models: [...existingForProvider],
   });
+
+  if (PROVIDERS_WITHOUT_MODEL_LIST.has(provider.providerId)) {
+    const kept = fail('');
+    return { ...kept, diff: { ...kept.diff, ok: true, errorCode: null } };
+  }
 
   const endpointErr = validateProviderEndpoint(provider);
   if (endpointErr) {

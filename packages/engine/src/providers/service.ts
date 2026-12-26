@@ -11,6 +11,7 @@ import {
   OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
   PROTOCOL_VERSION,
+  PROVIDERS_WITHOUT_KEY_CHECK,
   type ProviderRecord,
   type ProviderTestResult,
 } from '@usagii/shared';
@@ -395,7 +396,13 @@ export class ProviderRegistryService {
     const useWiths = [...new Set(rawBindings)];
     const manifests = this.registry.list();
     for (const binding of useWiths) {
-      if (!isBindingSupported(manifests, input.apiStyle, binding)) {
+      if (
+        !isBindingSupported(
+          manifests,
+          { providerId: input.providerId ?? '', apiStyle: input.apiStyle },
+          binding,
+        )
+      ) {
         throw new ProviderServiceError('unsupported_binding');
       }
     }
@@ -466,6 +473,7 @@ export class ProviderRegistryService {
       !isOpenRouter &&
       (target.accessMode === 'cloud_iam_unavailable' ||
         target.accessMode === 'subscription' ||
+        PROVIDERS_WITHOUT_KEY_CHECK.has(id) ||
         !target.available)
     ) {
       return testFailure(id, 'unsupported', null);
@@ -684,7 +692,13 @@ export class ProviderRegistryService {
             }
             continue;
           }
-          if (!isBindingSupported(manifests, effectiveStyle, binding)) {
+          if (
+            !isBindingSupported(
+              manifests,
+              { providerId: target.providerId, apiStyle: effectiveStyle },
+              binding,
+            )
+          ) {
             throw new ProviderServiceError('unsupported_binding');
           }
         }

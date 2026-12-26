@@ -86,7 +86,9 @@ export function SubagentsListCard(props: SubagentsListCardProps): JSX.Element {
       trailing={
         <Show
           when={activeSubagentCount() > 0}
-          fallback={<span class="font-code ura-ctx-count">{String(totalSubagentCount())}</span>}
+          fallback={
+            <span class="font-ui tabular-nums ura-ctx-count">{String(totalSubagentCount())}</span>
+          }
         >
           <span class="ura-ctx-active-count">
             {t('chat.inspector.subagentsActive', { count: String(activeSubagentCount()) })}

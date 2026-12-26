@@ -1098,10 +1098,11 @@
 }
 
 .ura-stepper-unit {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
   user-select: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-prop-row-description {

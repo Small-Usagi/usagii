@@ -181,7 +181,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
               type="text"
               inputmode={decimals() > 0 ? 'decimal' : 'numeric'}
               aria-label={props.ariaLabel}
-              class="ura-stepper-value font-code"
+              class="ura-stepper-value font-ui tabular-nums"
               // Outside editing, show the accepted value so a rejected change doesn't linger.
               value={shownText()}
               // Hug the digits so the unit reads as part of the number.

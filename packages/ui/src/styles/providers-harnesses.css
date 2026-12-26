@@ -1211,9 +1211,10 @@
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes uraChipPop {
@@ -1250,9 +1251,10 @@
   border: 0;
   background: transparent;
   color: var(--ura-fg-primary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   outline: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-chip-text-input::placeholder {
@@ -1309,13 +1311,14 @@
   border-radius: var(--ura-radius-pill);
   background: var(--ura-bg-canvas);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   cursor: pointer;
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     color var(--ura-motion-fast) var(--ura-ease-expo-out);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-chip-dropdown-item:hover {

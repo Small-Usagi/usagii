@@ -820,12 +820,12 @@ function BorderlessToolRow(props: {
         </span>
         <span class="ura-tool-row-right">
           <Show when={props.step.exitCode !== undefined && props.step.exitCode !== 0}>
-            <span class="ura-tool-exit-chip font-code" data-ok="false">
+            <span class="ura-tool-exit-chip font-ui tabular-nums" data-ok="false">
               {t('chat.thinking.exitChip', { code: props.step.exitCode ?? 0 })}
             </span>
           </Show>
           <Show when={durationLabel()}>
-            {(label) => <span class="ura-tool-dur-label font-code">{label()}</span>}
+            {(label) => <span class="ura-tool-dur-label font-ui tabular-nums">{label()}</span>}
           </Show>
           <span class="ura-tool-status-slot">
             <Show

@@ -1,4 +1,4 @@
-import type { HarnessSummary, ProviderApiStyle } from '@usagii/shared';
+import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
 import { rememberWslAccounts, type WslAccounts, wslAccounts } from '../profiles/harness-accounts';
 import { PlanAccessService } from '../providers/plan-access';
 import { buildDistroArgv } from '../wsl/cli';
@@ -195,10 +195,10 @@ export class WslHarnesses {
   async launch(
     distro: string,
     harnessId: string,
-    endpointStyle?: ProviderApiStyle,
+    provider?: Pick<ProviderRecord, 'providerId' | 'apiStyle'>,
   ): Promise<LaunchResolution> {
     const { path, registry, accounts, engine } = await this.in(distro);
-    const launch = registry.resolveLaunchable(harnessId, undefined, endpointStyle);
+    const launch = registry.resolveLaunchable(harnessId, undefined, provider);
     const env = { PATH: path, ...accounts?.env(harnessId) };
     const [binaryPath = '', ...args] = withEnv(env, launch.binaryPath, launch.args);
     return { ...launch, binaryPath, args, wsl: { engine } };
