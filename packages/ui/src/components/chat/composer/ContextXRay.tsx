@@ -2,30 +2,31 @@ import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
 import { IconButton } from '../../../primitives/controls/IconButton';
+import { Badge } from '../../../primitives/display/Badge';
+import { StackedProgressBar } from '../../../primitives/display/ProgressBar';
 import { AiContentGenerator, ExpandParagraph, ListCollapse } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { ComposerContextRing } from './ComposerContextRing';
 import { ComposerPopover } from './ComposerPopover';
 
-/** How much history the breakdown counts: the lean replay a new model gets, or the full history. */
-export type ContextXRayMode = 'lean' | 'full';
+/** The cross-provider replay setting: a Summary recap, or the Full history. */
+export type ContextReplayMode = 'lean' | 'full';
 
-/**
- * Token counts by category, as the engine measures them while it builds the prompt. Messages has
- * one count per replay mode, so the toggle can show what each mode would send.
- */
+/** Token counts by category, as the engine measures them while it builds the prompt. */
 export interface ContextXRayCounts {
   readonly system: number;
   readonly tools: number;
   readonly files: number;
-  readonly messages: { readonly lean: number; readonly full: number };
+  readonly messages: number;
 }
 
 export interface ContextXRayPanelProps {
   readonly counts: ContextXRayCounts;
   /** The model's context window; the breakdown's denominator. */
   readonly contextWindow: number;
-  readonly mode: ContextXRayMode;
-  readonly onModeChange: (mode: ContextXRayMode) => void;
+  /** The Summary or Full history replay setting, the same one as in Context & cache settings. */
+  readonly replayMode: ContextReplayMode;
+  readonly onReplayModeChange: (mode: ContextReplayMode) => void;
   /** Runs the same compaction as /compact. Left out, the button is hidden. */
   readonly onCompact?: () => void;
   readonly canCompact?: boolean;
@@ -34,17 +35,17 @@ export interface ContextXRayPanelProps {
   readonly estimated?: boolean;
 }
 
-type CategoryId = 'system' | 'tools' | 'files' | 'messages';
+type CategoryId = keyof ContextXRayCounts;
 
-const CATEGORIES: readonly { id: CategoryId; labelKey: CatalogKey }[] = [
-  { id: 'system', labelKey: 'chat.composer.xray.system' },
-  { id: 'tools', labelKey: 'chat.composer.xray.tools' },
-  { id: 'files', labelKey: 'chat.composer.xray.files' },
-  { id: 'messages', labelKey: 'chat.composer.xray.messages' },
+const CATEGORIES: readonly { id: CategoryId; labelKey: CatalogKey; color: string }[] = [
+  { id: 'system', labelKey: 'chat.composer.xray.system', color: 'var(--ura-cmp-violet)' },
+  { id: 'tools', labelKey: 'chat.composer.xray.tools', color: 'var(--ura-cmp-amber)' },
+  { id: 'files', labelKey: 'chat.composer.xray.files', color: 'var(--ura-cmp-sky)' },
+  { id: 'messages', labelKey: 'chat.composer.xray.messages', color: 'var(--ura-cmp-emerald)' },
 ];
 
-const RING_RADIUS = 6;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+/** The composer ring's own size, so the card's ring matches the one it opened from. */
+export const CONTEXT_RING_CIRCUMFERENCE = 50.27;
 
 /** `68.5k`, `1.2M`, `950`: one decimal below 100k, whole thousands above. */
 export function formatXRayTokens(tokens: number): string {
@@ -57,20 +58,13 @@ export function formatXRayTokens(tokens: number): string {
 
 const trimZero = (text: string): string => text.replace(/\.0$/, '');
 
-/** Each category's tokens for the mode shown, then the free space left in the window. */
-export function xraySlices(
+/** The tokens used across every category, and the space left in the window. */
+export function xrayTotals(
   counts: ContextXRayCounts,
-  mode: ContextXRayMode,
   contextWindow: number,
-): { readonly used: number; readonly free: number; readonly by: Record<CategoryId, number> } {
-  const by: Record<CategoryId, number> = {
-    system: Math.max(0, counts.system),
-    tools: Math.max(0, counts.tools),
-    files: Math.max(0, counts.files),
-    messages: Math.max(0, counts.messages[mode]),
-  };
-  const used = by.system + by.tools + by.files + by.messages;
-  return { used, free: Math.max(0, contextWindow - used), by };
+): { readonly used: number; readonly free: number } {
+  const used = CATEGORIES.reduce((sum, { id }) => sum + Math.max(0, counts[id]), 0);
+  return { used, free: Math.max(0, contextWindow - used) };
 }
 
 /** Share of the window, rounded; anything above zero shows at least 1%. */
@@ -82,126 +76,89 @@ export function xrayPercent(tokens: number, contextWindow: number): number {
 /**
  * @feature ContextXRayPanel
  * @invariants Counts come from the engine's own token count while it builds the prompt, never from
- * the provider's single input total; the toggle only changes which Messages count is shown and sent.
+ * the provider's single input total. The toggle flips the Summary / Full history replay setting and
+ * changes no count. Built from `StackedProgressBar`, `ComposerContextRing`, `Badge` and `IconButton`.
  * @consumers `ContextXRayPopover`, the component kit
  */
 export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const slices = () => xraySlices(props.counts, props.mode, props.contextWindow);
-  const scale = () => Math.max(props.contextWindow, slices().used, 1);
-  const usedPct = () => xrayPercent(slices().used, props.contextWindow);
-  const over = () => Math.max(0, slices().used - props.contextWindow);
-  const nextMode = (): ContextXRayMode => (props.mode === 'lean' ? 'full' : 'lean');
+  const totals = () => xrayTotals(props.counts, props.contextWindow);
+  const usedPct = () => xrayPercent(totals().used, props.contextWindow);
+  const over = () => Math.max(0, totals().used - props.contextWindow);
+  const share = (tokens: number): number =>
+    props.contextWindow > 0 ? (tokens / props.contextWindow) * 100 : 0;
+  const modeName = (mode: ContextReplayMode): string =>
+    mode === 'lean' ? t('context.switchMode.lean') : t('context.switchMode.full');
+  const nextMode = (): ContextReplayMode => (props.replayMode === 'lean' ? 'full' : 'lean');
   const toggleLabel = () =>
-    props.mode === 'lean' ? t('chat.composer.xray.showFull') : t('chat.composer.xray.showLean');
-  const ringOffsets = () => {
-    let start = 0;
-    return CATEGORIES.map(({ id }) => {
-      const length = (slices().by[id] / scale()) * RING_CIRCUMFERENCE;
-      const offset = start;
-      start += length;
-      return { id, length, offset };
+    t('chat.composer.xray.replay', {
+      mode: modeName(props.replayMode),
+      next: modeName(nextMode()),
     });
-  };
+  const compactLabel = () =>
+    props.compacting ? t('chat.composer.xray.compacting') : t('chat.composer.xray.compact');
   return (
-    <div class="ura-xray" data-mode={props.mode}>
+    <div class="ura-xray">
       <div class="ura-xray-head">
         <div class="ura-xray-total">
-          <span class="ura-xray-used">{formatXRayTokens(slices().used)}</span>
+          <span class="ura-xray-used">{formatXRayTokens(totals().used)}</span>
           <span class="ura-xray-limit">
             {t('chat.composer.xray.ofLimit', { limit: formatXRayTokens(props.contextWindow) })}
           </span>
         </div>
         <Show when={props.estimated}>
-          <span class="ura-xray-estimated">{t('chat.composer.xray.estimated')}</span>
+          <Badge size="xs">{t('chat.composer.xray.estimated')}</Badge>
         </Show>
       </div>
-      <div class="ura-xray-bar" aria-hidden="true">
-        <For each={CATEGORIES}>
-          {({ id }) => (
-            <span
-              class="ura-xray-segment"
-              data-category={id}
-              style={{ 'flex-grow': slices().by[id] / scale() }}
-            />
-          )}
-        </For>
-        <span
-          class="ura-xray-segment"
-          data-category="free"
-          style={{ 'flex-grow': slices().free / scale() }}
-        />
-      </div>
+      <StackedProgressBar
+        ariaLabel={t('chat.composer.xray.usedPct', { pct: usedPct() })}
+        segments={CATEGORIES.map(({ id, color }) => ({
+          id,
+          color,
+          value: share(Math.max(0, props.counts[id])),
+        }))}
+      />
       <ul class="ura-xray-rows">
         <For each={CATEGORIES}>
-          {({ id, labelKey }, index) => (
-            <li class="ura-xray-row" data-category={id} style={{ '--ura-xray-i': index() }}>
+          {({ id, labelKey, color }, index) => (
+            <li class="ura-xray-row" style={{ '--ura-xray-i': index(), '--ura-xray-color': color }}>
               <span class="ura-xray-dot" aria-hidden="true" />
-              <span class="ura-xray-name">
-                {t(labelKey)}
-                <Show when={id === 'messages'}>
-                  <span class="ura-xray-mode">
-                    {props.mode === 'lean'
-                      ? t('chat.composer.xray.mode.lean')
-                      : t('chat.composer.xray.mode.full')}
-                  </span>
-                </Show>
+              <span class="ura-xray-name">{t(labelKey)}</span>
+              <span class="ura-xray-tokens">{formatXRayTokens(props.counts[id])}</span>
+              <span class="ura-xray-pct">
+                {xrayPercent(props.counts[id], props.contextWindow)}%
               </span>
-              <span class="ura-xray-tokens">{formatXRayTokens(slices().by[id])}</span>
-              <span class="ura-xray-pct">{xrayPercent(slices().by[id], props.contextWindow)}%</span>
             </li>
           )}
         </For>
-        <li class="ura-xray-row" data-category="free" style={{ '--ura-xray-i': CATEGORIES.length }}>
+        <li class="ura-xray-row" data-free="true" style={{ '--ura-xray-i': CATEGORIES.length }}>
           <span class="ura-xray-dot" aria-hidden="true" />
           <span class="ura-xray-name">
             {over() > 0 ? t('chat.composer.xray.over') : t('chat.composer.xray.free')}
           </span>
           <span class="ura-xray-tokens">
-            {formatXRayTokens(over() > 0 ? over() : slices().free)}
+            {formatXRayTokens(over() > 0 ? over() : totals().free)}
           </span>
           <span class="ura-xray-pct">
-            {xrayPercent(over() > 0 ? over() : slices().free, props.contextWindow)}%
+            {xrayPercent(over() > 0 ? over() : totals().free, props.contextWindow)}%
           </span>
         </li>
       </ul>
       <div class="ura-xray-foot">
         <div class="ura-xray-meter">
-          <svg viewBox="0 0 16 16" class="ura-xray-ring" aria-hidden="true">
-            <circle cx="8" cy="8" r={RING_RADIUS} class="ura-xray-ring-track" />
-            <For each={ringOffsets()}>
-              {(arc) => (
-                <circle
-                  cx="8"
-                  cy="8"
-                  r={RING_RADIUS}
-                  class="ura-xray-ring-arc"
-                  data-category={arc.id}
-                  stroke-dasharray={`${arc.length} ${RING_CIRCUMFERENCE}`}
-                  stroke-dashoffset={String(-arc.offset)}
-                  transform="rotate(-90 8 8)"
-                />
-              )}
-            </For>
-          </svg>
-          <span class="ura-xray-used-pct">
-            {t('chat.composer.xray.usedPct', { pct: usedPct() })}
-          </span>
+          <ComposerContextRing
+            label={t('chat.composer.xray.usedPct', { pct: usedPct() })}
+            circumference={CONTEXT_RING_CIRCUMFERENCE}
+            dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - Math.min(100, usedPct()) / 100)}
+          />
+          <span>{t('chat.composer.xray.usedPct', { pct: usedPct() })}</span>
         </div>
         <div class="ura-xray-actions">
           <Show when={props.onCompact}>
             <IconButton
               size="sm"
-              ariaLabel={
-                props.compacting
-                  ? t('chat.composer.xray.compacting')
-                  : t('chat.composer.xray.compact')
-              }
-              dataTooltip={
-                props.compacting
-                  ? t('chat.composer.xray.compacting')
-                  : t('chat.composer.xray.compact')
-              }
+              ariaLabel={compactLabel()}
+              dataTooltip={compactLabel()}
               disabled={props.canCompact === false || props.compacting}
               loading={props.compacting}
               icon={<AiContentGenerator class="stroke-icon w-4 h-4" aria-hidden="true" />}
@@ -212,15 +169,15 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
             size="sm"
             ariaLabel={toggleLabel()}
             dataTooltip={toggleLabel()}
-            active={props.mode === 'full'}
+            active={props.replayMode === 'full'}
             icon={
-              props.mode === 'lean' ? (
-                <ExpandParagraph class="stroke-icon w-4 h-4" aria-hidden="true" />
-              ) : (
+              props.replayMode === 'lean' ? (
                 <ListCollapse class="stroke-icon w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ExpandParagraph class="stroke-icon w-4 h-4" aria-hidden="true" />
               )
             }
-            onClick={() => props.onModeChange(nextMode())}
+            onClick={() => props.onReplayModeChange(nextMode())}
           />
         </div>
       </div>

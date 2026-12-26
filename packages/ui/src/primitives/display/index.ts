@@ -28,6 +28,9 @@ export {
   ProgressBar,
   type ProgressBarProps,
   type ProgressBarTone,
+  StackedProgressBar,
+  type StackedProgressBarProps,
+  type StackedProgressSegment,
 } from './ProgressBar';
 export { SectionCard, type SectionCardProps } from './SectionCard';
 export {

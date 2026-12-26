@@ -1,29 +1,30 @@
 import { createSignal, onCleanup } from 'solid-js';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
 import {
+  CONTEXT_RING_CIRCUMFERENCE,
+  type ContextReplayMode,
   type ContextXRayCounts,
-  type ContextXRayMode,
   ContextXRayPanel,
   ContextXRayPopover,
   xrayPercent,
-  xraySlices,
+  xrayTotals,
 } from '../../../components/chat/composer/ContextXRay';
-import { Button } from '../../../primitives';
+import { IconButton } from '../../../primitives';
+import { RotateCcw } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
-const RING_CIRCUMFERENCE = 50.27;
 const WINDOW = 200_000;
 const START: ContextXRayCounts = {
   system: 6_200,
   tools: 14_800,
   files: 38_500,
-  messages: { lean: 9_000, full: 61_400 },
+  messages: 9_000,
 };
 
-/** The breakdown, live: the ring opens it, Compact shrinks Messages, the toggle swaps lean and full. */
+/** The breakdown, live: the ring opens it, Compact shrinks Messages, the toggle flips Summary and Full history. */
 function ContextXRayDemo() {
   const [counts, setCounts] = createSignal<ContextXRayCounts>(START);
-  const [mode, setMode] = createSignal<ContextXRayMode>('lean');
+  const [mode, setMode] = createSignal<ContextReplayMode>('lean');
   const [compacting, setCompacting] = createSignal(false);
   const [open, setOpen] = createSignal(false);
   let ring: HTMLButtonElement | undefined;
@@ -32,18 +33,18 @@ function ContextXRayDemo() {
   const compact = (): void => {
     setCompacting(true);
     timer = setTimeout(() => {
-      setCounts((now) => ({ ...now, messages: { lean: 3_400, full: 7_900 } }));
+      setCounts((now) => ({ ...now, messages: 3_400 }));
       setCompacting(false);
     }, 1600);
   };
-  const pct = () => xrayPercent(xraySlices(counts(), mode(), WINDOW).used, WINDOW);
+  const pct = () => xrayPercent(xrayTotals(counts(), WINDOW).used, WINDOW);
   const shared = () => ({
     counts: counts(),
     contextWindow: WINDOW,
-    mode: mode(),
-    onModeChange: setMode,
+    replayMode: mode(),
+    onReplayModeChange: setMode,
     onCompact: compact,
-    canCompact: counts().messages.full > 8_000,
+    canCompact: counts().messages > 4_000,
     compacting: compacting(),
     estimated: true,
   });
@@ -54,25 +55,28 @@ function ContextXRayDemo() {
       <div class="flex flex-col gap-2">
         <span class="text-caption text-fg-muted">From the composer's ring</span>
         <div class="flex items-center gap-3">
-          <Button
-            variant="ghost"
+          <IconButton
             size="sm"
             ref={(el) => (ring = el)}
+            ariaLabel={`${pct()}% of context used`}
+            ariaHasPopup="dialog"
             ariaExpanded={open()}
             onClick={() => setOpen((now) => !now)}
-            leadingIcon={
+            icon={
               <ComposerContextRing
                 label={`${pct()}% of context used`}
-                circumference={RING_CIRCUMFERENCE}
-                dashOffset={RING_CIRCUMFERENCE * (1 - pct() / 100)}
+                circumference={CONTEXT_RING_CIRCUMFERENCE}
+                dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - pct() / 100)}
               />
             }
-          >
-            {`${pct()}%`}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setCounts(START)}>
-            Reset demo
-          </Button>
+          />
+          <IconButton
+            size="sm"
+            ariaLabel="Reset the demo"
+            dataTooltip="Reset the demo"
+            icon={<RotateCcw class="stroke-icon w-4 h-4" aria-hidden="true" />}
+            onClick={() => setCounts(START)}
+          />
         </div>
         <ContextXRayPopover
           {...shared()}
@@ -95,11 +99,11 @@ function ContextXRayDemo() {
               system: 6_200,
               tools: 14_800,
               files: 96_000,
-              messages: { lean: 40_000, full: 128_000 },
+              messages: 128_000,
             }}
             contextWindow={WINDOW}
-            mode="full"
-            onModeChange={() => undefined}
+            replayMode="full"
+            onReplayModeChange={() => undefined}
             onCompact={() => undefined}
           />
         </div>
@@ -116,12 +120,12 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "Pressing the composer's context ring opens this card. It shows the tokens used out of the model's window, one bar split by category, a row for each category and the free space. At the bottom, Compact runs /compact and the toggle switches Messages between the lean history a new model would get and the full history.",
+      "Pressing the composer's context ring opens this card. It shows the tokens used out of the model's window, one bar split by category, a row for each category and the free space. At the bottom, Compact runs /compact and the toggle flips the Summary or Full history replay setting, the same one as in Context & cache settings.",
     guidelines: {
       doUse: [
         "Feed it the engine's own counts from building the prompt: system prompt, tools, files and messages.",
         'Mark it Estimated until the provider reports usage for the turn.',
-        'Keep the toggle in step with the lean or full replay setting.',
+        'Bind the toggle to the replay setting, so it matches Context & cache settings.',
       ],
       avoid: [
         "Splitting the provider's single input total into categories by guesswork.",
@@ -135,13 +139,13 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
       {
         name: 'counts',
         type: 'ContextXRayCounts',
-        description: 'system, tools and files tokens, and messages as { lean, full }.',
+        description: 'Tokens for system, tools, files and messages.',
       },
       { name: 'contextWindow', type: 'number', description: "The model's context window." },
       {
-        name: 'mode',
+        name: 'replayMode',
         type: "'lean' | 'full'",
-        description: 'Which Messages count is shown; onModeChange switches it.',
+        description: 'The Summary or Full history replay setting; onReplayModeChange flips it.',
       },
       {
         name: 'onCompact',
@@ -155,6 +159,6 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => <ContextXRayDemo />,
-    keywords: ['context', 'tokens', 'window', 'x-ray', 'breakdown', 'compact', 'lean', 'full'],
+    keywords: ['context', 'tokens', 'window', 'x-ray', 'breakdown', 'compact', 'summary', 'replay'],
   },
 ];

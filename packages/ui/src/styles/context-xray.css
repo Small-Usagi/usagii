@@ -11,35 +11,10 @@
 }
 
 .ura-xray {
-  --ura-xray-system: var(--ura-cmp-violet);
-  --ura-xray-tools: var(--ura-cmp-amber);
-  --ura-xray-files: var(--ura-cmp-sky);
-  --ura-xray-messages: var(--ura-cmp-emerald);
-  --ura-xray-free: var(--ura-element-fill-selected);
   display: flex;
   flex-direction: column;
   gap: 10px;
   font-variant-numeric: tabular-nums;
-}
-
-.ura-xray [data-category="system"] {
-  --ura-xray-color: var(--ura-xray-system);
-}
-
-.ura-xray [data-category="tools"] {
-  --ura-xray-color: var(--ura-xray-tools);
-}
-
-.ura-xray [data-category="files"] {
-  --ura-xray-color: var(--ura-xray-files);
-}
-
-.ura-xray [data-category="messages"] {
-  --ura-xray-color: var(--ura-xray-messages);
-}
-
-.ura-xray [data-category="free"] {
-  --ura-xray-color: var(--ura-xray-free);
 }
 
 .ura-xray-head {
@@ -68,42 +43,6 @@
   font-size: var(--ura-type-caption);
 }
 
-.ura-xray-estimated {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background-color: var(--ura-element-fill-rest);
-  color: var(--ura-fg-muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-/* One track, one rounded pill per category, a hairline gap between them. */
-.ura-xray-bar {
-  display: flex;
-  gap: 2px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-.ura-xray-segment {
-  flex-basis: 0;
-  min-width: 0;
-  border-radius: 2px;
-  background-color: var(--ura-xray-color);
-  transition: flex-grow 320ms var(--ura-motion-ease);
-}
-
-.ura-xray-segment:first-child {
-  border-top-left-radius: 999px;
-  border-bottom-left-radius: 999px;
-}
-
-.ura-xray-segment:last-child {
-  border-top-right-radius: 999px;
-  border-bottom-right-radius: 999px;
-}
-
 .ura-xray-rows {
   display: flex;
   flex-direction: column;
@@ -129,7 +68,7 @@
   background-color: var(--ura-xray-color);
 }
 
-.ura-xray-row[data-category="free"] .ura-xray-dot {
+.ura-xray-row[data-free] .ura-xray-dot {
   background-color: transparent;
   box-shadow: inset 0 0 0 1.5px var(--ura-border-strong);
 }
@@ -145,17 +84,8 @@
   white-space: nowrap;
 }
 
-.ura-xray-row[data-category="free"] .ura-xray-name {
+.ura-xray-row[data-free] .ura-xray-name {
   color: var(--ura-fg-muted);
-}
-
-.ura-xray-mode {
-  padding: 0 5px;
-  border-radius: 999px;
-  background-color: color-mix(in srgb, var(--ura-xray-color) 14%, transparent);
-  color: var(--ura-xray-color);
-  font-size: 10px;
-  line-height: 15px;
 }
 
 .ura-xray-tokens,
@@ -188,29 +118,6 @@
   font-weight: 500;
 }
 
-.ura-xray-ring {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.ura-xray-ring-track,
-.ura-xray-ring-arc {
-  fill: none;
-  stroke-width: 2.5;
-}
-
-.ura-xray-ring-track {
-  stroke: var(--ura-xray-free);
-}
-
-.ura-xray-ring-arc {
-  stroke: var(--ura-xray-color);
-  transition:
-    stroke-dasharray 320ms var(--ura-motion-ease),
-    stroke-dashoffset 320ms var(--ura-motion-ease);
-}
-
 .ura-xray-actions {
   display: flex;
   align-items: center;
@@ -223,10 +130,6 @@
     animation: ura-xray-row-in 260ms var(--ura-motion-ease) backwards;
     animation-delay: calc(60ms + var(--ura-xray-i, 0) * 35ms);
   }
-
-  .ura-xray-segment {
-    animation: ura-xray-bar-in 380ms var(--ura-motion-ease) backwards;
-  }
 }
 
 @keyframes ura-xray-row-in {
@@ -234,18 +137,5 @@
     opacity: 0;
     filter: blur(3px);
     transform: translateY(4px);
-  }
-}
-
-@keyframes ura-xray-bar-in {
-  from {
-    flex-grow: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ura-xray-segment,
-  .ura-xray-ring-arc {
-    transition: none;
   }
 }
