@@ -106,10 +106,23 @@ export function effortMeta(id: EffortLevelId): EffortLevelMeta {
   return EFFORT_LEVELS[effortIndexOf(id)] ?? (EFFORT_LEVELS[0] as EffortLevelMeta);
 }
 
-/** The level Ctrl+T steps to: the next one, wrapping from Max back to Default. */
-export function nextEffortLevel(id: EffortLevelId): EffortLevelId {
-  const index = effortIndexOf(id);
-  return effortIdAt(index >= EFFORT_MAX_INDEX ? 0 : index + 1);
+/**
+ * The level Ctrl+T steps to: the next one, wrapping from Max back to Default. With a `model` that
+ * declares its levels, levels it doesn't take are skipped; Default always counts.
+ */
+export function nextEffortLevel(
+  id: EffortLevelId,
+  model?: { readonly reasoningLevels?: readonly string[] | undefined },
+): EffortLevelId {
+  const allowed = model?.reasoningLevels;
+  let index = effortIndexOf(id);
+  for (let step = 0; step <= EFFORT_MAX_INDEX; step += 1) {
+    index = index >= EFFORT_MAX_INDEX ? 0 : index + 1;
+    const next = effortIdAt(index);
+    if (next === 'default' || !allowed || allowed.length === 0 || allowed.includes(next))
+      return next;
+  }
+  return 'default';
 }
 
 // ---------------------------------------------------------------------------------------------

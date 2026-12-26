@@ -359,8 +359,13 @@ export function mapVsCodeColorsToTokens(
   const ownInk = parseCssColor(tokens['--ura-fg-primary']);
   const canvasIsTheirs = mappedVars.has('--ura-bg-canvas');
   if (ownCanvas && !isHc) {
-    // A translucent canvas is resolved over white first, so a transparent one never turns black.
-    const base = resolveOpaqueCanvas(ownCanvas);
+    // A translucent canvas is resolved over the backdrop its ink reads on: white under dark ink, black
+    // under light ink, so a transparent canvas never turns black in a light theme or white in a dark one.
+    const inkIsLight = ownInk !== null && relativeLuminance(resolveOpaqueCanvas(ownInk)) > 0.5;
+    const base =
+      ownCanvas.a < 1 && inkIsLight
+        ? compositeOver(ownCanvas, { r: 0, g: 0, b: 0, a: 1 })
+        : resolveOpaqueCanvas(ownCanvas);
     const blend = (over: RgbaColor, alpha: number): string =>
       formatHexColor({ ...compositeOver({ ...over, a: alpha }, base), a: 1 });
     const mappedSubtle = mappedVars.has('--ura-bg-subtle')
