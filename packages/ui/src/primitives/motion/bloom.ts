@@ -113,14 +113,19 @@ export interface OriginDropdownOptions {
   readonly spring?: SpringPresetName;
 }
 
-/** Share of its own width and height a dropdown starts from before it springs open. */
-const DROPDOWN_FROM_WIDTH = 0.5;
-const DROPDOWN_FROM_HEIGHT = 0.15;
+/** Share of its own height a dropdown starts from before it unrolls. */
+const DROPDOWN_FROM_HEIGHT = 0.08;
+/** Critically-damped open/close pacing (seconds) when no custom spring is supplied. */
+const DROPDOWN_OPEN_DURATION = 0.16;
+const DROPDOWN_CLOSE_DURATION = 0.13;
+/** Frames (~33ms at 60fps) that height leads before width begins widening on open. */
+const DROPDOWN_WIDTH_LEAD_FRAMES = 2;
 
 /**
  * Sizes that unroll a surface from the corner that meets its trigger: the top corner when it opens
  * below, the bottom one when above, on the side it is aligned to (right when the trigger sits right
- * of its centre). Only the two far edges move; the corner's own edges stay where they rest.
+ * of its centre). Width starts at the trigger's own width (clamped to the surface's width) and
+ * height starts from a thin sliver; only the two far edges move while the corner's edges stay put.
  */
 export function dropdownFromTrigger(
   trigger: BloomRect,
@@ -131,11 +136,13 @@ export function dropdownFromTrigger(
   readonly from: { width: string; height: string };
   readonly to: { width: string; height: string };
 } {
+  const startWidth =
+    trigger.width > 0 ? Math.min(surface.width, trigger.width) : surface.width * 0.5;
   return {
     fromRight: trigger.left + trigger.width / 2 > surface.left + surface.width / 2,
     fromBottom: trigger.top + trigger.height / 2 > surface.top + surface.height / 2,
     from: {
-      width: px(Math.max(1, surface.width * DROPDOWN_FROM_WIDTH)),
+      width: px(Math.max(1, startWidth)),
       height: px(Math.max(1, surface.height * DROPDOWN_FROM_HEIGHT)),
     },
     to: { width: px(surface.width), height: px(surface.height) },
@@ -210,17 +217,38 @@ function pinContent(el: HTMLElement): () => void {
 }
 
 /**
+ * Opacity keyframes across `length` frames of a dropdown unroll:
+ * - Open fades `0 -> 1` in the first ~35% so content is crisp while the card finishes expanding.
+ * - Close holds `1` through the first ~30% as the fold begins, then fades `1 -> 0` to the last frame
+ *   so the card visibly tucks back into its trigger instead of vanishing mid-flight.
+ */
+export function dropdownFadeFrames(length: number, open: boolean): number[] {
+  if (length <= 1) return [open ? 1 : 0];
+  const last = length - 1;
+  if (open) {
+    const fadeEnd = Math.max(1, Math.round(last * 0.35));
+    return Array.from({ length }, (_, i) => Math.min(1, i / fadeEnd));
+  }
+  const holdEnd = Math.floor(last * 0.3);
+  const fadeSpan = Math.max(1, last - holdEnd);
+  return Array.from({ length }, (_, i) =>
+    i <= holdEnd ? 1 : Math.max(0, 1 - (i - holdEnd) / fadeSpan),
+  );
+}
+
+/**
  * @primitive animateOriginDropdown
  * @invariants
- * - A dropdown that springs open from the corner meeting its trigger (top right below a right-aligned
- *   trigger, bottom left above a left-aligned one, and so on): its box grows from half its width and a
- *   sliver of its height to its own size, fading in, and folds back into that corner on close.
+ * - A dropdown that unrolls from the corner meeting its trigger (top right below a right-aligned
+ *   trigger, bottom left above a left-aligned one, and so on): its box starts at the trigger's width
+ *   and a thin sliver of its height, drops down briskly while widening smoothly right behind it, and
+ *   folds back faster into that corner on close.
  * - Its content keeps its resting width and place throughout, so the box reveals the rows rather than
  *   carrying or squashing them.
- * - Only width and height move, on one `popover` spring (unless `spring` is given): the surface is
- *   positioned from the corner's own edges while it unrolls, so that corner and the rows against it
- *   never move, through the overshoot and as it settles. No transform is used, so the settled surface
- *   draws exactly as its last frame did. A reopen mid-close starts over.
+ * - Only width and height move, critically damped (`bounce: 0`, whole-pixel steps relative to rest):
+ *   the surface is positioned from the corner's own edges while it unrolls, so that corner and the
+ *   rows against it never move or jiggle. No transform is used, so the settled surface draws exactly
+ *   as its last frame did. A reopen mid-close starts over.
  * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
  * @consumers `PopoverPortal` (`bloomMotion="dropdown"`), `GlassPopover` (`openMotion="dropdown"`)
  */
@@ -252,6 +280,11 @@ export function animateOriginDropdown(
   const release = pinContent(el);
   const { fromRight, fromBottom, from, to } = dropdownFromTrigger(triggerRect, rect);
   const spring = options.spring ?? 'popover';
+  const visualDuration = options.spring
+    ? undefined
+    : options.open
+      ? DROPDOWN_OPEN_DURATION
+      : DROPDOWN_CLOSE_DURATION;
   el.setAttribute(DROPDOWN_UNROLLING_ATTR, 'true');
   latestRest.set(el, rest);
   // Hold the corner's own edges still by positioning from them (right instead of left, bottom
@@ -268,29 +301,29 @@ export function animateOriginDropdown(
     el.style.justifyContent = 'flex-end';
     holdEdge(el, 'bottom', rect.bottom);
   }
-  // The size follows the spring's pace without overshoot, one whole pixel at a time relative to its
-  // resting size: a layout size that creeps through the tail of a bouncy spring crosses pixel edges
-  // back and forth, and the whole card seems to jiggle as it settles. Here it stops dead at rest.
+  // The size follows a critically-damped curve, one whole pixel at a time relative to its resting
+  // size, so it stops dead at rest without creeping across pixel edges. On open, height drops first
+  // while width holds at the trigger's width for a brief lead-in before expanding outward.
   const widthTo = parseFloat(to.width);
   const heightTo = parseFloat(to.height);
   const widthFrom = parseFloat(from.width);
   const heightFrom = parseFloat(from.height);
-  const tracks = options.open
-    ? [
-        sampleSpringPixels(spring, widthFrom, widthTo, { bounce: 0 }),
-        sampleSpringPixels(spring, heightFrom, heightTo, { bounce: 0 }),
-      ]
-    : [
-        sampleSpringPixels(spring, widthTo, widthFrom, { bounce: 0 }),
-        sampleSpringPixels(spring, heightTo, heightFrom, { bounce: 0 }),
-      ];
+  const sampleOpts = { bounce: 0, visualDuration };
+  const rawWidthTrack = options.open
+    ? sampleSpringPixels(spring, widthFrom, widthTo, sampleOpts)
+    : sampleSpringPixels(spring, widthTo, widthFrom, sampleOpts);
+  const widthTrack =
+    options.open && widthFrom < widthTo
+      ? [...Array<number>(DROPDOWN_WIDTH_LEAD_FRAMES).fill(widthFrom), ...rawWidthTrack]
+      : rawWidthTrack;
+  const heightTrack = options.open
+    ? sampleSpringPixels(spring, heightFrom, heightTo, sampleOpts)
+    : sampleSpringPixels(spring, heightTo, heightFrom, sampleOpts);
+  const tracks = [widthTrack, heightTrack];
   const length = Math.max(...tracks.map((t) => t.length));
   const pad = (t: number[]): number[] => [...t, ...Array(length - t.length).fill(t.at(-1))];
   const [widths = [], heights = []] = tracks.map(pad);
-  const fade = Array.from({ length }, (_, i) => {
-    const p = Math.min(1, i / Math.max(1, Math.ceil(length * 0.6) - 1));
-    return options.open ? p : 1 - p;
-  });
+  const fade = dropdownFadeFrames(length, options.open);
   const frames: MotionKeyframes = {
     width: widths.map(px),
     height: heights.map(px),

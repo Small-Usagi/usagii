@@ -56,14 +56,14 @@ export function sampleSpringPixels(
   name: SpringPresetName,
   from: number,
   to: number,
-  options: { readonly bounce?: number } = {},
+  options: { readonly bounce?: number; readonly visualDuration?: number } = {},
 ): number[] {
   const preset = SPRING_PRESETS[name];
   const generator = (
     spring as unknown as (o: object) => { next: (t: number) => { value: number; done: boolean } }
   )({
     keyframes: [from, to],
-    visualDuration: preset.visualDuration,
+    visualDuration: options.visualDuration ?? preset.visualDuration,
     bounce: options.bounce ?? preset.bounce,
   });
   const values: number[] = [];
