@@ -14,6 +14,7 @@ import {
   animateOriginBloom,
   animateOriginDropdown,
   canAnimate,
+  DROPDOWN_UNROLLING_ATTR,
   type MotionHandle,
   motionAnimate,
   type SpringPresetName,
@@ -293,6 +294,9 @@ function syncAnchoredPopoverPosition(
     readonly sideBoundary?: HTMLElement;
   },
 ): void {
+  // A dropdown unroll animates the panel's own size: measuring it mid-way would move the panel
+  // after its shrinking box. The unroll keeps the spot it started from and lets go when it settles.
+  if (panel.getAttribute(DROPDOWN_UNROLLING_ATTR) === 'true') return;
   if (typeof window === 'undefined' || !anchor || !anchor.isConnected || !panel.isConnected) {
     return;
   }

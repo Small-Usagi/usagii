@@ -1,4 +1,4 @@
-import { type MotionHandle, motionAnimate } from './animate';
+import { type MotionHandle, motionAnimate, stopMotionProps } from './animate';
 import type { SpringPresetName } from './springs';
 
 /** Uniform scale an origin bloom grows from (and shrinks back to). */
@@ -135,8 +135,12 @@ export function dropdownFromTrigger(
   };
 }
 
+/** Set on a surface while it unrolls, so its positioner leaves it where the unroll started. */
+export const DROPDOWN_UNROLLING_ATTR = 'data-unrolling';
+
 const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 const pinned = new WeakMap<HTMLElement, () => void>();
+const latestDropdown = new WeakMap<HTMLElement, MotionHandle>();
 
 /** Holds the surface's content at its resting width so text never reflows while the box resizes. */
 function pinContent(el: HTMLElement): () => void {
@@ -183,13 +187,16 @@ export function animateOriginDropdown(
   if (!triggerRect || triggerRect.width <= 0 || triggerRect.height <= 0) {
     return animateOriginBloom(el, options);
   }
-  // Measure the resting box: drop any size a running unroll left inline first.
-  el.style.removeProperty('width');
-  el.style.removeProperty('height');
+  // Measure the resting box: end a running unroll (and any size it kept inline) first, then
+  // start from the trigger again, since a box caught mid-close has no size worth keeping.
+  stopMotionProps(el, ['width', 'height', 'transform', 'opacity']);
+  for (const prop of ['width', 'height', 'transform', 'opacity']) el.style.removeProperty(prop);
+  el.removeAttribute(DROPDOWN_UNROLLING_ATTR);
   const rect = el.getBoundingClientRect();
   const release = pinContent(el);
   const { from, to } = dropdownFromTrigger(triggerRect, rect);
   const spring = options.spring ?? 'popover';
+  el.setAttribute(DROPDOWN_UNROLLING_ATTR, 'true');
   const handle = options.open
     ? motionAnimate(
         el,
@@ -199,7 +206,7 @@ export function animateOriginDropdown(
           height: [from.height, to.height],
           transform: [from.transform, to.transform],
         },
-        { spring, interruptFromCurrent: true },
+        { spring },
       )
     : motionAnimate(
         el,
@@ -209,8 +216,15 @@ export function animateOriginDropdown(
           height: [to.height, from.height],
           transform: [to.transform, from.transform],
         },
-        { spring, settle: 'keep', interruptFromCurrent: true },
+        { spring, settle: 'keep' },
       );
-  if (options.open) void handle.finished.then(release, release);
+  const settled = (): void => {
+    if (latestDropdown.get(el) !== handle) return;
+    latestDropdown.delete(el);
+    el.removeAttribute(DROPDOWN_UNROLLING_ATTR);
+    if (options.open) release();
+  };
+  latestDropdown.set(el, handle);
+  void handle.finished.then(settled, settled);
   return handle;
 }

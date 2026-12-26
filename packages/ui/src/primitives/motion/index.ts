@@ -30,6 +30,7 @@ export {
   type BloomRect,
   bloomOrigin,
   bloomOriginCss,
+  DROPDOWN_UNROLLING_ATTR,
   type OriginBloomOptions,
 } from './bloom';
 export {
