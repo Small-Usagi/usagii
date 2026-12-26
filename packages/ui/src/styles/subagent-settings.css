@@ -490,12 +490,15 @@
 }
 
 .ura-dashed-add {
+  --ura-dash-color: var(--ura-border-strong);
+  position: relative;
+  isolation: isolate;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--ura-space-2);
-  border: 1px dashed var(--ura-border-strong);
+  border: 0;
   border-radius: var(--ura-radius-control);
   background: transparent;
   color: var(--ura-fg-secondary);
@@ -506,9 +509,8 @@
   cursor: pointer;
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+    transform var(--ura-motion-fast) var(--ura-ease-spring-soft);
 }
 
 .ura-dashed-add[data-empty="false"] {
@@ -524,8 +526,8 @@
 }
 
 .ura-dashed-add:hover:not(:disabled) {
+  --ura-dash-color: var(--ura-fg-muted);
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-fg-muted);
   color: var(--ura-fg-primary);
 }
 
@@ -543,25 +545,45 @@
   cursor: not-allowed;
 }
 
+.ura-dashed-add-chip {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-motion-fast) var(--ura-ease-spring-soft);
+}
+
+.ura-dashed-add:hover:not(:disabled) .ura-dashed-add-chip {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  transform: rotate(90deg);
+}
+
 .ura-dashed-add-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--ura-radius-control);
-  border: 1px solid var(--ura-border-subtle);
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   display: grid;
   place-items: center;
   color: var(--ura-fg-secondary);
   margin-bottom: var(--ura-space-1);
   transition:
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     color var(--ura-motion-fast) var(--ura-ease-expo-out),
     transform var(--ura-motion-fast) var(--ura-ease-spring-soft);
 }
 
 .ura-dashed-add:hover:not(:disabled) .ura-dashed-add-icon {
-  border-color: var(--ura-border-strong);
-  color: var(--ura-fg-primary);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
   transform: scale(1.05);
 }
 
@@ -859,6 +881,7 @@
   .ura-hold-btn,
   .ura-dashed-add,
   .ura-dashed-add-icon,
+  .ura-dashed-add-chip,
   .ura-subagent-avatar-btn,
   .ura-subagent-swatch,
   .ura-cmp-field-chevron {

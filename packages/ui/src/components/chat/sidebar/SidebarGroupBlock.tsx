@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
 import { focusField } from '../../../lib/focus-field';
 import { isIMECompositionEvent } from '../../../lib/ime';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { ChevronRight, Ellipsis, Folders, Pencil, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
@@ -172,7 +173,10 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
             {props.children}
           </div>
           <Show when={props.projectCount === 0}>
-            <p class="ura-sidebar-folder-empty">{t('chat.threads.groupEmpty')}</p>
+            <p class="ura-sidebar-folder-empty">
+              <DashedOutline />
+              {t('chat.threads.groupEmpty')}
+            </p>
           </Show>
         </div>
       </Collapse>

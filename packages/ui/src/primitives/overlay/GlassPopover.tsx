@@ -26,6 +26,11 @@ export interface GlassPopoverProps {
   readonly sideBoundaryEl?: () => HTMLElement | undefined;
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
+  /**
+   * How the origin bloom moves: `'bloom'` (default) grows the surface from the anchor; `'dropdown'`
+   * unrolls it out of the anchor's corner and rolls it back up, on the `popover` spring both ways.
+   */
+  readonly openMotion?: 'bloom' | 'dropdown';
   readonly shadow?: boolean;
   /**
    * Responsive width preset owned by the primitive (consumers never set viewport widths):
@@ -39,6 +44,12 @@ export interface GlassPopoverProps {
    * and the composer's typed-trigger popover.
    */
   readonly padding?: 'default' | 'compact';
+  /**
+   * Who scrolls. `'surface'` (default) lets the card itself scroll when its content is taller than
+   * the room it has. `'content'` keeps the card still and leaves scrolling to a list inside it, whose
+   * floating scrollbar sits on the card's end edge: the card clips and drops its end inset.
+   */
+  readonly scroll?: 'surface' | 'content';
   /**
    * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
    * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
@@ -184,6 +195,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       align={props.align}
       glide={props.glide}
       bloom={jsBloom() ? bloom : undefined}
+      bloomMotion={props.openMotion === 'dropdown' ? 'dropdown' : undefined}
     >
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: role is constrained to 'menu' | 'listbox' | 'dialog' | 'tooltip', all of which support aria-label */}
       <div
@@ -199,6 +211,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         data-shadow={props.shadow ? 'true' : undefined}
         data-width={props.width}
         data-padding={props.padding === 'compact' ? 'compact' : undefined}
+        data-scroll={props.scroll === 'content' ? 'content' : undefined}
         data-glide={props.glide ? 'true' : undefined}
         data-placement={props.placement ?? 'down'}
         data-align={props.align === 'end' ? 'end' : 'start'}

@@ -42,6 +42,46 @@ export function springTransition(name: SpringPresetName): {
   };
 }
 
+/** Frames per second that {@link sampleSpringPixels} samples at. */
+export const SPRING_SAMPLE_FPS = 60;
+
+/**
+ * Samples a preset's pace from `from` to `to` (in px) as one value per frame, each a whole number of
+ * pixels away from `to`, and drops the frames after it reaches `to`. A size animated this way holds
+ * still once it is within a pixel, instead of creeping across pixel edges through the spring's
+ * long tail, and its last frame is exactly `to`. `bounce` overrides the preset's (0 = no overshoot).
+ * The time scale is left to the caller's duration.
+ */
+export function sampleSpringPixels(
+  name: SpringPresetName,
+  from: number,
+  to: number,
+  options: { readonly bounce?: number; readonly visualDuration?: number } = {},
+): number[] {
+  const preset = SPRING_PRESETS[name];
+  const generator = (
+    spring as unknown as (o: object) => { next: (t: number) => { value: number; done: boolean } }
+  )({
+    keyframes: [from, to],
+    visualDuration: options.visualDuration ?? preset.visualDuration,
+    bounce: options.bounce ?? preset.bounce,
+  });
+  const values: number[] = [];
+  for (let frame = 0; frame <= SPRING_SAMPLE_FPS * 2; frame += 1) {
+    const { value, done } = generator.next((frame * 1000) / SPRING_SAMPLE_FPS);
+    // Within a pixel of rest counts as there, so the last step comes on time instead of after a pause.
+    const offset = Math.abs(value - to) < 1 ? 0 : Math.round(value - to);
+    values.push(offset === 0 ? to : to + offset);
+    if (done || (frame > 0 && offset === 0)) break;
+  }
+  if (values.length < 2) values.push(to);
+  values[0] = from;
+  values[values.length - 1] = to;
+  // Trailing frames that already rest at `to` add time and no motion.
+  while (values.length > 2 && values.at(-2) === to) values.pop();
+  return values;
+}
+
 /** CSS `<duration> linear(...)` shorthand for a preset, e.g. `550ms linear(0, 0.11, ...)`. */
 export function springCss(name: SpringPresetName): string {
   const preset = SPRING_PRESETS[name];

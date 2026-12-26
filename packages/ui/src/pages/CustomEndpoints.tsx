@@ -15,6 +15,7 @@ import { Switch } from '../components/primitives/Switch';
 import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { InlineAlert } from '../primitives/controls';
+import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
   Brain,
@@ -919,6 +920,9 @@ export function ModelListSection(props: {
       <div class="ura-models-stack">
         <Show when={!props.readOnly}>
           <div class="ura-add-model-morph" data-open={adding() ? 'true' : undefined}>
+            <Show when={!adding()}>
+              <DashedOutline strokeWidth={1.5} />
+            </Show>
             <button
               type="button"
               class="ura-add-model-trigger"

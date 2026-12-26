@@ -22,6 +22,7 @@ export {
 export { BounceDots, type BounceDotsProps } from './BounceDots';
 export {
   animateOriginBloom,
+  animateOriginDropdown,
   BLOOM_CLOSE_DURATION_MS,
   BLOOM_CLOSE_EASE,
   BLOOM_FROM_SCALE,
@@ -30,6 +31,7 @@ export {
   type BloomRect,
   bloomOrigin,
   bloomOriginCss,
+  DROPDOWN_UNROLLING_ATTR,
   type OriginBloomOptions,
 } from './bloom';
 export {

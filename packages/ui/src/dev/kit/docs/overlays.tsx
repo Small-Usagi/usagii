@@ -561,11 +561,12 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     section: 'overlays',
     status: 'canonical',
     summary:
-      'Floating 16px frosted notification stack triggered via toast.info / success / warning / error.',
+      'Frosted notification stack at the bottom right, up to three at once, from toast.info / success / warning / error. Each toast has a tone icon, its message (up to three lines), an optional action, and a close button ringed by a countdown that pauses while you point at or focus the toast.',
     guidelines: {
       doUse: [
         'Use toasts for short news that needs no action, such as Saved or a failure to retry.',
         'Pick the tone that matches what happened.',
+        'Keep the message short; it wraps to three lines at most.',
       ],
       avoid: [
         'Toasts for questions or decisions; use an InlineAlert or modal.',
@@ -603,6 +604,14 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
           onClick={() => toast.error('Sidecar exited (code 1)')}
         >
           Error
+        </Button>
+        <Button
+          size="sm"
+          onClick={() =>
+            toast.info('Moved 3 files to the trash', 'Undo', () => toast.success('Restored'))
+          }
+        >
+          With an action
         </Button>
       </div>
     ),

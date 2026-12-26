@@ -12,7 +12,9 @@ import {
 } from 'solid-js';
 import {
   animateOriginBloom,
+  animateOriginDropdown,
   canAnimate,
+  DROPDOWN_UNROLLING_ATTR,
   type MotionHandle,
   motionAnimate,
   type SpringPresetName,
@@ -118,6 +120,11 @@ export interface PopoverPortalProps {
   readonly bloom?: PopoverBloom;
   /** Optional spring preset for the open bloom (defaults to `'popover'`). */
   readonly bloomSpring?: SpringPresetName;
+  /**
+   * How the retained bloom moves: `'scale'` (default) grows the panel from its anchor, `'dropdown'`
+   * unrolls it out of the anchor's corner and back ({@link animateOriginDropdown}).
+   */
+  readonly bloomMotion?: 'scale' | 'dropdown';
   /**
    * Opt-in glide for a surface shared by many anchors (a hover card over list rows): while it stays open,
    * moving to another anchor, or a size change that moves it, slides the panel from where it was drawn
@@ -287,6 +294,9 @@ function syncAnchoredPopoverPosition(
     readonly sideBoundary?: HTMLElement;
   },
 ): void {
+  // A dropdown unroll animates the panel's own size: measuring it mid-way would move the panel
+  // after its shrinking box. The unroll keeps the spot it started from and lets go when it settles.
+  if (panel.getAttribute(DROPDOWN_UNROLLING_ATTR) === 'true') return;
   if (typeof window === 'undefined' || !anchor || !anchor.isConnected || !panel.isConnected) {
     return;
   }
@@ -456,6 +466,8 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   // Hoisted so the lazy memo behind an expression `open` prop is created here, not in an effect.
   const isOpen = createMemo(() => Boolean(props.open));
+  // Hoisted so the prop memo is created in the component body, not inside an effect's apply phase.
+  const bloomMotion = createMemo(() => props.bloomMotion);
   const glideEnabled = createMemo(() => Boolean(props.glide));
   const shown = (): boolean => isOpen() || (props.bloom?.present() ?? false);
 
@@ -599,6 +611,15 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   let bloomPanel: HTMLElement | undefined;
   let bloomOpen: boolean | undefined;
+  // Closing reads the anchor too: it may have moved since the open.
+  const runBloom = (panel: HTMLElement, open: boolean) =>
+    bloomMotion() === 'dropdown'
+      ? animateOriginDropdown(panel, {
+          open,
+          trigger: props.anchorEl?.(),
+          spring: open ? props.bloomSpring : undefined,
+        })
+      : animateOriginBloom(panel, open ? { open, spring: props.bloomSpring } : { open });
   let pendingBloomObserver: MutationObserver | undefined;
 
   const cancelPendingBloom = (): void => {
@@ -644,14 +665,14 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
               if (panel.getAttribute('data-webview-pending') === 'true') return;
               cancelPendingBloom();
               if (bloomPanel === panel && bloomOpen === true && panel.isConnected) {
-                animateOriginBloom(panel, { open: true, spring: props.bloomSpring });
+                runBloom(panel, true);
               }
             });
             obs.observe(panel, { attributes: true, attributeFilter: ['data-webview-pending'] });
             pendingBloomObserver = obs;
             return;
           }
-          animateOriginBloom(panel, { open: true, spring: props.bloomSpring });
+          runBloom(panel, true);
           return;
         }
         const token = driver.beginExit();
@@ -660,7 +681,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
           return;
         }
         setBloomExiting(panel, true);
-        const handle = animateOriginBloom(panel, { open: false });
+        const handle = runBloom(panel, false);
         void handle.finished.then(
           () => driver.finishExit(token),
           () => driver.finishExit(token),

@@ -12,6 +12,7 @@ import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { UsageRailSettingsStore } from '../../lib/usage-rail-settings';
 import { IconButton } from '../../primitives/controls';
 import { UsageMeter, UsageMeterBar, usageMeterTone } from '../../primitives/display';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { ChevronRight, GripVertical, RefreshCw, Sparkles, Zap } from '../../primitives/icon';
 import type {
@@ -120,6 +121,7 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
               when={ids().length > 0}
               fallback={
                 <div class="ura-set-usage-empty">
+                  <DashedOutline />
                   <p>{t('usage.empty')}</p>
                   <Button
                     variant="secondary"

@@ -1305,7 +1305,13 @@
 .ura-swatch[data-empty="true"] {
   align-items: center;
   justify-content: center;
-  border: var(--ura-glass-hairline-width) dashed var(--ura-border-subtle);
+  /* The swatch clips its border area (overflow: hidden), so the empty one holds that space with
+     padding and DashedOutline draws inside it. */
+  border: 0 solid transparent;
+  padding: var(--ura-glass-hairline-width);
+  --ura-dash-color: var(--ura-border-subtle);
+  position: relative;
+  isolation: isolate;
   background: var(--ura-element-fill-rest);
 }
 

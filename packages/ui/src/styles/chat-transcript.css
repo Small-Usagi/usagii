@@ -714,8 +714,9 @@
 }
 
 .ura-timeline-divider-rule {
-  height: 0;
-  border-top: var(--ura-hairline) dashed var(--ura-border-strong);
+  --ura-dash-color: var(--ura-border-strong);
+  display: flex;
+  align-items: center;
   mask-image: var(--ura-divider-fade);
 }
 
@@ -1063,36 +1064,14 @@
   height: var(--ura-space-5);
 }
 
-/* Live Compacting block: the dashed rules march inward and the glyph breathes while it runs. */
+/* Live Compacting block: the dashed rules march inward (DashedLine marching) and the glyph breathes while it runs. */
 .ura-timeline-compacting .ura-timeline-divider-title {
   color: var(--ura-fg-secondary);
 }
 
-.ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"] {
-  height: var(--ura-hairline);
-  border-top: 0;
-  background:
-    linear-gradient(to right, var(--ura-border-strong) 50%, transparent 50%) 0 0 /
-    var(--ura-space-2) 100% repeat-x;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="start"] {
-    animation: ura-compacting-march 0.9s linear infinite;
-  }
-
-  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="end"] {
-    animation: ura-compacting-march 0.9s linear infinite reverse;
-  }
-
   .ura-timeline-compacting-glyph {
     animation: ura-compacting-breathe 2s ease-in-out infinite;
-  }
-}
-
-@keyframes ura-compacting-march {
-  to {
-    background-position: var(--ura-space-2) 0;
   }
 }
 
@@ -1340,7 +1319,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: var(--ura-hairline) dashed var(--ura-accent-solid);
+  border: var(--ura-hairline) solid transparent;
+  --ura-dash-color: var(--ura-accent-solid);
+  isolation: isolate;
   border-radius: inherit;
   background: color-mix(in oklab, var(--ura-accent-solid) 8%, var(--ura-bg-elevated));
   color: var(--ura-fg-primary);

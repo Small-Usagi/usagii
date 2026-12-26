@@ -35,6 +35,7 @@ import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
 import { ActionCardGrid, type ActionCardItem, InlineAlert } from '../primitives/controls';
+import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
   ChevronDown,
@@ -862,6 +863,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
                     class="ura-catalog-show-all"
                     onClick={() => setShowAllCatalog(true)}
                   >
+                    <DashedOutline />
                     <Layers class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
                     <span class="ura-catalog-show-all-title">{t('providers.catalog.showAll')}</span>
                     <span class="ura-catalog-show-all-count">

@@ -228,18 +228,21 @@
   gap: var(--ura-space-2);
   min-block-size: 30px;
   padding: 0 var(--ura-space-1) 0 var(--ura-space-2_5);
-  border: var(--ura-hairline) dashed var(--ura-border-strong);
+  border: var(--ura-hairline) solid transparent;
+  --ura-dash-color: var(--ura-border-strong);
+  position: relative;
+  isolation: isolate;
   border-radius: var(--ura-radius-control);
   corner-shape: superellipse(1.35);
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-cmp-queue-row:hover,
 .ura-cmp-queue-row:focus-within {
   background: var(--ura-element-fill-rest);
-  border-color: var(--ura-border-strong);
+  --ura-dash-color: var(--ura-border-strong);
 }
 
 .ura-cmp-queue-glyph {

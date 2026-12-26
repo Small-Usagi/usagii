@@ -271,33 +271,33 @@ export function Button(props: ButtonProps): JSX.Element {
         )}
       >
         <span aria-hidden="true" class={cn('ura-btn-visual', props.shine && 'ura-btn-shine')} />
-        <Show when={props.loading}>
-          <span class="ura-btn-content inline-flex items-center justify-center shrink-0">
-            <SpinnerIcon />
-          </span>
-        </Show>
-        <Show when={!props.loading && props.leadingIcon}>
-          <span
-            class="ura-btn-content inline-flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            {props.leadingIcon}
-          </span>
-        </Show>
-        {/* An icon-only button has room for one glyph: the spinner takes the icon's place. */}
-        <Show when={props.children !== undefined && !(props.iconOnly && props.loading)}>
-          <span class="ura-btn-content inline-flex items-center justify-center gap-1.5 leading-none">
-            {props.children}
-          </span>
-        </Show>
-        <Show when={props.trailingIcon}>
-          <span
-            class="ura-btn-content inline-flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            {props.trailingIcon}
-          </span>
-        </Show>
+        {/*
+          Everything inside presses as one group, so the icon and the label shrink toward the
+          button's middle together instead of each around its own centre.
+        */}
+        <span class="ura-btn-content inline-flex min-w-0 items-center justify-center gap-1.5 leading-none">
+          <Show when={props.loading}>
+            <span class="inline-flex items-center justify-center shrink-0">
+              <SpinnerIcon />
+            </span>
+          </Show>
+          <Show when={!props.loading && props.leadingIcon}>
+            <span class="inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              {props.leadingIcon}
+            </span>
+          </Show>
+          {/* An icon-only button has room for one glyph: the spinner takes the icon's place. */}
+          <Show when={props.children !== undefined && !(props.iconOnly && props.loading)}>
+            <span class="inline-flex min-w-0 items-center justify-center gap-1.5 leading-none">
+              {props.children}
+            </span>
+          </Show>
+          <Show when={props.trailingIcon}>
+            <span class="inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              {props.trailingIcon}
+            </span>
+          </Show>
+        </span>
       </button>
       {/* The spinner inside the button is the visible cue; the note only announces the wait. */}
       <Show when={props.loading}>

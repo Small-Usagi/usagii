@@ -537,7 +537,8 @@
   width: 100%;
   height: var(--ura-action-card-height);
   padding: var(--ura-space-3) var(--ura-space-3_5);
-  border: 1.5px dashed var(--ura-border-strong);
+  border: 1.5px solid transparent;
+  --ura-dash-color: var(--ura-border-strong);
   border-radius: var(--ura-radius-control);
   background: transparent;
   color: var(--ura-fg-secondary);
@@ -576,7 +577,7 @@
 }
 
 .ura-action-card-add:hover {
-  border-color: var(--ura-accent-solid);
+  --ura-dash-color: var(--ura-accent-solid);
   color: var(--ura-accent-fg);
 }
 

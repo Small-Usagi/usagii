@@ -7,7 +7,11 @@ import type {
   SubagentProfile,
   SubagentRunState,
 } from '@usagii/shared';
-import { createSignal } from 'solid-js';
+import { createSignal, onCleanup } from 'solid-js';
+import {
+  type BackgroundCommand,
+  BackgroundTasksPill,
+} from '../../../features/background/BackgroundTasksPill';
 import { InspectorContent } from '../../../features/inspector/InspectorContent';
 import { ProjectDetailsCard } from '../../../features/inspector/ProjectDetailsCard';
 import { SubagentsListCard } from '../../../features/inspector/SubagentsListCard';
@@ -515,6 +519,120 @@ const subagentControl = (
   />
 );
 
+type KitBackgroundState = 'busy' | 'done' | 'none';
+
+const KIT_DEV_SERVER_LINES = [
+  '$ vite --host',
+  '  VITE v7.1.3  ready in 412 ms',
+  '  ➜  Local:   http://localhost:5173/',
+  '  ➜  Network: use --host to expose',
+];
+const KIT_DEV_SERVER_LIVE = [
+  '12:04:11 [vite] hmr update /src/components/chat/Composer.tsx',
+  '12:04:19 [vite] page reload src/styles/composer-dock.css',
+  '12:04:26 [vite] hmr update /src/features/inspector/InspectorContent.tsx',
+  '12:04:40 [vite] hmr update /src/lib/chat-session.ts',
+];
+const KIT_TEST_LINES = [
+  'bun test v1.5.0',
+  'test/composer-queue.test.tsx:',
+  '✓ queued follow-ups keep their order [41.20ms]',
+  '✓ steer sends the queued message now [18.07ms]',
+  '',
+  'Waiting for file changes…',
+];
+const KIT_BUILD_LINES = [
+  '   Compiling usagii-engine v0.1.0 (/home/dev/usagii/src-tauri)',
+  'error[E0425]: cannot find value `window_label` in this scope',
+  '   --> src/detach.rs:88:23',
+  '    |',
+  '88  |         emit_to(&app, window_label, payload)?;',
+  '    |                       ^^^^^^^^^^^^ not found in this scope',
+  '',
+  'error: could not compile `usagii-engine` (bin "usagii") due to 1 previous error',
+];
+
+/**
+ * The kit's background shell commands: a dev server that keeps printing, a test watcher, a build
+ * that failed and, once finished, a stopped container. Stop marks one stopped, as the engine would.
+ */
+function createKitBackgroundCommands(state: () => KitBackgroundState) {
+  const baseMs = Date.now();
+  const [ticks, setTicks] = createSignal(0);
+  const [stopped, setStopped] = createSignal<ReadonlyMap<string, number>>(new Map());
+  const timer = setInterval(() => setTicks((n) => n + 1), 2500);
+  onCleanup(() => clearInterval(timer));
+  const commands = (): readonly BackgroundCommand[] => {
+    const current = state();
+    if (current === 'none') return [];
+    const live = KIT_DEV_SERVER_LIVE.slice(0, Math.min(KIT_DEV_SERVER_LIVE.length, ticks()));
+    const finishedAll = current === 'done';
+    const stop = (cmd: BackgroundCommand): BackgroundCommand => {
+      const stoppedAt = stopped().get(cmd.id);
+      return stoppedAt !== undefined && cmd.status === 'running'
+        ? { ...cmd, status: 'stopped', finishedAt: stoppedAt }
+        : cmd;
+    };
+    const list: BackgroundCommand[] = [
+      {
+        id: 'dev-server',
+        command: 'bun run dev --filter @usagii/ui',
+        cwd: '~/usagii/packages/ui',
+        status: finishedAll ? 'stopped' : 'running',
+        startedAt: baseMs - 3 * 60_000 - 12_000,
+        ...(finishedAll ? { finishedAt: baseMs - 20_000 } : {}),
+        output: [...KIT_DEV_SERVER_LINES, ...live],
+      },
+      {
+        id: 'test-watch',
+        command: 'bun test --watch test/composer-queue.test.tsx',
+        cwd: '~/usagii/packages/ui',
+        status: finishedAll ? 'done' : 'running',
+        startedAt: baseMs - 48_000,
+        ...(finishedAll ? { finishedAt: baseMs - 6_000, exitCode: 0 } : {}),
+        output: KIT_TEST_LINES,
+      },
+      {
+        id: 'tauri-build',
+        command: 'cargo build --release --manifest-path src-tauri/Cargo.toml',
+        cwd: '~/usagii',
+        status: 'failed',
+        startedAt: baseMs - 2 * 60_000,
+        finishedAt: baseMs - 84_000,
+        exitCode: 101,
+        output: KIT_BUILD_LINES,
+      },
+    ];
+    return list.map(stop);
+  };
+  return {
+    commands,
+    onStop: (cmd: BackgroundCommand) => {
+      setStopped((prev) => (prev.has(cmd.id) ? prev : new Map([...prev, [cmd.id, Date.now()]])));
+      toast.warning(`Stopped ${cmd.command}`);
+    },
+    onOpenInTerminal: (cmd: BackgroundCommand) =>
+      toast.info(`Opened ${cmd.command} in the terminal`),
+  };
+}
+
+const backgroundControl = (
+  value: () => KitBackgroundState,
+  onChange: (next: KitBackgroundState) => void,
+): JSX.Element => (
+  <SegmentedControl
+    ariaLabel="Background tasks"
+    compact
+    value={value()}
+    onChange={onChange}
+    options={[
+      { value: 'busy', label: 'Two running, one failed' },
+      { value: 'done', label: 'All finished' },
+      { value: 'none', label: 'None' },
+    ]}
+  />
+);
+
 export const inspectorDocs: readonly ComponentDocEntry[] = [
   {
     id: 'inspector-content',
@@ -522,7 +640,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
+      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits), and the Subagents card. Background shell commands live in the session header instead (BackgroundTasksPill). The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
         'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
@@ -774,6 +892,85 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
             </div>
           </KitAppFrame>
           {subagentControl(agents, setAgents)}
+        </div>
+      );
+    },
+  },
+  {
+    id: 'background-tasks-pill',
+    name: 'BackgroundTasksPill',
+    section: 'workspace',
+    status: 'canonical',
+    summary:
+      'Background shell commands in the session header: a pill that sums them up ("2 running · 1 failed") and opens a list. Each row shows the command, its newest output line and elapsed time, with Stop and Open in terminal; pressing a row shows the end of its output.',
+    guidelines: {
+      doUse: [
+        'Put it in the session header’s trailing slot, so it stays in view whichever pane is open.',
+        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Inspector card.',
+        'Open a failed command onto its output, since the error is what the reader comes for.',
+      ],
+      avoid: [
+        'Showing it with nothing to list; it hides itself while there are no commands.',
+        'Listing commands that already finished in the foreground; those show in the chat as tool steps.',
+        'Putting the whole output in the list; the terminal holds the full log.',
+      ],
+    },
+    importStatement: "import { BackgroundTasksPill } from '@/features/background';",
+    sourcePath: 'packages/ui/src/features/background/BackgroundTasksPill.tsx',
+    keywords: [
+      'background',
+      'shell',
+      'command',
+      'process',
+      'dev server',
+      'terminal',
+      'running',
+      'session header',
+    ],
+    props: [
+      {
+        name: 'commands',
+        type: 'readonly BackgroundCommand[]',
+        description:
+          'The session’s background tasks: command, folder, status, start and end time, exit code and output lines.',
+      },
+      {
+        name: 'onStop',
+        type: '(command: BackgroundCommand) => void',
+        description: 'Stops a running command. Without it, rows show no Stop button.',
+      },
+      {
+        name: 'onOpenInTerminal',
+        type: '(command: BackgroundCommand) => void',
+        description: 'Opens one command’s full output in the bottom terminal.',
+      },
+      {
+        name: 'tailLines',
+        type: 'number',
+        description: 'How many of the last output lines an opened row shows. Default 6.',
+      },
+    ],
+    playground: () => {
+      const [shells, setShells] = createSignal<KitBackgroundState>('busy');
+      const background = createKitBackgroundCommands(shells);
+      return (
+        <div class="flex flex-col gap-3">
+          <KitAppFrame>
+            <div class="ura-kit-session-header">
+              <span class="ura-kit-session-header-title">Fix the queued follow-up strip</span>
+              <BackgroundTasksPill
+                commands={background.commands()}
+                onStop={background.onStop}
+                onOpenInTerminal={background.onOpenInTerminal}
+              />
+            </div>
+          </KitAppFrame>
+          {backgroundControl(shells, setShells)}
+          {shells() === 'none' ? (
+            <p class="text-caption text-fg-muted">
+              With no background tasks, the pill hides itself.
+            </p>
+          ) : null}
         </div>
       );
     },

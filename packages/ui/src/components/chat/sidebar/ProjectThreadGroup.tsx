@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectSharing, ThreadListItem } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   ChevronRight,
   Ellipsis,
@@ -310,6 +311,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
               onClick={() => props.onCreateThread(false)}
               class="ura-sidebar-new-row"
             >
+              <DashedOutline />
               <PenLine class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">
                 {t('chat.threads.newInProject', { project: props.projectName })}

@@ -181,6 +181,11 @@ describe('<CompactionDivider />', () => {
     ));
     const divider = container.querySelector('[data-timeline-divider="compaction"]');
     expect(container.querySelectorAll('.ura-timeline-divider-rule')).toHaveLength(2);
+    // Each rule is an SVG dashed line that starts at the label and runs outward.
+    const lines = container.querySelectorAll(
+      '.ura-timeline-divider-rule svg[data-dashed-line="true"]',
+    );
+    expect(lines).toHaveLength(2);
     expect(container.querySelector('.ura-timeline-divider-title')?.textContent).toBe(
       'Context compacted',
     );
