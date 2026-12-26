@@ -12,6 +12,8 @@
 @import "./markdown.css";
 @import "./shell.css";
 @import "./chat-transcript.css";
+@import "./chat-bubble.css";
+@import "./composer-typing.css";
 @import "./composer-dock.css";
 @import "./composer-controls.css";
 @import "./composer-narrow.css";

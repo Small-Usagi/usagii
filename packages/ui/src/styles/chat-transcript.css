@@ -212,25 +212,6 @@
   }
 }
 
-/* ChatBubble (primitives/display/ChatBubble.tsx): the transcript's message bubble. The bottom corner on
-   the speaker's side is tightened, so the bubble reads as a speech bubble pointing at its speaker. */
-.ura-chat-bubble {
-  min-width: 0;
-  max-width: 100%;
-  padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-chat-corner);
-  background: var(--ura-bg-subtle);
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-chat-body-size);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.ura-chat-bubble[data-tail="true"] {
-  border-end-end-radius: var(--ura-chat-tail-corner);
-}
-
 .ura-chat-user-image {
   max-width: min(100%, 280px);
   max-height: 200px;
@@ -1262,11 +1243,6 @@
   position: relative;
 }
 
-/* While the composer's message box eases to a new height, its frame clips the line coming in or out. */
-.ura-composer-grow[data-growing="true"] {
-  overflow: clip;
-}
-
 .ura-scrollbar-viewport {
   scrollbar-width: none;
 }
@@ -1415,14 +1391,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;
-}
-
-/* A typed /command's arguments still to fill, as ghost text after it: `/review:pr <number> [focus]`. */
-.ura-chat-inline-editor[data-arg-hint]::after {
-  content: attr(data-arg-hint);
-  pointer-events: none;
-  color: var(--ura-fg-muted);
-  white-space: pre;
 }
 
 /* The placeholder: shown while the box holds nothing, text or chips. */

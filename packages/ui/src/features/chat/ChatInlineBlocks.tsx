@@ -8,8 +8,7 @@ import {
 } from '../../components/chat/SettingsChangeView';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
-import { Button } from '../../primitives';
-import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
+import { Button, CommitGraph, type CommitGraphItem } from '../../primitives';
 import { FileTypeIcon, GitCommitHorizontal } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import type {
