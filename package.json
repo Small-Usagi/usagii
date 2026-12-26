@@ -33,12 +33,15 @@
     "test:all": "bun run scripts/run-all.ts test test:integration",
     "check:ui-tokens": "bun run scripts/check-ui-tokens.ts",
     "check:motion-boundaries": "bun run scripts/check-motion-boundaries.ts",
+    "check:file-sizes": "bun run scripts/check-file-sizes.ts",
+    "check:boundaries": "bun run scripts/check-boundaries.ts",
+    "check:dead-code": "knip",
     "check:css-build": "bun run packages/ui/scripts/check-css-build.ts",
     "version:check": "bun run scripts/version.ts check",
     "version:bump": "bun run scripts/version.ts bump",
-    "verify:ci": "bun run check:ui-tokens && bun run check:motion-boundaries && oxlint --type-aware && bunx biome check . && tsc -b && bun run test:ui",
+    "verify:ci": "bun run check:ui-tokens && bun run check:motion-boundaries && bun run check:file-sizes && bun run check:boundaries && bun run check:dead-code && oxlint --type-aware && bunx biome check . && tsc -b && bun run test:ui",
     "verify:changed": "bun run scripts/verify-changed.ts",
-    "verify": "bun run check:ui-tokens && bun run check:motion-boundaries && oxlint --type-aware && bunx biome check . && tsc -b && bun run test:all",
+    "verify": "bun run check:ui-tokens && bun run check:motion-boundaries && bun run check:file-sizes && bun run check:boundaries && bun run check:dead-code && oxlint --type-aware && bunx biome check . && tsc -b && bun run test:all",
     "build:engine": "bun scripts/build-engine.ts"
   },
   "devDependencies": {
@@ -47,6 +50,7 @@
     "@tauri-apps/cli": "^2",
     "@types/bun": "^1.5.0",
     "eslint-plugin-solid": "^0.20.1",
+    "knip": "6.58.0",
     "oxlint": "^1.99.0",
     "tsrs": "^7.1.0",
     "typescript": "7.1.2"

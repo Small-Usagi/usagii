@@ -115,13 +115,13 @@ import type { RepoRoles } from '../../pages/settings/subagents/ImportRolesPage';
 import { formatForDisplay } from '../../primitives/hotkeys';
 import { isInstantMotion } from '../../primitives/motion';
 import {
+  createTerminalProfileRegistry,
   inlineBlockRegistry,
   mentionProviderRegistry,
   slashCommandRegistry,
   usageMeterRegistry,
 } from '../../registries';
 import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
-import { createTerminalProfileRegistry } from '../../registries/terminalProfileRegistry';
 import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
 import { readStoredMap } from '../chat/ThreadSidebar';

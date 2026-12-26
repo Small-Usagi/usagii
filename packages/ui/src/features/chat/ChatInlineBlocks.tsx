@@ -16,7 +16,7 @@ import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
-import { DiffHunkActions } from '../diff/DiffHunkActions';
+import { DiffHunkActions } from '../diff';
 import {
   AutoVerifyReceiptBlock,
   type AutoVerifyReceiptPayload,

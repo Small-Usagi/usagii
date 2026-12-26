@@ -5,7 +5,7 @@ import type { QueuedFollowUpItem } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { Timeline } from '../src/components/chat/Timeline';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { QueuedFollowUpStrip } from '../src/features/chat/QueuedFollowUpStrip';
+import { QueuedFollowUpStrip } from '../src/features/composer/QueuedFollowUpStrip';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
 

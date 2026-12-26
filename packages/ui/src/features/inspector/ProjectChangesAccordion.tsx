@@ -10,7 +10,7 @@ import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { ChevronRight, FileTypeIcon } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
-import { DiffHunkActions } from '../diff/DiffHunkActions';
+import { DiffHunkActions } from '../diff';
 
 export interface ProjectChangesAccordionProps {
   readonly session: ChatSession;
