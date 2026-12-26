@@ -17,7 +17,7 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'Zero-shift corner-pinned 36px tab strip shared by RightSplitHost and BottomDrawerHost, with 10×10 radial-gradient outward scoops and hover icon-to-close swap.',
+      'Zero-shift corner-pinned 36px tab strip shared by RightSplitHost and BottomDrawerHost. Fill only: no lines on tabs, under the bar or on the 10×10 outward foot curves; the active tab takes the body fill below it. Hover swaps the icon for close.',
     importStatement:
       "import { PaneTabBar, type PaneTabItem, type PaneSpawnEntry } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/tabs/PaneTabBar.tsx',
@@ -122,13 +122,10 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         });
       };
 
-      const pane = (fill: boolean) => (
-        <div
-          data-tab-style={fill ? 'fill' : undefined}
-          class="rounded-panel border border-solid border-border-subtle bg-bg-subtle overflow-hidden"
-        >
+      return (
+        <div class="rounded-panel border border-solid border-border-subtle bg-bg-subtle overflow-hidden">
           <PaneTabBar
-            ariaLabel={fill ? 'Workspace pane tabs, fill only' : 'Workspace pane tabs'}
+            ariaLabel="Workspace pane tabs"
             tabs={tabs()}
             activeTabId={activeId()}
             spawnEntries={spawnEntries}
@@ -141,21 +138,6 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
             Active tab: <span class="font-code text-fg-primary">{activeId()}</span> — hover any tab
             icon to reveal its close button, or click{' '}
             <span class="font-code text-fg-primary">+</span>.
-          </div>
-        </div>
-      );
-
-      return (
-        <div class="flex flex-col gap-4">
-          <div class="flex flex-col gap-2">
-            <span class="text-caption text-fg-muted">Today: outlined active tab</span>
-            {pane(false)}
-          </div>
-          <div class="flex flex-col gap-2">
-            <span class="text-caption text-fg-muted">
-              Mock: fill-only tabs (no lines; the bar is one step darker)
-            </span>
-            {pane(true)}
           </div>
         </div>
       );
