@@ -2,6 +2,7 @@
 import type {
   ApprovalDecision,
   AutoVerifyStatus,
+  ContextUsage,
   HydratedMessagePart,
   InlineShellRun,
   PermissionLevel,
@@ -170,6 +171,8 @@ export interface HydratedTurn {
   readonly contextHandoff?: HydratedContextHandoff;
   /** Latest compaction whose cut ends at this turn. */
   readonly compaction?: HydratedCompaction;
+  /** The engine's count of this turn's prompt by category (`context_usage`). */
+  readonly contextUsage?: ContextUsage;
   readonly genUiBlocks?: readonly GenUiBlockState[];
   readonly unknownVariants: readonly string[];
   readonly status: 'open' | 'completed' | 'stopped';

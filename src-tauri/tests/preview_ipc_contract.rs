@@ -32,7 +32,7 @@ const TAB_CAP: usize = 16;
 const PIPE: &str = "usagii-preview-contract";
 
 /// Argument names (camelCase, as Tauri maps them) and whether each is required,
-/// mirroring the `#[tauri::command]` signatures in `src/lib.rs`.
+/// mirroring the `#[tauri::command]` signatures in `src/commands/`.
 const RUST_COMMAND_ARGS: &[(&str, &[(&str, bool)])] = &[
     ("preview_broker_status", &[]),
     ("preview_open", &[("url", true), ("bounds", false)]),

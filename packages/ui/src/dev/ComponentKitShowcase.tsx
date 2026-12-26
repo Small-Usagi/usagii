@@ -18,7 +18,9 @@ import { animationDocs } from './kit/docs/animations';
 import { auditDocs } from './kit/docs/audit';
 import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
+import { chatSurfaceDocs } from './kit/docs/chatSurfaces';
 import { composerTriggerDocs } from './kit/docs/composerTriggers';
+import { contextXRayDocs } from './kit/docs/contextXRay';
 import { displayDocs } from './kit/docs/display';
 import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
@@ -52,6 +54,8 @@ const ALL_DOCS: readonly ComponentDocEntry[] = sortKitPages(
     ...usageDocs,
     ...animationDocs,
     ...chatDocs,
+    ...chatSurfaceDocs,
+    ...contextXRayDocs,
     ...sideChatDocs,
     ...composerTriggerDocs,
     ...sessionsDocs,

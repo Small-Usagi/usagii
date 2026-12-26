@@ -82,6 +82,22 @@ export const ContextTokenBreakdownSchema = z.strictObject({
   history: tokens,
 });
 
+/** @primitive ContextUsageSchema
+ * @invariants The engine's own count of one turn's prompt by category while it builds it, not the
+ * provider's single input total. `estimated` stays true until the provider's usage for the turn
+ * has rescaled the parts to its total.
+ * @consumers `context_usage` AgentEvent, the composer's context ring and its breakdown card
+ */
+export const ContextUsageSchema = z.strictObject({
+  system: tokens,
+  tools: tokens,
+  files: tokens,
+  messages: tokens,
+  contextWindow: z.int().positive().optional(),
+  estimated: z.boolean(),
+});
+
+export type ContextUsage = z.infer<typeof ContextUsageSchema>;
 export type ContextPin = z.infer<typeof ContextPinSchema>;
 export type SemanticSnapshot = z.infer<typeof SemanticSnapshotSchema>;
 export type HandoffRecord = z.infer<typeof HandoffRecordSchema>;

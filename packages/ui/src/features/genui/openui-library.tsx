@@ -20,7 +20,7 @@
 
 import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
-import { Show, useContext } from 'solid-js';
+import { createMemo, Show, useContext } from 'solid-js';
 import { z } from 'zod';
 import { cn } from '../../lib/cn';
 import { Badge, Button, SegmentedControl } from '../../primitives';
@@ -970,7 +970,7 @@ export const OpenUiSliderComponent = defineComponent({
   }),
   component: (ctx): JSX.Element => {
     const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'slider';
-    const field = () => ctx.useStateField<number>(fieldName(), ctx.props.value);
+    const field = createMemo(() => ctx.useStateField<number>(fieldName(), ctx.props.value));
     const currentValue = () => {
       const v = Number(field().value);
       return Number.isFinite(v) ? v : (ctx.props.min ?? 0);
@@ -988,9 +988,7 @@ export const OpenUiSliderComponent = defineComponent({
         hint={parts().hint}
         ariaLabel={ctx.props.label ?? 'Slider'}
         valueText={formatted()}
-        onChange={(next) => {
-          field().setValue(next);
-        }}
+        onChange={(next) => field().setValue(next)}
       />
     );
   },

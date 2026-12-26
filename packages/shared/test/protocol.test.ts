@@ -605,7 +605,7 @@ describe('S2.26 additive thread-ops v1 frames (RED until S2.33)', () => {
       expect(durable.decodeMessage(durable.encodeMessage(frame))).toEqual(frame);
     }
 
-    // Request-side bounds mirror Rust `validate_durable_request` (rewind_and_queue_requests_…).
+    // Request-side bounds for queue replies.
     const changedReply = {
       v: 1,
       id: 'qi-2',

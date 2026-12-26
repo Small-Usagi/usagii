@@ -7,6 +7,7 @@ export {
   type BadgeVariant,
 } from './Badge';
 export { ChangeList, type ChangeListItem, type ChangeListProps } from './ChangeList';
+export { ChatBubble } from './ChatBubble';
 export {
   CommitGraph,
   type CommitGraphItem,
@@ -27,6 +28,8 @@ export {
   ProgressBar,
   type ProgressBarProps,
   type ProgressBarTone,
+  StackedProgressBar,
+  type StackedProgressSegment,
 } from './ProgressBar';
 export { SectionCard, type SectionCardProps } from './SectionCard';
 export {

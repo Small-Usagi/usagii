@@ -7,7 +7,9 @@ import {
   builtinThemeForSlot,
   type ColorTokenVar,
   LOCKED_SAFETY_TOKENS,
+  parseCssColor,
   type ThemeSlotKind,
+  wcagContrastRatio,
 } from '@usagii/shared';
 import {
   mapVsCodeColorsToTokens,
@@ -98,6 +100,36 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     expect(glass.slice(0, 7)).toBe(
       BUILTIN_THEMES['usagii-warm-light']['--ura-bg-canvas'].toUpperCase(),
     );
+  });
+
+  test('flattens a translucent hover colour into a solid block surface', () => {
+    const dark = mapVsCodeColorsToTokens('vs-dark', {
+      'editor.background': '#1E1E1E',
+      'list.hoverBackground': '#FFFFFF1A',
+    });
+    // 10% white over #1E1E1E: chat blocks and cards stay solid.
+    expect(dark.tokens['--ura-bg-subtle']).toBe('#353535');
+  });
+
+  test('blends block and popover surfaces from a theme that only sets its canvas and ink', () => {
+    const dark = mapVsCodeColorsToTokens('vs-dark', {
+      'editor.background': '#202020',
+      'editor.foreground': '#E0E0E0',
+    });
+    expect(dark.tokens['--ura-bg-subtle']).toBe('#252525');
+    expect(dark.tokens['--ura-bg-elevated']).toBe('#282828');
+    const light = mapVsCodeColorsToTokens('vs', {
+      'editor.background': '#F0F0F0',
+      'editor.foreground': '#202020',
+    });
+    expect(light.tokens['--ura-bg-subtle']).toBe('#EBEBEB');
+    expect(light.tokens['--ura-bg-elevated']).toBe('#FBFBFB');
+    // A theme that sets its own popover colour keeps it.
+    const own = mapVsCodeColorsToTokens('vs-dark', {
+      'editor.background': '#202020',
+      'editorWidget.background': '#303040',
+    });
+    expect(own.tokens['--ura-bg-elevated']).toBe('#303040');
   });
 
   test('keeps the built-in diff colours when imported ones would be unreadable', () => {
@@ -192,6 +224,31 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
       );
       expect(safetyFailures).toEqual([]);
       expect(result.ignoredSafetySourceKeys).toEqual(['inputValidation.errorBackground']);
+    }
+  });
+
+  test('a transparent canvas is resolved over white before chat block colours are flattened', () => {
+    const result = mapVsCodeColorsToTokens('vs', {
+      'editor.background': '#00000000',
+      'editor.foreground': '#202020',
+      'list.hoverBackground': '#FF000000',
+    });
+    // The fully transparent hover sits on the white the canvas resolves to, not on black.
+    expect(result.tokens['--ura-bg-subtle']).toBe('#FFFFFF');
+  });
+
+  test('a translucent dark canvas is resolved over black, so light ink stays readable on blocks', () => {
+    const result = mapVsCodeColorsToTokens('vs-dark', {
+      'editor.background': '#00000040',
+      'sideBar.background': '#000000',
+      'editor.foreground': '#FFFFFF',
+      'list.hoverBackground': '#00000000',
+    });
+    const ink = { r: 255, g: 255, b: 255, a: 1 };
+    for (const name of ['--ura-bg-subtle', '--ura-bg-elevated'] as const) {
+      const surface = parseCssColor(result.tokens[name]);
+      expect(surface).not.toBeNull();
+      if (surface) expect(wcagContrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
     }
   });
 

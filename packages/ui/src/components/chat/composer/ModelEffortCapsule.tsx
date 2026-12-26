@@ -1,14 +1,16 @@
 import type { JSX } from '@solidjs/web';
-import { createUniqueId, Show } from 'solid-js';
+import { createEffect, createUniqueId, Show } from 'solid-js';
 import {
   createFormatForAria,
   createFormatForDisplay,
   useOptionalAppHotkeys,
 } from '../../../primitives/hotkeys';
-import { ChevronDown, Gauge } from '../../../primitives/icon';
+import { ChevronDown } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { appHotkeys } from '../../../registries/appHotkeys';
+import { EffortDial } from './EffortDial';
 import { EffortPopover } from './EffortPopover';
+import { EFFORT_SLIDER_LEVELS } from './EffortSlider';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
 import { HarnessIcon } from './harness-icons';
 import { ModelPicker, type ModelPickerDataProps } from './ModelPicker';
@@ -18,6 +20,10 @@ export interface ModelEffortCapsuleProps extends ModelPickerDataProps {
   effort: number;
   onEffortChange: (index: number) => void;
   effortDisabled?: boolean;
+  /** The current model's effort levels, lowest first, when its catalog lists them. */
+  effortLevels?: readonly string[];
+  /** The level the current model uses when nothing is picked, only when its catalog says so. */
+  defaultEffort?: string;
   pickerOpen: boolean;
   effortOpen: boolean;
   setPickerOpen: (open: boolean) => void;
@@ -63,6 +69,16 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
   };
   const modelTooltip = () => modelName() ?? t('chat.composer.model.label');
   const meta = () => effortMeta(effortIdAt(props.effort));
+  // A picked level the current model doesn't take is dropped (back to Default), so the popover never
+  // shows Auto while that level would still be sent with the next turn.
+  createEffect(
+    () => [props.effortLevels, props.effort] as const,
+    ([levels, effort]) => {
+      if (levels && levels.length > 0 && effort > 0 && !levels.includes(effortIdAt(effort))) {
+        props.onEffortChange(0);
+      }
+    },
+  );
   const effortOff = () => props.effortDisabled === true || props.disabled === true;
   const shortcut = () => props.effortShortcut !== false && !effortOff();
   const openEffort = () => props.effortOpen && !effortOff();
@@ -179,7 +195,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             class={`ura-cmp-trigger-icon ura-cmp-effort-icon ${meta().toneClass}`}
             aria-hidden="true"
           >
-            <Gauge />
+            <EffortDial level={EFFORT_LEVEL_IDS.indexOf(effortIdAt(props.effort))} />
           </span>
           <span class={`ura-cmp-effort-label ${meta().toneClass}`}>{t(meta().labelKey)}</span>
           <Show when={isFormSurface()}>
@@ -198,8 +214,14 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
-          value={props.effort}
-          onChange={props.onEffortChange}
+          levels={props.effortLevels ?? EFFORT_SLIDER_LEVELS.map((level) => level.id)}
+          value={props.effort === 0 ? undefined : effortIdAt(props.effort)}
+          {...(props.defaultEffort !== undefined ? { defaultValue: props.defaultEffort } : {})}
+          onChange={(level) =>
+            props.onEffortChange(
+              Math.max(0, (EFFORT_LEVEL_IDS as readonly string[]).indexOf(level ?? 'default')),
+            )
+          }
         />
       </div>
     </div>
