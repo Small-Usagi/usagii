@@ -134,7 +134,7 @@ export function ComposerPlanDock(props: ComposerPlanDockProps): JSX.Element {
         >
           {headerText()}
         </span>
-        <span class="ura-cmp-plan-count font-code">{stepText()}</span>
+        <span class="ura-cmp-plan-count font-ui tabular-nums">{stepText()}</span>
         <ChevronRight class="ura-cmp-plan-chevron size-4 shrink-0" aria-hidden="true" />
       </button>
 

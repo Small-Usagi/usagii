@@ -1207,7 +1207,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                   <span class="ura-explorer-path-name">{namePart()}</span>
                 </span>
                 <Show when={!file().isBinary}>
-                  <span class="ura-explorer-meta font-code">
+                  <span class="ura-explorer-meta font-ui tabular-nums">
                     {t('git.explorer.lineCount', { count: lines().length })}
                   </span>
                 </Show>

@@ -253,7 +253,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
         <div ref={thumb} class="ura-effort-thumb" style={THUMB_STYLE} aria-hidden="true" />
       </div>
       <Show when={!props.hideTicks && props.options.some((opt) => Boolean(opt.tickLabel))}>
-        <div class="flex items-center justify-between px-1 text-caption font-code text-fg-muted select-none">
+        <div class="flex items-center justify-between px-1 text-caption font-ui tabular-nums text-fg-muted select-none">
           <For each={props.options}>
             {(option, i) => (
               <span class={cn(i() === index() && 'text-fg-primary font-label')}>

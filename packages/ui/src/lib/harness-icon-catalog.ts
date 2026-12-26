@@ -224,6 +224,26 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',
   },
+  'muse-code': {
+    connect: 'muse',
+  },
+  autohand: {
+    connect: 'autohand --login',
+  },
+  // The next ones have no `connect`: they use a key from Settings > Providers.
+  'glm-acp-agent': {
+    install: 'npm install -g glm-acp-agent',
+  },
+  'minimax-code': {
+    install: 'npm install -g @minimax-ai/code-acp',
+  },
+  bob: {
+    install: 'npm install -g @ibm/bob',
+  },
+  deepagents: {
+    // Its vendor libraries have to be next to it.
+    install: 'npm install -g deepagents-acp @langchain/anthropic @langchain/openai',
+  },
 };
 
 /**
@@ -243,6 +263,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
   'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
   fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
+  'muse-code': 'curl -fsSL https://dev.meta.ai/install.sh | bash',
 };
 
 /** The commands for a harness inside WSL, before `wslCommand`. */

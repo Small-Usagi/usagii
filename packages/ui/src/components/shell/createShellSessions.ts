@@ -70,6 +70,7 @@ import { createImportSession } from '../../lib/import-session';
 import { createInlineShellSession } from '../../lib/inline-shell-session';
 import { createMockPreviewController } from '../../lib/mock-preview-controller';
 import { planAccessIn } from '../../lib/model-catalog';
+import { createRpcDraftStorage } from '../../lib/new-session-drafts';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -195,6 +196,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   const draftTarget = createDraftTarget();
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
+    draftStorage: createRpcDraftStorage(appRpc),
     renderMode: () =>
       (chatProject.own()?.visualResponses ?? appearanceSession.state().settings.visualResponses)
         ? 'auto'
@@ -269,9 +271,13 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   // A branch belongs to its project and a pick to its draft: any other draft, project or open
   // session starts back on the project's current branch, in the project folder.
   createEffect(
-    () => [chatSession.activeThreadId(), chatSession.newSessionProjectId?.() ?? null] as const,
+    () => [chatSession.currentDraftKey?.(), chatSession.newSessionProjectId?.() ?? null] as const,
     () => draftTarget.reset(),
   );
+  // Unsent new sessions: the last words typed are written before the app closes, and whatever could
+  // not be read or written while the engine was away goes through once it is back.
+  onCleanup(props.appClose?.onBeforeClose(() => chatSession.syncDrafts?.()) ?? (() => {}));
+  onCleanup(appRpc.onReconnect(() => void chatSession.syncDrafts?.()));
   createEffect(
     () => undefined,
     () => {
@@ -1096,7 +1102,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
       return;
     }
-    // The project's new-session draft can't start a turn there any more: the Workspace draft opens
+    // The project's new-session drafts can't start a turn there any more: a blank Workspace draft opens
     // instead, and the person is told where their unsent message went (it stays with the project).
     if (chatSession.releaseProjectDraft?.(projectId) === 'kept') {
       spawnToast('info', i18n.t('chat.threads.projectDraftKept'));

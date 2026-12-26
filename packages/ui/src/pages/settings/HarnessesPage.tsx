@@ -5,39 +5,24 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
-  ACP_CERTIFIABLE_HARNESS_IDS,
   type CustomAcpHarness,
   customAcpHarnessSchema,
   type HarnessInstall,
   type HarnessRosterEntry,
-  type HarnessSummary,
   type ProviderRecord,
   providerBindingsOf,
 } from '@usagii/shared';
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  Show,
-  Switch as Switcher,
-  untrack,
-} from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, Show, untrack } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
-import {
-  getHarnessCliCommands,
-  getWslHarnessCommands,
-  wslCommand,
-} from '../../lib/harness-icon-catalog';
+import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
-import { ExpandingSearch, HoldToConfirmButton, SegmentedControl } from '../../primitives/controls';
+import { HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -53,7 +38,8 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
-import { HarnessSetupGuide, SETUP_GUIDES } from './HarnessSetupGuide';
+import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
+import { HarnessSetupGuide } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
@@ -71,7 +57,7 @@ const PAGES: Record<'install' | 'custom', { title: CatalogKey; description: Cata
   custom: { title: 'harnessesPage.custom.title', description: 'harnessesPage.custom.description' },
 };
 
-interface HarnessRow {
+export interface HarnessRow {
   readonly id: string;
   readonly name: string;
   readonly installed: boolean;
@@ -337,7 +323,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
             </Show>
           }
         >
-          <InstallPage
+          <BrowseHarnesses
             rows={rows()}
             installs={props.installs}
             inWsl={props.chat.harnesses()}
@@ -752,367 +738,6 @@ function HarnessItem(props: {
         </Collapse>
       </div>
     </li>
-  );
-}
-
-/** Never "0 more" when the engine simply didn't answer. */
-function countText(
-  t: ReturnType<typeof usePrimitiveTranslate>,
-  installs: HarnessInstalls,
-  count: number,
-): string {
-  if (installs.loaded()) return t('harnessesPage.install.count', { count });
-  return installs.failed() ? t('harnessesPage.install.unavailable') : '';
-}
-
-const ON_WINDOWS = '';
-/** Harnesses whose own check tells whether they are signed in. */
-const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
-
-function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
-  return [
-    ...new Set(harnesses.flatMap((harness) => harness.wsl?.map((there) => there.distro) ?? [])),
-  ];
-}
-
-function InstallPage(props: {
-  readonly rows: readonly HarnessRow[];
-  readonly installs: HarnessInstalls;
-  readonly inWsl: readonly HarnessSummary[];
-  /** The distro to show first. */
-  readonly startAt: string;
-  readonly onGuide: (row: HarnessRow, distro: string) => void;
-  readonly onRunCommand?: (command: string, distro?: string) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const [query, setQuery] = createSignal('');
-  const [picked, setPicked] = createSignal(untrack(() => props.startAt));
-  const distros = createMemo(() => distrosOf(props.inWsl));
-  /** Back to Windows when the last project of the picked distro is gone. */
-  const distro = (): string => (distros().includes(picked()) ? picked() : ON_WINDOWS);
-  // Fixed while the page is open, so a finished install turns into "Installed" instead of vanishing.
-  // One with a guide always stays: its testers come back for the later steps and the report.
-  const listed = untrack(
-    () =>
-      new Set(
-        props.rows.filter((row) => !row.installed || WSL_GUIDES.has(row.id)).map((row) => row.id),
-      ),
-  );
-  /** What can be installed first, then what works here once installed by hand, then the rest. */
-  const rank = (id: string): number =>
-    props.installs.of(id) || id in SETUP_GUIDES ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
-  const available = (): number => [...listed].filter((id) => props.installs.of(id)).length;
-  const hits = createMemo(() => {
-    const text = query().trim().toLowerCase();
-    return props.rows
-      .filter((row) => listed.has(row.id) && row.name.toLowerCase().includes(text))
-      .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
-  });
-  return (
-    <div class="ura-set-gallery ura-set-sections-single">
-      <div class="ura-set-toolbar">
-        <Show when={distros().length > 0}>
-          <SegmentedControl
-            ariaLabel={t('harnessesPage.install.place')}
-            value={distro()}
-            options={[
-              { value: ON_WINDOWS, label: 'Windows' },
-              ...distros().map((name) => ({ value: name, label: name })),
-            ]}
-            onChange={setPicked}
-          />
-        </Show>
-        <p class="ura-set-gallery-note">
-          {distro()
-            ? t('harnessesPage.install.inDistro', { distro: distro() })
-            : countText(t, props.installs, available())}
-        </p>
-        <ExpandingSearch
-          label={t('harnessesPage.install.search')}
-          value={query()}
-          onInput={setQuery}
-        />
-      </div>
-      <Show when={distro()}>
-        <WslInstallList
-          distro={distro()}
-          query={query()}
-          rows={props.rows}
-          harnesses={props.inWsl}
-          onGuide={(row) => props.onGuide(row, distro())}
-          onRunCommand={props.onRunCommand}
-        />
-      </Show>
-      <Show
-        when={!distro() && hits().length > 0}
-        fallback={
-          <Show when={!distro()}>
-            <p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>
-          </Show>
-        }
-      >
-        <div class="ura-set-form ura-set-install-list">
-          <PropertyGroup label={t('harnessesPage.install.title')}>
-            <For each={hits()} keyed={(row) => row.id}>
-              {(row) => {
-                const install = () => props.installs.of(row().id);
-                const own = () => Boolean(install()?.installed);
-                const installed = () => row().installed || own();
-                const commands = () => getHarnessCliCommands(row().id, own());
-                const signIn = () =>
-                  row().installed && row().statusKind === 'sign_in' && !row().usesKeys
-                    ? commands().connect
-                    : undefined;
-                return (
-                  <PropertyRow
-                    label={row().name}
-                    description={
-                      <Show
-                        when={install()}
-                        fallback={
-                          props.installs.loaded() &&
-                          t(
-                            WSL_GUIDES.has(row().id)
-                              ? 'harnessesPage.guide.row'
-                              : row().id in SETUP_GUIDES
-                                ? 'harnessesPage.setup.row'
-                                : row().wslOnly
-                                  ? 'harnessesPage.install.needsWsl'
-                                  : ACP_CERTIFIABLE_HARNESS_IDS.has(row().id)
-                                    ? 'harnessesPage.install.byHand'
-                                    : 'harnessesPage.install.notYet',
-                            { size: `${SETUP_GUIDES[row().id]} MB` },
-                          )
-                        }
-                      >
-                        {(state) => (
-                          <InstallStatus install={state()} name={row().name}>
-                            {installed()
-                              ? t(
-                                  signIn()
-                                    ? 'harnessesPage.install.doneSignIn'
-                                    : 'harnessesPage.install.done',
-                                )
-                              : t('harnessesPage.install.size', {
-                                  size: megabytes(state().approxBytes),
-                                })}
-                            <Show when={signIn()}>
-                              {' '}
-                              <SignInNote harnessId={row().id} />
-                            </Show>
-                          </InstallStatus>
-                        )}
-                      </Show>
-                    }
-                    settingId={`harnesses.install.${row().id}`}
-                    leading={
-                      <span class="ura-set-row-icon">
-                        <HarnessLogo harnessId={row().id} compact />
-                      </span>
-                    }
-                  >
-                    <Show when={row().website}>
-                      {(url) => <WebsiteLink url={url()} name={row().name} />}
-                    </Show>
-                    <Show
-                      when={WSL_GUIDES.has(row().id) || (row().id in SETUP_GUIDES && !signIn())}
-                    >
-                      <GuideButton
-                        name={row().name}
-                        onClick={() => props.onGuide(row(), ON_WINDOWS)}
-                      />
-                    </Show>
-                    <Switcher>
-                      <Match when={install()?.job}>
-                        <Button
-                          variant="ghost"
-                          ariaLabel={t('harnessesPage.install.cancelAria', { name: row().name })}
-                          onClick={() => props.installs.cancel(row().id)}
-                        >
-                          {t('harnessesPage.install.cancel')}
-                        </Button>
-                      </Match>
-                      <Match when={props.onRunCommand && signIn()}>
-                        {(command) => (
-                          <Button
-                            variant="secondary"
-                            ariaLabel={t('harnessesPage.signInAria', { name: row().name })}
-                            onClick={() => props.onRunCommand?.(command())}
-                          >
-                            {t('harnessesPage.signIn')}
-                          </Button>
-                        )}
-                      </Match>
-                      <Match when={!installed() && install()}>
-                        <Button
-                          variant="ghost"
-                          ariaLabel={t('harnessesPage.install.ariaRow', { name: row().name })}
-                          onClick={() => props.installs.install(row().id)}
-                        >
-                          {t(
-                            install()?.error
-                              ? 'harnessesPage.install.again'
-                              : 'harnessesPage.install.button',
-                          )}
-                        </Button>
-                      </Match>
-                    </Switcher>
-                  </PropertyRow>
-                );
-              }}
-            </For>
-          </PropertyGroup>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
-/** Harnesses inside one distro. The vendor's own command runs in a terminal there, where the user sees all of it. */
-function WslInstallList(props: {
-  readonly distro: string;
-  readonly query: string;
-  readonly rows: readonly HarnessRow[];
-  readonly harnesses: readonly HarnessSummary[];
-  readonly onGuide: (row: HarnessRow) => void;
-  readonly onRunCommand?: (command: string, distro?: string) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const items = createMemo(() => {
-    const text = props.query.trim().toLowerCase();
-    return props.rows
-      .filter((row) => !row.custom && row.name.toLowerCase().includes(text))
-      .map((row) => {
-        const harness = props.harnesses.find((entry) => entry.harnessId === row.id);
-        const there = harness?.wsl?.find((entry) => entry.distro === props.distro);
-        const usable = ACP_CERTIFIABLE_HARNESS_IDS.has(row.id);
-        const signedOut = there?.blocker === 'auth_required';
-        const works = there?.availability === 'available' || signedOut;
-        const commands = getWslHarnessCommands(row.id);
-        const run = (command: string | undefined) =>
-          command
-            ? () => props.onRunCommand?.(wslCommand(command, there?.commandDir), props.distro)
-            : undefined;
-        return {
-          row,
-          works,
-          signedOut,
-          usable,
-          version: there?.verifiedVersion ?? '',
-          broken: !works && there !== undefined && there.blocker !== 'binary_not_found',
-          script: commands.install?.startsWith('curl ') === true,
-          guided: WSL_GUIDES.has(row.id),
-          install: usable && !works ? run(commands.install) : undefined,
-          // Most harnesses can't say whether they are signed in, so the button stays.
-          signIn:
-            works && (signedOut || !REPORTS_SIGN_IN.has(row.id))
-              ? run(commands.connect)
-              : undefined,
-        };
-      })
-      .sort(
-        (a, b) =>
-          Number(b.usable) - Number(a.usable) ||
-          Number(b.works) - Number(a.works) ||
-          a.row.name.localeCompare(b.row.name),
-      );
-  });
-  const about = (item: ReturnType<typeof items>[number]): string => {
-    if (!item.usable) return t('harnessesPage.install.notYet');
-    if (item.signedOut) return t('harnessesPage.install.doneSignIn');
-    if (item.works) {
-      return item.version
-        ? t('harnessesPage.install.doneVersion', { version: item.version })
-        : t('harnessesPage.install.done');
-    }
-    if (item.broken) return t('harnessesPage.install.broken');
-    if (!item.install) return t('harnessesPage.install.byHand');
-    return t(item.script ? 'harnessesPage.install.runsScript' : 'harnessesPage.install.runsNpm');
-  };
-  return (
-    <Show
-      when={items().length > 0}
-      fallback={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
-    >
-      <div class="ura-set-form ura-set-install-list">
-        <PropertyGroup label={t('harnessesPage.install.inDistro', { distro: props.distro })}>
-          <For each={items()} keyed={(item) => item.row.id}>
-            {(item) => (
-              <PropertyRow
-                label={item().row.name}
-                description={about(item())}
-                settingId={`harnesses.install.${item().row.id}`}
-                leading={
-                  <span class="ura-set-row-icon">
-                    <HarnessLogo harnessId={item().row.id} compact />
-                  </span>
-                }
-              >
-                <Show when={item().row.website}>
-                  {(url) => <WebsiteLink url={url()} name={item().row.name} />}
-                </Show>
-                <Show when={props.onRunCommand && !item().guided && item().signIn}>
-                  {(signIn) => (
-                    <Button
-                      variant="secondary"
-                      ariaLabel={t('harnessesPage.signInAria', { name: item().row.name })}
-                      onClick={() => signIn()()}
-                    >
-                      {t('harnessesPage.signIn')}
-                    </Button>
-                  )}
-                </Show>
-                <Show when={item().guided}>
-                  <GuideButton name={item().row.name} onClick={() => props.onGuide(item().row)} />
-                </Show>
-                <Show when={props.onRunCommand && !item().guided && item().install}>
-                  {(install) => (
-                    <Button
-                      variant="ghost"
-                      ariaLabel={t('harnessesPage.install.ariaRow', { name: item().row.name })}
-                      onClick={() => install()()}
-                    >
-                      {t('harnessesPage.install.button')}
-                    </Button>
-                  )}
-                </Show>
-              </PropertyRow>
-            )}
-          </For>
-        </PropertyGroup>
-      </div>
-    </Show>
-  );
-}
-
-/** The guide has the Install and Sign in buttons itself. */
-function GuideButton(props: { readonly name: string; readonly onClick: () => void }): JSX.Element {
-  const t = usePrimitiveTranslate();
-  return (
-    <Button
-      variant="secondary"
-      ariaLabel={t('harnessesPage.guide.aria', { name: props.name })}
-      trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
-      onClick={() => props.onClick()}
-    >
-      {t('harnessesPage.setUp')}
-    </Button>
-  );
-}
-
-function WebsiteLink(props: { readonly url: string; readonly name: string }): JSX.Element {
-  const t = usePrimitiveTranslate();
-  return (
-    <a
-      class="ura-set-website"
-      data-tooltip={t('harnessesPage.facts.website')}
-      href={props.url}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={t('harnessesPage.websiteAria', { name: props.name })}
-    >
-      <ExternalLink class="stroke-icon w-4 h-4" aria-hidden="true" />
-    </a>
   );
 }
 

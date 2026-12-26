@@ -121,4 +121,31 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   junie: { registryId: 'junie', bin: 'junie', approxMb: 300 },
   'command-code': { packages: ['command-code'], bin: 'command-code', approxMb: 60 },
   perch: { packages: ['perchai-cli'], bin: 'perch', approxMb: 100 },
+  'muse-code': { registryId: 'muse-code', bin: 'muse', approxMb: 120 },
+  autohand: { registryId: 'autohand', bin: 'autohand', approxMb: 90 },
+  'crow-cli': { registryId: 'crow-cli', bin: 'crow-cli', approxMb: 60 },
+  'glm-acp-agent': {
+    registryId: 'glm-acp-agent',
+    packages: ['glm-acp-agent'],
+    bin: 'glm-acp-agent',
+    approxMb: 40,
+  },
+  'minimax-code': {
+    registryId: 'minimax-code',
+    packages: ['@minimax-ai/code-acp'],
+    bin: 'code-acp',
+    approxMb: 120,
+  },
+  'gitlab-duo': { registryId: 'gitlab-duo', bin: 'duo', approxMb: 110 },
+  bob: { registryId: 'bob', packages: ['@ibm/bob'], bin: 'bob', approxMb: 140 },
+  deepagents: {
+    registryId: 'deepagents',
+    // It loads the vendor's library by name when a chat starts, and doesn't bring any along.
+    packages: ['deepagents-acp', '@langchain/anthropic', '@langchain/openai'],
+    bin: 'deepagents-acp',
+    approxMb: 110,
+  },
+  poolside: { registryId: 'poolside', bin: 'pool', approxMb: 100 },
+  vtcode: { registryId: 'vtcode', bin: 'vtcode', approxMb: 60 },
+  stakpak: { registryId: 'stakpak', bin: 'stakpak', approxMb: 70 },
 };

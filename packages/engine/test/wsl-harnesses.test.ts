@@ -23,6 +23,7 @@ function setup(
   } = {},
 ) {
   const ran: string[] = [];
+  const asked: (readonly string[])[] = [];
   const commands: DistroCommands = {
     run: async (distro, command) => {
       if (distro === 'not a distro') throw new Error('no such distro');
@@ -47,7 +48,9 @@ function setup(
       return { exitCode: 0, stdout: `${name} ${programs[name]}\n`, stderr: '' };
     },
     handshake: async (_distro, command) => {
-      const name = command[2]?.split('/').at(-1) ?? '';
+      asked.push(command);
+      const program = command.find((part, index) => index > 0 && !part.includes('='));
+      const name = program?.split('/').at(-1) ?? '';
       return (options.speaks ?? Object.keys(programs)).includes(name) ? { version: null } : null;
     },
   };
@@ -66,6 +69,7 @@ function setup(
     registry,
     harnesses,
     ran,
+    asked,
     changes: () => changes,
     setProjects: (next: (string | null)[]) => {
       projects = next;
@@ -82,6 +86,15 @@ test("starts a distro's own copy with the PATH of the user's shell", async () =>
   // Nothing about Windows changed.
   expect(registry.getManifest('fx')?.certification.state).toBe('unavailable');
   await expect(harnesses.launch('Ubuntu', 'opencode')).rejects.toThrow();
+});
+
+test('checks a harness with the arguments and variables a chat starts it with', async () => {
+  const { harnesses, asked } = setup({ 'code-acp': '0.9.2', muse: '1.5.5' });
+  await harnesses.check();
+  const command = (name: string) =>
+    asked.find((parts) => parts.some((part) => part.endsWith(name)));
+  expect(command('/code-acp')?.slice(-2)).toEqual(['/home/me/.local/bin/code-acp', 'acp']);
+  expect(command('/muse')).toContain('MUSE_EXPERIMENTAL_ACP=on');
 });
 
 test('looks only in distros a project lives in, and once until asked again', async () => {

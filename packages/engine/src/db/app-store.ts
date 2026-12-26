@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 
-/** Synchronous store for `app_setting` and `app_secret` (runs inside the SQLite worker). */
+/** Synchronous store for `app_setting`, `app_secret` and `new_session_draft` (runs inside the SQLite worker). */
 export interface AppStore {
   listSetting(input: { readonly key: string }): { scope: string; json: string }[];
   /** `json: null` removes the row. */
@@ -13,6 +13,10 @@ export interface AppStore {
   getSecret(input: { readonly id: string }): Uint8Array | null;
   listSecrets(input: { readonly prefix: string }): string[];
   deleteSecrets(input: { readonly ids: readonly string[] }): null;
+  /** Newest first. */
+  listDrafts(input: { readonly limit: number }): { json: string }[];
+  putDraft(input: { readonly id: string; readonly json: string; readonly updatedAt: number }): null;
+  deleteDraft(input: { readonly id: string }): null;
 }
 
 /**
@@ -20,7 +24,8 @@ export interface AppStore {
  * @invariants
  * - `app_setting` holds one JSON object per (key, project root); an empty scope is the app-wide value.
  * - `app_secret` holds ciphertext only (`EngineSecretStore`). It is left out of backups.
- * - No validation here: `AppSettingsService` and `EngineSecretStore` are the only callers.
+ * - `new_session_draft` holds one JSON row per unsent new session (`attachDrafts`).
+ * - No validation here: `AppSettingsService`, `EngineSecretStore` and `attachDrafts` are the only callers.
  * @consumers `sqlite-worker.ts` (`appOp`)
  */
 export function createAppStore(db: Database, now: () => number = Date.now): AppStore {
@@ -45,7 +50,24 @@ ON CONFLICT(id) DO UPDATE SET blob = excluded.blob, updated_at = excluded.update
     'SELECT id FROM app_secret WHERE substr(id, 1, length(?1)) = ?1 ORDER BY id',
   );
   const dropSecret = db.query<never, [string]>('DELETE FROM app_secret WHERE id = ?1');
+  const listDrafts = db.query<{ json: string }, [number]>(
+    'SELECT json FROM new_session_draft ORDER BY updated_at DESC, id LIMIT ?1',
+  );
+  const putDraft = db.query<never, [string, string, number]>(
+    `INSERT INTO new_session_draft (id, json, updated_at) VALUES (?1, ?2, ?3)
+ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`,
+  );
+  const dropDraft = db.query<never, [string]>('DELETE FROM new_session_draft WHERE id = ?1');
   return {
+    listDrafts: ({ limit }) => listDrafts.all(limit),
+    putDraft({ id, json, updatedAt }) {
+      putDraft.run(id, json, updatedAt);
+      return null;
+    },
+    deleteDraft({ id }) {
+      dropDraft.run(id);
+      return null;
+    },
     listSetting: ({ key }) => list.all(key),
     putSetting({ key, scope, json }) {
       if (json === null) drop.run(key, scope);

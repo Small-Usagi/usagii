@@ -27,7 +27,7 @@
 | :--- | :---: | :---: | :--- |
 | **Desktop Runtime** | Electron + Web | Electron | **Tauri 2 + SolidJS + Bun** |
 | **Mid-Thread Switching** | Budgeted transcript handoff | Separate worktree / bot | **Lean Switch (80–93% smaller) & Full Replay** |
-| **Prompt-Cache Governance** | Delegated to CLI | Delegated to CLI | **18 provider TTL policies + 16 KiB blob offload** |
+| **Prompt-Cache Governance** | Delegated to CLI | Delegated to CLI | **20 provider TTL policies + 16 KiB blob offload** |
 | **Universal Hooks** | Per-harness native | Per-harness native | **Enforced across every harness** |
 | **Workspace Profiles** | No | No | **Isolated logins, keys, cookies & usage** |
 | **Chat Import** | Claude Code & Codex | No | **8 coding harnesses** |
@@ -48,9 +48,9 @@
 
 | Capability | Coverage | Details |
 | :--- | :---: | :--- |
-| **Built-in CLI Harness Manifests** | **32** | **30** certified official routes + unlimited custom ACP binaries (`custom:<id>`) |
+| **Built-in CLI Harness Manifests** | **43** | **41** certified official routes + unlimited custom ACP binaries (`custom:<id>`) |
 | **Native Chat History Importers** | **8** | Claude Code, Codex, OpenCode, Antigravity, Copilot CLI, DeepSeek, CodeBuddy, Pi |
-| **Prompt-Cache Policies** | **18** | Per-provider TTL & pruning governance across cloud and local endpoints |
+| **Prompt-Cache Policies** | **20** | Per-provider TTL & pruning governance across cloud and local endpoints |
 
 ---
 

@@ -129,7 +129,7 @@ export function CommandDetail(props: CommandDetailProps): JSX.Element {
       {props.children}
       <Show when={props.exitCode !== undefined}>
         <span
-          class="ura-tool-exit-detail font-code"
+          class="ura-tool-exit-detail font-ui tabular-nums"
           data-ok={props.exitCode === 0 ? 'true' : 'false'}
         >
           {t('chat.thinking.exitCode', { code: props.exitCode ?? 0 })}

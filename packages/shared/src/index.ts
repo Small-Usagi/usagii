@@ -1,12 +1,18 @@
 export {
   ACP_CERTIFIABLE_HARNESS_IDS,
   type ApprovalDecision,
+  acceptsProvider,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
   type CustomEndpointMapping,
   customAcpHarnessSchema,
   customEndpointSchema,
+  type EndpointReach,
+  type EndpointRecipe,
+  endpointReach,
+  endpointRecipeSchema,
+  HARNESS_ONLY_PROVIDER_IDS,
   type HarnessBlockerCode,
   type HarnessCapabilities,
   type HarnessCertification,
@@ -130,6 +136,13 @@ export {
   computerSettingsSchema,
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
+export {
+  SAVED_DRAFTS_MAX,
+  type SavedDraft,
+  type SavedDraftPart,
+  savedDraftPartSchema,
+  savedDraftSchema,
+} from './app/drafts';
 export {
   GITHUB_EXTRAS,
   GITHUB_ITEM_MAX,
@@ -451,6 +464,8 @@ export {
   POPULAR_PROVIDER_IDS,
   PROVIDER_SEARCH_ALIASES,
   PROVIDER_USE_WITH_DIRECT,
+  PROVIDERS_WITHOUT_KEY_CHECK,
+  PROVIDERS_WITHOUT_MODEL_LIST,
   type ProviderAccessMode,
   type ProviderBindingsSet,
   type ProviderCompatibility,

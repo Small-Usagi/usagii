@@ -416,7 +416,7 @@
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-detail-size);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
@@ -770,15 +770,9 @@
 
 .ura-genui-svg-axis {
   fill: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
-  font-size: 10.5px;
-}
-
-.ura-genui-svg-kpi {
-  fill: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-genui-chart-fill {
@@ -801,28 +795,23 @@
   fill: var(--ura-safety-error-border);
 }
 
-.ura-genui-chart-stroke,
 .ura-genui-chart-line {
   stroke: var(--ura-status-info-border);
   stroke-width: 2;
 }
 
-.ura-genui-chart-stroke[data-tone="accent"],
 .ura-genui-chart-line[data-tone="accent"] {
   stroke: var(--ura-accent-solid);
 }
 
-.ura-genui-chart-stroke[data-tone="success"],
 .ura-genui-chart-line[data-tone="success"] {
   stroke: var(--ura-status-success-border);
 }
 
-.ura-genui-chart-stroke[data-tone="warning"],
 .ura-genui-chart-line[data-tone="warning"] {
   stroke: var(--ura-safety-warning-border);
 }
 
-.ura-genui-chart-stroke[data-tone="error"],
 .ura-genui-chart-line[data-tone="error"] {
   stroke: var(--ura-safety-error-border);
 }
@@ -920,7 +909,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-genui-radar-vals {
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-secondary);
@@ -1077,7 +1066,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-genui-donut-val {
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-secondary);
@@ -1092,7 +1081,7 @@ line.ura-genui-radar-ring[data-active="true"] {
 }
 
 .ura-genui-chart-readout {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-fg-secondary);
   font-variant-numeric: tabular-nums;

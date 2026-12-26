@@ -117,6 +117,44 @@ export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
  * verified against the installed CLI or its official docs may be declared.
  */
 const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
+
+/**
+ * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
+ * as `https://api.openai.com/v1`), `{baseUrl}` (the same without a last `/v1`), in `env` also `{apiKey}` and in the
+ * arguments `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
+ */
+const endpointText = z.string().min(1).max(256);
+const endpointArgs = z
+  .array(
+    endpointText.refine((arg) => !arg.includes('{apiKey}'), { message: 'no key in arguments' }),
+  )
+  .min(1)
+  .max(8);
+export const endpointRecipeSchema = z.strictObject({
+  env: z.record(z.string().regex(ENV_NAME_RE), endpointText),
+  args: endpointArgs.optional(),
+  /** Arguments that belong before the one that starts ACP. */
+  argsBeforeAcp: endpointArgs.optional(),
+  /** A settings file for harnesses that take a model or address no other way. Placeholders become quoted strings. */
+  file: z
+    .strictObject({
+      name: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z]+$/),
+      content: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine((text) => !text.includes('{apiKey}'), { message: 'no key in files' }),
+    })
+    .optional(),
+  /** ACP sign-in that uses the key in `env`. Like `savedLoginMethod`, never one that opens a browser. */
+  loginMethod: z.string().min(1).max(64).optional(),
+  /** ACP session option that picks the model. */
+  modelOption: z
+    .strictObject({ configId: z.string().min(1).max(64), value: endpointText })
+    .optional(),
+});
+export type EndpointRecipe = z.infer<typeof endpointRecipeSchema>;
+
 export const customEndpointSchema = z.union([
   z.strictObject({
     styles: endpointStyles,
@@ -148,8 +186,59 @@ export const customEndpointSchema = z.union([
     styles: endpointStyles,
     configContent: z.strictObject({ kind: z.literal('opencode') }),
   }),
+  /** Recipes: `byStyle` for any provider that speaks a style, `providers` for single ones, which win. */
+  z
+    .strictObject({
+      styles: z.array(providerApiStyleSchema).max(2),
+      byStyle: z.partialRecord(providerApiStyleSchema, endpointRecipeSchema).optional(),
+      providers: z.record(z.string().min(1).max(64), endpointRecipeSchema).optional(),
+    })
+    .refine(
+      (m) =>
+        [...m.styles].sort().join() ===
+        Object.keys(m.byStyle ?? {})
+          .sort()
+          .join(),
+      { message: 'styles must name exactly the byStyle recipes' },
+    ),
 ]);
 export type CustomEndpointMapping = z.infer<typeof customEndpointSchema>;
+
+/** Built-in providers whose key only works in the vendor's own harness, whatever API style it speaks. */
+export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  'gitlab',
+  'bob',
+  'stakpak',
+  'autohand',
+]);
+
+/** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */
+export interface EndpointReach {
+  readonly styles: readonly ProviderApiStyle[];
+  readonly providers: readonly string[];
+}
+
+export const endpointReach = (mapping: CustomEndpointMapping | undefined): EndpointReach => ({
+  styles: mapping?.styles ?? [],
+  providers: mapping && 'providers' in mapping ? Object.keys(mapping.providers ?? {}) : [],
+});
+
+/**
+ * @primitive acceptsProvider
+ * @invariants The only rule for "can this harness use this provider's key"; the engine's binding and launch checks and
+ * the pickers all ask it. A key that only works in its vendor's own harness needs a recipe of its own.
+ * @consumers `providers/endpoint.ts`, `HarnessRegistry`, `ProviderSession.bindingTargets`, `modelCatalog`
+ */
+export function acceptsProvider(
+  reach: EndpointReach,
+  provider: { readonly providerId: string; readonly apiStyle: ProviderApiStyle },
+): boolean {
+  return (
+    reach.providers.includes(provider.providerId) ||
+    (reach.styles.includes(provider.apiStyle) &&
+      !HARNESS_ONLY_PROVIDER_IDS.has(provider.providerId))
+  );
+}
 
 export const harnessManifestSchema = z.strictObject({
   manifestVersion: z.literal(1),
@@ -187,6 +276,9 @@ export const harnessManifestSchema = z.strictObject({
    * it unavailable (`auth_required`) instead of granting the official-binary route on version alone.
    * An inconclusive check still permits a compatible independently authenticated endpoint;
    * an explicit sign-out blocks both routes.
+   *
+   * Also set for harnesses without a login status that Usagii sets up with a provider's key only (`vtcode`, `poolside`):
+   * their check is always inconclusive, so they are listed but need a provider.
    */
   requiresVendorLogin: z.boolean().optional(),
   /**
@@ -284,7 +376,45 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'command-code',
   'junie',
   'fx',
+  'muse-code',
+  'autohand',
+  'crow-cli',
+  'glm-acp-agent',
+  'minimax-code',
+  'gitlab-duo',
+  'bob',
+  'deepagents',
+  'poolside',
+  'vtcode',
+  'stakpak',
 ]);
+
+const GLM_RECIPE: EndpointRecipe = {
+  env: { Z_AI_API_KEY: '{apiKey}', ACP_GLM_BASE_URL: '{apiUrl}', ACP_GLM_MODEL: '{model}' },
+};
+
+const vtcodeRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  args: ['--provider', provider, '--model', '{model}'],
+});
+
+const stakpakRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  file: {
+    name: 'config.toml',
+    content: `[settings]
+
+[profiles.default]
+provider = "local"
+model = {model}
+
+[profiles.default.providers.${provider}]
+type = "${provider}"
+api_endpoint = {apiUrl}
+`,
+  },
+  argsBeforeAcp: ['--config', '{file}'],
+});
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
   harnessManifestSchema.parse({
@@ -1635,6 +1765,533 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: {
       model: 'model',
       readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'muse-code',
+    displayName: 'Muse Code',
+    vendorDocsUrl: 'https://dev.meta.ai/docs/muse-code',
+    productIdentity: 'Meta Muse Code Official CLI (ACP stdio)',
+    // ACP registry ships 1.5.x with `muse acp` + `MUSE_EXPERIMENTAL_ACP=on`.
+    minimumVersion: '1.5.0',
+    executableCandidates: {
+      win32: ['muse.exe', 'muse.cmd', 'muse'],
+      wsl: ['muse'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    // Required by the official ACP registry entry to enable `muse acp`.
+    defaultEnv: { MUSE_EXPERIMENTAL_ACP: 'on' },
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      // Edits inside the project pass without a question in every approval mode
+      // (https://dev.meta.ai/docs/muse-code/permissions), so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    models: [
+      {
+        modelId: 'muse-spark-1.3',
+        displayName: 'Muse Spark 1.3',
+        provider: 'Meta',
+        contextWindow: '1M',
+        default: true,
+      },
+      {
+        modelId: 'muse-wonder-1.0',
+        displayName: 'Muse Wonder 1.0',
+        provider: 'Meta',
+        contextWindow: '1M',
+      },
+      {
+        modelId: 'muse-ember-1.1',
+        displayName: 'Muse Ember 1.1',
+        provider: 'Meta',
+        contextWindow: '1M',
+        tag: 'fast',
+      },
+    ],
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'autohand',
+    displayName: 'Autohand Code',
+    vendorDocsUrl: 'https://github.com/autohandai/code-cli/blob/main/docs/guides/ACP.md',
+    productIdentity: 'Autohand Code Official CLI (ACP stdio)',
+    minimumVersion: '0.9.0',
+    executableCandidates: {
+      win32: ['autohand.cmd', 'autohand.exe', 'autohand'],
+      wsl: ['autohand'],
+    },
+    acpArgs: ['--acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // A chat starts in the mode of the user's own settings, which may run everything. `default` asks.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
+    // Checked against 0.9.x with a stand-in API. Other vendors' keys only work from its own config file.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        autohand: {
+          env: {
+            AUTOHAND_PROVIDER: 'autohandai',
+            AUTOHAND_AI_API_KEY: '{apiKey}',
+            AUTOHAND_AI_BASE_URL: '{apiUrl}',
+            AUTOHAND_AI_PLAN: 'cloud',
+          },
+          // It ignores `--model` over ACP.
+          modelOption: { configId: 'model', value: '{model}' },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'crow-cli',
+    displayName: 'Crow CLI',
+    vendorDocsUrl: 'https://crow-ai.dev',
+    productIdentity: 'Crow CLI Official ACP Agent (ACP stdio)',
+    minimumVersion: '0.1.0',
+    executableCandidates: {
+      win32: ['crow-cli.cmd', 'crow-cli.exe', 'crow-cli'],
+      wsl: ['crow-cli'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      // Its agent never sends a permission request, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. It reads providers only from the config folder; JSON is valid YAML.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: { USAGII_ENDPOINT_API_KEY: '{apiKey}' },
+          file: {
+            name: 'config.yaml',
+            // One database for every model, so a chat goes on after a switch.
+            content: `{"db_uri":{database},"providers":{"usagii":{"base_url":{apiUrl},"api_key":"\${USAGII_ENDPOINT_API_KEY}"}},"models":{{model}:{"provider":"usagii","model":{model}}}}`,
+          },
+          args: ['--config-dir', '{folder}', '--model', '{model}'],
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'glm-acp-agent',
+    displayName: 'GLM Agent',
+    vendorDocsUrl: 'https://github.com/natchster/glm-acp-agent',
+    productIdentity: 'Z.AI / Zhipu GLM ACP Agent (glm-acp-agent)',
+    minimumVersion: '1.0.0',
+    versionProbe: 'acpInitialize',
+    executableCandidates: {
+      win32: ['glm-acp-agent.cmd', 'glm-acp-agent.exe', 'glm-acp-agent'],
+      wsl: ['glm-acp-agent'],
+    },
+    acpArgs: [],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // A loaded session keeps its last mode, which may run everything. `default` asks before edits and commands.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
+    // Checked with a stand-in API. Z.ai has one address for pay as you go and one for the Coding Plan.
+    customEndpoint: {
+      styles: [],
+      providers: { zai: GLM_RECIPE, 'zai-coding': GLM_RECIPE },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'minimax-code',
+    displayName: 'MiniMax Code',
+    vendorDocsUrl: 'https://agent.minimax.io',
+    productIdentity: 'MiniMax Code Official ACP Agent (@minimax-ai/code-acp)',
+    minimumVersion: '0.9.0',
+    versionProbe: 'acpInitialize',
+    executableCandidates: {
+      win32: ['code-acp.cmd', 'code-acp.exe', 'code-acp', 'mcode.exe', 'mcode'],
+      wsl: ['code-acp', 'mcode'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // It starts in `auto`, which decides by itself what needs a question.
+    sessionConfig: {
+      readOnly: { configId: 'permissionMode', value: 'default', normalValue: 'default' },
+    },
+    // Checked against the real API with a wrong key. It also saves the key in its own config.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        minimax: {
+          env: { MCODE_PROVIDER_API_KEY: '{apiKey}' },
+          loginMethod: 'minimax-code-api-key-global',
+          modelOption: { configId: 'model', value: 'minimax/{model}' },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'gitlab-duo',
+    displayName: 'GitLab Duo',
+    vendorDocsUrl:
+      'https://docs.gitlab.com/user/gitlab_duo_cli/use/#use-the-gitlab-duo-cli-in-an-acp-client',
+    productIdentity: 'GitLab Duo Official CLI (ACP stdio)',
+    minimumVersion: '10.0.0',
+    executableCandidates: {
+      win32: ['duo.cmd', 'duo.exe', 'duo'],
+      wsl: ['duo'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // GitLab checks the token itself; Duo picks the model.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        gitlab: {
+          env: {
+            GITLAB_TOKEN: '{apiKey}',
+            GITLAB_BASE_URL: '{baseUrl}',
+            GITLAB_URL: '{baseUrl}',
+          },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'bob',
+    displayName: 'IBM Bob',
+    vendorDocsUrl: 'https://bob.ibm.com',
+    productIdentity: 'IBM Bob Official CLI (ACP stdio)',
+    minimumVersion: '2.0.0',
+    executableCandidates: {
+      win32: ['bob.cmd', 'bob.exe', 'bob'],
+      wsl: ['bob'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Documented in its README. The first message asks to accept IBM's license, as a form in the chat.
+    customEndpoint: { styles: [], providers: { bob: { env: { BOB_API_KEY: '{apiKey}' } } } },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'deepagents',
+    displayName: 'DeepAgents',
+    vendorDocsUrl: 'https://docs.langchain.com/oss/javascript/deepagents/overview',
+    productIdentity: 'LangChain DeepAgents Official ACP Agent (deepagents-acp)',
+    minimumVersion: '0.1.0',
+    executableCandidates: {
+      win32: ['deepagents-acp.cmd', 'deepagents-acp.exe', 'deepagents-acp'],
+      wsl: ['deepagents-acp'],
+    },
+    acpArgs: [],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It asks only for tools named in `interruptOn`, which its command line never sets, so the engine starts it only in
+      // a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. OpenAI models go to `/responses`, which other OpenAI-style servers rarely have.
+    customEndpoint: {
+      styles: ['anthropic'],
+      byStyle: {
+        anthropic: {
+          env: { ANTHROPIC_API_KEY: '{apiKey}', ANTHROPIC_BASE_URL: '{baseUrl}' },
+          args: ['--model', 'anthropic:{model}'],
+        },
+      },
+      providers: {
+        openai: { env: { OPENAI_API_KEY: '{apiKey}' }, args: ['--model', 'openai:{model}'] },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'poolside',
+    displayName: 'Poolside',
+    vendorDocsUrl: 'https://poolside.ai',
+    productIdentity: 'Poolside Official CLI (ACP stdio)',
+    minimumVersion: '1.0.0',
+    executableCandidates: {
+      win32: ['pool.cmd', 'pool.exe', 'pool'],
+      wsl: ['pool'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It asks by default, but the user's or project's settings.yaml can change that, and its option id is not
+      // documented, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API, including Poolside's own provider, which speaks the OpenAI style.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: {
+            POOLSIDE_API_KEY: '{apiKey}',
+            POOLSIDE_STANDALONE_BASE_URL: '{apiUrl}',
+            POOLSIDE_STANDALONE_MODEL: '{model}',
+          },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'vtcode',
+    displayName: 'VT Code',
+    vendorDocsUrl: 'https://github.com/vinhnx/VTCode/blob/main/docs/guides/zed-acp.md',
+    productIdentity: 'VT Code Official CLI (ACP stdio)',
+    minimumVersion: '0.90.0',
+    executableCandidates: {
+      win32: ['vtcode.cmd', 'vtcode.exe', 'vtcode'],
+      wsl: ['vtcode'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    // Required by the official ACP registry entry to enable `vtcode acp`.
+    defaultEnv: { VT_ACP_ENABLED: '1', VT_ACP_ZED_ENABLED: '1' },
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // Over ACP it trusts the workspace fully by default, and keeps a trust saved earlier, so the engine starts it only
+      // in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API per provider. Over ACP it refuses xAI, Mistral and Meta ("Unknown provider").
+    customEndpoint: {
+      styles: [],
+      providers: {
+        openai: vtcodeRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+        anthropic: vtcodeRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        google: vtcodeRecipe('gemini', { GEMINI_API_KEY: '{apiKey}' }),
+        openrouter: vtcodeRecipe('openrouter', { OPENROUTER_API_KEY: '{apiKey}' }),
+        deepseek: vtcodeRecipe('deepseek', { DEEPSEEK_API_KEY: '{apiKey}' }),
+        minimax: vtcodeRecipe('minimax', { MINIMAX_API_KEY: '{apiKey}' }),
+        zai: vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        'zai-coding': vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        ollama: vtcodeRecipe('ollama', { OLLAMA_BASE_URL: '{baseUrl}' }),
+        lmstudio: vtcodeRecipe('lmstudio', { LMSTUDIO_BASE_URL: '{apiUrl}' }),
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'stakpak',
+    displayName: 'Stakpak',
+    vendorDocsUrl: 'https://stakpak.dev',
+    productIdentity: 'Stakpak Official CLI (ACP stdio)',
+    minimumVersion: '0.3.0',
+    executableCandidates: {
+      win32: ['stakpak.cmd', 'stakpak.exe', 'stakpak'],
+      wsl: ['stakpak'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It runs the tools on a built-in list without asking, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. Over ACP it takes the model only from its config file, and finds the vendor by the
+    // model's name: OpenAI models work when their name contains "gpt".
+    customEndpoint: {
+      styles: [],
+      providers: {
+        stakpak: { env: { STAKPAK_API_KEY: '{apiKey}' } },
+        anthropic: stakpakRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        openai: stakpakRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+      },
     },
   }),
 ];

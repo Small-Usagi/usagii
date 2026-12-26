@@ -116,7 +116,9 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
             />
 
             <div class="flex items-center justify-between gap-2">
-              <span class="text-caption font-code text-fg-muted">Ctrl+Enter to attach</span>
+              <span class="text-caption font-ui tabular-nums text-fg-muted">
+                Ctrl+Enter to attach
+              </span>
               <Button size="sm" variant="primary" onClick={commit}>
                 Add to composer
               </Button>

@@ -174,17 +174,6 @@
   padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) var(--ura-space-3_5);
 }
 
-.ura-kbd-on-accent {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-detail-size);
-  font-weight: var(--ura-label-weight);
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--ura-accent-on-solid) 14%, transparent);
-  color: var(--ura-accent-on-solid);
-  opacity: 0.85;
-}
-
 .ura-checkpoint-badge {
   display: inline-flex;
   align-items: center;

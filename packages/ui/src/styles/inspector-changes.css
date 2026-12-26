@@ -186,52 +186,11 @@
   min-width: 48px;
 }
 
-.ura-ctx-worktree-tag {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ura-fg-muted);
-  white-space: nowrap;
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .ura-ctx-project-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-}
-
-.ura-ctx-icon-btn {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
-  color: var(--ura-fg-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    transform var(--ura-motion-base) var(--ura-ease-spring-soft);
-}
-
-.ura-ctx-icon-btn:hover {
-  color: var(--ura-fg-primary);
-}
-
-.ura-ctx-icon-btn:active {
-  transform: scale(0.92);
-}
-
-.ura-ctx-icon-btn:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
 }
 
 .ura-ctx-action-icon {
@@ -270,10 +229,6 @@
   flex-shrink: 0;
 }
 
-.ura-ctx-popover {
-  border-radius: 16px;
-}
-
 .ura-inspector-popover {
   width: var(--ura-inspector-width);
   white-space: normal;
@@ -283,20 +238,9 @@
   max-height: var(--ura-inspector-popover-max-height);
 }
 
-/* The viewport scrolls, so it clips: keep the last card's border and a bottom inset inside it. */
-.ura-inspector-popover-viewport {
-  padding-block-end: var(--ura-space-1);
-}
-
 .ura-ctx-branch-popover {
   min-width: 210px;
   max-width: 260px;
-}
-
-.ura-ctx-settings-popover {
-  width: 248px;
-  padding: 10px 12px;
-  gap: 8px;
 }
 
 .ura-ctx-branch-option {
@@ -404,11 +348,6 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-}
-
-.ura-ctx-diff-more {
-  margin-top: 4px;
-  align-self: flex-start;
 }
 
 .ura-git-branch-pill {
@@ -551,7 +490,7 @@
 }
 
 .ura-git-commit-count {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   font-weight: 700;
   padding: 0 5px;
@@ -654,7 +593,7 @@
 }
 
 .ura-git-menu-badge {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: var(--ura-radius-pill);
@@ -1162,7 +1101,7 @@
   background: var(--ura-element-fill-rest);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -1428,17 +1367,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-ctx-icon-btn {
-    transition: none;
-  }
-
   .ura-ctx-spinner {
     animation: none;
   }
-}
-
-[data-reduced-motion="true"] .ura-ctx-icon-btn {
-  transition: none;
 }
 
 [data-reduced-motion="true"] .ura-ctx-spinner {

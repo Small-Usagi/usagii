@@ -420,7 +420,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                                       when={isStepCurrent() && run().activeToolActivity?.trim()}
                                     >
                                       {(activity) => (
-                                        <div class="ura-sa-sc-event-target font-code">
+                                        <div class="ura-sa-sc-event-target font-ui tabular-nums">
                                           {activity()}
                                         </div>
                                       )}

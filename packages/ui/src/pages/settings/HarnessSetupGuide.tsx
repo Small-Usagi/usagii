@@ -34,11 +34,18 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
   });
   const installText = (): string => {
     const { installed, outdated, version, minimum } = found();
-    if (installed) return t('harnessesPage.install.doneVersion', { version });
+    if (installed) {
+      return version
+        ? t('harnessesPage.install.doneVersion', { version })
+        : t('harnessesPage.install.done');
+    }
     if (outdated) return t('harnessesPage.setup.outdated', { version, minimum });
     return t('harnessesPage.setup.install.info', {
       size: `${SETUP_GUIDES[props.harnessId] ?? 0} MB`,
     });
+  };
+  const run = (command: string | undefined): void => {
+    if (command) props.onRunCommand?.(command);
   };
 
   return (
@@ -56,8 +63,8 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
                 found().outdated ? 'harnessesPage.update.aria' : 'harnessesPage.install.ariaRow',
                 { name: props.name },
               )}
-              disabled={!props.onRunCommand}
-              onClick={() => props.onRunCommand?.(commands().install ?? '')}
+              disabled={!props.onRunCommand || !commands().install}
+              onClick={() => run(commands().install)}
             >
               {t(found().outdated ? 'harnessesPage.update.button' : 'harnessesPage.install.button')}
             </Button>
@@ -78,8 +85,8 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
             <Button
               variant="primary"
               ariaLabel={t('harnessesPage.signInAria', { name: props.name })}
-              disabled={!props.onRunCommand}
-              onClick={() => props.onRunCommand?.(commands().connect ?? '')}
+              disabled={!props.onRunCommand || !commands().connect}
+              onClick={() => run(commands().connect)}
             >
               {t('harnessesPage.signIn')}
             </Button>

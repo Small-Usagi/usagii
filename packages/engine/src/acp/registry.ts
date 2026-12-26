@@ -1,13 +1,16 @@
 import {
+  acceptsProvider,
   BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
   customAcpHarnessSchema,
+  endpointReach,
   type HarnessBlockerCode,
   type HarnessCertification,
   type HarnessManifest,
   type HarnessModel,
   type HarnessSessionConfigEntry,
   harnessCertificationSchema,
+  type ProviderRecord,
 } from '@usagii/shared';
 import { type OfficialBinaryRouteConfig, parseRouteConfig } from '../adapters/config';
 import { AcpUnavailableError } from './transport/errors';
@@ -49,7 +52,7 @@ export function compareSemver(a: string, b: string): number {
 
 /**
  * @primitive HarnessRegistry — stores versioned built-in and custom ACP manifests.
- * @invariants Unknown vendor login permits only a verified binary with a matching endpoint style.
+ * @invariants Unknown vendor login permits only a verified binary with a provider it accepts.
  * The engine answers before the first check of the installed harnesses is done; readers await `checked()`.
  * @consumers DurableChatService and probeInstalledHarnesses.
  */
@@ -122,6 +125,11 @@ export class HarnessRegistry {
     return this.builtins.get(harnessId)?.acpArgs ?? [];
   }
 
+  /** The manifest's own default environment variables, needed before ACP starts (e.g. `MUSE_EXPERIMENTAL_ACP`). */
+  builtInDefaultEnv(harnessId: string): Readonly<Record<string, string>> {
+    return this.builtins.get(harnessId)?.defaultEnv ?? {};
+  }
+
   private currentBuiltin(base: HarnessManifest): HarnessManifest {
     const args = this.installedCopies.get(base.harnessId)?.args;
     const models = this.models.get(base.harnessId);
@@ -183,7 +191,7 @@ export class HarnessRegistry {
   resolveLaunchable(
     harnessId: string,
     rawRouteOverride?: Readonly<Record<string, unknown>>,
-    endpointStyle?: string,
+    provider?: Pick<ProviderRecord, 'providerId' | 'apiStyle'>,
   ): LaunchResolution {
     const manifest = this.getManifest(harnessId);
     if (!manifest) {
@@ -193,7 +201,8 @@ export class HarnessRegistry {
     const endpointAllowed =
       cert.blocker === 'auth_required' &&
       this.endpointOnly.has(harnessId) &&
-      manifest.customEndpoint?.styles.some((style) => style === endpointStyle);
+      provider !== undefined &&
+      acceptsProvider(endpointReach(manifest.customEndpoint), provider);
     if (
       !cert.verifiedVersion ||
       (!endpointAllowed && (cert.state !== 'available' || cert.blocker !== null))

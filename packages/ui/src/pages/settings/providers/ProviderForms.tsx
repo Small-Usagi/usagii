@@ -87,7 +87,9 @@ export function EndpointForm(props: {
     setSaving(true);
     setError(undefined);
     const session = props.session;
-    const usable = keyHarnesses(session, draft.apiStyle).map((option) => option.id);
+    const usable = keyHarnesses(session, { providerId: '', apiStyle: draft.apiStyle }).map(
+      (option) => option.id,
+    );
     const kept = (template?.harnesses ?? []).filter((id) => usable.includes(id));
     const useWith = kept[0] ?? (usable.includes('opencode') ? 'opencode' : usable[0]) ?? 'opencode';
     const saved = await session.addCustomProvider({

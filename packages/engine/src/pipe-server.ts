@@ -168,7 +168,7 @@ export interface EnginePipeServerOptions {
   readonly chat?: EnginePipeChatPort;
   /** Optional M4 workspace service handling project import, explorer, Git and PTY terminals. */
   readonly workspace?: EnginePipeWorkspacePort;
-  /** Optional M6 provider registry and 32-target harness roster service. */
+  /** Optional M6 provider registry and 43-target harness roster service. */
   readonly providers?: EnginePipeProviderPort;
   /** Optional M7 parallel worktree, walkthrough, Fusion, and scoped forge service. */
   readonly parallel?: EnginePipeParallelPort;

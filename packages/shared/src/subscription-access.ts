@@ -79,6 +79,7 @@ export const SUBSCRIPTION_HARNESS_ENTRIES: Readonly<Record<string, readonly Plan
     ],
     'gemini-subscription': [own('antigravity')],
     'grok-subscription': [own('grok-build')],
+    'muse-subscription': [own('muse-code')],
     'github-copilot': [
       own('copilot-cli'),
       {

@@ -42,10 +42,21 @@ const EXPECTED_HARNESS_IDS = [
   'mimo-code',
   'perch',
   'fx',
+  'muse-code',
+  'autohand',
+  'crow-cli',
+  'glm-acp-agent',
+  'minimax-code',
+  'gitlab-duo',
+  'bob',
+  'deepagents',
+  'poolside',
+  'vtcode',
+  'stakpak',
 ] as const;
 
 describe('M3 ACP & M6 harness manifests and enums', () => {
-  test('built-in 32-target manifests default to unavailable/uncertified and own auth exclusively', () => {
+  test('built-in 43-target manifests default to unavailable/uncertified and own auth exclusively', () => {
     expect(BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId)).toEqual([...EXPECTED_HARNESS_IDS]);
     for (const m of BUILTIN_HARNESS_MANIFESTS) {
       expect(m.authOwner).toBe('officialBinary');
@@ -66,7 +77,17 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     // These run tools without asking; the engine starts them only with full access.
     expect(
       [...ACP_CERTIFIABLE_HARNESS_IDS].filter((id) => !manifest(id).capabilities.nativeApprovals),
-    ).toEqual(['kiro-cli', 'amp', 'junie']);
+    ).toEqual([
+      'kiro-cli',
+      'amp',
+      'junie',
+      'muse-code',
+      'crow-cli',
+      'deepagents',
+      'poolside',
+      'vtcode',
+      'stakpak',
+    ]);
 
     // These would otherwise start in a mode that runs tools by itself, whatever the chat's level is.
     const asking = {
@@ -88,11 +109,14 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     expect(manifest('mimo-code').approvalEnv).toEqual({
       MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });
-    for (const id of ['perch', 'command-code']) {
+    for (const id of ['perch', 'command-code', 'autohand', 'glm-acp-agent']) {
       expect(buildHarnessSessionConfig(manifest(id).sessionConfig, { permission: 'full' })).toEqual(
         [{ configId: 'mode', value: 'default', sessionMode: true }],
       );
     }
+    expect(
+      buildHarnessSessionConfig(manifest('minimax-code').sessionConfig, { permission: 'full' }),
+    ).toEqual([{ configId: 'permissionMode', value: 'default' }]);
     expect(manifest('kilo').approvalEnv).toEqual({
       KILO_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });

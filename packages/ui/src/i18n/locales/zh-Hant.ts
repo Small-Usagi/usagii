@@ -401,8 +401,8 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.removalCancel': '取消',
   'chat.threads.deleteFailed': '無法刪除此工作階段。如果它正在執行，請先停止。',
   'chat.threads.removeProjectFailed': '無法移除此專案。',
-  'chat.threads.projectDraftKept':
-    '此專案中未傳送的訊息會保留到關閉應用程式為止。再次新增同一資料夾即可看到。',
+  'chat.threads.draft': '草稿',
+  'chat.threads.projectDraftKept': '此專案中未傳送的訊息已保留。再次新增同一資料夾即可看到。',
   'chat.threads.viewLabel': '顯示工作階段',
   'chat.threads.viewActive': '使用中',
   'chat.threads.archiveEmpty': '沒有已封存的工作階段',

@@ -187,9 +187,9 @@ export function DataTable(props: DataTableProps): JSX.Element {
                         <td
                           class={
                             colIndex() === 0
-                              ? 'font-code font-label text-caption text-fg-primary'
+                              ? 'font-ui tabular-nums font-label text-caption text-fg-primary'
                               : isFigureCell(raw())
-                                ? 'font-code text-caption text-fg-primary'
+                                ? 'font-ui tabular-nums text-caption text-fg-primary'
                                 : 'font-ui text-caption text-fg-secondary'
                           }
                         >

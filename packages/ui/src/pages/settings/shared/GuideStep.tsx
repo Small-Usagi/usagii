@@ -10,7 +10,7 @@ export function GuideStep(props: {
   return (
     <span class="ura-set-step" data-done={props.done ? 'true' : undefined}>
       <Show when={props.done} fallback={props.number}>
-        <Check class="stroke-icon w-3.5 h-3.5" />
+        <Check class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
       </Show>
     </span>
   );

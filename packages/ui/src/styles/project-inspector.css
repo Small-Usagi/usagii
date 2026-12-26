@@ -323,7 +323,7 @@
   align-items: center;
   gap: var(--ura-space-2);
   min-width: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
@@ -488,9 +488,10 @@
 }
 
 .ura-cg-subtitle {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cg-status {
@@ -786,10 +787,16 @@ button.ura-cg-row:hover {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ura-cg-sha,
+.ura-cg-stat-add,
+.ura-cg-stat-del {
+  font-family: var(--ura-font-code);
 }
 
 .ura-cg-author {
@@ -888,14 +895,6 @@ button.ura-cg-row:hover {
   margin-block-start: var(--ura-space-1);
 }
 
-.ura-thinking-command {
-  display: block;
-  overflow: hidden;
-  font-family: var(--ura-font-code);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .ura-thinking-chips {
   display: flex;
   flex-wrap: wrap;
@@ -923,8 +922,7 @@ button.ura-cg-row:hover {
 }
 
 .ura-thinking-quiet,
-.ura-thinking-detail,
-.ura-thinking-failure {
+.ura-thinking-detail {
   font-size: var(--ura-chat-meta-size);
 }
 
@@ -936,16 +934,11 @@ button.ura-cg-row:hover {
   margin-inline-start: var(--ura-space-1);
 }
 
-.ura-thinking-failure,
 span.ura-thinking-detail {
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-1);
   margin-inline-start: var(--ura-space-2);
-}
-
-.ura-thinking-failure {
-  color: var(--ura-safety-error-fg);
 }
 
 .ura-thinking-detail {

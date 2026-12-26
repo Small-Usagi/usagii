@@ -149,9 +149,10 @@
 
 .ura-sidechat-composer-hint {
   padding-inline: var(--ura-space-1);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11px;
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sidechat-composer-note {
@@ -292,9 +293,10 @@
 
 .ura-sidechat-ctx-mono {
   flex: none;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 11px;
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sidechat-envelope {
@@ -322,7 +324,6 @@
   .ura-cmp-queue,
   .ura-cmp-queue-row,
   .ura-clipboard-error-chip,
-  .ura-subagent-pill,
   .ura-subagent-step-row,
   .ura-sa-worker-shell,
   .ura-sa-badge,
@@ -348,7 +349,6 @@
 [data-reduced-motion="true"] .ura-cmp-queue-row,
 [data-reduced-motion="true"] .ura-cmp-queue-actions,
 [data-reduced-motion="true"] .ura-clipboard-error-chip,
-[data-reduced-motion="true"] .ura-subagent-pill,
 [data-reduced-motion="true"] .ura-subagent-step-row,
 [data-reduced-motion="true"] .ura-sa-worker-shell,
 [data-reduced-motion="true"] .ura-sa-badge,

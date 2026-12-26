@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessBlockerCode } from '@usagii/shared';
+import {
+  ACP_CERTIFIABLE_HARNESS_IDS,
+  type HarnessBlockerCode,
+  type HarnessManifest,
+} from '@usagii/shared';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
@@ -29,14 +33,19 @@ export interface ProbeHarnessesOptions {
   readonly runVersion?: (binaryPath: string) => Promise<string | null>;
   /**
    * Reads the version of a manifest with `versionProbe: 'acpInitialize'`. Defaults to `runVersion`
-   * when that is injected, else to an ACP `initialize` handshake.
+   * when that is injected, else to an ACP `initialize` handshake with the manifest's arguments.
    */
-  readonly runAcpVersion?: (binaryPath: string) => Promise<string | null>;
+  readonly runAcpVersion?: (
+    binaryPath: string,
+    args: readonly string[],
+    defaultEnv?: Readonly<Record<string, string>>,
+  ) => Promise<string | null>;
   /** Whether the program answers an ACP `initialize` when started with these arguments. */
   readonly checkAcp?: (
     binaryPath: string,
     args: readonly string[],
     isCertifiable: boolean,
+    defaultEnv?: Readonly<Record<string, string>>,
   ) => Promise<boolean>;
   readonly checkAuth?: (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState>;
   readonly todayIso?: () => string;
@@ -300,11 +309,11 @@ export function createCheckAuth(where: {
         ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
-      if (res.exitCode === 0) return 'authenticated';
       // Signed out: `{"account":null}` with exit code 1 (pingdotgg/t3code).
-      return /"account"\s*:\s*null|not logged in/i.test(`${res.stdout}\n${res.stderr}`)
-        ? 'auth_required'
-        : 'unknown';
+      if (/"account"\s*:\s*null|not logged in/i.test(`${res.stdout}\n${res.stderr}`)) {
+        return 'auth_required';
+      }
+      return res.exitCode === 0 ? 'authenticated' : 'unknown';
     }
     return 'unknown';
   };
@@ -335,9 +344,14 @@ export async function probeInstalledHarnesses(
 ): Promise<ProbeOutcome[]> {
   const baseEnv = options.baseEnv ?? process.env;
   const handshakeFor =
-    (harnessId: string): Handshake =>
+    (manifest: HarnessManifest): Handshake =>
     (path, args, timeoutMs) =>
-      acpHandshake(path, args, harnessEnv(baseEnv, harnessId), timeoutMs);
+      acpHandshake(
+        path,
+        args,
+        { ...manifest.defaultEnv, ...harnessEnv(baseEnv, manifest.harnessId) },
+        timeoutMs,
+      );
   const resolveBinary =
     options.resolveBinary ?? ((candidate, id) => defaultResolveBinary(candidate, id, baseEnv));
   const runVersion = options.runVersion ?? createDefaultRunVersion(baseEnv);
@@ -349,11 +363,12 @@ export async function probeInstalledHarnesses(
   const manifests = registry.list();
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
-      const handshake = handshakeFor(manifest.harnessId);
+      const handshake = handshakeFor(manifest);
       const runAcpVersion =
         options.runAcpVersion ??
         options.runVersion ??
-        (async (path: string) => (await handshake(path, []))?.version ?? null);
+        (async (path: string, args: readonly string[]) =>
+          (await handshake(path, args))?.version ?? null);
       // Tests that supply their own versions have no real program to start.
       const checkAcp =
         options.checkAcp ??
@@ -388,7 +403,7 @@ export async function probeInstalledHarnesses(
 
       const rawVersion =
         manifest.versionProbe === 'acpInitialize'
-          ? await runAcpVersion(resolvedPath)
+          ? await runAcpVersion(resolvedPath, manifest.acpArgs, manifest.defaultEnv)
           : await runVersion(resolvedPath);
       const parsedVersion = rawVersion ? extractSemver(rawVersion) : null;
       const isCertifiable =
@@ -400,7 +415,7 @@ export async function probeInstalledHarnesses(
         (parsedVersion || !isCertifiable) &&
         manifest.versionProbe !== 'acpInitialize' &&
         !manifest.harnessId.startsWith('custom:') &&
-        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable))
+        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable, manifest.defaultEnv))
       ) {
         registry.setCertification(manifest.harnessId, {
           state: 'unavailable',
