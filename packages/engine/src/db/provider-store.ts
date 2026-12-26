@@ -1,6 +1,5 @@
 import type { Database } from 'bun:sqlite';
 import {
-  API_FORMAT_RE,
   allowedHarnessesForSubscription,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
@@ -12,8 +11,8 @@ import {
   type ModelRouteRecord,
   makeModelRouteId,
   modelCapabilitiesSchema,
-  OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  openRouterBaseUrl,
   ownHarnessForSubscription,
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
@@ -22,6 +21,7 @@ import {
   resolveProviderCachePolicy,
 } from '@usagii/shared';
 import { z } from 'zod';
+import { readApiStyle, writeApiStyle } from './api-style-column';
 
 interface ProviderRow {
   provider_id: string;
@@ -36,7 +36,6 @@ interface ProviderRow {
   available: number;
   unavailable_reason: string | null;
   updated_at: number;
-  /** An API style, or `custom:<format name>`. */
   api_style: string;
   use_with: string;
   use_withs_json: string;
@@ -112,22 +111,8 @@ function subscriptionUseWiths(
   return own ? [own] : [];
 }
 
-function storedApiStyle(row: ProviderRow): Pick<ProviderRecord, 'apiStyle' | 'apiFormat'> {
-  if (row.api_style === 'anthropic' || row.compatibility === 'anthropic') {
-    return { apiStyle: 'anthropic' };
-  }
-  if (row.api_style === 'openai-responses') return { apiStyle: 'openai-responses' };
-  const format = row.api_style.match(/^custom:(.+)$/)?.[1];
-  if (format && API_FORMAT_RE.test(format)) return { apiStyle: 'custom', apiFormat: format };
-  // Codex only speaks Responses, so an endpoint used in it alone does too. It was saved before there was a choice.
-  const bindings = parseUseWiths(row.use_withs_json, row.use_with);
-  return row.kind === 'custom' && bindings.length > 0 && bindings.every((id) => id === 'codex')
-    ? { apiStyle: 'openai-responses' }
-    : { apiStyle: 'openai' };
-}
-
 function toProviderRecord(row: ProviderRow): ProviderRecord {
-  const { apiStyle, apiFormat } = storedApiStyle(row);
+  const format = readApiStyle(row, parseUseWiths(row.use_withs_json, row.use_with));
   const openRouter = row.provider_id === 'openrouter';
   const useWiths = subscriptionUseWiths(
     row.provider_id,
@@ -139,9 +124,7 @@ function toProviderRecord(row: ProviderRow): ProviderRecord {
     displayName: row.display_name,
     kind: row.kind,
     compatibility: row.compatibility,
-    baseUrl: openRouter
-      ? OPENROUTER_BASE_URLS[apiStyle === 'anthropic' ? 'anthropic' : 'openai']
-      : row.base_url,
+    baseUrl: openRouter ? openRouterBaseUrl(format.apiStyle) : row.base_url,
     modelsEndpoint: openRouter ? OPENROUTER_MODELS_ENDPOINT : row.models_endpoint,
     accessMode: row.access_mode,
     accountAlias: row.account_alias,
@@ -149,8 +132,7 @@ function toProviderRecord(row: ProviderRow): ProviderRecord {
     available: row.available === 1,
     unavailableReason: row.unavailable_reason,
     updatedAt: row.updated_at,
-    apiStyle,
-    ...(apiFormat ? { apiFormat } : {}),
+    ...format,
     useWith: useWiths[0] ?? '',
     useWiths,
     models: parseEndpointModels(row.models_json),
@@ -297,7 +279,7 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
       record.available ? 1 : 0,
       record.unavailableReason,
       ts,
-      record.apiStyle === 'custom' ? `custom:${record.apiFormat}` : record.apiStyle,
+      writeApiStyle(record),
       primary,
       JSON.stringify(bindings),
       JSON.stringify(record.models),

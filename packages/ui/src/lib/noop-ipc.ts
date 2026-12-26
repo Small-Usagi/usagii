@@ -1,4 +1,4 @@
-import { DEFAULT_CONTEXT_SETTINGS } from '@usagii/shared';
+import { compatibilityOf, DEFAULT_CONTEXT_SETTINGS } from '@usagii/shared';
 import type { AppearanceSessionIpc } from './appearance-session';
 import type {
   AutomationSessionIpc,
@@ -408,9 +408,7 @@ export function createNoopProviderIpc(): ProviderSessionIpc {
           apiStyle: input.apiStyle,
           ...(input.apiFormat ? { apiFormat: input.apiFormat } : {}),
           useWith: input.useWith,
-          compatibility:
-            input.compatibility ??
-            (input.apiStyle === 'anthropic' ? 'anthropic-compatible' : 'openai-compatible'),
+          compatibility: input.compatibility ?? compatibilityOf(input.apiStyle),
           baseUrl: input.baseUrl,
           modelsEndpoint: input.modelsEndpoint ?? '/v1/models',
           models: input.models,

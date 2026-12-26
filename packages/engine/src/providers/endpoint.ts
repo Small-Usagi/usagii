@@ -353,3 +353,26 @@ export function newCustomProviderId(displayName: string, existing: ReadonlySet<s
   }
   return candidate;
 }
+
+/** The smallest request that proves a key works. Null for a format the user named: how to ask in it isn't known here. */
+export function testRequest(
+  provider: Pick<ProviderRecord, 'baseUrl' | 'apiStyle' | 'providerId'>,
+  model: string,
+): { readonly url: string; readonly body: string } | null {
+  if (provider.apiStyle === 'custom') return null;
+  if (provider.apiStyle === 'openai-responses') {
+    // 16 is the least OpenAI accepts here.
+    const body = { model, max_output_tokens: 16, input: 'ping', stream: false };
+    return { url: `${apiUrl(provider)}/responses`, body: JSON.stringify(body) };
+  }
+  const anthropic = provider.apiStyle === 'anthropic';
+  return {
+    url: anthropic ? anthropicMessagesUrl(provider.baseUrl) : chatCompletionsUrl(provider.baseUrl),
+    body: JSON.stringify({
+      model,
+      max_tokens: 1,
+      messages: [{ role: 'user', content: 'ping' }],
+      ...(anthropic ? {} : { stream: false }),
+    }),
+  };
+}

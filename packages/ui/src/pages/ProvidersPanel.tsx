@@ -7,7 +7,7 @@ import {
   type ModelModality,
   type ModelRouteRecord,
   matchesProviderSearch,
-  OPENROUTER_BASE_URLS,
+  openRouterBaseUrl,
   ownHarnessForSubscription,
   POPULAR_PROVIDER_IDS,
   type ProviderApiStyle,
@@ -990,10 +990,8 @@ function ProviderDetail(
   const initialRecord = provider();
   const isCustom = () => provider()?.kind === 'custom';
   const isOpenRouter = () => provider()?.providerId === 'openrouter';
-  const effectiveStyleOf = (record: ProviderRecord): 'openai' | 'anthropic' =>
-    record.compatibility === 'anthropic' || record.apiStyle === 'anthropic'
-      ? 'anthropic'
-      : 'openai';
+  const effectiveStyleOf = (record: ProviderRecord): ProviderApiStyle =>
+    record.compatibility === 'anthropic' ? 'anthropic' : record.apiStyle;
 
   const [nameDraft, setNameDraft] = createSignal(initialRecord?.displayName ?? '');
   const [urlDraft, setUrlDraft] = createSignal(initialRecord?.baseUrl ?? '');
@@ -1269,9 +1267,7 @@ function ProviderDetail(
 
       if (needsUpsert) {
         const nextStyle = styleDraft();
-        const nextUrl = isOpenRouter()
-          ? OPENROUTER_BASE_URLS[nextStyle === 'anthropic' ? 'anthropic' : 'openai']
-          : urlDraft().trim();
+        const nextUrl = isOpenRouter() ? openRouterBaseUrl(nextStyle) : urlDraft().trim();
         const activeOpts = installedHarnessOptions(props, t, nextStyle);
         const validBindings = bindingsDraft().filter((id) => activeOpts.some((o) => o.id === id));
         const finalBindings =

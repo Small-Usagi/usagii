@@ -5,6 +5,7 @@ import {
   type EndpointModel,
   type ProviderApiStyle,
   type ProviderRecord,
+  providerBindingsOf,
 } from '@usagii/shared';
 import { createSignal, createStore, Show, untrack } from 'solid-js';
 import {
@@ -16,9 +17,18 @@ import {
 import type { ProviderSession } from '../../../lib/provider-session';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { Code, Globe, ListTree, Lock, Pencil } from '../../../primitives/icon';
-import { endpointError } from '../../CustomEndpoints';
+import { duplicateDisplayName, endpointError } from '../../CustomEndpoints';
 import { FieldRow, isName, rowIcon } from '../shared/SettingsRows';
-import { addressError, keyHarnesses, pathError } from './provider-data';
+import {
+  type Account,
+  accountModels,
+  accountName,
+  addressError,
+  customModelsPath,
+  keyHarnesses,
+  pathError,
+  toEndpointModel,
+} from './provider-data';
 
 const API_STYLES = ['openai', 'openai-responses', 'anthropic', 'custom'] as const;
 
@@ -247,3 +257,59 @@ export function EndpointForm(props: {
     </div>
   );
 }
+
+/** A saved endpoint's format. Custom is saved only once the format has a name. */
+export function SavedFormat(props: {
+  readonly record: ProviderRecord;
+  readonly onSave: (change: {
+    readonly apiStyle: ProviderApiStyle;
+    readonly apiFormat?: string;
+  }) => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [naming, setNaming] = createSignal(false);
+  const style = () => (naming() ? 'custom' : props.record.apiStyle);
+  return (
+    <>
+      <ApiFormatRow
+        value={style()}
+        onChange={(apiStyle) => {
+          setNaming(apiStyle === 'custom' && props.record.apiStyle !== 'custom');
+          if (apiStyle !== 'custom' && apiStyle !== props.record.apiStyle)
+            props.onSave({ apiStyle });
+        }}
+      />
+      <Show when={style() === 'custom'}>
+        <FormatNameRow
+          value={props.record.apiFormat ?? ''}
+          validate={(value) => formatNameError(t, value)}
+          onSave={(apiFormat) => {
+            setNaming(false);
+            props.onSave({ apiStyle: 'custom', apiFormat });
+          }}
+        />
+      </Show>
+    </>
+  );
+}
+
+/** What a copy of an account starts with: everything but the key. */
+export const endpointTemplate = (
+  session: ProviderSession,
+  account: Account,
+  listed: readonly Account[],
+): EndpointTemplate => ({
+  name: duplicateDisplayName(
+    accountName(account.record),
+    listed.map((entry) => entry.record),
+  ),
+  baseUrl: account.record.baseUrl,
+  apiStyle: account.record.apiStyle,
+  apiFormat: account.record.apiFormat,
+  modelsPath: customModelsPath(account.record),
+  models: accountModels(session, account)
+    .filter((model) => !model.fromPlan && model.on)
+    .slice(0, 256)
+    .map(toEndpointModel),
+  harnesses: providerBindingsOf(account.record),
+});

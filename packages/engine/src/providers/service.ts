@@ -8,8 +8,8 @@ import {
   type HarnessRosterEntry,
   type Message,
   type ModelRouteRecord,
-  OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  openRouterBaseUrl,
   PROTOCOL_VERSION,
   PROVIDERS_WITHOUT_KEY_CHECK,
   type ProviderRecord,
@@ -35,13 +35,11 @@ import {
   validateProviderEndpoint,
 } from './discovery';
 import {
-  anthropicMessagesUrl,
-  apiUrl,
-  chatCompletionsUrl,
   defaultModelsEndpoint,
   isBindingSupported,
   isLocalEndpoint,
   newCustomProviderId,
+  testRequest,
   validateEndpointUrl,
 } from './endpoint';
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
@@ -390,9 +388,7 @@ export class ProviderRegistryService {
     if ((input.apiStyle === 'custom') !== (input.apiFormat !== undefined)) {
       throw new ProviderServiceError('invalid_endpoint');
     }
-    const baseUrl = builtIn
-      ? OPENROUTER_BASE_URLS[input.apiStyle === 'anthropic' ? 'anthropic' : 'openai']
-      : input.baseUrl;
+    const baseUrl = builtIn ? openRouterBaseUrl(input.apiStyle) : input.baseUrl;
     const urlError = validateEndpointUrl(baseUrl);
     if (urlError) {
       throw new ProviderServiceError(urlError);
@@ -548,31 +544,15 @@ export class ProviderRegistryService {
     if (!model) return testFailure(id, 'unsupported', null);
 
     const anthropic = target.apiStyle === 'anthropic';
-    // How to ask in a format the user named isn't known here.
-    if (target.apiStyle === 'custom') return testFailure(id, 'unsupported', null);
-    const responses = target.apiStyle === 'openai-responses';
-    const url = anthropic
-      ? anthropicMessagesUrl(target.baseUrl)
-      : responses
-        ? `${apiUrl(target)}/responses`
-        : chatCompletionsUrl(target.baseUrl);
+    const request = testRequest(target, model);
+    if (!request) return testFailure(id, 'unsupported', null);
+    const { url, body } = request;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (key) {
       headers.Authorization = `Bearer ${key}`;
       if (anthropic && !isOpenRouter) headers['x-api-key'] = key;
     }
     if (anthropic) headers['anthropic-version'] = '2023-06-01';
-    const body = JSON.stringify(
-      responses
-        ? // 16 is the least OpenAI accepts here.
-          { model, max_output_tokens: 16, input: 'ping', stream: false }
-        : {
-            model,
-            max_tokens: 1,
-            messages: [{ role: 'user', content: 'ping' }],
-            ...(anthropic ? {} : { stream: false }),
-          },
-    );
 
     const started = this.now();
     const controller = new AbortController();

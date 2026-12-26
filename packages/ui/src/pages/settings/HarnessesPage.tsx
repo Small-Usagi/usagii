@@ -11,6 +11,7 @@ import {
   type HarnessRosterEntry,
   type ProviderRecord,
   providerBindingsOf,
+  runsOnKeysOnly,
 } from '@usagii/shared';
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from 'solid-js';
 import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
@@ -106,12 +107,6 @@ function toRow(
   const inWsl = wslOnly && wslVersion !== undefined;
   const installed = own || inWsl || entryInstalled(entry);
   const custom = manifest.harnessId.startsWith('custom:');
-  // One with a sign-in of its own takes a key as an extra, so it keeps that button.
-  const endpoint = manifest.customEndpoint;
-  const usesKeys =
-    endpoint !== undefined &&
-    !manifest.models?.length &&
-    (manifest.requiresVendorLogin === true || 'configContent' in endpoint);
   return {
     id: manifest.harnessId,
     name: manifest.displayName,
@@ -120,7 +115,7 @@ function toRow(
     args: manifest.acpArgs.join(' '),
     version: (inWsl ? wslVersion : manifest.certification.verifiedVersion) ?? '',
     custom,
-    usesKeys,
+    usesKeys: runsOnKeysOnly(manifest),
     wslOnly,
     ...(manifest.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
     statusKind: inWsl ? 'ready' : statusKindFor(entry, installed),

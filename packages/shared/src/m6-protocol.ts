@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
+import { KIMI_AND_QWEN_PROVIDERS, PROVIDER_SEARCH_ALIASES } from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -78,6 +79,9 @@ export const OPENROUTER_BASE_URLS = {
   openai: 'https://openrouter.ai/api/v1',
   anthropic: 'https://openrouter.ai/api',
 } as const;
+/** OpenRouter serves both OpenAI styles under one address. */
+export const openRouterBaseUrl = (style: z.infer<typeof providerApiStyleSchema>): string =>
+  OPENROUTER_BASE_URLS[style === 'anthropic' ? 'anthropic' : 'openai'];
 export const OPENROUTER_MODELS_ENDPOINT = '/api/v1/models';
 
 /** One manually-entered (or fetched) model id of an endpoint, with optional metadata and capabilities. */
@@ -395,43 +399,7 @@ export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
   'openrouter',
 ]);
 
-export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  anthropic: ['claude', 'claude api', 'claude subscription', 'claude code'],
-  'claude-subscription': ['anthropic', 'anthropic subscription', 'claude code'],
-  openai: ['chatgpt', 'chatgpt subscription', 'gpt', 'codex'],
-  'chatgpt-subscription': ['openai', 'openai subscription', 'codex', 'gpt'],
-  google: ['gemini', 'gemini api', 'gemini ai plan', 'antigravity'],
-  'gemini-subscription': ['google', 'google subscription', 'gemini subscription', 'antigravity'],
-  xai: ['grok', 'grok api', 'grok subscription', 'grok build'],
-  'grok-subscription': ['xai', 'xai subscription', 'grok build'],
-  muse: [
-    'meta',
-    'meta model api',
-    'muse api',
-    'muse spark',
-    'muse wonder',
-    'muse ember',
-    'muse code',
-  ],
-  'muse-subscription': ['meta', 'meta subscription', 'muse', 'muse code', 'muse spark'],
-  'github-copilot': ['copilot', 'copilot subscription', 'github'],
-  'opencode-go': ['opencode', 'opencode subscription'],
-  tokenharbor: ['token harbor'],
-  openkodo: ['open kodo'],
-  'experiential-labs': ['experiential', 'experiential labs', 'explabs', 'xplabs'],
-  zai: ['z.ai', 'glm', 'zhipu', 'glm agent'],
-  'zai-coding': ['z.ai', 'glm', 'zhipu', 'glm agent', 'coding plan'],
-  minimax: ['minimax code', 'mcode'],
-  poolside: ['pool'],
-  gitlab: ['duo', 'gitlab duo'],
-  bob: ['ibm', 'ibm bob', 'bob shell'],
-  autohand: ['autohand code', 'fantail'],
-  moonshot: ['kimi', 'kimi api', 'moonshot'],
-  'kimi-coding': ['moonshot', 'kimi code', 'coding plan'],
-  alibaba: ['qwen', 'dashscope', 'model studio', 'bailian', 'qwen code'],
-  bedrock: ['aws', 'amazon'],
-  vertex: ['gcp', 'google cloud'],
-});
+export { PROVIDER_SEARCH_ALIASES };
 
 /** Matches a provider against a user search query using displayName, providerId, and hidden aliases. */
 export function matchesProviderSearch(
@@ -907,57 +875,7 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  providerRecordSchema.parse({
-    providerId: 'moonshot',
-    displayName: 'Moonshot AI',
-    kind: 'builtin',
-    compatibility: 'openai-compatible',
-    baseUrl: 'https://api.moonshot.ai/v1',
-    modelsEndpoint: '/v1/models',
-    accessMode: 'api_key',
-    accountAlias: 'Moonshot AI API',
-    enabled: false,
-    available: true,
-    unavailableReason: null,
-    apiStyle: 'openai',
-    useWith: 'kimi-code',
-    useWiths: ['kimi-code'],
-    updatedAt: 0,
-  }),
-  providerRecordSchema.parse({
-    providerId: 'kimi-coding',
-    displayName: 'Kimi Coding Plan',
-    kind: 'builtin',
-    compatibility: 'openai-compatible',
-    baseUrl: 'https://api.kimi.ai/coding/v1',
-    modelsEndpoint: '/coding/v1/models',
-    accessMode: 'api_key',
-    accountAlias: 'Kimi Coding Plan API',
-    enabled: false,
-    available: true,
-    unavailableReason: null,
-    apiStyle: 'openai',
-    useWith: 'kimi-code',
-    useWiths: ['kimi-code'],
-    updatedAt: 0,
-  }),
-  providerRecordSchema.parse({
-    providerId: 'alibaba',
-    displayName: 'Alibaba Qwen',
-    kind: 'builtin',
-    compatibility: 'openai-compatible',
-    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
-    modelsEndpoint: '/compatible-mode/v1/models',
-    accessMode: 'api_key',
-    accountAlias: 'Alibaba Cloud Model Studio API',
-    enabled: false,
-    available: true,
-    unavailableReason: null,
-    apiStyle: 'openai',
-    useWith: 'qwen-code',
-    useWiths: ['qwen-code'],
-    updatedAt: 0,
-  }),
+  ...KIMI_AND_QWEN_PROVIDERS.map((provider) => providerRecordSchema.parse(provider)),
   providerRecordSchema.parse({
     providerId: 'bedrock',
     displayName: 'Amazon Bedrock',

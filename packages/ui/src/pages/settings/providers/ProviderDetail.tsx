@@ -44,7 +44,7 @@ import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
-import { ApiFormatRow, FormatNameRow, fallbackHarness, formatNameError } from './ProviderForms';
+import { fallbackHarness, SavedFormat } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
 import {
   type Account,
@@ -120,8 +120,6 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
       await run(props.session.renameProvider(plan.providerId, next));
   };
 
-  /** Custom was picked, but it is saved only once the format has a name. */
-  const [namingFormat, setNamingFormat] = createSignal(false);
   const saveEndpoint = (change: {
     readonly baseUrl?: string;
     readonly apiStyle?: ProviderApiStyle;
@@ -220,24 +218,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
                 validate={(value) => addressError(t, value)}
                 onSave={(baseUrl) => void saveEndpoint({ baseUrl })}
               />
-              <ApiFormatRow
-                value={namingFormat() ? 'custom' : record().apiStyle}
-                onChange={(apiStyle) => {
-                  const custom = apiStyle === 'custom';
-                  setNamingFormat(custom && record().apiStyle !== 'custom');
-                  if (!custom && apiStyle !== record().apiStyle) void saveEndpoint({ apiStyle });
-                }}
-              />
-              <Show when={namingFormat() || record().apiStyle === 'custom'}>
-                <FormatNameRow
-                  value={record().apiFormat ?? ''}
-                  validate={(value) => formatNameError(t, value)}
-                  onSave={(apiFormat) => {
-                    setNamingFormat(false);
-                    void saveEndpoint({ apiStyle: 'custom', apiFormat });
-                  }}
-                />
-              </Show>
+              <SavedFormat record={record()} onSave={(change) => void saveEndpoint(change)} />
               <FieldRow
                 label={t('providersPage.path.label')}
                 description={t('providersPage.path.info')}
