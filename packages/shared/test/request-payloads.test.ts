@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { decodeMessage, PROTOCOL_VERSION } from '../src/index';
+import { decodeMessage, PROTOCOL_VERSION, ProtocolError } from '../src/index';
 
 interface PayloadCase {
   readonly type: string;
@@ -24,11 +24,13 @@ function decode(type: string, payload: unknown): unknown {
   return decodeMessage(JSON.stringify({ v: PROTOCOL_VERSION, id: 'm1', type, payload }));
 }
 
+/** Only the decoder's own rejection counts as "not accepted"; any other error fails the test. */
 function accepts(type: string, payload: unknown): boolean {
   try {
     decode(type, payload);
     return true;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof ProtocolError) || error.code !== 'malformed') throw error;
     return false;
   }
 }
