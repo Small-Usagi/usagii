@@ -45,6 +45,12 @@ export interface GlassPopoverProps {
    */
   readonly padding?: 'default' | 'compact';
   /**
+   * Who scrolls. `'surface'` (default) lets the card itself scroll when its content is taller than
+   * the room it has. `'content'` keeps the card still and leaves scrolling to a list inside it, whose
+   * floating scrollbar sits on the card's end edge: the card clips and drops its end inset.
+   */
+  readonly scroll?: 'surface' | 'content';
+  /**
    * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
    * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
    * (`14 - 6 - 1 = 7px`). The radius context is published either way, so a child with
@@ -205,6 +211,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         data-shadow={props.shadow ? 'true' : undefined}
         data-width={props.width}
         data-padding={props.padding === 'compact' ? 'compact' : undefined}
+        data-scroll={props.scroll === 'content' ? 'content' : undefined}
         data-glide={props.glide ? 'true' : undefined}
         data-placement={props.placement ?? 'down'}
         data-align={props.align === 'end' ? 'end' : 'start'}

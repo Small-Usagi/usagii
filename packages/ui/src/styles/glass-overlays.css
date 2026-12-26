@@ -749,3 +749,13 @@
 .ura-custom-scrollbar-thumb:active {
   opacity: 0.95;
 }
+
+/* GlassPopover scroll="content": the card stays still and a list inside it scrolls, its floating
+   scrollbar on the card's end edge. */
+[data-popover-surface="true"][data-scroll="content"].rounded-floating,
+[data-popover-surface="true"][data-scroll="content"].rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  overflow: hidden;
+  padding-inline-end: 0;
+}

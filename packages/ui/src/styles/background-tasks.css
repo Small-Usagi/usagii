@@ -35,11 +35,6 @@
 
 /* The card itself never scrolls: it gives the list whatever height it has, and the list scrolls
    inside it. Its end padding moves onto the list so the scrollbar can sit on the card's edge. */
-.ura-bg-tasks-popover {
-  overflow: hidden;
-  padding-inline-end: 0;
-}
-
 .ura-bg-tasks-panel {
   display: flex;
   flex: 0 1 auto;
@@ -53,7 +48,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  /* The card has no end padding here (see .ura-bg-tasks-popover), so the head carries it. */
+  /* The card has no end padding here (the popover's scroll="content"), so the head carries it. */
   padding: 2px calc(var(--ura-space-2) + var(--ura-space-1)) 6px var(--ura-space-2);
   font-size: var(--ura-type-caption);
   font-weight: var(--ura-label-weight);

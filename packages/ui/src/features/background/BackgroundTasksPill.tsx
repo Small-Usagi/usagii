@@ -191,7 +191,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
           align="end"
           width="md"
           openMotion="dropdown"
-          class="ura-bg-tasks-popover"
+          scroll="content"
           anchorEl={() => anchorRef}
         >
           <div class="ura-bg-tasks-panel">
