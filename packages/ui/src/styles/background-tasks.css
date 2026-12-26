@@ -54,13 +54,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The list scrolls under the panel's own padding, so its scrollbar sits on the panel's right edge
+   like the session list's, not inside the rows. */
+.ura-bg-tasks-scroll {
+  min-height: 0;
+  margin-inline-end: calc(-1 * var(--ura-r-pad, 12px));
+}
+
 .ura-bg-tasks-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   max-height: min(360px, 60vh);
   margin: 0;
-  padding: 0;
+  padding: 0 var(--ura-r-pad, 12px) 0 0;
   overflow-y: auto;
   list-style: none;
 }

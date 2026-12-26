@@ -103,3 +103,100 @@ export function animateOriginBloom(el: HTMLElement, options: OriginBloomOptions)
   });
   return handle;
 }
+
+/** Options for {@link animateOriginMorph}. */
+export interface OriginMorphOptions {
+  /** `true` morphs out of the trigger, `false` morphs back into it (styles kept for retained exit DOM). */
+  readonly open: boolean;
+  /** Element or rect the surface morphs out of. Without one it falls back to {@link animateOriginBloom}. */
+  readonly trigger?: Element | BloomRect;
+  readonly spring?: SpringPresetName;
+}
+
+const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
+
+/**
+ * The surface's clip and offset that make it read as its trigger: a band of the trigger's height and
+ * horizontal span, rounded like a pill, drawn over the trigger itself.
+ */
+export function morphFromTrigger(
+  trigger: BloomRect,
+  surface: BloomRect,
+  surfaceRadius: string,
+): {
+  readonly from: { clipPath: string; transform: string };
+  readonly to: { clipPath: string; transform: string };
+} {
+  const height = Math.min(trigger.height, surface.height);
+  const left = Math.max(0, Math.min(trigger.left - surface.left, surface.width - 1));
+  const right = Math.max(
+    0,
+    Math.min(
+      surface.left + surface.width - (trigger.left + trigger.width),
+      surface.width - left - 1,
+    ),
+  );
+  // Below the trigger, the band is the surface's top edge; above it, its bottom edge.
+  const below = trigger.top + trigger.height / 2 <= surface.top + surface.height / 2;
+  const top = below ? 0 : surface.height - height;
+  const bottom = below ? surface.height - height : 0;
+  const dy = below
+    ? trigger.top - surface.top
+    : trigger.top + trigger.height - (surface.top + surface.height);
+  return {
+    from: {
+      clipPath: `inset(${px(top)} ${px(right)} ${px(bottom)} ${px(left)} round ${px(height / 2)})`,
+      transform: `translateY(${px(dy)})`,
+    },
+    to: {
+      clipPath: `inset(0px 0px 0px 0px round ${surfaceRadius})`,
+      transform: 'translateY(0px)',
+    },
+  };
+}
+
+/**
+ * @primitive animateOriginMorph
+ * @invariants
+ * - The surface grows out of its trigger's own shape: a clip that starts as a pill over the trigger opens
+ *   to the surface's rounded box while the surface slides into place, and closing runs the same path back.
+ * - Both directions use the `popover` spring (unless `spring` is given) and continue from current values when reversed.
+ * - Open settles by clearing inline styles; close keeps the end state for exit DOM still mounted.
+ * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
+ * @consumers `PopoverPortal` (`bloomMotion="morph"`), `GlassPopover` (`openMotion="morph"`)
+ */
+export function animateOriginMorph(el: HTMLElement, options: OriginMorphOptions): MotionHandle {
+  const triggerRect = options.trigger
+    ? 'getBoundingClientRect' in options.trigger
+      ? options.trigger.getBoundingClientRect()
+      : options.trigger
+    : undefined;
+  if (!triggerRect || triggerRect.width <= 0 || triggerRect.height <= 0) {
+    return animateOriginBloom(el, options);
+  }
+  const radius =
+    typeof getComputedStyle === 'function'
+      ? getComputedStyle(el).borderTopLeftRadius || '14px'
+      : '14px';
+  const { from, to } = morphFromTrigger(triggerRect, el.getBoundingClientRect(), radius);
+  const spring = options.spring ?? 'popover';
+  return options.open
+    ? motionAnimate(
+        el,
+        {
+          opacity: [0.25, 1],
+          clipPath: [from.clipPath, to.clipPath],
+          transform: [from.transform, to.transform],
+        },
+        { spring, interruptFromCurrent: true },
+      )
+    : motionAnimate(
+        el,
+        {
+          opacity: [1, 0],
+          clipPath: [to.clipPath, from.clipPath],
+          transform: [to.transform, from.transform],
+        },
+        { spring, settle: 'keep', interruptFromCurrent: true },
+      );
+}

@@ -108,6 +108,15 @@ describe('kit Inspector pages', () => {
     // Only running commands can be stopped.
     expect(view.getAllByRole('button', { name: 'Stop command' })).toHaveLength(2);
     expect(view.getAllByRole('button', { name: 'Open in terminal' })).toHaveLength(3);
+    // The list scrolls inside a frame with the app's floating scrollbar, at the panel's edge.
+    expect(
+      document.body.querySelector(
+        '.ura-bg-tasks-scroll > .ura-bg-tasks-list.ura-scrollbar-viewport',
+      ),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('.ura-bg-tasks-scroll > .ura-scrollbar-track'),
+    ).not.toBeNull();
     // The list has no footer row any more.
     expect(view.queryByRole('button', { name: /^Open terminal$/ })).toBeNull();
 

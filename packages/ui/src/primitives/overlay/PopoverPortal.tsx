@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import {
   animateOriginBloom,
+  animateOriginMorph,
   canAnimate,
   type MotionHandle,
   motionAnimate,
@@ -118,6 +119,11 @@ export interface PopoverPortalProps {
   readonly bloom?: PopoverBloom;
   /** Optional spring preset for the open bloom (defaults to `'popover'`). */
   readonly bloomSpring?: SpringPresetName;
+  /**
+   * How the retained bloom moves: `'scale'` (default) grows the panel from its anchor, `'morph'`
+   * reshapes the anchor itself into the panel and back ({@link animateOriginMorph}).
+   */
+  readonly bloomMotion?: 'scale' | 'morph';
   /**
    * Opt-in glide for a surface shared by many anchors (a hover card over list rows): while it stays open,
    * moving to another anchor, or a size change that moves it, slides the panel from where it was drawn
@@ -599,6 +605,15 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   let bloomPanel: HTMLElement | undefined;
   let bloomOpen: boolean | undefined;
+  // Closing reads the anchor too: it may have moved since the open.
+  const runBloom = (panel: HTMLElement, open: boolean) =>
+    props.bloomMotion === 'morph'
+      ? animateOriginMorph(panel, {
+          open,
+          trigger: props.anchorEl?.(),
+          spring: open ? props.bloomSpring : undefined,
+        })
+      : animateOriginBloom(panel, open ? { open, spring: props.bloomSpring } : { open });
   let pendingBloomObserver: MutationObserver | undefined;
 
   const cancelPendingBloom = (): void => {
@@ -644,14 +659,14 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
               if (panel.getAttribute('data-webview-pending') === 'true') return;
               cancelPendingBloom();
               if (bloomPanel === panel && bloomOpen === true && panel.isConnected) {
-                animateOriginBloom(panel, { open: true, spring: props.bloomSpring });
+                runBloom(panel, true);
               }
             });
             obs.observe(panel, { attributes: true, attributeFilter: ['data-webview-pending'] });
             pendingBloomObserver = obs;
             return;
           }
-          animateOriginBloom(panel, { open: true, spring: props.bloomSpring });
+          runBloom(panel, true);
           return;
         }
         const token = driver.beginExit();
@@ -660,7 +675,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
           return;
         }
         setBloomExiting(panel, true);
-        const handle = animateOriginBloom(panel, { open: false });
+        const handle = runBloom(panel, false);
         void handle.finished.then(
           () => driver.finishExit(token),
           () => driver.finishExit(token),

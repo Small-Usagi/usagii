@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
+import { FloatingScrollbar } from '../../components/primitives/FloatingScrollbar';
 import { ErrorIcon, usePrimitiveTranslate } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { IconButton } from '../../primitives/controls/IconButton';
@@ -96,6 +97,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen === true));
   let anchorRef: HTMLDivElement | undefined;
+  let listEl: HTMLUListElement | undefined;
 
   const byId = createMemo(() => new Map(props.commands.map((cmd) => [cmd.id, cmd] as const)));
   // Keyed by id: live output replaces command objects, and an identity-keyed list would remount rows.
@@ -186,6 +188,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
           placement="down"
           align="end"
           width="md"
+          openMotion="morph"
           anchorEl={() => anchorRef}
         >
           <div class="ura-bg-tasks-panel">
@@ -193,23 +196,32 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
               <span>{t('chat.background.heading')}</span>
               <span class="ura-bg-tasks-head-count">{props.commands.length}</span>
             </div>
-            <ul class="ura-bg-tasks-list" aria-label={t('chat.background.heading')}>
-              <For each={ids()}>
-                {(id) => (
-                  <Show when={byId().get(id)}>
-                    {(cmd) => (
-                      <BackgroundTaskRow
-                        command={cmd()}
-                        now={now()}
-                        tailLines={props.tailLines ?? 6}
-                        onStop={props.onStop}
-                        onOpenInTerminal={props.onOpenInTerminal}
-                      />
-                    )}
-                  </Show>
-                )}
-              </For>
-            </ul>
+            <div class="ura-bg-tasks-scroll ura-scrollbar-frame">
+              <ul
+                ref={(el) => {
+                  listEl = el;
+                }}
+                class="ura-bg-tasks-list ura-scrollbar-viewport"
+                aria-label={t('chat.background.heading')}
+              >
+                <For each={ids()}>
+                  {(id) => (
+                    <Show when={byId().get(id)}>
+                      {(cmd) => (
+                        <BackgroundTaskRow
+                          command={cmd()}
+                          now={now()}
+                          tailLines={props.tailLines ?? 6}
+                          onStop={props.onStop}
+                          onOpenInTerminal={props.onOpenInTerminal}
+                        />
+                      )}
+                    </Show>
+                  )}
+                </For>
+              </ul>
+              <FloatingScrollbar viewport={() => listEl} watch={() => ids().length} />
+            </div>
           </div>
         </GlassPopover>
       </div>
