@@ -153,8 +153,15 @@ export function classifyClipboardError(text: string): ClassifiedError | null {
 /** Lists worktree files with one of `names` (honouring ignore files) within the time budget. */
 export type FindFilesFn = (root: string, names: readonly string[]) => Promise<readonly string[]>;
 
-/** Filters by name here: ripgrep's `--glob` would override the ignore files. */
-export const findFilesWithRipgrep: FindFilesFn = async (root, names) => {
+/**
+ * Filters by name here: ripgrep's `--glob` would override the ignore files. Finds nothing when
+ * ripgrep takes longer than `timeoutMs`.
+ */
+export const findFilesWithRipgrep = async (
+  root: string,
+  names: readonly string[],
+  timeoutMs = RG_TIMEOUT_MS,
+): Promise<readonly string[]> => {
   const rg = ToolManager.resolveRipgrep();
   if (!rg) return [];
   try {
@@ -164,7 +171,7 @@ export const findFilesWithRipgrep: FindFilesFn = async (root, names) => {
       stdout: 'pipe',
       stderr: 'ignore',
       windowsHide: true,
-      signal: AbortSignal.timeout(RG_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const out = await new Response(child.stdout).text();
     if ((await child.exited) !== 0) return [];
