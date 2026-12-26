@@ -281,7 +281,7 @@ export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeId, ThemeColorMap>> = {
   'usagii-dark': {
     '--ura-bg-canvas': '#131214',
     '--ura-bg-surface': '#0D0C0E',
-    '--ura-bg-elevated': '#1D1C20',
+    '--ura-bg-elevated': '#1A191D',
     '--ura-bg-subtle': '#17161A',
     '--ura-surface-frosted-bg': '#131214EF',
     '--ura-glass-floating-bg': '#17161A8A',

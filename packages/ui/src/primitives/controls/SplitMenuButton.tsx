@@ -47,7 +47,8 @@ const HALF_CLASS =
  * - One borderless tonal `9999px` pill (`width: fit-content`) split in two: the primary action (left, icon-only or `textLabel`) runs the default;
  *   the joined chevron (right) opens an origin-blooming `<GlassPopover role="menu" />` of alternatives.
  * - The menu is hidden when there are no items; the primary action still works.
- * - The halves share one elevated pill surface divided by a soft inset hairline (`.ura-split-menu`).
+ * - The halves sit inside one tonal pill (`.ura-split-menu`, 2px inset) as two segments with a 2px gap and small 6px inner
+ *   corners, so they read as one control with two parts; each half lights on its own on hover, the chevron while open.
  * - A direct `.ura-btn-visual` child owns the elevated surface and receives the shared `data-press-mode="surface"` shrink; the content of both halves shrinks with it while the native buttons stay stationary.
  * - Supports optional `section` dividers and `checked` toggle rows without leaking domain concepts.
  * @consumers Terminal "new terminal" + profile picker (`features/terminal`), File Preview "Open | v" desktop-app picker, future browser/composer split actions
@@ -83,7 +84,7 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
         class={cn(
           HALF_CLASS,
           isLabeled()
-            ? 'h-8 ps-3 pe-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-s-pill'
+            ? 'ps-3 pe-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-s-pill'
             : 'ura-pane-bar-btn ura-icon-btn p-0 rounded-s-pill',
           props.items.length === 0 && 'rounded-e-pill',
         )}
@@ -104,11 +105,7 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
           data-ripple={!props.disabled ? 'true' : undefined}
           disabled={props.disabled}
           onClick={() => setOpen((prev) => !prev)}
-          class={cn(
-            HALF_CLASS,
-            'ura-split-menu-chevron relative rounded-e-pill',
-            isLabeled() && 'h-8 w-8',
-          )}
+          class={cn(HALF_CLASS, 'ura-split-menu-chevron relative rounded-e-pill')}
         >
           <ChevronDown
             rotating

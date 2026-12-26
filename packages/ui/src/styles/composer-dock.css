@@ -58,7 +58,7 @@
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   border-block-end: 0;
   border-radius: var(--ura-cmp-plan-radius) var(--ura-cmp-plan-radius) 0 0;
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
   background-clip: padding-box;
   corner-shape: superellipse(1.35);
   color: var(--ura-fg-secondary);
@@ -398,6 +398,15 @@
 .ura-chat-context-ring {
   width: var(--ura-chat-context-size);
   height: var(--ura-chat-context-size);
+}
+
+/* Stop: the same neutral disc as Send, holding a small filled rounded square, so a running turn
+   reads as "can stop" rather than as an error. */
+.ura-chat-stop-glyph {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
 }
 
 .ura-chat-send:disabled {

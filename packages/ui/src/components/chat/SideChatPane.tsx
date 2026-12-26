@@ -35,11 +35,8 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { Button } from '../../primitives/controls/Button';
+import { Button, ChatBubble, IconButton, InlineAlert, SmartScrollArea } from '../../primitives';
 import { createFileDropTarget } from '../../primitives/controls/file-drop';
-import { IconButton } from '../../primitives/controls/IconButton';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
-import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import {
   Check,
   ChevronDown,
@@ -1105,7 +1102,7 @@ function SideChatTurnView(props: {
   return (
     <article class="ura-sidechat-turn">
       <div class="ura-chat-user">
-        <div class="ura-chat-user-bubble">
+        <ChatBubble class="ura-chat-user-bubble">
           <For each={props.turn.parts.filter((part) => part.kind === 'image')}>
             {(part) => (
               <MessageImage
@@ -1116,7 +1113,7 @@ function SideChatTurnView(props: {
             )}
           </For>
           <MessageText text={props.prompt} references={sentReferences(props.turn.prompt)} />
-        </div>
+        </ChatBubble>
         <Show when={startedTime()}>
           {(time) => <span class="ura-chat-user-meta ura-chat-user-time">{time()}</span>}
         </Show>

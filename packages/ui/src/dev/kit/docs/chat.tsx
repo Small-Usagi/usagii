@@ -519,7 +519,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The composer's one action button. Idle it is a dark Send pill that turns accent on hover, disabled while the draft is empty. While a turn runs it becomes a red Stop, or, once the draft has text, an accent Steer or Queue button.",
+      "The composer's one action button. Idle it is a dark Send pill that turns accent on hover, disabled while the draft is empty. While a turn runs it becomes Stop, a red square on a soft neutral disc, or, once the draft has text, an accent Steer or Queue button.",
     guidelines: {
       doUse: [
         'Let the composer drive it: it switches between Send, Stop, Steer and Queue from the session state.',
@@ -527,7 +527,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       ],
       avoid: [
         'Adding a second send or stop button next to it.',
-        'Restyling Stop; the red tone is how people find it mid-turn.',
+        "Restyling Stop: its red square (the theme's error colour) is how people find it mid-turn.",
       ],
     },
     importStatement:
