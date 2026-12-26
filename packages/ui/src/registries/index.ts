@@ -19,13 +19,11 @@ export {
   type BottomPaneRegistration,
   type BottomPaneRegistry,
   BUILT_IN_BOTTOM_PANE_KINDS,
-  type BuiltInBottomPaneKind,
   bottomPaneRegistry,
   createBottomPaneRegistry,
 } from './bottomPaneRegistry';
 export {
   BUILT_IN_DRAWER_IDS,
-  type BuiltInDrawerId,
   createDrawerRegistry,
   type DrawerComponentProps,
   type DrawerId,
@@ -35,7 +33,6 @@ export {
 } from './drawerRegistry';
 export {
   BUILT_IN_INLINE_BLOCK_KINDS,
-  type BuiltInInlineBlockKind,
   createInlineBlockRegistry,
   type InlineBlockComponentProps,
   type InlineBlockKind,
@@ -56,7 +53,6 @@ export {
 } from './mentionRegistry';
 export {
   BUILT_IN_MODAL_IDS,
-  type BuiltInModalId,
   createModalRegistry,
   type ModalComponentProps,
   type ModalId,
@@ -68,7 +64,6 @@ export {
 } from './modalRegistry';
 export {
   BUILT_IN_PANE_KINDS,
-  type BuiltInPaneKind,
   createPaneRegistry,
   type PaneComponentProps,
   type PaneKind,
@@ -86,7 +81,6 @@ export {
 } from './rightPaneRegistry';
 export {
   createSettingsRegistry,
-  type SettingsGroup,
   type SettingsRegistry,
   type SettingsSearchEntry,
   type SettingsSearchHit,
@@ -105,8 +99,6 @@ export {
 } from './slashCommandRegistry';
 export {
   createTerminalProfileRegistry,
-  type TerminalProfileKey,
-  type TerminalProfileRegistration,
   type TerminalProfileRegistry,
 } from './terminalProfileRegistry';
 export {

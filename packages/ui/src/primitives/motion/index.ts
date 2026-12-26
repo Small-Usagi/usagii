@@ -19,7 +19,7 @@ export {
   stopMotionProps,
   trackLayoutMotion,
 } from './animate';
-export { BounceDots, type BounceDotsProps } from './BounceDots';
+export { BounceDots } from './BounceDots';
 export {
   animateOriginBloom,
   animateOriginDropdown,
@@ -43,7 +43,7 @@ export {
   type CollapseProps,
 } from './Collapse';
 export { createFlipList, FLIP_ITEM_ATTR, type FlipListOptions } from './flip';
-export { LiveStatusPill, type LiveStatusPillProps } from './LiveStatusPill';
+export { LiveStatusPill } from './LiveStatusPill';
 export { OrbitalIconSpinner, type OrbitalIconSpinnerProps } from './OrbitalIconSpinner';
 export { createPacedText } from './paced-text';
 export {
