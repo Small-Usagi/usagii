@@ -122,7 +122,9 @@ Orca's launch settings (`stablyai/orca`) and the vendors' source or documentatio
 
 The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
 
-Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
+Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
+
+`kiro-cli` only has a Windows installer, so it can't live in Usagii's own folder. **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessSetupGuide.tsx`, `SETUP_GUIDES`) runs Kiro's own install script in a terminal and then `kiro-cli login`. Usagii finds it in its install folders without a restart, reads the sign-in from `kiro-cli whoami`, and offers the same script as an update below 3.1.0. Kiro updates itself; users remove it in Windows. This was tested with stand-in programs, not with a real Kiro.
 
 ### Harnesses Inside WSL
 

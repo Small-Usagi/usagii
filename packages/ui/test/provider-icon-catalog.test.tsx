@@ -5,6 +5,7 @@ import { BUILTIN_HARNESS_MANIFESTS, BUILTIN_PROVIDERS } from '@usagii/shared';
 import {
   getHarnessCliCommands,
   getHarnessIconSpec,
+  getWslHarnessCommands,
   HARNESS_ICON_CATALOG,
   wslCommand,
 } from '../src/lib/harness-icon-catalog';
@@ -141,6 +142,15 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('glm-acp-agent').connect).toBeUndefined();
     expect(getHarnessCliCommands('deepagents').connect).toBeUndefined();
 
+    // Typed into whatever shell the user has, so nothing in it may mean something to one of them.
+    for (const command of Object.values(getHarnessCliCommands('kiro-cli'))) {
+      expect(command).toMatch(/^powershell -NoProfile -Command "[^"$`]+"$/);
+    }
+    expect(getWslHarnessCommands('kiro-cli')).toEqual({
+      install: 'curl -fsSL https://cli.kiro.dev/install | bash',
+      connect: 'kiro-cli login',
+      disconnect: 'kiro-cli logout',
+    });
     // Adapter installs also install the vendor CLI their Connect command runs.
     expect(getHarnessCliCommands('claude-code').install?.split(' ')).toContain(
       '@anthropic-ai/claude-code',

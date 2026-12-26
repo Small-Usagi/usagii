@@ -17,6 +17,7 @@ function rosterEntry(
   id: string,
   name: string,
   state: 'available' | 'not_installed' | 'broken',
+  certification: object = {},
 ): HarnessRosterEntry {
   return {
     manifest: {
@@ -33,6 +34,7 @@ function rosterEntry(
               ? 'uncertified_build'
               : 'binary_not_found',
         verifiedVersion: state === 'available' ? '1.2.0' : null,
+        ...certification,
       },
       vendorDocsUrl: `https://example.com/${id}`,
       capabilities: { modelSelection: true, enforceableReadOnly: true },
@@ -42,7 +44,12 @@ function rosterEntry(
   } as unknown as HarnessRosterEntry;
 }
 
-function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = false) {
+function mount(
+  initialHidden: readonly string[] = [],
+  answers = true,
+  fxInWsl = false,
+  more: readonly HarnessRosterEntry[] = [],
+) {
   let changes = 0;
   const engine = fakeInstalls(
     ['claude-code', 'codex', 'goose'],
@@ -60,6 +67,7 @@ function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = 
     rosterEntry('aider', 'Aider', 'not_installed'),
     rosterEntry('fx', 'fx', 'not_installed'),
     rosterEntry('custom:mine', 'My agent', 'available'),
+    ...more,
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
     order: [],
@@ -258,6 +266,57 @@ describe('HarnessesPage', () => {
     expect(body).toContain('Usagii 1.0.0 (stable)');
     expect(body).toContain('WSL distro: none found\nfx: not found');
     expect(page.commands).toEqual([]);
+  });
+
+  describe('Kiro, which has its own installer', () => {
+    const open = async (certification: object) => {
+      const entry = rosterEntry('kiro-cli', 'Kiro CLI', 'not_installed', certification);
+      const page = mount([], true, false, [
+        { ...entry, manifest: { ...entry.manifest, minimumVersion: '3.1.0' } },
+      ]);
+      await settle();
+      return page;
+    };
+    const setUp = async (page: Awaited<ReturnType<typeof open>>) => {
+      fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+      await settle();
+      fireEvent.click(page.view.getByRole('button', { name: 'Set up Kiro CLI' }));
+      await settle();
+    };
+
+    test('installs and signs in with one button', async () => {
+      const page = await open({});
+      await setUp(page);
+      const text = page.view.container.textContent;
+      expect(text).toContain('Downloads about 450 MB');
+      expect(text).toContain('set the chat to Full access');
+      expect(text).not.toContain('GitHub');
+      expect(page.view.queryByRole('button', { name: 'Sign in to Kiro CLI' })).toBeNull();
+      fireEvent.click(page.view.getByRole('button', { name: 'Install Kiro CLI' }));
+      expect(page.commands).toHaveLength(1);
+      expect(page.commands[0]).toContain("irm 'https://cli.kiro.dev/install.ps1' | iex;");
+      expect(page.commands[0]).toEndWith('; kiro-cli login"');
+      expect(page.places).toEqual([undefined]);
+      expect(page.engine.calls).toEqual([]);
+    });
+
+    test('offers an update when the installed version is too old', async () => {
+      const page = await open({ blocker: 'version_unsupported', verifiedVersion: '2.9.0' });
+      await setUp(page);
+      expect(page.view.container.textContent).toContain(
+        'You have version 2.9.0. Usagii needs 3.1.0 or newer.',
+      );
+      fireEvent.click(page.view.getByRole('button', { name: 'Update Kiro CLI' }));
+      expect(page.commands[0]).toContain('install.ps1');
+    });
+
+    test('is listed as installed and signed out until the user signs in', async () => {
+      const page = await open({ blocker: 'auth_required', verifiedVersion: '3.14.0' });
+      expect(page.view.container.textContent).toContain('Signed out');
+      fireEvent.click(page.view.getByRole('button', { name: 'Sign in to Kiro CLI' }));
+      expect(page.commands[0]).not.toContain('install.ps1');
+      expect(page.commands[0]).toEndWith('; kiro-cli login"');
+    });
   });
 
   test('has no place to pick while no project is inside WSL', async () => {

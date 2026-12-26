@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { buildSafeChildEnv, isSecretEnvName } from '../acp/transport/process-tree';
 
 /**
@@ -147,6 +147,7 @@ export function resolveWindowsCliShim(
   const whichFn = options.whichFn ?? ((c) => Bun.which(c, { PATH: process.env.PATH ?? '' }));
   const existsFn = options.existsFn ?? existsSync;
   const platform = options.platform ?? process.platform;
+  const joinPath = platform === 'win32' ? win32.join : join;
   const home = options.userHome ?? options.baseEnv?.USERPROFILE ?? homedir();
 
   const checkHit = (hit: string | null): ResolvedCliShim | null => {
@@ -161,16 +162,26 @@ export function resolveWindowsCliShim(
   if (fromPath) return fromPath;
 
   if (options.harnessId === 'opencode' && candidate === 'opencode.exe') {
-    const ocBin = join(home, '.opencode', 'bin', 'opencode.exe');
+    const ocBin = joinPath(home, '.opencode', 'bin', 'opencode.exe');
     if (existsFn(ocBin)) return checkHit(ocBin);
   }
 
+  // Its installer's folders. The PATH it sets only reaches programs started later, and Usagii already runs.
+  if (options.harnessId === 'kiro-cli' && platform === 'win32') {
+    const local = options.baseEnv?.LOCALAPPDATA ?? joinPath(home, 'AppData', 'Local');
+    const shared = options.baseEnv?.ProgramFiles ?? options.baseEnv?.PROGRAMFILES;
+    for (const base of [local, shared]) {
+      const installed = base && joinPath(base, 'Kiro-Cli', 'kiro-cli.exe');
+      if (installed && existsFn(installed)) return checkHit(installed);
+    }
+  }
+
   if (platform === 'win32') {
-    const localBin = join(home, '.local', 'bin', candidate);
+    const localBin = joinPath(home, '.local', 'bin', candidate);
     if (existsFn(localBin)) return checkHit(localBin);
 
-    const appData = options.baseEnv?.APPDATA ?? join(home, 'AppData', 'Roaming');
-    const npmBin = join(appData, 'npm', candidate);
+    const appData = options.baseEnv?.APPDATA ?? joinPath(home, 'AppData', 'Roaming');
+    const npmBin = joinPath(appData, 'npm', candidate);
     if (existsFn(npmBin)) return checkHit(npmBin);
   }
 

@@ -85,6 +85,16 @@ export interface HarnessCliCommands {
   readonly disconnect?: string;
 }
 
+/** Works from every Windows shell, so it has no `$` or double quotes inside. */
+function inPowerShell(script: string): string {
+  return `powershell -NoProfile -Command "${script}"`;
+}
+
+/** Usagii's terminals keep the PATH Usagii started with, which misses a program installed since. */
+const NEW_PATH = `Set-Item Env:Path (${['Process', 'Machine', 'User']
+  .map((place) => `[Environment]::GetEnvironmentVariable('Path','${place}')`)
+  .join(', ')} -join ';')`;
+
 const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'claude-code': {
     install: 'npm install -g @agentclientprotocol/claude-agent-acp @anthropic-ai/claude-code',
@@ -167,7 +177,12 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'cline auth',
   },
   'kiro-cli': {
-    connect: 'kiro-cli login',
+    // Its script stops here when it fails, so the sign-in only opens after it worked.
+    install: inPowerShell(
+      `irm 'https://cli.kiro.dev/install.ps1' | iex; ${NEW_PATH}; kiro-cli login`,
+    ),
+    connect: inPowerShell(`${NEW_PATH}; kiro-cli login`),
+    disconnect: inPowerShell(`${NEW_PATH}; kiro-cli logout`),
   },
   amp: {
     // The adapter drives the Amp CLI, which must also be installed and signed in.
@@ -256,6 +271,9 @@ export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
   const commands = getHarnessCliCommands(harnessId);
   const key = canonicalHarnessIconId(harnessId);
   const install = Object.hasOwn(WSL_INSTALLS, key) ? WSL_INSTALLS[key] : commands.install;
+  if (key === 'kiro-cli') {
+    return { install, connect: 'kiro-cli login', disconnect: 'kiro-cli logout' };
+  }
   return { ...commands, install };
 }
 

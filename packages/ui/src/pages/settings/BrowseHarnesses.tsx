@@ -18,6 +18,7 @@ import { useProfiles } from '../../lib/profile-session';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
 import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
+import { SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
 import { createCards } from './shared/cards';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
@@ -33,7 +34,7 @@ export function countText(
 
 export const ON_WINDOWS = '';
 /** Harnesses whose own check tells whether they are signed in. */
-const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode']);
+const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
 
 export function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
   return [
@@ -66,7 +67,7 @@ export function BrowseHarnesses(props: {
   );
   /** What can be installed first, then what works here once installed by hand, then the rest. */
   const rank = (id: string): number =>
-    props.installs.of(id) ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
+    props.installs.of(id) || id in SETUP_GUIDES ? 0 : ACP_CERTIFIABLE_HARNESS_IDS.has(id) ? 1 : 2;
   const available = (): number => [...listed].filter((id) => props.installs.of(id)).length;
   const hits = createMemo(() => {
     const text = query().trim().toLowerCase();
@@ -93,6 +94,9 @@ export function BrowseHarnesses(props: {
       const unavailable = () => {
         if (!props.installs.loaded()) return '';
         if (WSL_GUIDES.has(id)) return t('harnessesPage.guide.row');
+        if (id in SETUP_GUIDES) {
+          return t('harnessesPage.setup.row', { size: `${SETUP_GUIDES[id]} MB` });
+        }
         if (row()?.wslOnly) return t('harnessesPage.install.needsWsl');
         return t(
           ACP_CERTIFIABLE_HARNESS_IDS.has(id)
@@ -113,7 +117,7 @@ export function BrowseHarnesses(props: {
         leading: () => <HarnessLogo harnessId={id} compact />,
         trailing: () => (
           <Switcher>
-            <Match when={WSL_GUIDES.has(id)}>
+            <Match when={WSL_GUIDES.has(id) || (id in SETUP_GUIDES && !signIn())}>
               <GuideButton
                 name={name}
                 onClick={() => {

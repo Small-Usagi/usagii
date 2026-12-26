@@ -39,7 +39,8 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
-import { HarnessWslGuide } from './HarnessWslGuide';
+import { HarnessSetupGuide } from './HarnessSetupGuide';
+import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
@@ -138,6 +139,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const [view, setView] = createSignal<View>('list');
   /** What the guide is about, and the distro picked on the install page, so going back keeps it. */
   const [guide, setGuide] = createSignal({ id: '', name: '', distro: ON_WINDOWS });
+  const inWsl = (): boolean => WSL_GUIDES.has(guide().id);
   const back = (): void => {
     setView(view() === 'guide' ? 'install' : 'list');
   };
@@ -150,8 +152,12 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       const current = view();
       if (current === 'guide') {
         return {
-          title: t('harnessesPage.guide.title', { name: guide().name }),
-          description: t('harnessesPage.guide.description'),
+          title: t(inWsl() ? 'harnessesPage.guide.title' : 'harnessesPage.setup.title', {
+            name: guide().name,
+          }),
+          description: t(
+            inWsl() ? 'harnessesPage.guide.description' : 'harnessesPage.setup.description',
+          ),
         };
       }
       return current === 'list'
@@ -292,14 +298,28 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
                 />
               }
             >
-              <HarnessWslGuide
-                harnessId={guide().id}
-                name={guide().name}
-                harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
-                distros={distrosOf(props.chat.harnesses())}
-                distro={guide().distro}
-                onRunCommand={props.onRunCommand}
-              />
+              <Show
+                when={inWsl()}
+                fallback={
+                  <HarnessSetupGuide
+                    harnessId={guide().id}
+                    name={guide().name}
+                    entry={props.session
+                      .harnesses()
+                      .find((entry) => entry.manifest.harnessId === guide().id)}
+                    onRunCommand={props.onRunCommand}
+                  />
+                }
+              >
+                <HarnessWslGuide
+                  harnessId={guide().id}
+                  name={guide().name}
+                  harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
+                  distros={distrosOf(props.chat.harnesses())}
+                  distro={guide().distro}
+                  onRunCommand={props.onRunCommand}
+                />
+              </Show>
             </Show>
           }
         >
@@ -721,7 +741,6 @@ function HarnessItem(props: {
   );
 }
 
-/** Never "0 more" when the engine simply didn't answer. */
 function CustomForm(props: {
   readonly rows: readonly HarnessRow[];
   readonly onAdd?: (harness: CustomAcpHarness) => Promise<void>;
