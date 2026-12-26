@@ -215,36 +215,19 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   autohand: {
     connect: 'autohand --login',
   },
-  'crow-cli': {
-    connect: 'crow-cli init',
-  },
+  // The next ones have no `connect`: they use a key from Settings > Providers.
   'glm-acp-agent': {
     install: 'npm install -g glm-acp-agent',
-    connect: 'glm-acp-agent --setup',
   },
   'minimax-code': {
     install: 'npm install -g @minimax-ai/code-acp',
-    connect: 'code-acp login',
-  },
-  'gitlab-duo': {
-    connect: 'duo',
   },
   bob: {
     install: 'npm install -g @ibm/bob',
-    connect: 'bob',
   },
   deepagents: {
-    // No sign-in: it only reads an API key from its environment.
-    install: 'npm install -g deepagents-acp',
-  },
-  poolside: {
-    connect: 'pool login',
-  },
-  vtcode: {
-    connect: 'vtcode',
-  },
-  stakpak: {
-    connect: 'stakpak',
+    // Its vendor libraries have to be next to it.
+    install: 'npm install -g deepagents-acp @langchain/anthropic @langchain/openai',
   },
 };
 

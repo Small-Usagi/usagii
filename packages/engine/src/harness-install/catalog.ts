@@ -140,7 +140,8 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   bob: { registryId: 'bob', packages: ['@ibm/bob'], bin: 'bob', approxMb: 140 },
   deepagents: {
     registryId: 'deepagents',
-    packages: ['deepagents-acp'],
+    // It loads the vendor's library by name when a chat starts, and doesn't bring any along.
+    packages: ['deepagents-acp', '@langchain/anthropic', '@langchain/openai'],
     bin: 'deepagents-acp',
     approxMb: 110,
   },

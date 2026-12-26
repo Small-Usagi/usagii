@@ -582,6 +582,8 @@ export const harnessSummarySchema = z.strictObject({
   supportsEffort: z.boolean(),
   /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
   customEndpointStyles: z.array(providerApiStyleSchema).max(2).default([]),
+  /** Single providers it can also use, by id (`endpointReach`). */
+  customEndpointProviders: z.array(itemId).max(32).optional(),
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
   /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */
   wsl: z

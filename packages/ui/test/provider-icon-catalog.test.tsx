@@ -56,6 +56,11 @@ describe('provider icon catalog', () => {
       'muse-subscription',
       'github-copilot',
       'opencode-go',
+      // These share the mark of the vendor's own harness.
+      'zai',
+      'zai-coding',
+      'minimax',
+      'gitlab',
     ]);
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
@@ -130,9 +135,10 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('copilot-cli').connect).toBe('copilot login');
     expect(getHarnessCliCommands('pi').connect).toBe('pi');
     expect(getHarnessCliCommands('autohand').connect).toBe('autohand --login');
-    expect(getHarnessCliCommands('crow-cli').connect).toBe('crow-cli init');
+    // Set up with a provider's key, so there is nothing to sign in to.
+    expect(getHarnessCliCommands('crow-cli').connect).toBeUndefined();
     // Bare, these two start an ACP server that waits forever.
-    expect(getHarnessCliCommands('glm-acp-agent').connect).toBe('glm-acp-agent --setup');
+    expect(getHarnessCliCommands('glm-acp-agent').connect).toBeUndefined();
     expect(getHarnessCliCommands('deepagents').connect).toBeUndefined();
 
     // Adapter installs also install the vendor CLI their Connect command runs.

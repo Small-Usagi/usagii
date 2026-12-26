@@ -327,6 +327,7 @@ async function main(): Promise<void> {
       blobStore,
       // Unfinished legacy rewind roots outlive a restart, so admission still sees them.
       legacyRewindRootsPath: join(dirname(path), 'legacy-rewind-roots.json'),
+      endpointFolder: join(dirname(path), 'harness-settings'),
       principalId,
       profileId,
       registry,

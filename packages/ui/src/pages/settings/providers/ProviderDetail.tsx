@@ -127,7 +127,10 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
   }): Promise<boolean> => {
     const current = record();
     const apiStyle = change.apiStyle ?? current.apiStyle;
-    const usable = keyHarnesses(props.session, apiStyle).map((option) => option.id);
+    const usable = keyHarnesses(props.session, {
+      providerId: current.providerId,
+      apiStyle,
+    }).map((option) => option.id);
     const kept =
       apiStyle === current.apiStyle
         ? [...providerBindingsOf(current)]
@@ -535,7 +538,7 @@ function KeyRow(props: ProviderDetailProps): JSX.Element {
   const checking = () => saving() || props.session.testingProviderId() === id();
   const result = () => props.session.testResults()[id()];
   const unused = () =>
-    !keyHarnesses(props.session, props.account.record.apiStyle).some((option) =>
+    !keyHarnesses(props.session, props.account.record).some((option) =>
       providerBindingsOf(props.account.record).includes(option.id),
     );
 
@@ -603,7 +606,8 @@ function KeyRow(props: ProviderDetailProps): JSX.Element {
                 <Match when={rejected(props.session, props.account)}>
                   <span class="ura-set-error-text">{t('providersPage.key.rejected')}</span>
                 </Match>
-                <Match when={result()?.ok === false}>
+                {/* 'unsupported': this vendor has nothing to ask, so all that is known is that the key is saved. */}
+                <Match when={result()?.ok === false && result()?.errorCode !== 'unsupported'}>
                   <span class="ura-set-error-text">{endpointError(t, result()?.errorCode)}</span>
                 </Match>
                 <Match
@@ -702,7 +706,7 @@ function KeyHarnesses(props: ProviderDetailProps & { readonly run: Run }): JSX.E
   const t = usePrimitiveTranslate();
   const record = () => props.account.record;
   const [saving, setSaving] = createSignal<string>();
-  const options = createMemo(() => keyHarnesses(props.session, record().apiStyle));
+  const options = createMemo(() => keyHarnesses(props.session, record()));
   const picked = createMemo(() =>
     providerBindingsOf(record()).filter((id) => options().some((option) => option.id === id)),
   );

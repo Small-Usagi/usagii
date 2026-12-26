@@ -11,6 +11,7 @@ import {
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
   type AutoVerifyResultPayload,
+  acceptsProvider,
   BROWSER_BRIDGE_TOOL_NAMES,
   type BrowserBridgeToolName,
   buildHarnessSessionConfig,
@@ -24,6 +25,7 @@ import {
   type CustomAcpHarness,
   DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
+  endpointReach,
   type HandoffRecord,
   type HarnessSummary,
   type HydratedMessagePart,
@@ -260,7 +262,7 @@ import {
 import type { BrowserAgentService, BrowserToolReply } from '../preview/browser-agent-service';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import type { ProcessRunner } from '../process/process-runner';
-import { buildEndpointLaunch, isLocalEndpoint } from '../providers/endpoint';
+import { applyEndpoint, isLocalEndpoint } from '../providers/endpoint';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from '../providers/key-store';
 import type { PlanAccessService } from '../providers/plan-access';
 import {
@@ -496,6 +498,8 @@ export interface DurableChatOptions {
   readonly approvalMode?: ApprovalMode;
   readonly approvalTimeoutMs?: number;
   readonly defaultWorktreeRoot?: string;
+  /** Holds the settings files that point some harnesses at a provider (`applyEndpoint`). */
+  readonly endpointFolder?: string;
   /**
    * Profile-local JSON file listing worktree roots with an unfinished legacy-only rewind, so turn
    * admission still sees a rewind in a descendant root after a restart (its progress lives under
@@ -1789,6 +1793,7 @@ export class DurableChatService implements ContextChatDelegate {
   private displayBatchSeq = 0;
   private readonly registry: HarnessRegistry;
   private readonly wslHarnesses: DurableChatOptions['wslHarnesses'];
+  private readonly endpointFolder: string;
   private registryHydrated: Promise<void> | undefined;
   private readonly switchingThreads = new Set<string>();
   private readonly approvalMode: ApprovalMode;
@@ -1838,6 +1843,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
     this.wslHarnesses = options.wslHarnesses;
+    this.endpointFolder = options.endpointFolder ?? join(tmpdir(), 'usagii-endpoints');
     this.approvalMode = options.approvalMode ?? 'ask';
     this.approvalTimeoutMs = options.approvalTimeoutMs;
     this.defaultWorktreeRoot = options.defaultWorktreeRoot;
@@ -6392,7 +6398,7 @@ export class DurableChatService implements ContextChatDelegate {
                     targetHarnessId,
                     targetProviderId ?? null,
                   );
-              await this.resolveLaunch(targetHarnessId, endpoint?.apiStyle, bound?.distro);
+              await this.resolveLaunch(targetHarnessId, endpoint, bound?.distro);
             } catch (err) {
               if (err instanceof AcpUnavailableError) {
                 throw new DurableChatError('harness_unavailable');
@@ -8082,24 +8088,24 @@ export class DurableChatService implements ContextChatDelegate {
     const plan = await this.resolvePlanPartner(harnessId, providerId, modelId);
     const endpoint = plan ? undefined : await this.resolveEndpoint('acp', harnessId, providerId);
     if (!plan && !endpoint) await this.assertSubscriptionHarnessEnabled(harnessId);
-    const resolved = this.registry.resolveLaunchable(harnessId, undefined, endpoint?.apiStyle);
+    const resolved = this.registry.resolveLaunchable(harnessId, undefined, endpoint);
     if (!mayRunUnasked(resolved, 'deny')) throw new DurableChatError('approvals_unsupported');
     const effort = choice.effort && choice.effort !== 'default' ? choice.effort : null;
     const controls: TurnControls = { modelId, effort, permission: 'read_only' };
     let launch = withTurnArgs(plan ? withPlanModelOption(resolved) : resolved, controls);
     let endpointEnv: Readonly<Record<string, string>> | undefined;
     if (endpoint) {
-      const built = buildEndpointLaunch(
-        launch.manifest,
+      const pointed = applyEndpoint(
+        launch,
         endpoint,
         this.keyStore.get(endpoint.providerId),
         modelId ?? endpoint.models[0]?.modelId ?? null,
         effort,
+        this.endpointFolder,
       );
-      if (built) {
-        endpointEnv = built.env;
-        launch = { ...launch, args: [...launch.args, ...built.args] };
-      }
+      if (!pointed) throw new DurableChatError('harness_unavailable');
+      endpointEnv = pointed.env;
+      launch = pointed.launch;
     }
     const folder = await mkdtemp(join(tmpdir(), 'usagii-summary-'));
     const options = {
@@ -9342,7 +9348,7 @@ export class DurableChatService implements ContextChatDelegate {
         throw new DurableChatError('harness_unavailable');
       }
       try {
-        launch = await this.resolveLaunch(harnessId, endpoint?.apiStyle, distro);
+        launch = await this.resolveLaunch(harnessId, endpoint, distro);
       } catch (err) {
         if (err instanceof AcpUnavailableError) {
           throw new DurableChatError('harness_unavailable');
@@ -9356,7 +9362,7 @@ export class DurableChatService implements ContextChatDelegate {
       if (!mayRunUnasked(launch, approvalModeForPermission(input.permission, this.approvalMode))) {
         throw new DurableChatError('approvals_unsupported');
       }
-      if (endpoint && !launch.manifest.customEndpoint?.styles.includes(endpoint.apiStyle)) {
+      if (endpoint && !acceptsProvider(endpointReach(launch.manifest.customEndpoint), endpoint)) {
         throw new DurableChatError('harness_unavailable');
       }
       if (!endpoint && !planLaunch) {
@@ -9574,12 +9580,12 @@ export class DurableChatService implements ContextChatDelegate {
   /** How to start a harness for a chat: in a WSL project that distro's own copy, else the Windows one. */
   private async resolveLaunch(
     harnessId: string,
-    endpointStyle: ProviderRecord['apiStyle'] | undefined,
+    endpoint: ProviderRecord | undefined,
     distro: string | null | undefined,
   ): Promise<LaunchResolution> {
     return distro && this.wslHarnesses
-      ? this.wslHarnesses.launch(distro, harnessId, endpointStyle)
-      : this.registry.resolveLaunchable(harnessId, undefined, endpointStyle);
+      ? this.wslHarnesses.launch(distro, harnessId, endpoint)
+      : this.registry.resolveLaunchable(harnessId, undefined, endpoint);
   }
 
   private toHarnessSummaries(): HarnessSummary[] {
@@ -9594,7 +9600,8 @@ export class DurableChatService implements ContextChatDelegate {
       isCustom: m.harnessId.startsWith('custom:'),
       supportsModel: m.cliArgs?.model !== undefined || m.sessionConfig?.model !== undefined,
       supportsEffort: m.cliArgs?.effort !== undefined || m.sessionConfig?.effort !== undefined,
-      customEndpointStyles: [...(m.customEndpoint?.styles ?? [])],
+      customEndpointStyles: [...endpointReach(m.customEndpoint).styles],
+      customEndpointProviders: [...endpointReach(m.customEndpoint).providers],
       ...(m.models ? { models: [...m.models] } : {}),
       ...(this.wslHarnesses ? { wsl: this.wslHarnesses.status(m.harnessId) } : {}),
     }));
@@ -10037,17 +10044,18 @@ export class DurableChatService implements ContextChatDelegate {
       // into the allowlist, so the next turn without an endpoint starts clean.
       let endpointEnv: Readonly<Record<string, string>> | undefined;
       if (endpoint) {
-        const built = buildEndpointLaunch(
-          launch.manifest,
+        const pointed = applyEndpoint(
+          launch,
           endpoint,
           this.keyStore.get(endpoint.providerId),
           controls?.modelId ?? endpoint.models[0]?.modelId ?? null,
           controls?.effort,
+          this.endpointFolder,
         );
-        if (built) {
-          endpointEnv = built.env;
-          launch = { ...launch, args: [...launch.args, ...built.args] };
-        }
+        // Never start it on its own account instead: the chat would run, and bill, somewhere else.
+        if (!pointed) throw new DurableChatError('harness_unavailable');
+        endpointEnv = pointed.env;
+        launch = pointed.launch;
       }
       const onFileTouch = (filePath: string): void => {
         void this.astLedger.recordFileTouch({

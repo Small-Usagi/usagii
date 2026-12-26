@@ -120,6 +120,8 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx`, `muse-code`, `autohand`, `crow-cli`, `glm-acp-agent`, `minimax-code`, `gitlab-duo`, `bob`, `deepagents`, `poolside`, `vtcode` and `stakpak`. No chat has been run with them in Usagii yet.
 
+The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
+
 Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
 
 ### Harnesses Inside WSL
@@ -149,7 +151,24 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 - **Enable / Disable Providers:** Toggle providers without losing their saved configuration or model lists. Disabled providers are automatically excluded from turn routing and background compaction fallbacks.
 - **Custom Endpoints:** Add any OpenAI-compatible or Anthropic-compatible remote or local endpoint, probe available models, or add/remove model IDs persistently.
-- **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables or CLI args) strictly to that launched process.
+- **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables, CLI args or a settings file) strictly to that launched process.
+- **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
+
+| Harness | Providers it takes | Good to know |
+| :--- | :--- | :--- |
+| Crow CLI, Poolside | Every OpenAI-style provider | |
+| VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
+| Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |
+| DeepAgents | OpenAI and every Anthropic-style provider | Usagii installs the LangChain libraries it needs |
+| GLM Agent | Z.ai, Z.ai Coding Plan | |
+| MiniMax Code | MiniMax | Saves the key in its own config too |
+| GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
+| IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
+| Autohand Code | Autohand | Also works with its own sign-in |
+
+Except for Autohand Code these have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
+
+The key is only ever in the environment of that one process. Crow CLI and Stakpak also need a settings file; it is in `harness-settings` next to the profile's database and holds the address and the model, never the key.
 - **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
 - **Plan Usage Tracking:** View remaining quota and usage meters for supported subscription accounts (including ChatGPT, Google Antigravity, and GitHub Copilot) directly in the workspace.
 

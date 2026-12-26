@@ -1,4 +1,5 @@
 import {
+  acceptsProvider,
   type HarnessModel,
   type HarnessSummary,
   type ModelCapabilityState,
@@ -47,7 +48,13 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
     const harness = harnesses?.find((entry) => entry.harnessId === harnessId);
     if (harness?.endpointOnly) {
       const compatible = providers?.filter((p) =>
-        harness.customEndpointStyles.includes(p.apiStyle),
+        acceptsProvider(
+          {
+            styles: harness.customEndpointStyles,
+            providers: harness.customEndpointProviders ?? [],
+          },
+          p,
+        ),
       );
       return endpointModels(compatible, models, harness.harnessId, favorite);
     }

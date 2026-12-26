@@ -117,6 +117,44 @@ export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
  * verified against the installed CLI or its official docs may be declared.
  */
 const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
+
+/**
+ * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
+ * as `https://api.openai.com/v1`), `{baseUrl}` (the same without a last `/v1`), in `env` also `{apiKey}` and in the
+ * arguments `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
+ */
+const endpointText = z.string().min(1).max(256);
+const endpointArgs = z
+  .array(
+    endpointText.refine((arg) => !arg.includes('{apiKey}'), { message: 'no key in arguments' }),
+  )
+  .min(1)
+  .max(8);
+export const endpointRecipeSchema = z.strictObject({
+  env: z.record(z.string().regex(ENV_NAME_RE), endpointText),
+  args: endpointArgs.optional(),
+  /** Arguments that belong before the one that starts ACP. */
+  argsBeforeAcp: endpointArgs.optional(),
+  /** A settings file for harnesses that take a model or address no other way. Placeholders become quoted strings. */
+  file: z
+    .strictObject({
+      name: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z]+$/),
+      content: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine((text) => !text.includes('{apiKey}'), { message: 'no key in files' }),
+    })
+    .optional(),
+  /** ACP sign-in that uses the key in `env`. Like `savedLoginMethod`, never one that opens a browser. */
+  loginMethod: z.string().min(1).max(64).optional(),
+  /** ACP session option that picks the model. */
+  modelOption: z
+    .strictObject({ configId: z.string().min(1).max(64), value: endpointText })
+    .optional(),
+});
+export type EndpointRecipe = z.infer<typeof endpointRecipeSchema>;
+
 export const customEndpointSchema = z.union([
   z.strictObject({
     styles: endpointStyles,
@@ -148,8 +186,59 @@ export const customEndpointSchema = z.union([
     styles: endpointStyles,
     configContent: z.strictObject({ kind: z.literal('opencode') }),
   }),
+  /** Recipes: `byStyle` for any provider that speaks a style, `providers` for single ones, which win. */
+  z
+    .strictObject({
+      styles: z.array(providerApiStyleSchema).max(2),
+      byStyle: z.partialRecord(providerApiStyleSchema, endpointRecipeSchema).optional(),
+      providers: z.record(z.string().min(1).max(64), endpointRecipeSchema).optional(),
+    })
+    .refine(
+      (m) =>
+        [...m.styles].sort().join() ===
+        Object.keys(m.byStyle ?? {})
+          .sort()
+          .join(),
+      { message: 'styles must name exactly the byStyle recipes' },
+    ),
 ]);
 export type CustomEndpointMapping = z.infer<typeof customEndpointSchema>;
+
+/** Built-in providers whose key only works in the vendor's own harness, whatever API style it speaks. */
+export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  'gitlab',
+  'bob',
+  'stakpak',
+  'autohand',
+]);
+
+/** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */
+export interface EndpointReach {
+  readonly styles: readonly ProviderApiStyle[];
+  readonly providers: readonly string[];
+}
+
+export const endpointReach = (mapping: CustomEndpointMapping | undefined): EndpointReach => ({
+  styles: mapping?.styles ?? [],
+  providers: mapping && 'providers' in mapping ? Object.keys(mapping.providers ?? {}) : [],
+});
+
+/**
+ * @primitive acceptsProvider
+ * @invariants The only rule for "can this harness use this provider's key"; the engine's binding and launch checks and
+ * the pickers all ask it. A key that only works in its vendor's own harness needs a recipe of its own.
+ * @consumers `providers/endpoint.ts`, `HarnessRegistry`, `ProviderSession.bindingTargets`, `modelCatalog`
+ */
+export function acceptsProvider(
+  reach: EndpointReach,
+  provider: { readonly providerId: string; readonly apiStyle: ProviderApiStyle },
+): boolean {
+  return (
+    reach.providers.includes(provider.providerId) ||
+    (reach.styles.includes(provider.apiStyle) &&
+      !HARNESS_ONLY_PROVIDER_IDS.has(provider.providerId))
+  );
+}
 
 export const harnessManifestSchema = z.strictObject({
   manifestVersion: z.literal(1),
@@ -187,6 +276,9 @@ export const harnessManifestSchema = z.strictObject({
    * it unavailable (`auth_required`) instead of granting the official-binary route on version alone.
    * An inconclusive check still permits a compatible independently authenticated endpoint;
    * an explicit sign-out blocks both routes.
+   *
+   * Also set for harnesses without a login status that Usagii sets up with a provider's key only (`vtcode`, `poolside`):
+   * their check is always inconclusive, so they are listed but need a provider.
    */
   requiresVendorLogin: z.boolean().optional(),
   /**
@@ -296,6 +388,33 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'vtcode',
   'stakpak',
 ]);
+
+const GLM_RECIPE: EndpointRecipe = {
+  env: { Z_AI_API_KEY: '{apiKey}', ACP_GLM_BASE_URL: '{apiUrl}', ACP_GLM_MODEL: '{model}' },
+};
+
+const vtcodeRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  args: ['--provider', provider, '--model', '{model}'],
+});
+
+const stakpakRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  file: {
+    name: 'config.toml',
+    content: `[settings]
+
+[profiles.default]
+provider = "local"
+model = {model}
+
+[profiles.default.providers.${provider}]
+type = "${provider}"
+api_endpoint = {apiUrl}
+`,
+  },
+  argsBeforeAcp: ['--config', '{file}'],
+});
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
   harnessManifestSchema.parse({
@@ -1741,6 +1860,22 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: {
       readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
     },
+    // Checked against 0.9.x with a stand-in API. Other vendors' keys only work from its own config file.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        autohand: {
+          env: {
+            AUTOHAND_PROVIDER: 'autohandai',
+            AUTOHAND_AI_API_KEY: '{apiKey}',
+            AUTOHAND_AI_BASE_URL: '{apiUrl}',
+            AUTOHAND_AI_PLAN: 'cloud',
+          },
+          // It ignores `--model` over ACP.
+          modelOption: { configId: 'model', value: '{model}' },
+        },
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1756,6 +1891,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1774,6 +1910,21 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Checked with a stand-in API. It reads providers only from the config folder; JSON is valid YAML.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: { USAGII_ENDPOINT_API_KEY: '{apiKey}' },
+          file: {
+            name: 'config.yaml',
+            // One database for every model, so a chat goes on after a switch.
+            content: `{"db_uri":{database},"providers":{"usagii":{"base_url":{apiUrl},"api_key":"\${USAGII_ENDPOINT_API_KEY}"}},"models":{{model}:{"provider":"usagii","model":{model}}}}`,
+          },
+          args: ['--config-dir', '{folder}', '--model', '{model}'],
+        },
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1790,6 +1941,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: [],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1811,6 +1963,11 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: {
       readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
     },
+    // Checked with a stand-in API. Z.ai has one address for pay as you go and one for the Coding Plan.
+    customEndpoint: {
+      styles: [],
+      providers: { zai: GLM_RECIPE, 'zai-coding': GLM_RECIPE },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1827,6 +1984,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1848,6 +2006,17 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: {
       readOnly: { configId: 'permissionMode', value: 'default', normalValue: 'default' },
     },
+    // Checked against the real API with a wrong key. It also saves the key in its own config.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        minimax: {
+          env: { MCODE_PROVIDER_API_KEY: '{apiKey}' },
+          loginMethod: 'minimax-code-api-key-global',
+          modelOption: { configId: 'model', value: 'minimax/{model}' },
+        },
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1864,6 +2033,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1880,6 +2050,19 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // GitLab checks the token itself; Duo picks the model.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        gitlab: {
+          env: {
+            GITLAB_TOKEN: '{apiKey}',
+            GITLAB_BASE_URL: '{baseUrl}',
+            GITLAB_URL: '{baseUrl}',
+          },
+        },
+      },
     },
   }),
   harnessManifestSchema.parse({
@@ -1896,6 +2079,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1913,6 +2097,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Documented in its README. The first message asks to accept IBM's license, as a form in the chat.
+    customEndpoint: { styles: [], providers: { bob: { env: { BOB_API_KEY: '{apiKey}' } } } },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1928,6 +2114,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: [],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1947,6 +2134,19 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Checked with a stand-in API. OpenAI models go to `/responses`, which other OpenAI-style servers rarely have.
+    customEndpoint: {
+      styles: ['anthropic'],
+      byStyle: {
+        anthropic: {
+          env: { ANTHROPIC_API_KEY: '{apiKey}', ANTHROPIC_BASE_URL: '{baseUrl}' },
+          args: ['--model', 'anthropic:{model}'],
+        },
+      },
+      providers: {
+        openai: { env: { OPENAI_API_KEY: '{apiKey}' }, args: ['--model', 'openai:{model}'] },
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1962,6 +2162,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -1981,6 +2182,19 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Checked with a stand-in API, including Poolside's own provider, which speaks the OpenAI style.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: {
+            POOLSIDE_API_KEY: '{apiKey}',
+            POOLSIDE_STANDALONE_BASE_URL: '{apiUrl}',
+            POOLSIDE_STANDALONE_MODEL: '{model}',
+          },
+        },
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1998,6 +2212,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // Required by the official ACP registry entry to enable `vtcode acp`.
     defaultEnv: { VT_ACP_ENABLED: '1', VT_ACP_ZED_ENABLED: '1' },
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -2017,6 +2232,22 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Checked with a stand-in API per provider. Over ACP it refuses xAI, Mistral and Meta ("Unknown provider").
+    customEndpoint: {
+      styles: [],
+      providers: {
+        openai: vtcodeRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+        anthropic: vtcodeRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        google: vtcodeRecipe('gemini', { GEMINI_API_KEY: '{apiKey}' }),
+        openrouter: vtcodeRecipe('openrouter', { OPENROUTER_API_KEY: '{apiKey}' }),
+        deepseek: vtcodeRecipe('deepseek', { DEEPSEEK_API_KEY: '{apiKey}' }),
+        minimax: vtcodeRecipe('minimax', { MINIMAX_API_KEY: '{apiKey}' }),
+        zai: vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        'zai-coding': vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        ollama: vtcodeRecipe('ollama', { OLLAMA_BASE_URL: '{baseUrl}' }),
+        lmstudio: vtcodeRecipe('lmstudio', { LMSTUDIO_BASE_URL: '{apiUrl}' }),
+      },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -2032,6 +2263,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: true,
@@ -2049,6 +2281,16 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. Over ACP it takes the model only from its config file, and finds the vendor by the
+    // model's name: OpenAI models work when their name contains "gpt".
+    customEndpoint: {
+      styles: [],
+      providers: {
+        stakpak: { env: { STAKPAK_API_KEY: '{apiKey}' } },
+        anthropic: stakpakRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        openai: stakpakRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+      },
     },
   }),
 ];

@@ -161,7 +161,11 @@ describe('ACP CLI startup probe', () => {
     for (const auth of ['unknown', 'auth_required'] as const) {
       const outcomes = await probe(auth);
       expect(() => registry.resolveLaunchable('claude-code')).toThrow();
-      const endpoint = () => registry.resolveLaunchable('claude-code', undefined, 'anthropic');
+      const endpoint = () =>
+        registry.resolveLaunchable('claude-code', undefined, {
+          providerId: 'anthropic',
+          apiStyle: 'anthropic',
+        });
       if (auth === 'unknown') expect(endpoint().manifest.harnessId).toBe('claude-code');
       else expect(endpoint).toThrow();
       for (const id of ['claude-code', 'codex']) {

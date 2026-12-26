@@ -179,7 +179,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
     if (record && !record.enabled) await session.setProviderEnabled(record.providerId, true);
     if (via === 'record') {
       // Without a harness the models would never reach the model picker.
-      const options = keyHarnesses(session, account.record.apiStyle).map((option) => option.id);
+      const options = keyHarnesses(session, account.record).map((option) => option.id);
       const bound = providerBindingsOf(account.record);
       const first = options.includes('opencode') ? 'opencode' : options[0];
       if (
