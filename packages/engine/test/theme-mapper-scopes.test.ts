@@ -7,7 +7,9 @@ import {
   builtinThemeForSlot,
   type ColorTokenVar,
   LOCKED_SAFETY_TOKENS,
+  parseCssColor,
   type ThemeSlotKind,
+  wcagContrastRatio,
 } from '@usagii/shared';
 import {
   mapVsCodeColorsToTokens,
@@ -233,6 +235,21 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     });
     // The fully transparent hover sits on the white the canvas resolves to, not on black.
     expect(result.tokens['--ura-bg-subtle']).toBe('#FFFFFF');
+  });
+
+  test('a translucent dark canvas is resolved over black, so light ink stays readable on blocks', () => {
+    const result = mapVsCodeColorsToTokens('vs-dark', {
+      'editor.background': '#00000040',
+      'sideBar.background': '#000000',
+      'editor.foreground': '#FFFFFF',
+      'list.hoverBackground': '#00000000',
+    });
+    const ink = { r: 255, g: 255, b: 255, a: 1 };
+    for (const name of ['--ura-bg-subtle', '--ura-bg-elevated'] as const) {
+      const surface = parseCssColor(result.tokens[name]);
+      expect(surface).not.toBeNull();
+      if (surface) expect(wcagContrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test('reports failingAaPairs when mapped colors fail WCAG 2.1 AA contrast (R16)', () => {

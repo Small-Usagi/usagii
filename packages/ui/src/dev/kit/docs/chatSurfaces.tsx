@@ -84,7 +84,11 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
         flush();
         const to = box.offsetHeight;
         if (from !== to) {
-          motionAnimate(frame, { height: [`${from}px`, `${to}px`] }, { duration: 0.18 });
+          motionAnimate(
+            frame,
+            { height: [`${from}px`, `${to}px`] },
+            { duration: 0.18, interruptFromCurrent: true },
+          );
         }
       };
       return (

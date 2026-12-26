@@ -11,17 +11,23 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **More coding harnesses.** Install and chat with over 25 additional ACP harnesses, including Muse Code, MiMo Code, Perch AI, Command Code, Junie, GLM Agent, MiniMax Code, GitLab Duo, DeepAgents, and fx.
 - **Harnesses inside WSL.** Projects in WSL use the distro's own harnesses, with install, sign-in, plans, MCP servers, subagents, and separate accounts per profile.
 - **Provider keys for new harnesses.** Configure the newly added harnesses directly with provider API keys, plus OpenAI, xAI, and Mistral key support in OpenCode.
+- **Your keys in more harnesses.** Pi, Goose, Cline, Copilot CLI, Gemini CLI, Codex and 12 more can use a key from Settings > Providers. Signing in still works as before.
+- **More providers and API formats.** Add Moonshot AI, Kimi Coding Plan or Alibaba Qwen, and choose the API format of a custom endpoint.
+- **Set up Kiro in one click.** Settings installs Kiro and opens its sign-in, then shows its version and whether you are signed in.
 
 ### Better
 
 - **Thinking and tool calls stay in order.** When a turn switches between thinking and tool calls, the earlier block seals and a new one opens below so the timeline stays chronological.
 - **Browse harnesses as cards.** Browsing harnesses now uses the same card layout as Model providers, with one-click website, install, and sign-in actions.
 - **Cleaner typography.** Labels, times, counts, and sizes use the standard interface font, keeping monospace strictly for code.
+- **Easier-to-read notices.** Notices are wider and show up to three lines. A ring counts down the time left and pauses while you point at it.
+- **Livelier tabs and thinking.** Tabs slide in and out when you open or close them, and a small moving label shows that the model is thinking.
 
 ### Fixed
 
 - **Attachment preview fade.** File previews now re-measure their fade edge when resized.
 - **Harness versions and sign-in.** MiniMax and DeepAgents versions are read accurately, and new harnesses run their real sign-in commands and ask before running tools.
+- **Codex and Chat Completions.** Codex is no longer offered for endpoints it cannot use. Endpoints used only in Codex switch to the Responses format by themselves.
 
 ## 0.1.0-beta.1 - 2026-12-25
 

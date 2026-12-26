@@ -6,6 +6,7 @@ import {
   computeMagneticDrag,
   MAGNET_MAX_TUG,
   MAGNET_MAX_WIDTH_RATIO,
+  nextEffortLevel,
 } from '../src/components/chat/composer/effort-levels';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 
@@ -234,4 +235,14 @@ test('the click that ends a drag from the thumb does not pick a second stop', ()
   fireEvent.pointerUp(slider, { pointerId: 4 });
   fireEvent.click(slider, { clientX: 76 });
   expect(value()).toBe('medium');
+});
+
+test('Ctrl+T steps only through the levels the model takes, plus Default', () => {
+  expect(nextEffortLevel('default', { reasoningLevels: ['high'] })).toBe('high');
+  expect(nextEffortLevel('high', { reasoningLevels: ['high'] })).toBe('default');
+  expect(nextEffortLevel('default', { reasoningLevels: ['low', 'high'] })).toBe('low');
+  expect(nextEffortLevel('low', { reasoningLevels: ['low', 'high'] })).toBe('high');
+  // With no declared levels, every level is a stop.
+  expect(nextEffortLevel('default')).toBe('low');
+  expect(nextEffortLevel('max')).toBe('default');
 });

@@ -1042,7 +1042,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     (event) => {
       if (focusInBrowserPane(event.target)) return;
       if (effortOpen()) {
-        props.session.setEffort(nextEffortLevel(props.session.effort()));
+        props.session.setEffort(nextEffortLevel(props.session.effort(), currentModel()));
       } else {
         setPickerOpen(false);
         setEffortOpen(true);
