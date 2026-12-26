@@ -145,7 +145,12 @@ export function DashedOutline(props: DashedOutlineProps): JSX.Element {
     const inset = stroke / 2;
     const width = Math.max(0, box.width - stroke);
     const height = Math.max(0, box.height - stroke);
-    const radius = Math.max(0, (props.radius ?? box.radius) - inset);
+    // SVG clamps rx and ry separately, which turns an oversized pill radius into an ellipse,
+    // so clamp to the shorter half here as CSS does.
+    const radius = Math.max(
+      0,
+      Math.min((props.radius ?? box.radius) - inset, width / 2, height / 2),
+    );
     const fit = fitDashPattern(
       roundedRectPerimeter(width, height, radius),
       props.dash ?? 5,

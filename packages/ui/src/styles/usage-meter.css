@@ -480,6 +480,7 @@
 /* Component kit: DashedOutline comparison tiles. */
 .ura-kit-dash-tile {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   height: 96px;
@@ -495,4 +496,9 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--ura-space-3);
+}
+
+.ura-kit-dash-rule-cell {
+  display: block;
+  min-width: 0;
 }

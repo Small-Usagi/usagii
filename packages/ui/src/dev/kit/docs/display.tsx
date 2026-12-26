@@ -1056,9 +1056,13 @@ export const displayDocs: readonly ComponentDocEntry[] = [
           Dotted pill
         </div>
         <div class="ura-kit-dash-rule col-span-2 text-caption text-fg-muted">
-          <DashedLine from="end" />
+          <span class="ura-kit-dash-rule-cell">
+            <DashedLine from="end" />
+          </span>
           <span>DashedLine</span>
-          <DashedLine marching />
+          <span class="ura-kit-dash-rule-cell">
+            <DashedLine marching />
+          </span>
         </div>
       </div>
     ),
