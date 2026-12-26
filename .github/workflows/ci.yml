@@ -95,8 +95,8 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Token and motion checks, oxlint, Biome, `tsc -b` and the UI suite. The engine/shared suite and the
-      # integration suite need Windows (named pipes, git.exe, wsl.exe, ConPTY), so they run in the jobs below.
+      # Token, motion, file-size, boundary and dead-code checks, oxlint, Biome, `tsc -b` and the UI suite.
+      # The engine/shared suite and the integration suite need Windows (named pipes, git.exe, wsl.exe, ConPTY), so they run in the jobs below.
       - run: bun run verify:ci
 
   # The engine is Windows-only (named pipes, Windows endpoints, SQLite workers): on Linux ~180 of its tests fail.

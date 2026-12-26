@@ -7,10 +7,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { SectionCard } from '../../primitives/display';
 import { Bot } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
-import {
-  matchPendingApprovalForRun,
-  SubagentInspectorCard,
-} from '../subagents/SubagentInspectorCard';
+import { matchPendingApprovalForRun, SubagentInspectorCard } from '../subagents';
 
 export interface InspectorSubagentItem {
   readonly id: string;

@@ -1,0 +1,1306 @@
+{
+  "version": 1,
+  "suppressions": {
+    "packages/engine/src/acp/adapter.ts": {
+      "exports": {
+        "ACP_PROTOCOL_VERSION": {}
+      }
+    },
+    "packages/engine/src/attachments/grants.ts": {
+      "files": {
+        "packages/engine/src/attachments/grants.ts": {}
+      }
+    },
+    "packages/engine/src/attachments/source.ts": {
+      "exports": {
+        "AttachmentDeniedError": {},
+        "DENIED_PLACEHOLDER": {}
+      },
+      "types": {
+        "AuditSink": {},
+        "PrivateSourcePort": {}
+      }
+    },
+    "packages/engine/src/blobs/store.ts": {
+      "files": {
+        "packages/engine/src/blobs/store.ts": {}
+      }
+    },
+    "packages/engine/src/blobs/transfer.ts": {
+      "files": {
+        "packages/engine/src/blobs/transfer.ts": {}
+      }
+    },
+    "packages/engine/src/browser/annotation-bundle.generated.ts": {
+      "exports": {
+        "ANNOTATION_SOURCE_HASH": {}
+      }
+    },
+    "packages/engine/src/browser/annotation-controller.ts": {
+      "types": {
+        "AnnotationImage": {}
+      }
+    },
+    "packages/engine/src/browser/index.ts": {
+      "exports": {
+        "assertIsolatedPreviewCdpPort": {},
+        "assertIsolatedPreviewCdpTarget": {},
+        "buildAgentBrowserArgs": {},
+        "isPathContainedWithin": {}
+      },
+      "types": {
+        "AgentBrowserCommandOutput": {},
+        "AgentBrowserDriverOptions": {},
+        "BrowserAutomationDriver": {},
+        "BrowserCdpClientOptions": {},
+        "CdpConnectOptions": {},
+        "CdpScreencastFrameEvent": {},
+        "DriverConnectOptions": {},
+        "PlaywrightBrowserLike": {},
+        "PlaywrightCdpDriverOptions": {},
+        "PlaywrightContextLike": {},
+        "PlaywrightCoreModuleLike": {},
+        "PlaywrightDynamicImporter": {},
+        "PlaywrightPageLike": {},
+        "PlaywrightRouteLike": {}
+      }
+    },
+    "packages/engine/src/composer/mention-resolver.ts": {
+      "types": {
+        "CheckpointProvider": {}
+      }
+    },
+    "packages/engine/src/context/tokenizer.ts": {
+      "types": {
+        "ProviderFamily": {}
+      }
+    },
+    "packages/engine/src/db/event-metadata.ts": {
+      "exports": {
+        "computeEventTokenCount": {}
+      }
+    },
+    "packages/engine/src/db/thread-projections.ts": {
+      "files": {
+        "packages/engine/src/db/thread-projections.ts": {}
+      }
+    },
+    "packages/engine/src/genui/catalog-compiler.ts": {
+      "exports": {
+        "buildGenUiMcpTools": {}
+      }
+    },
+    "packages/engine/src/genui/index.ts": {
+      "exports": {
+        "GENUI_SEMANTIC_TOOLS": {},
+        "GENUI_SEMANTIC_TOOL_NAMES": {},
+        "buildGenUiMcpTools": {},
+        "compileQuestionCard": {},
+        "extractMcpUiResource": {},
+        "normalizeElicitationSchema": {},
+        "parseMacroSpec": {},
+        "parsePartialMacroSpec": {}
+      },
+      "types": {
+        "ElicitationCard": {},
+        "ElicitationOutcome": {},
+        "ElicitationResponseShape": {},
+        "EphemeralSecretEntry": {},
+        "ExecuteSemanticToolInput": {},
+        "GenUiCatalogBundle": {},
+        "GenUiInteractionCoordinatorOptions": {},
+        "GenUiSemanticToolName": {},
+        "GenUiToolBridgeOptions": {},
+        "GenUiTurnEditPlan": {},
+        "GenerativeUiEditTarget": {},
+        "GenerativeUiStreamTransformerOptions": {},
+        "HandleInteractionOutcome": {},
+        "MergeOpenUiPatchInput": {},
+        "MergeOpenUiPatchResult": {},
+        "NormalizedField": {},
+        "NormalizedQuestion": {},
+        "PendingInteractiveMacro": {},
+        "ResolveEditTargetInput": {},
+        "SemanticUiTool": {}
+      }
+    },
+    "packages/engine/src/ipc/private-key.ts": {
+      "exports": {
+        "createCredentialReceiver": {}
+      }
+    },
+    "packages/engine/src/ipc/restricted-pipe.ts": {
+      "files": {
+        "packages/engine/src/ipc/restricted-pipe.ts": {}
+      }
+    },
+    "packages/engine/src/m10/service.ts": {
+      "exports": {
+        "M10_MESSAGE_TYPES": {}
+      }
+    },
+    "packages/engine/src/mocks/mock-preview-server.ts": {
+      "exports": {
+        "MOCK_PREVIEW_RELATIVE_DIR": {}
+      }
+    },
+    "packages/engine/src/orchestrator/headless-prompt.ts": {
+      "exports": {
+        "supportsHeadlessPrompt": {}
+      }
+    },
+    "packages/engine/src/preview/artifact-port.ts": {
+      "exports": {
+        "createDiskFsPort": {}
+      }
+    },
+    "packages/engine/src/preview/baselines.ts": {
+      "files": {
+        "packages/engine/src/preview/baselines.ts": {}
+      }
+    },
+    "packages/engine/src/preview/cdp-session-adapter.ts": {
+      "files": {
+        "packages/engine/src/preview/cdp-session-adapter.ts": {}
+      }
+    },
+    "packages/engine/src/preview/dev-server-port.ts": {
+      "files": {
+        "packages/engine/src/preview/dev-server-port.ts": {}
+      }
+    },
+    "packages/engine/src/preview/e2e-runner.ts": {
+      "files": {
+        "packages/engine/src/preview/e2e-runner.ts": {}
+      }
+    },
+    "packages/engine/src/preview/playwright-controller.ts": {
+      "files": {
+        "packages/engine/src/preview/playwright-controller.ts": {}
+      }
+    },
+    "packages/engine/src/preview/trace-redaction.ts": {
+      "exports": {
+        "TraceRecorder": {},
+        "enforceRetentionPolicy": {},
+        "exportRedactedTrace": {}
+      }
+    },
+    "packages/engine/src/runtime.ts": {
+      "exports": {
+        "createThreadOps": {}
+      },
+      "types": {
+        "BoundContext": {},
+        "ThreadOpsPort": {}
+      }
+    },
+    "packages/engine/src/runtime/start-engine.ts": {
+      "files": {
+        "packages/engine/src/runtime/start-engine.ts": {}
+      }
+    },
+    "packages/engine/src/script/index.ts": {
+      "files": {
+        "packages/engine/src/script/index.ts": {}
+      }
+    },
+    "packages/engine/src/script/run-script-tool.ts": {
+      "types": {
+        "RunScriptToolArgs": {}
+      }
+    },
+    "packages/engine/src/script/service.ts": {
+      "files": {
+        "packages/engine/src/script/service.ts": {}
+      }
+    },
+    "packages/engine/src/search/search-index.ts": {
+      "files": {
+        "packages/engine/src/search/search-index.ts": {}
+      }
+    },
+    "packages/engine/src/spikes/measure-abort.ts": {
+      "files": {
+        "packages/engine/src/spikes/measure-abort.ts": {}
+      }
+    },
+    "packages/engine/src/tools/index.ts": {
+      "exports": {
+        "ARTIFACT_PREVIEW_HEAD_LINES": {},
+        "ARTIFACT_PREVIEW_TAIL_LINES": {},
+        "ARTIFACT_SPILL_TOKEN_THRESHOLD": {},
+        "EphemeralArtifactRegistry": {},
+        "OPTIONAL_TOOLS_INBOUND_TYPES": {},
+        "RECALL_THREAD_HISTORY_MAX_TOKENS": {},
+        "RECALL_THREAD_HISTORY_TOOL_NAME": {},
+        "RECALL_THREAD_HISTORY_TOOL_SCHEMA": {},
+        "RecallHistoryRegistry": {},
+        "SEARCH_ARTIFACT_MAX_TOKENS": {},
+        "SEARCH_ARTIFACT_TOOL_NAME": {},
+        "SEARCH_ARTIFACT_TOOL_SCHEMA": {},
+        "SessionReadHashTracker": {},
+        "buildSafeFtsQuery": {},
+        "buildUnifiedLineDiff": {},
+        "collapsePassingCheckOutput": {},
+        "escapeLikePattern": {},
+        "hashContent": {},
+        "maybeSpillToolOutput": {},
+        "recallThreadHistory": {},
+        "resolveDefaultToolsRootDir": {},
+        "searchArtifact": {},
+        "spillWebFetchOutput": {},
+        "stripAnsiSafe": {}
+      },
+      "types": {
+        "CollapseCheckOutputInput": {},
+        "CollapseCheckOutputResult": {},
+        "GetGatedBrowserToolSchemasInput": {},
+        "InstalledToolMetadataStore": {},
+        "JitInstallDecision": {},
+        "JitInstallGateOutcome": {},
+        "LlmBrowserToolSchema": {},
+        "MaybeSpillToolOutputInput": {},
+        "MaybeSpillToolOutputResult": {},
+        "OptionalToolsInboundMessage": {},
+        "OptionalToolsServiceOptions": {},
+        "ReadHashStats": {},
+        "ReadInvalidationReason": {},
+        "ReadLineRange": {},
+        "RecallHistoryHit": {},
+        "RecallThreadHistoryInput": {},
+        "RecallThreadHistoryResult": {},
+        "RunWithJitInstallGateInput": {},
+        "SearchArtifactInput": {},
+        "SearchArtifactMatch": {},
+        "SearchArtifactResult": {},
+        "SpillWebFetchOutputInput": {},
+        "StagedRead": {},
+        "ToolCommandOutput": {},
+        "ToolManagerOptions": {},
+        "ToolProbeOptions": {},
+        "TrackedReadInput": {},
+        "TrackedReadResult": {}
+      }
+    },
+    "packages/engine/src/transport/credential-receiver.ts": {
+      "files": {
+        "packages/engine/src/transport/credential-receiver.ts": {}
+      }
+    },
+    "packages/engine/src/transport/restricted-listener.ts": {
+      "files": {
+        "packages/engine/src/transport/restricted-listener.ts": {}
+      }
+    },
+    "packages/engine/src/turns/check-split.ts": {
+      "files": {
+        "packages/engine/src/turns/check-split.ts": {}
+      }
+    },
+    "packages/engine/src/turns/checklist.ts": {
+      "files": {
+        "packages/engine/src/turns/checklist.ts": {}
+      }
+    },
+    "packages/engine/src/turns/split.ts": {
+      "files": {
+        "packages/engine/src/turns/split.ts": {}
+      }
+    },
+    "packages/engine/src/turns/think-splitter.ts": {
+      "exports": {
+        "CLOSE_TAGS": {}
+      }
+    },
+    "packages/engine/src/turns/turn-queue.ts": {
+      "exports": {
+        "MAX_PENDING_PER_THREAD": {}
+      }
+    },
+    "packages/engine/src/turns/turn-wire.ts": {
+      "types": {
+        "DispatcherOptions": {}
+      }
+    },
+    "packages/engine/test/helpers/db.ts": {
+      "duplicates": {
+        "memoryDb|openMemoryDb": {}
+      }
+    },
+    "packages/shared/src/contrast.ts": {
+      "exports": {
+        "arbitraryBackdropContrast": {}
+      }
+    },
+    "packages/shared/src/durable-protocol.ts": {
+      "files": {
+        "packages/shared/src/durable-protocol.ts": {}
+      }
+    },
+    "packages/shared/src/protocol.ts": {
+      "exports": {
+        "APPROVAL_MODES": {},
+        "SANDBOX_POLICIES": {},
+        "SEND_QUEUE_MODES": {},
+        "approvalModeSchema": {},
+        "sandboxPolicySchema": {},
+        "sendQueueModeSchema": {},
+        "threadDiffStatsSchema": {},
+        "threadReviewStatusSchema": {}
+      },
+      "types": {
+        "ApprovalMode": {},
+        "SandboxPolicy": {},
+        "SendQueueMode": {},
+        "ThreadDiffStats": {},
+        "ThreadReviewStatus": {}
+      }
+    },
+    "packages/shared/src/turn-protocol.ts": {
+      "duplicates": {
+        "decodeDurableMessage|decodeMessage": {},
+        "encodeDurableMessage|encodeMessage": {}
+      },
+      "exports": {
+        "ERROR_CODES": {},
+        "decodeMessage": {},
+        "encodeMessage": {}
+      }
+    },
+    "packages/ui/src/AppShell.tsx": {
+      "exports": {
+        "createNoopContextIpc": {}
+      }
+    },
+    "packages/ui/src/components/chat/composer/effort-levels.ts": {
+      "exports": {
+        "nearestDetent": {},
+        "pctFromPointer": {}
+      }
+    },
+    "packages/ui/src/components/primitives/Badge.tsx": {
+      "types": {
+        "BadgeProps": {},
+        "BadgeShape": {},
+        "BadgeSize": {},
+        "BadgeVariant": {}
+      }
+    },
+    "packages/ui/src/components/primitives/Button.tsx": {
+      "exports": {
+        "STANDARD_BUTTON_SIZES": {}
+      },
+      "types": {
+        "ButtonProps": {},
+        "ButtonTone": {},
+        "StandardButtonSize": {}
+      }
+    },
+    "packages/ui/src/components/primitives/Tooltip.tsx": {
+      "types": {
+        "TooltipProps": {},
+        "TooltipTriggerProps": {}
+      }
+    },
+    "packages/ui/src/components/primitives/index.ts": {
+      "exports": {
+        "Splitter": {}
+      },
+      "types": {
+        "BadgeProps": {},
+        "BadgeTone": {},
+        "ButtonProps": {},
+        "ButtonVariant": {},
+        "CheckboxProps": {},
+        "DialogProps": {},
+        "InputProps": {},
+        "ListItemRenderState": {},
+        "ListProps": {},
+        "MenuItem": {},
+        "MenuProps": {},
+        "PrimitiveI18nProviderProps": {},
+        "PrimitiveTranslateFn": {},
+        "SegmentOption": {},
+        "SegmentedControlProps": {},
+        "SelectProps": {},
+        "SheetProps": {},
+        "SplitterProps": {},
+        "SwitchProps": {},
+        "TabItem": {},
+        "TabsProps": {},
+        "TabsSize": {},
+        "TextareaProps": {},
+        "TooltipProps": {},
+        "TooltipTriggerProps": {},
+        "VirtualListProps": {}
+      }
+    },
+    "packages/ui/src/components/shell/registerShellPanes.tsx": {
+      "types": {
+        "ShellPaneRegistries": {}
+      }
+    },
+    "packages/ui/src/features/chat/ChatInlineBlocks.tsx": {
+      "exports": {
+        "INLINE_SCRIPT_BLOCK_KIND": {},
+        "INLINE_SHELL_BLOCK_KIND": {},
+        "InlineScriptCard": {},
+        "InlineShellCard": {},
+        "registerInlineScriptBlock": {}
+      },
+      "types": {
+        "InlineQuestionAnswer": {},
+        "InlineScriptCardPayload": {},
+        "InlineShellCardPayload": {},
+        "SubagentCardPayload": {}
+      }
+    },
+    "packages/ui/src/features/explorer/directory-cache.ts": {
+      "exports": {
+        "parentDirPath": {}
+      }
+    },
+    "packages/ui/src/features/genui/index.ts": {
+      "exports": {
+        "GenUiResponseBar": {},
+        "MOCK_CANVAS_DEFAULT_HEIGHT": {},
+        "MOCK_CANVAS_MAX_HEIGHT": {},
+        "MOCK_CANVAS_MIN_HEIGHT": {},
+        "OpenUiBarChartComponent": {},
+        "OpenUiCardComponent": {},
+        "OpenUiChoiceComponent": {},
+        "OpenUiDiagramComponent": {},
+        "OpenUiFormComponent": {},
+        "OpenUiGridComponent": {},
+        "OpenUiKeyValueCardComponent": {},
+        "OpenUiLineChartComponent": {},
+        "OpenUiMockHtmlViewComponent": {},
+        "OpenUiStackComponent": {},
+        "OpenUiTableComponent": {},
+        "OpenUiTabsComponent": {},
+        "TIMELINE_STYLE_PROPS_SHAPE": {},
+        "applyScopedCssVars": {},
+        "clampMockCanvasHeight": {},
+        "filterNonNull": {},
+        "normalizeLoopbackBaseUrl": {},
+        "toGenUiBadgeTone": {}
+      },
+      "types": {
+        "CompileMockSrcdocInput": {},
+        "GenUiArchitectureColumn": {},
+        "GenUiArchitectureLayer": {},
+        "GenUiArchitectureStackProps": {},
+        "GenUiChartProps": {},
+        "GenUiChartSeries": {},
+        "GenUiChoiceOption": {},
+        "GenUiChoiceProps": {},
+        "GenUiCodeSnippetProps": {},
+        "GenUiDiagramProps": {},
+        "GenUiFormField": {},
+        "GenUiFormFieldType": {},
+        "GenUiFormProps": {},
+        "GenUiInfoCardGridProps": {},
+        "GenUiInfoCardIcon": {},
+        "GenUiInfoCardItem": {},
+        "GenUiInfoCardTone": {},
+        "GenUiKeyValueCardProps": {},
+        "GenUiKeyValueItem": {},
+        "GenUiMediaCardItem": {},
+        "GenUiMediaCardVariant": {},
+        "GenUiMediaCardsProps": {},
+        "GenUiMetricBarItem": {},
+        "GenUiMetricBarsProps": {},
+        "GenUiMultiChoiceProps": {},
+        "GenUiPagedPromptPage": {},
+        "GenUiPagedPromptProps": {},
+        "GenUiQuotePopoverProps": {},
+        "GenUiReferenceChipsProps": {},
+        "GenUiResponseBarProps": {},
+        "GenUiSecretInputProps": {},
+        "GenUiSkeletonProps": {},
+        "GenUiStatRowItem": {},
+        "GenUiStatRowProps": {},
+        "GenUiStatusCardItem": {},
+        "GenUiStatusCardsProps": {},
+        "GenUiStepItem": {},
+        "GenUiStepsProps": {},
+        "GenUiStyleScopeProps": {},
+        "GenUiTabEntry": {},
+        "GenUiTableProps": {},
+        "GenUiTabsProps": {},
+        "GenUiVisualTone": {},
+        "MockCanvasProps": {},
+        "MockCanvasViewport": {},
+        "MockPreviewReceiptPillProps": {},
+        "TimelineStyleProps": {}
+      }
+    },
+    "packages/ui/src/features/inspector/ProjectChangesAccordion.tsx": {
+      "exports": {
+        "ProjectChangesAccordion": {}
+      }
+    },
+    "packages/ui/src/features/inspector/git-tree-view.ts": {
+      "exports": {
+        "GIT_TREE_VIEWS": {}
+      }
+    },
+    "packages/ui/src/features/inspector/index.ts": {
+      "exports": {
+        "INSPECTOR_NARROW_QUERY": {},
+        "ProjectChangesAccordion": {},
+        "ProjectDetailsCard": {},
+        "SubagentsListCard": {},
+        "useInspectorNarrow": {}
+      },
+      "types": {
+        "InspectorContentProps": {},
+        "InspectorProps": {},
+        "InspectorTitlebarButtonProps": {},
+        "ProjectChangesAccordionProps": {},
+        "ProjectDetailsCardProps": {},
+        "SubagentsListCardProps": {}
+      }
+    },
+    "packages/ui/src/features/usage/UsageLimitRings.tsx": {
+      "types": {
+        "UsageMeterWindowSpec": {}
+      }
+    },
+    "packages/ui/src/features/usage/index.ts": {
+      "exports": {
+        "isUsageEntryOverflowActive": {},
+        "renderUsageProviderMark": {},
+        "resolveRailUsageMeters": {}
+      },
+      "types": {
+        "UsageLimitRingsProps": {},
+        "UsageMeterWindowSpec": {},
+        "UsageProviderCardProps": {}
+      }
+    },
+    "packages/ui/src/lib/cn.ts": {
+      "types": {
+        "ClassValue": {}
+      }
+    },
+    "packages/ui/src/lib/engine-ipc.ts": {
+      "exports": {
+        "ENGINE_STATUS_EVENT": {}
+      },
+      "types": {
+        "PushFrameBus": {},
+        "PushFrameBusOptions": {},
+        "PushSubscribeOptions": {},
+        "RecentIdSet": {}
+      }
+    },
+    "packages/ui/src/lib/github-attach.ts": {
+      "types": {
+        "GithubClient": {}
+      }
+    },
+    "packages/ui/src/lib/noop-ipc.ts": {
+      "exports": {
+        "resolveQualificationIpc": {}
+      }
+    },
+    "packages/ui/src/pages/CustomEndpoints.tsx": {
+      "exports": {
+        "ProviderActions": {}
+      }
+    },
+    "packages/ui/src/pages/settings/mcp/brand-marks.tsx": {
+      "exports": {
+        "FigmaMark": {},
+        "SlackMark": {}
+      }
+    },
+    "packages/ui/src/primitives/bottom-drawer/index.ts": {
+      "exports": {
+        "BOTTOM_DRAWER_DEFAULT_HEIGHT_PX": {},
+        "BOTTOM_DRAWER_MAX_HEIGHT_PX": {},
+        "BOTTOM_DRAWER_MAX_HEIGHT_RATIO": {},
+        "BOTTOM_DRAWER_MIN_HEIGHT_PX": {}
+      },
+      "types": {
+        "BottomDrawerHostProps": {}
+      }
+    },
+    "packages/ui/src/primitives/code/index.ts": {
+      "exports": {
+        "CodeTokenLines": {},
+        "syntaxTokenStyle": {}
+      },
+      "types": {
+        "CodeTokenLinesProps": {},
+        "PierreFileViewProps": {},
+        "ShikiTokenLinesResult": {},
+        "SyntaxTokenLineContentProps": {},
+        "UseShikiTokenLinesOptions": {}
+      }
+    },
+    "packages/ui/src/primitives/command/fuzzy.ts": {
+      "duplicates": {
+        "fuzzyScore|defaultCommandFilter": {}
+      }
+    },
+    "packages/ui/src/primitives/command/index.ts": {
+      "exports": {
+        "defaultCommandFilter": {}
+      },
+      "types": {
+        "CommandEmptyProps": {},
+        "CommandFilterFn": {},
+        "CommandGroupProps": {},
+        "CommandInputProps": {},
+        "CommandItemProps": {},
+        "CommandItemRecord": {},
+        "CommandListProps": {},
+        "CommandRootProps": {}
+      }
+    },
+    "packages/ui/src/primitives/controls/Button.tsx": {
+      "exports": {
+        "STANDARD_BUTTON_SIZES": {}
+      }
+    },
+    "packages/ui/src/primitives/controls/PillButton.tsx": {
+      "types": {
+        "PillButtonVariant": {}
+      }
+    },
+    "packages/ui/src/primitives/controls/SegmentedControl.tsx": {
+      "types": {
+        "SegmentOption": {},
+        "SegmentedControlProps": {}
+      }
+    },
+    "packages/ui/src/primitives/controls/SubpageBackButton.tsx": {
+      "exports": {
+        "SubpageBackButton": {}
+      }
+    },
+    "packages/ui/src/primitives/controls/index.ts": {
+      "exports": {
+        "ActionRow": {},
+        "DETENT_MAGNET_BREAKAWAY": {},
+        "DETENT_MAGNET_MAX_TUG": {},
+        "DETENT_MAGNET_MAX_WIDTH_RATIO": {},
+        "FileDropHint": {},
+        "STANDARD_BUTTON_SIZES": {},
+        "SubpageBackButton": {},
+        "UnstyledInput": {},
+        "clampDetentIndex": {},
+        "createFileDropTarget": {},
+        "detentPctFromPointer": {},
+        "nearestDetentIndex": {},
+        "textExcerptFromDataUrl": {},
+        "truncateMiddleText": {}
+      },
+      "types": {
+        "ActionCardGridProps": {},
+        "ActionCardLeadingAction": {},
+        "ActionRowProps": {},
+        "ActionRowVariant": {},
+        "AttachmentChipOpenProps": {},
+        "AttachmentChipProps": {},
+        "AttachmentExcerpt": {},
+        "ButtonProps": {},
+        "ButtonTone": {},
+        "CheckboxRowListProps": {},
+        "CheckboxRowOption": {},
+        "ChoiceCardBadge": {},
+        "ChoiceCardBadgeTone": {},
+        "ChoiceCardGridProps": {},
+        "ChromeIconButtonProps": {},
+        "ChromeIconButtonVariant": {},
+        "ColorPickerProps": {},
+        "DashedAddButtonProps": {},
+        "DatePickerProps": {},
+        "DetentMagneticDragState": {},
+        "DetentOption": {},
+        "DetentSliderProps": {},
+        "DisclosurePillProps": {},
+        "ErrorBoundaryCardProps": {},
+        "ExpandingSearchProps": {},
+        "FileDragEvent": {},
+        "FileDragSource": {},
+        "FileDropTargetOptions": {},
+        "FilePickButtonProps": {},
+        "HoldToConfirmButtonProps": {},
+        "HoldToConfirmVariant": {},
+        "HsvColor": {},
+        "IconButtonProps": {},
+        "InlineAlertProps": {},
+        "InlineAlertTone": {},
+        "InlineAttachmentBarProps": {},
+        "MiddleTruncateProps": {},
+        "NumberStepperProps": {},
+        "PaginationProps": {},
+        "PillButtonProps": {},
+        "PillButtonVariant": {},
+        "RadioRowListProps": {},
+        "RadioRowOption": {},
+        "RangeSliderProps": {},
+        "SegmentOption": {},
+        "SegmentedControlProps": {},
+        "SmartScrollAreaProps": {},
+        "SplitMenuButtonProps": {},
+        "SplitMenuItem": {},
+        "StandardButtonSize": {},
+        "SubpageBackButtonProps": {},
+        "TagChipInputProps": {},
+        "UnstyledButtonProps": {},
+        "UnstyledInputProps": {}
+      }
+    },
+    "packages/ui/src/primitives/display/index.ts": {
+      "exports": {
+        "UsageMeterIcon": {},
+        "isUsageMeterOverflowActive": {}
+      },
+      "types": {
+        "BadgeProps": {},
+        "ChangeListItem": {},
+        "ChangeListProps": {},
+        "CommitGraphProps": {},
+        "DeviceViewportProps": {},
+        "EmptyStateProps": {},
+        "ProgressBarProps": {},
+        "SectionCardProps": {},
+        "ThemeSwatchPreviewProps": {},
+        "UsageMeterBarProps": {},
+        "UsageMeterIconProps": {},
+        "UsageMeterOverflowInput": {},
+        "UsageMeterProps": {},
+        "UsageMeterSize": {},
+        "UsageMeterSparkbarProps": {},
+        "UsageMeterTone": {}
+      }
+    },
+    "packages/ui/src/primitives/editor/index.ts": {
+      "exports": {
+        "$createContextChipNode": {},
+        "$isContextChipNode": {},
+        "ContextChipNode": {},
+        "formatChipTokenCount": {}
+      },
+      "types": {
+        "AttachedChip": {},
+        "ComposerEditorProps": {},
+        "EditorTriggerMatch": {},
+        "InsertChipInput": {},
+        "SerializedContextChipNode": {}
+      }
+    },
+    "packages/ui/src/primitives/form/index.ts": {
+      "types": {
+        "InputProps": {},
+        "PropertyGroupProps": {},
+        "PropertyIdentityProps": {},
+        "PropertyPageProps": {},
+        "PropertyRowProps": {},
+        "PropertySectionProps": {},
+        "SelectOption": {},
+        "SelectProps": {},
+        "StickyActionBarProps": {},
+        "SwitchProps": {},
+        "TitleInputProps": {}
+      }
+    },
+    "packages/ui/src/primitives/genui/openui-solid/define.ts": {
+      "exports": {
+        "defineAction": {},
+        "defineFunction": {}
+      }
+    },
+    "packages/ui/src/primitives/genui/openui-solid/index.ts": {
+      "exports": {
+        "defineAction": {},
+        "defineFunction": {}
+      },
+      "types": {
+        "DefineSolidComponentConfig": {},
+        "DefineSolidLibraryConfig": {},
+        "OpenUiComponentRenderProps": {},
+        "OpenUiRendererProps": {},
+        "SolidComponentRenderer": {},
+        "SolidDefinedComponent": {}
+      }
+    },
+    "packages/ui/src/primitives/hotkeys/index.ts": {
+      "exports": {
+        "areHotkeysEqual": {},
+        "createHotkeyRegistrations": {},
+        "createHotkeyScopesState": {},
+        "detectPlatform": {},
+        "findHotkeyConflicts": {},
+        "formatForAria": {},
+        "isCustomHotkey": {},
+        "resolveAppHotkey": {},
+        "useDefaultHotkeysOptions": {},
+        "useHotkeysContext": {}
+      },
+      "types": {
+        "AppHotkeyBinding": {},
+        "AppHotkeyConflict": {},
+        "AppHotkeyId": {},
+        "AppHotkeyListItem": {},
+        "AppHotkeys": {},
+        "CreateAppHotkeyOptions": {},
+        "CreateHotkeyCommonOptions": {},
+        "CreateHotkeyDefinition": {},
+        "CreateHotkeyOptions": {},
+        "Hotkey": {},
+        "HotkeyChord": {},
+        "HotkeyMeta": {},
+        "HotkeyScopeProps": {},
+        "HotkeySequence": {},
+        "HotkeysProviderOptions": {},
+        "HotkeysProviderProps": {},
+        "RecordedKeyPresses": {},
+        "Register": {},
+        "RegisteredAppHotkeyListItem": {},
+        "SolidHotkeyRecorder": {},
+        "UseCustomHotkeysResult": {}
+      }
+    },
+    "packages/ui/src/primitives/icon/icons.tsx": {
+      "exports": {
+        "Maximize": {},
+        "Minimize": {},
+        "Rows2": {},
+        "Target": {}
+      }
+    },
+    "packages/ui/src/primitives/icon/index.ts": {
+      "exports": {
+        "OPTICAL_OFFSETS": {},
+        "preloadFileIcons": {},
+        "registerOpticalOffset": {}
+      },
+      "types": {
+        "FileTypeIconProps": {},
+        "FolderTypeIconProps": {},
+        "IconOpticalOffset": {},
+        "IconProps": {},
+        "ResolvedOpticalVector": {}
+      }
+    },
+    "packages/ui/src/primitives/icon/opticalOffsets.ts": {
+      "exports": {
+        "registerOpticalOffset": {}
+      }
+    },
+    "packages/ui/src/primitives/index.ts": {
+      "types": {
+        "DataTableProps": {}
+      }
+    },
+    "packages/ui/src/primitives/inline-block/index.ts": {
+      "types": {
+        "CollapsibleCardProps": {},
+        "EmbeddedSectionProps": {},
+        "InlineBlockHostProps": {}
+      }
+    },
+    "packages/ui/src/primitives/list-detail/index.ts": {
+      "types": {
+        "ListDetailAddAction": {},
+        "ListDetailHostProps": {}
+      }
+    },
+    "packages/ui/src/primitives/markdown-editor/index.ts": {
+      "types": {
+        "MarkdownEditorProps": {}
+      }
+    },
+    "packages/ui/src/primitives/markdown/index.ts": {
+      "exports": {
+        "healStreamingMarkdown": {}
+      },
+      "types": {
+        "CodeHighlightFn": {},
+        "MarkdownBlockKind": {},
+        "MarkdownCodeBlockAddon": {},
+        "MarkdownCodeBlockContext": {},
+        "MarkdownStreamBlock": {}
+      }
+    },
+    "packages/ui/src/primitives/modal/index.ts": {
+      "exports": {
+        "getOverlappingPopoverCutouts": {},
+        "hasUntrackedPopoverOverlay": {},
+        "isAnyOverlayActive": {},
+        "notifyPopoverGeometryChanged": {},
+        "setModalOverlayActive": {},
+        "setPopoverOverlayActive": {},
+        "subscribeModalOverlayActive": {}
+      },
+      "types": {
+        "ActiveModalEntry": {},
+        "ModalHostProps": {},
+        "ModalShellProps": {},
+        "PopoverCutoutRect": {}
+      }
+    },
+    "packages/ui/src/primitives/modal/modal-overlay-bridge.ts": {
+      "exports": {
+        "getOverlappingPopoverCutouts": {},
+        "isAnyOverlayActive": {}
+      }
+    },
+    "packages/ui/src/primitives/motion/Collapse.tsx": {
+      "duplicates": {
+        "ACCORDION_OPEN_DURATION_MS|ACCORDION_MIN_DURATION_MS": {}
+      },
+      "exports": {
+        "ACCORDION_MIN_DURATION_MS": {}
+      }
+    },
+    "packages/ui/src/primitives/motion/bloom.ts": {
+      "exports": {
+        "BLOOM_OPEN_EASE": {}
+      }
+    },
+    "packages/ui/src/primitives/motion/index.ts": {
+      "exports": {
+        "ACCORDION_EASE": {},
+        "ACCORDION_MIN_DURATION_MS": {},
+        "BLOOM_OPEN_EASE": {},
+        "FLIP_ITEM_ATTR": {},
+        "INSTANT_MOTION_ATTR": {},
+        "LAYOUT_GROWER_ATTR": {},
+        "MIN_DESKTOP_VIEWPORT_HEIGHT_PX": {},
+        "MIN_DESKTOP_VIEWPORT_WIDTH_PX": {},
+        "MOTION_CLIP_ATTR": {},
+        "PANE_CLOSE_DURATION_MS": {},
+        "PANE_CLOSE_EASE": {},
+        "PANE_OPEN_DURATION_MS": {},
+        "PANE_OPEN_EASE": {},
+        "VIEWPORT_FROZEN_ATTR": {},
+        "VIEWPORT_RESTORE_EVENT": {},
+        "WINDOW_MINIMIZED_EVENT": {},
+        "bloomOriginCss": {},
+        "fadePresence": {},
+        "fillSiblingGrow": {},
+        "installSpringTokens": {},
+        "liveSiblingCount": {},
+        "markHostWindowMinimizing": {},
+        "measureSettledRect": {},
+        "pinRemainder": {},
+        "slideAnchor": {},
+        "springCss": {},
+        "springTransition": {},
+        "stopMotionProps": {}
+      },
+      "types": {
+        "CollapseProps": {},
+        "FlexPresenceOptions": {},
+        "FlipListOptions": {},
+        "LayoutMotionGate": {},
+        "MotionKeyframes": {},
+        "MotionOptions": {},
+        "MotionSettle": {},
+        "OrbitalIconSpinnerProps": {},
+        "OriginBloomOptions": {},
+        "PresenceOptions": {},
+        "PresenceProps": {},
+        "PresenceTimingOverride": {},
+        "RevealVarOptions": {},
+        "ShimmerTextProps": {},
+        "SizePresenceOptions": {},
+        "StreamingTextProps": {}
+      }
+    },
+    "packages/ui/src/primitives/motion/presence.ts": {
+      "exports": {
+        "PANE_CLOSE_DURATION_MS": {},
+        "PANE_CLOSE_EASE": {},
+        "PANE_OPEN_EASE": {},
+        "fadePresence": {}
+      }
+    },
+    "packages/ui/src/primitives/overlay/GlassMenu.tsx": {
+      "types": {
+        "GlassMenuItem": {}
+      }
+    },
+    "packages/ui/src/primitives/overlay/GlassToastHost.tsx": {
+      "types": {
+        "ToastTone": {}
+      }
+    },
+    "packages/ui/src/primitives/overlay/index.ts": {
+      "exports": {
+        "PopoverPortal": {},
+        "createPopoverBloom": {},
+        "dismissToast": {},
+        "getSurfaceIntersection": {},
+        "notifyNativeSurfaceMoved": {},
+        "notifyOverlayBoundsChanged": {},
+        "onNativeSurfaceMoved": {},
+        "registerOverlayBounds": {},
+        "registerSurfaceBounds": {},
+        "resetOverlayBoundsRegistry": {},
+        "setSurfacePending": {},
+        "spawnToast": {}
+      },
+      "types": {
+        "ContextMenuGroupProps": {},
+        "ContextMenuItemProps": {},
+        "ContextMenuProps": {},
+        "ContextMenuSubProps": {},
+        "GlassMenuItem": {},
+        "GlassMenuProps": {},
+        "GlassPopoverProps": {},
+        "OverlayKind": {},
+        "OverlayRegistrationEntry": {},
+        "PopoverBloom": {},
+        "PopoverPortalProps": {},
+        "SurfaceIntersectionState": {},
+        "ToastController": {},
+        "ToastTone": {},
+        "TooltipProps": {},
+        "TooltipTriggerProps": {}
+      }
+    },
+    "packages/ui/src/primitives/rail/index.ts": {
+      "exports": {
+        "SECONDARY_DRAWER_DEFAULT_WIDTH_PX": {},
+        "SECONDARY_DRAWER_MAX_WIDTH_PX": {},
+        "SECONDARY_DRAWER_MIN_WIDTH_PX": {}
+      },
+      "types": {
+        "ActivityRailActionItem": {},
+        "ActivityRailProps": {},
+        "SecondaryDrawerHostProps": {}
+      }
+    },
+    "packages/ui/src/primitives/reorder/index.ts": {
+      "types": {
+        "ReorderItemRenderContext": {},
+        "ReorderListProps": {}
+      }
+    },
+    "packages/ui/src/primitives/shell/index.ts": {
+      "types": {
+        "AppLogoProps": {},
+        "MoonProgressProps": {},
+        "ShellTitleBarPlatform": {},
+        "ShellTitleBarProps": {},
+        "WindowControlsLabels": {},
+        "WindowControlsProps": {},
+        "WorkspaceShellProps": {}
+      }
+    },
+    "packages/ui/src/primitives/split-pane/index.ts": {
+      "exports": {
+        "AUXILIARY_PANE_POLICY": {},
+        "BOTTOM_PANE_POLICY": {},
+        "MAX_DOCKED_COLUMNS": {},
+        "PANE_KEEP_ALIVE_MAX": {},
+        "RIGHT_PANE_REVEAL_VAR": {},
+        "collectDomDropPaneCandidates": {},
+        "resolveColumnMinShares": {}
+      },
+      "types": {
+        "CreateWorkspaceDragControllerOptions": {},
+        "PaneContainerProps": {},
+        "PaneLauncherItem": {},
+        "PaneLauncherProps": {},
+        "PaneSlotPolicy": {},
+        "PaneSlotRole": {},
+        "ResolveDropTargetInput": {},
+        "RightSplitHostProps": {},
+        "WorkspaceDragController": {},
+        "WorkspaceDragOverlayProps": {},
+        "WorkspaceDragPayload": {},
+        "WorkspaceDragState": {},
+        "WorkspaceDropRect": {},
+        "WorkspaceDropTarget": {},
+        "WorkspaceDropZone": {}
+      }
+    },
+    "packages/ui/src/primitives/tabs/index.ts": {
+      "types": {
+        "IndexHeaderSearch": {},
+        "IndexSearchConfig": {},
+        "IndexSearchHit": {},
+        "IndexSubpage": {},
+        "IndexTab": {},
+        "IndexTabsHostProps": {},
+        "IndexTint": {},
+        "PaneTabBarProps": {},
+        "SectionTab": {},
+        "SectionTabsProps": {},
+        "VerticalTabGroup": {},
+        "VerticalTabListProps": {}
+      }
+    },
+    "packages/ui/src/primitives/virtual/index.ts": {
+      "types": {
+        "SolidVirtualizerOptions": {}
+      }
+    },
+    "packages/ui/src/primitives/webview-surface/drag-freeze.ts": {
+      "exports": {
+        "activeWebViewDragFreezeGeneration": {}
+      }
+    },
+    "packages/ui/src/primitives/webview-surface/index.ts": {
+      "exports": {
+        "activeWebViewDragFreezeGeneration": {},
+        "createCanvasFramePresenter": {}
+      },
+      "types": {
+        "BackdropRect": {},
+        "BrowserControlPillLabels": {},
+        "BrowserControlPillProps": {},
+        "CanvasFramePresenter": {},
+        "EdgeAlignedPhysicalBounds": {},
+        "InnerBackdropStyle": {},
+        "WebView2SurfaceFrameTone": {},
+        "WebView2SurfaceMode": {},
+        "WebView2SurfaceProps": {},
+        "WebViewPopoverBackdropProps": {}
+      }
+    },
+    "packages/ui/src/primitives/worker/index.ts": {
+      "exports": {
+        "getSharedRenderWorkerClient": {},
+        "tokenizeCodeWithShiki": {}
+      },
+      "types": {
+        "RenderWorkerClient": {},
+        "RenderWorkerClientOptions": {},
+        "RenderWorkerOutput": {},
+        "RenderWorkerResult": {},
+        "RenderWorkerTask": {},
+        "ShikiTokenCacheStats": {},
+        "TokenizeCodeOptions": {}
+      }
+    },
+    "packages/ui/src/registries/appHotkeys.ts": {
+      "types": {
+        "HotkeyScopeId": {}
+      }
+    },
+    "packages/ui/src/registries/bottomPaneRegistry.ts": {
+      "exports": {
+        "bottomPaneRegistry": {}
+      }
+    },
+    "packages/ui/src/registries/drawerRegistry.ts": {
+      "exports": {
+        "drawerRegistry": {}
+      }
+    },
+    "packages/ui/src/registries/index.ts": {
+      "exports": {
+        "APP_HOTKEY_DESCRIPTION_I18N": {},
+        "APP_HOTKEY_GROUP_I18N": {},
+        "APP_HOTKEY_GROUP_ORDER": {},
+        "APP_HOTKEY_I18N": {},
+        "APP_HOTKEY_IDS": {},
+        "HOTKEY_SCOPES": {},
+        "MENTION_PREFIXES": {},
+        "TERMINAL_PASSTHROUGH_HOTKEY_IDS": {},
+        "appHotkeys": {},
+        "bottomPaneRegistry": {},
+        "createMentionProviderRegistry": {},
+        "createSlashCommandRegistry": {},
+        "drawerRegistry": {},
+        "isTerminalPassthroughHotkey": {},
+        "modalRegistry": {},
+        "rightPaneRegistry": {}
+      },
+      "types": {
+        "AppHotkeyGroupId": {},
+        "BottomPaneComponentProps": {},
+        "BottomPaneKind": {},
+        "BottomPaneRegistration": {},
+        "BottomPaneRegistry": {},
+        "DrawerComponentProps": {},
+        "DrawerId": {},
+        "DrawerRegistration": {},
+        "HotkeyScopeId": {},
+        "InlineBlockComponentProps": {},
+        "InlineBlockKind": {},
+        "InlineBlockRegistration": {},
+        "InlineBlockRegistry": {},
+        "MentionCandidate": {},
+        "MentionPrefix": {},
+        "MentionProviderMode": {},
+        "MentionProviderRegistration": {},
+        "MentionProviderRegistry": {},
+        "MentionResolvedContext": {},
+        "ModalComponentProps": {},
+        "ModalId": {},
+        "ModalLayout": {},
+        "ModalRegistry": {},
+        "ModalSize": {},
+        "PaneComponentProps": {},
+        "PaneRegistration": {},
+        "PaneRegistry": {},
+        "RightPaneComponentProps": {},
+        "RightPaneRegistration": {},
+        "SettingsRegistry": {},
+        "SettingsSearchEntry": {},
+        "SettingsSearchHit": {},
+        "SettingsSectionRegistration": {},
+        "SettingsSectionTint": {},
+        "SlashCommandArgumentSpec": {},
+        "SlashCommandGroup": {},
+        "SlashCommandInvocation": {},
+        "SlashCommandMatch": {},
+        "SlashCommandRegistration": {},
+        "SlashCommandRegistry": {},
+        "UsageMeterSourceKind": {},
+        "UsagiiCustomHotkeys": {},
+        "UsagiiHotkeyId": {}
+      }
+    },
+    "packages/ui/src/registries/mentionRegistry.ts": {
+      "exports": {
+        "MENTION_PREFIXES": {}
+      }
+    },
+    "packages/ui/src/registries/modalRegistry.ts": {
+      "exports": {
+        "modalRegistry": {}
+      }
+    },
+    "packages/ui/src/registries/rightPaneRegistry.ts": {
+      "exports": {
+        "rightPaneRegistry": {}
+      },
+      "types": {
+        "RightPaneComponentProps": {}
+      }
+    },
+    "packages/ui/src/state/index.ts": {
+      "exports": {
+        "STATE_DEBOUNCE_MS": {},
+        "hydrateFromBootstrap": {}
+      },
+      "types": {
+        "HydratedWorkspaceState": {},
+        "HydratedWorkspaceStore": {},
+        "StatePersisterOptions": {}
+      }
+    },
+    "packages/ui/src/theme/apply-theme.ts": {
+      "exports": {
+        "appThemeController": {}
+      }
+    },
+    "packages/ui/test/helpers/timing.ts": {
+      "exports": {
+        "tick": {}
+      }
+    }
+  }
+}
