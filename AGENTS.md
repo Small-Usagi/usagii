@@ -51,7 +51,7 @@
      - `bun run check:boundaries`: a feature imports another feature only through its `index.ts`.
      - `bun run check:dead-code` (`knip`): no new unused files, exports or dependencies. Known findings are in `.knip-suppressions.json`; delete dead code instead of adding to it, and after a cleanup run `bunx knip --prune-suppressions`.
    - **Agent Execution & Token Hygiene:**
-     - Find the spot with `rg`, then read only that line range. Never read a mega-file whole (`durable-chat.ts`, `protocol.rs`, `settings-pages.css`; the largest are in `scripts/file-size-baseline.json`).
+     - Find the spot with `rg`, then read only that line range. Never read a mega-file whole (`durable-chat.ts`, `lib.rs`, `settings-pages.css`; the largest are in `scripts/file-size-baseline.json`).
      - While iterating, run `bun test ./path/to/file.test.ts` and `bun run verify:changed`. Keep the full `bun run verify` for the final sign-off before a PR.
      - In multi-step runs, make tool calls and edits directly, without a preamble before each one or a recap after each edit.
 

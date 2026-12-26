@@ -477,7 +477,6 @@ export const SUBAGENT_MAX_SWARM_CONCURRENCY = 4;
  *   `subagent_profiles` by id, so a duplicate would otherwise be silently collapsed to the last one).
  * - Each profile may be switched off individually (`profile.enabled === false`, see
  *   `isSubagentProfileEnabled`); absent means on. A disabled profile stays stored and editable.
- * - Mirrored by `validate_subagents_settings_set` in `src-tauri/src/protocol.rs`.
  * @consumers `subagents.settings.set` / `subagents.settings.result` frames, `SubagentStore.saveSettings`,
  *   `createSubagentSettings` (UI), `SubagentOrchestrator`
  */

@@ -76,7 +76,7 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 
 - **Never harvest, scrape, store, or proxy vendor subscription OAuth tokens.** Consumer subscriptions must only run through official installed vendor CLI binaries (`OfficialBinaryRoute`).
 - Never send secret values (API keys, tokens, credentials) over standard IPC frames, SQLite event journals, or logs. Direct API keys enter via the native Win32 credential prompt and are stored in the OS keychain (`DirectApiKeyRoute`).
-- Keep `packages/shared/fixtures/protocol-v1.json`, `packages/shared/src/`, and `src-tauri/src/protocol.rs` in strict 3-way parity when changing IPC frames.
+- Keep `packages/shared/fixtures/protocol-v1.json`, `packages/shared/src/`, and `src-tauri/src/protocol.rs` in strict 3-way parity when changing IPC frames. Payload rules live only in the Zod schemas; add accepted and rejected examples to `packages/shared/fixtures/request-payloads-v1.jsonl`.
 
 ### 4. Living Documentation Gates
 
