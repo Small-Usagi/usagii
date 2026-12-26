@@ -1,8 +1,10 @@
 import type { CatalogKey } from '../types';
 import { SETTINGS_TEXT_ZH_HANT } from './settings';
+import { THINKING_PHRASES_ZH_HANT } from './thinking-phrases';
 
 export const ZH_HANT_CATALOG = {
   ...SETTINGS_TEXT_ZH_HANT,
+  ...THINKING_PHRASES_ZH_HANT,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': '主導覽',
   'shell.engine.switchingTitle': '正在切換設定檔…',

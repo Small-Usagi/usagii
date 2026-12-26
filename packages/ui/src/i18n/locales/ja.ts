@@ -1,8 +1,10 @@
 import type { CatalogKey } from '../types';
 import { SETTINGS_TEXT_JA } from './settings';
+import { THINKING_PHRASES_JA } from './thinking-phrases';
 
 export const JA_CATALOG = {
   ...SETTINGS_TEXT_JA,
+  ...THINKING_PHRASES_JA,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'メインナビゲーション',
   'shell.engine.switchingTitle': 'プロファイルを切り替えています…',

@@ -87,7 +87,12 @@ const ACTION_ICON_BTN_CLASS =
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
 export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
-  const flipRef = createFlipList();
+  const flipRef = createFlipList({
+    spring: 'popover',
+    enterFrom: 'translateY(100%)',
+    exitTo: 'translateY(100%)',
+    fade: false,
+  });
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [tabMenuState, setTabMenuState] = createSignal<{

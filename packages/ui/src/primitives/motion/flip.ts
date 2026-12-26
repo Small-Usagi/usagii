@@ -13,6 +13,10 @@ export interface FlipListOptions {
   readonly spring?: SpringPresetName;
   /** Enter transform for newly added items (default: slight rise + scale). */
   readonly enterFrom?: string;
+  /** Exit transform for removed item ghosts (default: slight scale down). */
+  readonly exitTo?: string;
+  /** Whether entering items and exit ghosts animate opacity (default: true). */
+  readonly fade?: boolean;
   /** Animate removed items out with a positioned ghost (default true). */
   readonly exitGhosts?: boolean;
   /** Items something else moves right now, e.g. a pointer: they are tracked but not animated. */
@@ -44,7 +48,8 @@ function boxOf(el: HTMLElement): Box {
  *   `data-flip-list` is this container is tracked (nested lists are independent).
  * - Exit ghosts use the same `spring` as moves and enters.
  * - Reorders / neighbours shifting (add, close, label width change) glide via transform springs (FLIP).
- * - Added items fade/rise in; removed items leave an inert, absolutely positioned ghost that fades out.
+ * - Added items animate from `enterFrom` (with optional opacity fade when `fade !== false`); removed items
+ *   leave an inert, absolutely positioned ghost that animates to `exitTo`.
  * - Layout positions use `offsetLeft/Top` (transform-free) and in-flight transforms are folded in, so
  *   interrupted moves never jump.
  * - `held` items keep their position up to date but never animate, so a dragged item can follow the pointer.
@@ -54,6 +59,8 @@ function boxOf(el: HTMLElement): Box {
 export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement) => void {
   const spring = options.spring ?? 'soft';
   const enterFrom = options.enterFrom ?? 'translateY(4px) scale(0.92)';
+  const exitTo = options.exitTo ?? 'scale(0.9)';
+  const fade = options.fade !== false;
   const exitGhosts = options.exitGhosts !== false;
   const hasOwner = getOwner() !== null;
   const [containerEl, setContainerEl] = createSignal<HTMLElement | null>(null);
@@ -95,6 +102,7 @@ export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement)
         width: `${box.w}px`,
         height: `${box.h}px`,
         margin: '0',
+        zIndex: '0',
         pointerEvents: 'none',
       });
       parent.appendChild(ghost);
@@ -104,7 +112,7 @@ export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement)
       }
       void motionAnimate(
         ghost,
-        { opacity: [1, 0], transform: ['none', 'scale(0.9)'] },
+        fade ? { opacity: [1, 0], transform: ['none', exitTo] } : { transform: ['none', exitTo] },
         { spring, settle: 'keep' },
       ).finished.then(() => ghost.remove());
     };
@@ -140,7 +148,13 @@ export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement)
         boxes.set(item, next);
         if (options.held?.(item)) continue;
         if (!prev) {
-          void motionAnimate(item, { opacity: [0, 1], transform: [enterFrom, 'none'] }, { spring });
+          void motionAnimate(
+            item,
+            fade
+              ? { opacity: [0, 1], transform: [enterFrom, 'none'] }
+              : { transform: [enterFrom, 'none'] },
+            { spring },
+          );
           continue;
         }
         const live = currentTranslate(item);

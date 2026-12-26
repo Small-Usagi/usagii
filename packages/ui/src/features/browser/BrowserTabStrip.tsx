@@ -26,7 +26,12 @@ export function BrowserTabStrip(props: {
   readonly embedded?: boolean;
   readonly hideNewTabButton?: boolean;
 }): JSX.Element {
-  const flipRef = createFlipList();
+  const flipRef = createFlipList({
+    spring: 'popover',
+    enterFrom: 'translateY(100%)',
+    exitTo: 'translateY(100%)',
+    fade: false,
+  });
   const tabIds = createMemo(() => props.session.tabs().map((tab) => tab.tabId));
   const tabButtons = new Map<string, HTMLButtonElement>();
 
