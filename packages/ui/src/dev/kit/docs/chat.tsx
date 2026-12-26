@@ -711,7 +711,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
+      "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count, and pressing it opens the context breakdown card (ContextXRayPopover).",
     guidelines: {
       doUse: [
         'Keep it on the left of the composer toolbar, beside the Permissions pill.',

@@ -21,7 +21,6 @@ import {
   type ChecklistItem,
   type ContextPin,
   type ContextSettings,
-  type ContextTokenBreakdown,
   type CustomAcpHarness,
   DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
@@ -290,6 +289,11 @@ import {
   type RecallThreadHistoryResult,
 } from '../tools/recall-history';
 import { classifyPath, toWslUnc } from '../wsl/paths';
+import {
+  appendContextHandoffEvent,
+  type ContextHandoffArgs,
+  createContextUsageRecorder,
+} from './context-events';
 import { DisplayController } from './display';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
@@ -9084,30 +9088,8 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
-  private async appendContextHandoff(
-    turnId: string,
-    handoff: HandoffRecord,
-    tokens: ContextTokenBreakdown,
-    overflowTokens?: number,
-  ): Promise<void> {
-    const id = `handoff:${handoff.id}`;
-    await this.worker.acpOp('appendAcpEvent', {
-      principalId: this.principalId,
-      threadId: handoff.threadId,
-      turnId,
-      presetId: 'builder',
-      kind: 'handoff_event',
-      eventId: id,
-      idempotencyKey: id,
-      payload: {
-        v: AGENT_EVENT_VERSION,
-        kind: 'context_handoff',
-        turnId,
-        handoff,
-        tokens,
-        ...(overflowTokens ? { overflowTokens } : {}),
-      },
-    });
+  private appendContextHandoff(...args: ContextHandoffArgs): Promise<void> {
+    return appendContextHandoffEvent(this.worker, this.principalId, ...args);
   }
 
   private resolveLastSourceIdentity(
@@ -10414,6 +10396,12 @@ export class DurableChatService implements ContextChatDelegate {
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: { contextTokens: number; contextWindow?: number } | undefined;
+      const contextUsage = createContextUsageRecorder(
+        this.worker,
+        this.principalId,
+        input.threadId,
+        input.turnId,
+      );
       let prefixFingerprint: string | undefined;
       // Set once the stream transformer exists: restores an in-place edit that never finished.
       let abandonOpenGenUiEdit: (() => void) | undefined;
@@ -10547,6 +10535,15 @@ export class DurableChatService implements ContextChatDelegate {
                 ?.contextWindow,
           ),
         };
+        contextUsage.measure({
+          counter: this.tokenCounter,
+          family: targetFamily,
+          context,
+          inputTokens: estimatedInputTokens,
+          systemTokens,
+          toolTokens,
+          contextWindow: contextMeasurement.contextWindow,
+        });
         await this.worker
           .contextOp('upsertTurnTokenUsage', {
             turnId: input.turnId,
@@ -11326,6 +11323,7 @@ export class DurableChatService implements ContextChatDelegate {
               ...contextMeasurement,
               contextTokens: Math.max(contextMeasurement.contextTokens, usage.inputCount),
             };
+            contextUsage.reconcile(usage.inputCount);
           }
           void this.compactor
             .maybeCompact(input.threadId, contextMeasurement)

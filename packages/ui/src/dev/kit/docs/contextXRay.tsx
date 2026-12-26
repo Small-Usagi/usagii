@@ -117,7 +117,7 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         "Feed it the engine's own counts from building the prompt: system prompt, tools, files and messages.",
-        'Mark it Estimated until the provider reports usage for the turn.',
+        "Mark it Estimated until the provider reports usage for the turn; the composer reads both from the engine's context_usage rows.",
         'Bind the toggle to the replay setting, so it matches Context & cache settings.',
       ],
       avoid: [
@@ -144,6 +144,11 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
         name: 'onCompact',
         type: '() => void',
         description: 'Optional. The same compaction as /compact; with canCompact and compacting.',
+      },
+      {
+        name: 'ComposerContextRing onClick / bare',
+        type: '() => void / boolean',
+        description: 'The ring is the button that opens the card; bare draws it inside the card.',
       },
       {
         name: 'estimated',

@@ -9,7 +9,7 @@ import {
   themeSnapshotSchema,
 } from './appearance';
 import { BROWSER_CONTROL_MESSAGE_TYPES, browserControlMessageSchema } from './browser-control';
-import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
+import { ContextTokenBreakdownSchema, ContextUsageSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
 import {
   DEVSERVER_MESSAGE_TYPES,
@@ -383,6 +383,12 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   UiSpecPatchAgentEventSchema,
   UiActionResultAgentEventSchema,
   OpenMockPreviewAgentEventSchema,
+  z.strictObject({
+    v: z.literal(AGENT_EVENT_VERSION),
+    kind: z.literal('context_usage'),
+    turnId: nonEmptyId,
+    usage: ContextUsageSchema,
+  }),
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
     kind: z.literal('context_handoff'),

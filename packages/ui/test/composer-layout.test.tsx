@@ -30,7 +30,7 @@ test('quoted references render as chips inside the shell, with the context ring 
     expect(shell.contains(chips)).toBe(true);
     expect(view.container.querySelector('.ura-genui-refs-tray')).toBeNull();
 
-    const ring = view.getByRole('img', { name: /context/i });
+    const ring = view.getByRole('button', { name: /^context:/i });
     const actions = view.container.querySelector('.ura-chat-composer-actions') as HTMLElement;
     const controls = view.container.querySelector('.ura-chat-composer-controls') as HTMLElement;
     expect(actions.contains(ring)).toBe(true);

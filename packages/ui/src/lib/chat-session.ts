@@ -10,8 +10,8 @@ import {
   BUILTIN_AGENTS,
   type ChatPermission,
   type ChecklistItem,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
+  type ContextUsage,
   chatPermission,
   type HarnessModelChoice,
   type HarnessSummary,
@@ -52,6 +52,7 @@ import {
   readComposerPreferences,
   type SavedSessionModel,
 } from './composer-preferences';
+import { type HydratedCompaction, readCompaction, readContextUsage } from './context-rows';
 import { AppearanceIpcError, type ChatSessionIpc, type PayloadOf } from './engine-ipc';
 import {
   applyLocalPatchesToBlock,
@@ -183,26 +184,7 @@ export interface HydratedContextHandoff {
   readonly savedTokensEstimate: number;
 }
 
-/** A compaction checkpoint whose cut sits at the end of this turn (`context_compacted`). */
-export interface HydratedCompaction {
-  /** Tokens of history before the cut. */
-  readonly sourceTokens: number;
-  /** Tokens the compacted context keeps (system + tools + history; history holds the pins). */
-  readonly keptTokens: number;
-  /** Tokens kept word for word because they are pinned (plans, user pins). */
-  readonly pinnedTokens: number;
-  /** The checkpoint document the model now reads instead of the summarised turns. */
-  readonly summaryMd?: string;
-  /** True when the engine cut `summaryMd` to its size cap. */
-  readonly summaryTruncated?: boolean;
-  /** `stage1` = deterministic snapshot, `stage2` = utility-model summary. */
-  readonly stage?: 'stage1' | 'stage2';
-  /** `provider:model`, or `deterministic-snapshot`. */
-  readonly modelUsed?: string;
-  readonly failedModel?: string;
-  /** True when the user started it with Compact. */
-  readonly manual?: boolean;
-}
+export type { HydratedCompaction } from './context-rows';
 
 export interface HydratedHandoffNotice {
   readonly packetId: string;
@@ -260,6 +242,8 @@ export interface HydratedTurn {
   readonly contextHandoff?: HydratedContextHandoff;
   /** Latest compaction whose cut ends at this turn. */
   readonly compaction?: HydratedCompaction;
+  /** The engine's count of this turn's prompt by category (`context_usage`). */
+  readonly contextUsage?: ContextUsage;
   readonly genUiBlocks?: readonly GenUiBlockState[];
   readonly unknownVariants: readonly string[];
   readonly status: 'open' | 'completed' | 'stopped';
@@ -622,33 +606,6 @@ function readContextHandoff(payload: Record<string, unknown>): HydratedContextHa
   };
 }
 
-/** Reads a `context_compacted` row; anything malformed reads as none. */
-function readCompaction(payload: Record<string, unknown>): HydratedCompaction | null {
-  if (!payload || typeof payload !== 'object' || payload.kind !== 'context_compacted') return null;
-  const tokens = payload.tokens;
-  if (!tokens || typeof tokens !== 'object') return null;
-  const tk = tokens as Record<string, unknown>;
-  return {
-    sourceTokens: nonNegative(payload.sourceTokens),
-    // `history` is the whole checkpoint, which already holds the pinned verbatim section, so
-    // `pinned` is not added again.
-    keptTokens: nonNegative(tk.system) + nonNegative(tk.tools) + nonNegative(tk.history),
-    pinnedTokens: nonNegative(tk.pinned),
-    ...(typeof payload.summaryMd === 'string' && payload.summaryMd.trim().length > 0
-      ? { summaryMd: payload.summaryMd.slice(0, COMPACTION_SUMMARY_MAX_CHARS) }
-      : {}),
-    ...(payload.summaryTruncated === true ? { summaryTruncated: true } : {}),
-    ...(payload.stage === 'stage1' || payload.stage === 'stage2' ? { stage: payload.stage } : {}),
-    ...(typeof payload.modelUsed === 'string' && payload.modelUsed.length > 0
-      ? { modelUsed: payload.modelUsed.slice(0, 256) }
-      : {}),
-    ...(typeof payload.failedModel === 'string' && payload.failedModel.length > 0
-      ? { failedModel: payload.failedModel.slice(0, 256) }
-      : {}),
-    ...(typeof payload.manual === 'boolean' ? { manual: payload.manual } : {}),
-  };
-}
-
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -684,6 +641,7 @@ export function parseRowsIntoTurns(
     handoffs: HydratedHandoffNotice[];
     contextHandoff?: HydratedContextHandoff;
     compaction?: HydratedCompaction;
+    contextUsage?: ContextUsage;
     genUiOrder: string[];
     genUiBlocks: Map<string, GenUiBlockState>;
     unknownVariants: string[];
@@ -754,6 +712,7 @@ export function parseRowsIntoTurns(
         handoffs: existing?.handoffs ?? [],
         ...(existing?.contextHandoff ? { contextHandoff: existing.contextHandoff } : {}),
         ...(existing?.compaction ? { compaction: existing.compaction } : {}),
+        ...(existing?.contextUsage ? { contextUsage: existing.contextUsage } : {}),
         genUiOrder: existing?.genUiOrder ?? [],
         genUiBlocks: existing?.genUiBlocks ?? new Map(),
         unknownVariants: existing?.unknownVariants ?? [],
@@ -944,6 +903,8 @@ export function parseRowsIntoTurns(
     } else if (row.kind === 'context_compacted') {
       const compaction = readCompaction(payload);
       if (compaction) turn.compaction = compaction;
+    } else if (row.kind === 'context_usage') {
+      turn.contextUsage = readContextUsage(payload) ?? turn.contextUsage;
     } else if (row.kind === 'acp.unknown') {
       const variant = typeof payload.variant === 'string' ? payload.variant : 'unknown';
       turn.unknownVariants.push(variant);
@@ -1068,6 +1029,7 @@ export function parseRowsIntoTurns(
       handoffs: t.handoffs,
       ...(t.contextHandoff ? { contextHandoff: t.contextHandoff } : {}),
       ...(t.compaction ? { compaction: t.compaction } : {}),
+      ...(t.contextUsage ? { contextUsage: t.contextUsage } : {}),
       genUiBlocks: t.genUiOrder
         .map((id) => t.genUiBlocks.get(id))
         .filter((item): item is GenUiBlockState => item !== undefined),
