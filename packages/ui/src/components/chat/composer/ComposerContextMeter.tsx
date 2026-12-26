@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal } from 'solid-js';
+import { createSignal, createUniqueId } from 'solid-js';
 import type { ChatSession } from '../../../lib/chat-session';
 import { latestContextUsage } from '../../../lib/context-rows';
 import type { ContextSession } from '../../../lib/context-session';
@@ -39,6 +39,7 @@ const roughTokens = (chars: number): number => Math.round(chars / 4);
 export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(false);
+  const popoverId = `ura-composer-context-xray-${createUniqueId()}`;
   let ring: HTMLElement | undefined;
   const usage = () => latestContextUsage(props.session.activeThread()?.turns ?? []);
   const contextWindow = () => usage()?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
@@ -67,8 +68,12 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
     props.contextSession?.settings().switchReplayMode ??
     'lean';
   const setReplayMode = (mode: ContextReplayMode): void => {
-    props.session.setSwitchReplayOverride(null);
-    void props.contextSession?.updateSettings({ switchReplayMode: mode });
+    if (props.contextSession) {
+      props.session.setSwitchReplayOverride(null);
+      void props.contextSession.updateSettings({ switchReplayMode: mode });
+    } else {
+      props.session.setSwitchReplayOverride(mode);
+    }
   };
   const compact = (): void => {
     const threadId = props.session.activeThreadId();
@@ -82,11 +87,11 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
         circumference={CONTEXT_RING_CIRCUMFERENCE}
         dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - Math.min(100, pct()) / 100)}
         expanded={open()}
-        controls="ura-composer-context-xray"
+        controls={popoverId}
         onClick={() => setOpen((now) => !now)}
       />
       <ContextXRayPopover
-        id="ura-composer-context-xray"
+        id={popoverId}
         open={open()}
         onClose={() => setOpen(false)}
         anchor={() => ring}

@@ -38,6 +38,12 @@ test("reconciling keeps each part's share and adds up to the provider's total", 
     reconcileContextUsage({ system: 0, tools: 0, files: 0, messages: 0, estimated: true }, 50)
       .estimated,
   ).toBe(true);
+  const rounded = reconcileContextUsage(
+    { system: 1, tools: 1, files: 1, messages: 0, estimated: true },
+    2,
+  );
+  expect(rounded.system + rounded.tools + rounded.files + rounded.messages).toBe(2);
+  expect(rounded.estimated).toBe(false);
 });
 
 test('the recorder writes an estimate, then a reported row for the same turn', async () => {

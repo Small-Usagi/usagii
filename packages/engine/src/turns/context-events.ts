@@ -95,16 +95,17 @@ export function reconcileContextUsage(
 ): ContextUsage {
   const local = usage.system + usage.tools + usage.files + usage.messages;
   if (!(providerInputTokens > 0) || local <= 0) return usage;
-  const scale = providerInputTokens / local;
-  const system = Math.round(usage.system * scale);
-  const tools = Math.round(usage.tools * scale);
-  const files = Math.round(usage.files * scale);
+  const total = Math.round(providerInputTokens);
+  const scale = total / local;
+  const system = Math.min(total, Math.round(usage.system * scale));
+  const tools = Math.min(total - system, Math.round(usage.tools * scale));
+  const files = Math.min(total - system - tools, Math.round(usage.files * scale));
   return {
     ...usage,
     system,
     tools,
     files,
-    messages: Math.max(0, providerInputTokens - system - tools - files),
+    messages: total - system - tools - files,
     estimated: false,
   };
 }
