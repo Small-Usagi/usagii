@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { Profile, SettingsGroup } from '@usagii/shared';
 import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
-import { Select, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useProfiles } from '../../lib/profile-session';
+import { Select } from '../../primitives/controls/Select';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ProfileMark } from './ProfileTile';
 
 /** The group each settings page belongs to. General and Appearance are saved as one. */
@@ -42,7 +43,7 @@ export interface SettingsScopeProps {
 }
 
 /**
- * @primitive SettingsScope
+ * @feature SettingsScope
  * @invariants
  * - At the end of a settings page's tab row (or first heading) once there is more than one profile: a dropdown with "All profiles" and the
  *   open profile, or only the profile's name where settings are never shared. Nothing on pages where neither is true.

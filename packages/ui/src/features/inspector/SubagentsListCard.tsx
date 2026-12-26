@@ -1,12 +1,13 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
+import { Button } from '../../primitives/controls/Button';
 import { SectionCard } from '../../primitives/display';
+import { Badge } from '../../primitives/display/Badge';
 import { Bot } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { matchPendingApprovalForRun, SubagentInspectorCard } from '../subagents';
 
 export interface InspectorSubagentItem {

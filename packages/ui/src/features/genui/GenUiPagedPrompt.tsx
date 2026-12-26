@@ -1,9 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Badge, Button, Textarea } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { Button } from '../../primitives/controls/Button';
 import { CheckboxRowList } from '../../primitives/controls/CheckboxRowList';
 import {
   appendInlineAttachments,
@@ -16,8 +15,11 @@ import {
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
+import { Textarea } from '../../primitives/controls/Textarea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
+import { Badge } from '../../primitives/display/Badge';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { GenUiChoiceOption } from './GenUiChoice';
 
 export interface GenUiPagedPromptPage {

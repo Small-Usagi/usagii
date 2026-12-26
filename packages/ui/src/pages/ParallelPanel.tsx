@@ -1,10 +1,14 @@
 import type { JSX } from '@solidjs/web';
 import type { ForgeActionKind, FusionConflict } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
-import { Badge, Button, Checkbox, Input, SegmentedControl } from '../components/primitives';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import type { ParallelSession } from '../lib/parallel-session';
+import { Button } from '../primitives/controls/Button';
+import { Checkbox } from '../primitives/controls/Checkbox';
+import { Input } from '../primitives/controls/Input';
+import { SegmentedControl } from '../primitives/controls/SegmentedControl';
+import { Badge } from '../primitives/display/Badge';
+import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ParallelPanelProps {
   readonly session: ParallelSession;

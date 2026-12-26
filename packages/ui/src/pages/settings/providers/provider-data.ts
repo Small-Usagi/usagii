@@ -14,8 +14,8 @@ import {
   providerBindingsOf,
   unifiedOAuthPeerId,
 } from '@usagii/shared';
-import type { usePrimitiveTranslate } from '../../../components/primitives';
 import type { KeyProvider, ProviderSession } from '../../../lib/provider-session';
+import type { usePrimitiveTranslate } from '../../../primitives/shared';
 import { validateBaseUrl } from '../../CustomEndpoints';
 
 export type Translate = ReturnType<typeof usePrimitiveTranslate>;

@@ -242,7 +242,7 @@ export interface DirectoryCacheStore {
 }
 
 /**
- * @primitive createDirectoryCacheStore
+ * @feature createDirectoryCacheStore
  * @invariants
  * - Module-scoped/imperative store using `EXTERNAL_STORE_SIGNAL` + `syncFlush()` so reactive updates
  *   settle deterministically across Solid 2.0 dev/prod builds and survive pane collapses/tab switches.

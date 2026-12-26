@@ -15,19 +15,15 @@ import {
   type NotificationWhen,
 } from '@usagii/shared';
 import { For, Show, useContext } from 'solid-js';
-import {
-  Button,
-  SegmentedControl,
-  Select,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
-import { spawnToast } from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
 import { AppRpcContext } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { playSound } from '../../lib/notification-sounds';
 import { IconButton, RangeSlider } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Select } from '../../primitives/controls/Select';
+import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bell,
@@ -44,6 +40,7 @@ import {
   Volume2,
   Zap,
 } from '../../primitives/icon';
+import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
 

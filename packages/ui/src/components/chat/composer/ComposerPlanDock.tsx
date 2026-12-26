@@ -11,11 +11,12 @@ import {
 import type { HydratedPlanEntry } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { isIMECompositionEvent } from '../../../lib/ime';
+import { Button } from '../../../primitives/controls/Button';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
+import { Textarea } from '../../../primitives/controls/Textarea';
 import { Check, ChevronRight, ListChecks } from '../../../primitives/icon';
 import { Collapse, OrbitalIconSpinner } from '../../../primitives/motion';
-import { Button, Textarea } from '../../primitives';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface ComposerPlanDockProps {
   /** The latest turn's plan, in order. */
@@ -48,7 +49,7 @@ export function currentPlanStep(
 }
 
 /**
- * @primitive ComposerPlanDock
+ * @feature ComposerPlanDock
  * @invariants
  * - Docked tab on the composer's top edge (`.ura-cmp-plan-dock`), never inline in the timeline.
  * - Collapsed by default; the header names the step in progress (like the thinking block's header).

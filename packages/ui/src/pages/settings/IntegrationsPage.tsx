@@ -11,7 +11,6 @@ import {
   type McpVendor,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, Input, Select, usePrimitiveTranslate } from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import {
   ActionCardGrid,
@@ -20,9 +19,13 @@ import {
   ExpandingSearch,
   IconButton,
 } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { Input } from '../../primitives/controls/Input';
+import { Select } from '../../primitives/controls/Select';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { CircleCheck, Globe, Power, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
 import {

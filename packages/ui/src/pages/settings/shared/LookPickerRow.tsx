@@ -1,11 +1,11 @@
 /** One settings row with a button that opens a picker for a color and an icon. */
 import type { JSX } from '@solidjs/web';
 import { createSignal, For } from 'solid-js';
-import { usePrimitiveTranslate } from '../../../components/primitives';
 import { cn } from '../../../lib/cn';
 import { PropertyRow } from '../../../primitives/form';
 import { ChevronDown, Palette, type User } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from './SettingsRows';
 
 export function LookPickerRow<Icon extends string, Color extends string>(props: {

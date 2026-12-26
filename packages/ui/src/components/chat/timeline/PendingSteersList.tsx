@@ -9,7 +9,7 @@ import { sentReferences } from '../../../lib/sent-references';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { PencilLine, Trash2 } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { MessageText } from './UserPromptBubble';
 
 export interface PendingSteersListProps {

@@ -8,9 +8,9 @@ import {
   resetThinkingPhraseCacheForTest,
   thinkingPhraseKeyForTurn,
 } from '../src/components/chat/thinking/thinking-phrases';
-import type { PrimitiveTranslateFn } from '../src/components/primitives/shared';
 import { translate } from '../src/i18n/catalog';
 import { BounceDots, LiveStatusPill } from '../src/primitives/motion';
+import type { PrimitiveTranslateFn } from '../src/primitives/shared';
 import { readStyles } from './helpers/read-styles';
 
 describe('BounceDots and LiveStatusPill primitives', () => {

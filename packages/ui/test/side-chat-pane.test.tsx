@@ -5,13 +5,13 @@ import type { JSX } from '@solidjs/web';
 import type { CommittedRow, PendingApprovalItem } from '@usagii/shared';
 import { createSignal, flush } from 'solid-js';
 import { SideChatPane } from '../src/components/chat/SideChatPane';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 import type { PassageAnchor } from '../src/lib/passage-anchor';
 import { createSideThreadStore } from '../src/lib/side-thread';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const TID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const TURN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

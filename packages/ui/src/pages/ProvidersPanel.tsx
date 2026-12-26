@@ -26,15 +26,17 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { Button, Input, SegmentedControl, Select } from '../components/primitives';
-import { Switch } from '../components/primitives/Switch';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import type { SupportedLocale } from '../i18n/types';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
 import { ActionCardGrid, type ActionCardItem, InlineAlert } from '../primitives/controls';
+import { Button } from '../primitives/controls/Button';
+import { Input } from '../primitives/controls/Input';
+import { SegmentedControl } from '../primitives/controls/SegmentedControl';
+import { Select } from '../primitives/controls/Select';
+import { Switch } from '../primitives/controls/Switch';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
@@ -48,6 +50,7 @@ import {
   Trash2,
 } from '../primitives/icon';
 import { GlassMenu } from '../primitives/overlay';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { useIndexHeaderSearch, useIndexSubpage, useLeaveGuard } from '../primitives/tabs';
 import {
   AssignedHarnessesGrid,

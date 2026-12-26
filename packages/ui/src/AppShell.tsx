@@ -1,8 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, Show } from 'solid-js';
 import { ChatDetailContext } from './components/chat/chat-detail';
-import { PrimitiveI18nProvider } from './components/primitives';
-import { GlobalGlassTooltip } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import {
   CHAT_SHARE_MAX,
@@ -67,6 +65,7 @@ import {
 } from './primitives';
 import { HotkeysProvider } from './primitives/hotkeys';
 import { CollapsePane, Columns2, ExpandPane, PanelLeft } from './primitives/icon';
+import { GlobalGlassTooltip, PrimitiveI18nProvider } from './primitives/shared';
 import { appHotkeys } from './registries/appHotkeys';
 import type { MediaQueryPort } from './theme/media-queries';
 

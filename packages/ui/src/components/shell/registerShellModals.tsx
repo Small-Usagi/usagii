@@ -16,8 +16,8 @@ import { importHeading } from '../../lib/import-session';
 import { HarnessModelsContext } from '../../pages/settings/shared/HarnessModelField';
 import { ListSkeleton } from '../../pages/settings/shared/Skeletons';
 import { IndexTabsHost, MAX_RIGHT_PANES } from '../../primitives';
+import { Button } from '../../primitives/controls/Button';
 import { createModalRegistry, type RightPaneRegistry } from '../../registries';
-import { Button } from '../primitives';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {

@@ -10,11 +10,11 @@ import {
   Show,
 } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
+import { Button } from '../../../primitives/controls/Button';
+import { FloatingScrollbar } from '../../../primitives/controls/FloatingScrollbar';
 import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
-import { Button } from '../../primitives';
-import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import { type EffortLevelId, effortMeta } from './effort-levels';
 import { ModelHarnessStrip, type PickerHarness } from './ModelHarnessStrip';

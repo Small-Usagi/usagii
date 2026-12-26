@@ -1,7 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import {
   GenUiOpenUiHostContext,
   type GenUiOpenUiHostContextValue,
@@ -9,6 +8,7 @@ import {
 } from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
 import { OpenUiRenderer } from '../src/primitives/genui/openui-solid';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => cleanup());
 

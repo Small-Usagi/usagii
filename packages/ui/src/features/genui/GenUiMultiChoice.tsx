@@ -1,8 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { CHOICE_CUSTOM_ANSWER_ID, type UiActionRejectionCode } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Textarea } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { CheckboxRowList, type CheckboxRowOption } from '../../primitives/controls/CheckboxRowList';
 import {
@@ -15,7 +13,10 @@ import {
   MAX_INLINE_ATTACHMENT_COUNT,
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
+import { Textarea } from '../../primitives/controls/Textarea';
+import { Badge } from '../../primitives/display/Badge';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   extractCustomAnswerPayload,
   extractNotePayload,

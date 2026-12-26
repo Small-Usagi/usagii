@@ -6,7 +6,7 @@ import {
   type SubagentColorId,
   type SubagentIconId,
 } from '@usagii/shared';
-import { usePrimitiveTranslate } from '../../../components/primitives';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { LookPickerRow } from './LookPickerRow';
 import { ROLE_GLYPHS, RoleTile } from './RoleTile';
 

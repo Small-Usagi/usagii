@@ -6,10 +6,11 @@ import {
   RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
-import { Input, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
+import { Input } from '../../../primitives/controls/Input';
 import { PropertyRow } from '../../../primitives/form';
 import { Home } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from './SettingsRows';
 
 export const DEFAULT_HOMEPAGE = browserSettingsSchema.parse({}).homepage;

@@ -10,7 +10,6 @@ import {
 import { createRoot, createSignal, flush } from 'solid-js';
 import { AppShell, type AppShellProps } from '../src/AppShell';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type ChatSession, createChatSession } from '../src/lib/chat-session';
 import {
@@ -24,6 +23,7 @@ import { createThreadTitleSettings } from '../src/lib/thread-title-settings';
 import { reloadThreadTitleOverrides, THREAD_TITLES_STORAGE_KEY } from '../src/lib/thread-titles';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
 import { ChatWorkspace } from '../src/pages/ChatWorkspace';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createStaticMediaPort } from './helpers/appearance-ipc';
 import {
   composerText,

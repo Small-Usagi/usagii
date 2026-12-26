@@ -8,10 +8,10 @@ import {
   USAGII_CANONICAL_TOOL_IDS,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Select, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import { IconButton } from '../../../primitives/controls';
 import { DashedAddButton } from '../../../primitives/controls/DashedAddButton';
+import { Select } from '../../../primitives/controls/Select';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Code,
@@ -31,6 +31,7 @@ import {
   X,
 } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { type RowGlyph, rowIcon } from '../shared/SettingsRows';
 
 const POLICIES: readonly { value: SubagentToolPolicy; labelKey: CatalogKey }[] = [

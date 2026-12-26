@@ -1,11 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, flush, Show } from 'solid-js';
-import {
-  clampFloatingPopover,
-  createPrimitiveId,
-  POPOVER_SURFACE_CLASS,
-  UNIVERSAL_PILL_FIELD_CLASS,
-} from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import {
   parseAddressInput,
@@ -22,6 +16,12 @@ import {
   setPopoverOverlayActive,
 } from '../../primitives/modal/modal-overlay-bridge';
 import { PopoverPortal } from '../../primitives/overlay/PopoverPortal';
+import {
+  clampFloatingPopover,
+  createPrimitiveId,
+  POPOVER_SURFACE_CLASS,
+  UNIVERSAL_PILL_FIELD_CLASS,
+} from '../../primitives/shared';
 import { LoadingBar } from './LoadingBar';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;

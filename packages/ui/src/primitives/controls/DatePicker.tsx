@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
 import { ChevronDown, ChevronLeft, ChevronRight } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { Button } from './Button';
 
 /** Props for {@link DatePicker}. */
 export interface DatePickerProps {

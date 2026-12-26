@@ -24,7 +24,7 @@ export interface GenUiChoiceCardsProps {
 }
 
 /**
- * @primitive GenUiChoiceCards
+ * @feature GenUiChoiceCards
  * @invariants
  * - GenUI-only card layout for `Choice` (`layout: 'cards'`): a radio group of tactile cards on
  *   `repeat(auto-fit, minmax(min(100%, 176px), 1fr))`. Each card is a `--ura-radius-control` (12px) surface with

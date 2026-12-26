@@ -1,3 +1,18 @@
+/**
+ * @primitive Primitive shared layer (i18n, notes, toasts, popover classes)
+ * @invariants
+ * - `PrimitiveI18nProvider` / `usePrimitiveTranslate` give every primitive one translate function, so primitives
+ *   never import `i18n/catalog` themselves; `createPrimitiveId` makes stable ids for ARIA links.
+ * - `PrimitiveStatusNote` / `PrimitiveErrorNote` are the one loading and error note under every control
+ *   (`PrimitiveErrorNote` renders `<InlineAlert />`).
+ * - `spawnToast` / `dismissToast` / `GlobalToastStack` are the single toast queue (`TOAST_DURATION_MS`), and
+ *   `GlobalGlassTooltip` the single shared tooltip layer.
+ * - `POPOVER_SURFACE_CLASS`, `POPOVER_ITEM_BASE_CLASS`, `POPOVER_SECTION_LABEL_CLASS`, `UNIVERSAL_PILL_FIELD_CLASS`
+ *   and `UNIVERSAL_BARE_INPUT_CLASS` are the shared class strings for popovers and fields, and `clampFloatingPopover`
+ *   keeps a floating surface inside the window.
+ * - Imports nothing from `features/*`.
+ * @consumers Every control and overlay primitive, `AppShell` (`PrimitiveI18nProvider`, toast stack), features that raise toasts
+ */
 import type { JSX } from '@solidjs/web';
 import {
   type Accessor,
@@ -10,14 +25,15 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
-import { type I18nInstance, resolveLocale, translate } from '../../i18n/catalog';
-import type { CatalogKey, CatalogParams, SupportedLocale } from '../../i18n/types';
-import { cn } from '../../lib/cn';
-import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
+import { type I18nInstance, resolveLocale, translate } from '../i18n/catalog';
+import type { CatalogKey, CatalogParams, SupportedLocale } from '../i18n/types';
+import { cn } from '../lib/cn';
+import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 // Direct-file import (not the `primitives/controls` barrel) so shared <-> ErrorBoundaryCard never cycles.
-import { ErrorIcon, InlineAlert, WarningIcon } from '../../primitives/controls/InlineAlert';
-import { CircleCheck, Info, X } from '../../primitives/icon';
-import { createFlipList } from '../../primitives/motion';
+import { ErrorIcon, InlineAlert, WarningIcon } from './controls/InlineAlert';
+import { CircleCheck, Info, X } from './icon';
+import { createFlipList } from './motion';
+import type { SemanticTone } from './types';
 
 /**
  * Translates a localized primitive catalog key with optional interpolation parameters.
@@ -850,7 +866,8 @@ export function GlobalGlassTooltip(): JSX.Element {
   );
 }
 
-export type ToastTone = 'info' | 'success' | 'warning' | 'error' | 'action';
+/** A toast's tone: a status tone, or `action` for a toast that offers a step (Undo). */
+export type ToastTone = Extract<SemanticTone, 'info' | 'success' | 'warning' | 'error'> | 'action';
 
 interface ToastEntry {
   readonly id: number;

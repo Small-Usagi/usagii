@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { Splitter } from '../../components/primitives/Splitter';
 import { sizePresence } from '../motion/presence';
+import { Splitter } from './Splitter';
 
 export const PANE_ASIDE_DEFAULT_WIDTH_PX = 160 as const;
 export const PANE_ASIDE_MIN_WIDTH_PX = 120 as const;

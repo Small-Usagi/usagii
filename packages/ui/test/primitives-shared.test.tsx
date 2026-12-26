@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { render } from '@solidjs/testing-library';
+import { CATALOGS, createI18n } from '../src/i18n/catalog';
+import type { SupportedLocale } from '../src/i18n/types';
+import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -17,10 +20,7 @@ import {
   SuccessIcon,
   usePrimitiveTranslate,
   WarningIcon,
-} from '../src/components/primitives/shared';
-import { CATALOGS, createI18n } from '../src/i18n/catalog';
-import type { SupportedLocale } from '../src/i18n/types';
-import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+} from '../src/primitives/shared';
 
 const ICONS = [
   ['SpinnerIcon', SpinnerIcon],

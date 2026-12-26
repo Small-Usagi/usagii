@@ -9,8 +9,9 @@
  * @consumers `packages/ui/src/lib/markdown.ts`, `packages/ui/src/primitives/genui/DataTable.tsx`,
  * `packages/ui/src/features/genui/GenUiKeyValueCard.tsx`
  */
+import type { StatusTone } from '../primitives/types';
 
-export type InlineBadgeTone = 'neutral' | 'success' | 'warning' | 'error' | 'info' | 'accent';
+export type InlineBadgeTone = StatusTone;
 export type InlineBadgeVariant = 'soft' | 'outline' | 'solid';
 export type InlineBadgeShape = 'rounded' | 'square';
 

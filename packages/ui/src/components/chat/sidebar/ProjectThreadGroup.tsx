@@ -23,7 +23,7 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
 } from '../../../primitives/overlay';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 /** A group a project can move to from its menu; `null` is the top level (out of any group). */
 export interface ProjectMoveTarget {

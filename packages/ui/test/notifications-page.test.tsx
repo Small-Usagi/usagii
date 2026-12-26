@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { NOTIFICATION_SETTINGS_DEFAULTS, type NotificationSettings } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { NotificationsPage } from '../src/pages/settings/NotificationsPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

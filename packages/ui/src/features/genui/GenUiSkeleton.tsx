@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { Badge } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { Badge } from '../../primitives/display/Badge';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { ShimmerText } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface GenUiSkeletonProps {
   /** Capability tier shown as a small info badge, e.g. `frontier-spec`. */

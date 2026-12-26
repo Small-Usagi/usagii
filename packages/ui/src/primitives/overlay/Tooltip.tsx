@@ -1,12 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import {
-  createPrimitiveId,
-  PrimitiveErrorNote,
-  PrimitiveStatusNote,
-} from '../../components/primitives/shared';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 import { createPopoverBloom, PopoverPortal } from './PopoverPortal';
 
 const DEFAULT_TOOLTIP_MAX_WIDTH_PX = 280;

@@ -1,5 +1,5 @@
 /**
- * @primitive MockCanvas
+ * @feature MockCanvas
  * @invariants
  * - Enforces the Layer 1 / Tier 1 sandboxed mocking boundary:
  *   - Outer host chrome is the standard GenUI `<EmbeddedSection />` frame (`--ura-*` tokens,
@@ -25,9 +25,10 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
+import { Button } from '../../primitives/controls/Button';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { DeviceViewport } from '../../primitives/display';
+import { Badge } from '../../primitives/display/Badge';
 import { Monitor, ShieldAlert, Smartphone } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 

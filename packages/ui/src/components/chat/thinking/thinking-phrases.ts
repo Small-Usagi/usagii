@@ -1,6 +1,6 @@
 import { THINKING_PHRASES_EN } from '../../../i18n/locales/thinking-phrases';
 import type { CatalogKey } from '../../../i18n/types';
-import type { PrimitiveTranslateFn } from '../../primitives/shared';
+import type { PrimitiveTranslateFn } from '../../../primitives/shared';
 
 /**
  * Catalog keys of the playful live status lines (e.g. "Claude Opus 4.6 is chewing on it").

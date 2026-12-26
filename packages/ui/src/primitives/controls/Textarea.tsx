@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { createPrimitiveId, PrimitiveErrorNote, usePrimitiveTranslate } from './shared';
+import { createPrimitiveId, PrimitiveErrorNote, usePrimitiveTranslate } from '../shared';
 
 /**
  * Props for {@link Textarea}.

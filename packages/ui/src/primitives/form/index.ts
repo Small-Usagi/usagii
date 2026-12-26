@@ -1,6 +1,6 @@
-export { Input, type InputProps } from '../../components/primitives/Input';
-export { Select, type SelectOption, type SelectProps } from '../../components/primitives/Select';
-export { Switch, type SwitchProps } from '../../components/primitives/Switch';
+export { Input, type InputProps } from '../controls/Input';
+export { Select, type SelectOption, type SelectProps } from '../controls/Select';
+export { Switch, type SwitchProps } from '../controls/Switch';
 export {
   PropertyIcon,
   PropertyPage,

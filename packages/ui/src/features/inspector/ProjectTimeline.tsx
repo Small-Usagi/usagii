@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { GitCommitEntry } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display/CommitGraph';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { GitTreeView } from './git-tree-view';
 
 export interface ProjectTimelineProps {

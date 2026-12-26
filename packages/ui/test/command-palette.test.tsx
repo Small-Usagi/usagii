@@ -2,7 +2,6 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import {
   CommandPalette,
   type CommandPalettePayload,
@@ -21,6 +20,7 @@ import {
 } from '../src/primitives/command';
 import { ModalHost } from '../src/primitives/modal/ModalHost';
 import { isModalOverlayActive } from '../src/primitives/modal/modal-overlay-bridge';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import type { MentionCandidate } from '../src/registries/mentionRegistry';
 import { createModalRegistry } from '../src/registries/modalRegistry';
 

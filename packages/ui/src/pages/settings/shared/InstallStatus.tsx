@@ -2,9 +2,9 @@
 import type { JSX } from '@solidjs/web';
 import type { HarnessInstall } from '@usagii/shared';
 import { Match, Show, Switch as Switcher } from 'solid-js';
-import { usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import { ProgressBar } from '../../../primitives/display';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 const ERRORS: Record<NonNullable<HarnessInstall['error']>, CatalogKey> = {
   offline: 'harnessesPage.install.offline',

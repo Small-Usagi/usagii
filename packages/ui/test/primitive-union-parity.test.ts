@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ButtonRadius, ButtonSize, ButtonVariant } from '../src/components/primitives/Button';
+import type { ButtonRadius, ButtonSize, ButtonVariant } from '../src/primitives/controls/Button';
 import type {
   IconButtonRadius,
   IconButtonSize,

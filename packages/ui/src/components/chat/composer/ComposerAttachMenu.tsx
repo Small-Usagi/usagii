@@ -8,7 +8,7 @@ import {
   IssueDot,
   MessageSquare,
 } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
 export interface ComposerAttachMenuProps {
@@ -24,7 +24,7 @@ export interface ComposerAttachMenuProps {
 /**
  * Leading `+` composer menu for attaching files, referencing sessions, or linking PRs.
  *
- * @primitive ComposerAttachMenu (composer toolbar menu)
+ * @feature ComposerAttachMenu (composer toolbar menu)
  * @invariants
  * - One `+` pill (`.ura-cmp-pill`, `aria-haspopup="menu"`) opens a `<ComposerPopover role="menu" />`
  *   (portaled, `placement="up"`, `align="start"`) with two sections: Context (Attach file, Session

@@ -30,13 +30,13 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           [
             'Base controls import',
             'primitives barrel',
-            'components/primitives/*',
+            'Deep path into one primitive file',
             'Single public layer',
           ],
           [
             'App modal',
             'ModalHost + ModalShell',
-            'components/primitives/Dialog',
+            'Raw <dialog> (old Dialog removed)',
             'WebView2 screencast coordination',
           ],
           [
@@ -48,13 +48,13 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           [
             'Dropdown menu',
             'GlassMenu',
-            'components/primitives/Menu',
+            'Raw primitives/overlay/Menu',
             'Unified glass surface & align',
           ],
           [
             'Side drawer / aside',
             'SecondaryDrawerHost / PaneAside',
-            'components/primitives/Sheet',
+            'Sheet (deprecated)',
             'Push-slide shell coordination',
           ],
           [
@@ -72,8 +72,8 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           [
             'Scrollable area',
             'SmartScrollArea / .smart-scroll',
-            'FloatingScrollbar',
-            'Auto-hiding 3px pill thumb',
+            'Raw overflow-y-auto',
+            'Auto-hiding 3px pill thumb (FloatingScrollbar over an existing scroller)',
           ],
           [
             'Destructive action',
@@ -89,13 +89,11 @@ export const auditDocs: readonly ComponentDocEntry[] = [
     id: 'typed-registries',
     name: 'Typed Registries (10)',
     section: 'audit',
-    status: 'drift',
+    status: 'canonical',
     summary: 'All 10 UI registries decoupling generic primitive hosts from domain feature views.',
     importStatement:
       "import { rightPaneRegistry, bottomPaneRegistry, inlineBlockRegistry } from '../registries';",
     sourcePath: 'packages/ui/src/registries/index.ts',
-    driftNote:
-      'Drift #7 & #8: terminalProfileRegistry and SettingsGroup are omitted from registries/index.ts; preview, new-tab, auto-verify-receipt, and git-graph are missing from literal union types.',
     playground: () => (
       <DataTable
         sortable
@@ -104,28 +102,28 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           [
             'rightPaneRegistry',
             ':badge[Yes|success]',
-            'browser, terminal, side-chat, file-explorer, diff, git, git-history, context-inspector, subagent-chat (+preview, new-tab untyped)',
+            'chat, browser, preview, terminal, side-chat, subagent-chat, file-explorer, context-inspector, compaction-summary, git, git-history, new-tab, verify-output, code-mode',
           ],
           ['bottomPaneRegistry', ':badge[Yes|success]', 'terminal, verify-output, code-mode'],
           [
             'inlineBlockRegistry',
             ':badge[Yes|success]',
-            'reasoning-pill, subagent-card, inline-diff, inline_question, approval-gate, checklist, ephemeral-secret, jit-tool-install, mcp-ui, genui-block',
+            'reasoning-pill, subagent-card, inline-diff, git-graph, inline_question, approval-gate, auto-verify-receipt, ephemeral-secret, jit-tool-install, jit_install, mcp-ui, genui-block, inline_script_run, inline_shell_run',
           ],
           [
             'drawerRegistry',
             ':badge[Yes|success]',
-            'threads, explorer, extensions, automation on the rail; archive and git registered with hideFromRail',
+            'threads, explorer, automation on the rail; archive and git registered with hideFromRail; agents, workflows, checklist, usage, skills reserved',
           ],
           [
             'modalRegistry',
             ':badge[Yes|success]',
-            'command-palette, settings-hub, confirm-gate, custom-provider-wizard, onboarding',
+            'command-palette, settings-hub, confirm-gate, confirm-rewind, github-attach, import-chats, profile-busy, engine-reconnecting; custom-provider-wizard, onboarding reserved',
           ],
           [
             'settingsRegistry',
-            ':badge[Partial|warning]',
-            'Settings sections + search (SettingsGroup type omitted from barrel)',
+            ':badge[Yes|success]',
+            'Settings sections + search (SettingsGroup exported)',
           ],
           ['slashCommandRegistry', ':badge[Yes|success]', 'Composer slash commands & groups'],
           [
@@ -136,8 +134,8 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           ['usageMeterRegistry', ':badge[Yes|success]', 'Provider quota & credit meter feeds'],
           [
             'terminalProfileRegistry',
-            ':badge[Missing|error]',
-            'Omitted from registries/index.ts (direct path import in AppShell.tsx)',
+            ':badge[Yes|success]',
+            'Terminal profiles (createTerminalProfileRegistry exported)',
           ],
         ]}
       />
@@ -148,37 +146,40 @@ export const auditDocs: readonly ComponentDocEntry[] = [
     name: 'Drift Audit (11 Findings)',
     section: 'audit',
     status: 'drift',
-    summary: 'Actionable list of inconsistencies found across packages/ui/src/ and docs/.',
+    summary:
+      'Where each inconsistency found across packages/ui/src/ and docs/ stands. One is still open: specialized badge classes.',
     importStatement: '// See docs/COMPONENT_LIBRARY.md §11',
     sourcePath: 'docs/COMPONENT_LIBRARY.md',
+    driftNote:
+      'Drift #4 is still open: 9 specialized badge classes (.ura-sa-badge, .ura-git-menu-badge, .ura-checkpoint-badge and others) sit beside <Badge />. Moving them onto Badge changes how they look, so it waits for a mockup.',
     playground: () => (
       <DataTable
         sortable
-        columns={['#', 'Severity', 'Inconsistency', 'Recommended Fix']}
+        columns={['#', 'Status', 'Inconsistency', 'Where it stands']}
         rows={[
           [
             '1',
-            ':badge[High|error]',
-            'Two parallel primitive layers (primitives/ 103 vs components/primitives/ 19)',
-            'Consolidate public exports under primitives/; ban legacy feature imports',
+            ':badge[Resolved|success]',
+            'Two parallel primitive layers (primitives/ and components/primitives/)',
+            'One layer: the 15 legacy files moved into primitives/, shims removed; a test keeps it that way',
           ],
           [
             '2',
-            ':badge[High|error]',
+            ':badge[Resolved|success]',
             '5 incompatible tone unions across primitives',
-            'Define shared SemanticTone base type & narrow via Extract<>',
+            'Shared SemanticTone / StatusTone in primitives/types.ts; every tone union narrows it',
           ],
           [
             '3',
-            ':badge[High|error]',
-            'Overlapping Dialog/ModalShell, Sheet/SecondaryDrawer, Tooltip/PopoverPortal',
-            'Retire legacy duplicates & move Tooltip onto PopoverPortal',
+            ':badge[Resolved|success]',
+            'Overlapping Dialog/ModalShell, Sheet/SecondaryDrawer, FloatingScrollbar/SmartScrollArea',
+            "Dialog removed; Sheet deprecated (1 use); FloatingScrollbar kept as SmartScrollArea's thumb",
           ],
           [
             '4',
-            ':badge[Partial|info]',
-            'Badge canonicalized in primitives/display/Badge.tsx (7 tones, xs/sm, subtle/solid, pill/square); dead .ura-thread-diff-badge removed',
-            'Migrate remaining 6 specialized CSS badge classes onto <Badge /> over time',
+            ':badge[Open|warning]',
+            'Specialized badge CSS classes beside <Badge />',
+            'Waits for a mockup, since moving them onto Badge changes how they look',
           ],
           [
             '5',
@@ -188,39 +189,39 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           ],
           [
             '6',
-            ':badge[Med|warning]',
-            '10 components/primitives files undocumented & missing @primitive TSDoc',
-            'Add @primitive TSDoc headers & update docs/PRIMITIVES.md',
+            ':badge[Resolved|success]',
+            'Primitives without @primitive TSDoc or a PRIMITIVES.md entry',
+            'Headers added to FloatingScrollbar, Tabs, Menu, Sheet, List, VirtualList, shared and types',
           ],
           [
             '7',
-            ':badge[Med|warning]',
-            'Barrel omissions: terminalProfileRegistry, SettingsGroup (VerticalTabList fixed)',
-            'Export terminalProfileRegistry & SettingsGroup from registries/index.ts',
+            ':badge[Resolved|success]',
+            'Barrel omissions: terminalProfileRegistry, SettingsGroup',
+            'Both exported from registries/index.ts',
           ],
           [
             '8',
-            ':badge[Med|warning]',
-            'Registry union drift: preview, new-tab, auto-verify-receipt, git-graph',
-            'Add literal union members to RightPaneKind & InlineBlockKind',
+            ':badge[Resolved|success]',
+            'Registry kind lists missing 11 registered kinds',
+            'BUILT_IN_* kind lists; a test fails when a registered kind is missing',
           ],
           [
             '9',
             ':badge[Resolved|success]',
             'All 68 active color tokens registered in COLOR_TOKEN_VARS; --ura-accent-blush pruned; safety tokens WCAG-AA clamped',
-            'Recolourable via VS Code / GitHub themes with hue-preserving AA contrast clamping',
+            'Recolourable via VS Code / GitHub themes; fixed palettes (terminal ANSI, file icons) stay out on purpose',
           ],
           [
             '10',
             ':badge[Resolved|success]',
-            'Doc contradictions (RangeSlider, bloom 0.78, tab 36px, Solid 2.0, theme fallback hexes)',
-            'Synced across PRIMITIVES.md, DESIGN_SYSTEM.md, vscode-theme-mapping.md, README.md',
+            'Doc contradictions and mis-encoded characters in PRIMITIVES.md',
+            'Docs match the code; about 450 broken characters repaired',
           ],
           [
             '11',
-            ':badge[Low|info]',
-            '@primitive TSDoc tag misused on 14 feature modules',
-            'Switch feature modules to @feature / @block tags',
+            ':badge[Resolved|success]',
+            '@primitive TSDoc tag misused on feature modules',
+            '36 modules use @feature or @block; a test keeps @primitive to primitives, registries and lib',
           ],
         ]}
       />

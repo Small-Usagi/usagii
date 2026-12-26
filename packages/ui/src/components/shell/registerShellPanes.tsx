@@ -34,6 +34,7 @@ import {
   SquareTerminal,
   Workflow,
 } from '../../primitives/icon';
+import { spawnToast } from '../../primitives/shared';
 import {
   createBottomPaneRegistry,
   createDrawerRegistry,
@@ -42,7 +43,6 @@ import {
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
 import { ThreadSidebar } from '../chat/ThreadSidebar';
 import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
-import { spawnToast } from '../primitives/shared';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {

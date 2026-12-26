@@ -11,11 +11,14 @@ import {
   type OptionalToolStatus,
 } from '@usagii/shared';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
-import { Badge, Button, Select, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useAppSetting } from '../../lib/app-settings';
 import type { createBrowserSettings } from '../../lib/browser-settings';
 import type { OptionalToolsSessionIpc } from '../../lib/engine-ipc';
+import { Button } from '../../primitives/controls/Button';
+import { Select } from '../../primitives/controls/Select';
+import { Switch } from '../../primitives/controls/Switch';
+import { Badge } from '../../primitives/display/Badge';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
@@ -28,6 +31,7 @@ import {
   RotateCcw,
   Smartphone,
 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { DEFAULT_HOMEPAGE, HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type RowGlyph, rowIcon } from './shared/SettingsRows';

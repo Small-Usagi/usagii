@@ -14,13 +14,15 @@ import {
   skillKey,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, SegmentedControl, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { DashedAddButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { PropertyRow } from '../../primitives/form';
 import { FolderOpen, Power, Sparkles } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { useLeaveGuard } from '../../primitives/tabs';
 import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';

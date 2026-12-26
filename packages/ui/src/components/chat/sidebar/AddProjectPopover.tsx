@@ -2,6 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import type { DirectoryPickerFn } from '../../../lib/file-picker';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
+import { Button } from '../../../primitives/controls/Button';
+import { Input } from '../../../primitives/controls/Input';
 import { ChatDownload, Folder, GitBranch, Plus } from '../../../primitives/icon';
 import {
   ContextMenu,
@@ -9,8 +11,7 @@ import {
   ContextMenuSeparator,
   GlassPopover,
 } from '../../../primitives/overlay';
-import { Button, Input } from '../../primitives';
-import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
+import { spawnToast, usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface AddProjectPopoverProps {
   readonly open: boolean;

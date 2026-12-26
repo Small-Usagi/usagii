@@ -1,9 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../components/primitives';
 import type { AppearanceSession } from '../lib/appearance-session';
 import type { DesktopSettingsPort } from '../lib/desktop-settings';
 import type { ThreadTitleSettingsStore } from '../lib/thread-title-settings';
+import { SegmentedControl } from '../primitives/controls/SegmentedControl';
+import { Select } from '../primitives/controls/Select';
+import { Switch } from '../primitives/controls/Switch';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -27,6 +29,7 @@ import {
   QueueList,
   Sparkles,
 } from '../primitives/icon';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
 import { createAppearanceFields } from './appearance-fields';
 import { DesktopSettingsSection } from './DesktopSettingsSection';

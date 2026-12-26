@@ -1,8 +1,8 @@
 /** Rows and sections several Settings pages share. */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
-import { Input, usePrimitiveTranslate } from '../../../components/primitives';
 import { HoldToConfirmButton } from '../../../primitives/controls';
+import { Input } from '../../../primitives/controls/Input';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -10,6 +10,7 @@ import {
   PropertySection,
 } from '../../../primitives/form';
 import { CircleCheck, RotateCcw, type Sun, Trash2 } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export type RowGlyph = typeof Sun;
 

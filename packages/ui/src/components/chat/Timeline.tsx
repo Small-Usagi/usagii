@@ -67,12 +67,12 @@ import {
 } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual';
 import {
   type InlineBlockRegistry,
   inlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
-import { usePrimitiveTranslate } from '../primitives/shared';
 import { useChatDetail } from './chat-detail';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';

@@ -1,12 +1,13 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import type { SemanticTone } from '../types';
 
 /** Billing shape rendered by {@link UsageMeter}. */
 export type UsageMeterBilling = 'quota' | 'credit' | 'unbounded';
 
 /** Semantic fill tone for meter arcs, progress bars, and sparkbars. */
-export type UsageMeterTone = 'success' | 'warning' | 'error' | 'info';
+export type UsageMeterTone = Extract<SemanticTone, 'success' | 'warning' | 'error' | 'info'>;
 
 /** Preset square footprint for {@link UsageMeter}. */
 export type UsageMeterSize = 'sm' | 'md' | 'lg';

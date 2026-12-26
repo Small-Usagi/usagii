@@ -1,18 +1,19 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
+import type { SemanticTone } from '../types';
 
 /**
  * Tone of {@link InlineAlert}; both map to locked WCAG AA safety token families in
  * `styles/tokens.css` (`--ura-safety-error-*` / `--ura-safety-warning-*`).
  */
-export type InlineAlertTone = 'error' | 'warning';
+export type InlineAlertTone = Extract<SemanticTone, 'error' | 'warning'>;
 
 /**
  * Renders the 20x20 safety error circle-cross icon.
  *
- * Lives in the primitives layer (instead of `components/primitives/shared.tsx`) so
+ * Lives in the primitives layer (instead of `primitives/shared.tsx`) so
  * `{@link InlineAlert}` can pair it with `<PrimitiveErrorNote />` without a
- * components <-> primitives import cycle; `components/primitives/shared.tsx` re-exports it
+ * components <-> primitives import cycle; `primitives/shared.tsx` re-exports it
  * as `ErrorIcon` for existing consumers (`ErrorBoundaryCard`, `Badge`).
  */
 export function ErrorIcon(): JSX.Element {
@@ -100,9 +101,9 @@ const TONE_CONTAINER_CLASSES: Record<InlineAlertTone, string> = {
  *   `--ura-radius-control`, neutral `--ura-fg-secondary` text; only the icon takes the safety tone.
  *   It rises in with `--ura-ease-expo-out` (none under reduced motion).
  * - The safety icons live in this primitives-layer file so `<PrimitiveErrorNote />`
- *   (`components/primitives/shared.tsx`) can render `<InlineAlert />` without a components <->
+ *   (`primitives/shared.tsx`) can render `<InlineAlert />` without a components <->
  *   primitives import cycle; zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `<PrimitiveErrorNote />` (`components/primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatWorkspace` chat error banner, `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell)
+ * @consumers `<PrimitiveErrorNote />` (`primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatWorkspace` chat error banner, `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell)
  */
 export function InlineAlert(props: InlineAlertProps): JSX.Element {
   const tone = (): InlineAlertTone => props.tone ?? 'error';

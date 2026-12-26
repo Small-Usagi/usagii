@@ -3,9 +3,9 @@ import { afterEach, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
 import { type EnvelopePillInput, serializeUserTurnEnvelope } from '@usagii/shared';
 import { MessageText } from '../src/components/chat/timeline/UserPromptBubble';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { promptWithNames, sentReferences } from '../src/lib/sent-references';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(cleanup);
 

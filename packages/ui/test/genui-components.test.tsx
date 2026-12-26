@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-li
 import { CHOICE_CUSTOM_ANSWER_ID, type JsonPatchOp, type UiCapabilityTier } from '@usagii/shared';
 import { createSignal, flush } from 'solid-js';
 import { Timeline } from '../src/components/chat/Timeline';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { ComponentKitShowcase } from '../src/dev/ComponentKitShowcase';
 import { CHOICE_CARDS_PROGRAM, genuiDocs } from '../src/dev/kit/docs/genui';
 import {
@@ -28,6 +27,7 @@ import type { GenUiBlockState, GenUiBlockStatus } from '../src/lib/genui-store';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { InlineBlockHost } from '../src/primitives';
 import { OpenUiRenderer } from '../src/primitives/genui/openui-solid';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { readStyles } from './helpers/read-styles';
 

@@ -61,7 +61,7 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     ],
     guidelines: {
       doUse: [
-        'Import Button from ../primitives rather than ../components/primitives/Button.',
+        'Import Button from the ../primitives barrel rather than a deep path.',
         'Use pill radius for standalone buttons and row radius only inside stacked lists.',
         'The click ring only shows when the root carries data-button-ripple="true" (Appearance > Button ripple, off by default).',
       ],

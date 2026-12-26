@@ -10,12 +10,15 @@ import type {
   McpTool,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, Select, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
+import { Button } from '../../../primitives/controls/Button';
+import { Select } from '../../../primitives/controls/Select';
+import { Switch } from '../../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { ShieldCheck } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon, SearchField } from '../shared/SettingsRows';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;

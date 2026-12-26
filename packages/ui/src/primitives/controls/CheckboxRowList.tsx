@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, For, Show } from 'solid-js';
-import { CheckIcon } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
+import { CheckIcon } from '../shared';
 
 /** One row in a {@link CheckboxRowList}. */
 export interface CheckboxRowOption {

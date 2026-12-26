@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { cn } from '../../../lib/cn';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface DraftRowProps {
   /** The draft's first words, or its attachments' names. */

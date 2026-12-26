@@ -2,9 +2,10 @@
 import type { JSX } from '@solidjs/web';
 import type { HarnessRosterEntry } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../components/primitives';
 import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
+import { Button } from '../../primitives/controls/Button';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { GuideStep } from './shared/GuideStep';
 
 /** By harness: about how much its installer downloads, in MB. */

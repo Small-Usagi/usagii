@@ -36,6 +36,7 @@ export {
   RightSplitHost,
   type RightSplitHostProps,
 } from './RightSplitHost';
+export { Splitter, type SplitterProps } from './Splitter';
 export {
   type CreateWorkspaceDragControllerOptions,
   collectDomDropPaneCandidates,

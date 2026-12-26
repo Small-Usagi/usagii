@@ -43,6 +43,7 @@ export * from './reorder';
 export * from './shell';
 export * from './split-pane';
 export * from './tabs';
+export type { SemanticTone, StatusTone } from './types';
 export * from './virtual';
 export * from './webview-surface';
 export * from './worker';

@@ -1,25 +1,22 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Dialog,
-  Input,
-  List,
-  Menu,
-  PrimitiveI18nProvider,
-  SegmentedControl,
-  Select,
-  Sheet,
-  Switch,
-  Tabs,
-  Tooltip,
-  VirtualList,
-} from '../src/components/primitives';
 import { createI18n, translate } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
+import { Button } from '../src/primitives/controls/Button';
+import { Checkbox } from '../src/primitives/controls/Checkbox';
+import { Input } from '../src/primitives/controls/Input';
+import { SegmentedControl } from '../src/primitives/controls/SegmentedControl';
+import { Select } from '../src/primitives/controls/Select';
+import { Switch } from '../src/primitives/controls/Switch';
+import { Badge } from '../src/primitives/display/Badge';
+import { List } from '../src/primitives/display/List';
+import { Menu } from '../src/primitives/overlay/Menu';
+import { Sheet } from '../src/primitives/overlay/Sheet';
+import { Tooltip } from '../src/primitives/overlay/Tooltip';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { Tabs } from '../src/primitives/tabs/Tabs';
+import { VirtualList } from '../src/primitives/virtual/VirtualList';
 
 const EXPECTED_EXPORTS = [
   Button,
@@ -35,7 +32,6 @@ const EXPECTED_EXPORTS = [
   Tooltip,
   Menu,
   Sheet,
-  Dialog,
   PrimitiveI18nProvider,
 ] as const;
 
@@ -128,9 +124,6 @@ describe('primitives barrel export and 4-locale live rendering', () => {
           <Sheet id="barrel-sheet" open title="Sheet Title" onClose={() => {}}>
             <div>Sheet body</div>
           </Sheet>
-          <Dialog id="barrel-dialog" open title="Dialog Title" onClose={() => {}}>
-            <div>Dialog body</div>
-          </Dialog>
         </div>
       </PrimitiveI18nProvider>
     ));
@@ -154,7 +147,7 @@ describe('primitives barrel export and 4-locale live rendering', () => {
       expect(container.querySelector(`button[aria-label="${clearLabel}"]`)).not.toBeNull();
 
       const closeLabel = translate(locale, 'primitive.close');
-      expect(container.querySelectorAll(`button[aria-label="${closeLabel}"]`).length).toBe(2);
+      expect(container.querySelectorAll(`button[aria-label="${closeLabel}"]`).length).toBe(1);
 
       expect(document.getElementById('barrel-input')).toBe(initialInput);
     }

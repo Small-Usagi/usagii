@@ -4,13 +4,13 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { ImportProject, ProjectRecord } from '@usagii/shared';
 import { createNoopChatIpc, createNoopWorkspaceIpc } from '../src/AppShell';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { ImportDialog } from '../src/features/import/ImportDialog';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc } from '../src/lib/app-rpc';
 import { createChatSession } from '../src/lib/chat-session';
 import { createImportSession, type ImportResult, importHeading } from '../src/lib/import-session';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 afterEach(() => {

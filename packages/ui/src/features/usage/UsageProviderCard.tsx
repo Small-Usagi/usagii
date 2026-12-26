@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, For, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
   getProviderIcon,
   providerColorIconUrl,
@@ -17,6 +16,7 @@ import {
   usageMeterTone,
 } from '../../primitives/display/UsageMeter';
 import { SlidersHorizontal, Sparkles } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { ProviderUsageMeterEntry, UsageMeterWindowSpec } from '../../registries';
 
 function clampDisplayPct(pct: number): number {

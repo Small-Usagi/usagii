@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import { Button, type ButtonVariant } from '../src/components/primitives/Button';
-import { Checkbox } from '../src/components/primitives/Checkbox';
-import { Switch } from '../src/components/primitives/Switch';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { ActionRow } from '../src/primitives/controls/ActionRow';
+import { Button, type ButtonVariant } from '../src/primitives/controls/Button';
+import { Checkbox } from '../src/primitives/controls/Checkbox';
+import { Switch } from '../src/primitives/controls/Switch';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 function describedByIds(element: Element): string[] {
   return (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);

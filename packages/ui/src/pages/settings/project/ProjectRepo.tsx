@@ -2,14 +2,15 @@
 import type { JSX } from '@solidjs/web';
 import { projectEnvNameProblem } from '@usagii/shared';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import { useInstructionTags } from '../../../features/composer/instruction-tags';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
+import { Button } from '../../../primitives/controls/Button';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { FileText } from '../../../primitives/icon';
 import { MarkdownEditor } from '../../../primitives/markdown-editor';
 import { Collapse } from '../../../primitives/motion';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { useLeaveGuard } from '../../../primitives/tabs';
 import { onSaveKey } from '../shared/ItemEditor';
 import { rowIcon } from '../shared/SettingsRows';

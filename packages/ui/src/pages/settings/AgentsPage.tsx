@@ -23,16 +23,13 @@ import {
   permissionIcon,
   permissionOptions,
 } from '../../components/chat/composer/permission-options';
-import {
-  Button,
-  SegmentedControl,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
+import { Button } from '../../primitives/controls/Button';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
@@ -49,6 +46,7 @@ import {
   Workflow,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { AgentMenuField } from './shared/AgentMenuField';
 import {

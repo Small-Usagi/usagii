@@ -9,12 +9,12 @@ import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
 } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { AgentsPage } from '../src/pages/settings/AgentsPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import { flushMacrotasks } from './helpers/timing';
 

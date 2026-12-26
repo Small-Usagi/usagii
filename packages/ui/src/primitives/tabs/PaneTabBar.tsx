@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
-import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { MiddleTruncate } from '../controls/MiddleTruncate';
 import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, X } from '../icon';
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { POPOVER_ITEM_BASE_CLASS } from '../shared';
 
 /** Tab item rendered inside {@link PaneTabBar}. */
 export interface PaneTabItem {

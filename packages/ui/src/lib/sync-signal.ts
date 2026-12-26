@@ -14,7 +14,7 @@ import {
  *   component-local signals.
  * - `syncFlush` never re-enters `flush()` while a computation is tracking.
  * @consumers `registries/*`, `modal-overlay-bridge.ts`, `OverlayBoundsRegistry.ts`, `IndexTabsHost.tsx`, toasts in
- *   `components/primitives/shared.tsx`, `i18n/catalog.ts`, `workspace-layout.ts`, `lib/*-session.ts`
+ *   `primitives/shared.tsx`, `i18n/catalog.ts`, `workspace-layout.ts`, `lib/*-session.ts`
  */
 
 /**

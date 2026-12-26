@@ -2,8 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createRenderEffect, onCleanup, Show, untrack } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { currentTranslate, motionAnimate, stopMotion } from '../../primitives/motion/animate';
-import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from './shared';
+import { currentTranslate, motionAnimate, stopMotion } from '../motion/animate';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 
 /**
  * Props for {@link Switch}.

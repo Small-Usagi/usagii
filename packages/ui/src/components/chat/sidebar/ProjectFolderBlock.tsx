@@ -7,7 +7,7 @@ import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { ChevronRight, Ellipsis, Pencil, ProjectFolder, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
+import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface ProjectFolderBlockProps {
   readonly folderId: string;

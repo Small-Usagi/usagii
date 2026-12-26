@@ -13,7 +13,6 @@ import {
   providerBindingsOf,
 } from '@usagii/shared';
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import type { CatalogKey } from '../../i18n/types';
 import type { ChatSession } from '../../lib/chat-session';
@@ -23,6 +22,8 @@ import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
 import { HoldToConfirmButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -38,6 +39,7 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
 import { HarnessSetupGuide } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';

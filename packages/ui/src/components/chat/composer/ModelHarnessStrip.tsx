@@ -6,7 +6,7 @@ import {
   createLayoutMotionGate,
   isInstantMotion,
 } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface PickerHarness {
   id: string;

@@ -1,5 +1,5 @@
 /**
- * @primitive GenUI Scoped CSS Color Sanitizer
+ * @feature GenUI Scoped CSS Color Sanitizer
  * @invariants
  * - Strict allowlist for user/model-provided color props (`#hex`, `rgb()`, `rgba()`, `hsl()`, `hsla()`).
  * - Rejects `;`, `{`, `}`, `\`, comments, `url(`, `expression(`, `var(`, `calc(`, `@import`, and control chars.

@@ -6,15 +6,17 @@
 import type { JSX } from '@solidjs/web';
 import { applyUsageMeterOrder, resolveUsageMeterItems } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import { renderUsageProviderMark } from '../../features/usage/UsageProviderCard';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { UsageRailSettingsStore } from '../../lib/usage-rail-settings';
 import { IconButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { Switch } from '../../primitives/controls/Switch';
 import { UsageMeter, UsageMeterBar, usageMeterTone } from '../../primitives/display';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { ChevronRight, GripVertical, RefreshCw, Sparkles, Zap } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import type {
   ProviderUsageMeterEntry,
   UsageMeterRegistration,

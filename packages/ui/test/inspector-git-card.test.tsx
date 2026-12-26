@@ -2,7 +2,6 @@ import './setup-dom';
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { GIT_TREE_VIEW_STORAGE_KEY } from '../src/features/inspector/git-tree-view';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
 import { createI18n } from '../src/i18n/catalog';
@@ -10,6 +9,7 @@ import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { toast } from '../src/primitives/overlay/GlassToastHost';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => {
   cleanup();

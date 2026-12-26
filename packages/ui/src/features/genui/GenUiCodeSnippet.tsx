@@ -1,15 +1,16 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
+import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
+import { Badge } from '../../primitives/display/Badge';
 import { Check, Copy, TextWrap } from '../../primitives/icon';
 import { FileTypeIcon } from '../../primitives/icon/FileTypeIcon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface GenUiCodeSnippetProps {
   readonly filename?: string;

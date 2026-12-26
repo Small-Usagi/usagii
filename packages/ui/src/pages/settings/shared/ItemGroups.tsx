@@ -1,9 +1,10 @@
 /** The user's own groups on the Commands and Skills pages: sorting items under them, and the row that picks one. */
 import type { JSX } from '@solidjs/web';
 import { ITEM_GROUP_MAX, isAppGroup, itemGroupSchema } from '@usagii/shared';
-import { Select, usePrimitiveTranslate } from '../../../components/primitives';
+import { Select } from '../../../primitives/controls/Select';
 import { PropertyRow } from '../../../primitives/form';
 import { Layers, Minus } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from './SettingsRows';
 
 export interface ItemGroup<T> {

@@ -11,20 +11,18 @@ import {
   type ComputerSettings,
 } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
-import {
-  Button,
-  SegmentedControl,
-  Select,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { DashedAddButton, IconButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Select } from '../../primitives/controls/Select';
+import { Switch } from '../../primitives/controls/Switch';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { CursorPointer, Eye, Hand, LayoutGrid, Power, X } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { useSubpage } from './shared/ItemList';
 import { rowIcon } from './shared/SettingsRows';

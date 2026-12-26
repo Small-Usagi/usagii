@@ -20,7 +20,7 @@ import {
 } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown/MarkdownStream';
 import { Collapse, ShimmerText } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { HarnessIcon } from '../composer/harness-icons';
 
 /** One smooth wave long enough for any timeline width: quadratic arcs joined with `T`, so each joint keeps its

@@ -1,15 +1,15 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
-import { Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import { cn } from '../../lib/cn';
 import { insertTextAt } from '../../lib/ordered-draft';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Button } from '../../primitives/controls/Button';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { ChevronRight, FileTypeIcon } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { DiffHunkActions } from '../diff';
 
 export interface ProjectChangesAccordionProps {

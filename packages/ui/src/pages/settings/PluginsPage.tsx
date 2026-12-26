@@ -6,14 +6,17 @@
 import type { JSX } from '@solidjs/web';
 import type { PluginItem } from '@usagii/shared';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { Button, Input, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { DashedAddButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { Input } from '../../primitives/controls/Input';
+import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { FolderOpen, Globe, Power, Puzzle, Sparkles, SquareTerminal } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';

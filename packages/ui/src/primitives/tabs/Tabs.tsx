@@ -1,13 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
-import {
-  createFlipList,
-  isInstantMotion,
-  motionAnimate,
-  stopMotion,
-} from '../../primitives/motion';
-import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from './shared';
+import { createFlipList, isInstantMotion, motionAnimate, stopMotion } from '../motion';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 
 /**
  * Single tab definition passed to {@link Tabs}.
@@ -93,9 +88,14 @@ function currentTranslateX(el: HTMLElement): number {
 }
 
 /**
- * Renders an accessible hairline-underlined tablist and linked tabpanel in two sizes
- * (`regular` / `compact`) with a spring-animated accent indicator, keyboard arrow/Home/End
- * navigation, roving tabIndex, and inline loading/error states.
+ * @primitive Tabs
+ * @invariants
+ * - Accessible hairline-underlined tablist and linked tabpanel in two sizes (`regular` / `compact`) with a
+ *   spring-animated accent indicator, keyboard Arrow/Home/End navigation, roving tabIndex, and inline
+ *   loading/error states.
+ * - Content tabs only: workspace pane tabs use `<PaneTabBar />`, settings sections `<VerticalTabList />`,
+ *   and mode switches `<SegmentedControl />` (COMPONENT_LIBRARY §2).
+ * @consumers `GenUiTabs` (GenUI `Tabs` macro)
  */
 export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Element {
   const flipRef = createFlipList();

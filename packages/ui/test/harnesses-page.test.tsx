@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import type { CustomAcpHarness, HarnessRosterEntry } from '@usagii/shared';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { HarnessesPage } from '../src/pages/settings/HarnessesPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { fakeInstalls } from './helpers/harness-installs';
 import { flushMacrotasks } from './helpers/timing';
 

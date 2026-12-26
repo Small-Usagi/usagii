@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
-import { Button, Textarea } from '../../components/primitives';
+import { Button } from '../../primitives/controls/Button';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -9,6 +9,7 @@ import {
   type InlinePromptAttachment,
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
+import { Textarea } from '../../primitives/controls/Textarea';
 import { Plus } from '../../primitives/icon';
 
 /** Props for {@link GenUiResponseBar}. */

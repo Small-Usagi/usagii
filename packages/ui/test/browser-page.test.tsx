@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { createBrowserSettings } from '../src/lib/browser-settings';
 import type { OptionalToolsSessionIpc } from '../src/lib/engine-ipc';
 import { BrowserPage } from '../src/pages/settings/BrowserPage';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);

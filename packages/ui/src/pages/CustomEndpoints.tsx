@@ -10,11 +10,13 @@ import {
   providerBindingsOf,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show } from 'solid-js';
-import { Badge, Button, Input, Select } from '../components/primitives';
-import { Switch } from '../components/primitives/Switch';
-import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { InlineAlert } from '../primitives/controls';
+import { Button } from '../primitives/controls/Button';
+import { Input } from '../primitives/controls/Input';
+import { Select } from '../primitives/controls/Select';
+import { Switch } from '../primitives/controls/Switch';
+import { Badge } from '../primitives/display/Badge';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
@@ -35,6 +37,7 @@ import {
 } from '../primitives/icon';
 import { Collapse, createFlipList } from '../primitives/motion';
 import { GlassPopover } from '../primitives/overlay';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { useLeaveGuard } from '../primitives/tabs';
 import type { ProvidersPanelProps } from './ProvidersPanel';
 

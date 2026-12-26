@@ -88,11 +88,7 @@
       }
     },
     {
-      "includes": [
-        "packages/ui/src/primitives/**",
-        "packages/ui/src/components/primitives/**",
-        "!packages/ui/src/primitives/hotkeys/**"
-      ],
+      "includes": ["packages/ui/src/primitives/**", "!packages/ui/src/primitives/hotkeys/**"],
       "linter": {
         "rules": {
           "style": {

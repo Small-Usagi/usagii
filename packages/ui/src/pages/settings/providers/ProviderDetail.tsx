@@ -17,14 +17,14 @@ import {
   Show,
   Switch as Switcher,
 } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../../../components/primitives';
-import { SpinnerIcon } from '../../../components/primitives/shared';
 import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { getHarnessCliCommands, wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
+import { Button } from '../../../primitives/controls/Button';
+import { Switch } from '../../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Activity,
@@ -39,6 +39,7 @@ import {
   Trash2,
 } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
+import { SpinnerIcon, usePrimitiveTranslate } from '../../../primitives/shared';
 import { SectionTabs } from '../../../primitives/tabs';
 import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';

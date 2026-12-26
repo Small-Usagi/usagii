@@ -1,17 +1,20 @@
 import type { JSX } from '@solidjs/web';
 import { IMPORT_SOURCES, type ImportProject, type ImportSource } from '@usagii/shared';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Button, Checkbox, Input, SegmentedControl } from '../../components/primitives';
-import { createPrimitiveId, usePrimitiveTranslate } from '../../components/primitives/shared';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { ImportedProject, ImportSession, ImportState } from '../../lib/import-session';
+import { Button } from '../../primitives/controls/Button';
+import { Checkbox } from '../../primitives/controls/Checkbox';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
+import { Input } from '../../primitives/controls/Input';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmptyState } from '../../primitives/display/EmptyState';
 import { ProgressBar } from '../../primitives/display/ProgressBar';
 import { Check, ChevronRight, Layers } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
+import { createPrimitiveId, usePrimitiveTranslate } from '../../primitives/shared';
 
 /** Product names; the same in every language. */
 const SOURCE_NAMES: Readonly<Record<ImportSource, string>> = {
@@ -48,7 +51,7 @@ export interface ImportDialogProps {
 }
 
 /**
- * @primitive ImportDialog (feature view registered as `import-chats` in `ModalRegistry`, layout `flush`)
+ * @feature ImportDialog (feature view registered as `import-chats` in `ModalRegistry`, layout `flush`)
  * @invariants
  * - Whoever opens it calls `session.scan()`, which searches again unless an import is running.
  * - Agents on the left narrow the projects on the right, in every step; the frame keeps its size.

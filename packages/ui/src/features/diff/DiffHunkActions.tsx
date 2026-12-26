@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { MessageSquare, RotateCcw } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export function formatHunkReference(filePath: string, startLine: number, endLine?: number): string {
   const safeStart = Math.max(1, Math.trunc(startLine));
@@ -25,7 +25,7 @@ export interface DiffHunkActionsProps {
 }
 
 /**
- * @primitive DiffHunkActions
+ * @feature DiffHunkActions
  * @invariants
  * - Formats canonical `file:Lstart-Lend` hunk references via `formatHunkReference`.
  * - Renders `9999px` `<PillButton size="xs" />` actions by default, or compact `24×24px` `<IconButton size="xs" />` triggers when `compact` is set, with zero raw `<button>` or hex/px literals.

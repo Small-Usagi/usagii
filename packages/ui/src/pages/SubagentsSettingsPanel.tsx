@@ -35,15 +35,6 @@ import { effortIdAt, effortIndexOf } from '../components/chat/composer/effort-le
 import { HarnessIcon } from '../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';
 import type { PickerHarness } from '../components/chat/composer/ModelHarnessStrip';
-import {
-  Badge,
-  Input,
-  Select,
-  type SelectOption,
-  Switch,
-  Textarea,
-} from '../components/primitives';
-import { PrimitiveErrorNote, PrimitiveStatusNote } from '../components/primitives/shared';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HarnessPickerPreferences } from '../lib/composer-preferences';
@@ -63,9 +54,14 @@ import {
 import { DashedAddButton } from '../primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../primitives/controls/HoldToConfirmButton';
 import { IconButton } from '../primitives/controls/IconButton';
+import { Input } from '../primitives/controls/Input';
 import { NumberStepper } from '../primitives/controls/NumberStepper';
 import { PillButton } from '../primitives/controls/PillButton';
 import { SegmentedControl } from '../primitives/controls/SegmentedControl';
+import { Select, type SelectOption } from '../primitives/controls/Select';
+import { Switch } from '../primitives/controls/Switch';
+import { Textarea } from '../primitives/controls/Textarea';
+import { Badge } from '../primitives/display/Badge';
 import { PropertyGroup, PropertyIdentity, PropertyRow } from '../primitives/form';
 import {
   Bot,
@@ -92,6 +88,7 @@ import {
 import { ListDetailHost, type ListDetailItem } from '../primitives/list-detail';
 import { GlassPopover } from '../primitives/overlay/GlassPopover';
 import { ReorderList } from '../primitives/reorder/ReorderList';
+import { PrimitiveErrorNote, PrimitiveStatusNote } from '../primitives/shared';
 
 type SubagentHarnessInfo = Pick<
   HarnessSummary,

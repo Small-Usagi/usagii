@@ -13,16 +13,13 @@ import {
   parseMcpConfig,
 } from '@usagii/shared';
 import { createMemo, createSignal, For, Match, Show, Switch as Switcher } from 'solid-js';
-import {
-  Button,
-  Checkbox,
-  SegmentedControl,
-  Select,
-  Textarea,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
 import { useAppRpc } from '../../lib/app-rpc';
 import { DashedAddButton } from '../../primitives/controls';
+import { Button } from '../../primitives/controls/Button';
+import { Checkbox } from '../../primitives/controls/Checkbox';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Select } from '../../primitives/controls/Select';
+import { Textarea } from '../../primitives/controls/Textarea';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronRight,
@@ -37,6 +34,7 @@ import {
   Terminal,
   Workflow,
 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import {
   CallError,

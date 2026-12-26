@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { DevTarget } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { Switch } from '../../components/primitives/Switch';
 import { cn } from '../../lib/cn';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import { Button, PillButton } from '../../primitives/controls';
+import { Switch } from '../../primitives/controls/Switch';
 import {
   Check,
   ChevronDown,
@@ -18,7 +18,7 @@ import { GlassPopover } from '../../primitives/overlay';
 import type { DevServerStore } from './useDevServerStore';
 
 /**
- * @primitive DevServerPill (`packages/ui/src/features/devserver/DevServerPill.tsx`)
+ * @feature DevServerPill (`packages/ui/src/features/devserver/DevServerPill.tsx`)
  * @invariants
  * - Strictly a feature consumer mounted inside the workspace header / status bar; renders zero
  *   raw `<button>` elements, zero hardcoded hex/RGB values, and zero custom fixed overlays.

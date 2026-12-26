@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
 import { createOpenUiVarSaver, oversizeVarNames } from '../../lib/openui-var-saver';
+import { Button } from '../../primitives/controls/Button';
+import { Badge } from '../../primitives/display/Badge';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type {
@@ -44,7 +45,7 @@ export interface GenUiQuoteRequest {
 }
 
 /**
- * @primitive GenUiBlock
+ * @block GenUiBlock
  * @invariants
  * - Domain inline-block dispatcher for both OpenUI Lang streams (`state.openuiSource` rendered via
  *   `<OpenUiRenderer />`) and validated `UiMacro` types embedded via `<EmbeddedSection />`

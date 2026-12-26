@@ -2,10 +2,12 @@
 import type { JSX } from '@solidjs/web';
 import type { EndpointModel, ProviderApiStyle, ProviderRecord } from '@usagii/shared';
 import { createSignal, createStore, Show, untrack } from 'solid-js';
-import { Button, SegmentedControl, usePrimitiveTranslate } from '../../../components/primitives';
 import type { ProviderSession } from '../../../lib/provider-session';
+import { Button } from '../../../primitives/controls/Button';
+import { SegmentedControl } from '../../../primitives/controls/SegmentedControl';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { Code, Globe, ListTree, Lock, Pencil } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { endpointError } from '../../CustomEndpoints';
 import { FieldRow, isName, rowIcon } from '../shared/SettingsRows';
 import { addressError, keyHarnesses, pathError } from './provider-data';

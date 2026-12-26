@@ -1,5 +1,5 @@
 /**
- * @primitive Usagii OpenUI GenUI Library
+ * @feature Usagii OpenUI GenUI Library
  * @invariants
  * - Binds Usagii's embedded `--ura-*` SolidJS GenUI components (`Choice`, `Form`, `Table`, `Tabs`,
  *   `Diagram`, `KeyValueCard`, `ArchitectureStack`, `Steps`, `MetricBars`, `StatusCards`,
@@ -22,9 +22,11 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Badge, Button, SegmentedControl } from '../../components/primitives';
 import { cn } from '../../lib/cn';
+import { Button } from '../../primitives/controls/Button';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Badge } from '../../primitives/display/Badge';
 import {
   action,
   defineComponent,

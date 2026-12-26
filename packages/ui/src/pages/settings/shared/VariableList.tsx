@@ -1,12 +1,14 @@
 /** A list of names with secret values, for environment variables and headers. */
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
-import { Button, Input, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import { IconButton } from '../../../primitives/controls';
+import { Button } from '../../../primitives/controls/Button';
+import { Input } from '../../../primitives/controls/Input';
 import { PropertyRow } from '../../../primitives/form';
 import { Code, Plus, X } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from './SettingsRows';
 
 const ENV_ERRORS: Readonly<Record<string, CatalogKey>> = {

@@ -2,12 +2,14 @@
 import type { JSX } from '@solidjs/web';
 import type { AppearanceSettings } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { Button, Switch, usePrimitiveTranslate } from '../components/primitives';
 import { appearanceErrorKey } from '../i18n/appearance-error';
 import type { AppearanceSession } from '../lib/appearance-session';
 import { InlineAlert } from '../primitives/controls';
+import { Button } from '../primitives/controls/Button';
+import { Switch } from '../primitives/controls/Switch';
 import { PropertyIcon, PropertyRow } from '../primitives/form';
 import type { Sun } from '../primitives/icon';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import type { AppearanceFields } from './appearance-fields';
 
 type ToggleKey = {

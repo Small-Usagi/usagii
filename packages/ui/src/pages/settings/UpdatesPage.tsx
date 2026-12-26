@@ -5,13 +5,14 @@
 import type { JSX } from '@solidjs/web';
 import type { UpdateSettings } from '@usagii/shared';
 import { createSignal, onCleanup } from 'solid-js';
-import { Button, SegmentedControl, usePrimitiveTranslate } from '../../components/primitives';
 import type { SupportedLocale } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { useProfiles } from '../../lib/profile-session';
 import { createUpdateStatus } from '../../lib/update-status';
+import { Button } from '../../primitives/controls/Button';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Download,
@@ -21,6 +22,7 @@ import {
   Gauge,
   RefreshCw,
 } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { BackupsSection } from './updates/BackupsSection';

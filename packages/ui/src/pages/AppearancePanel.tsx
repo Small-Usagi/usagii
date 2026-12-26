@@ -10,21 +10,17 @@ import {
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
-import {
-  Badge,
-  Button,
-  SegmentedControl,
-  Select,
-  Switch,
-  Tooltip,
-  usePrimitiveTranslate,
-} from '../components/primitives';
 import type { CatalogKey } from '../i18n/types';
 import { useAppRpc } from '../lib/app-rpc';
 import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
 import type { FilePickerFn } from '../lib/file-picker';
 import { ChoiceCardGrid, type ChoiceCardItem, NumberStepper } from '../primitives/controls';
+import { Button } from '../primitives/controls/Button';
+import { SegmentedControl } from '../primitives/controls/SegmentedControl';
+import { Select } from '../primitives/controls/Select';
+import { Switch } from '../primitives/controls/Switch';
 import { type SwatchPalette, ThemeSwatchPreview } from '../primitives/display';
+import { Badge } from '../primitives/display/Badge';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -52,6 +48,8 @@ import {
   Zap,
 } from '../primitives/icon';
 import { Collapse } from '../primitives/motion';
+import { Tooltip } from '../primitives/overlay/Tooltip';
+import { usePrimitiveTranslate } from '../primitives/shared';
 import { useIndexSubpage } from '../primitives/tabs';
 import type { ResolvedAppearance } from '../theme/media-queries';
 import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';

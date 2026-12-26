@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
-import { Splitter } from '../../components/primitives/Splitter';
 import type { DrawerId, DrawerRegistry } from '../../registries/drawerRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
 import { X } from '../icon';
 import { sizePresence } from '../motion/presence';
+import { Splitter } from '../split-pane/Splitter';
 
 export const SECONDARY_DRAWER_DEFAULT_WIDTH_PX = 264 as const;
 export const SECONDARY_DRAWER_MIN_WIDTH_PX = 220 as const;

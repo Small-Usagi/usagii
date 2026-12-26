@@ -1,13 +1,13 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { createEffect, createSignal, Show } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { ListTree } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { InspectorContent, type InspectorSubagentItem } from './InspectorContent';
 import { useInspectorNarrow } from './inspector-narrow';
 

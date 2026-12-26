@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ChatPlace, GithubItem, GithubKind } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import {
@@ -25,6 +24,7 @@ import {
 import { AttachmentChip } from '../../primitives/controls/AttachmentChip';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { Check, Copy, GitMerge, GitPullRequest, IssueDot } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const SEARCH_DELAY_MS = 250;
 /** Together more than a message can hold: sending cuts the longest. */

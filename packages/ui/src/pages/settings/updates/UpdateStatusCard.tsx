@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
-import { Button, usePrimitiveTranslate } from '../../../components/primitives';
 import type { SupportedLocale } from '../../../i18n/types';
 import {
   formatDate,
@@ -10,7 +9,9 @@ import {
   type UpdateStatus,
 } from '../../../lib/update-status';
 import { MoonProgress } from '../../../primitives';
+import { Button } from '../../../primitives/controls/Button';
 import { Clock, Download, ExternalLink, RefreshCw, type Sun, X } from '../../../primitives/icon';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { hasNotes, ReleaseNotes } from './ReleaseNotes';
 
 const icon = (Glyph: typeof Sun) => <Glyph class="stroke-icon w-4 h-4" aria-hidden="true" />;

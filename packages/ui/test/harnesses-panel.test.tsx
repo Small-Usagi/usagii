@@ -8,7 +8,6 @@ import {
 } from '@usagii/shared';
 import { Show } from 'solid-js';
 import { Composer } from '../src/components/chat/Composer';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createLocalStorageComposerPort } from '../src/lib/composer-preferences';
@@ -17,6 +16,7 @@ import { createProviderSession } from '../src/lib/provider-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { HarnessesPanel } from '../src/pages/HarnessesPanel';
 import { ProvidersPanel } from '../src/pages/ProvidersPanel';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 
 afterEach(() => {

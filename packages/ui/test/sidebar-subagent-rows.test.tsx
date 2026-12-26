@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { SubagentRunState, ThreadListItem } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { ThreadSidebar, type ThreadSidebarSubagents } from '../src/components/chat/ThreadSidebar';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import { createSyncedSignal } from '../src/lib/sync-signal';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 const thread = (threadId: string, title: string, subagentCount?: number): ThreadListItem => ({
   threadId,
