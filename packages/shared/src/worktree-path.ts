@@ -3,8 +3,7 @@
  * @invariants Pure, length-agnostic shape check for a worktree-relative path carried on the wire:
  * non-blank, no NUL byte, no leading `/` or `\` (so no POSIX-absolute, UNC or device path), no
  * drive prefix (`C:`), and no `..` segment under either separator. Byte-length bounds stay with
- * each schema's own `utf8Bytes`. Mirrored by `is_relative_worktree_path` in
- * `src-tauri/src/protocol.rs`; engines still contain every path with `resolveContainedPath`.
+ * each schema's own `utf8Bytes`. Engines still contain every path with `resolveContainedPath`.
  * @consumers `relativeWorktreePath` (`turn-protocol.ts`, rewind frames), `gitRelativePathSchema`
  * (`git.ts`), `relPath` / `filePath` of `explorer.*`, `git.diff|log|blame|hunk.apply` and
  * `workspace.openExternal` (`m4-protocol.ts`).
