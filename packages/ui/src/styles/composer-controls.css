@@ -1388,47 +1388,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   display: none;
 }
 
-/* The model label absorbs shrinking first; below this width, reclaim the effort text. */
-@container chat-composer (max-width: 400px) {
-  .ura-cmp-effort-label {
-    display: none;
-  }
-
-  .ura-cmp-effort-icon {
-    display: inline-flex;
-  }
-}
-
-@container chat-composer (max-width: 360px) {
-  .ura-chat-composer-settings,
-  .ura-chat-composer-mode {
-    display: none;
-  }
-
-  .ura-chat-composer-overflow {
-    display: block;
-  }
-
-  .ura-chat-composer-toolbar {
-    gap: var(--ura-space-1);
-    padding-inline: var(--ura-space-2);
-  }
-
-  .ura-chat-composer-controls {
-    gap: var(--ura-space-1);
-  }
-
-  .ura-cmp-capsule-btn {
-    gap: var(--ura-space-1);
-    padding-inline: var(--ura-space-1);
-  }
-
-  .ura-cmp-capsule-btn[data-half="effort"] {
-    justify-content: center;
-    min-inline-size: var(--ura-cmp-pill-size);
-  }
-}
-
 /* Effort popover. */
 .ura-cmp-effort-pop {
   width: var(--ura-cmp-effort-width);

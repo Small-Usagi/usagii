@@ -15,6 +15,7 @@ import {
   sentReferences,
 } from '../../../lib/sent-references';
 import { AttachmentChip } from '../../../primitives/controls/AttachmentChip';
+import { ChatBubble } from '../../../primitives/display/ChatBubble';
 import {
   Check,
   Copy,
@@ -245,7 +246,11 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
       <span class="sr-only" role="status" aria-live="polite">
         {copied() ? t('chat.timeline.copied') : ''}
       </span>
-      <div data-passage-message={props.turn.turnId} tabindex={-1} class="ura-chat-user-bubble">
+      <ChatBubble
+        data-passage-message={props.turn.turnId}
+        tabindex={-1}
+        class="ura-chat-user-bubble"
+      >
         <div
           class={cn('break-words', {
             'whitespace-pre-wrap': props.turn.parts.length === 0,
@@ -271,7 +276,7 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
             {props.expanded ? t('chat.timeline.showLess') : t('chat.timeline.showMore')}
           </button>
         </Show>
-      </div>
+      </ChatBubble>
       <div class="ura-chat-user-meta">
         <Show
           when={props.turn.startedAt !== undefined ? new Date(props.turn.startedAt) : undefined}

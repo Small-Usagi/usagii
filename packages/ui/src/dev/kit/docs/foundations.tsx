@@ -1,6 +1,7 @@
 import { For } from 'solid-js';
 import {
   Bot,
+  BrainIcon,
   Check,
   ChevronDown,
   Columns2,
@@ -10,6 +11,7 @@ import {
   GitBranch,
   Globe,
   Lightbulb,
+  MessageSquareQuote,
   Moon,
   PanelRight,
   Plus,
@@ -26,9 +28,9 @@ import type { ComponentDocEntry } from '../types';
 
 const SURFACE_SWATCHES = [
   { name: 'Shell Surface', token: '--ura-bg-surface', swatchClass: 'bg-bg-surface' },
-  { name: 'Elevated Canvas', token: '--ura-bg-canvas', swatchClass: 'bg-bg-canvas' },
+  { name: 'App Canvas', token: '--ura-bg-canvas', swatchClass: 'bg-bg-canvas' },
   { name: 'Elevated Card', token: '--ura-bg-elevated', swatchClass: 'bg-bg-elevated' },
-  { name: 'Subtle Well', token: '--ura-bg-subtle', swatchClass: 'bg-bg-subtle' },
+  { name: 'Subtle Well (chat blocks)', token: '--ura-bg-subtle', swatchClass: 'bg-bg-subtle' },
   { name: 'Accent Solid', token: '--ura-accent-solid', swatchClass: 'bg-accent-solid' },
   { name: 'Accent Subtle', token: '--ura-accent-subtle', swatchClass: 'bg-accent-subtle' },
   {
@@ -67,6 +69,8 @@ const RADIUS_SWATCHES = [
 ] as const;
 
 const ICON_SAMPLES = [
+  { name: 'BrainIcon (thinking)', render: () => <BrainIcon class="w-4 h-4" /> },
+  { name: 'MessageSquareQuote (quote)', render: () => <MessageSquareQuote class="w-4 h-4" /> },
   { name: 'X', render: () => <X class="w-4 h-4" /> },
   { name: 'Plus', render: () => <Plus class="w-4 h-4" /> },
   { name: 'Check', render: () => <Check class="w-4 h-4" /> },
@@ -103,6 +107,9 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Reference semantic Tailwind tokens (bg-bg-canvas, text-fg-primary, border-border-subtle).',
         'Use --ura-safety-* tokens for warnings, errors, elevated gates, and focus rings (automatically clamped to WCAG AA on imported themes).',
+        'Put in-chat blocks (thinking, tool calls, the plan dock, inline diffs, approvals, compaction summaries) on --ura-bg-subtle: it sits a step above the canvas in dark mode, where the shell surface is darker than the canvas.',
+        'Keep --ura-bg-elevated for the composer, cards and popovers. In dark mode it is #1a191d, a small step above the subtle well. Both come from the theme: an imported VS Code theme sets them from its hover and widget colours, flattened to solid, and a theme without those keys gets them blended from its own canvas and text colours.',
+        "Chat bubbles use --ura-chat-corner (16px) with a --ura-chat-tail-corner (4px) bottom corner on the speaker's side.",
       ],
       avoid: [
         'Hardcoded hex/rgb/hsl literals or arbitrary Tailwind [...] values in .tsx.',
@@ -271,6 +278,7 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
       avoid: [
         'Importing icons from other sets or pasting raw SVG.',
         'Changing stroke widths per use.',
+        'Other brain or quote glyphs for thinking and quoting: BrainIcon (AiBrain03) is the thinking icon and MessageSquareQuote (Quote) the quote icon everywhere.',
       ],
     },
     importStatement: "import { Globe, GitBranch, Terminal, Lightbulb } from '../primitives/icon';",

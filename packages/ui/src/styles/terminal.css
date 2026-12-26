@@ -28,11 +28,15 @@
   background: var(--ura-element-fill-rest);
 }
 
-/* SplitMenuButton: borderless tonal pill with two halves divided by a soft inset hairline */
+/* SplitMenuButton: one tonal pill holding two halves, each its own inset segment. A 2px inset and a
+   2px gap stand in for a divider line; the halves meet with small inner corners, so the pair reads
+   as one control with two parts. */
 .ura-split-menu {
   width: fit-content;
   height: 28px;
   align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
   overflow: hidden;
 }
 
@@ -53,6 +57,19 @@
 .ura-split-menu > button {
   position: relative;
   z-index: 1;
+  height: 100%;
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-split-menu > button:first-of-type:not(:last-of-type) {
+  min-width: 24px;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+
+.ura-split-menu > button + button {
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
 }
 
 /* The pill clips its halves, so an outset ring would be cut off: draw each half's ring inside it. */
@@ -71,17 +88,13 @@
   color: var(--ura-fg-primary);
 }
 
-.ura-split-menu-popover {
-  min-width: 224px;
+/* A labeled split button sits on an elevated card: its halves light with the same fills. */
+.ura-split-menu-labeled > button:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
 }
 
-.ura-split-menu > button + button::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: 7px;
-  inline-size: var(--ura-hairline);
-  background: var(--ura-border-subtle);
+.ura-split-menu-popover {
+  min-width: 224px;
 }
 
 /* xterm paints this layer black; it shows as a strip below the last whole row. */
@@ -90,5 +103,11 @@
 }
 
 .ura-terminal-screen .xterm {
+  height: 100%;
+}
+
+/* The icon half is a pane-bar button (28px square); inside the split pill it fills the inset. */
+.ura-split-menu > .ura-pane-bar-btn {
+  width: 24px;
   height: 100%;
 }

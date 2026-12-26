@@ -65,7 +65,7 @@ export const VSCODE_COLOR_MAPPING: readonly ColorMappingEntry[] = [
       'editor.lineHighlightBackground',
       'toolbar.hoverBackground',
     ],
-    description: 'Subtle hover and row highlight surface',
+    description: 'Chat block, card and bubble surface; also the subtle hover and row highlight',
   },
   {
     targetVar: '--ura-surface-frosted-bg',
@@ -351,6 +351,31 @@ export function mapVsCodeColorsToTokens(
     'diffEditor.removedTextBackground',
     'diffEditor.removedLineBackground',
   ]);
+
+  // Chat blocks, cards and bubbles sit on --ura-bg-subtle, and popovers on --ura-bg-elevated, so both must
+  // be solid colours that belong to the imported theme: a translucent hover colour is flattened onto the
+  // canvas, and a theme with no such key gets one blended from its own canvas and ink.
+  const ownCanvas = parseCssColor(tokens['--ura-bg-canvas']);
+  const ownInk = parseCssColor(tokens['--ura-fg-primary']);
+  const canvasIsTheirs = mappedVars.has('--ura-bg-canvas');
+  if (ownCanvas && !isHc) {
+    const base = { ...ownCanvas, a: 1 };
+    const blend = (over: RgbaColor, alpha: number): string =>
+      formatHexColor({ ...compositeOver({ ...over, a: alpha }, base), a: 1 });
+    const mappedSubtle = mappedVars.has('--ura-bg-subtle')
+      ? parseCssColor(tokens['--ura-bg-subtle'])
+      : null;
+    if (mappedSubtle && mappedSubtle.a < 1) {
+      tokens['--ura-bg-subtle'] = formatHexColor({ ...compositeOver(mappedSubtle, base), a: 1 });
+    } else if (!mappedSubtle && canvasIsTheirs && ownInk) {
+      tokens['--ura-bg-subtle'] = blend(ownInk, 0.025);
+    }
+    if (!mappedVars.has('--ura-bg-elevated') && canvasIsTheirs) {
+      const white: RgbaColor = { r: 255, g: 255, b: 255, a: 1 };
+      if (relativeLuminance(base) >= 0.35) tokens['--ura-bg-elevated'] = blend(white, 0.7);
+      else if (ownInk) tokens['--ura-bg-elevated'] = blend(ownInk, 0.04);
+    }
+  }
 
   // Derive glass-floating-bg, element-fill-*, and element-opaque-* from mapped canvas/ink.
   const canvas =

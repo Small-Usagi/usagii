@@ -1,0 +1,18 @@
+/* ChatBubble (primitives/display/ChatBubble.tsx): the bubble for the person's own messages. Its bottom
+   end corner is tightened, so it reads as a speech bubble pointing at them. */
+.ura-chat-bubble {
+  min-width: 0;
+  max-width: 100%;
+  padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-chat-corner);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ura-chat-bubble[data-tail="true"] {
+  border-end-end-radius: var(--ura-chat-tail-corner);
+}

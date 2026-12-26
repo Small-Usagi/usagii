@@ -7,6 +7,7 @@ export {
   type BadgeVariant,
 } from './Badge';
 export { ChangeList, type ChangeListItem, type ChangeListProps } from './ChangeList';
+export { ChatBubble } from './ChatBubble';
 export {
   CommitGraph,
   type CommitGraphItem,

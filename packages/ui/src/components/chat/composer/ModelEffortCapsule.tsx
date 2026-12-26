@@ -5,10 +5,12 @@ import {
   createFormatForDisplay,
   useOptionalAppHotkeys,
 } from '../../../primitives/hotkeys';
-import { ChevronDown, Gauge } from '../../../primitives/icon';
+import { ChevronDown } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { appHotkeys } from '../../../registries/appHotkeys';
+import { EffortDial } from './EffortDial';
 import { EffortPopover } from './EffortPopover';
+import { EFFORT_SLIDER_LEVELS } from './EffortSlider';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
 import { HarnessIcon } from './harness-icons';
 import { ModelPicker, type ModelPickerDataProps } from './ModelPicker';
@@ -18,6 +20,10 @@ export interface ModelEffortCapsuleProps extends ModelPickerDataProps {
   effort: number;
   onEffortChange: (index: number) => void;
   effortDisabled?: boolean;
+  /** The current model's effort levels, lowest first, when its catalog lists them. */
+  effortLevels?: readonly string[];
+  /** The level the current model uses when nothing is picked, only when its catalog says so. */
+  defaultEffort?: string;
   pickerOpen: boolean;
   effortOpen: boolean;
   setPickerOpen: (open: boolean) => void;
@@ -179,7 +185,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             class={`ura-cmp-trigger-icon ura-cmp-effort-icon ${meta().toneClass}`}
             aria-hidden="true"
           >
-            <Gauge />
+            <EffortDial level={EFFORT_LEVEL_IDS.indexOf(effortIdAt(props.effort))} />
           </span>
           <span class={`ura-cmp-effort-label ${meta().toneClass}`}>{t(meta().labelKey)}</span>
           <Show when={isFormSurface()}>
@@ -198,8 +204,14 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
-          value={props.effort}
-          onChange={props.onEffortChange}
+          levels={props.effortLevels ?? EFFORT_SLIDER_LEVELS.map((level) => level.id)}
+          value={props.effort === 0 ? undefined : effortIdAt(props.effort)}
+          {...(props.defaultEffort !== undefined ? { defaultValue: props.defaultEffort } : {})}
+          onChange={(level) =>
+            props.onEffortChange(
+              Math.max(0, (EFFORT_LEVEL_IDS as readonly string[]).indexOf(level ?? 'default')),
+            )
+          }
         />
       </div>
     </div>

@@ -19,6 +19,13 @@ export interface DetentSliderProps {
   readonly sparkles?: boolean;
   readonly hideTicks?: boolean;
   readonly tone?: 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /**
+   * Names the state where no option is picked yet (e.g. "Default"). While set, the thumb and fill
+   * hide, the track dims, and the next click, drag or arrow key picks an option.
+   */
+  readonly unsetLabel?: string;
+  /** Text inside the full-width pill shown in the track while unset (defaults to `unsetLabel`). */
+  readonly unsetHint?: string;
   readonly onChange: (index: number) => void;
 }
 
@@ -111,7 +118,9 @@ const THUMB_STYLE = flatPillThumbStyle(
  * @primitive DetentSlider
  * @invariants
  * - Accessible `role="slider"` with keyboard (`Arrow*`, `Home`, `End`) and immediate magnetic tug while dragging.
+ * - Pressing anywhere on the track jumps the thumb to the nearest stop and keeps dragging from there.
  * - Magnetic tug changes thumb width and horizontal offset without changing height.
+ * - While `unsetLabel` is set, a full-width pill (`unsetHint`) stands in for the thumb and fill.
  * - The thumb and fill spring to committed values from their current visual state; reduced motion settles instantly.
  * - Generalized for any `options.length >= 2` with zero domain imports.
  * @consumers Reasoning effort (`Ctrl+T`), temperature/verbosity controls, settings forms
@@ -128,6 +137,8 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   let track!: HTMLDivElement;
   let thumb!: HTMLDivElement;
   let pointer: number | undefined;
+  // A press already committed its stop, so the click that follows it does nothing more.
+  let pressed = false;
   let snapTimer: ReturnType<typeof setTimeout> | undefined;
 
   const clearSnapLatch = (): void => {
@@ -153,7 +164,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const commitIndex = (next: number): void => {
     if (props.disabled) return;
     const clamped = clampDetentIndex(next, count());
-    if (clamped !== index()) {
+    if (clamped !== index() || props.unsetLabel !== undefined) {
       props.onChange(clamped);
     }
   };
@@ -161,11 +172,18 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const handlePointerDown: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
     if (props.disabled || event.button !== 0 || pointer !== undefined) return;
     event.currentTarget.focus();
-    if (event.target !== thumb) return;
+    pressed = false;
     pointer = event.pointerId;
-    thumb.setPointerCapture?.(pointer);
+    event.currentTarget.setPointerCapture?.(pointer);
     clearSnapLatch();
-    setDrag({ index: index(), tug: 0, widthRatio: 1, snapped: false });
+    let start = index();
+    if (event.target !== thumb || props.unsetLabel !== undefined) {
+      start = nearestDetentIndex(pointerPct(event.clientX, event.currentTarget), count());
+      pressed = true;
+      latchSnapGlide();
+      commitIndex(start);
+    }
+    setDrag({ index: start, tug: 0, widthRatio: 1, snapped: false });
   };
 
   const handlePointerMove: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
@@ -192,7 +210,8 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const handleKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
     if (props.disabled) return;
-    const current = index();
+    // From the unpicked state an arrow key lands on the first option.
+    const current = props.unsetLabel !== undefined ? -1 : index();
     const next = {
       ArrowUp: current + 1,
       ArrowRight: current + 1,
@@ -219,13 +238,18 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
         aria-valuemin={0}
         aria-valuemax={maxIndex()}
         aria-valuenow={index()}
-        aria-valuetext={activeOption()?.label ?? String(index())}
+        aria-valuetext={props.unsetLabel ?? activeOption()?.label ?? String(index())}
+        data-unset={props.unsetLabel !== undefined ? 'true' : undefined}
         data-level={props.tone ?? 'default'}
         data-aurora={props.sparkles ? 'true' : 'false'}
         data-dragging={drag() ? 'true' : 'false'}
         data-snapping={snapping() ? 'true' : undefined}
         onKeyDown={handleKeyDown}
         onClick={(event) => {
+          if (pressed) {
+            pressed = false;
+            return;
+          }
           if (!props.disabled && event.target !== thumb) {
             commitIndex(
               nearestDetentIndex(pointerPct(event.clientX, event.currentTarget), count()),
@@ -244,11 +268,14 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
             {(_, i) => (
               <span
                 class="ura-effort-detent"
-                data-passed={i() <= index() ? 'true' : 'false'}
+                data-passed={i() <= index() && props.unsetLabel === undefined ? 'true' : 'false'}
                 style={{ '--ura-effort-dot': i() / maxIndex() }}
               />
             )}
           </For>
+          <Show when={props.unsetLabel !== undefined}>
+            <span class="ura-detent-unset">{props.unsetHint ?? props.unsetLabel}</span>
+          </Show>
         </div>
         <div ref={thumb} class="ura-effort-thumb" style={THUMB_STYLE} aria-hidden="true" />
       </div>

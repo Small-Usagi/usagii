@@ -1,0 +1,109 @@
+/* Composer at narrow widths: the EffortDial glyph and the width tiers. Imported right after
+   composer-controls.css; no later rule there styles these classes, so the order is unchanged. */
+
+/* EffortDial: five arc segments over an open 240° sweep; lit ones take the level's tone colour. */
+.ura-effort-dial {
+  display: block;
+  overflow: visible;
+}
+
+.ura-effort-dial-seg {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ura-fg-muted) 32%, transparent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke var(--ura-motion-base) var(--ura-ease-expo-out);
+  transition-delay: calc(var(--ura-dial-i, 0) * 28ms);
+}
+
+.ura-effort-dial-seg[data-lit="true"] {
+  stroke: currentColor;
+}
+
+.ura-effort-dial-core {
+  fill: currentColor;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-effort-dial-core[data-default="true"] {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-effort-dial-seg,
+  .ura-effort-dial-core {
+    transition: none;
+  }
+}
+
+/* Narrow composer, in tiers: the model label gives up width first, then the effort label becomes the
+   EffortDial, then permissions and mode fold into the ⋯ menu, and last the context ring steps aside.
+   The toolbar stays one row at every width. */
+@container chat-composer (max-width: 560px) {
+  .ura-chat-composer-toolbar {
+    padding-inline: var(--ura-space-2);
+  }
+
+  .ura-cmp-capsule-model {
+    max-width: calc(var(--ura-cmp-model-max-w) * 0.75);
+  }
+}
+
+@container chat-composer (max-width: 460px) {
+  .ura-cmp-effort-label {
+    display: none;
+  }
+
+  .ura-cmp-effort-icon {
+    display: inline-flex;
+  }
+
+  .ura-cmp-capsule-model {
+    max-width: calc(var(--ura-cmp-model-max-w) * 0.6);
+  }
+}
+
+@container chat-composer (max-width: 320px) {
+  .ura-chat-context-ring {
+    display: none;
+  }
+
+  .ura-cmp-capsule-model {
+    max-width: calc(var(--ura-cmp-model-max-w) * 0.45);
+  }
+
+  .ura-chat-textarea {
+    padding-inline: var(--ura-space-3);
+  }
+}
+
+@container chat-composer (max-width: 400px) {
+  .ura-chat-composer-settings,
+  .ura-chat-composer-mode {
+    display: none;
+  }
+
+  .ura-chat-composer-overflow {
+    display: block;
+  }
+
+  .ura-chat-composer-toolbar {
+    gap: var(--ura-space-1);
+    padding-inline: var(--ura-space-2);
+  }
+
+  .ura-chat-composer-controls {
+    gap: var(--ura-space-1);
+  }
+
+  .ura-cmp-capsule-btn {
+    gap: var(--ura-space-1);
+    padding-inline: var(--ura-space-1);
+  }
+
+  .ura-cmp-capsule-btn[data-half="effort"] {
+    justify-content: center;
+    min-inline-size: var(--ura-cmp-pill-size);
+  }
+}

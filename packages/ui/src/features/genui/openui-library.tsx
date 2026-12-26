@@ -20,7 +20,7 @@
 
 import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
-import { Show, useContext } from 'solid-js';
+import { createMemo, Show, useContext } from 'solid-js';
 import { z } from 'zod';
 import { cn } from '../../lib/cn';
 import { Badge, Button, SegmentedControl } from '../../primitives';
@@ -37,6 +37,7 @@ import {
   EmbeddedSectionContext,
 } from '../../primitives/inline-block/EmbeddedSection';
 import { filterNonNull } from './css-sanitizer';
+import { createFrameWrite } from './frame-write';
 import { GenUiArchitectureStack } from './GenUiArchitectureStack';
 import { GenUiChart } from './GenUiChart';
 import { GenUiChoice } from './GenUiChoice';
@@ -970,7 +971,7 @@ export const OpenUiSliderComponent = defineComponent({
   }),
   component: (ctx): JSX.Element => {
     const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'slider';
-    const field = () => ctx.useStateField<number>(fieldName(), ctx.props.value);
+    const field = createMemo(() => ctx.useStateField<number>(fieldName(), ctx.props.value));
     const currentValue = () => {
       const v = Number(field().value);
       return Number.isFinite(v) ? v : (ctx.props.min ?? 0);
@@ -978,6 +979,7 @@ export const OpenUiSliderComponent = defineComponent({
     const formatted = () =>
       ctx.props.unit ? `${currentValue()} ${ctx.props.unit}` : String(currentValue());
     const parts = () => splitSliderLabel(ctx.props.label ?? '');
+    const write = createFrameWrite((next: number) => field().setValue(next));
     return (
       <RangeSlider
         min={ctx.props.min ?? 0}
@@ -988,9 +990,7 @@ export const OpenUiSliderComponent = defineComponent({
         hint={parts().hint}
         ariaLabel={ctx.props.label ?? 'Slider'}
         valueText={formatted()}
-        onChange={(next) => {
-          field().setValue(next);
-        }}
+        onChange={write}
       />
     );
   },

@@ -23,12 +23,12 @@
 }
 
 .ura-thinking[data-expanded="true"] {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
   border-color: var(--ura-border-subtle);
 }
 
 .ura-thinking[data-expanded="false"] .ura-thinking-header:hover {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-thinking-header {
