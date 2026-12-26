@@ -263,7 +263,10 @@
   width: 100%;
   height: 44px;
   padding: 0 var(--ura-space-4);
-  border: 1.5px dashed var(--ura-border-strong);
+  border: 1.5px solid transparent;
+  --ura-dash-color: var(--ura-border-strong);
+  position: relative;
+  isolation: isolate;
   border-radius: var(--ura-radius-control);
   background: transparent;
   color: var(--ura-fg-secondary);
@@ -275,7 +278,7 @@
 }
 
 .ura-catalog-show-all:hover {
-  border-color: var(--ura-accent-solid);
+  --ura-dash-color: var(--ura-accent-solid);
   background: var(--ura-accent-subtle);
   color: var(--ura-accent-fg);
 }
@@ -658,8 +661,14 @@
   gap: var(--ura-space-2);
 }
 
+/* Closed, its dashes are drawn by DashedOutline. It clips its border area (overflow: hidden), so
+   while closed it holds that space with padding in place of a border. */
 .ura-add-model-morph {
-  border: 1.5px dashed var(--ura-border-strong);
+  --ura-dash-color: var(--ura-border-strong);
+  position: relative;
+  isolation: isolate;
+  padding: 1.5px;
+  border: 0 solid transparent;
   border-radius: var(--ura-radius-control);
   background: transparent;
   overflow: hidden;
@@ -669,11 +678,12 @@
 }
 
 .ura-add-model-morph:not([data-open="true"]):hover {
-  border-color: var(--ura-accent-solid);
+  --ura-dash-color: var(--ura-accent-solid);
   background: var(--ura-accent-subtle);
 }
 
 .ura-add-model-morph[data-open="true"] {
+  padding: 0;
   border-style: solid;
   border-width: var(--ura-glass-hairline-width);
   border-color: var(--ura-border-strong);

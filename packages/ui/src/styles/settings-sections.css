@@ -329,7 +329,10 @@
 }
 
 .ura-keys-button[data-unset="true"] {
-  border: 1px dashed var(--ura-border-subtle);
+  border: 1px solid transparent;
+  --ura-dash-color: var(--ura-border-subtle);
+  position: relative;
+  isolation: isolate;
   margin-inline-end: 0;
   padding-inline: var(--ura-space-3);
 }

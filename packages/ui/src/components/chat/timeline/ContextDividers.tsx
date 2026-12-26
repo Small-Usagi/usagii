@@ -7,6 +7,7 @@ import type {
   HydratedTurn,
 } from '../../../lib/chat-session';
 import { PillButton } from '../../../primitives/controls/PillButton';
+import { DashedLine } from '../../../primitives/display/DashedOutline';
 import {
   AiContentGenerator,
   ArrowRight,
@@ -97,14 +98,18 @@ export function ProfileSwitchDivider(props: { readonly name: string | undefined 
       data-timeline-divider="profile"
       aria-label={label()}
     >
-      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start">
+        <DashedLine from="end" />
+      </span>
       <div aria-hidden="true" class="ura-timeline-divider-body">
         <span class="ura-timeline-divider-route">
           <User class="ura-timeline-divider-glyph" />
           <span class="ura-timeline-divider-title">{label()}</span>
         </span>
       </div>
-      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end">
+        <DashedLine from="start" />
+      </span>
     </div>
   );
 }
@@ -443,22 +448,30 @@ export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
             data-timeline-divider="compaction"
             aria-label={t('chat.divider.compacted.title')}
           >
-            <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
+            <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start">
+              <DashedLine from="end" />
+            </span>
             <div aria-hidden="true" class="ura-timeline-divider-body">
               {label()}
             </div>
-            <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
+            <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end">
+              <DashedLine from="start" />
+            </span>
           </div>
         }
       >
         <div class="ura-timeline-divider" data-timeline-divider="compaction">
-          <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
+          <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start">
+            <DashedLine from="end" />
+          </span>
           <div class="ura-timeline-divider-body">
             <CompactionToggle controls={id} open={open()} onToggle={() => setOpen((v) => !v)}>
               {label()}
             </CompactionToggle>
           </div>
-          <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
+          <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end">
+            <DashedLine from="start" />
+          </span>
         </div>
         <Collapse open={open()} lazy>
           <CompactionSummaryInline
@@ -620,7 +633,9 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
           class="ura-timeline-divider-rule"
           data-side="start"
           data-live="true"
-        />
+        >
+          <DashedLine from="end" marching />
+        </span>
         <div class="ura-timeline-divider-body" data-layout="row">
           <CompactionToggle
             controls={id}
@@ -644,12 +659,9 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
             {t('chat.compacting.title')} {reason()}
           </span>
         </div>
-        <span
-          aria-hidden="true"
-          class="ura-timeline-divider-rule"
-          data-side="end"
-          data-live="true"
-        />
+        <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" data-live="true">
+          <DashedLine from="start" marching />
+        </span>
       </div>
       <Collapse open={open()} lazy>
         <CompactionSummaryInline

@@ -1334,7 +1334,10 @@
 .ura-swatch[data-empty="true"] {
   align-items: center;
   justify-content: center;
-  border: var(--ura-glass-hairline-width) dashed var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid transparent;
+  --ura-dash-color: var(--ura-border-subtle);
+  position: relative;
+  isolation: isolate;
   background: var(--ura-element-fill-rest);
 }
 

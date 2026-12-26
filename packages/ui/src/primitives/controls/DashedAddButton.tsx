@@ -55,7 +55,7 @@ export function DashedAddButton(props: DashedAddButtonProps): JSX.Element {
       aria-describedby={isEmpty() && props.emptyDescription ? descId : undefined}
       onClick={(event) => props.onClick(event)}
     >
-      <DashedOutline radius={12} />
+      <DashedOutline />
       <Show
         when={isEmpty()}
         fallback={

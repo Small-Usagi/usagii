@@ -3,6 +3,7 @@ import type { ThreadListItem } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
 import { focusField } from '../../../lib/focus-field';
 import { isIMECompositionEvent } from '../../../lib/ime';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { ChevronRight, Ellipsis, Pencil, ProjectFolder, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
@@ -163,7 +164,12 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
         <div class="ura-sidebar-group-body">
           <Show
             when={props.threads.length > 0}
-            fallback={<p class="ura-sidebar-folder-empty">{t('chat.threads.folderEmpty')}</p>}
+            fallback={
+              <p class="ura-sidebar-folder-empty">
+                <DashedOutline />
+                {t('chat.threads.folderEmpty')}
+              </p>
+            }
           >
             <ul class="ura-thread-list" ref={flipRef}>
               <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>

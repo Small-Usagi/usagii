@@ -6,6 +6,7 @@ import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
 import { ExpandingSearch, HoldToConfirmButton } from '../primitives/controls';
+import { DashedOutline } from '../primitives/display/DashedOutline';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -374,6 +375,9 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
                   if (recording()) recorder.cancelRecording();
                 }}
               >
+                <Show when={chords().length === 0 && !recording()}>
+                  <DashedOutline />
+                </Show>
                 <Show
                   when={!recording()}
                   fallback={<span>{t('settings.keybindings.recording')}</span>}

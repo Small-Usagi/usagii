@@ -4,6 +4,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { promptWithNames } from '../../lib/sent-references';
 import { PillButton } from '../../primitives/controls/PillButton';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { ArrowRight, PencilLine, Queue, Trash2 } from '../../primitives/icon';
 
 /** Display text of a queued prompt: the user's words without the composer envelope blocks. */
@@ -49,6 +50,7 @@ export function QueuedFollowUpStrip(props: QueuedFollowUpStripProps): JSX.Elemen
             <For each={queuedItems()}>
               {(item) => (
                 <div class="ura-cmp-queue-row" data-queue-item-id={item.id}>
+                  <DashedOutline />
                   <Queue class="ura-cmp-queue-glyph" aria-hidden="true" />
                   <span class="ura-cmp-queue-prompt">{queuedPromptDisplay(item.prompt)}</span>
                   <div class="ura-cmp-queue-actions">

@@ -1,8 +1,15 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { DashedAddButton } from '../src/primitives/controls/DashedAddButton';
-import { fitDashPattern, roundedRectPerimeter } from '../src/primitives/display/DashedOutline';
+import {
+  DashedLine,
+  fitDashLine,
+  fitDashPattern,
+  roundedRectPerimeter,
+} from '../src/primitives/display/DashedOutline';
+import { ThemeSwatchPreview } from '../src/primitives/display/ThemeSwatchPreview';
 
 afterEach(cleanup);
 
@@ -31,5 +38,31 @@ describe('DashedOutline', () => {
     expect(outline).not.toBeNull();
     expect(outline?.getAttribute('aria-hidden')).toBe('true');
     expect(button.querySelector('.ura-dashed-add-chip svg')).not.toBeNull();
+  });
+
+  test('fits an open line so it starts and ends on a dash', () => {
+    // 100px of 4px dashes and 4px gaps: 12 cycles and one closing dash.
+    const fit = fitDashLine(100, 4, 4);
+    expect(fit.pathLength).toBe(12 * 8 + 4);
+    expect(fitDashLine(2, 4, 4).pathLength).toBe(4);
+  });
+
+  test('DashedLine marks itself marching only while asked', async () => {
+    const [marching, setMarching] = createSignal(true);
+    const view = render(() => (
+      <div>
+        <DashedLine from="end" marching={marching()} />
+      </div>
+    ));
+    const line = view.container.querySelector('svg[data-dashed-line="true"]');
+    expect(line?.getAttribute('aria-hidden')).toBe('true');
+    expect(line?.getAttribute('data-marching')).toBe('true');
+    setMarching(false);
+    await waitFor(() => expect(line?.getAttribute('data-marching')).toBeNull());
+  });
+
+  test('an empty theme swatch draws its placeholder outline as SVG', () => {
+    const view = render(() => <ThemeSwatchPreview palette={null} />);
+    expect(view.container.querySelector('svg[data-dashed-outline="true"]')).not.toBeNull();
   });
 });

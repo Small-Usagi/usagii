@@ -493,7 +493,10 @@
 }
 
 .ura-set-kb-keys[data-unset="true"] {
-  border: 1px dashed var(--ura-border-subtle);
+  border: 1px solid transparent;
+  --ura-dash-color: var(--ura-border-subtle);
+  position: relative;
+  isolation: isolate;
   margin-inline-end: 0;
   padding-inline: var(--ura-space-3);
 }
@@ -1702,7 +1705,10 @@
   align-items: center;
   gap: var(--ura-space-3);
   padding: var(--ura-space-6);
-  border: 1px dashed var(--ura-border-subtle);
+  border: 1px solid transparent;
+  --ura-dash-color: var(--ura-border-subtle);
+  position: relative;
+  isolation: isolate;
   border-radius: var(--ura-radius-card);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-secondary);

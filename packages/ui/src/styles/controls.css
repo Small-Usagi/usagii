@@ -766,3 +766,51 @@
     margin-inline-start: 0;
   }
 }
+
+/*
+ * DashedOutline and DashedLine: dashes drawn as SVG in place of border-style: dashed, with even,
+ * round-ended dashes. The outline covers its parent's border box, behind the parent's content.
+ */
+.ura-dashed-outline {
+  position: absolute;
+  top: var(--ura-dash-top, 0px);
+  left: var(--ura-dash-left, 0px);
+  z-index: -1;
+  width: var(--ura-dash-w, 0px);
+  height: var(--ura-dash-h, 0px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ura-dash-color, currentColor);
+  stroke-linecap: round;
+  transition: stroke var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-dashed-line {
+  display: block;
+  width: 100%;
+  height: var(--ura-dash-h, 1px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ura-dash-color, currentColor);
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-dashed-line[data-marching="true"] line {
+    animation: ura-dash-march 0.9s linear infinite;
+  }
+}
+
+@keyframes ura-dash-march {
+  to {
+    stroke-dashoffset: calc(var(--ura-dash-cycle, 8) * 1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-dashed-outline {
+    transition: none;
+  }
+}

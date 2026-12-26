@@ -28,6 +28,7 @@ import {
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import {
   Archive2,
   ArrowDown,
@@ -1520,6 +1521,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 onClick={handleNewWorkspaceThread}
                                 class="ura-sidebar-new-row"
                               >
+                                <DashedOutline />
                                 <PenLine
                                   class="stroke-icon w-3.5 h-3.5 shrink-0"
                                   aria-hidden="true"

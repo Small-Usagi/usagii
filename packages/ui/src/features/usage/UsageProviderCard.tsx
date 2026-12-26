@@ -8,6 +8,7 @@ import {
   providerIconUrl,
 } from '../../lib/provider-icon-catalog';
 import { IconButton } from '../../primitives/controls';
+import { DashedOutline } from '../../primitives/display/DashedOutline';
 import {
   isUsageMeterOverflowActive,
   UsageMeterBar,
@@ -185,6 +186,7 @@ export function UsageProviderCard(props: UsageProviderCardProps): JSX.Element {
 
       <Show when={props.entry.billing !== 'unbounded' && overflow()}>
         <div class="ura-usage-overflow-banner text-caption">
+          <DashedOutline />
           <span>{t('shell.usage.overflowNote')}</span>
           <Show when={props.entry.overflowSpend}>
             {(spend) => <span class="font-heading text-status-info-fg">{spend()}</span>}

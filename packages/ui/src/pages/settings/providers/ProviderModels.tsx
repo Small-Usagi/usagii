@@ -17,6 +17,7 @@ import {
 import { Button, Input, Switch, usePrimitiveTranslate } from '../../../components/primitives';
 import type { CatalogKey } from '../../../i18n/types';
 import type { ProviderSession } from '../../../lib/provider-session';
+import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Brain,
   DownloadTray,
@@ -179,6 +180,9 @@ export function ModelSection(props: {
         <div class="ura-models-stack">
           <Show when={editable()}>
             <div class="ura-add-model-morph" data-open={adding() ? 'true' : undefined}>
+              <Show when={!adding()}>
+                <DashedOutline strokeWidth={1.5} />
+              </Show>
               <button
                 type="button"
                 class="ura-add-model-trigger"
