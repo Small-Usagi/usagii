@@ -183,7 +183,6 @@
   "packages/ui/src/styles/usage-meter.css": 525,
   "src-tauri/src/computer.rs": 982,
   "src-tauri/src/legacy_migration.rs": 505,
-  "src-tauri/src/lib.rs": 2931,
   "src-tauri/src/native_key_prompt.rs": 657,
   "src-tauri/src/preview.rs": 1190,
   "src-tauri/src/preview_broker.rs": 1452,

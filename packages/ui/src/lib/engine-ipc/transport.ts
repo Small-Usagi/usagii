@@ -11,7 +11,7 @@ export type InvokeFn = (cmd: string, args?: Record<string, unknown>) => Promise<
 export type ListenFn = (event: string, handler: (payload: unknown) => void) => Promise<() => void>;
 
 export const GENUI_FRAME_EVENT = 'usagii:genui-frame';
-/** Shell -> UI engine link state (`src-tauri/src/lib.rs` `ENGINE_STATUS_EVENT`). */
+/** Shell -> UI engine link state (`src-tauri/src/engine_boot.rs` `ENGINE_STATUS_EVENT`). */
 export const ENGINE_STATUS_EVENT = 'usagii:engine-status';
 /** `switching`: another profile opens, and the page reloads when its engine is up. */
 export type EngineLinkStatus = 'reconnecting' | 'switching' | 'online';
