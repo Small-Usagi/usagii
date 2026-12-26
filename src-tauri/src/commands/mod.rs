@@ -11,18 +11,12 @@ pub(crate) mod tab_tools;
 pub(crate) mod tabs;
 pub(crate) mod window;
 
+/// Refuses any webview but the main window. The AHP commands and `shell_ready` answer differently, so
+/// they check the label themselves.
 pub(crate) fn require_main_window(webview: &tauri::Webview) -> Result<(), String> {
     if webview.label() == "main" {
         Ok(())
     } else {
         Err("unauthorized_window".to_string())
-    }
-}
-
-pub(crate) fn require_main_caller(webview: &tauri::Webview) -> Result<(), String> {
-    if webview.label() != "main" {
-        Err("unauthorized_window".to_string())
-    } else {
-        Ok(())
     }
 }

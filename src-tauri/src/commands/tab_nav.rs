@@ -2,7 +2,7 @@
 
 use tauri::Manager;
 
-use crate::commands::require_main_caller;
+use crate::commands::require_main_window;
 #[cfg(windows)]
 use crate::preview_agent;
 use crate::preview_runtime::{resolve_target_tab_id, tab_com_port, TabRuntimeState};
@@ -17,7 +17,7 @@ pub(crate) async fn tab_navigate(
     tab_id: String,
     url: String,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let registry = state
         .registry
         .lock()
@@ -70,7 +70,7 @@ fn tab_history_command(
     tab_id: Option<String>,
     direction: preview_ipc::HistoryDirection,
 ) -> Result<(), String> {
-    require_main_caller(webview)?;
+    require_main_window(webview)?;
     let target = resolve_target_tab_id(state, tab_id)?;
     #[cfg(windows)]
     {
@@ -128,7 +128,7 @@ fn tab_page_command(
     tab_id: Option<String>,
     action: preview_ipc::PageAction,
 ) -> Result<(), String> {
-    require_main_caller(webview)?;
+    require_main_window(webview)?;
     let target = resolve_target_tab_id(state, tab_id)?;
     #[cfg(windows)]
     {
@@ -162,7 +162,7 @@ pub(crate) async fn tab_hard_reload(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: Option<String>,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let active = {
         let registry = state
             .registry
@@ -172,7 +172,6 @@ pub(crate) async fn tab_hard_reload(
     };
     #[cfg(windows)]
     {
-        use tauri::Manager;
         let webview = webview
             .app_handle()
             .get_webview(&active)

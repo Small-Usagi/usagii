@@ -2,7 +2,7 @@
 
 use tauri::Manager;
 
-use crate::commands::require_main_caller;
+use crate::commands::require_main_window;
 #[cfg(windows)]
 use crate::preview_agent;
 use crate::preview_runtime::{close_preview_tab, PreviewRuntimeState, TabRuntimeState, TAB_CAP};
@@ -27,7 +27,7 @@ pub(crate) async fn tab_open(
     state: tauri::State<'_, TabRuntimeState>,
     url: Option<String>,
 ) -> Result<preview_tabs::PreviewTabSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let url = preview_ipc::tab_open_url(url);
     let mut registry = state
         .registry
@@ -56,7 +56,7 @@ pub(crate) async fn tab_close(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     close_preview_tab(&app, &state, &tab_id)
 }
 
@@ -67,7 +67,7 @@ pub(crate) async fn tab_switch(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     // Draw the published nonce before switching, so an entropy failure changes nothing.
     let fresh = state.fresh_nonce()?;
     // Rebind the active tab and a fresh nonce through the core callback.
@@ -88,7 +88,6 @@ pub(crate) async fn tab_switch(
     #[cfg(windows)]
     {
         preview_agent::tab_activated(&app, &tab_id);
-        use tauri::Manager;
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
             bridge.stop_all(&app);
         }
@@ -131,7 +130,7 @@ pub(crate) async fn tab_set_bounds(
     tab_id: String,
     bounds: preview::PreviewBounds,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let radii = match (bounds.bottom_left_radius, bounds.bottom_right_radius) {
         (None, None) => None,
         (bl, br) => Some((bl.unwrap_or(23.0), br.unwrap_or(23.0))),
@@ -186,7 +185,7 @@ pub(crate) async fn tab_set_visibility(
     tab_id: String,
     visible: bool,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let clip_info = {
         let mut registry = state
             .registry
@@ -199,7 +198,6 @@ pub(crate) async fn tab_set_visibility(
     };
     #[cfg(windows)]
     {
-        use tauri::Manager;
         let is_swapped = app
             .try_state::<webview2_bridge::WebView2BridgeState>()
             .is_some_and(|bridge| bridge.is_target_swapped(&tab_id));

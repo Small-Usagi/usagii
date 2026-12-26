@@ -231,7 +231,6 @@ pub(crate) fn tab_com_port(
     tab_id: &str,
     state: &TabRuntimeState,
 ) -> Option<preview_com::WebView2PreviewCom> {
-    use tauri::Manager;
     let registered = state
         .registry
         .lock()

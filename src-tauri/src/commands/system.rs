@@ -1,6 +1,6 @@
 //! External links and the binary IPC benchmark probe.
 
-use crate::commands::require_main_caller;
+use crate::commands::require_main_window;
 use crate::preview_com;
 
 /// Upper bound for `perf_binary_probe` payloads (16 MiB) so the benchmark probe stays bounded.
@@ -13,7 +13,7 @@ pub(crate) fn perf_binary_probe(
     webview: tauri::Webview,
     size_bytes: usize,
 ) -> Result<tauri::ipc::Response, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     if size_bytes > MAX_PERF_BINARY_PROBE_BYTES {
         return Err("payload_too_large".to_string());
     }
@@ -29,7 +29,7 @@ pub(crate) fn perf_binary_probe(
 
 #[tauri::command]
 pub(crate) async fn open_external(webview: tauri::Webview, url: String) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     preview_com::open_external(&url, |target| {
         use tauri_plugin_shell::ShellExt;
         #[cfg(windows)]

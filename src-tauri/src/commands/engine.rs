@@ -2,8 +2,8 @@
 
 use tauri::State;
 
+use crate::commands::require_main_window;
 use crate::commands::secrets::push_stored_keys;
-use crate::commands::{require_main_caller, require_main_window};
 use crate::engine_boot::{EngineStatusState, ShellGate};
 use crate::preview_runtime::TabRuntimeState;
 use crate::supervisor::{AttachedInfo, Supervisor};
@@ -32,7 +32,7 @@ pub(crate) fn bootstrap_snapshot(
     engine_status: State<'_, EngineStatusState>,
     tab_state: State<'_, TabRuntimeState>,
 ) -> Result<BootstrapSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let (preview_tabs, active_preview_tab_id) = match tab_state.registry.lock() {
         Ok(reg) => (reg.snapshots(), reg.active().map(str::to_string)),
         Err(_) => (Vec::new(), None),

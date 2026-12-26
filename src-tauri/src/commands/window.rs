@@ -2,7 +2,7 @@
 
 use tauri::State;
 
-use crate::commands::{require_main_caller, require_main_window};
+use crate::commands::require_main_window;
 use crate::{desktop_settings, window_state};
 
 /// Signals that the UI finished flushing pending drafts/layout in response to `app:before-close`.
@@ -23,7 +23,7 @@ pub(crate) fn desktop_settings_get(
     webview: tauri::Webview,
     settings: State<'_, desktop_settings::DesktopSettings>,
 ) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     Ok(desktop_settings::DesktopSettingsSnapshot {
         open_at_startup: desktop_settings::open_at_startup(&app.package_info().name)?,
         close_to_tray: settings.close_to_tray(),
@@ -38,7 +38,7 @@ pub(crate) fn desktop_settings_set(
     settings: State<'_, desktop_settings::DesktopSettings>,
     patch: desktop_settings::DesktopSettingsPatch,
 ) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     if let Some(on) = patch.open_at_startup {
         desktop_settings::set_open_at_startup(&app.package_info().name, on)?;
     }

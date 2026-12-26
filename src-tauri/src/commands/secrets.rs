@@ -15,9 +15,7 @@ pub(crate) async fn open_openrouter_key_input(
     vault: State<'_, provider_keys::SystemKeyVault>,
     locale: String,
 ) -> Result<bool, String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     // OpenRouter is now a persisted built-in provider: same path as any other provider key.
     provider_key_set_inner(supervisor.pipe_name(), &vault, "openrouter", &locale, None).await
 }

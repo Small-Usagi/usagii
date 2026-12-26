@@ -2,7 +2,7 @@
 
 use tauri::Manager;
 
-use crate::commands::require_main_caller;
+use crate::commands::require_main_window;
 use crate::preview_ipc::TabFindOpts;
 use crate::preview_runtime::{active_tab_id, resolve_target_tab_id, tab_com_port, TabRuntimeState};
 use crate::{preview, preview_com, preview_device, preview_tabs};
@@ -14,7 +14,7 @@ pub(crate) async fn tab_open_devtools(
     tab_id: String,
     user_initiated: Option<bool>,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     if !preview_tabs::is_preview_tab_label(&tab_id) {
         return Err("forbidden_target".to_string());
     }
@@ -25,7 +25,6 @@ pub(crate) async fn tab_open_devtools(
     preview_com::open_devtools(&tab_id, user_initiated.unwrap_or(true), |label| {
         #[cfg(windows)]
         {
-            use tauri::Manager;
             let target = webview
                 .app_handle()
                 .get_webview(label)
@@ -49,7 +48,7 @@ pub(crate) async fn tab_set_zoom(
     tab_id: Option<String>,
     factor: f64,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let target = resolve_target_tab_id(&state, tab_id)?;
     #[cfg(windows)]
     {
@@ -69,7 +68,7 @@ pub(crate) async fn tab_clear_data(
     webview: tauri::Webview,
     state: tauri::State<'_, TabRuntimeState>,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let active = active_tab_id(&state)?;
     #[cfg(windows)]
     {
@@ -92,7 +91,7 @@ pub(crate) async fn tab_find(
     text: String,
     opts: Option<TabFindOpts>,
 ) -> Result<String, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let _ = opts;
     let target = resolve_target_tab_id(&state, tab_id)?;
     #[cfg(windows)]
@@ -114,7 +113,7 @@ pub(crate) async fn tab_runtime_capabilities(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
 ) -> Result<preview_com::PreviewFeatureSupport, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     if !preview_tabs::is_preview_tab_label(&tab_id) {
         return Err("forbidden_target".to_string());
     }
@@ -143,7 +142,7 @@ pub(crate) async fn tab_set_color_scheme(
     state: tauri::State<'_, TabRuntimeState>,
     scheme: String,
 ) -> Result<(), String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let active = active_tab_id(&state)?;
     #[cfg(windows)]
     {
@@ -166,7 +165,7 @@ pub(crate) async fn tab_set_device(
     tab_id: String,
     device: Option<preview_device::DeviceState>,
 ) -> Result<preview_device::DeviceSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let target = resolve_target_tab_id(&state, Some(tab_id))?;
     #[cfg(windows)]
     {
@@ -196,7 +195,7 @@ pub(crate) async fn tab_get_device(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
 ) -> Result<preview_device::DeviceSnapshot, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let target = resolve_target_tab_id(&state, Some(tab_id))?;
     Ok(preview_device::device_store().snapshot(&target))
 }
@@ -238,7 +237,7 @@ pub(crate) async fn tab_capture_preview(
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: Option<String>,
 ) -> Result<tauri::ipc::Response, String> {
-    require_main_caller(&webview)?;
+    require_main_window(&webview)?;
     let target = resolve_target_tab_id(&state, tab_id)?;
     #[cfg(windows)]
     {

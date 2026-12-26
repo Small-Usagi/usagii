@@ -2,6 +2,7 @@
 
 use tauri::Manager;
 
+use crate::commands::require_main_window;
 use crate::preview_ipc::{build_preview_status_dto, PreviewBrokerStatusDto};
 use crate::preview_runtime::{evaluate_runtime_isolation, PreviewRuntimeState};
 use crate::{open_profile, preview, preview_broker, user, webview2_bridge};
@@ -68,9 +69,7 @@ pub(crate) async fn preview_open(
     url: String,
     bounds: Option<preview::PreviewBounds>,
 ) -> Result<PreviewBrokerStatusDto, String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     if !preview::is_allowed_preview_url(&url) {
         return Err("forbidden_target".to_string());
     }
@@ -168,9 +167,7 @@ pub(crate) async fn preview_navigate(
     url: String,
     bounds: Option<preview::PreviewBounds>,
 ) -> Result<PreviewBrokerStatusDto, String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     if !preview::is_allowed_preview_url(&url) {
         return Err("forbidden_target".to_string());
     }
@@ -235,9 +232,7 @@ pub(crate) async fn preview_set_bounds(
     webview: tauri::Webview,
     bounds: preview::PreviewBounds,
 ) -> Result<(), String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     if let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) {
         apply_preview_bounds(&preview_wv, &bounds)?;
     }
@@ -251,9 +246,7 @@ pub(crate) async fn preview_set_visibility(
     webview: tauri::Webview,
     visible: bool,
 ) -> Result<(), String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     if let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) {
         if visible {
             preview_wv.show().map_err(|err| format!("{err}"))?;
@@ -271,9 +264,7 @@ pub(crate) async fn preview_focus(
     webview: tauri::Webview,
     target: Option<String>,
 ) -> Result<(), String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     let resolved_target = target.unwrap_or_else(|| preview::PREVIEW_WINDOW_LABEL.to_string());
     let focus_label = match resolved_target.as_str() {
         "preview" => preview::PREVIEW_WINDOW_LABEL,
@@ -292,9 +283,7 @@ pub(crate) async fn preview_broker_status(
     app: tauri::AppHandle,
     webview: tauri::Webview,
 ) -> Result<PreviewBrokerStatusDto, String> {
-    if webview.label() != "main" {
-        return Err("unauthorized_window".to_string());
-    }
+    require_main_window(&webview)?;
     let state = app.try_state::<PreviewRuntimeState>();
     let attach_nonce = state
         .as_ref()
