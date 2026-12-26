@@ -13,6 +13,7 @@ import {
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
+  DashedOutline,
   DeviceViewport,
   type DeviceViewportMode,
   EmptyState,
@@ -973,5 +974,65 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
+  },
+  {
+    id: 'dashed-outline',
+    name: 'DashedOutline',
+    section: 'display',
+    status: 'canonical',
+    summary:
+      'Even, round-ended dashed outline drawn as SVG over a positioned parent, in place of border-style: dashed.',
+    guidelines: {
+      doUse: [
+        'Use it for drop zones, add slots and placeholders that show where something can go.',
+        'Give the parent position: relative and the same corner radius you pass in.',
+        'Set --ura-dash-color on the parent to change the dash colour, for example on hover.',
+      ],
+      avoid: [
+        'border-style: dashed for new surfaces; its dash length and corners are left to the browser.',
+        'Dashing a surface that holds real content; dashes read as empty or not yet there.',
+      ],
+    },
+    importStatement: "import { DashedOutline } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/DashedOutline.tsx',
+    props: [
+      { name: 'radius', type: 'number', defaultValue: '12', description: 'Corner radius in px.' },
+      { name: 'dash', type: 'number', defaultValue: '5', description: 'Dash length in px.' },
+      {
+        name: 'gap',
+        type: 'number',
+        defaultValue: '4',
+        description: 'Space between dashes in px.',
+      },
+      { name: 'strokeWidth', type: 'number', defaultValue: '1', description: 'Line width in px.' },
+    ],
+    playground: () => (
+      <div class="grid w-full grid-cols-2 gap-3">
+        <div class="ura-kit-dash-tile ura-kit-dash-tile-css rounded-control text-caption text-fg-muted">
+          border-style: dashed
+        </div>
+        <div
+          class="ura-kit-dash-tile rounded-control text-caption text-fg-muted"
+          style={{ '--ura-dash-color': 'var(--ura-border-strong)' }}
+        >
+          <DashedOutline radius={12} />
+          DashedOutline
+        </div>
+        <div
+          class="ura-kit-dash-tile rounded-floating text-caption text-fg-muted"
+          style={{ '--ura-dash-color': 'var(--ura-accent-solid)' }}
+        >
+          <DashedOutline radius={20} dash={8} gap={6} strokeWidth={1.5} />
+          Longer dashes, 1.5px
+        </div>
+        <div
+          class="ura-kit-dash-tile rounded-pill text-caption text-fg-muted"
+          style={{ '--ura-dash-color': 'var(--ura-fg-muted)' }}
+        >
+          <DashedOutline radius={48} dash={2} gap={4} />
+          Dotted pill
+        </div>
+      </div>
+    ),
   },
 ];

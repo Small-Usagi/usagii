@@ -470,3 +470,15 @@
   animation: none;
   transition: none;
 }
+
+/* Component kit: DashedOutline comparison tiles. */
+.ura-kit-dash-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 96px;
+}
+
+.ura-kit-dash-tile-css {
+  border: 1px dashed var(--ura-border-strong);
+}

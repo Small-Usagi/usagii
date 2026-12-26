@@ -14,7 +14,7 @@ import {
   Switch,
   toast,
 } from '../../../primitives';
-import { Plus, Sparkles, Star, Terminal, Trash2 } from '../../../primitives/icon';
+import { Sparkles, Star, Terminal, Trash2 } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
 export const buttonDocs: readonly ComponentDocEntry[] = [
@@ -422,7 +422,8 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     name: 'DashedAddButton',
     section: 'buttons',
     status: 'canonical',
-    summary: 'Dashed add-slot button for creating new items (subagents, endpoints, rules).',
+    summary:
+      'Dashed add-slot button for creating new items (subagents, endpoints, rules), with an even SVG outline.',
     guidelines: {
       doUse: [
         'Put it at the end of a list or grid to add one more item of that kind.',
@@ -446,11 +447,20 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
       { name: 'onClick', type: '() => void', description: 'Click handler.' },
     ],
     playground: () => (
-      <DashedAddButton
-        label="Add Custom Provider"
-        icon={<Plus class="w-4 h-4" />}
-        onClick={() => toast.info('Add Custom Provider')}
-      />
+      <div class="flex w-full max-w-md flex-col gap-3">
+        <DashedAddButton
+          bare
+          label="Add Custom Provider"
+          onClick={() => toast.info('Add Custom Provider')}
+        />
+        <DashedAddButton
+          bare
+          empty
+          label="Add a fallback model"
+          emptyDescription="If the main model is busy or fails, Usagii tries these in order."
+          onClick={() => toast.info('Add a fallback model')}
+        />
+      </div>
     ),
   },
   {

@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { DashedOutline } from '../display/DashedOutline';
 import { Plus } from '../icon';
 
 /**
@@ -9,7 +10,8 @@ import { Plus } from '../icon';
  * - Domain-free dashed action container placed at the bottom of editable lists or inside empty list cards.
  * - Renders two states behind one surface: a spacious centered empty-state card (`empty={true}`) and a compact `36px` full-width footer button (`empty={false}`).
  * - Automatically renders nothing when `hidden` is true (for example when a list reaches max capacity or an inline composer is already open).
- * - Uses `1px dashed var(--ura-border-strong)` and `var(--ura-radius-field)` (`12px`), with constant font weight across rest/hover/active states and `scale(0.985)` press feedback.
+ * - Draws its outline with {@link DashedOutline} (even, round-ended SVG dashes) in `--ura-border-strong`, `12px` corners, constant font weight across rest/hover/active states and `scale(0.985)` press feedback.
+ * - The plus sits in a small round chip (compact) or a round tile (empty) that turns to the accent colour on hover.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `SubagentsSettingsPanel` (Fallback models, Tools, Hooks), future editable list editors (MCP servers, allowlists, hooks).
  */
@@ -53,12 +55,15 @@ export function DashedAddButton(props: DashedAddButtonProps): JSX.Element {
       aria-describedby={isEmpty() && props.emptyDescription ? descId : undefined}
       onClick={(event) => props.onClick(event)}
     >
+      <DashedOutline radius={12} />
       <Show
         when={isEmpty()}
         fallback={
           <>
-            {props.icon ?? <Plus class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-            <span>{props.label}</span>
+            <span class="ura-dashed-add-chip" aria-hidden="true">
+              {props.icon ?? <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
+            </span>
+            <span class="ura-dashed-add-label">{props.label}</span>
           </>
         }
       >

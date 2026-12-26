@@ -13,6 +13,12 @@ export {
   type CommitGraphProps,
 } from './CommitGraph';
 export {
+  DashedOutline,
+  type DashedOutlineProps,
+  fitDashPattern,
+  roundedRectPerimeter,
+} from './DashedOutline';
+export {
   DeviceViewport,
   type DeviceViewportMode,
   type DeviceViewportProps,
