@@ -990,7 +990,7 @@ function ProviderDetail(
   const initialRecord = provider();
   const isCustom = () => provider()?.kind === 'custom';
   const isOpenRouter = () => provider()?.providerId === 'openrouter';
-  const effectiveStyleOf = (record: ProviderRecord): ProviderApiStyle =>
+  const effectiveStyleOf = (record: ProviderRecord): 'openai' | 'anthropic' =>
     record.compatibility === 'anthropic' || record.apiStyle === 'anthropic'
       ? 'anthropic'
       : 'openai';
@@ -1269,7 +1269,9 @@ function ProviderDetail(
 
       if (needsUpsert) {
         const nextStyle = styleDraft();
-        const nextUrl = isOpenRouter() ? OPENROUTER_BASE_URLS[nextStyle] : urlDraft().trim();
+        const nextUrl = isOpenRouter()
+          ? OPENROUTER_BASE_URLS[nextStyle === 'anthropic' ? 'anthropic' : 'openai']
+          : urlDraft().trim();
         const activeOpts = installedHarnessOptions(props, t, nextStyle);
         const validBindings = bindingsDraft().filter((id) => activeOpts.some((o) => o.id === id));
         const finalBindings =

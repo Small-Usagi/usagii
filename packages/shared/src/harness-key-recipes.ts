@@ -1,11 +1,24 @@
-import type { CustomEndpointMapping, EndpointRecipe } from './acp-manifest';
+import type { CustomEndpointMapping, EndpointRecipe, ProviderApiStyle } from './acp-manifest';
 
 const KEY = 'USAGII_ENDPOINT_API_KEY';
 
-const bothStyles = (openai: EndpointRecipe, anthropic: EndpointRecipe): CustomEndpointMapping => ({
-  styles: ['openai', 'anthropic'],
-  byStyle: { openai, anthropic },
+/** In a settings file a placeholder brings its own quotes. */
+const quoted = (text: string): string => (text.startsWith('{') ? text : `"${text}"`);
+
+type ByStyle = Partial<Record<ProviderApiStyle, EndpointRecipe>>;
+const byStyle = (recipes: ByStyle) => ({
+  styles: Object.keys(recipes) as ProviderApiStyle[],
+  byStyle: recipes,
 });
+
+/** Pi's names for the formats. Oh My Pi and DeepSeek Harness are built on the same library. */
+const piFormats = (recipe: (api: string, url: string) => EndpointRecipe) =>
+  byStyle({
+    openai: recipe('openai-completions', '{apiUrl}'),
+    'openai-responses': recipe('openai-responses', '{apiUrl}'),
+    anthropic: recipe('anthropic-messages', '{baseUrl}'),
+    custom: recipe('{apiFormat}', '{apiUrl}'),
+  });
 
 const pi = (api: string, url: string): EndpointRecipe => ({
   // Its sessions stay in one place, so a chat goes on after a change of model.
@@ -16,7 +29,7 @@ const pi = (api: string, url: string): EndpointRecipe => ({
   },
   file: {
     name: 'models.json',
-    content: `{"providers":{"usagii":{"baseUrl":${url},"api":"${api}","apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
+    content: `{"providers":{"usagii":{"baseUrl":${url},"api":${quoted(api)},"apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
   },
   modelOption: { configId: 'model', value: 'usagii/{model}' },
 });
@@ -26,7 +39,7 @@ const ohMyPi = (api: string, url: string): EndpointRecipe => ({
   args: ['--extension', '{file}'],
   file: {
     name: 'usagii.ts',
-    content: `export default (pi: any) => pi.registerProvider("usagii", { baseUrl: ${url}, api: "${api}", apiKey: "${KEY}", models: [{ id: {model}, name: {model}, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 8192 }] });\n`,
+    content: `export default (pi: any) => pi.registerProvider("usagii", { baseUrl: ${url}, api: ${quoted(api)}, apiKey: "${KEY}", models: [{ id: {model}, name: {model}, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 8192 }] });\n`,
   },
   modelOption: { configId: 'model', value: 'usagii/{model}' },
 });
@@ -41,7 +54,11 @@ const openCodeFork = (configVariable: string): CustomEndpointMapping => {
     },
     modelOption: { configId: 'model', value: 'usagii/{model}' },
   });
-  return bothStyles(recipe('@ai-sdk/openai-compatible'), recipe('@ai-sdk/anthropic'));
+  return byStyle({
+    openai: recipe('@ai-sdk/openai-compatible'),
+    'openai-responses': recipe('@ai-sdk/openai'),
+    anthropic: recipe('@ai-sdk/anthropic'),
+  });
 };
 
 const cline = (provider: string): EndpointRecipe => ({
@@ -67,12 +84,13 @@ const kimi = (type: string, url: string): EndpointRecipe => ({
   },
 });
 
-const copilot = (type: string, url: string): EndpointRecipe => ({
+const copilot = (type: string, url: string, format?: string): EndpointRecipe => ({
   env: {
     COPILOT_PROVIDER_TYPE: type,
     COPILOT_PROVIDER_BASE_URL: url,
     COPILOT_PROVIDER_API_KEY: '{apiKey}',
     COPILOT_MODEL: '{model}',
+    ...(format ? { COPILOT_PROVIDER_WIRE_API: format } : {}),
   },
 });
 
@@ -140,7 +158,7 @@ const deepSeekHarness = (api: string, url: string): EndpointRecipe => ({
   env: { [KEY]: '{apiKey}', DSH_HOME: '{folder}' },
   file: {
     name: 'cordis.patch.yml',
-    content: `[{"insert":[{"id":"llm-usagii","name":"@deepseek-ai/dsh-llm-pi-ai/provider","config":{"provider":"usagii","displayName":"Usagii","apiKeyEnv":"${KEY}","api":"${api}","baseURL":${url},"models":[{"id":{model}}]}}]}]`,
+    content: `[{"insert":[{"id":"llm-usagii","name":"@deepseek-ai/dsh-llm-pi-ai/provider","config":{"provider":"usagii","displayName":"Usagii","apiKeyEnv":"${KEY}","api":${quoted(api)},"baseURL":${url},"models":[{"id":{model}}]}}]}]`,
   },
   modelOption: { configId: 'model', value: '["usagii","{model}"]' },
 });
@@ -153,8 +171,7 @@ const MUSE_ELSEWHERE: EndpointRecipe = {
 /**
  * @primitive HARNESS_KEY_RECIPES
  * @invariants How harnesses with a sign-in of their own are pointed at a provider's key. The key is an extra: without a
- * provider they start as before. Each recipe was run with the real program and a stand-in API. Muse Code
- * only speaks OpenAI's Responses API, so it names the providers known to offer that.
+ * provider they start as before. Each recipe was run with the real program and a stand-in API.
  * @consumers `BUILTIN_HARNESS_MANIFESTS`
  */
 export const HARNESS_KEY_RECIPES = {
@@ -174,22 +191,24 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
-  pi: bothStyles(pi('openai-completions', '{apiUrl}'), pi('anthropic-messages', '{baseUrl}')),
-  'oh-my-pi': bothStyles(
-    ohMyPi('openai-completions', '{apiUrl}'),
-    ohMyPi('anthropic-messages', '{baseUrl}'),
-  ),
+  pi: piFormats(pi),
+  'oh-my-pi': piFormats(ohMyPi),
   // Installs its Anthropic package on first use; that first message fails.
-  hermes: bothStyles(
-    hermes('chat_completions', '{apiUrl}'),
-    hermes('anthropic_messages', '{baseUrl}'),
-  ),
-  'copilot-cli': bothStyles(copilot('openai', '{apiUrl}'), copilot('anthropic', '{baseUrl}')),
+  hermes: byStyle({
+    openai: hermes('chat_completions', '{apiUrl}'),
+    anthropic: hermes('anthropic_messages', '{baseUrl}'),
+  }),
+  'copilot-cli': byStyle({
+    openai: copilot('openai', '{apiUrl}'),
+    'openai-responses': copilot('openai', '{apiUrl}', 'responses'),
+    anthropic: copilot('anthropic', '{baseUrl}'),
+  }),
   'grok-build': {
-    ...bothStyles(
-      grok('chat_completions'),
-      grok('messages', `env_http_headers = { "x-api-key" = "${KEY}" }\n`),
-    ),
+    ...byStyle({
+      openai: grok('chat_completions'),
+      'openai-responses': grok('responses'),
+      anthropic: grok('messages', `env_http_headers = { "x-api-key" = "${KEY}" }\n`),
+    }),
     providers: {
       xai: {
         env: {
@@ -202,13 +221,17 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
-  'kimi-code': {
-    ...bothStyles(kimi('openai', '{apiUrl}'), kimi('anthropic', '{baseUrl}')),
-    providers: { 'kimi-coding': kimi('openai', '{apiUrl}') },
-  },
-  'qwen-code': bothStyles(qwen('openai', '{apiUrl}'), qwen('anthropic', '{baseUrl}')),
-  goose: bothStyles(
-    {
+  'kimi-code': byStyle({
+    openai: kimi('openai', '{apiUrl}'),
+    'openai-responses': kimi('openai_responses', '{apiUrl}'),
+    anthropic: kimi('anthropic', '{baseUrl}'),
+  }),
+  'qwen-code': byStyle({
+    openai: qwen('openai', '{apiUrl}'),
+    anthropic: qwen('anthropic', '{baseUrl}'),
+  }),
+  goose: byStyle({
+    openai: {
       env: {
         GOOSE_PROVIDER: 'openai',
         GOOSE_MODEL: '{model}',
@@ -217,7 +240,7 @@ export const HARNESS_KEY_RECIPES = {
         OPENAI_BASE_PATH: 'chat/completions',
       },
     },
-    {
+    anthropic: {
       env: {
         GOOSE_PROVIDER: 'anthropic',
         GOOSE_MODEL: '{model}',
@@ -225,7 +248,7 @@ export const HARNESS_KEY_RECIPES = {
         ANTHROPIC_HOST: '{baseUrl}',
       },
     },
-  ),
+  }),
   'codebuddy-code': {
     styles: ['openai'],
     byStyle: {
@@ -239,18 +262,20 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
-  'mistral-vibe': bothStyles(vibe('openai', '{apiUrl}'), vibe('anthropic', '{baseUrl}')),
+  'mistral-vibe': byStyle({
+    openai: vibe('openai', '{apiUrl}'),
+    'openai-responses': vibe('openai-responses', '{apiUrl}'),
+    anthropic: vibe('anthropic', '{baseUrl}'),
+  }),
   kilo: openCodeFork('KILO_CONFIG'),
-  cline: bothStyles(cline('openai-compatible'), cline('anthropic')),
-  junie: bothStyles(
-    junie('OpenAICompletion', '{chatUrl}'),
-    junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
-  ),
+  cline: byStyle({ openai: cline('openai-compatible'), anthropic: cline('anthropic') }),
+  junie: byStyle({
+    openai: junie('OpenAICompletion', '{chatUrl}'),
+    'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
+    anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
+  }),
   'deepseek-harness': {
-    ...bothStyles(
-      deepSeekHarness('openai-completions', '{apiUrl}'),
-      deepSeekHarness('anthropic-messages', '{baseUrl}'),
-    ),
+    ...piFormats(deepSeekHarness),
     providers: {
       deepseek: {
         env: { DEEPSEEK_API_KEY: '{apiKey}' },
@@ -260,19 +285,7 @@ export const HARNESS_KEY_RECIPES = {
   },
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
-    styles: [],
-    providers: {
-      muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } },
-      openai: MUSE_ELSEWHERE,
-      openrouter: MUSE_ELSEWHERE,
-      xai: MUSE_ELSEWHERE,
-      groq: MUSE_ELSEWHERE,
-      mistral: MUSE_ELSEWHERE,
-      moonshot: MUSE_ELSEWHERE,
-      alibaba: MUSE_ELSEWHERE,
-      minimax: MUSE_ELSEWHERE,
-      ollama: MUSE_ELSEWHERE,
-      lmstudio: MUSE_ELSEWHERE,
-    },
+    ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),
+    providers: { muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } } },
   },
 } satisfies Record<string, CustomEndpointMapping>;

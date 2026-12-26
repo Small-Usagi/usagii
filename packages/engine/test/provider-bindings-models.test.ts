@@ -84,7 +84,7 @@ describe('provider multi-harness bindings and model add/remove', () => {
     const created = await providers.handleCommand(
       pcmd('provider.upsert', {
         displayName: 'Local Proxy',
-        apiStyle: 'openai',
+        apiStyle: 'openai-responses',
         useWith: 'codex',
         useWiths: ['codex', 'opencode'],
         baseUrl: 'http://127.0.0.1:8080/v1',
@@ -104,6 +104,39 @@ describe('provider multi-harness bindings and model add/remove', () => {
     );
     expect(groq ? providerBindingsOf(groq) : []).toEqual(['opencode', 'codex']);
     expect(custom ? providerBindingsOf(custom) : []).toEqual(['codex', 'opencode']);
+    expect(custom?.apiStyle).toBe('openai-responses');
+  });
+
+  test('API formats survive a restart, and an old Codex-only endpoint keeps working', async () => {
+    const { dir, providers } = await setup();
+    const add = async (payload: Record<string, unknown>) => {
+      const reply = await providers.handleCommand(
+        pcmd('provider.upsert', {
+          baseUrl: 'https://llm.acme.example/v1beta',
+          models: [{ modelId: 'm' }],
+          ...payload,
+        }),
+      );
+      if (reply.type !== 'provider.upsert.result') throw new Error(JSON.stringify(reply));
+      return reply.payload.provider.providerId;
+    };
+    const named = await add({
+      displayName: 'Named',
+      apiStyle: 'custom',
+      apiFormat: 'google-generative-ai',
+      useWith: 'pi',
+    });
+    const old = await add({ displayName: 'Old', apiStyle: 'openai-responses', useWith: 'codex' });
+    const db = new Database(join(dir, 'profile.sqlite'));
+    // The way every OpenAI-style endpoint was stored before there was a choice.
+    db.run("UPDATE provider_config SET api_style = 'openai' WHERE provider_id = ?", [old]);
+    db.close();
+
+    const roster = await (await openService(dir)).handleCommand(pcmd('provider.roster.get', {}));
+    if (roster.type !== 'provider.roster') throw new Error('expected roster');
+    const found = (id: string) => roster.payload.providers.find((p) => p.providerId === id);
+    expect(found(named)).toMatchObject({ apiStyle: 'custom', apiFormat: 'google-generative-ai' });
+    expect(found(old)).toMatchObject({ apiStyle: 'openai-responses', useWiths: ['codex'] });
   });
 
   test('provider.model.add and provider.model.remove persist across reloads for API and local providers', async () => {

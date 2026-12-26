@@ -86,7 +86,7 @@ describe('endpoint helpers', () => {
   test('buildEndpointLaunch maps Codex via OPENAI_API_KEY plus openai_base_url in CODEX_CONFIG', () => {
     const launch = buildEndpointLaunch(
       manifest('codex'),
-      launchProvider('https://llm.acme.example/v1', 'openai'),
+      launchProvider('https://llm.acme.example/v1', 'openai-responses'),
       KEY,
       'gpt-x',
     );
@@ -157,7 +157,7 @@ describe('endpoint helpers', () => {
     expect(
       buildEndpointLaunch(
         manifest('codex'),
-        launchProvider('http://127.0.0.1:8000/v1', 'openai'),
+        launchProvider('http://127.0.0.1:8000/v1', 'openai-responses'),
         undefined,
         'm',
       )?.env,
@@ -171,7 +171,10 @@ describe('endpoint helpers', () => {
     expect(isBindingSupported(manifests, custom('anthropic'), 'direct')).toBe(false);
     expect(isBindingSupported(manifests, custom('anthropic'), 'claude-code')).toBe(true);
     expect(isBindingSupported(manifests, custom('openai'), 'claude-code')).toBe(false);
-    expect(isBindingSupported(manifests, custom('openai'), 'codex')).toBe(true);
+    expect(isBindingSupported(manifests, custom('openai'), 'codex')).toBe(false);
+    expect(isBindingSupported(manifests, custom('openai-responses'), 'codex')).toBe(true);
+    expect(isBindingSupported(manifests, custom('custom'), 'opencode')).toBe(false);
+    expect(isBindingSupported(manifests, custom('custom'), 'pi')).toBe(true);
     expect(isBindingSupported(manifests, custom('openai'), 'opencode')).toBe(true);
     expect(isBindingSupported(manifests, custom('anthropic'), 'opencode')).toBe(true);
     expect(isBindingSupported(manifests, custom('openai'), 'does-not-exist')).toBe(false);
@@ -572,10 +575,11 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
     expect(JSON.stringify(roster.payload)).not.toContain(KEY);
     expect(roster.payload.providers.find((p) => p.providerId === 'openrouter')?.hasKey).toBe(false);
 
-    // Update in place (same id), move it to Codex, which accepts OpenAI style.
+    // Update in place (same id), move it to Codex, which only speaks the Responses API.
     const moved = await upsert(providers, {
       ...direct,
       providerId: created.providerId,
+      apiStyle: 'openai-responses',
       useWith: 'codex',
     });
     expect(moved.providerId).toBe(created.providerId);
@@ -597,6 +601,10 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
       errorCode(providers.handleCommand(pcmd('provider.upsert', payload)));
     expect(await code({ ...direct, baseUrl: 'http://llm.acme.example/v1' })).toBe('https_required');
     expect(await code({ ...direct, useWith: 'direct' })).toBe('unsupported_binding');
+    expect(await code({ ...direct, useWith: 'codex' })).toBe('unsupported_binding');
+    // A format name comes with `custom`, and only with it.
+    expect(await code({ ...direct, apiStyle: 'custom', useWith: 'pi' })).toBe('invalid_endpoint');
+    expect(await code({ ...direct, apiFormat: 'x-api' })).toBe('invalid_endpoint');
     expect(await code({ ...direct, apiStyle: 'anthropic', useWith: 'codex' })).toBe(
       'unsupported_binding',
     );
@@ -762,8 +770,8 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
     const styles = (id: string) =>
       reply.payload.harnesses.find((h) => h.harnessId === id)?.customEndpointStyles;
     expect(styles('claude-code')).toEqual(['anthropic']);
-    expect(styles('codex')).toEqual(['openai']);
-    expect(styles('opencode')).toEqual(['openai', 'anthropic']);
+    expect(styles('codex')).toEqual(['openai-responses']);
+    expect(styles('opencode')).toEqual(['openai', 'openai-responses', 'anthropic']);
   });
 
   test('provider.test sends a minimal request, maps failures and never echoes the key', async () => {
@@ -796,6 +804,27 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
     expect(calls[0]?.headers.Authorization).toBe(`Bearer ${KEY}`);
     const body = JSON.parse(calls[0]?.body ?? '{}') as Record<string, unknown>;
     expect(body).toMatchObject({ model: 'acme-fast', max_tokens: 1, stream: false });
+
+    const responses = await upsert(providers, {
+      ...direct,
+      displayName: 'Acme Responses',
+      apiStyle: 'openai-responses',
+    });
+    keyStore.set(responses.providerId, bytes(KEY));
+    expect(await run(responses.providerId)).toMatchObject({ ok: true });
+    expect(calls[1]?.url).toBe('https://llm.acme.example/v1/responses');
+    expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({ model: 'acme-fast', input: 'ping' });
+    // Nothing is sent in a format only the harness knows.
+    const named = await upsert(providers, {
+      ...direct,
+      displayName: 'Acme Gemini',
+      apiStyle: 'custom',
+      apiFormat: 'google-generative-ai',
+      useWith: 'pi',
+    });
+    keyStore.set(named.providerId, bytes(KEY));
+    expect((await run(named.providerId)).errorCode).toBe('unsupported');
+    expect(calls).toHaveLength(2);
 
     const failures: Array<[number, string]> = [
       [401, 'unauthorized'],
@@ -908,7 +937,7 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
 
   test('a harness-bound endpoint key can be set, survives rebinding, clears, and is never persisted', async () => {
     const { chat, providers, worker, threadId, launches } = await setup();
-    const ep = await upsert(providers, direct);
+    const ep = await upsert(providers, { ...direct, apiStyle: 'openai-responses' });
     expect(ep.useWith).toBe('opencode');
     const hasKey = async (svc: ProviderRegistryService) => {
       const roster = await svc.handleCommand(pcmd('provider.roster.get', {}));

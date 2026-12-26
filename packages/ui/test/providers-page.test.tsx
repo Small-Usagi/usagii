@@ -307,6 +307,35 @@ describe('ProvidersPage', () => {
     expect(page.view.getByRole('switch', { name: 'Use Work gateway' })).toBeTruthy();
   });
 
+  test('an unusual API format is added by name', async () => {
+    const page = mount();
+    await settle();
+    await page.click('button', 'Add provider');
+    await page.click('button', 'Custom endpoint');
+    await page.type('Nickname', 'Work gateway');
+    await page.type('Address', 'https://gateway.example.com/v1beta');
+    fireEvent.click(page.view.getByRole('combobox', { name: 'API format' }));
+    await settle();
+    expect(page.view.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'OpenAI Chat CompletionsSelected',
+      'OpenAI Responses',
+      'Anthropic Messages',
+      'Custom',
+    ]);
+    fireEvent.click(page.view.getByRole('option', { name: 'Custom' }));
+    await settle();
+    await page.type('Format name', 'Google Gemini');
+    await page.click('button', 'Add endpoint');
+    expect(page.text()).toContain('Use small letters, numbers and dashes.');
+    expect(page.calls).toEqual([]);
+    await page.type('Format name', 'google-generative-ai');
+    await page.click('button', 'Add endpoint');
+    expect(page.calls[0]?.[1]).toMatchObject({
+      apiStyle: 'custom',
+      apiFormat: 'google-generative-ai',
+    });
+  });
+
   test('duplicating keeps everything but the key', async () => {
     const page = mount();
     await settle();

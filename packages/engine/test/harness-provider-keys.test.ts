@@ -68,9 +68,11 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('poolside')).toContain('poolside');
   expect(usable('vtcode')).not.toContain('xai');
   expect(usable('gemini-cli')).toEqual(['google']);
-  // DeepSeek has no Responses API, the only one Muse Code speaks.
+  // Muse Code and Codex only speak the Responses API, which Z.ai does not document.
   expect(usable('muse-code')).toEqual(expect.arrayContaining(['muse', 'openai', 'openrouter']));
-  expect(usable('muse-code')).not.toContain('deepseek');
+  expect(usable('muse-code')).not.toContain('zai');
+  expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
+  expect(usable('codex')).not.toContain('zai');
   for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
@@ -100,7 +102,7 @@ test('the key is only ever in the environment', () => {
 
 test('a harness with a sign-in of its own is pointed at the key for that launch only', () => {
   const kimi = point('kimi-code', provider('kimi-coding'), 'k');
-  expect(kimi.env.KIMI_MODEL_BASE_URL).toBe('https://api.kimi.com/coding/v1');
+  expect(kimi.env.KIMI_MODEL_BASE_URL).toBe('https://api.kimi.ai/coding/v1');
   const grok = point('grok-build', provider('xai'), 'grok-4').launch;
   expect(grok.manifest.savedLoginMethod).toBe('xai.api_key');
   expect(harness('grok-build').savedLoginMethod).toBe('cached_token');
@@ -200,6 +202,39 @@ test('settings files name the model, and the arguments point at them, also insid
   if (process.platform === 'win32') expect(inWsl[3]).toStartWith('/mnt/');
   expect(inWsl[4]).toBe('acp');
   expect(existsSync(stakpak[1] ?? '')).toBe(true);
+});
+
+test('an endpoint is used in the format it was given', () => {
+  const url = 'https://x.example/v1';
+  const gemini = { ...custom('custom', 'https://x.example/v1beta'), apiFormat: 'google-genai-x' };
+  const takers = (to: ProviderRecord) =>
+    BUILTIN_HARNESS_MANIFESTS.filter((m) =>
+      acceptsProvider(endpointReach(m.customEndpoint), to),
+    ).map((m) => m.harnessId);
+  expect(takers(custom('openai', url))).not.toContain('codex');
+  expect(takers(custom('openai-responses', url))).toEqual(
+    expect.arrayContaining(['codex', 'muse-code', 'opencode', 'pi', 'kimi-code', 'junie']),
+  );
+  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi']);
+
+  const dsh = (to: ProviderRecord) =>
+    JSON.parse(
+      readFileSync(
+        join(point('deepseek-harness', to).env.DSH_HOME ?? '', 'cordis.patch.yml'),
+        'utf8',
+      ),
+    )[0].insert[0].config;
+  expect(dsh(gemini)).toMatchObject({
+    api: 'google-genai-x',
+    baseURL: 'https://x.example/v1beta',
+  });
+  expect(dsh(custom('openai-responses', url)).api).toBe('openai-responses');
+  expect(point('copilot-cli', custom('openai-responses', url)).env.COPILOT_PROVIDER_WIRE_API).toBe(
+    'responses',
+  );
+  expect(point('opencode', custom('openai-responses', url)).env.OPENCODE_CONFIG_CONTENT).toContain(
+    '@opencode/ai/providers/openai"',
+  );
 });
 
 test('a bare server address gets the path its API lives under', () => {

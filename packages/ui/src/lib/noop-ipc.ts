@@ -406,6 +406,7 @@ export function createNoopProviderIpc(): ProviderSessionIpc {
           displayName: input.displayName,
           kind: 'custom',
           apiStyle: input.apiStyle,
+          ...(input.apiFormat ? { apiFormat: input.apiFormat } : {}),
           useWith: input.useWith,
           compatibility:
             input.compatibility ??

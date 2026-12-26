@@ -95,6 +95,9 @@ export const endpointModelSchema = z.strictObject({
 });
 export type EndpointModel = z.infer<typeof endpointModelSchema>;
 
+/** Name of a request format, the way Pi writes it, such as `google-generative-ai`. */
+export const API_FORMAT_RE = /^[a-z][a-z0-9-]{1,63}$/;
+
 export const providerRecordSchema = z.strictObject({
   providerId: z.union([z.string().regex(ID_RE), z.string().regex(CUSTOM_PROVIDER_ID_RE)]),
   displayName: safeStr(80),
@@ -109,6 +112,8 @@ export const providerRecordSchema = z.strictObject({
   unavailableReason: safeStr(64).nullable(),
   updatedAt: z.int().nonnegative(),
   apiStyle: providerApiStyleSchema.default('openai'),
+  /** Set exactly when `apiStyle` is `custom`. */
+  apiFormat: z.string().regex(API_FORMAT_RE).optional(),
   /** Primary harness binding; `''` (the default) means no harness is bound yet. */
   useWith: providerRecordUseWithSchema.default(''),
   /** Multi-harness bindings (deduped). When omitted or empty, `[useWith]` is the canonical list. */
@@ -221,6 +226,8 @@ export const customProviderUpsertSchema = z.strictObject({
     .optional(),
   displayName: safeStr(80),
   apiStyle: providerApiStyleSchema,
+  /** Needed when `apiStyle` is `custom`. */
+  apiFormat: z.string().regex(API_FORMAT_RE).optional(),
   useWith: providerUseWithSchema,
   useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
   baseUrl: z.string().url().max(256),
@@ -922,7 +929,7 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     displayName: 'Kimi Coding Plan',
     kind: 'builtin',
     compatibility: 'openai-compatible',
-    baseUrl: 'https://api.kimi.com/coding/v1',
+    baseUrl: 'https://api.kimi.ai/coding/v1',
     modelsEndpoint: '/coding/v1/models',
     accessMode: 'api_key',
     accountAlias: 'Kimi Coding Plan API',

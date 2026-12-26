@@ -268,7 +268,6 @@ describe('provider session: custom endpoints', () => {
     expect(session.bindingTargets({ providerId: '', apiStyle: 'openai' }).map((t) => t.id)).toEqual(
       [
         'opencode',
-        'codex',
         'pi',
         'oh-my-pi',
         'hermes',
@@ -287,6 +286,9 @@ describe('provider session: custom endpoints', () => {
         'crow-cli',
         'poolside',
       ],
+    );
+    expect(session.bindingTargets({ providerId: '', apiStyle: 'custom' }).map((t) => t.id)).toEqual(
+      ['pi', 'oh-my-pi', 'deepseek-harness'],
     );
     expect(
       session.bindingTargets({ providerId: '', apiStyle: 'anthropic' }).map((t) => t.id),

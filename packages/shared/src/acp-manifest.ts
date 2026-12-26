@@ -107,8 +107,11 @@ export const envAllowlistEntrySchema = z
     message: 'env allowlist must never forward secret or credential variables',
   });
 
-/** Wire style an endpoint speaks; a harness declares which styles it accepts (D2/D3). */
-export const providerApiStyleSchema = z.enum(['openai', 'anthropic']);
+/**
+ * Wire style an endpoint speaks; a harness declares which styles it accepts (D2/D3). `openai` is Chat Completions.
+ * `custom` goes with a format name the user typed (`ProviderRecord.apiFormat`).
+ */
+export const providerApiStyleSchema = z.enum(['openai', 'openai-responses', 'anthropic', 'custom']);
 export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
 
 /**
@@ -117,7 +120,7 @@ export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
  * `envAllowlist`, so the secret-name guard on forwarded environment stays intact. Only mappings
  * verified against the installed CLI or its official docs may be declared.
  */
-const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
+const endpointStyles = z.array(providerApiStyleSchema).min(1).max(4);
 
 /**
  * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
@@ -190,7 +193,7 @@ export const customEndpointSchema = z.union([
   /** Recipes: `byStyle` for any provider that speaks a style, `providers` for single ones, which win. */
   z
     .strictObject({
-      styles: z.array(providerApiStyleSchema).max(2),
+      styles: z.array(providerApiStyleSchema).max(4),
       byStyle: z.partialRecord(providerApiStyleSchema, endpointRecipeSchema).optional(),
       providers: z.record(z.string().min(1).max(64), endpointRecipeSchema).optional(),
     })
@@ -211,7 +214,21 @@ export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'bob',
   'stakpak',
   'autohand',
+]);
+
+/** Built-in providers whose documentation offers OpenAI's Responses API next to Chat Completions, at the same address. */
+const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  'openai',
+  'openrouter',
+  'xai',
+  'groq',
+  'deepseek',
+  'moonshot',
   'kimi-coding',
+  'minimax',
+  'alibaba',
+  'ollama',
+  'lmstudio',
 ]);
 
 /** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */
@@ -225,6 +242,19 @@ export const endpointReach = (mapping: CustomEndpointMapping | undefined): Endpo
   providers: mapping && 'providers' in mapping ? Object.keys(mapping.providers ?? {}) : [],
 });
 
+/** The style a harness and a provider talk in: the provider's own when possible. Null when they share none. */
+export function sharedApiStyle(
+  reach: Pick<EndpointReach, 'styles'>,
+  provider: { readonly providerId: string; readonly apiStyle: ProviderApiStyle },
+): ProviderApiStyle | null {
+  if (reach.styles.includes(provider.apiStyle)) return provider.apiStyle;
+  return provider.apiStyle === 'openai' &&
+    RESPONSES_PROVIDER_IDS.has(provider.providerId) &&
+    reach.styles.includes('openai-responses')
+    ? 'openai-responses'
+    : null;
+}
+
 /**
  * @primitive acceptsProvider
  * @invariants The only rule for "can this harness use this provider's key"; the engine's binding and launch checks and
@@ -237,7 +267,7 @@ export function acceptsProvider(
 ): boolean {
   return (
     reach.providers.includes(provider.providerId) ||
-    (reach.styles.includes(provider.apiStyle) &&
+    (sharedApiStyle(reach, provider) !== null &&
       !HARNESS_ONLY_PROVIDER_IDS.has(provider.providerId))
   );
 }
@@ -504,7 +534,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     // OpenCode 2.3.2 ACP verified with https://opencode.ai/docs/providers/.
     customEndpoint: {
-      styles: ['openai', 'anthropic'],
+      styles: ['openai', 'openai-responses', 'anthropic'],
       configContent: { kind: 'opencode' },
     },
   }),
@@ -644,8 +674,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // `openai_base_url` config key. codex-acp ignores `-c` at ACP startup and instead merges the
     // `CODEX_CONFIG` JSON into the session config (verified: 2.14.0 source), so the URL goes there.
     // The model goes through the `model` session config option above.
+    // Codex only speaks the Responses API.
     customEndpoint: {
-      styles: ['openai'],
+      styles: ['openai-responses'],
       env: { apiKey: 'OPENAI_API_KEY' },
       configJson: { env: 'CODEX_CONFIG', baseUrlKey: 'openai_base_url' },
     },

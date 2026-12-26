@@ -44,7 +44,7 @@ import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
-import { ApiFormatRow } from './ProviderForms';
+import { ApiFormatRow, FormatNameRow, fallbackHarness, formatNameError } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
 import {
   type Account,
@@ -120,9 +120,12 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
       await run(props.session.renameProvider(plan.providerId, next));
   };
 
+  /** Custom was picked, but it is saved only once the format has a name. */
+  const [namingFormat, setNamingFormat] = createSignal(false);
   const saveEndpoint = (change: {
     readonly baseUrl?: string;
     readonly apiStyle?: ProviderApiStyle;
+    readonly apiFormat?: string;
     readonly modelsPath?: string;
   }): Promise<boolean> => {
     const current = record();
@@ -135,13 +138,14 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
       apiStyle === current.apiStyle
         ? [...providerBindingsOf(current)]
         : providerBindingsOf(current).filter((id) => usable.includes(id));
-    const useWith = kept[0] ?? usable[0] ?? 'opencode';
+    const useWith = kept[0] ?? usable[0] ?? fallbackHarness(apiStyle);
     const modelsPath = change.modelsPath ?? customModelsPath(current);
     return run(
       props.session.saveEndpoint({
         providerId: current.providerId as CustomProviderUpsert['providerId'],
         displayName: current.displayName,
         apiStyle,
+        ...(apiStyle === 'custom' ? { apiFormat: change.apiFormat ?? current.apiFormat } : {}),
         useWith,
         useWiths: kept.length > 0 ? kept : [useWith],
         baseUrl: change.baseUrl ?? current.baseUrl,
@@ -217,9 +221,23 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
                 onSave={(baseUrl) => void saveEndpoint({ baseUrl })}
               />
               <ApiFormatRow
-                value={record().apiStyle}
-                onChange={(apiStyle) => void saveEndpoint({ apiStyle })}
+                value={namingFormat() ? 'custom' : record().apiStyle}
+                onChange={(apiStyle) => {
+                  const custom = apiStyle === 'custom';
+                  setNamingFormat(custom && record().apiStyle !== 'custom');
+                  if (!custom && apiStyle !== record().apiStyle) void saveEndpoint({ apiStyle });
+                }}
               />
+              <Show when={namingFormat() || record().apiStyle === 'custom'}>
+                <FormatNameRow
+                  value={record().apiFormat ?? ''}
+                  validate={(value) => formatNameError(t, value)}
+                  onSave={(apiFormat) => {
+                    setNamingFormat(false);
+                    void saveEndpoint({ apiStyle: 'custom', apiFormat });
+                  }}
+                />
+              </Show>
               <FieldRow
                 label={t('providersPage.path.label')}
                 description={t('providersPage.path.info')}

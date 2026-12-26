@@ -220,7 +220,7 @@ describe('M6 provider registry & harness roster protocol v1', () => {
   test('built-in providers default to expected bindings with no key and no endpoint models', () => {
     // Vendors with a harness of their own start out in it.
     const vendorHarness = new Set([
-      ...['zai', 'zai-coding', 'minimax', 'poolside', 'moonshot', 'alibaba'],
+      ...['zai', 'zai-coding', 'minimax', 'poolside', 'moonshot', 'kimi-coding', 'alibaba'],
       ...HARNESS_ONLY_PROVIDER_IDS,
     ]);
     for (const provider of BUILTIN_PROVIDERS) {
@@ -299,9 +299,9 @@ describe('M6 provider registry & harness roster protocol v1', () => {
         clear: ['ANTHROPIC_API_KEY'],
       },
     });
-    expect(byId.get('codex')?.customEndpoint?.styles).toEqual(['openai']);
+    expect(byId.get('codex')?.customEndpoint?.styles).toEqual(['openai-responses']);
     expect(byId.get('opencode')?.customEndpoint).toMatchObject({
-      styles: ['openai', 'anthropic'],
+      styles: ['openai', 'openai-responses', 'anthropic'],
       configContent: { kind: 'opencode' },
     });
     // The mapping lives outside envAllowlist, which must keep refusing secret-named variables.

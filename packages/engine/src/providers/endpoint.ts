@@ -9,6 +9,7 @@ import {
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
   type ReasoningEffort,
+  sharedApiStyle,
 } from '@usagii/shared';
 import type { LaunchResolution } from '../acp/registry';
 import { compatibleReasoningEffort, openRouterReasoning } from '../adapters/openrouter/adapter';
@@ -95,6 +96,8 @@ export function apiUrl(
   const base = trimSlash(provider.baseUrl);
   if (provider.apiStyle === 'anthropic') return base.endsWith('/v1') ? base : `${base}/v1`;
   if (provider.providerId === 'google') return `${base}/v1beta/openai`;
+  // What a format of the user's own adds to the address isn't known here.
+  if (provider.apiStyle === 'custom') return base;
   return trimSlash(new URL(base).pathname) === '' ? `${base}/v1` : base;
 }
 
@@ -120,7 +123,7 @@ export interface EndpointPlace {
 
 type LaunchProvider = Pick<
   ProviderRecord,
-  'providerId' | 'displayName' | 'baseUrl' | 'apiStyle' | 'models'
+  'providerId' | 'displayName' | 'baseUrl' | 'apiStyle' | 'apiFormat' | 'models'
 >;
 const OPENCODE_ENDPOINT_KEY = 'USAGII_ENDPOINT_API_KEY';
 
@@ -154,7 +157,9 @@ function buildOpenCodeLaunch(
             ...(apiKey ? { env: [OPENCODE_ENDPOINT_KEY] } : {}),
             package: anthropic
               ? '@opencode/ai/providers/anthropic-compatible'
-              : '@opencode/ai/providers/openai-compatible',
+              : provider.apiStyle === 'openai-responses'
+                ? '@opencode/ai/providers/openai'
+                : '@opencode/ai/providers/openai-compatible',
             settings: { baseURL, ...(apiKey ? { apiKey: keyRef } : {}) },
             ...(anthropic && apiKey && openRouter
               ? { headers: { Authorization: `Bearer ${keyRef}` } }
@@ -200,6 +205,8 @@ function buildRecipeLaunch(
     apiUrl: url,
     chatUrl: chatCompletionsUrl(url),
     messagesUrl: anthropicMessagesUrl(provider.baseUrl),
+    responsesUrl: `${url}/responses`,
+    ...(provider.apiFormat ? { apiFormat: provider.apiFormat } : {}),
     baseUrl: trimSlash(provider.baseUrl).replace(/\/v1$/, ''),
   };
   const fill = (text: string, write = (value: string) => value): string =>
@@ -247,7 +254,9 @@ export function buildEndpointLaunch(
   const mapping = manifest.customEndpoint;
   if (!mapping || !acceptsProvider(endpointReach(mapping), provider)) return null;
   if (!('env' in mapping) && !('configContent' in mapping)) {
-    const recipe = mapping.providers?.[provider.providerId] ?? mapping.byStyle?.[provider.apiStyle];
+    const recipe =
+      mapping.providers?.[provider.providerId] ??
+      mapping.byStyle?.[sharedApiStyle(mapping, provider) ?? provider.apiStyle];
     return recipe
       ? buildRecipeLaunch(manifest.harnessId, recipe, provider, apiKey, modelId, place)
       : null;

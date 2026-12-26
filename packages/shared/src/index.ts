@@ -26,6 +26,7 @@ export {
   MIN_BLOCKING_MCP_TOOL_TIMEOUT_MS,
   type ProviderApiStyle,
   providerApiStyleSchema,
+  sharedApiStyle,
   type UsageProvenance,
   usageProvenanceSchema,
 } from './acp-manifest';
@@ -432,6 +433,7 @@ export {
   terminalProfileIdSchema,
 } from './m4-protocol';
 export {
+  API_FORMAT_RE,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
   type CustomProviderUpsert,

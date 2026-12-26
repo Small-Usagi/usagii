@@ -216,6 +216,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
     ),
     baseUrl: account.record.baseUrl,
     apiStyle: account.record.apiStyle,
+    apiFormat: account.record.apiFormat,
     modelsPath: customModelsPath(account.record),
     models: accountModels(session, account)
       .filter((model) => !model.fromPlan && model.on)
