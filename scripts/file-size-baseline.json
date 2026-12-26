@@ -72,8 +72,8 @@
   "packages/shared/src/index.ts": 927,
   "packages/shared/src/m4-protocol.ts": 734,
   "packages/shared/src/m6-protocol.ts": 1084,
-  "packages/shared/src/subagents.ts": 712,
-  "packages/shared/src/turn-protocol.ts": 1656,
+  "packages/shared/src/subagents.ts": 711,
+  "packages/shared/src/turn-protocol.ts": 1651,
   "packages/ui/src/AppShell.tsx": 592,
   "packages/ui/src/assets/provider-icons/manifest.ts": 747,
   "packages/ui/src/components/chat/Composer.tsx": 1746,
@@ -182,7 +182,6 @@
   "packages/ui/src/styles/usage-meter.css": 525,
   "src-tauri/src/computer.rs": 982,
   "src-tauri/src/legacy_migration.rs": 505,
-  "src-tauri/src/lib.rs": 2931,
   "src-tauri/src/native_key_prompt.rs": 657,
   "src-tauri/src/preview.rs": 1190,
   "src-tauri/src/preview_broker.rs": 1452,
@@ -190,7 +189,6 @@
   "src-tauri/src/preview_devtools_dock.rs": 670,
   "src-tauri/src/preview_events.rs": 729,
   "src-tauri/src/preview_tabs.rs": 839,
-  "src-tauri/src/protocol.rs": 3131,
   "src-tauri/src/supervisor.rs": 919,
   "src-tauri/src/webview2_bridge.rs": 2204
 }

@@ -14,6 +14,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Your keys in more harnesses.** Pi, Goose, Cline, Copilot CLI, Gemini CLI, Codex and 12 more can use a key from Settings > Providers. Signing in still works as before.
 - **More providers and API formats.** Add Moonshot AI, Kimi Coding Plan or Alibaba Qwen, and choose the API format of a custom endpoint.
 - **Set up Kiro in one click.** Settings installs Kiro and opens its sign-in, then shows its version and whether you are signed in.
+- **See what fills the context.** Click the ring in the composer for a breakdown of system prompt, tools, files and messages, with Compact right there.
 
 ### Better
 
@@ -22,12 +23,16 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Cleaner typography.** Labels, times, counts, and sizes use the standard interface font, keeping monospace strictly for code.
 - **Easier-to-read notices.** Notices are wider and show up to three lines. A ring counts down the time left and pauses while you point at it.
 - **Livelier tabs and thinking.** Tabs slide in and out when you open or close them, and a small moving label shows that the model is thinking.
+- **Hints for slash commands.** The `/` menu and the composer show what a command expects, like `/review:pr <number> [focus]`.
+- **A clearer effort slider.** Click or drag anywhere on it. It shows Auto until you pick a level, and one click goes back.
+- **Calmer chat and composer.** Your messages sit in bubbles, the composer starts small and grows as you type, and chat colors follow your theme.
 
 ### Fixed
 
 - **Attachment preview fade.** File previews now re-measure their fade edge when resized.
 - **Harness versions and sign-in.** MiniMax and DeepAgents versions are read accurately, and new harnesses run their real sign-in commands and ask before running tools.
 - **Codex and Chat Completions.** Codex is no longer offered for endpoints it cannot use. Endpoints used only in Codex switch to the Responses format by themselves.
+- **Smooth calculator sliders.** Sliders in a chat calculator no longer lag while you drag them.
 
 ## 0.1.0-beta.1 - 2026-12-25
 

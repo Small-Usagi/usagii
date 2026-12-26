@@ -743,8 +743,7 @@ const relativeWorktreePath = utf8Bytes(1, 1024).refine(hasWorktreeRelativeShape,
  * @invariants Strict objects; ids are UUIDs except queue `itemId` (1–128 bytes, non-blank); file
  * lists are worktree-relative only and capped at `REWIND_FILE_LIST_CAP` with true totals in the
  * `*Count` fields; `scope` in the result reports what was restored (`'code'` today);
- * `queue.items.changed` is set on cancel/promote replies (false when nothing changed). Mirrored by
- * `validate_durable_request` in `src-tauri/src/protocol.rs` for the request kinds.
+ * `queue.items.changed` is set on cancel/promote replies (false when nothing changed).
  * @consumers `DurableChatService`, `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`,
  * `engine-ipc.ts`, `chat-session.ts`, `packages/shared/test/protocol.test.ts`
  */
@@ -928,10 +927,8 @@ const checkpointListResult = durableEnvelope(
  * - `subagent.spawn` is authenticated strictly with a per-turn bridge `token` (16–128 bytes)
  *   minted by `DurableChatService` for the `--mcp-spawn-bridge` stdio server; `claimFilePaths`
  *   reuses `relativeWorktreePath` so absolute or escaping paths fail wire decoding.
- * - `subagent.list` and `subagent.abort` validate UUIDs and strict keys; mirrored by
- *   `validate_durable_request` in `src-tauri/src/protocol.rs`. The `subagent.spawn` payload is
- *   mirrored by `validate_subagent_spawn_payload`; the shell never forwards `subagent.spawn` from
- *   the webview (`WEBVIEW_FORBIDDEN_REQUEST_TYPES`, enforced in `Supervisor::request_frame`).
+ * - `subagent.list` and `subagent.abort` validate UUIDs and strict keys. The shell
+ *   never forwards `subagent.spawn` from the webview (`WEBVIEW_FORBIDDEN_REQUEST_TYPES`, enforced in `Supervisor::request_frame`).
  * @consumers `DurableChatService`, `SubagentOrchestrator`, `mcp-spawn-bridge.ts`,
  * `EnginePipeServer`, `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`
  */
@@ -1160,7 +1157,6 @@ const subagentsSettingsResult = durableEnvelope(
  *   override) is on, refuses unknown profiles and profiles switched off (`profile_disabled`), and runs write roles only after the user approves
  *   in the thread. It returns as soon as the run started (`status: 'started'`); progress arrives
  *   as `subagent.update` pushes. Depth is 1: the child never receives the spawn bridge.
- * - Mirrored by `validate_durable_request` in `src-tauri/src/protocol.rs`.
  * @consumers Composer `/spawn:` dispatch (`engine-ipc.ts` `dispatchSubagent`), `DurableChatService`
  */
 const subagentDispatch = durableEnvelope(
@@ -1306,7 +1302,6 @@ const projectSettingsResult = durableEnvelope(
  * @invariants
  * - `thread.title.set` is a person's rename and always stores `title_source = 'user'`.
  * - `clipboard.inspectError` text is capped at 64 KB and never persisted.
- * - Mirrored in `src-tauri/src/protocol.rs`.
  * @consumers `DurableChatService`, `packages/ui/src/lib/engine-ipc.ts`, `createChatSession`
  */
 const threadTitle = utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG);
