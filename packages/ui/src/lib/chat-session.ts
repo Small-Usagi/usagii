@@ -19,7 +19,7 @@ import { createTitlesAndRecap } from './chat-session/titles-and-recap';
 import { createTurnActions } from './chat-session/turn-actions';
 import type { ChatSessionIpc } from './engine-ipc';
 
-export type { ChatSession, ChatSessionOptions, SessionAgents } from './chat-session/api';
+export type { ChatSession, ChatSessionOptions } from './chat-session/api';
 export { parseRowsIntoTurns } from './chat-session/hydrate';
 export {
   fitSessionContext,
@@ -27,26 +27,17 @@ export {
   truncateToGraphemes,
   withoutSessionContext,
 } from './chat-session/session-context';
-export { parseShellRunRows } from './chat-session/turn-reducers';
 export type {
   CompactionInProgress,
   HydratedActivity,
-  HydratedApprovalEvent,
   HydratedAutoVerifyReceipt,
   HydratedCompaction,
   HydratedContextHandoff,
-  HydratedHandoffNotice,
   HydratedPlanEntry,
-  HydratedThread,
-  HydratedToolCall,
   HydratedTurn,
   NewSessionCheckout,
-  NewSessionThreadRecord,
-  SavedNote,
-  SideChatEntry,
   SideChatState,
 } from './chat-session/types';
-export { COMPACTION_STALE_MS, HOT_THREAD_MRU_MAX } from './chat-session/types';
 
 /**
  * Reactive workspace session binding per-thread drafts, streaming display, search, grants and Side Chat.

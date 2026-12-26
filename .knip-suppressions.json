@@ -523,23 +523,6 @@
         "UsageProviderCardProps": {}
       }
     },
-    "packages/ui/src/lib/chat-session.ts": {
-      "exports": {
-        "COMPACTION_STALE_MS": {},
-        "HOT_THREAD_MRU_MAX": {},
-        "parseShellRunRows": {}
-      },
-      "types": {
-        "HydratedApprovalEvent": {},
-        "HydratedHandoffNotice": {},
-        "HydratedThread": {},
-        "HydratedToolCall": {},
-        "NewSessionThreadRecord": {},
-        "SavedNote": {},
-        "SessionAgents": {},
-        "SideChatEntry": {}
-      }
-    },
     "packages/ui/src/lib/cn.ts": {
       "types": {
         "ClassValue": {}

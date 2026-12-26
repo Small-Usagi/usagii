@@ -5,6 +5,12 @@ import type { HydratedThread, HydratedTurn } from './types';
 
 const SHARED_TEXT_ENCODER = new TextEncoder();
 
+/** The live text of a turn; own keys only, so an ID such as `constructor` finds nothing. */
+const liveTextOf = (
+  byTurn: Readonly<Record<string, string>>,
+  turnId: string,
+): string | undefined => (Object.hasOwn(byTurn, turnId) ? byTurn[turnId] : undefined);
+
 /**
  * @primitive createStreaming
  * @invariants
@@ -85,13 +91,14 @@ export function createStreaming(deps: {
     const encoder = SHARED_TEXT_ENCODER;
     for (const turn of turns) {
       if (turn.status === 'open') {
-        const currentLive = streamingTextByTurn()[turn.turnId] ?? turn.assistantText;
+        const currentLive = liveTextOf(streamingTextByTurn(), turn.turnId) ?? turn.assistantText;
         if (encoder.encode(currentLive).length < turn.byteEnd) {
           setStreamingTextByTurn((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
           displayBytes.set(turn.turnId, turn.byteEnd);
         }
         const thoughtByteEnd = encoder.encode(turn.thoughtText).length;
-        const currentLiveThought = streamingReasoningByTurn()[turn.turnId] ?? turn.thoughtText;
+        const currentLiveThought =
+          liveTextOf(streamingReasoningByTurn(), turn.turnId) ?? turn.thoughtText;
         if (encoder.encode(currentLiveThought).length < thoughtByteEnd) {
           setStreamingReasoningByTurn((prev) => ({ ...prev, [turn.turnId]: turn.thoughtText }));
           thoughtDisplayBytes.set(turn.turnId, thoughtByteEnd);
@@ -165,7 +172,7 @@ export function createStreaming(deps: {
         displayBytes.set(latestOpenTurn.turnId, nextEnd);
         setStreamingTextByTurn((prev) => ({
           ...prev,
-          [latestOpenTurn.turnId]: `${prev[latestOpenTurn.turnId] ?? latestOpenTurn.assistantText}${deltaText}`,
+          [latestOpenTurn.turnId]: `${liveTextOf(prev, latestOpenTurn.turnId) ?? latestOpenTurn.assistantText}${deltaText}`,
         }));
       } else if (disp.delivery.kind === 'reset') {
         displayBytes.delete(latestOpenTurn.turnId);
@@ -186,7 +193,7 @@ export function createStreaming(deps: {
         thoughtDisplayBytes.set(latestOpenTurn.turnId, nextEnd);
         setStreamingReasoningByTurn((prev) => ({
           ...prev,
-          [latestOpenTurn.turnId]: `${prev[latestOpenTurn.turnId] ?? latestOpenTurn.thoughtText}${deltaThought}`,
+          [latestOpenTurn.turnId]: `${liveTextOf(prev, latestOpenTurn.turnId) ?? latestOpenTurn.thoughtText}${deltaThought}`,
         }));
       } else if (disp.thoughtDelivery?.kind === 'reset') {
         thoughtDisplayBytes.delete(latestOpenTurn.turnId);
