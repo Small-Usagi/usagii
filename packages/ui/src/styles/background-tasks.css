@@ -1,5 +1,5 @@
 /*
- * Background commands in the session header: a pill that sums them up and opens a list.
+ * Background tasks in the session header: a pill that sums them up and opens a list.
  * Running is the info colour with a turning ring, failed the error colour.
  */
 .ura-bg-tasks-summary {
@@ -200,6 +200,15 @@
   padding-inline-end: 2px;
 }
 
+.ura-bg-task-alert {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ura-safety-error-fg);
+}
+
 .ura-bg-task-time {
   padding-inline: 4px;
   font-size: 11px;
@@ -231,7 +240,7 @@
 }
 
 /* Earlier lines fade out at the top, so the box reads as the end of a longer log. */
-.ura-bg-task-output[data-clipped="true"] {
+.ura-bg-task-output[data-fade-top="true"] {
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -244,10 +253,4 @@
 .ura-bg-task-output:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-bg-tasks-foot {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--ura-border-subtle);
 }

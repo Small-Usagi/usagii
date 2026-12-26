@@ -621,7 +621,7 @@ const backgroundControl = (
   onChange: (next: KitBackgroundState) => void,
 ): JSX.Element => (
   <SegmentedControl
-    ariaLabel="Background commands"
+    ariaLabel="Background tasks"
     compact
     value={value()}
     onChange={onChange}
@@ -932,7 +932,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         name: 'commands',
         type: 'readonly BackgroundCommand[]',
         description:
-          'The session’s background commands: command, folder, status, start and end time, exit code and output lines.',
+          'The session’s background tasks: command, folder, status, start and end time, exit code and output lines.',
       },
       {
         name: 'onStop',
@@ -943,11 +943,6 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         name: 'onOpenInTerminal',
         type: '(command: BackgroundCommand) => void',
         description: 'Opens one command’s full output in the bottom terminal.',
-      },
-      {
-        name: 'onOpenTerminal',
-        type: '() => void',
-        description: 'Opens the bottom terminal from the list’s footer row.',
       },
       {
         name: 'tailLines',
@@ -967,14 +962,13 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
                 commands={background.commands()}
                 onStop={background.onStop}
                 onOpenInTerminal={background.onOpenInTerminal}
-                onOpenTerminal={() => toast.info('Opened the terminal')}
               />
             </div>
           </KitAppFrame>
           {backgroundControl(shells, setShells)}
           {shells() === 'none' ? (
             <p class="text-caption text-fg-muted">
-              With no background commands, the pill hides itself.
+              With no background tasks, the pill hides itself.
             </p>
           ) : null}
         </div>

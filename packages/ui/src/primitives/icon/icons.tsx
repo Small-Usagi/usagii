@@ -13,6 +13,7 @@ import {
   AiProgrammingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
+  AlertCircleIcon,
   Archive02Icon,
   ArchiveArrowUpIcon,
   ArchiveIcon,
@@ -390,6 +391,8 @@ export const SecurityLock = makeIcon(SecurityLockIcon);
 export const AiSecurity = makeIcon(AiSecurity01Icon);
 /** @primitive SecurityWarning @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `permissionOptions` (Full access). */
 export const SecurityWarning = makeIcon(SecurityWarningIcon);
+/** @primitive AlertCircle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `BackgroundTasksPill` (a failed task's mark). */
+export const AlertCircle = makeIcon(AlertCircleIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 /** @primitive Filter @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider filter button beside the model search). */
 export const Filter = makeIcon(FilterIcon);

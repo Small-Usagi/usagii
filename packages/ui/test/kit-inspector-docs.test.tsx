@@ -81,10 +81,10 @@ describe('kit Inspector pages', () => {
     expect(view.queryByRole('menuitem', { name: /Commit changes/ })).toBeNull();
   });
 
-  test('the header pill sums up background commands and opens a list of them', async () => {
+  test('the header pill sums up background tasks and opens a list of them', async () => {
     const view = render(() => page('background-tasks-pill').playground());
     const pill = await waitFor(() =>
-      view.getByRole('button', { name: 'Background commands: 2 running, 1 failed' }),
+      view.getByRole('button', { name: 'Background tasks: 2 running, 1 failed' }),
     );
     expect(pill.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(pill);
@@ -98,7 +98,8 @@ describe('kit Inspector pages', () => {
       'running',
       'failed',
     ]);
-    expect(rows[2]?.querySelector('.ura-sa-badge')?.textContent).toBe('Failed');
+    expect(rows[2]?.querySelector('.ura-bg-task-alert')?.getAttribute('aria-label')).toBe('Failed');
+    expect(rows[2]?.querySelector('.ura-sa-badge')).toBeNull();
     // The failed build opens onto its error; the running ones stay folded.
     expect(rows[2]?.querySelector('.ura-bg-task-output')?.textContent).toContain(
       'could not compile',
@@ -107,7 +108,8 @@ describe('kit Inspector pages', () => {
     // Only running commands can be stopped.
     expect(view.getAllByRole('button', { name: 'Stop command' })).toHaveLength(2);
     expect(view.getAllByRole('button', { name: 'Open in terminal' })).toHaveLength(3);
-    expect(view.getByRole('button', { name: /Open terminal/ })).toBeTruthy();
+    // The list has no footer row any more.
+    expect(view.queryByRole('button', { name: /^Open terminal$/ })).toBeNull();
 
     const first = rows[0] as HTMLElement;
     const toggle = first.querySelector('button[aria-expanded]') as HTMLButtonElement;
@@ -118,8 +120,30 @@ describe('kit Inspector pages', () => {
     fireEvent.click(view.getAllByRole('button', { name: 'Stop command' })[0] as HTMLElement);
     await waitFor(() => expect(first.getAttribute('data-status')).toBe('stopped'));
     expect(
-      view.getByRole('button', { name: 'Background commands: 1 running, 1 failed' }),
+      view.getByRole('button', { name: 'Background tasks: 1 running, 1 failed' }),
     ).toBeTruthy();
+  });
+
+  test('an output box fades its top only once it is scrolled down', async () => {
+    const view = render(() => page('background-tasks-pill').playground());
+    fireEvent.click(
+      await waitFor(() =>
+        view.getByRole('button', { name: 'Background tasks: 2 running, 1 failed' }),
+      ),
+    );
+    const box = await waitFor(() => {
+      const found = document.body.querySelector(
+        '.ura-bg-task[data-status="failed"] .ura-bg-task-output',
+      );
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    box.scrollTop = 0;
+    fireEvent.scroll(box);
+    await waitFor(() => expect(box.getAttribute('data-fade-top')).toBeNull());
+    Object.defineProperty(box, 'scrollTop', { configurable: true, value: 24 });
+    fireEvent.scroll(box);
+    await waitFor(() => expect(box.getAttribute('data-fade-top')).toBe('true'));
   });
 
   test('the header pill hides itself with nothing to list', async () => {
@@ -137,11 +161,11 @@ describe('kit Inspector pages', () => {
     const view = render(() => page('background-tasks-pill').playground());
     fireEvent.click(view.getByRole('button', { name: 'All finished' }));
     await waitFor(() =>
-      expect(view.getByRole('button', { name: 'Background commands: 1 failed' })).toBeTruthy(),
+      expect(view.getByRole('button', { name: 'Background tasks: 1 failed' })).toBeTruthy(),
     );
   });
 
-  test('the side box no longer holds background commands', async () => {
+  test('the side box no longer holds background tasks', async () => {
     const view = render(() => page('inspector-content').playground());
     await waitFor(() => expect(view.container.textContent).toContain('Subagents'));
     expect(view.container.querySelector('.ura-bg-task')).toBeNull();

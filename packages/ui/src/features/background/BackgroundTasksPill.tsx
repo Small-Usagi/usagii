@@ -6,12 +6,13 @@ import { IconButton } from '../../primitives/controls/IconButton';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import {
+  AlertCircle,
   ChevronDown,
-  ChevronRight,
   CircleCheck,
   Square,
   SquareTerminal,
 } from '../../primitives/icon';
+import { Collapse } from '../../primitives/motion/Collapse';
 import { GlassPopover } from '../../primitives/overlay';
 import { formatSubagentElapsed } from '../subagents/SubagentInspectorCard';
 
@@ -41,8 +42,6 @@ export interface BackgroundTasksPillProps {
   readonly onStop?: (command: BackgroundCommand) => void;
   /** Opens one command's full output in the bottom terminal. */
   readonly onOpenInTerminal?: (command: BackgroundCommand) => void;
-  /** Opens the bottom terminal. Shows the footer row when given. */
-  readonly onOpenTerminal?: () => void;
   /** Lines of output a row keeps on screen when opened. Default 6. */
   readonly tailLines?: number;
   /** Starts with the list open (for the component kit). */
@@ -86,10 +85,10 @@ export function BackgroundStatusGlyph(props: {
  *   "3 finished" once nothing runs), and opens a `GlassPopover` list of them. Renders nothing
  *   while the session has none.
  * - Each row: a status mark (turning ring while running), the command in the code font, the
- *   newest output line (or the status), the elapsed time, and icon buttons for Stop (while
- *   running) and Open in terminal. Pressing a row shows the end of its output under it; a
- *   command that fails opens onto its output, and stays folded once the reader folds it.
- * - Optional footer row opens the bottom terminal.
+ *   newest output line (or the status), the elapsed time (an alert mark once failed), and icon
+ *   buttons for Stop (while running) and Open in terminal. Pressing a row slides the end of its
+ *   output open under it (`Collapse`); a command that fails opens onto its output, and stays
+ *   folded once the reader folds it. The output's top fades only once lines sit above the view.
  * - Zero raw `<button>` elements, zero hardcoded colours; strings in all four languages.
  * @consumers `ChatWorkspace` header, component kit, `kit-inspector-docs.test.tsx`
  */
@@ -211,25 +210,6 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
                 )}
               </For>
             </ul>
-            <Show when={props.onOpenTerminal}>
-              {(openTerminal) => (
-                <div class="ura-bg-tasks-foot">
-                  <UnstyledButton
-                    variant="popover-item"
-                    onClick={() => {
-                      setOpen(false);
-                      openTerminal()();
-                    }}
-                  >
-                    <span class="inline-flex items-center gap-2">
-                      <SquareTerminal class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-                      {t('chat.background.openTerminalAll')}
-                    </span>
-                    <ChevronRight class="stroke-icon w-3 h-3 text-fg-muted" aria-hidden="true" />
-                  </UnstyledButton>
-                </div>
-              )}
-            </Show>
           </div>
         </GlassPopover>
       </div>
@@ -277,12 +257,16 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
   };
   const tail = (): readonly string[] => props.command.output.slice(-props.tailLines);
 
-  // The open box follows the newest line.
+  // The open box follows the newest line. The top fades only once lines sit above the view, so
+  // a box that shows its first line keeps it sharp.
   let outputEl: HTMLPreElement | undefined;
+  const [scrolledDown, setScrolledDown] = createSignal(false);
   createEffect(
     () => [open(), props.command.output.length] as const,
     ([isOpen]) => {
-      if (isOpen && outputEl) outputEl.scrollTop = outputEl.scrollHeight;
+      if (!isOpen || !outputEl) return;
+      outputEl.scrollTop = outputEl.scrollHeight;
+      setScrolledDown(outputEl.scrollTop > 0);
     },
   );
 
@@ -315,8 +299,13 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
               </span>
             }
           >
-            <span class="ura-sa-badge" data-status="failed">
-              {statusLabel()}
+            <span
+              class="ura-bg-task-alert"
+              role="img"
+              aria-label={statusLabel()}
+              data-tooltip={statusLabel()}
+            >
+              <AlertCircle class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
             </span>
           </Show>
           <Show when={props.command.status === 'running' && props.onStop}>
@@ -347,7 +336,7 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
           </Show>
         </span>
       </div>
-      <Show when={open()}>
+      <Collapse open={open()} lazy>
         <pre
           ref={(el) => {
             outputEl = el;
@@ -355,13 +344,14 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
           id={outputId}
           class="ura-bg-task-output font-code"
           tabindex={0}
-          data-clipped={props.command.output.length > props.tailLines ? 'true' : undefined}
+          data-fade-top={scrolledDown() ? 'true' : undefined}
+          onScroll={(e) => setScrolledDown(e.currentTarget.scrollTop > 0)}
         >
           <Show when={tail().length > 0} fallback={t('chat.background.noOutput')}>
             {tail().join('\n')}
           </Show>
         </pre>
-      </Show>
+      </Collapse>
     </li>
   );
 }
