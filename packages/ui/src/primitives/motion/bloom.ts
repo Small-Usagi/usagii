@@ -1,5 +1,5 @@
 import { type MotionHandle, type MotionKeyframes, motionAnimate, stopMotionProps } from './animate';
-import type { SpringPresetName } from './springs';
+import { SPRING_SAMPLE_FPS, type SpringPresetName, sampleSpringPixels } from './springs';
 
 /** Uniform scale an origin bloom grows from (and shrinks back to). */
 export const BLOOM_FROM_SCALE = 0.9;
@@ -256,18 +256,38 @@ export function animateOriginDropdown(
     el.style.justifyContent = 'flex-end';
     holdEdge(el, 'bottom', rect.bottom);
   }
+  // The size follows the spring's pace without overshoot, one whole pixel at a time relative to its
+  // resting size: a layout size that creeps through the tail of a bouncy spring crosses pixel edges
+  // back and forth, and the whole card seems to jiggle as it settles. Here it stops dead at rest.
+  const widthTo = parseFloat(to.width);
+  const heightTo = parseFloat(to.height);
+  const widthFrom = parseFloat(from.width);
+  const heightFrom = parseFloat(from.height);
+  const tracks = options.open
+    ? [
+        sampleSpringPixels(spring, widthFrom, widthTo, { bounce: 0 }),
+        sampleSpringPixels(spring, heightFrom, heightTo, { bounce: 0 }),
+      ]
+    : [
+        sampleSpringPixels(spring, widthTo, widthFrom, { bounce: 0 }),
+        sampleSpringPixels(spring, heightTo, heightFrom, { bounce: 0 }),
+      ];
+  const length = Math.max(...tracks.map((t) => t.length));
+  const pad = (t: number[]): number[] => [...t, ...Array(length - t.length).fill(t.at(-1))];
+  const [widths = [], heights = []] = tracks.map(pad);
+  const fade = Array.from({ length }, (_, i) => {
+    const p = Math.min(1, i / Math.max(1, Math.ceil(length * 0.6) - 1));
+    return options.open ? p : 1 - p;
+  });
   const frames: MotionKeyframes = {
-    width: [from.width, to.width],
-    height: [from.height, to.height],
-    opacity: [0, 1],
+    width: widths.map(px),
+    height: heights.map(px),
+    opacity: fade,
   };
+  const duration = (length - 1) / SPRING_SAMPLE_FPS;
   const handle = options.open
-    ? motionAnimate(el, frames, { spring, settle: settleAtRest })
-    : motionAnimate(
-        el,
-        Object.fromEntries(Object.entries(frames).map(([k, v]) => [k, [...v].reverse()])),
-        { spring, settle: 'keep' },
-      );
+    ? motionAnimate(el, frames, { duration, ease: 'linear', settle: settleAtRest })
+    : motionAnimate(el, frames, { duration, ease: 'linear', settle: 'keep' });
   const settled = (): void => {
     if (latestDropdown.get(el) !== handle) return;
     latestDropdown.delete(el);

@@ -19,3 +19,20 @@ describe('dropdownFromTrigger', () => {
     expect([fromRight, fromBottom]).toEqual([false, true]);
   });
 });
+
+describe('sampleSpringPixels', () => {
+  test('steps toward rest in whole pixels and stops exactly there, without overshoot', async () => {
+    const { sampleSpringPixels } = await import('../src/primitives/motion/springs');
+    const frames = sampleSpringPixels('popover', 190, 380.47, { bounce: 0 });
+    expect(frames[0]).toBe(190);
+    expect(frames.at(-1)).toBe(380.47);
+    for (let i = 1; i < frames.length; i += 1) {
+      const step = frames[i] ?? 0;
+      expect(step).toBeGreaterThanOrEqual(frames[i - 1] ?? 0);
+      expect(step).toBeLessThanOrEqual(380.47);
+      expect(Number.isInteger(Math.round((step - 380.47) * 1000) / 1000)).toBe(true);
+    }
+    // No frames are spent resting at the end.
+    expect(frames.at(-2)).not.toBe(380.47);
+  });
+});
