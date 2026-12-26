@@ -32,6 +32,23 @@ const mark = (
   owner = label,
 ): IconManifestEntry => ({ id, kind: 'provider', file: `${id}.svg`, label, tint, owner, upstream });
 
+/** Marks of the gateway presets that come before the vendors with a harness of their own in `BUILTIN_PROVIDERS`. */
+export const GATEWAY_PRESET_ICONS: readonly IconManifestEntry[] = [
+  mark('tokenharbor', 'Token Harbor', '#e6e6e6', site('Token Harbor', 'https://tokenharbor.ai/')),
+  mark(
+    'openkodo',
+    'OpenKodo',
+    '#ffffff',
+    site('OpenKodo', 'https://openkodo.ai/brand', 'openkodo-mark-dark.svg'),
+  ),
+  mark(
+    'experiential-labs',
+    'Experiential Labs',
+    '#ffffff',
+    site('Experiential Labs', 'https://www.experientiallabs.ai/'),
+  ),
+];
+
 /** Marks of `GATEWAY_PROVIDERS`, in that order; `ICON_MANIFEST` spreads them in. */
 export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   // Shisa AI's own logo is a hairline wordmark that its brand rules keep above 160 px, so its key shows Jouzu's mark.

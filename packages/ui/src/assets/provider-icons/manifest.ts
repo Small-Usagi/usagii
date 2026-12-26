@@ -9,7 +9,7 @@
  * Data only: no Vite or DOM imports, so the generator script and tests can load it under plain Bun.
  */
 import type { IconManifestEntry } from './entry';
-import { GATEWAY_ICONS } from './gateway-icons';
+import { GATEWAY_ICONS, GATEWAY_PRESET_ICONS } from './gateway-icons';
 import {
   ACP_REGISTRY,
   BLACKBOX_SITE,
@@ -191,6 +191,7 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'SST/OpenCode',
     upstream: LOBE_ICONS,
   },
+  ...GATEWAY_PRESET_ICONS,
   {
     id: 'zai',
     kind: 'provider',

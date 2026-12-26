@@ -10,6 +10,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Jouzu.** Install and chat with Shisa AI's coding agent. It never asks before it acts, so it needs full access.
 - **Nine more providers.** Add a key for Shisa AI, NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy or
   Entrim.
+- **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
 
 ## 0.1.0-beta.2 - 2026-12-26
 
