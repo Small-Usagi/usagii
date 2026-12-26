@@ -502,3 +502,24 @@
   display: block;
   min-width: 0;
 }
+
+/* Component kit: a stand-in for the chat's session header. */
+.ura-kit-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  height: var(--ura-control-height);
+  padding-inline: var(--ura-space-4) var(--ura-space-2);
+  border-bottom: 1px solid var(--ura-border-subtle);
+}
+
+.ura-kit-session-header-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

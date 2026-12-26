@@ -10,8 +10,8 @@ import type {
 import { createSignal, onCleanup } from 'solid-js';
 import {
   type BackgroundCommand,
-  BackgroundCommandsCard,
-} from '../../../features/inspector/BackgroundCommandsCard';
+  BackgroundTasksPill,
+} from '../../../features/background/BackgroundTasksPill';
 import { InspectorContent } from '../../../features/inspector/InspectorContent';
 import { ProjectDetailsCard } from '../../../features/inspector/ProjectDetailsCard';
 import { SubagentsListCard } from '../../../features/inspector/SubagentsListCard';
@@ -640,7 +640,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits), the Subagents card, and the Background commands card while shell commands run in the background. The docked column and the titlebar popover both render it.',
+      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits), and the Subagents card. Background shell commands live in the session header instead (BackgroundTasksPill). The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
         'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
@@ -703,22 +703,6 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         type: '(run: SubagentRunState) => void',
         description: 'Retries a failed run.',
       },
-      {
-        name: 'backgroundCommands',
-        type: 'readonly BackgroundCommand[]',
-        description:
-          'Shell commands the session left running. The card shows only while there are some.',
-      },
-      {
-        name: 'onStopBackgroundCommand',
-        type: '(command: BackgroundCommand) => void',
-        description: 'Stops a running command.',
-      },
-      {
-        name: 'onOpenBackgroundCommand',
-        type: '(command: BackgroundCommand) => void',
-        description: 'Opens a command’s full output in the bottom terminal.',
-      },
     ],
     playground: () => {
       const [git, setGit] = createSignal<KitGitState>('feature');
@@ -727,8 +711,6 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const baseMs = Date.now();
       const explore = createKitRunSimulation(KIT_EXPLORE_STEP_SEC);
       const workspace = createKitInspectorWorkspace(git);
-      const [shells, setShells] = createSignal<KitBackgroundState>('busy');
-      const background = createKitBackgroundCommands(shells);
       return (
         <div class="flex flex-col gap-3">
           <KitAppFrame>
@@ -740,14 +722,10 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
               subagentRuns={kitRuns(agents(), baseMs, explore())}
               subagentProfiles={KIT_PROFILES}
               {...subagentCallbacks}
-              backgroundCommands={background.commands()}
-              onStopBackgroundCommand={background.onStop}
-              onOpenBackgroundCommand={background.onOpenInTerminal}
             />
           </KitAppFrame>
           {gitControl(git, setGit)}
           {subagentControl(agents, setAgents)}
-          {backgroundControl(shells, setShells)}
         </div>
       );
     },
@@ -919,27 +897,26 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     },
   },
   {
-    id: 'background-commands-card',
-    name: 'BackgroundCommandsCard',
+    id: 'background-tasks-pill',
+    name: 'BackgroundTasksPill',
     section: 'workspace',
     status: 'canonical',
     summary:
-      'The Background commands card in the side box, below Subagents: one row per shell command the session left running, with the command, its status and elapsed time. A row opens onto the last lines of its output, a terminal button opens the whole output in the bottom terminal, and Stop ends a command that is still running.',
+      'Background shell commands in the session header: a pill that sums them up ("2 running · 1 failed") and opens a list. Each row shows the command, its newest output line and elapsed time, with Stop and Open in terminal; pressing a row shows the end of its output.',
     guidelines: {
       doUse: [
-        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their own card.',
-        'Keep each row to the command, its status, elapsed time and icon buttons; the full output belongs in the terminal.',
+        'Put it in the session header’s trailing slot, so it stays in view whichever pane is open.',
+        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Inspector card.',
         'Open a failed command onto its output, since the error is what the reader comes for.',
       ],
       avoid: [
         'Showing it with nothing to list; it hides itself while there are no commands.',
-        'Putting it on the composer’s top edge beside the queue and checklist, where it would compete with them for room.',
         'Listing commands that already finished in the foreground; those show in the chat as tool steps.',
+        'Putting the whole output in the list; the terminal holds the full log.',
       ],
     },
-    importStatement:
-      "import { BackgroundCommandsCard } from '@/features/inspector/BackgroundCommandsCard';",
-    sourcePath: 'packages/ui/src/features/inspector/BackgroundCommandsCard.tsx',
+    importStatement: "import { BackgroundTasksPill } from '@/features/background';",
+    sourcePath: 'packages/ui/src/features/background/BackgroundTasksPill.tsx',
     keywords: [
       'background',
       'shell',
@@ -948,7 +925,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       'dev server',
       'terminal',
       'running',
-      'inspector',
+      'session header',
     ],
     props: [
       {
@@ -965,12 +942,17 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onOpenInTerminal',
         type: '(command: BackgroundCommand) => void',
-        description: 'Opens the command’s full output in the bottom terminal.',
+        description: 'Opens one command’s full output in the bottom terminal.',
+      },
+      {
+        name: 'onOpenTerminal',
+        type: '() => void',
+        description: 'Opens the bottom terminal from the list’s footer row.',
       },
       {
         name: 'tailLines',
         type: 'number',
-        description: 'How many of the last output lines a row shows. Default 8.',
+        description: 'How many of the last output lines an opened row shows. Default 6.',
       },
     ],
     playground: () => {
@@ -979,18 +961,20 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <KitAppFrame>
-            <div class="ura-ctx-cards">
-              <BackgroundCommandsCard
+            <div class="ura-kit-session-header">
+              <span class="ura-kit-session-header-title">Fix the queued follow-up strip</span>
+              <BackgroundTasksPill
                 commands={background.commands()}
                 onStop={background.onStop}
                 onOpenInTerminal={background.onOpenInTerminal}
+                onOpenTerminal={() => toast.info('Opened the terminal')}
               />
             </div>
           </KitAppFrame>
           {backgroundControl(shells, setShells)}
           {shells() === 'none' ? (
             <p class="text-caption text-fg-muted">
-              With no background commands, the card hides itself.
+              With no background commands, the pill hides itself.
             </p>
           ) : null}
         </div>

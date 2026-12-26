@@ -11,6 +11,7 @@ export type UnstyledButtonVariant =
   | 'toolbar-menu-trigger'
   | 'cascade-menu-item'
   | 'popover-item'
+  | 'background-task-row'
   | 'strip-tab'
   | 'strip-tab-close'
   | 'pane-bar-icon'
@@ -53,6 +54,7 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'toolbar-icon': `ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary ${FOCUS_RING} disabled:cursor-not-allowed disabled:text-fg-disabled`,
   'toolbar-menu-trigger': `ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-expanded:bg-element-fill-selected aria-expanded:text-fg-primary ${FOCUS_RING}`,
   'cascade-menu-item': `ura-cascade-row ${POPOVER_ITEM_BASE_CLASS} hover:bg-element-fill-hover active:bg-element-fill-selected disabled:opacity-50 disabled:cursor-not-allowed`,
+  'background-task-row': `ura-bg-task-main ${FOCUS_RING}`,
   'popover-item': `${POPOVER_ITEM_BASE_CLASS} bg-transparent text-fg-primary hover:bg-element-fill-hover`,
   'strip-tab': `ura-tab-select flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent text-caption font-label text-fg-secondary aria-selected:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring`,
   'strip-tab-close': `ura-tab-close cursor-pointer border-0 bg-transparent text-fg-muted hover:bg-element-fill-hover hover:text-fg-primary focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring`,

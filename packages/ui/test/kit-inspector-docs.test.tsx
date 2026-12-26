@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { inspectorDocs } from '../src/dev/kit/docs/inspector';
-import { type BackgroundCommand, BackgroundCommandsCard } from '../src/features/inspector';
+import { type BackgroundCommand, BackgroundTasksPill } from '../src/features/background';
 
 afterEach(() => cleanup());
 
@@ -19,7 +19,7 @@ describe('kit Inspector pages', () => {
       'inspector-content',
       'project-details-card',
       'subagents-list-card',
-      'background-commands-card',
+      'background-tasks-pill',
     ]);
     for (const doc of inspectorDocs) {
       expect(doc.section).toBe('workspace');
@@ -81,48 +81,70 @@ describe('kit Inspector pages', () => {
     expect(view.queryByRole('menuitem', { name: /Commit changes/ })).toBeNull();
   });
 
-  test('the Background commands card lists each command with its status, time and actions', async () => {
-    const view = render(() => page('background-commands-card').playground());
-    await waitFor(() => expect(view.container.textContent).toContain('bun run dev'));
-    const rows = [...view.container.querySelectorAll('.ura-bg-cmd')];
+  test('the header pill sums up background commands and opens a list of them', async () => {
+    const view = render(() => page('background-tasks-pill').playground());
+    const pill = await waitFor(() =>
+      view.getByRole('button', { name: 'Background commands: 2 running, 1 failed' }),
+    );
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(pill);
+    const rows = await waitFor(() => {
+      const found = [...document.body.querySelectorAll('.ura-bg-task')];
+      expect(found).toHaveLength(3);
+      return found;
+    });
     expect(rows.map((row) => row.getAttribute('data-status'))).toEqual([
       'running',
       'running',
       'failed',
     ]);
-    expect(view.getByText('2 running')).toBeTruthy();
     expect(rows[2]?.querySelector('.ura-sa-badge')?.textContent).toBe('Failed');
     // The failed build opens onto its error; the running ones stay folded.
-    expect(rows[2]?.querySelector('.ura-bg-cmd-output')?.textContent).toContain('error[E0425]');
-    expect(rows[0]?.querySelector('.ura-bg-cmd-output')).toBeNull();
+    expect(rows[2]?.querySelector('.ura-bg-task-output')?.textContent).toContain(
+      'could not compile',
+    );
+    expect(rows[0]?.querySelector('.ura-bg-task-output')).toBeNull();
     // Only running commands can be stopped.
     expect(view.getAllByRole('button', { name: 'Stop command' })).toHaveLength(2);
     expect(view.getAllByRole('button', { name: 'Open in terminal' })).toHaveLength(3);
+    expect(view.getByRole('button', { name: /Open terminal/ })).toBeTruthy();
 
     const first = rows[0] as HTMLElement;
     const toggle = first.querySelector('button[aria-expanded]') as HTMLButtonElement;
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
-    expect(first.querySelector('.ura-bg-cmd-output')?.textContent).toContain('ready in 412 ms');
+    expect(first.querySelector('.ura-bg-task-output')?.textContent).toContain('ready in 412 ms');
 
     fireEvent.click(view.getAllByRole('button', { name: 'Stop command' })[0] as HTMLElement);
     await waitFor(() => expect(first.getAttribute('data-status')).toBe('stopped'));
-    expect(view.getByText('1 running')).toBeTruthy();
+    expect(
+      view.getByRole('button', { name: 'Background commands: 1 running, 1 failed' }),
+    ).toBeTruthy();
   });
 
-  test('the Background commands card hides itself with nothing to list', async () => {
-    const view = render(() => page('background-commands-card').playground());
-    await waitFor(() => expect(view.container.querySelector('.ura-bg-cmd')).not.toBeNull());
+  test('the header pill hides itself with nothing to list', async () => {
+    const view = render(() => page('background-tasks-pill').playground());
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-background-tasks="true"]')).not.toBeNull(),
+    );
     fireEvent.click(view.getByRole('button', { name: 'None' }));
-    await waitFor(() => expect(view.container.querySelector('.ura-bg-cmd')).toBeNull());
-    expect(view.queryByRole('region', { name: 'Background commands' })).toBeNull();
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-background-tasks="true"]')).toBeNull(),
+    );
   });
 
-  test('the side box shows the Background commands card below Subagents', async () => {
+  test('with nothing running or failed the pill says how many finished', async () => {
+    const view = render(() => page('background-tasks-pill').playground());
+    fireEvent.click(view.getByRole('button', { name: 'All finished' }));
+    await waitFor(() =>
+      expect(view.getByRole('button', { name: 'Background commands: 1 failed' })).toBeTruthy(),
+    );
+  });
+
+  test('the side box no longer holds background commands', async () => {
     const view = render(() => page('inspector-content').playground());
-    await waitFor(() => expect(view.container.textContent).toContain('Background commands'));
-    const text = view.container.textContent ?? '';
-    expect(text.indexOf('Subagents')).toBeLessThan(text.indexOf('Background commands'));
+    await waitFor(() => expect(view.container.textContent).toContain('Subagents'));
+    expect(view.container.querySelector('.ura-bg-task')).toBeNull();
   });
 
   test('a command that fails while shown opens onto its output, and stays folded once closed', async () => {
@@ -134,8 +156,10 @@ describe('kit Inspector pages', () => {
       output: ['Compiling usagii'],
     };
     const [cmd, setCmd] = createSignal<BackgroundCommand>(base);
-    const view = render(() => <BackgroundCommandsCard commands={[cmd()]} />);
-    const toggle = (): HTMLElement => view.getByRole('button', { name: /output/i });
+    render(() => <BackgroundTasksPill commands={[cmd()]} defaultOpen />);
+    const toggle = (): HTMLElement =>
+      document.body.querySelector('.ura-bg-task button[aria-expanded]') as HTMLElement;
+    await waitFor(() => expect(toggle()).not.toBeNull());
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     setCmd({
       ...base,
@@ -147,7 +171,11 @@ describe('kit Inspector pages', () => {
     await waitFor(() => expect(toggle().getAttribute('aria-expanded')).toBe('true'));
     fireEvent.click(toggle());
     setCmd({ ...cmd(), output: ['error[E0425]', 'aborting'] });
-    await waitFor(() => expect(view.getByText('Failed')).not.toBeNull());
+    await waitFor(() =>
+      expect(document.body.querySelector('.ura-bg-task')?.getAttribute('data-status')).toBe(
+        'failed',
+      ),
+    );
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 });

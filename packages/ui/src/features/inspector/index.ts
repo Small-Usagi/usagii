@@ -1,9 +1,3 @@
-export {
-  type BackgroundCommand,
-  type BackgroundCommandStatus,
-  BackgroundCommandsCard,
-  type BackgroundCommandsCardProps,
-} from './BackgroundCommandsCard';
 export { Inspector, type InspectorProps } from './Inspector';
 export { InspectorContent, type InspectorContentProps } from './InspectorContent';
 export {
