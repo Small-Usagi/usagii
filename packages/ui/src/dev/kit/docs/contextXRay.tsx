@@ -27,7 +27,7 @@ function ContextXRayDemo() {
   const [mode, setMode] = createSignal<ContextReplayMode>('lean');
   const [compacting, setCompacting] = createSignal(false);
   const [open, setOpen] = createSignal(false);
-  let ring: HTMLButtonElement | undefined;
+  let ring: HTMLElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
   const compact = (): void => {
@@ -55,20 +55,13 @@ function ContextXRayDemo() {
       <div class="flex flex-col gap-2">
         <span class="text-caption text-fg-muted">From the composer's ring</span>
         <div class="flex items-center gap-3">
-          <IconButton
-            size="sm"
+          <ComposerContextRing
             ref={(el) => (ring = el)}
-            ariaLabel={`${pct()}% of context used`}
-            ariaHasPopup="dialog"
-            ariaExpanded={open()}
+            label={`${pct()}% of context used`}
+            circumference={CONTEXT_RING_CIRCUMFERENCE}
+            dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - pct() / 100)}
+            expanded={open()}
             onClick={() => setOpen((now) => !now)}
-            icon={
-              <ComposerContextRing
-                label={`${pct()}% of context used`}
-                circumference={CONTEXT_RING_CIRCUMFERENCE}
-                dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - pct() / 100)}
-              />
-            }
           />
           <IconButton
             size="sm"

@@ -702,7 +702,7 @@ export const EN_CATALOG = {
   'chat.composer.xray.usedPct': '{pct}% used',
   'chat.composer.xray.compact': 'Compact now',
   'chat.composer.xray.compacting': 'Compacting…',
-  'chat.composer.xray.replay': 'Model switch replay: {mode}. Change to {next}',
+  'chat.composer.xray.replay': 'Replay: {mode}',
   'chat.composer.tpsLabel': '{tps} t/s',
   'chat.composer.cacheHitLabel': '{pct}% cache',
   'chat.composer.removePart': 'Remove {label}',

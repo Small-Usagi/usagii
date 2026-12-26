@@ -714,7 +714,7 @@ export const JA_CATALOG = {
   'chat.composer.xray.usedPct': '{pct}% 使用',
   'chat.composer.xray.compact': '今すぐ圧縮',
   'chat.composer.xray.compacting': '圧縮中…',
-  'chat.composer.xray.replay': 'モデル切り替え時の引き継ぎ: {mode}。{next} に変更',
+  'chat.composer.xray.replay': '引き継ぎ: {mode}',
   'chat.composer.tpsLabel': '{tps} t/s',
   'chat.composer.cacheHitLabel': 'キャッシュ {pct}%',
   'chat.composer.removePart': '{label} を削除',

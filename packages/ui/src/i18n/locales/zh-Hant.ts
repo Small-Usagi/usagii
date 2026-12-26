@@ -686,7 +686,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.xray.usedPct': '已用 {pct}%',
   'chat.composer.xray.compact': '立即壓縮',
   'chat.composer.xray.compacting': '正在壓縮…',
-  'chat.composer.xray.replay': '切換模型時的重播：{mode}。改為{next}',
+  'chat.composer.xray.replay': '重播：{mode}',
   'chat.composer.tpsLabel': '{tps} t/s',
   'chat.composer.cacheHitLabel': '快取 {pct}%',
   'chat.composer.removePart': '移除 {label}',

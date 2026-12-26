@@ -48,13 +48,9 @@ test('the toggle flips the Summary and Full history replay setting without chang
   ));
   expect(view.container.textContent).toContain('68.5k');
   expect(view.getByText('Estimated')).toBeTruthy();
-  fireEvent.click(
-    view.getByRole('button', { name: 'Model switch replay: Summary. Change to Full history' }),
-  );
+  fireEvent.click(view.getByRole('button', { name: 'Replay: Summary' }));
   expect(mode()).toBe('full');
-  expect(
-    view.getByRole('button', { name: 'Model switch replay: Full history. Change to Summary' }),
-  ).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Replay: Full history' })).toBeTruthy();
   expect(view.container.textContent).toContain('68.5k');
   fireEvent.click(view.getByRole('button', { name: 'Compact now' }));
   expect(compacts).toBe(1);

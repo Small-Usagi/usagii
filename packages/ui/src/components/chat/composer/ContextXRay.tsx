@@ -90,11 +90,7 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
   const modeName = (mode: ContextReplayMode): string =>
     mode === 'lean' ? t('context.switchMode.lean') : t('context.switchMode.full');
   const nextMode = (): ContextReplayMode => (props.replayMode === 'lean' ? 'full' : 'lean');
-  const toggleLabel = () =>
-    t('chat.composer.xray.replay', {
-      mode: modeName(props.replayMode),
-      next: modeName(nextMode()),
-    });
+  const toggleLabel = () => t('chat.composer.xray.replay', { mode: modeName(props.replayMode) });
   const compactLabel = () =>
     props.compacting ? t('chat.composer.xray.compacting') : t('chat.composer.xray.compact');
   return (
@@ -147,6 +143,7 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
       <div class="ura-xray-foot">
         <div class="ura-xray-meter">
           <ComposerContextRing
+            bare
             label={t('chat.composer.xray.usedPct', { pct: usedPct() })}
             circumference={CONTEXT_RING_CIRCUMFERENCE}
             dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - Math.min(100, usedPct()) / 100)}
@@ -156,25 +153,25 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
         <div class="ura-xray-actions">
           <Show when={props.onCompact}>
             <IconButton
-              size="sm"
+              size="xs"
               ariaLabel={compactLabel()}
               dataTooltip={compactLabel()}
               disabled={props.canCompact === false || props.compacting}
               loading={props.compacting}
-              icon={<AiContentGenerator class="stroke-icon w-4 h-4" aria-hidden="true" />}
+              icon={<AiContentGenerator class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
               onClick={() => props.onCompact?.()}
             />
           </Show>
           <IconButton
-            size="sm"
+            size="xs"
             ariaLabel={toggleLabel()}
             dataTooltip={toggleLabel()}
             active={props.replayMode === 'full'}
             icon={
               props.replayMode === 'lean' ? (
-                <ListCollapse class="stroke-icon w-4 h-4" aria-hidden="true" />
+                <ListCollapse class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
               ) : (
-                <ExpandParagraph class="stroke-icon w-4 h-4" aria-hidden="true" />
+                <ExpandParagraph class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
               )
             }
             onClick={() => props.onReplayModeChange(nextMode())}

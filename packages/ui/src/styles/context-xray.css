@@ -104,7 +104,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 8px;
+  margin-inline: -2px;
+  padding-top: 6px;
   border-top: 1px solid var(--ura-border-subtle);
 }
 
@@ -112,6 +113,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-inline-start: 2px;
   min-width: 0;
   color: var(--ura-fg-primary);
   font-size: var(--ura-type-caption);
@@ -138,4 +140,10 @@
     filter: blur(3px);
     transform: translateY(4px);
   }
+}
+
+.ura-xray-meter .ura-chat-context-ring {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
