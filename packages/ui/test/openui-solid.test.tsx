@@ -152,6 +152,42 @@ describe('openui-solid standalone SolidJS renderer', () => {
     expect(counterMounts).toBe(1);
   });
 
+  test("builds the library's JSON schema once, not on every state change", () => {
+    const Counter = defineComponent({
+      name: 'Counter',
+      description: 'Interactive local $variable counter',
+      props: z.object({ value: z.number() }),
+      component: (ctx) => (
+        <button
+          type="button"
+          data-testid="inc-btn"
+          onClick={() => ctx.setState('$count', Number(ctx.getState('count') ?? 0) + 1)}
+        >
+          {String(ctx.props.value)}
+        </button>
+      ),
+    });
+    const lib = defineLibrary({ components: [Counter] });
+    const original = lib.toJSONSchema.bind(lib);
+    let builds = 0;
+    lib.toJSONSchema = () => {
+      builds += 1;
+      return original();
+    };
+    const view = render(() => (
+      <OpenUiRenderer
+        library={lib}
+        streamText={['$count = 1', 'root = Counter($count)'].join('\n')}
+        isStreaming={false}
+      />
+    ));
+    const afterMount = builds;
+    // A slider drag writes state on every pointer move; each write must not rebuild the schema.
+    for (let i = 0; i < 5; i += 1) fireEvent.click(view.getByTestId('inc-btn'));
+    expect(view.getByTestId('inc-btn').textContent).toBe('6');
+    expect(builds).toBe(afterMount);
+  });
+
   test('preserves edits and updates untouched defaults when the host echoes a full snapshot', () => {
     const Panel = defineComponent({
       name: 'Panel',

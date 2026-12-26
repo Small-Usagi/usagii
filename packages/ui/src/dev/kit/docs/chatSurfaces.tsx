@@ -11,13 +11,14 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
     section: 'display',
     status: 'canonical',
     summary:
-      "The transcript's message bubble: subtle fill, hairline border and 16px corners, with the bottom corner on the speaker's side tightened to 4px so it reads as a speech bubble.",
+      "The bubble around the person's own messages: subtle fill, hairline border and 16px corners, with the bottom right corner tightened to 4px so it reads as a speech bubble. Claude's replies have no bubble.",
     guidelines: {
       doUse: [
-        "Use ChatBubble for every chat message bubble (the person's prompts, queued steers, side chat).",
+        "Use ChatBubble for the person's own messages: their prompts, queued steers and side chat prompts.",
         'Leave layout to the caller: alignment, max width and the meta row sit outside the bubble.',
       ],
       avoid: [
+        "Putting Claude's replies in a bubble: they stay plain transcript text.",
         'Styling a div as a bubble by hand.',
         'The tail on a bubble drawn with DashedOutline, which needs one radius on every corner: pass tail={false}.',
       ],
@@ -27,16 +28,10 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
     keywords: ['chat', 'bubble', 'message', 'speech', 'prompt', 'tail'],
     props: [
       {
-        name: 'side',
-        type: "'end' | 'start'",
-        defaultValue: "'end'",
-        description: 'Which side the speaker is on; the tail corner faces it.',
-      },
-      {
         name: 'tail',
         type: 'boolean',
         defaultValue: 'true',
-        description: 'Tightens the bottom corner on side to --ura-chat-tail-corner (4px).',
+        description: 'Tightens the bottom end corner to --ura-chat-tail-corner (4px).',
       },
     ],
     playground: () => (
@@ -44,11 +39,9 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
         <div class="self-end max-w-4/5">
           <ChatBubble>Can you make the composer shorter so it grows as I type?</ChatBubble>
         </div>
-        <div class="self-start max-w-4/5">
-          <ChatBubble side="start">
-            Sure. It now starts one line tall and eases taller per line.
-          </ChatBubble>
-        </div>
+        <p class="m-0 self-start max-w-4/5 text-body text-fg-primary">
+          Claude's reply sits on the canvas as plain text, with no bubble.
+        </p>
         <div class="self-end max-w-4/5">
           <ChatBubble tail={false}>
             A bubble without the tail, for a dashed queued steer.

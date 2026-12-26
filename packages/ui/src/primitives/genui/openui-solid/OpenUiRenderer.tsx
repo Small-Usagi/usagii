@@ -45,6 +45,7 @@ import {
   untrack,
   useContext,
 } from 'solid-js';
+import { libraryRuntime } from './library-runtime';
 import type { OpenUiRendererProps, SolidLibrary } from './types';
 
 function normalizeVarName(name: string): string {
@@ -71,22 +72,8 @@ function isSafeExternalUrl(raw: string): boolean {
   }
 }
 
-function buildRuntimeFunctions(library: SolidLibrary): EvalContext['ctx']['functions'] {
-  if (!library.functions) return undefined;
-  const schemaFns = library.toJSONSchema().functions ?? {};
-  const result: NonNullable<EvalContext['ctx']['functions']> = {};
-  for (const [name, def] of Object.entries(library.functions)) {
-    const schema = schemaFns[name];
-    if (schema) {
-      result[name] = { ...schema, fn: def.fn };
-    }
-  }
-  return Object.keys(result).length > 0 ? result : undefined;
-}
-
 function buildEvaluationContext(library: SolidLibrary, langStore: LangStore): EvaluationContext {
-  const functions = buildRuntimeFunctions(library);
-  const actions = library.toJSONSchema().actions;
+  const { functions, actions } = libraryRuntime(library);
   return {
     getState: (name: string) => langStore.get(normalizeVarName(name)),
     resolveRef: () => undefined,

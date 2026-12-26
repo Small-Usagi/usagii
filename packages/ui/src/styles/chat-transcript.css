@@ -227,12 +227,8 @@
   overflow-wrap: anywhere;
 }
 
-.ura-chat-bubble[data-tail="true"][data-side="end"] {
+.ura-chat-bubble[data-tail="true"] {
   border-end-end-radius: var(--ura-chat-tail-corner);
-}
-
-.ura-chat-bubble[data-tail="true"][data-side="start"] {
-  border-end-start-radius: var(--ura-chat-tail-corner);
 }
 
 .ura-chat-user-image {

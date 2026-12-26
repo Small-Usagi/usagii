@@ -108,7 +108,7 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
         'Reference semantic Tailwind tokens (bg-bg-canvas, text-fg-primary, border-border-subtle).',
         'Use --ura-safety-* tokens for warnings, errors, elevated gates, and focus rings (automatically clamped to WCAG AA on imported themes).',
         'Put in-chat blocks (thinking, tool calls, the plan dock, inline diffs, approvals, compaction summaries) on --ura-bg-subtle: it sits a step above the canvas in dark mode, where the shell surface is darker than the canvas.',
-        'Keep --ura-bg-elevated for the composer, cards and popovers. In dark mode it is #1a191d, a small step above the subtle well.',
+        'Keep --ura-bg-elevated for the composer, cards and popovers. In dark mode it is #1a191d, a small step above the subtle well. Both come from the theme: an imported VS Code theme sets them from its hover and widget colours, flattened to solid, and a theme without those keys gets them blended from its own canvas and text colours.',
         "Chat bubbles use --ura-chat-corner (16px) with a --ura-chat-tail-corner (4px) bottom corner on the speaker's side.",
       ],
       avoid: [

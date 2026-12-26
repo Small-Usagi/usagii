@@ -58,7 +58,7 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
               aria-label={t('chat.composer.stop')}
               data-tooltip={t('chat.composer.stop')}
               onClick={() => props.onStopActiveTurn(runningTurnId())}
-              class="ura-chat-stop w-8 h-8 shrink-0 rounded-pill border-0 bg-fg-primary text-bg-elevated hover:bg-fg-secondary inline-flex items-center justify-center cursor-pointer active:scale-press transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+              class="ura-chat-stop w-8 h-8 shrink-0 rounded-pill border-0 bg-element-fill-hover text-safety-error-fg hover:bg-element-fill-selected inline-flex items-center justify-center cursor-pointer active:scale-press transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
             >
               <span class="ura-chat-stop-glyph" aria-hidden="true" />
             </button>

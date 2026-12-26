@@ -149,7 +149,7 @@
   "packages/ui/src/primitives/display/CommitGraph.tsx": 696,
   "packages/ui/src/primitives/display/UsageMeter.tsx": 526,
   "packages/ui/src/primitives/editor/ComposerEditor.tsx": 564,
-  "packages/ui/src/primitives/genui/openui-solid/OpenUiRenderer.tsx": 525,
+  "packages/ui/src/primitives/genui/openui-solid/OpenUiRenderer.tsx": 512,
   "packages/ui/src/primitives/markdown/MarkdownStream.tsx": 503,
   "packages/ui/src/primitives/motion/animate.ts": 506,
   "packages/ui/src/primitives/motion/presence.ts": 1699,
