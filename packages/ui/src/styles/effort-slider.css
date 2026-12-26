@@ -374,55 +374,6 @@
   background-color: var(--ura-cmp-detent-passed);
 }
 
-.ura-effort-sparkle {
-  position: absolute;
-  width: var(--ura-cmp-sparkle-size);
-  height: var(--ura-cmp-sparkle-size);
-  border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-cmp-sparkle);
-  opacity: 0;
-  pointer-events: none;
-  animation: uraEffortSparkle var(--ura-cmp-sparkle-duration) ease-in-out infinite;
-  animation-delay: calc(var(--i, 0) * var(--ura-cmp-sparkle-stagger));
-}
-
-.ura-effort-sparkle[data-n="0"] {
-  top: 25%;
-  left: 18%;
-}
-
-.ura-effort-sparkle[data-n="1"] {
-  top: 60%;
-  left: 37%;
-}
-
-.ura-effort-sparkle[data-n="2"] {
-  top: 30%;
-  left: 55%;
-}
-
-.ura-effort-sparkle[data-n="3"] {
-  top: 62%;
-  left: 72%;
-}
-
-.ura-effort-sparkle[data-n="4"] {
-  top: 22%;
-  left: 86%;
-}
-
-@keyframes uraEffortSparkle {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-}
-
 .ura-effort-thumb {
   position: absolute;
   top: 50%;
@@ -525,7 +476,6 @@
   .ura-cmp-row-in,
   .ura-cmp-effort-level,
   .ura-cmp-mic[aria-pressed="true"],
-  .ura-effort-sparkle,
   .ura-effort-slider[data-aurora="true"] .ura-effort-fill {
     animation: none;
   }
@@ -547,7 +497,6 @@
 }
 
 [data-reduced-motion="true"] .ura-cmp-mic[aria-pressed="true"],
-[data-reduced-motion="true"] .ura-effort-sparkle,
 [data-reduced-motion="true"] .ura-effort-slider[data-aurora="true"] .ura-effort-fill {
   animation: none;
 }

@@ -54,10 +54,6 @@
   padding-block: 0;
 }
 
-.ura-usage-fill {
-  width: var(--ura-usage-pct);
-}
-
 .ura-browser-toolbar-btn {
   width: 28px;
   height: 28px;

@@ -170,14 +170,6 @@
 .ura-tools-hdr .ura-tool-group-label {
   flex-shrink: 0;
 }
-.ura-tool-dur-track {
-  inline-size: 32px;
-  block-size: 2px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-selected);
-  overflow: hidden;
-  flex-shrink: 0;
-}
 
 .ura-tool-dur-fill {
   display: block;
@@ -276,74 +268,6 @@
   min-width: 0;
 }
 
-.ura-thinking-sep {
-  opacity: 0.45;
-  flex-shrink: 0;
-}
-
-.ura-thinking-rollup {
-  min-width: 0;
-}
-
-.ura-thinking-rollup-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  margin: var(--ura-space-2) 0 0 calc(var(--ura-thinking-rail-width) / 2);
-  padding: var(--ura-space-1) 0 var(--ura-space-1) var(--ura-space-3);
-  border-inline-start: var(--ura-cmp-hairline) solid
-    color-mix(in srgb, var(--ura-border-strong) 38%, transparent);
-}
-
-.ura-thinking-steps-compact {
-  margin: 0;
-}
-
-.ura-tool-single-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ura-thinking-interleaved {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-}
-
-.ura-thinking-segment {
-  min-width: 0;
-}
-
-/* Borderless stacked-icon tool group (Option A1). */
-.ura-tool-group {
-  min-width: 0;
-}
-
-.ura-tool-group-hdr {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-block-size: var(--ura-space-6);
-  padding: 2px var(--ura-space-2) 2px 0;
-  border: 0;
-  border-radius: var(--ura-thinking-chip-radius);
-  background: transparent;
-  color: var(--ura-fg-primary);
-  font-weight: var(--ura-label-weight);
-  cursor: pointer;
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-tool-group-hdr:hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-tool-group-hdr[aria-expanded="true"] .ura-thinking-chevron {
-  transform: rotate(90deg);
-}
-
-.ura-tool-group-hdr:focus-visible,
 .ura-tool-row-btn:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
   outline-offset: var(--ura-focus-ring-offset);
@@ -426,7 +350,6 @@
   flex-shrink: 0;
 }
 
-.ura-tool-row-left > .ura-thinking-command,
 .ura-tool-row-left > .ura-tool-row-title,
 .ura-tool-row-left > .ura-tool-row-title-group {
   flex: 1;
@@ -436,17 +359,6 @@
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%);
-}
-
-/* Sit the tool-row icon rail on the same centerline as the thought dots. */
-.ura-thinking-rollup-rail .ura-tool-group-list {
-  margin-inline-start: 0;
-  padding-inline-start: 0;
-  border-inline-start: 0;
-}
-
-.ura-thinking-rollup-rail .ura-tool-row-btn {
-  padding-inline-start: 0;
 }
 
 .ura-tools-body .ura-tool-group-list {
@@ -729,57 +641,8 @@
   flex-shrink: 0;
 }
 
-.ura-thread-menu {
-  min-inline-size: 184px;
-}
-
 .ura-add-project-popover {
   min-inline-size: 248px;
-}
-
-.ura-sidebar-worktree-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-inline-start: var(--ura-space-4);
-  padding-inline-start: var(--ura-space-2);
-  border-inline-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-thread-menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--ura-space-2);
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--ura-thinking-chip-radius);
-  background: transparent;
-  color: var(--ura-fg-primary);
-  font: inherit;
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-thread-menu-item:hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-thread-menu-item:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: -2px;
-}
-
-.ura-thread-menu-item.is-danger {
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-thread-menu-item.is-danger:hover {
-  background: color-mix(in srgb, var(--ura-safety-error-bg) 70%, transparent);
 }
 
 .ura-thread-menu-sep {

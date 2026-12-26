@@ -45,14 +45,6 @@
   transform: translate(var(--ura-icon-nudge-x, 0px), var(--ura-icon-nudge-y, 0px));
 }
 
-.ura-vlist-canvas {
-  height: var(--ura-vlist-height, 0px);
-}
-
-.ura-vlist-row {
-  transform: translateY(var(--ura-vlist-y, 0px));
-}
-
 .ura-btn-xs {
   height: 24px;
   min-height: 24px;
@@ -629,11 +621,6 @@
 
 .ura-emulation-scheme-icon {
   display: none;
-}
-
-.ura-emulation-stage-frame {
-  width: var(--ura-emul-w);
-  height: var(--ura-emul-h);
 }
 
 [data-webview2-surface],

@@ -775,13 +775,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ura-genui-svg-kpi {
-  fill: var(--ura-fg-primary);
-  font-family: var(--ura-font-ui);
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .ura-genui-chart-fill {
   fill: var(--ura-status-info-border);
 }
@@ -802,28 +795,23 @@
   fill: var(--ura-safety-error-border);
 }
 
-.ura-genui-chart-stroke,
 .ura-genui-chart-line {
   stroke: var(--ura-status-info-border);
   stroke-width: 2;
 }
 
-.ura-genui-chart-stroke[data-tone="accent"],
 .ura-genui-chart-line[data-tone="accent"] {
   stroke: var(--ura-accent-solid);
 }
 
-.ura-genui-chart-stroke[data-tone="success"],
 .ura-genui-chart-line[data-tone="success"] {
   stroke: var(--ura-status-success-border);
 }
 
-.ura-genui-chart-stroke[data-tone="warning"],
 .ura-genui-chart-line[data-tone="warning"] {
   stroke: var(--ura-safety-warning-border);
 }
 
-.ura-genui-chart-stroke[data-tone="error"],
 .ura-genui-chart-line[data-tone="error"] {
   stroke: var(--ura-safety-error-border);
 }
