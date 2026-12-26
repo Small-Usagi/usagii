@@ -67,7 +67,12 @@ Map of the Usagii repository. The authoritative design is the blueprint referenc
 
 ## src-tauri
 
-- `src/lib.rs`: Tauri builder, `open_openrouter_key_input` command, and `run()`.
+- `src/lib.rs`: module list and `run()` (Tauri builder, plugins, managed state, command registration).
+- `src/setup.rs`: the Tauri setup hook; a step that must run first at boot goes at its top.
+- `src/engine_boot.rs`: engine launch, watchdog, link status and the window reveal gate.
+- `src/window_events.rs`, `src/tray.rs`: window events, show/hide and close to tray; tray icon and Quit.
+- `src/commands/`: Tauri commands by area (`engine`, `secrets`, `window`, `system`, `preview`, `tabs`, `tab_nav`, `tab_tools`) and the main-window checks.
+- `src/preview_runtime.rs`, `src/preview_ipc.rs`: state and helpers shared by the preview and tab commands; their DTOs.
 - `src/native_key_prompt.rs`: Win32 masked credential prompt (`CredUIPromptForWindowsCredentialsW`) and zeroized one-shot binary private pipe submission.
 - `src/protocol.rs`: envelope, version and type validation of engine pipe frames.
 - `tauri.conf.json`: app config (devUrl, frontendDist, NSIS bundle).

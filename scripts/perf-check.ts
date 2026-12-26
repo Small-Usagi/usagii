@@ -27,7 +27,10 @@ function mb(bytes: number): string {
 // 1. Bundle Hygiene & Static Invariant Audit
 const buildEngineSrc = readText('scripts/build-engine.ts');
 const cdpClientSrc = readText('packages/engine/src/browser/cdp-client.ts');
-const libRsSrc = readText('src-tauri/src/lib.rs');
+const setupSrc = readText('src-tauri/src/setup.rs');
+const engineBootSrc = readText('src-tauri/src/engine_boot.rs');
+const engineCommandsSrc = readText('src-tauri/src/commands/engine.rs');
+const tabToolsSrc = readText('src-tauri/src/commands/tab_tools.rs');
 const memGovSrc = readText('src-tauri/src/memory_governance.rs');
 const winStateSrc = readText('src-tauri/src/window_state.rs');
 const tauriConfSrc = readText('src-tauri/tauri.conf.json');
@@ -46,8 +49,8 @@ const checks: Array<{ name: string; pass: boolean; detail: string }> = [
   {
     name: 'tab_capture_preview uses tauri::ipc::Response',
     pass:
-      libRsSrc.includes('async fn tab_capture_preview') &&
-      libRsSrc.includes('Result<tauri::ipc::Response, String>'),
+      tabToolsSrc.includes('async fn tab_capture_preview') &&
+      tabToolsSrc.includes('Result<tauri::ipc::Response, String>'),
     detail: 'Zero JSON serialization for preview frame captures',
   },
   {
@@ -64,14 +67,14 @@ const checks: Array<{ name: string; pass: boolean; detail: string }> = [
     pass:
       tauriConfSrc.includes('"visible": false') &&
       winStateSrc.includes('GetWindowPlacement') &&
-      libRsSrc.includes('WindowStateManager'),
+      setupSrc.includes('WindowStateManager'),
     detail: 'src-tauri/src/window_state.rs restores geometry before show_main_window()',
   },
   {
     name: 'Single bootstrap_snapshot IPC + 1000ms delayed prewarm',
     pass:
-      libRsSrc.includes('fn bootstrap_snapshot') &&
-      libRsSrc.includes('PREVIEW_PREWARM_DELAY_MS: u64 = 1_000'),
+      engineCommandsSrc.includes('fn bootstrap_snapshot') &&
+      engineBootSrc.includes('PREVIEW_PREWARM_DELAY_MS: u64 = 1_000'),
     detail: '0 eager PTYs, <=1 active preview, 1000ms post-paint prewarm',
   },
 ];
