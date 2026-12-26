@@ -45,6 +45,31 @@ describe('ActionCardGrid', () => {
     expect(container.querySelector('.ura-action-card-footer')).toBeNull();
   });
 
+  test('a card can be a link, with its status and button outside it', () => {
+    const items: readonly ActionCardItem[] = [
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        href: 'https://example.com/alpha',
+        openLabel: 'Alpha website',
+        trailing: () => <button type="button">Install</button>,
+        footer: () => <span role="status">About 10 MB</span>,
+      },
+      { id: 'beta', label: 'Beta' },
+    ];
+    const { getByRole, queryByRole, getByText } = render(() => (
+      <ActionCardGrid ariaLabel="Harnesses" items={items} />
+    ));
+    const link = getByRole('link', { name: 'Alpha website' });
+    expect(link.getAttribute('href')).toBe('https://example.com/alpha');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.contains(getByRole('button', { name: 'Install' }))).toBe(false);
+    expect(link.contains(getByRole('status'))).toBe(false);
+    // Nothing to open: plain text, not a dead button.
+    expect(queryByRole('button', { name: 'Beta' })).toBeNull();
+    expect(getByText('Beta').closest('[data-static="true"]')).toBeTruthy();
+  });
+
   test('a plain card carries its error mark and tooltip on its single button', () => {
     const onOpen: string[] = [];
     const items: readonly ActionCardItem[] = [

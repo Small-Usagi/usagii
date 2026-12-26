@@ -1829,6 +1829,54 @@
   width: 184px;
 }
 
+/* Harnesses to install. The status sits under the name, outside the link, and a long one makes the card taller. */
+.ura-set-install-cards {
+  --ura-choice-card-min: 244px;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: auto;
+  min-height: var(--ura-action-card-tall-height);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-open {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-choice-card-text {
+  flex: none;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-head {
+  gap: var(--ura-space-2);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-trailing {
+  margin-block-start: calc(var(--ura-space-1) * -1);
+  margin-inline-end: calc(var(--ura-space-2) * -1);
+}
+
+.ura-set-cards.ura-set-install-cards .ura-action-card-split > .ura-action-card-footer {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  margin-block-start: 2px;
+  font-family: var(--ura-font-ui);
+  line-height: 1.35;
+  color: var(--ura-fg-secondary);
+  text-wrap: pretty;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-set-install-status {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-set-cards.ura-set-install-cards .ura-set-install-status > .ura-progress-track {
+  max-width: none;
+}
+
 .ura-set-volume,
 .ura-set-download {
   width: 200px;
