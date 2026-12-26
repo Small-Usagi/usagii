@@ -112,7 +112,6 @@
   "packages/ui/src/features/subagents/SubagentInspectorCard.tsx": 1588,
   "packages/ui/src/features/subagents/SubagentSideChatPane.tsx": 559,
   "packages/ui/src/features/terminal/terminalSessions.ts": 545,
-  "packages/ui/src/lib/chat-session.ts": 4541,
   "packages/ui/src/lib/engine-ipc/chat.ts": 583,
   "packages/ui/src/lib/genui-store.ts": 637,
   "packages/ui/src/lib/markdown.ts": 1221,
