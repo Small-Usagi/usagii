@@ -8,6 +8,7 @@ import { IconButton } from '../../primitives/controls/IconButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import {
   AlertCircle,
+  CancelCircle,
   ChevronDown,
   CircleCheck,
   Square,
@@ -230,6 +231,9 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
   );
 }
 
+/** How far an output box scrolls before its top fade is at full strength. */
+const TOP_FADE_SCROLL_PX = 32;
+
 interface BackgroundTaskRowProps {
   readonly command: BackgroundCommand;
   readonly now: number;
@@ -270,16 +274,25 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
   };
   const tail = (): readonly string[] => props.command.output.slice(-props.tailLines);
 
-  // The open box follows the newest line. The top fades only once lines sit above the view, so
-  // a box that shows its first line keeps it sharp.
+  // The open box follows the newest line while the reader is at the end; once they scroll up it
+  // stays where they left it. The top fades in as lines scroll above the view, in step with the
+  // scroll, so a box showing its first line keeps it sharp.
   let outputEl: HTMLPreElement | undefined;
-  const [scrolledDown, setScrolledDown] = createSignal(false);
+  let followEnd = true;
+  const [topFade, setTopFade] = createSignal(0);
+  const syncScroll = (el: HTMLElement): void => {
+    followEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    setTopFade(Math.min(1, Math.max(0, el.scrollTop / TOP_FADE_SCROLL_PX)));
+  };
+  createEffect(open, (isOpen) => {
+    if (isOpen) followEnd = true;
+  });
   createEffect(
     () => [open(), props.command.output.length] as const,
     ([isOpen]) => {
-      if (!isOpen || !outputEl) return;
+      if (!isOpen || !outputEl || !followEnd) return;
       outputEl.scrollTop = outputEl.scrollHeight;
-      setScrolledDown(outputEl.scrollTop > 0);
+      syncScroll(outputEl);
     },
   );
 
@@ -313,7 +326,8 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
             }
           >
             <span
-              class="ura-bg-task-alert"
+              class="ura-bg-task-mark"
+              data-status="failed"
               role="img"
               aria-label={statusLabel()}
               data-tooltip={statusLabel()}
@@ -334,6 +348,17 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
                 />
               </span>
             )}
+          </Show>
+          <Show when={props.command.status === 'stopped'}>
+            <span
+              class="ura-bg-task-mark"
+              data-status="stopped"
+              role="img"
+              aria-label={statusLabel()}
+              data-tooltip={statusLabel()}
+            >
+              <CancelCircle class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+            </span>
           </Show>
           <Show when={props.onOpenInTerminal}>
             {(openInTerminal) => (
@@ -357,8 +382,9 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
           id={outputId}
           class="ura-bg-task-output font-code"
           tabindex={0}
-          data-fade-top={scrolledDown() ? 'true' : undefined}
-          onScroll={(e) => setScrolledDown(e.currentTarget.scrollTop > 0)}
+          data-fade-top={topFade() > 0 ? 'true' : undefined}
+          style={{ '--ura-bg-task-fade': String(Math.round(topFade() * 100) / 100) }}
+          onScroll={(e) => syncScroll(e.currentTarget)}
         >
           <Show when={tail().length > 0} fallback={t('chat.background.noOutput')}>
             {tail().join('\n')}

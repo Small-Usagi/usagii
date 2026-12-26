@@ -207,12 +207,16 @@
   padding-inline-end: 2px;
 }
 
-.ura-bg-task-alert {
+.ura-bg-task-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-bg-task-mark[data-status="failed"] {
   color: var(--ura-safety-error-fg);
 }
 
@@ -247,12 +251,14 @@
 }
 
 /* Earlier lines fade out at the top, so the box reads as the end of a longer log. */
+/* The top fade grows with the scroll (--ura-bg-task-fade runs 0 to 1 over the first 32px), so it
+   eases in and out instead of switching on. */
 .ura-bg-task-output[data-fade-top="true"] {
   mask-image: linear-gradient(
     to bottom,
-    transparent 0,
-    rgb(0 0 0 / 0.45) 1lh,
-    rgb(0 0 0 / 0.85) 2lh,
+    rgb(0 0 0 / calc(1 - var(--ura-bg-task-fade, 0))) 0,
+    rgb(0 0 0 / calc(1 - 0.55 * var(--ura-bg-task-fade, 0))) 1lh,
+    rgb(0 0 0 / calc(1 - 0.15 * var(--ura-bg-task-fade, 0))) 2lh,
     black 2.75lh
   );
 }

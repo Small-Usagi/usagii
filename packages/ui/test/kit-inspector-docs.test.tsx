@@ -98,7 +98,9 @@ describe('kit Inspector pages', () => {
       'running',
       'failed',
     ]);
-    expect(rows[2]?.querySelector('.ura-bg-task-alert')?.getAttribute('aria-label')).toBe('Failed');
+    expect(
+      rows[2]?.querySelector('.ura-bg-task-mark[data-status="failed"]')?.getAttribute('aria-label'),
+    ).toBe('Failed');
     expect(rows[2]?.querySelector('.ura-sa-badge')).toBeNull();
     // The failed build opens onto its error; the running ones stay folded.
     expect(rows[2]?.querySelector('.ura-bg-task-output')?.textContent).toContain(
@@ -128,6 +130,10 @@ describe('kit Inspector pages', () => {
 
     fireEvent.click(view.getAllByRole('button', { name: 'Stop command' })[0] as HTMLElement);
     await waitFor(() => expect(first.getAttribute('data-status')).toBe('stopped'));
+    // A stopped task shows its mark where the Stop button was.
+    expect(
+      first.querySelector('.ura-bg-task-mark[data-status="stopped"]')?.getAttribute('aria-label'),
+    ).toBe('Stopped');
     expect(
       view.getByRole('button', { name: 'Background tasks: 1 running, 1 failed' }),
     ).toBeTruthy();
@@ -153,6 +159,50 @@ describe('kit Inspector pages', () => {
     Object.defineProperty(box, 'scrollTop', { configurable: true, value: 24 });
     fireEvent.scroll(box);
     await waitFor(() => expect(box.getAttribute('data-fade-top')).toBe('true'));
+  });
+
+  test('an output box stays where the reader scrolled it when new lines arrive', async () => {
+    const base: BackgroundCommand = {
+      id: 'dev',
+      command: 'bun run dev',
+      status: 'running',
+      startedAt: Date.now() - 5000,
+      output: ['one', 'two'],
+    };
+    const [cmd, setCmd] = createSignal<BackgroundCommand>(base);
+    render(() => <BackgroundTasksPill commands={[cmd()]} defaultOpen />);
+    const toggle = await waitFor(() => {
+      const found = document.body.querySelector('.ura-bg-task button[aria-expanded]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    fireEvent.click(toggle);
+    const box = await waitFor(() => {
+      const found = document.body.querySelector('.ura-bg-task-output');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    let top = 100;
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 200 });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(box, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = v;
+      },
+    });
+    top = 0;
+    fireEvent.scroll(box);
+    setCmd({ ...base, output: ['one', 'two', 'three'] });
+    await waitFor(() => expect(box.textContent).toContain('three'));
+    expect(top).toBe(0);
+    // Back at the end, it follows again.
+    top = 100;
+    fireEvent.scroll(box);
+    setCmd({ ...base, output: ['one', 'two', 'three', 'four'] });
+    await waitFor(() => expect(box.textContent).toContain('four'));
+    expect(top).toBe(200);
   });
 
   test('the header pill hides itself with nothing to list', async () => {
