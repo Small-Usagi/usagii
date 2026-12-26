@@ -107,6 +107,8 @@ export const ZH_HANT_CATALOG = {
   'shell.header.terminalOpen': '開啟終端機',
   'shell.header.terminalClose': '關閉終端機',
   'shell.header.inspector': '檢查器',
+  'shell.header.inspectorOpen': '開啟檢查器',
+  'shell.header.inspectorClose': '關閉檢查器',
   'shell.usage.title': '用量',
   'shell.usage.fiveHour': '5小時',
   'shell.usage.weekly': '每週',

@@ -8,15 +8,20 @@
  */
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
+import { Show } from 'solid-js';
 import { DevServerPill } from '../../features/devserver/DevServerPill';
 import type { DevServerStore } from '../../features/devserver/useDevServerStore';
-import { type InspectorSubagentItem, InspectorTitlebarButton } from '../../features/inspector';
+import {
+  type InspectorSubagentItem,
+  InspectorTitlebarButton,
+  useInspectorNarrow,
+} from '../../features/inspector';
 import { UpdateTitlebarButton } from '../../features/updates/UpdateTitlebarButton';
 import type { createI18n } from '../../i18n/catalog';
 import type { createChatSession } from '../../lib/chat-session';
 import type { createWorkspaceSession } from '../../lib/workspace-session';
 import { AppLogo, ChromeIconButton, ShellTitleBar, WindowControls } from '../../primitives';
-import { GitCompare, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
+import { ListTree, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
 import type { UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
@@ -26,8 +31,8 @@ export interface ShellTitlebarProps {
   readonly onToggleSidebar: () => void;
   readonly terminalOpen: boolean;
   readonly onToggleTerminal: () => void;
-  readonly gitChangesVisible: boolean;
-  readonly onShowGitChanges: () => void;
+  readonly inspectorOpen: boolean;
+  readonly onToggleInspector: () => void;
   readonly rightPanesVisible: boolean;
   readonly onToggleSidePanes: () => void;
   readonly shortcutLabelFor: (id: UsagiiHotkeyId) => string | undefined;
@@ -47,6 +52,8 @@ export interface ShellTitlebarProps {
 }
 
 export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
+  const narrowInspector = useInspectorNarrow();
+
   return (
     <ShellTitleBar
       brand={<AppLogo label={props.i18n.t('shell.appTitle')} />}
@@ -67,19 +74,6 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
       trailing={
         <div class="flex items-center gap-1 shrink-0">
           <DevServerPill store={props.devServerStore} />
-          <InspectorTitlebarButton
-            session={props.chatSession}
-            workspaceSession={props.workspaceSession}
-            subagents={props.subagents}
-            onOpenGit={() => props.onOpenGit()}
-            onFocusSubagent={() => props.onFocusSubagent()}
-            subagentRuns={props.subagentRuns}
-            subagentProfiles={props.subagentProfiles}
-            activeSubagentSideChatId={props.activeSubagentSideChatId}
-            onOpenSubagentSideChat={(runId) => props.onOpenSubagentSideChat(runId)}
-            onAbortSubagent={(run) => props.onAbortSubagent(run)}
-            onRetrySubagent={(run) => props.onRetrySubagent(run)}
-          />
           <UpdateTitlebarButton onOpen={() => props.onOpenUpdates()} />
           <ChromeIconButton
             variant="toolbar"
@@ -97,17 +91,39 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
               <Terminal class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
             )}
           />
-          <ChromeIconButton
-            variant="toolbar"
-            pressed={props.gitChangesVisible}
-            ariaLabel={props.i18n.t('shell.split.launcher.gitChanges')}
-            title={props.i18n.t('shell.split.launcher.gitChanges')}
-            onPointerEnter={preloadHeavyPaneModules}
-            onClick={() => props.onShowGitChanges()}
-            icon={() => (
-              <GitCompare class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
-            )}
-          />
+          <Show
+            when={!narrowInspector()}
+            fallback={
+              <InspectorTitlebarButton
+                session={props.chatSession}
+                workspaceSession={props.workspaceSession}
+                subagents={props.subagents}
+                onOpenGit={() => props.onOpenGit()}
+                onFocusSubagent={() => props.onFocusSubagent()}
+                subagentRuns={props.subagentRuns}
+                subagentProfiles={props.subagentProfiles}
+                activeSubagentSideChatId={props.activeSubagentSideChatId}
+                onOpenSubagentSideChat={(runId) => props.onOpenSubagentSideChat(runId)}
+                onAbortSubagent={(run) => props.onAbortSubagent(run)}
+                onRetrySubagent={(run) => props.onRetrySubagent(run)}
+              />
+            }
+          >
+            <ChromeIconButton
+              variant="toolbar"
+              pressed={props.inspectorOpen}
+              ariaLabel={props.i18n.t(
+                props.inspectorOpen ? 'shell.header.inspectorClose' : 'shell.header.inspectorOpen',
+              )}
+              title={props.i18n.t(
+                props.inspectorOpen ? 'shell.header.inspectorClose' : 'shell.header.inspectorOpen',
+              )}
+              onClick={() => props.onToggleInspector()}
+              icon={() => (
+                <ListTree class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+              )}
+            />
+          </Show>
           <ChromeIconButton
             variant="toolbar"
             pressed={props.rightPanesVisible}

@@ -144,10 +144,11 @@
 /* Zero-Shift Corner-Pinned Full-Height Tab Strip */
 .ura-pane-tab-list,
 .ura-browser-tab-strip > [role="tablist"] {
+  --ura-tab-fade-size: 28px;
   display: flex;
   align-items: flex-end;
   height: 36px;
-  padding: 0 12px 0 0;
+  padding: 0 6px 0 0;
   gap: 2px;
   overflow-y: hidden;
 }
@@ -393,38 +394,6 @@
 
 [data-reduced-motion="true"] :is(.ura-tab-icon-slot, .ura-tab-close) {
   transition: none;
-}
-
-.ura-pane-launcher {
-  width: 100%;
-  max-width: 380px;
-}
-
-.ura-pane-launcher-row {
-  border-radius: 8px;
-  transition:
-    background-color 140ms var(--ura-ease-expo-out),
-    border-color 140ms var(--ura-ease-expo-out),
-    color 140ms var(--ura-ease-expo-out);
-}
-
-.ura-pane-launcher-chevron {
-  opacity: 0;
-  transform: translateX(-4px);
-  transition:
-    opacity 160ms var(--ura-ease-expo-out),
-    transform 180ms var(--ura-ease-expo-out);
-}
-
-[data-reduced-motion="true"] .ura-pane-launcher-row,
-[data-reduced-motion="true"] .ura-pane-launcher-chevron {
-  transition: none;
-}
-
-.ura-pane-launcher-row:hover .ura-pane-launcher-chevron,
-.ura-pane-launcher-row:focus-visible .ura-pane-launcher-chevron {
-  opacity: 1;
-  transform: translateX(0);
 }
 
 .ura-bottom-drawer {

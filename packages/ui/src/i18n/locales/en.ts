@@ -108,6 +108,8 @@ export const EN_CATALOG = {
   'shell.header.terminalOpen': 'Open Terminal',
   'shell.header.terminalClose': 'Close Terminal',
   'shell.header.inspector': 'Inspector',
+  'shell.header.inspectorOpen': 'Open Inspector',
+  'shell.header.inspectorClose': 'Close Inspector',
   'shell.usage.title': 'Usage',
   'shell.usage.fiveHour': '5-hour',
   'shell.usage.weekly': 'Weekly',

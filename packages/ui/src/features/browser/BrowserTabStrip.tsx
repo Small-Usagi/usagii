@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, For, onCleanup, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
@@ -8,6 +8,10 @@ import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { Globe, Plus, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 import { SpinnerIcon } from '../../primitives/shared-icons';
+import {
+  createTabStripScrollEdges,
+  handleTabStripWheel,
+} from '../../primitives/tabs/tabStripScroll';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 
@@ -25,6 +29,7 @@ export function BrowserTabStrip(props: {
   readonly labels: BrowserTabStripLabels;
   readonly embedded?: boolean;
   readonly hideNewTabButton?: boolean;
+  readonly onLastTabClosed?: () => void;
 }): JSX.Element {
   const flipRef = createFlipList({
     spring: 'popover',
@@ -32,13 +37,27 @@ export function BrowserTabStrip(props: {
     exitTo: 'translateY(100%)',
     fade: false,
   });
+  const [tabListEl, setTabListEl] = createSignal<HTMLDivElement | undefined>(undefined);
   const tabIds = createMemo(() => props.session.tabs().map((tab) => tab.tabId));
+  const { edges: scrollEdges, refresh: refreshScrollEdges } = createTabStripScrollEdges(
+    tabListEl,
+    () => tabIds().length,
+  );
   const tabButtons = new Map<string, HTMLButtonElement>();
 
   function activate(tabId: string): void {
     if (tabId !== props.session.activeTabId()) {
       void props.session.switchTab(tabId);
     }
+  }
+
+  function closeBrowserTab(tabId: string): void {
+    const wasLast = props.session.tabs().length <= 1;
+    void props.session.closeTab(tabId).then((closed) => {
+      if (closed && wasLast && props.session.tabs().length === 0) {
+        props.onLastTabClosed?.();
+      }
+    });
   }
 
   function handleKeyDown(event: KeyboardEvent, tabId: string, index: number): void {
@@ -75,7 +94,7 @@ export function BrowserTabStrip(props: {
     <div
       class={
         props.embedded
-          ? 'ura-browser-tab-strip flex min-w-0 h-full flex-1 items-stretch gap-1 font-ui select-none'
+          ? 'ura-browser-tab-strip flex min-w-0 h-full shrink items-stretch gap-1 font-ui select-none'
           : // TODO(primitives): this standalone (non-embedded) strip is a feature-owned tab strip, which
             // AGENTS.md rule 2 forbids; migrate it to <PaneTabBar /> and keep only the embedded variant here.
             'ura-browser-tab-strip ura-pane-tab-bar flex min-w-0 items-center gap-1 ura-divider-b bg-bg-subtle pl-1 pr-1.5 font-ui select-none'
@@ -84,9 +103,16 @@ export function BrowserTabStrip(props: {
       {/* Not flex-1: the list hugs its tabs so the new-tab button sits right after the last one,
           and only shrinks (and scrolls) once the row is full, pinning the button at the edge. */}
       <div
-        ref={flipRef}
+        ref={(el) => {
+          setTabListEl(el);
+          flipRef(el);
+        }}
         role="tablist"
         aria-label={props.labels.tabList}
+        data-scroll-left={scrollEdges().left ? 'true' : undefined}
+        data-scroll-right={scrollEdges().right ? 'true' : undefined}
+        onScroll={refreshScrollEdges}
+        onWheel={(event) => handleTabStripWheel(event, event.currentTarget)}
         class="relative flex min-w-0 h-full shrink items-end overflow-x-auto scrollbar-none"
       >
         <For each={tabIds()}>
@@ -111,7 +137,7 @@ export function BrowserTabStrip(props: {
                 onAuxClick={(event) => {
                   if (event.button !== 1) return;
                   event.preventDefault();
-                  void props.session.closeTab(tabId);
+                  closeBrowserTab(tabId);
                 }}
               >
                 <UnstyledButton
@@ -149,7 +175,7 @@ export function BrowserTabStrip(props: {
                   variant="strip-tab-close"
                   onClick={(event) => {
                     event.stopPropagation();
-                    void props.session.closeTab(tabId);
+                    closeBrowserTab(tabId);
                   }}
                 >
                   <X aria-hidden="true" class="size-3 shrink-0 stroke-icon" />

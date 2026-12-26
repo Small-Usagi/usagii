@@ -111,6 +111,8 @@ export const JA_CATALOG = {
   'shell.header.terminalOpen': 'ターミナルを開く',
   'shell.header.terminalClose': 'ターミナルを閉じる',
   'shell.header.inspector': 'インスペクター',
+  'shell.header.inspectorOpen': 'インスペクターを開く',
+  'shell.header.inspectorClose': 'インスペクターを閉じる',
   'shell.usage.title': '使用量',
   'shell.usage.fiveHour': '5時間',
   'shell.usage.weekly': '週間',

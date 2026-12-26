@@ -44,6 +44,12 @@ export function MiddleTruncate(props: MiddleTruncateProps): JSX.Element {
   let measureEl: HTMLSpanElement | undefined;
   const [display, setDisplay] = createSignal(untrack(() => props.text));
 
+  const measureWidth = (el: HTMLElement, fallback: 'client' | 'scroll'): number => {
+    const rectWidth = el.getBoundingClientRect().width;
+    if (rectWidth > 0) return rectWidth;
+    return fallback === 'client' ? el.clientWidth : el.scrollWidth;
+  };
+
   const recompute = (full: string = untrack(() => props.text)): void => {
     const host = hostEl;
     const measure = measureEl;
@@ -51,13 +57,13 @@ export function MiddleTruncate(props: MiddleTruncateProps): JSX.Element {
       setDisplay(full);
       return;
     }
-    const available = host.clientWidth;
+    const available = measureWidth(host, 'client');
     if (available <= 0) {
       setDisplay(full);
       return;
     }
     measure.textContent = full;
-    if (measure.scrollWidth <= available + 0.5) {
+    if (measureWidth(measure, 'scroll') <= available + 1) {
       setDisplay(full);
       return;
     }
@@ -69,7 +75,7 @@ export function MiddleTruncate(props: MiddleTruncateProps): JSX.Element {
       const mid = (lo + hi) >> 1;
       const candidate = truncateMiddleText(full, mid);
       measure.textContent = candidate;
-      if (measure.scrollWidth <= available + 0.5) {
+      if (measureWidth(measure, 'scroll') <= available + 1) {
         best = candidate;
         lo = mid + 1;
       } else {
@@ -112,6 +118,9 @@ export function MiddleTruncate(props: MiddleTruncateProps): JSX.Element {
       class={cn('ura-middle-truncate', props.class)}
     >
       <span class="sr-only">{props.text}</span>
+      <span class="ura-middle-truncate-sizer" aria-hidden="true">
+        {props.text}
+      </span>
       <span class="ura-middle-truncate-text" aria-hidden="true">
         {display()}
       </span>

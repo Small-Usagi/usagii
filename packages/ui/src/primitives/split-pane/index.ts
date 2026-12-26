@@ -29,6 +29,7 @@ export {
   PaneLauncher,
   type PaneLauncherItem,
   type PaneLauncherProps,
+  type PaneLauncherQueryAction,
 } from './PaneLauncher';
 export {
   MAX_RIGHT_PANES,

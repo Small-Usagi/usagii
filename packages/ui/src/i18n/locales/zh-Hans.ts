@@ -107,6 +107,8 @@ export const ZH_HANS_CATALOG = {
   'shell.header.terminalOpen': '打开终端',
   'shell.header.terminalClose': '关闭终端',
   'shell.header.inspector': '检查器',
+  'shell.header.inspectorOpen': '打开检查器',
+  'shell.header.inspectorClose': '关闭检查器',
   'shell.usage.title': '用量',
   'shell.usage.fiveHour': '5小时',
   'shell.usage.weekly': '每周',

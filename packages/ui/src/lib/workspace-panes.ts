@@ -225,10 +225,24 @@ export const SPAWN_MENU_HIDDEN_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>(
   'chat',
   'browser',
   'new-tab',
+  'subagent-chat',
   'file-explorer',
   'context-inspector',
   'compaction-summary',
 ]);
+
+/**
+ * Normalizes a New Tab omnibox query into a navigable URL when it looks like a URL,
+ * localhost/loopback address, or bare domain; returns `null` for plain search terms.
+ */
+export function parseLauncherUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s || /\s/.test(s)) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i.test(s)) return `http://${s}`;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/.*)?$/i.test(s)) return `https://${s}`;
+  return null;
+}
 
 /**
  * Kinds whose live state belongs to the pane that hosts them: a terminal tab owns its shell sessions and a browser

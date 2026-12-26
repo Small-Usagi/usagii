@@ -593,6 +593,8 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     // Toggle terminal lives in the top bar (not the left rail) and the right-pane Preview button was removed.
     const topBar = container.querySelector('header[data-shell-topbar="true"]');
     expect(topBar?.querySelector('button[aria-label="Open Terminal"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Close Inspector"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Git changes"]')).toBeNull();
     expect(topBar?.querySelector('button[aria-label="Preview"]')).toBeNull();
     expect(
       container
@@ -603,9 +605,10 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     const chatPane = container.querySelector('[data-chat-pane="true"]');
     expect(chatPane?.querySelector('[data-bottom-drawer-host="true"]')).not.toBeNull();
 
-    // Open side pane -> launcher offers Browser tab, Terminal, Side Chat, Git; spawn Browser tab -> unified single header row
+    // Open side pane -> redesigned PaneLauncher offers Browser, Terminal, Side Chat, Changes, History (no Subagent)
     fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
-    fireEvent.click(getByRole('button', { name: /^Browser tab\b/ }));
+    expect(container.querySelector('[data-pane-launcher-item="subagent-chat"]')).toBeNull();
+    fireEvent.click(getByRole('button', { name: /^Browser\b/ }));
     const rightHost = container.querySelector('[data-right-split-host="true"]');
     expect(rightHost?.getAttribute('data-pane-count')).toBe('1');
     expect(rightHost?.querySelector('[data-bottom-drawer-host="true"]')).toBeNull();
@@ -622,7 +625,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     ).toBe(false);
     expect(rightHost?.querySelectorAll('[aria-label="New tab"]').length).toBe(1);
 
-    // Side Chat & Terminal are in the '+' new tab dropdown, not the top bar
+    // Clicking '+' opens a New Tab page directly (no popover menu)
     expect(
       container.querySelector(
         'header[data-shell-topbar="true"] button[aria-label="Toggle side chat"]',
@@ -632,11 +635,16 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       '[data-right-pane-id="primary"] [data-pane-add-trigger="true"]',
     );
     fireEvent.click(primaryAddBtn as HTMLButtonElement);
-    expect(container.textContent).toContain('Side Chat');
-    expect(container.textContent).toContain('Terminal');
-    expect(container.textContent).toContain('Browser tab');
-    // Spawn side-pane Terminal: mounts single-session terminal without vertical tab list
-    fireEvent.click(getByRole('menuitem', { name: 'Terminal' }));
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    const launcher = rightHost?.querySelector('[data-pane-launcher="true"]');
+    expect(launcher).not.toBeNull();
+    expect(launcher?.textContent).toContain('Side Chat');
+    expect(launcher?.textContent).toContain('Terminal');
+    expect(launcher?.textContent).toContain('Browser');
+    // Spawn side-pane Terminal from the New Tab page: replaces the new-tab in place
+    fireEvent.click(
+      launcher?.querySelector('[data-pane-launcher-item="terminal"]') as HTMLButtonElement,
+    );
     // The terminal view is a lazy import: wait for it instead of reading it synchronously after the click.
     await waitFor(
       () => {
@@ -679,7 +687,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('2');
     expect(container.querySelector('[data-right-pane-id="secondary"]')?.textContent).toContain(
-      'Open in this pane',
+      'Browser',
     );
 
     fireEvent.click(
@@ -846,14 +854,14 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(doesAnyPopoverOverlapRect(previewRect)).toBe(false);
   });
 
-  test('spawning Side Chat on an empty browser pane replaces the Browser tab cleanly', () => {
+  test('clicking + opens a New Tab page directly and picking Side Chat replaces that tab in place', () => {
     const layoutStorage = createMemoryLayoutStorage({
       version: 1,
       splitOpen: true,
       splitTab: 'preview',
     });
     const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
-    const { container, getByText } = render(() => (
+    const { container } = render(() => (
       <AppShell
         layoutStorage={layoutStorage}
         restoreSidePaneOnLaunch
@@ -894,11 +902,16 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(initialTabs[0]?.textContent).toContain('Browser');
 
     fireEvent.click(addBtn as HTMLButtonElement);
-    fireEvent.click(getByText('Side Chat'));
+    const launcher = container.querySelector(
+      '[data-right-pane-id="primary"] [data-pane-launcher="true"]',
+    );
+    expect(launcher).not.toBeNull();
+    fireEvent.click(
+      launcher?.querySelector('[data-pane-launcher-item="side-chat"]') as HTMLButtonElement,
+    );
     const tabs = container.querySelectorAll('[data-right-pane-id="primary"] [role="tab"]');
-    expect(tabs.length).toBe(1);
-    expect(tabs[0]?.textContent).toContain('Side Chat');
-    expect(tabs[0]?.textContent).not.toContain('Browser');
+    expect(tabs.length).toBe(2);
+    expect(tabs[1]?.textContent).toContain('Side Chat');
   });
 
   test('Split right creates a horizontal secondary column in RightSplitHost with PaneLauncher and no Split bottom menu item', () => {
@@ -955,8 +968,8 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(group?.className).toContain('flex-row');
     const secondary = container.querySelector<HTMLElement>('[data-right-pane-id="secondary"]');
     expect(secondary?.querySelector('[data-pane-launcher="true"]')).not.toBeNull();
-    expect(secondary?.textContent).toContain('Browser tab');
-    expect(secondary?.textContent).toContain('Git');
+    expect(secondary?.textContent).toContain('Browser');
+    expect(secondary?.textContent).toContain('Changes');
 
     // Split right is disabled at MAX_RIGHT_PANES = 2
     fireEvent.click(moreBtn as HTMLButtonElement);
@@ -965,9 +978,9 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     ).toBe(true);
   });
 
-  test('PaneLauncher renders list rows and triggers item selection', () => {
+  test('PaneLauncher renders searchbar, filters dock items, reveals hover description, and triggers selection', () => {
     const picked: string[] = [];
-    const { getByRole, getByText } = render(() => (
+    const { container, getByRole, getByText } = render(() => (
       <PaneLauncher
         title="Choose a view"
         subtitle="Pick one view"
@@ -976,6 +989,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
             id: 'git',
             label: 'Git',
             description: 'Diffs and branches',
+            keywords: ['diff'],
             onSelect: () => picked.push('git'),
           },
           {
@@ -985,12 +999,33 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
             onSelect: () => picked.push('chat'),
           },
         ]}
+        resolveQueryAction={(q) =>
+          q.includes('localhost')
+            ? { label: 'Browser', detail: `http://${q}`, onSelect: () => picked.push(`url:${q}`) }
+            : null
+        }
       />
     ));
     expect(getByText('Choose a view')).toBeTruthy();
+    const gitBtn = getByRole('button', { name: /Git/ });
+    fireEvent.mouseEnter(gitBtn);
     expect(getByText('Diffs and branches')).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: /Git/ }));
+    fireEvent.click(gitBtn);
     expect(picked).toEqual(['git']);
+
+    // Search filters by keyword and Enter launches the matched item
+    const search = getByRole('searchbox') as HTMLInputElement;
+    fireEvent.input(search, { target: { value: 'diff' } });
+    expect(container.querySelectorAll('[data-pane-launcher-item]').length).toBe(1);
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(picked).toEqual(['git', 'git']);
+
+    // URL query surfaces the instant query action
+    fireEvent.input(search, { target: { value: 'localhost:4173' } });
+    const urlAction = container.querySelector('[data-pane-launcher-query-action="true"]');
+    expect(urlAction?.textContent).toContain('http://localhost:4173');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(picked).toEqual(['git', 'git', 'url:localhost:4173']);
   });
 
   test('updating a pane tab title does not unmount or remount the active preview component', () => {
