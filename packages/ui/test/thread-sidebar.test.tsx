@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import type { ProjectRecord, ProjectSharing, ThreadListItem } from '@usagii/shared';
+import { flush } from 'solid-js';
 import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag';
 import {
   addFolder,
@@ -19,6 +20,7 @@ import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
+import type { NewSessionDraft } from '../src/lib/new-session-drafts';
 import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
@@ -228,6 +230,56 @@ describe('ThreadSidebar redesign', () => {
     const newRow = site?.querySelector('[data-sidebar-new-row="true"]');
     expect(newRow?.textContent).toBe('New session in site');
     expect(newRow?.tagName).toBe('BUTTON');
+  });
+
+  test('unsent new sessions are rows at the top of their project, marked Draft', () => {
+    const { session, workspace } = makeSessions();
+    const [drafts, setDrafts] = createSyncedSignal<readonly NewSessionDraft[]>([]);
+    const [open, setOpen] = createSyncedSignal<string | null>(null);
+    Object.assign(session, {
+      newSessionDrafts: drafts,
+      openDraftId: open,
+      openNewSessionDraft: setOpen,
+    });
+    const { container, getByRole } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ThreadSidebar
+          session={session}
+          workspaceSession={workspace}
+          onCreateProjectThread={async () => null}
+          envKind="local"
+          onToggleEnv={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const site = () => container.querySelector('[data-sb-project="p-site"]');
+    expect(container.querySelector('[data-draft]')).toBeNull();
+    setDrafts([
+      { id: 'd-1', projectId: 'p-site', title: 'Fix the' },
+      { id: 'd-2', projectId: null, title: 'Loose idea' },
+      { id: 'd-3', projectId: 'p-gone', title: 'Removed project' },
+    ]);
+    flush();
+    // The empty project's "New session in site" row gives way to the draft.
+    expect(site()?.querySelector('[data-sidebar-new-row]')).toBeNull();
+    const row = getByRole('button', { name: 'Fix the Draft' });
+    expect(site()?.contains(row)).toBe(true);
+    const loose = container.querySelector('[data-sb-loose] .ura-thread-list');
+    expect(loose?.firstElementChild?.textContent).toContain('Loose idea');
+    expect(container.textContent).not.toContain('Removed project');
+
+    fireEvent.click(row);
+    expect(open()).toBe('d-1');
+    expect(row.getAttribute('aria-current')).toBe('true');
+    // Typing on changes the title in place; erasing removes the row.
+    setDrafts([{ id: 'd-1', projectId: 'p-site', title: 'Fix the footer' }]);
+    flush();
+    expect(row.isConnected).toBe(true);
+    expect(row.textContent).toContain('Fix the footer');
+    setDrafts([]);
+    flush();
+    expect(container.querySelector('[data-draft]')).toBeNull();
+    expect(site()?.querySelector('[data-sidebar-new-row]')).not.toBeNull();
   });
 
   test('the collapse button sits at the top right and hides the pane', () => {

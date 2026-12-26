@@ -100,7 +100,7 @@ test('merges live streaming thoughtText alongside existing activity and exposes 
   }
 });
 
-test('separates thinking disclosure from harmonized tool calls card', () => {
+test('separates thinking from the tool calls card, in the order they happened', () => {
   const view = render(() => (
     <ThinkingBlock
       live={false}
@@ -136,9 +136,10 @@ test('separates thinking disclosure from harmonized tool calls card', () => {
   ));
 
   expect(view.container.querySelector('.ura-thinking-stack')).not.toBeNull();
-  const thoughtHdr = view.getByRole('button', { name: /^Thought/ });
+  const thoughtHdrs = view.getAllByRole('button', { name: /^Thought/ });
   const toolsHdr = view.getByRole('button', { name: /^Used 2 tools/ });
-  expect(thoughtHdr.getAttribute('aria-expanded')).toBe('false');
+  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
+  expect(thoughtHdrs.map((hdr) => hdr.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
   expect(toolsHdr.getAttribute('aria-expanded')).toBe('false');
   // One leading icon keeps labels in one column; the kinds follow the label.
   expect(toolsHdr.querySelectorAll('.ura-tool-icon-badge').length).toBe(1);
@@ -952,4 +953,115 @@ test('compact keeps cards closed while they run, verbose keeps cards and rows op
     { requestId: 'r1', turnId: 't', title: 'bun test', toolKind: 'execute' } as PendingApprovalItem,
   ]);
   expect(card()).toBe('true');
+});
+
+/** Top-level blocks in the order they are drawn. */
+const blockOrder = (view: ReturnType<typeof render>) =>
+  [...(view.container.querySelector('.ura-thinking-stack')?.children ?? [])].map((el) =>
+    el.classList.contains('ura-tools-card') ? 'tools' : 'thinking',
+  );
+
+test('thinking after a tool call starts a new block and leaves the older ones alone', () => {
+  const [items, setItems] = createSignal<HydratedActivity[]>([
+    { kind: 'thought', id: 'th-1', text: 'Look first.' },
+  ]);
+  const [thought, setThought] = createSignal('Look first.');
+  const view = render(() => (
+    <ThinkingBlock live activity={items()} plan={[]} thoughtText={thought()} />
+  ));
+  setItems((prev) => [...prev, executeTool()]);
+  expect(blockOrder(view)).toEqual(['thinking', 'tools']);
+  const [first, firstTools] = [
+    ...(view.container.querySelector('.ura-thinking-stack')?.children ?? []),
+  ];
+  const sealed = first?.textContent;
+
+  // Streamed thinking that is not saved yet already goes below the tool call.
+  setThought('Look first.Now fix it.');
+  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
+  expect(first?.textContent).toBe(sealed);
+  const stack = view.container.querySelector('.ura-thinking-stack');
+  expect(stack?.children[2]?.getAttribute('data-expanded')).toBe('true');
+  const newest = stack?.children[2];
+
+  // Saving it keeps the same block, and the next tool call opens another one.
+  setItems((prev) => [
+    ...prev,
+    { kind: 'thought', id: 'th-2', text: 'Now fix it.' },
+    executeTool({ id: 't-2', toolCallId: 'c2', status: 'in_progress', exitCode: undefined }),
+  ]);
+  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking', 'tools']);
+  expect(stack?.children[0]).toBe(first as Element);
+  expect(stack?.children[1]).toBe(firstTools as Element);
+  expect(stack?.children[2]).toBe(newest as Element);
+  expect(firstTools?.textContent).toContain('Used 1 tool');
+});
+
+test('a late update to an older tool call changes its own block, not the newest one', () => {
+  const [status, setStatus] = createSignal<'in_progress' | 'completed'>('in_progress');
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[
+        executeTool({ status: status(), exitCode: undefined }),
+        { kind: 'thought', id: 'th-1', text: 'Meanwhile.' },
+      ]}
+      plan={[]}
+      thoughtText="Meanwhile."
+    />
+  ));
+  const card = () => view.container.querySelector('.ura-tools-card');
+  expect(blockOrder(view)).toEqual(['tools', 'thinking']);
+  expect(card()?.getAttribute('data-live')).toBe('true');
+  setStatus('completed');
+  expect(blockOrder(view)).toEqual(['tools', 'thinking']);
+  expect(card()?.getAttribute('data-live')).toBe('false');
+});
+
+test('an approval for a tool call that is not listed yet opens a block after the thinking', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live
+      activity={[executeTool(), { kind: 'thought', id: 'th-1', text: 'Needs a permission.' }]}
+      plan={[]}
+      thoughtText="Needs a permission."
+      pendingApprovals={[
+        {
+          requestId: 'req-1',
+          turnId: 'turn-1',
+          toolCallId: 'c-new',
+          toolKind: 'edit',
+          title: 'Edit app.ts',
+          toolKey: 'edit_file',
+        },
+      ]}
+    />
+  ));
+  expect(blockOrder(view)).toEqual(['tools', 'thinking', 'tools']);
+  expect(
+    view.container.querySelector('.ura-thinking-stack')?.lastElementChild?.textContent,
+  ).toContain('Edit app.ts');
+});
+
+test('each block shows its own time, and blank thinking does not split tool calls', () => {
+  const view = render(() => (
+    <ThinkingBlock
+      live={false}
+      activity={[
+        { kind: 'thought', id: 'th-1', text: 'Plan.', createdAt: 1000 },
+        executeTool({ createdAt: 5000, updatedAt: 7000 }),
+        { kind: 'thought', id: 'th-blank', text: '\n', createdAt: 7000 },
+        executeTool({ id: 't-2', toolCallId: 'c2', createdAt: 7000, updatedAt: 8000 }),
+        { kind: 'thought', id: 'th-2', text: 'Done.', createdAt: 9000, updatedAt: 11_000 },
+      ]}
+      plan={[]}
+      thoughtText={'Plan.\nDone.'}
+      startedAt={1000}
+      duration={10_000}
+    />
+  ));
+  expect(blockOrder(view)).toEqual(['thinking', 'tools', 'thinking']);
+  expect(
+    [...view.container.querySelectorAll('.ura-thinking-time')].map((el) => el.textContent),
+  ).toEqual(['4s', '3s', '2s']);
 });

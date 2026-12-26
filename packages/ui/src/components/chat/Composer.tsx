@@ -364,12 +364,14 @@ export function Composer(props: ComposerProps): JSX.Element {
   const commandText = (): string => draftPlainText().replace(/^／/, '/');
   const isRewindCommand = (): boolean => commandText() === '/rewind';
   /**
-   * The draft the composer shows: its thread, or its project's blank draft. Two blank drafts have
-   * no thread id, so anything that belongs to one draft (the arguments bar, a pending snippet)
-   * is keyed by this instead.
+   * The draft the composer shows: its thread's, or a new session's. Two new-session drafts have no
+   * thread id, so anything that belongs to one draft (the arguments bar, a pending snippet) is
+   * keyed by this instead.
    */
   const composerDraftKey = (): string =>
-    props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`;
+    props.session.currentDraftKey?.() ??
+    props.session.activeThreadId() ??
+    `blank:${props.session.newSessionProjectId?.() ?? ''}`;
 
   // ---- `/` command menu (registry-driven; `/rewind` is the built-in entry) ----
   const slashRegistry = (): SlashCommandRegistry => props.slashCommands ?? slashCommandRegistry;
