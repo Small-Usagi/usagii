@@ -1,7 +1,9 @@
 import { SETTINGS_TEXT_EN } from './settings';
+import { THINKING_PHRASES_EN } from './thinking-phrases';
 
 export const EN_CATALOG = {
   ...SETTINGS_TEXT_EN,
+  ...THINKING_PHRASES_EN,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'Primary navigation',
   'shell.engine.switchingTitle': 'Switching profile…',

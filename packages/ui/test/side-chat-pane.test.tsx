@@ -290,6 +290,39 @@ describe('SideChatPane with a quote', () => {
   });
 });
 
+describe('SideChatPane live status pill', () => {
+  test('shows while the model works and hides while its turn waits for an approval', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
+      <SideChatPane store={store} anchor={ANCHOR} />
+    ));
+    const pill = () => container.querySelector('[data-live-status-pill="true"]');
+    try {
+      await waitFor(() => expect(store.threadId()).toBe(TID));
+      fireEvent.input(getByPlaceholderText('Ask a side question…'), { target: { value: 'Hi' } });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(pill()).not.toBeNull());
+
+      state.pending = [
+        {
+          requestId: 'req-8',
+          threadId: TID,
+          turnId: TURN,
+          toolCallId: 'tc-2',
+          toolKey: 'run_shell',
+          title: 'Run shell command',
+          toolKind: 'execute',
+        } as unknown as PendingApprovalItem,
+      ];
+      await waitFor(() => expect(container.querySelector('.ura-sa-sc-approval')).not.toBeNull());
+      expect(pill()).toBeNull();
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
 describe('SideChatPane without a quote', () => {
   test('shows the Side chat title, supports attachments, sandboxed permissions, context view, promote, and clear', async () => {
     const { ipc, state } = createFakeIpc();

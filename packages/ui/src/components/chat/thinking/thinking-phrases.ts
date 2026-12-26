@@ -1,54 +1,22 @@
+import { THINKING_PHRASES_EN } from '../../../i18n/locales/thinking-phrases';
+import type { CatalogKey } from '../../../i18n/types';
+import type { PrimitiveTranslateFn } from '../../primitives/shared';
+
 /**
- * Pool of playful, work-friendly live status phrases appended after the active model name
- * (e.g. "Claude Opus 4.6 is chewing on it").
+ * Catalog keys of the playful live status lines (e.g. "Claude Opus 4.6 is chewing on it").
+ * Each line takes the model's name as `{model}`.
  */
-export const MODEL_THINKING_PHRASES: readonly string[] = [
-  'is chewing on it',
-  'is connecting the dots',
-  'is simmering an idea',
-  'is untangling the threads',
-  'is brewing a thought',
-  'is sketching the blueprint',
-  'is mulling it over',
-  'is piecing it together',
-  'is noodling on this',
-  'is working the angles',
-  'is chasing a hunch',
-  'is cooking up a plan',
-  'is sorting out the puzzle',
-  'is weighing the options',
-  'is rummaging through the toolbox',
-  'is polishing the gears',
-  'is following a breadcrumb trail',
-  'is leafing through the notes',
-  'is warming up the neurons',
-  'is mapping out the route',
-  'is sifting through the clues',
-  'is tinkering with an idea',
-  'is measuring twice',
-  'is lining up the dominoes',
-  'is tuning the instruments',
-  'is rolling up its sleeves',
-  'is putting on the thinking cap',
-  'is tracing the wiring',
-  'is folding the origami',
-  'is checking the compass',
-  'is testing a theory',
-  'is stirring the cauldron',
-  'is sharpening the pencil',
-  'is consulting the rubber duck',
-  'is assembling the pieces',
-  'is reading between the lines',
-];
+export const MODEL_THINKING_PHRASE_KEYS = Object.keys(
+  THINKING_PHRASES_EN,
+) as readonly (keyof typeof THINKING_PHRASES_EN)[];
 
 const MAX_CACHED_TURNS = 200;
 const turnPhraseCache = new Map<string, number>();
 let lastPickedIndex = -1;
 
-/** Picks a random index from `MODEL_THINKING_PHRASES`, avoiding an immediate repeat. */
+/** Picks a random index from {@link MODEL_THINKING_PHRASE_KEYS}, avoiding an immediate repeat. */
 export function pickRandomThinkingPhraseIndex(random: () => number = Math.random): number {
-  const count = MODEL_THINKING_PHRASES.length;
-  if (count <= 1) return 0;
+  const count = MODEL_THINKING_PHRASE_KEYS.length;
   let index = Math.floor(Math.min(0.9999999, Math.max(0, random())) * count);
   if (index === lastPickedIndex) {
     index = (index + 1) % count;
@@ -58,10 +26,13 @@ export function pickRandomThinkingPhraseIndex(random: () => number = Math.random
 }
 
 /**
- * Returns a random phrase pinned to `turnId` so streaming re-renders keep the same phrase
+ * Returns a random phrase key pinned to `turnId` so streaming re-renders keep the same phrase
  * throughout a turn while each new turn gets a fresh random one.
  */
-export function thinkingPhraseForTurn(turnId: string, random: () => number = Math.random): string {
+export function thinkingPhraseKeyForTurn(
+  turnId: string,
+  random: () => number = Math.random,
+): CatalogKey {
   let index = turnPhraseCache.get(turnId);
   if (index === undefined) {
     index = pickRandomThinkingPhraseIndex(random);
@@ -71,18 +42,19 @@ export function thinkingPhraseForTurn(turnId: string, random: () => number = Mat
     }
     turnPhraseCache.set(turnId, index);
   }
-  return MODEL_THINKING_PHRASES[index] ?? MODEL_THINKING_PHRASES[0] ?? 'is thinking';
+  return MODEL_THINKING_PHRASE_KEYS[index] ?? 'chat.thinking.phrase.chewing';
 }
 
-/** Formats `"{model} {phrase}"` for the live model status pill. */
+/** The live model status pill's line for a turn, in the language of `t`. */
 export function formatModelThinkingLabel(
+  t: PrimitiveTranslateFn,
   modelName: string,
   turnId: string,
   random: () => number = Math.random,
 ): string {
-  const trimmedModel = modelName.trim();
-  const phrase = thinkingPhraseForTurn(turnId, random);
-  return trimmedModel.length > 0 ? `${trimmedModel} ${phrase}` : `Assistant ${phrase}`;
+  return t(thinkingPhraseKeyForTurn(turnId, random), {
+    model: modelName.trim() || t('chat.composer.model.default'),
+  });
 }
 
 /** Clears cached turn phrases (for deterministic unit tests). */

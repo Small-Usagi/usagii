@@ -876,6 +876,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   <LiveStatusPill
                                     active
                                     label={formatModelThinkingLabel(
+                                      t,
                                       modelName(currentTurn),
                                       currentTurn.turnId,
                                     )}

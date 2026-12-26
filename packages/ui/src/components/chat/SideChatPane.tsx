@@ -1054,6 +1054,8 @@ function SideChatTurnView(props: {
   const t = usePrimitiveTranslate();
 
   const isOpen = (): boolean => props.turn.status === 'open';
+  const awaitingApproval = (): boolean =>
+    props.store.pendingApprovals().some((item) => item.turnId === props.turn.turnId);
   const assistantText = (): string =>
     isOpen()
       ? (props.store.streamingText()[props.turn.turnId] ?? props.turn.assistantText)
@@ -1143,6 +1145,7 @@ function SideChatTurnView(props: {
         <Show
           when={
             isOpen() &&
+            !awaitingApproval() &&
             (!hasAssistantText() ||
               props.turn.tools.some(
                 (tool) => tool.status === 'in_progress' || tool.status === 'pending',
@@ -1151,7 +1154,7 @@ function SideChatTurnView(props: {
         >
           <LiveStatusPill
             active
-            label={formatModelThinkingLabel(props.modelName(props.turn), props.turn.turnId)}
+            label={formatModelThinkingLabel(t, props.modelName(props.turn), props.turn.turnId)}
           />
         </Show>
 

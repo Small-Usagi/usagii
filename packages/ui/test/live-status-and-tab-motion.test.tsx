@@ -3,11 +3,13 @@ import { render } from '@solidjs/web';
 import { createSignal, flush } from 'solid-js';
 import {
   formatModelThinkingLabel,
-  MODEL_THINKING_PHRASES,
+  MODEL_THINKING_PHRASE_KEYS,
   pickRandomThinkingPhraseIndex,
   resetThinkingPhraseCacheForTest,
-  thinkingPhraseForTurn,
+  thinkingPhraseKeyForTurn,
 } from '../src/components/chat/thinking/thinking-phrases';
+import type { PrimitiveTranslateFn } from '../src/components/primitives/shared';
+import { translate } from '../src/i18n/catalog';
 import { BounceDots, LiveStatusPill } from '../src/primitives/motion';
 import { readStyles } from './helpers/read-styles';
 
@@ -71,24 +73,29 @@ describe('BounceDots and LiveStatusPill primitives', () => {
 
   test('tab strip CSS clips vertical overflow for baseline rise/drop tab motion', () => {
     const css = readStyles();
-    expect(css).toMatch(/\.ura-pane-tab-list[\s\S]*?overflow-y:\s*hidden;/);
+    expect(css).toMatch(
+      /\.ura-pane-tab-list,\s*\.ura-browser-tab-strip > \[role="tablist"\] \{[^}]*overflow-y:\s*hidden;/,
+    );
   });
 });
 
 describe('thinking-phrases helper', () => {
   test('provides a rich unique pool of creative phrases', () => {
-    expect(MODEL_THINKING_PHRASES.length).toBeGreaterThanOrEqual(30);
-    expect(new Set(MODEL_THINKING_PHRASES).size).toBe(MODEL_THINKING_PHRASES.length);
+    expect(MODEL_THINKING_PHRASE_KEYS.length).toBeGreaterThanOrEqual(30);
+    for (const locale of ['en', 'ja', 'zh-Hans', 'zh-Hant'] as const) {
+      const lines = MODEL_THINKING_PHRASE_KEYS.map((key) => translate(locale, key, { model: 'M' }));
+      expect(new Set(lines).size).toBe(lines.length);
+    }
   });
 
   test('pins a random phrase per turnId and avoids immediate repeats across consecutive turns', () => {
     resetThinkingPhraseCacheForTest();
     const constantRng = () => 0.1;
 
-    const first = thinkingPhraseForTurn('turn-1', constantRng);
-    expect(thinkingPhraseForTurn('turn-1', constantRng)).toBe(first);
+    const first = thinkingPhraseKeyForTurn('turn-1', constantRng);
+    expect(thinkingPhraseKeyForTurn('turn-1', constantRng)).toBe(first);
 
-    const second = thinkingPhraseForTurn('turn-2', constantRng);
+    const second = thinkingPhraseKeyForTurn('turn-2', constantRng);
     expect(second).not.toBe(first);
   });
 
@@ -100,12 +107,17 @@ describe('thinking-phrases helper', () => {
     expect(b).toBe(1);
   });
 
-  test('formatModelThinkingLabel pairs model name with phrase and falls back when blank', () => {
+  test('formatModelThinkingLabel speaks the given language and falls back when the name is blank', () => {
     resetThinkingPhraseCacheForTest();
-    const label = formatModelThinkingLabel('Claude Opus 4.6', 'turn-a', () => 0);
-    expect(label).toBe(`Claude Opus 4.6 ${MODEL_THINKING_PHRASES[0]}`);
+    const en: PrimitiveTranslateFn = (key, params) => translate('en', key, params);
+    const ja: PrimitiveTranslateFn = (key, params) => translate('ja', key, params);
+    const label = formatModelThinkingLabel(en, 'Claude Opus 4.6', 'turn-a', () => 0);
+    expect(label).toBe('Claude Opus 4.6 is chewing on it');
+    expect(formatModelThinkingLabel(ja, 'Claude Opus 4.6', 'turn-a')).toBe(
+      'Claude Opus 4.6 がじっくり噛み砕いています',
+    );
 
-    const fallback = formatModelThinkingLabel('   ', 'turn-b', () => 0);
-    expect(fallback).toBe(`Assistant ${MODEL_THINKING_PHRASES[1]}`);
+    const fallback = formatModelThinkingLabel(en, '   ', 'turn-b', () => 0);
+    expect(fallback).toBe('Default model is connecting the dots');
   });
 });
