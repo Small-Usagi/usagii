@@ -56,6 +56,7 @@ import {
   Trash2,
   X,
 } from '../../primitives/icon';
+import { LiveStatusPill } from '../../primitives/motion';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
@@ -71,6 +72,7 @@ import { SettingsChangeView, settingsChangeTitle } from './SettingsChangeView';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
+import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { turnModelName } from './timeline/turn-model-name';
 import { MessageImage, MessageText } from './timeline/UserPromptBubble';
@@ -1135,6 +1137,21 @@ function SideChatTurnView(props: {
             turnId={props.turn.turnId}
             text={assistantText()}
             isStreaming={isOpen()}
+          />
+        </Show>
+
+        <Show
+          when={
+            isOpen() &&
+            (!hasAssistantText() ||
+              props.turn.tools.some(
+                (tool) => tool.status === 'in_progress' || tool.status === 'pending',
+              ))
+          }
+        >
+          <LiveStatusPill
+            active
+            label={formatModelThinkingLabel(props.modelName(props.turn), props.turn.turnId)}
           />
         </Show>
 

@@ -149,6 +149,7 @@
   height: 36px;
   padding: 0 12px 0 0;
   gap: 2px;
+  overflow-y: hidden;
 }
 
 /* Smooth curved pane shells: clip fill inside 1px borders, continuous superellipse tangents, faint top specular hairline */

@@ -59,6 +59,7 @@ import {
   Split,
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
+import { LiveStatusPill } from '../../primitives/motion';
 import {
   canAnimate,
   createLayoutMotionGate,
@@ -76,6 +77,7 @@ import { useChatDetail } from './chat-detail';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import { formatModelThinkingLabel } from './thinking/thinking-phrases';
 import { createTurnPacing } from './thinking/turn-pacing';
 import {
   CompactingBlock,
@@ -870,6 +872,15 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   isStreaming={currentTurn.status === 'open' || replyWaiting()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
+                                <Show when={thinkingLive() && !awaitingApproval()}>
+                                  <LiveStatusPill
+                                    active
+                                    label={formatModelThinkingLabel(
+                                      modelName(currentTurn),
+                                      currentTurn.turnId,
+                                    )}
+                                  />
+                                </Show>
                                 <Show when={chatDetail().showReplySpeed && live() && throughput()}>
                                   {(tps) => (
                                     <span class="ura-chat-tps">
