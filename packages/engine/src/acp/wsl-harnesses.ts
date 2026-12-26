@@ -281,19 +281,23 @@ export class WslHarnesses {
         distro,
         withEnv({ PATH: path, ...(harnessId && accounts?.env(harnessId)) }, program, args),
       );
-    const handshake = (program: string, args: readonly string[]) =>
-      commands.handshake(distro, withEnv({ PATH: path }, program, args));
+    const handshake = (
+      program: string,
+      args: readonly string[],
+      defaultEnv?: Readonly<Record<string, string>>,
+    ) => commands.handshake(distro, withEnv({ ...defaultEnv, PATH: path }, program, args));
     const options: ProbeHarnessesOptions = {
       resolveBinary: (name) => programs.get(name) ?? null,
       runVersion: async (program) => {
         const result = await run(program, ['--version']);
         return result?.exitCode === 0 ? `${result.stdout}\n${result.stderr}`.trim() : null;
       },
-      runAcpVersion: async (program) => (await handshake(program, []))?.version ?? null,
-      checkAcp: async (program, args) => {
+      runAcpVersion: async (program, args, defaultEnv) =>
+        (await handshake(program, args, defaultEnv))?.version ?? null,
+      checkAcp: async (program, args, _isCertifiable, defaultEnv) => {
         const key = JSON.stringify([distro.toLowerCase(), program, args]);
         if (this.answered.has(key)) return true;
-        const answer = (await handshake(program, args)) !== null;
+        const answer = (await handshake(program, args, defaultEnv)) !== null;
         if (answer) this.answered.add(key);
         return answer;
       },

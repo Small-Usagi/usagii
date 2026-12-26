@@ -209,6 +209,43 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',
   },
+  'muse-code': {
+    connect: 'muse',
+  },
+  autohand: {
+    connect: 'autohand --login',
+  },
+  'crow-cli': {
+    connect: 'crow-cli init',
+  },
+  'glm-acp-agent': {
+    install: 'npm install -g glm-acp-agent',
+    connect: 'glm-acp-agent --setup',
+  },
+  'minimax-code': {
+    install: 'npm install -g @minimax-ai/code-acp',
+    connect: 'code-acp login',
+  },
+  'gitlab-duo': {
+    connect: 'duo',
+  },
+  bob: {
+    install: 'npm install -g @ibm/bob',
+    connect: 'bob',
+  },
+  deepagents: {
+    // No sign-in: it only reads an API key from its environment.
+    install: 'npm install -g deepagents-acp',
+  },
+  poolside: {
+    connect: 'pool login',
+  },
+  vtcode: {
+    connect: 'vtcode',
+  },
+  stakpak: {
+    connect: 'stakpak',
+  },
 };
 
 /**
@@ -228,6 +265,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
   'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
   fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
+  'muse-code': 'curl -fsSL https://dev.meta.ai/install.sh | bash',
 };
 
 /** The commands for a harness inside WSL, before `wslCommand`. */

@@ -122,6 +122,11 @@ export class HarnessRegistry {
     return this.builtins.get(harnessId)?.acpArgs ?? [];
   }
 
+  /** The manifest's own default environment variables, needed before ACP starts (e.g. `MUSE_EXPERIMENTAL_ACP`). */
+  builtInDefaultEnv(harnessId: string): Readonly<Record<string, string>> {
+    return this.builtins.get(harnessId)?.defaultEnv ?? {};
+  }
+
   private currentBuiltin(base: HarnessManifest): HarnessManifest {
     const args = this.installedCopies.get(base.harnessId)?.args;
     const models = this.models.get(base.harnessId);

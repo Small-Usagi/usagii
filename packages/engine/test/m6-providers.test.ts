@@ -28,7 +28,7 @@ function providerById(id: string): ProviderRecord {
   return found;
 }
 
-describe('M6 discovery, telemetry, fallback, and 32-target roster service', () => {
+describe('M6 discovery, telemetry, fallback, and 43-target roster service', () => {
   test('OpenRouter discovery updates reasoning capability from supported parameters', async () => {
     const existing = await fetchProviderModels(providerById('openrouter'), {
       getCredential: () => 'sk-or-test',
@@ -392,7 +392,7 @@ describe('M6 discovery, telemetry, fallback, and 32-target roster service', () =
         runVersion: async (p) => (p.includes('opencode') ? 'opencode 2.3.2' : 'claude 2.1.0'),
         checkAuth: async () => 'authenticated',
       });
-      expect(probed).toHaveLength(32);
+      expect(probed).toHaveLength(43);
       expect(probed.find((o) => o.harnessId === 'opencode')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.blocker).toBeNull();
@@ -467,8 +467,8 @@ describe('M6 discovery, telemetry, fallback, and 32-target roster service', () =
       });
       expect(rosterMsg.type).toBe('provider.roster');
       if (rosterMsg.type === 'provider.roster') {
-        expect(rosterMsg.payload.providers).toHaveLength(21);
-        expect(rosterMsg.payload.harnesses).toHaveLength(32);
+        expect(rosterMsg.payload.providers).toHaveLength(23);
+        expect(rosterMsg.payload.harnesses).toHaveLength(43);
         const orRoute = rosterMsg.payload.models.find(
           (m) => m.routeId === makeModelRouteId('direct-api', 'openrouter', 'gpt-4.1-mini'),
         );

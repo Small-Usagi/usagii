@@ -25,6 +25,7 @@ describe('subscription harness allowlist', () => {
     expect(allowedHarnessesForSubscription('claude-subscription')).toEqual(['claude-code']);
     expect(allowedHarnessesForSubscription('gemini-subscription')).toEqual(['antigravity']);
     expect(allowedHarnessesForSubscription('grok-subscription')).toEqual(['grok-build']);
+    expect(allowedHarnessesForSubscription('muse-subscription')).toEqual(['muse-code']);
     expect(allowedHarnessesForSubscription('opencode-go')).toEqual(['opencode']);
   });
 
