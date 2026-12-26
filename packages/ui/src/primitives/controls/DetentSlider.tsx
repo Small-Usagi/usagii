@@ -109,7 +109,7 @@ const POSITION = '--ura-effort-pct';
 const WIDTH_RATIO = '--ura-effort-width-ratio';
 const TRACK_HEIGHT = 'var(--ura-cmp-track-height)';
 const THUMB_STYLE = flatPillThumbStyle(
-  'var(--ura-detent-thumb-size, var(--ura-cmp-thumb-size))',
+  'var(--ura-cmp-thumb-size)',
   `calc(${TRACK_HEIGHT} / 2 + (100% - ${TRACK_HEIGHT}) * var(${POSITION}, 0))`,
   `var(${WIDTH_RATIO}, 1)`,
 );
@@ -119,8 +119,7 @@ const THUMB_STYLE = flatPillThumbStyle(
  * @invariants
  * - Accessible `role="slider"` with keyboard (`Arrow*`, `Home`, `End`) and immediate magnetic tug while dragging.
  * - Pressing anywhere on the track jumps the thumb to the nearest stop and keeps dragging from there.
- * - Magnetic tug changes thumb width and horizontal offset without changing height; the thumb never
- *   leans past either end.
+ * - Magnetic tug changes thumb width and horizontal offset without changing height.
  * - While `unsetLabel` is set, a full-width pill (`unsetHint`) stands in for the thumb and fill.
  * - The thumb and fill spring to committed values from their current visual state; reduced motion settles instantly.
  * - Generalized for any `options.length >= 2` with zero domain imports.
@@ -296,7 +295,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const position = () => {
     const state = drag();
-    return Math.min(1, Math.max(0, (state?.index ?? index()) / maxIndex() + (state?.tug ?? 0)));
+    return (state?.index ?? index()) / maxIndex() + (state?.tug ?? 0);
   };
   const widthRatio = () => drag()?.widthRatio ?? 1;
 

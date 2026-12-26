@@ -465,7 +465,7 @@ test('dragging applies magnetic tug immediately and releases to the committed va
   if (!thumb) throw new Error('Effort thumb not found');
   slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
   const expectFlatThumb = () => {
-    expect(thumb.style.height).toBe('var(--ura-detent-thumb-size, var(--ura-cmp-thumb-size))');
+    expect(thumb.style.height).toBe('var(--ura-cmp-thumb-size)');
     expect(thumb.style.width).toContain('var(--ura-effort-width-ratio, 1)');
     expect(thumb.style.left).toContain('var(--ura-effort-pct, 0)');
     expect(thumb.style.transform).toBe('translate(-50%, -50%)');

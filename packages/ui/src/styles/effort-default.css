@@ -1,33 +1,5 @@
 /* Effort with no pick and no known default (the harness picks): the track holds a full-width neutral
-   pill in place of the thumb and fill. The thumb, fill and stops are measured from the track's inner
-   cap, so the thumb sits inside the fill's rounded end at both ends. Imported after effort-slider.css. */
-.ura-detent-slider {
-  --ura-detent-track-inner: calc(var(--ura-cmp-track-height) - 2 * var(--ura-cmp-hairline));
-  --ura-detent-thumb-inset: 2px;
-  --ura-detent-thumb-size: calc(var(--ura-detent-track-inner) - 2 * var(--ura-detent-thumb-inset));
-}
-
-.ura-detent-slider .ura-effort-fill {
-  width: calc(
-    var(--ura-detent-track-inner) +
-    (100% - var(--ura-detent-track-inner)) *
-    var(--ura-effort-pct, 0)
-  );
-}
-
-.ura-detent-slider .ura-effort-detent {
-  left: calc(
-    var(--ura-detent-track-inner) /
-    2 +
-    (100% - var(--ura-detent-track-inner)) *
-    var(--ura-effort-dot, 0)
-  );
-}
-
-.ura-detent-slider .ura-effort-thumb {
-  min-width: var(--ura-detent-thumb-size);
-}
-
+   pill in place of the thumb and fill. Imported after effort-slider.css. */
 .ura-effort-slider[data-unset="true"] .ura-effort-thumb,
 .ura-effort-slider[data-unset="true"] .ura-effort-fill {
   opacity: 0;
