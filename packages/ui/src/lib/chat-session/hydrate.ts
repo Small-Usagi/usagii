@@ -103,6 +103,7 @@ function finishTurn(
     handoffs: t.handoffs,
     ...(t.contextHandoff ? { contextHandoff: t.contextHandoff } : {}),
     ...(t.compaction ? { compaction: t.compaction } : {}),
+    ...(t.contextUsage ? { contextUsage: t.contextUsage } : {}),
     genUiBlocks: t.genUiOrder
       .map((id) => t.genUiBlocks.get(id))
       .filter((item): item is GenUiBlockState => item !== undefined),

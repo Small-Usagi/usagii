@@ -703,8 +703,8 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
         payload={{
           title: 'docs/component-library-and-radii',
           subtitle: '3 recent commits',
-          statusLabel: 'ahead 3',
-          statusTone: 'info',
+          statusLabel: 'Completed',
+          statusTone: 'success',
           onOpenGit: () => toast.info('Opened Git workspace'),
           items: [
             {

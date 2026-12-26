@@ -327,7 +327,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.getByRole('button', { name: 'Settings' })).toBeTruthy();
     expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Redo' })).toBeNull();
-    expect(view.getByRole('img', { name: /Context: 1% \(1k \/ 200k\)/ })).toBeTruthy();
+    expect(view.getByRole('button', { name: /^Context: 1% \(15 \/ 200k\)/ })).toBeTruthy();
     // Throughput is shown only while a turn streams (design guide: active-only live TPS).
     expect(document.body.textContent).not.toContain('t/s');
 

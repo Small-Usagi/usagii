@@ -212,19 +212,6 @@
   }
 }
 
-.ura-chat-user-bubble {
-  min-width: 0;
-  max-width: 100%;
-  padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-chat-corner);
-  background: var(--ura-bg-subtle);
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-chat-body-size);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
 .ura-chat-user-image {
   max-width: min(100%, 280px);
   max-height: 200px;
@@ -951,7 +938,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-compaction-summary-head {
