@@ -28,10 +28,14 @@ export interface UndoableThreadDeleteDeps {
   /** Shows the project's new-session draft in place of a session that went away. */
   readonly startNewSession: (projectId: string | null) => void;
   readonly selectThread: (threadId: string) => void;
-  /** Shows the "Deleted" notice whose action calls `undo`. */
-  readonly notifyDeleted: (title: string, undo: () => void) => void;
+  /**
+   * Shows the "Deleted" notice whose action calls `undo`. Return true when the notice will call
+   * `closed` as it goes away: the delete then waits for that too, so Undo never stays on screen
+   * (a notice paused under the pointer, say) after the delete has gone out.
+   */
+  readonly notifyDeleted: (title: string, undo: () => void, closed: () => void) => boolean | void;
   readonly notifyFailed: () => void;
-  /** How long Undo stays available: the toast's lifetime. */
+  /** The shortest time Undo stays available: the toast's lifetime, or longer while it is paused. */
   readonly undoWindowMs: number;
   /** Keeps unconfirmed deletes across launches; without it, a crash mid-window loses them. */
   readonly store?: PendingThreadDeleteStore;
@@ -127,17 +131,34 @@ export function createUndoableThreadDelete(deps: UndoableThreadDeleteDeps): Undo
     hide([threadId]);
     remember({ threadId, projectId });
     if (wasActive) deps.startNewSession(projectId);
-    const timer = setTimeout(() => void commit(threadId, projectId), deps.undoWindowMs);
+    // The delete goes out once the window has run and the notice has gone, whichever is later.
+    let windowDone = false;
+    let noticeGone = false;
+    const tryCommit = (): void => {
+      if (windowDone && noticeGone && pending.has(threadId)) void commit(threadId, projectId);
+    };
+    const timer = setTimeout(() => {
+      windowDone = true;
+      tryCommit();
+    }, deps.undoWindowMs);
     pending.set(threadId, { timer, projectId });
-    deps.notifyDeleted(title, () => {
-      const entry = pending.get(threadId);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      pending.delete(threadId);
-      forget(threadId);
-      unhide(threadId);
-      if (wasActive && deps.activeThreadId() === null) deps.selectThread(threadId);
-    });
+    const tracksClose = deps.notifyDeleted(
+      title,
+      () => {
+        const entry = pending.get(threadId);
+        if (!entry) return;
+        clearTimeout(entry.timer);
+        pending.delete(threadId);
+        forget(threadId);
+        unhide(threadId);
+        if (wasActive && deps.activeThreadId() === null) deps.selectThread(threadId);
+      },
+      () => {
+        noticeGone = true;
+        tryCommit();
+      },
+    );
+    if (tracksClose !== true) noticeGone = true;
   };
 
   // The app is closing: send only the bare delete (`resendDelete`, no list refresh or new-session

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { TOAST_DURATION_MS } from '../src/components/primitives/shared';
+import { spawnToast, TOAST_DURATION_MS } from '../src/components/primitives/shared';
 import { ComponentKitShowcase } from '../src/dev/ComponentKitShowcase';
 import { DiffHunkActions } from '../src/features/diff/DiffHunkActions';
 import { cn } from '../src/lib/cn';
@@ -325,6 +325,38 @@ describe('@usagii/ui premade component library', () => {
       expect(view.queryByText('Sidecar exited')).not.toBeNull();
       jest.advanceTimersByTime(200);
       expect(view.queryByText('Sidecar exited')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a toast tells its owner once when it goes, however it goes', () => {
+    jest.useFakeTimers();
+    try {
+      const view = render(() => <GlassToastHost />);
+      const closed: string[] = [];
+      spawnToast(
+        'info',
+        'Deleted Plan',
+        'Undo',
+        () => closed.push('undo'),
+        () => closed.push('a'),
+      );
+      const card = view.getByRole('status');
+      fireEvent.pointerEnter(card);
+      jest.advanceTimersByTime(TOAST_DURATION_MS * 2);
+      // Still showing while paused, so its owner hasn't been told.
+      expect(closed).toEqual([]);
+      fireEvent.click(view.getByText('Undo'));
+      expect(closed).toEqual(['undo', 'a']);
+      // A newer toast pushing out the oldest counts as going too.
+      spawnToast('info', 'one', undefined, undefined, () => closed.push('b'));
+      spawnToast('info', 'two');
+      spawnToast('info', 'three');
+      spawnToast('info', 'four');
+      expect(closed).toEqual(['undo', 'a', 'b']);
+      jest.advanceTimersByTime(TOAST_DURATION_MS + 100);
+      expect(closed).toEqual(['undo', 'a', 'b']);
     } finally {
       jest.useRealTimers();
     }

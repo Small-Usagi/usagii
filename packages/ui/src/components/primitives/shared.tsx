@@ -878,6 +878,15 @@ interface ToastTimer {
   startedAt: number;
 }
 const toastTimers = new Map<number, ToastTimer>();
+/** Called once when a toast leaves the stack, whatever took it away: its timer, its close or action, or a newer toast. */
+const toastClosers = new Map<number, () => void>();
+
+function runToastCloser(id: number): void {
+  const closer = toastClosers.get(id);
+  if (!closer) return;
+  toastClosers.delete(id);
+  closer();
+}
 
 function clearToastTimer(id: number): void {
   const timer = toastTimers.get(id);
@@ -903,24 +912,34 @@ function pauseToastTimer(id: number): void {
 export function dismissToast(id: number): void {
   clearToastTimer(id);
   setGlobalToasts((prev) => prev.filter((item) => item.id !== id));
+  runToastCloser(id);
 }
 
 /**
- * Spawns a transient bottom-right frosted-glass toast notification (up to 3 visible).
+ * Spawns a transient bottom-right frosted-glass toast notification (up to 3 visible). `onClose` runs
+ * once when the toast goes away for any reason, after its action if that took it away; a toast that
+ * pauses on hover or focus closes later, so work tied to its action can wait for `onClose`.
  */
 export function spawnToast(
   tone: ToastTone,
   message: string,
   actionLabel?: string,
   onAction?: () => void,
+  onClose?: () => void,
 ): number {
   nextToastId += 1;
   const id = nextToastId;
+  if (onClose) toastClosers.set(id, onClose);
+  let evicted: number | undefined;
   setGlobalToasts((prev) => {
     const oldest = prev[0];
-    if (prev.length >= 3 && oldest) clearToastTimer(oldest.id);
+    if (prev.length >= 3 && oldest) {
+      clearToastTimer(oldest.id);
+      evicted = oldest.id;
+    }
     return [...prev.slice(-2), { id, tone, message, actionLabel, onAction }];
   });
+  if (evicted !== undefined) runToastCloser(evicted);
   toastTimers.set(id, { handle: undefined, remainingMs: TOAST_DURATION_MS, startedAt: 0 });
   startToastTimer(id);
   return id;

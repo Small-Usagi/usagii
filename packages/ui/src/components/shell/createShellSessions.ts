@@ -1060,7 +1060,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     activeThreadId: () => chatSession.activeThreadId(),
     startNewSession: (projectId) => chatSession.startNewSession(projectId),
     selectThread: (threadId) => void chatSession.selectThread(threadId),
-    notifyDeleted: (title, undo) =>
+    notifyDeleted: (title, undo, closed) => {
       spawnToast(
         'info',
         title.trim()
@@ -1068,7 +1068,10 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
           : i18n.t('chat.threads.deletedUntitled'),
         i18n.t('chat.threads.deleteUndo'),
         undo,
-      ),
+        closed,
+      );
+      return true;
+    },
     notifyFailed: () => spawnToast('error', i18n.t('chat.threads.deleteFailed')),
     undoWindowMs: TOAST_DURATION_MS,
     store: props.pendingDeleteStore,

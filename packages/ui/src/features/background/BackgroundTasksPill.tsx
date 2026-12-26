@@ -98,6 +98,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(untrack(() => props.defaultOpen === true));
   let anchorRef: HTMLDivElement | undefined;
+  let panelEl: HTMLDivElement | undefined;
   let listEl: HTMLUListElement | undefined;
 
   const byId = createMemo(() => new Map(props.commands.map((cmd) => [cmd.id, cmd] as const)));
@@ -184,7 +185,13 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
 
         <GlassPopover
           open={open()}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            // Closing removes the list, so a row or button that had focus would drop it on the page.
+            const active = document.activeElement;
+            const fromInside = active instanceof HTMLElement && panelEl?.contains(active);
+            setOpen(false);
+            if (fromInside) anchorRef?.querySelector<HTMLElement>('button')?.focus();
+          }}
           role="dialog"
           ariaLabel={t('chat.background.heading')}
           placement="down"
@@ -194,7 +201,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
           scroll="content"
           anchorEl={() => anchorRef}
         >
-          <div class="ura-bg-tasks-panel">
+          <div class="ura-bg-tasks-panel" ref={panelEl}>
             <div class="ura-bg-tasks-head">
               <span>{t('chat.background.heading')}</span>
               <span class="ura-bg-tasks-head-count">{props.commands.length}</span>
@@ -273,7 +280,14 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
     if (props.command.status === 'failed') return line ?? statusLabel();
     return line ? `${statusLabel()} · ${line}` : statusLabel();
   };
-  const tail = (): readonly string[] => props.command.output.slice(-props.tailLines);
+  // While the reader is scrolled up, the box keeps the lines it showed then; it moves on when they
+  // come back to the end, so new output never pushes out the line being read.
+  const [heldEnd, setHeldEnd] = createSignal<number | null>(null);
+  const tail = (): readonly string[] => {
+    const lines = props.command.output;
+    const end = heldEnd() ?? lines.length;
+    return lines.slice(Math.max(0, end - props.tailLines), end);
+  };
 
   // The open box follows the newest line while the reader is at the end; once they scroll up it
   // stays where they left it. The top fades in as lines scroll above the view, in step with the
@@ -283,13 +297,18 @@ function BackgroundTaskRow(props: BackgroundTaskRowProps): JSX.Element {
   const [topFade, setTopFade] = createSignal(0);
   const syncScroll = (el: HTMLElement): void => {
     followEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    if (followEnd) setHeldEnd(null);
+    else if (heldEnd() === null) setHeldEnd(props.command.output.length);
     setTopFade(Math.min(1, Math.max(0, el.scrollTop / TOP_FADE_SCROLL_PX)));
   };
   createEffect(open, (isOpen) => {
-    if (isOpen) followEnd = true;
+    if (isOpen) {
+      followEnd = true;
+      setHeldEnd(null);
+    }
   });
   createEffect(
-    () => [open(), props.command.output.length] as const,
+    () => [open(), props.command.output.length, heldEnd()] as const,
     ([isOpen]) => {
       if (!isOpen || !outputEl || !followEnd) return;
       outputEl.scrollTop = outputEl.scrollHeight;

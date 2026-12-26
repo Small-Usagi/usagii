@@ -161,7 +161,7 @@ describe('kit Inspector pages', () => {
     await waitFor(() => expect(box.getAttribute('data-fade-top')).toBe('true'));
   });
 
-  test('an output box stays where the reader scrolled it when new lines arrive', async () => {
+  test('an output box keeps what the reader scrolled to when new lines arrive', async () => {
     const base: BackgroundCommand = {
       id: 'dev',
       command: 'bun run dev',
@@ -194,15 +194,39 @@ describe('kit Inspector pages', () => {
     });
     top = 0;
     fireEvent.scroll(box);
+    // Scrolled up: new lines wait, so the lines being read stay put.
     setCmd({ ...base, output: ['one', 'two', 'three'] });
-    await waitFor(() => expect(box.textContent).toContain('three'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(box.textContent).toContain('one');
+    expect(box.textContent).not.toContain('three');
     expect(top).toBe(0);
-    // Back at the end, it follows again.
+    // Back at the end, it catches up and follows again.
     top = 100;
     fireEvent.scroll(box);
+    await waitFor(() => expect(box.textContent).toContain('three'));
     setCmd({ ...base, output: ['one', 'two', 'three', 'four'] });
     await waitFor(() => expect(box.textContent).toContain('four'));
     expect(top).toBe(200);
+  });
+
+  test('Escape from inside the list puts focus back on the pill', async () => {
+    const cmd: BackgroundCommand = {
+      id: 'dev',
+      command: 'bun run dev',
+      status: 'running',
+      startedAt: Date.now() - 5000,
+      output: ['ready'],
+    };
+    const view = render(() => <BackgroundTasksPill commands={[cmd]} defaultOpen />);
+    const row = await waitFor(() => {
+      const found = document.body.querySelector('.ura-bg-task button[aria-expanded]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Escape' });
+    const trigger = view.container.querySelector('[data-background-tasks="true"] button');
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
   test('the header pill hides itself with nothing to list', async () => {
