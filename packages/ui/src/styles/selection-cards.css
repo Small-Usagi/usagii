@@ -1,0 +1,1244 @@
+/* RadioRowList: exclusive-choice rows with a soft-spring sliding highlight and the shared accent radio ring. */
+.ura-radio-row-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+/* Sliding selection highlight: pinned at top: 0 and moved solely via translateY (soft spring, interruptible) */
+.ura-radio-row-highlight {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  /* Drawn above the rows as a translucent tint so a checked row keeps its own fill while the glide catches up. */
+  z-index: 2;
+  border-radius: var(--ura-radius-row);
+  background: color-mix(in srgb, var(--ura-accent-solid) 10%, transparent);
+  border: var(--ura-glass-hairline-width) solid
+    color-mix(in srgb, var(--ura-accent-solid) 72%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 8%, transparent);
+  pointer-events: none;
+  visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.ura-radio-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ura-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-radio-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-radio-row[data-checked="true"] {
+  border-color: transparent;
+}
+
+.ura-radio-row:has(.ura-radio-row-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-radio-row[data-disabled="true"] {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-radio-row[data-disabled="true"]:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-radio-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-radio-row-label {
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.ura-radio-row-description,
+.ura-radio-row-reason {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ura-radio-row-reason {
+  color: var(--ura-fg-muted);
+}
+
+.ura-radio-row[data-disabled="true"] .ura-radio-row-description,
+.ura-radio-row[data-disabled="true"] .ura-radio-row-reason {
+  color: inherit;
+}
+
+/* Radio indicator, shared by RadioRowList and the GenUI choice cards. Unchecked it is a thin ring; checked, the ring
+   thickens inward on a spring to a bold accent ring round a dark centre, and a soft accent glow blooms behind it. */
+.ura-radio-row-input,
+.ura-genui-choice-card-radio {
+  --ura-radio-ring: color-mix(in srgb, var(--ura-border-strong) 62%, var(--ura-border-subtle));
+  --ura-radio-glow: color-mix(in srgb, var(--ura-accent-solid) 34%, transparent);
+  position: relative;
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: none;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-canvas);
+  box-shadow: inset 0 0 0 1.5px var(--ura-radio-ring);
+  cursor: inherit;
+  display: inline-grid;
+  place-items: center;
+  transition:
+    box-shadow var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-genui-choice-card-radio {
+  width: 16px;
+  height: 16px;
+}
+
+/* The glow: a blurred accent halo behind the ring that fades and grows in when checked. */
+.ura-radio-row-input::after,
+.ura-genui-choice-card-radio::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: var(--ura-radius-pill);
+  background: radial-gradient(circle, var(--ura-radio-glow) 0%, transparent 70%);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition:
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-radio-row:hover:not([data-disabled="true"]) .ura-radio-row-input:not(:checked),
+.ura-genui-choice-card:hover:not([aria-disabled="true"]):not([aria-checked="true"])
+  .ura-genui-choice-card-radio {
+  --ura-radio-ring: var(--ura-border-strong);
+}
+
+.ura-radio-row-input:checked {
+  box-shadow:
+    inset 0 0 0 5px var(--ura-accent-solid),
+    0 0 0 2.5px color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+}
+
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
+  box-shadow:
+    inset 0 0 0 4.5px var(--ura-accent-solid),
+    0 0 0 2.5px color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+}
+
+.ura-radio-row-input:checked::after,
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* A small press dip, so a tap feels like it lands. */
+.ura-radio-row:active:not([data-disabled="true"]) .ura-radio-row-input,
+.ura-genui-choice-card:active:not([aria-disabled="true"]) .ura-genui-choice-card-radio {
+  transform: scale(0.88);
+  transition-duration: 90ms;
+}
+
+.ura-radio-row-input:disabled {
+  opacity: 0.45;
+}
+
+.ura-radio-row-input:disabled::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-radio-row-input,
+  .ura-radio-row-input::after,
+  .ura-genui-choice-card-radio,
+  .ura-genui-choice-card-radio::after {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio),
+[data-reduced-motion="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio)::after {
+  transition: none;
+}
+
+/* Forced colours drop box shadows, so the ring falls back to a real border there. */
+@media (forced-colors: active) {
+  .ura-radio-row-input,
+  .ura-genui-choice-card-radio {
+    border: 1.5px solid ButtonText;
+  }
+
+  .ura-radio-row-input:checked,
+  .ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
+    border: 5px solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio) {
+  border: 1.5px solid ButtonText;
+}
+
+[data-forced-colors="true"] .ura-radio-row-input:checked,
+[data-forced-colors="true"]
+  .ura-genui-choice-card[aria-checked="true"]
+  .ura-genui-choice-card-radio {
+  border: 5px solid Highlight;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-radio-row {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-radio-row {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-radio-row[data-checked="true"] {
+    box-shadow: none;
+    border: var(--ura-focus-ring-width) solid Highlight;
+  }
+
+  .ura-radio-row:has(.ura-radio-row-input:focus-visible) {
+    outline: var(--ura-focus-ring-width) solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] .ura-radio-row[data-checked="true"] {
+  box-shadow: none;
+  border: var(--ura-focus-ring-width) solid Highlight;
+}
+
+[data-forced-colors="true"] .ura-radio-row:has(.ura-radio-row-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid Highlight;
+}
+
+/* CheckboxRowList: multi-select rows (RadioRowList grammar) with a trailing squircle check; picked rows fill amber. */
+.ura-check-row-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+.ura-check-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ura-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-check-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-check-row[data-checked="true"],
+.ura-check-row[data-checked="true"]:hover {
+  background: var(--ura-accent-subtle);
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-check-row:has(.ura-check-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-check-row[data-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]):hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-check-row .ura-check-input {
+  cursor: inherit;
+}
+
+.ura-check-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-check-row-label {
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.ura-check-row-description,
+.ura-check-row-reason {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ura-check-row-reason {
+  color: var(--ura-fg-muted);
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) .ura-check-row-description,
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) .ura-check-row-reason {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-check-row {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-check-row {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-check-row[data-checked="true"] {
+    border: var(--ura-focus-ring-width) solid Highlight;
+  }
+
+  .ura-check-row:has(.ura-check-input:focus-visible) {
+    outline: var(--ura-focus-ring-width) solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] .ura-check-row[data-checked="true"] {
+  border: var(--ura-focus-ring-width) solid Highlight;
+}
+
+[data-forced-colors="true"] .ura-check-row:has(.ura-check-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid Highlight;
+}
+
+/* ActionCardGrid: the ChoiceCardGrid card grammar on native buttons that open things (no checked ring). */
+.ura-action-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-action-grid-item {
+  display: flex;
+  min-width: 0;
+}
+
+.ura-action-card.ura-choice-card {
+  justify-content: center;
+  width: 100%;
+  height: var(--ura-action-card-height);
+  padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* A transparent border at rest, so the error state's border colour has a border to show on. */
+  border: 1px solid transparent;
+  background: var(--ura-bg-subtle);
+  font: inherit;
+  text-align: start;
+}
+
+.ura-action-card.ura-choice-card:hover:not(:disabled) {
+  background: var(--ura-bg-elevated);
+}
+
+.ura-action-card:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-action-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.ura-action-card-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-action-card:hover:not(:disabled) .ura-action-card-leading {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-action-grid-tall .ura-action-card-leading {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-action-grid-tall .ura-action-card:hover:not(:disabled) .ura-action-card-leading {
+  background: transparent;
+}
+
+.ura-action-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+/* Status chips sit inline beside the card label so the description below keeps full width. */
+.ura-action-card .ura-action-card-chips {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-action-card .ura-action-card-chips .ura-choice-card-chip {
+  padding: 2px 7px;
+  border-radius: var(--ura-radius-pill);
+}
+
+/* Footer sits beside the open target inside the split surface; the open target covers only the card body. */
+.ura-action-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  padding-top: var(--ura-space-2);
+  border-top: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* Why: the split surface is a grid so the trailing control stays aligned with the header row and the footer
+   spans the full width below the open target, without either becoming a descendant of the open button. */
+.ura-action-card-split {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: space-between;
+  align-items: center;
+  column-gap: var(--ura-space-3);
+  row-gap: var(--ura-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ura-action-card-height);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-action-card-split:hover:not([data-disabled="true"], [data-static="true"]) {
+  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-action-card-split[data-disabled="true"] {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-action-card-split[data-error="true"],
+.ura-action-card.ura-choice-card[data-error="true"] {
+  border-color: var(--ura-safety-error-border);
+  box-shadow: inset 0 0 0 1px var(--ura-safety-error-bg);
+}
+
+.ura-action-card-split[data-error="true"]:hover:not([data-disabled="true"]),
+.ura-action-card.ura-choice-card[data-error="true"]:hover:not(:disabled) {
+  border-color: var(--ura-safety-error-fg);
+}
+
+/* No layer of its own (`will-change`): one between two pixels blurs the side borders until they look thinner. */
+.ura-action-card-add {
+  --add-x: calc(var(--ura-space-3_5) + 18px);
+  --add-y: 50%;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ura-space-3);
+  width: 100%;
+  height: var(--ura-action-card-height);
+  padding: var(--ura-space-3) var(--ura-space-3_5);
+  border: 1.5px dashed var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-action-grid-tall .ura-action-card-add {
+  --add-x: calc(var(--ura-space-4) + 18px);
+  --add-y: calc(var(--ura-space-4) + 18px);
+  height: var(--ura-action-card-tall-height);
+  padding: var(--ura-space-4);
+}
+
+/* On hover the color spreads out from the plus, which makes a quarter turn. */
+.ura-action-card-add::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: calc(var(--ura-radius-control) - 1px);
+  background: var(--ura-accent-subtle);
+  clip-path: circle(0 at var(--add-x) var(--add-y));
+  transition: clip-path 280ms var(--ura-ease-expo-out);
+}
+
+.ura-action-card-add:hover::before {
+  clip-path: circle(150% at var(--add-x) var(--add-y));
+  transition-duration: 620ms;
+}
+
+.ura-action-card-add:hover {
+  border-color: var(--ura-accent-solid);
+  color: var(--ura-accent-fg);
+}
+
+.ura-action-card-add:active {
+  transform: scale(0.985);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+.ura-action-card-add:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-action-card-add-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 420ms var(--ura-ease-spring-soft);
+}
+
+.ura-action-card-add:hover .ura-action-card-add-icon {
+  transform: rotate(90deg) scale(1.06);
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-action-card-add-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-action-card-add-label {
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-action-card-add:hover .ura-action-card-add-label {
+  color: var(--ura-accent-fg);
+}
+
+.ura-action-card-add-desc {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-action-card-split:has(.ura-action-card-open:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-action-card-open {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+}
+
+/* Stretched hit area: the native open button covers the whole split card while sibling controls sit above it. */
+.ura-action-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+a.ura-action-card-open {
+  text-decoration: none;
+}
+
+.ura-action-card-split[data-static="true"],
+.ura-action-card-split[data-static="true"] > .ura-action-card-open {
+  cursor: default;
+}
+
+.ura-action-card-open:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-action-card-split > .ura-action-card-trailing {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  align-self: center;
+}
+
+.ura-action-card-split > .ura-action-card-footer {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.ura-action-card-split > .ura-action-card-footer button,
+.ura-action-card-split > .ura-action-card-footer a {
+  position: relative;
+  z-index: 1;
+}
+
+.ura-action-grid-tall .ura-action-card.ura-choice-card,
+.ura-action-grid-tall .ura-action-card-split {
+  height: var(--ura-action-card-tall-height);
+}
+
+.ura-action-grid-tall .ura-action-card-split {
+  padding: var(--ura-space-4);
+  background: var(--ura-bg-surface);
+}
+
+.ura-action-grid-tall
+  .ura-action-card-split:hover:not([data-disabled="true"], [data-static="true"]) {
+  border-color: var(--ura-border-strong);
+  background: var(--ura-bg-elevated);
+}
+
+/* Pure brand-color marks with no colored background box or border. */
+.ura-provider-logo,
+.ura-provider-plug {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ura-space-7);
+  height: var(--ura-space-7);
+  color: var(--ura-provider-logo-tint, var(--ura-fg-secondary));
+}
+
+.ura-provider-logo::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: var(--ura-provider-logo-src) center / contain no-repeat;
+}
+
+.ura-provider-identity {
+  margin-bottom: var(--ura-space-6);
+}
+
+.ura-provider-identity .ura-prop-row {
+  padding: 0;
+}
+
+.ura-provider-card-meta {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--ura-font-code);
+}
+
+.ura-provider-access,
+.ura-provider-card-status {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-provider-access {
+  text-transform: uppercase;
+}
+
+.ura-provider-card-status[data-tone="success"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-provider-model-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* Disabled is not unavailable: quieter surface with clear section separation, while controls keep full contrast. */
+.ura-providers-disabled {
+  margin-top: var(--ura-space-6);
+}
+
+.ura-providers-disabled .ura-action-card-split {
+  border-color: color-mix(in srgb, var(--ura-border-subtle) 75%, transparent);
+  background: color-mix(in srgb, var(--ura-bg-surface) 45%, var(--ura-bg-canvas));
+}
+
+.ura-providers-disabled .ura-action-card-split:hover:not([data-disabled="true"]) {
+  border-color: var(--ura-border-strong);
+  background: var(--ura-bg-surface);
+}
+
+.ura-providers-disabled .ura-provider-logo,
+.ura-providers-disabled .ura-provider-plug {
+  opacity: 0.78;
+}
+
+/* ChoiceCardGrid: radio group of selectable cards. Checked ring glides via spring highlight; focus is a solid outline. */
+/* GenUI Choice card layout (GenUiChoiceCards): tactile cards with a radio circle and a mono meta/tag footer.
+   The checked ring is one shared element that slides between cards, as in ChoiceCardGrid. */
+.ura-genui-choice-cards {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+  gap: var(--ura-space-2);
+}
+
+.ura-genui-choice-card-highlight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border-radius: var(--ura-radius-control);
+  background: color-mix(in srgb, var(--ura-accent-solid) 10%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--ura-accent-solid) 80%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 8%, transparent);
+  pointer-events: none;
+  visibility: hidden;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.ura-genui-choice-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ura-space-3) var(--ura-space-3_5);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-genui-choice-card:hover:not([aria-disabled="true"]):not([aria-checked="true"]) {
+  background: var(--ura-bg-elevated);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-genui-choice-card:active:not([aria-disabled="true"]) {
+  transform: translate3d(0, 0, 0) scale(0.985);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* The sliding highlight lays a see-through accent fill and ring over the checked card, so it stays in front
+   of every card while it glides. */
+.ura-genui-choice-card[aria-checked="true"] {
+  border-color: transparent;
+}
+
+.ura-genui-choice-card:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-genui-choice-card[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ura-genui-choice-card[aria-disabled="true"]:not([aria-checked="true"]) {
+  opacity: 0.6;
+}
+
+.ura-genui-choice-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+}
+
+.ura-genui-choice-card-label {
+  min-width: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ura-genui-choice-card-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.ura-genui-choice-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  margin-top: auto;
+  padding-top: var(--ura-space-2);
+  border-top: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-genui-choice-card-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-genui-choice-card-tag {
+  flex: none;
+}
+
+@media (forced-colors: active) {
+  .ura-genui-choice-card[aria-checked="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-genui-choice-card {
+    transition: none;
+  }
+}
+
+.ura-choice-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--ura-choice-card-min), 1fr));
+  gap: var(--ura-choice-card-gap);
+}
+
+.ura-choice-card-highlight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  border-radius: var(--ura-radius-control);
+  box-shadow: 0 0 0 var(--ura-choice-card-ring) var(--ura-accent-solid);
+  pointer-events: none;
+  visibility: hidden;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* min(100%) lets a container narrower than one card collapse to a single column instead of overflowing. */
+.ura-choice-grid.ura-action-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ura-choice-card-min)), 1fr));
+}
+
+.ura-choice-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  box-sizing: border-box;
+  height: var(--ura-choice-card-height);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  user-select: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    box-shadow 220ms var(--ura-ease-spring-soft);
+}
+
+.ura-choice-card:hover:not([aria-disabled="true"]) {
+  background: var(--ura-bg-elevated);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-choice-card:active:not([aria-disabled="true"]) {
+  transform: scale(0.985);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+.ura-choice-card[aria-checked="true"] {
+  box-shadow: 0 0 0 var(--ura-choice-card-ring) var(--ura-accent-solid);
+}
+
+.ura-choice-grid[data-has-highlight="true"] .ura-choice-card[aria-checked="true"] {
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.ura-choice-card:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-choice-card[aria-disabled="true"] {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-choice-card[aria-busy="true"] {
+  cursor: progress;
+}
+
+.ura-choice-card-media {
+  overflow: hidden;
+  border-radius: var(--ura-space-1);
+}
+
+.ura-choice-card-footer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  margin-top: auto;
+  padding: var(--ura-space-1) var(--ura-space-1) 0;
+}
+
+.ura-choice-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-choice-card-label,
+.ura-choice-card-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-choice-card-label {
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: inherit;
+}
+
+.ura-choice-card-description {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-choice-card-badges {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+}
+
+.ura-choice-card-chip {
+  padding: 2px var(--ura-space-2);
+  border-radius: var(--ura-space-1);
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-choice-card-chip[data-tone="success"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-choice-card-chip[data-tone="info"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+/* ActionCardGrid tall/disabled specializations follow base choice-card typography so cascade order stays monotonic. */
+.ura-action-card-title-row > .ura-choice-card-label {
+  min-width: 0;
+}
+
+.ura-action-grid-tall .ura-choice-card-text {
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.ura-action-grid-tall .ura-choice-card-label {
+  line-height: 1.3;
+}
+
+.ura-action-grid-tall .ura-choice-card-description {
+  line-height: 1.3;
+}
+
+.ura-action-grid-tall .ura-choice-card-chip {
+  padding: 1px var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ura-providers-disabled .ura-choice-card-label {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-choice-card-spinner {
+  position: absolute;
+  top: var(--ura-space-2);
+  right: var(--ura-space-2);
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+  border: var(--ura-focus-ring-width) solid var(--ura-element-fill-selected);
+  border-top-color: var(--ura-accent-solid);
+  border-radius: var(--ura-radius-pill);
+  animation: uraChoiceCardSpin 800ms linear infinite;
+}
+
+@keyframes uraChoiceCardSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-choice-card,
+  .ura-choice-card:active:not([aria-disabled="true"]),
+  .ura-action-card-add,
+  .ura-action-card-add:active,
+  .ura-action-card-add::before,
+  .ura-action-card-add .ura-action-card-add-icon,
+  .ura-action-card-split,
+  .ura-choice-card-spinner {
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-choice-card,
+[data-reduced-motion="true"] .ura-choice-card:active:not([aria-disabled="true"]),
+[data-reduced-motion="true"] .ura-action-card-add,
+[data-reduced-motion="true"] .ura-action-card-add:active,
+[data-reduced-motion="true"] .ura-action-card-add::before,
+[data-reduced-motion="true"] .ura-action-card-add .ura-action-card-add-icon,
+[data-reduced-motion="true"] .ura-action-card-split {
+  transform: none;
+  transition: none;
+  animation-duration: 0ms;
+  animation-delay: 0ms;
+}
+
+[data-reduced-motion="true"] .ura-choice-card-spinner {
+  transition: none;
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .ura-choice-card-highlight {
+    display: none;
+  }
+
+  .ura-choice-card[aria-checked="true"],
+  .ura-choice-grid[data-has-highlight="true"] .ura-choice-card[aria-checked="true"] {
+    box-shadow: none;
+    border: var(--ura-choice-card-ring) solid Highlight;
+  }
+
+  .ura-choice-card:focus-visible {
+    outline: var(--ura-focus-ring-width) solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] .ura-choice-card-highlight {
+  display: none;
+}
+
+[data-forced-colors="true"] .ura-choice-card[aria-checked="true"],
+[data-forced-colors="true"]
+  .ura-choice-grid[data-has-highlight="true"]
+  .ura-choice-card[aria-checked="true"] {
+  box-shadow: none;
+  border: var(--ura-choice-card-ring) solid Highlight;
+}
+
+[data-forced-colors="true"] .ura-choice-card:focus-visible {
+  outline: var(--ura-focus-ring-width) solid Highlight;
+}
+
+.ura-modal-shell[data-size="palette"] {
+  max-width: 640px;
+  align-self: flex-start;
+  margin-top: 8vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-secondary-drawer {
+    transition: none;
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-secondary-drawer {
+  transition: none;
+  animation-duration: 0ms;
+  animation-delay: 0ms;
+}

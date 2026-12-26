@@ -165,7 +165,7 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
           <Show when={elapsedLabel()}>
             {(elapsed) => (
               <span
-                class="ura-subagent-step-counter font-code tabular-nums"
+                class="ura-subagent-step-counter font-ui tabular-nums"
                 data-subagent-timer="true"
               >
                 {elapsed()}

@@ -1,4 +1,5 @@
 import {
+  acceptsProvider,
   type HarnessModel,
   type HarnessSummary,
   type ModelCapabilityState,
@@ -47,7 +48,13 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
     const harness = harnesses?.find((entry) => entry.harnessId === harnessId);
     if (harness?.endpointOnly) {
       const compatible = providers?.filter((p) =>
-        harness.customEndpointStyles.includes(p.apiStyle),
+        acceptsProvider(
+          {
+            styles: harness.customEndpointStyles,
+            providers: harness.customEndpointProviders ?? [],
+          },
+          p,
+        ),
       );
       return endpointModels(compatible, models, harness.harnessId, favorite);
     }
@@ -84,6 +91,26 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
   }
   // No direct/no-harness route: models require a real harness.
   return [];
+}
+
+/** The plans as they are where a chat runs: on Windows, or in the WSL distro of its project. */
+export function planAccessIn(
+  plans: readonly PlanAccess[],
+  distro: string | null,
+): readonly PlanAccess[] {
+  if (!distro) return plans;
+  return plans.map((plan) => ({
+    ...plan,
+    harnesses: plan.harnesses.map((harness) => {
+      const there = harness.wsl?.find((e) => e.distro.toLowerCase() === distro.toLowerCase());
+      return {
+        ...harness,
+        installed: there?.installed ?? false,
+        signIn: there?.signIn ?? 'unknown',
+        models: there?.models ?? [],
+      };
+    }),
+  }));
 }
 
 /** Models of plans given to this partner harness, only while the harness is signed in with them. */

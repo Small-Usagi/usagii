@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessBlockerCode } from '@usagii/shared';
+import {
+  ACP_CERTIFIABLE_HARNESS_IDS,
+  type HarnessBlockerCode,
+  type HarnessManifest,
+} from '@usagii/shared';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
@@ -29,14 +33,19 @@ export interface ProbeHarnessesOptions {
   readonly runVersion?: (binaryPath: string) => Promise<string | null>;
   /**
    * Reads the version of a manifest with `versionProbe: 'acpInitialize'`. Defaults to `runVersion`
-   * when that is injected, else to an ACP `initialize` handshake.
+   * when that is injected, else to an ACP `initialize` handshake with the manifest's arguments.
    */
-  readonly runAcpVersion?: (binaryPath: string) => Promise<string | null>;
+  readonly runAcpVersion?: (
+    binaryPath: string,
+    args: readonly string[],
+    defaultEnv?: Readonly<Record<string, string>>,
+  ) => Promise<string | null>;
   /** Whether the program answers an ACP `initialize` when started with these arguments. */
   readonly checkAcp?: (
     binaryPath: string,
     args: readonly string[],
     isCertifiable: boolean,
+    defaultEnv?: Readonly<Record<string, string>>,
   ) => Promise<boolean>;
   readonly checkAuth?: (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState>;
   readonly todayIso?: () => string;
@@ -197,33 +206,48 @@ async function answersAcp(
   return answer;
 }
 
+function createDefaultCheckAuth(
+  baseEnv: Readonly<Record<string, string | undefined>>,
+): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
+  return createCheckAuth({
+    run: (harnessId, binaryPath, args, timeoutMs) =>
+      runCliCommand(binaryPath, args, harnessEnv(baseEnv, harnessId), timeoutMs),
+    findCli: (harnessId, name) => {
+      for (const candidate of [`${name}.cmd`, `${name}.exe`, name]) {
+        const hit = defaultResolveBinary(candidate, harnessId, baseEnv);
+        if (hit) return hit;
+      }
+      return null;
+    },
+  });
+}
+
 /**
  * Checks login state strictly via official non-interactive vendor CLI status subcommands.
  * Never reads or parses credential/token files; returns `'unknown'` when uncertain.
  */
-function createDefaultCheckAuth(
-  baseEnv: Readonly<Record<string, string | undefined>>,
-): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
-  const resolveAuthCli = (candidates: readonly string[], harnessId: string): string | null => {
-    for (const candidate of candidates) {
-      const hit = defaultResolveBinary(candidate, harnessId, baseEnv);
-      if (hit) return hit;
-    }
-    return null;
-  };
+export function createCheckAuth(where: {
+  readonly run: (
+    harnessId: string,
+    binaryPath: string,
+    args: readonly string[],
+    timeoutMs?: number,
+  ) => Promise<CliCommandResult | null>;
+  /** Finds the vendor's own CLI, by its name without an extension. */
+  readonly findCli: (harnessId: string, name: string) => string | null;
+}): (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState> {
   const check = async (
     harnessId: string,
     binaryPath: string,
     vendorCli: string | null,
   ): Promise<HarnessAuthProbeState> => {
-    const safeEnv = harnessEnv(baseEnv, harnessId);
     if (harnessId === 'claude-code') {
       // `claude-agent-acp` is the ACP stdio adapter; auth status lives on the `claude` CLI.
       const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
-      const res = await runCliCommand(
+      const res = await where.run(
+        harnessId,
         cmd.binaryPath,
         cmd.args,
-        safeEnv,
         vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
@@ -241,10 +265,10 @@ function createDefaultCheckAuth(
     }
     if (harnessId === 'codex') {
       const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
-      const res = await runCliCommand(
+      const res = await where.run(
+        harnessId,
         cmd.binaryPath,
         cmd.args,
-        safeEnv,
         vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (!res) return 'unknown';
@@ -258,14 +282,14 @@ function createDefaultCheckAuth(
       // Without `--standalone`, OpenCode 2 starts its background service, which resumes every session that looks
       // interrupted, including ones another OpenCode server is still running.
       // OpenCode 1 has neither. The private server takes seconds.
-      let res = await runCliCommand(
+      let res = await where.run(
+        harnessId,
         binaryPath,
         ['auth', 'list', '--standalone'],
-        safeEnv,
         ADAPTER_AUTH_TIMEOUT_MS,
       );
       if (res && res.exitCode !== 0 && /unknown arg/i.test(`${res.stdout}\n${res.stderr}`)) {
-        res = await runCliCommand(binaryPath, ['auth', 'list'], safeEnv);
+        res = await where.run(harnessId, binaryPath, ['auth', 'list']);
       }
       if (res?.exitCode !== 0) return 'unknown';
       const output = res.stdout.trim();
@@ -282,9 +306,9 @@ function createDefaultCheckAuth(
   return async (harnessId, binaryPath) => {
     const vendorCli =
       harnessId === 'claude-code'
-        ? resolveAuthCli(['claude.cmd', 'claude.exe', 'claude'], harnessId)
+        ? where.findCli(harnessId, 'claude')
         : harnessId === 'codex'
-          ? resolveAuthCli(['codex.cmd', 'codex.exe', 'codex'], harnessId)
+          ? where.findCli(harnessId, 'codex')
           : null;
     const state = await check(harnessId, binaryPath, vendorCli);
     // A broken vendor CLI says nothing; the adapter brings its own and reads the same sign-in.
@@ -306,9 +330,14 @@ export async function probeInstalledHarnesses(
 ): Promise<ProbeOutcome[]> {
   const baseEnv = options.baseEnv ?? process.env;
   const handshakeFor =
-    (harnessId: string): Handshake =>
+    (manifest: HarnessManifest): Handshake =>
     (path, args, timeoutMs) =>
-      acpHandshake(path, args, harnessEnv(baseEnv, harnessId), timeoutMs);
+      acpHandshake(
+        path,
+        args,
+        { ...manifest.defaultEnv, ...harnessEnv(baseEnv, manifest.harnessId) },
+        timeoutMs,
+      );
   const resolveBinary =
     options.resolveBinary ?? ((candidate, id) => defaultResolveBinary(candidate, id, baseEnv));
   const runVersion = options.runVersion ?? createDefaultRunVersion(baseEnv);
@@ -320,11 +349,12 @@ export async function probeInstalledHarnesses(
   const manifests = registry.list();
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
-      const handshake = handshakeFor(manifest.harnessId);
+      const handshake = handshakeFor(manifest);
       const runAcpVersion =
         options.runAcpVersion ??
         options.runVersion ??
-        (async (path: string) => (await handshake(path, []))?.version ?? null);
+        (async (path: string, args: readonly string[]) =>
+          (await handshake(path, args))?.version ?? null);
       // Tests that supply their own versions have no real program to start.
       const checkAcp =
         options.checkAcp ??
@@ -359,7 +389,7 @@ export async function probeInstalledHarnesses(
 
       const rawVersion =
         manifest.versionProbe === 'acpInitialize'
-          ? await runAcpVersion(resolvedPath)
+          ? await runAcpVersion(resolvedPath, manifest.acpArgs, manifest.defaultEnv)
           : await runVersion(resolvedPath);
       const parsedVersion = rawVersion ? extractSemver(rawVersion) : null;
       const isCertifiable =
@@ -371,7 +401,7 @@ export async function probeInstalledHarnesses(
         (parsedVersion || !isCertifiable) &&
         manifest.versionProbe !== 'acpInitialize' &&
         !manifest.harnessId.startsWith('custom:') &&
-        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable))
+        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable, manifest.defaultEnv))
       ) {
         registry.setCertification(manifest.harnessId, {
           state: 'unavailable',

@@ -8,7 +8,9 @@ import {
   type SubagentToolPolicy,
 } from '@usagii/shared';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
+import { forwardToWsl } from '../process/cli-env';
 import { windowsCmdExe } from '../process/windows-cmd';
+import { classifyPath } from '../wsl/paths';
 import {
   canonicalizeToolName,
   isGenUiOrUserPromptTool,
@@ -265,7 +267,7 @@ export function withLegacyHookEnv(env: Record<string, string>): Record<string, s
  * @primitive defaultHookCommandExecutor
  * @invariants Runs a hook command in the platform shell (`windowsCmdExe() /d /s /c` on
  * Windows: the system-directory `cmd.exe`, never one found in the worktree cwd, window hidden;
- * `/bin/sh -c` elsewhere) with a minimal environment (`buildSafeChildEnv`: OS runtime keys such as
+ * `sh -lc` in the distro for a workspace inside WSL; `/bin/sh -c` elsewhere) with a minimal environment (`buildSafeChildEnv`: OS runtime keys such as
  * `PATH`, `TEMP`, `HOME` only — never provider keys, tokens or cookies) plus the hook's own
  * `USAGII_HOOK_*` variables (also mirrored as pre-rename `URAURA_HOOK_*`). The process tree is killed at `timeoutMs` or on abort; an
  * already-aborted signal never spawns. Hook commands come only from profiles the user saved (repo
@@ -274,13 +276,23 @@ export function withLegacyHookEnv(env: Record<string, string>): Record<string, s
  */
 export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => {
   if (input.signal?.aborted) return { exitCode: null, timedOut: false, output: '' };
+  const place = process.platform === 'win32' ? classifyPath(input.cwd) : null;
+  const env = { ...buildSafeChildEnv(process.env, []), ...input.env };
+  if (place?.kind === 'wsl') forwardToWsl(env, Object.keys(input.env));
   const argv =
-    process.platform === 'win32'
-      ? [windowsCmdExe(), '/d', '/s', '/c', input.command]
-      : ['/bin/sh', '-c', input.command];
+    place?.kind === 'wsl'
+      ? // A login shell, which has the user's own programs on its PATH.
+        [
+          'wsl.exe',
+          ...['-d', place.distro, '--cd', place.linuxPath],
+          ...['--exec', 'sh', '-lc', input.command],
+        ]
+      : place
+        ? [windowsCmdExe(), '/d', '/s', '/c', input.command]
+        : ['/bin/sh', '-c', input.command];
   const proc = Bun.spawn(argv, {
-    cwd: input.cwd,
-    env: { ...buildSafeChildEnv(process.env, []), ...input.env },
+    ...(place?.kind === 'wsl' ? {} : { cwd: input.cwd }),
+    env,
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',

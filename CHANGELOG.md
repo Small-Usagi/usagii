@@ -3,6 +3,26 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## 0.1.0-beta.2 - 2026-12-26
+
+### New
+
+- **Unsent session drafts.** Typing or attaching something in a new session keeps it as a Draft at the top of its project (or the Workspace) in the sessions list, saved across restarts until you send or erase it.
+- **More coding harnesses.** Install and chat with over 25 additional ACP harnesses, including Muse Code, MiMo Code, Perch AI, Command Code, Junie, GLM Agent, MiniMax Code, GitLab Duo, DeepAgents, and fx.
+- **Harnesses inside WSL.** Projects in WSL use the distro's own harnesses, with install, sign-in, plans, MCP servers, subagents, and separate accounts per profile.
+- **Provider keys for new harnesses.** Configure the newly added harnesses directly with provider API keys, plus OpenAI, xAI, and Mistral key support in OpenCode.
+
+### Better
+
+- **Thinking and tool calls stay in order.** When a turn switches between thinking and tool calls, the earlier block seals and a new one opens below so the timeline stays chronological.
+- **Browse harnesses as cards.** Browsing harnesses now uses the same card layout as Model providers, with one-click website, install, and sign-in actions.
+- **Cleaner typography.** Labels, times, counts, and sizes use the standard interface font, keeping monospace strictly for code.
+
+### Fixed
+
+- **Attachment preview fade.** File previews now re-measure their fade edge when resized.
+- **Harness versions and sign-in.** MiniMax and DeepAgents versions are read accurately, and new harnesses run their real sign-in commands and ask before running tools.
+
 ## 0.1.0-beta.1 - 2026-12-25
 
 ### New

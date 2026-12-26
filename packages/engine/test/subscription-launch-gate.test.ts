@@ -105,7 +105,7 @@ describe('vendor subscription launch gate', () => {
     );
     const setEnabled = (providerId: string, enabled: boolean) =>
       worker.providerOp('setProviderEnabled', { providerId, enabled });
-    return { chat, worker, threadId, setEnabled, launches: () => launches };
+    return { chat, worker, threadId, registry, setEnabled, launches: () => launches };
   }
 
   test('a send on a disabled subscription harness is refused before launch', async () => {
@@ -173,6 +173,29 @@ describe('vendor subscription launch gate', () => {
         ),
       ),
     ).toBe('plan_disabled');
+  });
+
+  test('a harness that never asks runs only with full access', async () => {
+    const { chat, threadId, registry, launches } = await setup();
+    registry.setCertification('amp', CERT('0.14.0'), 'C:\\Tools\\amp-acp.cmd');
+    const send = (permission?: 'always' | 'ask' | 'risky' | 'full') =>
+      chat.handleCommand(
+        cmd('thread.send', {
+          threadId,
+          prompt: 'hello',
+          presetId: 'builder',
+          route: 'acp',
+          harnessId: 'amp',
+          ...(permission ? { permission } : {}),
+        }),
+      );
+    for (const permission of [undefined, 'always', 'ask', 'risky'] as const) {
+      expect(errorCode(await send(permission))).toBe('approvals_unsupported');
+    }
+    expect(launches()).toBe(0);
+    await send('full');
+    await waitIdle(chat);
+    expect(launches()).toBe(1);
   });
 
   test('an enabled subscription harness still launches', async () => {

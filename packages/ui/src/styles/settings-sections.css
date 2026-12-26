@@ -1,0 +1,663 @@
+/* ---------- Section tabs and property pages (Settings) ---------- */
+
+.ura-section-tabs {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--ura-space-5));
+  /* Above button labels, which sit at 1. */
+  z-index: 2;
+  margin-block: calc(-1 * var(--ura-space-5)) var(--ura-space-5);
+  padding-block-start: var(--ura-space-3);
+  background: var(--ura-bg-canvas);
+}
+
+/* Below a notice the strip keeps clear of it instead of filling the page's top padding. */
+.ura-prop-page:not(:first-child) .ura-section-tabs {
+  margin-block-start: 0;
+  padding-block-start: 0;
+}
+
+/* The line under the tabs runs on beneath the tools at the end. */
+.ura-section-tabs-row {
+  display: flex;
+  border-block-end: 1px solid var(--ura-border-subtle);
+}
+
+.ura-section-tabs .ura-tabs-list {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-bottom: var(--ura-space-1_5);
+  border-block-end: 0;
+}
+
+.ura-section-tabs-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-end: var(--ura-space-1_5);
+}
+
+/* A search button that opens towards the left, over its neighbors. */
+.ura-expanding-search {
+  position: relative;
+  flex: none;
+  width: var(--ura-space-8);
+  height: var(--ura-space-8);
+}
+
+.ura-expanding-search[data-open="true"] {
+  z-index: 3;
+}
+
+.ura-expanding-search-field {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: var(--ura-space-8);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-pill);
+  transition:
+    width 260ms var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-expanding-search[data-open="true"] .ura-expanding-search-field {
+  width: 240px;
+  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+}
+
+.ura-expanding-search-field:focus-within {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-expanding-search-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+}
+
+.ura-expanding-search-button:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-expanding-search[data-open="true"] .ura-expanding-search-button:first-child {
+  background: transparent;
+}
+
+.ura-expanding-search-button:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-expanding-search-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--ura-space-2) 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  outline: none;
+}
+
+.ura-expanding-search:not([data-open]) .ura-expanding-search-input {
+  opacity: 0;
+}
+
+.ura-expanding-search-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+[data-reduced-motion="true"] .ura-expanding-search-field {
+  transition: none;
+}
+
+.ura-section-tabs .ura-tabs-tab[aria-current="true"] {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-section-tabs-line {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-start: 0;
+  height: 2px;
+  width: 1px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transition:
+    transform 420ms var(--ura-ease-expo-out),
+    width 420ms var(--ura-ease-expo-out);
+  pointer-events: none;
+}
+
+[data-reduced-motion="true"] .ura-section-tabs-line {
+  transition: none;
+}
+
+.ura-prop-page {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Controls layer their own labels; isolation keeps those under the sticky tabs. */
+.ura-prop-page-body {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  max-width: 760px;
+}
+
+.ura-prop-page-body[data-aside="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 30cqi, 300px);
+  gap: var(--ura-space-6);
+  align-items: start;
+  max-width: none;
+}
+
+.ura-prop-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-8);
+  min-width: 0;
+}
+
+.ura-prop-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  scroll-margin-block-start: var(--ura-space-10);
+}
+
+.ura-prop-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.ura-prop-section-title {
+  margin: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-prop-section-note {
+  margin: 2px 0 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* The section heading names the first group; its own small label would repeat it. */
+.ura-prop-section-head + .ura-prop-group .ura-prop-group-head {
+  display: none;
+}
+
+.ura-prop-aside {
+  position: sticky;
+  inset-block-start: var(--ura-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+@container (max-width: 760px) {
+  .ura-prop-page-body[data-aside="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ura-prop-aside {
+    position: static;
+    order: -1;
+  }
+}
+
+.ura-prop-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+}
+
+/* Rows that belong to the setting above them (Allo's options under Interface font) line up under its label. Rows only
+   draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
+.ura-prop-nested {
+  --ura-prop-nested-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.ura-prop-nested .ura-prop-row {
+  padding-inline-start: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-prop-row + .ura-prop-row::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-prop-row-label {
+  font-weight: 500;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-prop-nested .ura-prop-row:first-child::before,
+.ura-prop-nested + .ura-prop-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+.ura-prop-nested .ura-prop-row:first-child::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+/* ---------- Settings: Keybindings ---------- */
+
+/* Search rides the tab strip, so it stays reachable down the long list. */
+.ura-keybindings-empty {
+  margin: var(--ura-space-8) 0;
+  text-align: center;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-keybindings-clash {
+  color: var(--ura-safety-error-fg);
+}
+
+/* The keys are the button: quiet at rest, a filled row on hover, accent while listening. */
+.ura-keys-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  min-height: 32px;
+  min-width: 56px;
+  margin-inline-end: calc(-1 * var(--ura-space-1_5));
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: inherit;
+  font-size: var(--ura-type-caption);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-keys-button:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-keys-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ura-keys-button:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-keys-button[data-unset="true"] {
+  border: 1px dashed var(--ura-border-subtle);
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+}
+
+.ura-keys-button[data-recording="true"] {
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  outline: none;
+}
+
+.ura-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-block-end-width: 2px;
+  border-radius: 6px;
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ura-key-or {
+  padding-inline: 2px;
+  color: var(--ura-fg-muted);
+}
+
+/* ---------- Settings: Appearance ---------- */
+
+.ura-appearance-active {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding-inline-end: var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.ura-appearance-active-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--ura-swatch-a) 0 50%, var(--ura-swatch-b) 50% 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ura-fg-primary) 18%, transparent);
+}
+
+.ura-appearance-active-name {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-appearance-active-locked {
+  color: var(--ura-fg-muted);
+}
+
+.ura-appearance-active-locked::before {
+  content: "\00B7\00A0";
+}
+
+.ura-appearance-aside-label,
+.ura-appearance-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* A small copy of the workspace. It reads the live tokens, so every change on the page shows here too. */
+.ura-preview {
+  --pv-ui: calc(12px * var(--ura-ui-font-scale, 1));
+  --pv-small: calc(11px * var(--ura-ui-font-scale, 1));
+  overflow: hidden;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-size: var(--pv-ui);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-height: 26px;
+  padding-inline: var(--ura-space-2_5);
+  background: var(--ura-bg-subtle);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: var(--pv-small);
+}
+
+.ura-preview-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-subtle);
+}
+
+.ura-preview-title {
+  margin-inline-start: var(--ura-space-1_5);
+}
+
+.ura-preview-body {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  min-height: 228px;
+}
+
+.ura-preview-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ura-space-1_5);
+  background: var(--ura-bg-surface);
+  border-inline-end: 1px solid var(--ura-border-subtle);
+  font-size: var(--pv-small);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-preview-nav span {
+  padding: 3px var(--ura-space-1_5);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-preview-nav span[data-active="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.ura-preview-chat {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
+  width: 100%;
+  max-width: 86%;
+  margin-inline: auto;
+  padding-block: var(--ura-space-2_5);
+  font-size: calc(var(--ura-chat-body-size, 13.5px) * 0.89);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.ura-preview-chat[data-width="wider"] {
+  max-width: 92%;
+}
+
+.ura-preview-chat[data-width="full"] {
+  max-width: none;
+  padding-inline: var(--ura-space-1_5);
+}
+
+.ura-preview-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: var(--ura-space-1_5) var(--ura-space-2_5);
+  border-radius: 10px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+}
+
+.ura-preview-inline-code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--ura-font-code);
+  font-size: 0.92em;
+}
+
+.ura-preview-code {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  overflow: hidden;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-subtle);
+  font-family: var(--ura-font-code);
+  font-size: 0.92em;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.ura-preview-code[data-terminal="true"] {
+  font-size: calc(var(--ura-terminal-font-size, 14px) * 0.8);
+}
+
+.ura-preview-accent {
+  color: var(--ura-accent-solid);
+}
+
+.ura-preview-muted {
+  color: var(--ura-fg-muted);
+}
+
+.ura-appearance-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ura-space-3);
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-appearance-summary dt,
+.ura-appearance-summary dd {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-appearance-summary dt {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-appearance-summary dd {
+  overflow: hidden;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Above the controls it would only repeat them and push them down. */
+@container (max-width: 760px) {
+  .ura-appearance-summary {
+    display: none;
+  }
+}
+
+/* Browse themes sub-page. */
+.ura-appearance-themes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
+}
+
+@keyframes ura-appearance-subpage-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--ura-space-3));
+  }
+}
+
+[data-reduced-motion="true"] .ura-appearance-themes {
+  animation-duration: 0ms;
+  animation-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-appearance-themes {
+    animation-duration: 0ms;
+    animation-delay: 0ms;
+  }
+}
+
+.ura-appearance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.ura-appearance-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-2);
+}
+
+.ura-appearance-slot-error {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-safety-error-fg);
+}
+
+/* Providers: single-row search pill + Add button toolbar. */
+.ura-providers-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+  margin-bottom: var(--ura-space-4);
+}
+
+.ura-providers-search {
+  flex: 1 1 calc(var(--ura-space-8) * 6);
+  min-width: 0;
+}
+
+.ura-providers-search .ura-input-field {
+  height: var(--ura-space-8);
+  min-height: var(--ura-space-8);
+  padding-inline: var(--ura-space-3);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-surface);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-provider-enable-error {
+  margin: 0 0 var(--ura-space-4);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-safety-error-border);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-provider-detail-error {
+  margin: var(--ura-space-3) 0 0;
+}

@@ -1,0 +1,325 @@
+.ura-markdown p {
+  margin-block: var(--ura-space-2);
+}
+
+.ura-markdown p:first-child {
+  margin-top: 0;
+}
+
+.ura-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+/* <MarkdownStream /> wraps each top-level block in .ura-markdown-block, so a paragraph is
+   both first and last child of its wrapper. Restore the gap between neighbouring blocks while
+   keeping the reply's outer edges flush (margins collapse through the wrapper). */
+.ura-markdown-block:not(:first-child) > p:first-child {
+  margin-top: var(--ura-space-2);
+}
+
+.ura-markdown-block:not(:last-child) > p:last-child {
+  margin-bottom: var(--ura-space-2);
+}
+
+.ura-markdown pre {
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  background: var(--ura-bg-subtle);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+  overflow-x: auto;
+  margin-block: var(--ura-space-2);
+}
+
+.ura-markdown .ura-code-block {
+  margin-block: var(--ura-space-3);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-floating);
+  background: var(--ura-bg-subtle);
+  overflow: hidden;
+}
+
+.ura-markdown .ura-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ura-space-1) var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  background: color-mix(in srgb, var(--ura-bg-elevated) 55%, transparent);
+}
+
+.ura-markdown .ura-code-lang {
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  user-select: none;
+}
+
+.ura-markdown .ura-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-markdown .ura-code-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-markdown .ura-code-btn:hover,
+.ura-markdown .ura-code-btn[aria-pressed="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-markdown .ura-code-btn[data-copied="true"] {
+  color: var(--ura-status-success-fg, #22c55e);
+}
+
+.ura-markdown .ura-code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--ura-space-2) 0;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.ura-markdown .ura-code-block[data-wrapped="true"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-markdown .ura-code-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+  background: transparent;
+  color: var(--ura-fg-muted);
+}
+
+.ura-markdown .ura-code-btn[data-code-action="stop"] {
+  color: var(--ura-safety-error-fg);
+}
+
+/* Runnable shell fences: status row + terminal output under the code (CodeBlockRun). */
+.ura-markdown .ura-code-run {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ura-accordion-close-duration, 360ms) var(--ura-ease-expo-out);
+}
+
+.ura-markdown .ura-code-run[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition-duration: var(--ura-accordion-open-duration, 480ms);
+}
+
+.ura-markdown .ura-code-run-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ura-markdown .ura-code-run-status {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-top: 1px solid var(--ura-border-subtle);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-markdown .ura-code-run-status[data-tone="done"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-markdown .ura-code-run-status[data-tone="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-markdown .ura-code-run-time,
+.ura-markdown .ura-code-run-caption {
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-markdown .ura-code-run-spacer {
+  flex: 1;
+}
+
+.ura-markdown .ura-code-run-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--ura-radius-pill);
+  border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 55%, transparent);
+  border-top-color: var(--ura-accent-solid);
+  animation: uraInlineShellSpin 900ms linear infinite;
+}
+
+.ura-markdown .ura-code-run-include {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 22px;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-chat-meta-size);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-markdown .ura-code-run-include:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-markdown .ura-code-run-include[aria-pressed="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-markdown .ura-code-run-include:focus-visible,
+.ura-markdown .ura-code-btn:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+  outline-offset: 2px;
+}
+
+.ura-markdown .ura-code-block pre.ura-code-run-output {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--ura-space-3);
+  border-top: 1px solid var(--ura-border-subtle);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ura-fg-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-markdown .ura-code-run {
+    transition-duration: 0ms;
+  }
+  .ura-markdown .ura-code-run-spinner {
+    animation-duration: 0ms;
+  }
+}
+
+.ura-markdown .ura-code-line {
+  display: grid;
+  grid-template-columns: 3.25em minmax(0, 1fr);
+  padding-inline-end: var(--ura-space-4);
+}
+
+.ura-markdown .ura-code-ln {
+  padding-inline: var(--ura-space-3) var(--ura-space-3);
+  text-align: right;
+  color: var(--ura-fg-muted);
+  opacity: 0.6;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-markdown .ura-code-lc {
+  min-width: 0;
+}
+
+.ura-tok-comment {
+  color: var(--ura-fg-muted);
+  font-style: italic;
+}
+
+.ura-tok-tag,
+.ura-tok-keyword {
+  color: #e06c75;
+}
+
+.ura-tok-attr,
+.ura-tok-string {
+  color: #98c379;
+}
+
+.ura-tok-prop,
+.ura-tok-fn {
+  color: #c678dd;
+}
+
+.ura-tok-number,
+.ura-tok-type {
+  color: #e5c07b;
+}
+
+[data-mode="light"] .ura-tok-tag,
+[data-mode="light"] .ura-tok-keyword {
+  color: #c7254e;
+}
+
+[data-mode="light"] .ura-tok-attr,
+[data-mode="light"] .ura-tok-string {
+  color: #2f7d32;
+}
+
+[data-mode="light"] .ura-tok-prop,
+[data-mode="light"] .ura-tok-fn {
+  color: #7c3aed;
+}
+
+[data-mode="light"] .ura-tok-number,
+[data-mode="light"] .ura-tok-type {
+  color: #b45309;
+}
+
+.ura-markdown code {
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-accent-fg);
+  border-radius: var(--ura-radius-control);
+  padding-inline: var(--ura-space-1);
+}
+
+.ura-markdown pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.ura-markdown a {
+  color: var(--ura-accent-fg);
+  text-decoration: underline;
+}
+
+.ura-markdown ul,
+.ura-markdown ol {
+  padding-inline-start: var(--ura-space-6);
+  margin-block: var(--ura-space-2);
+}
+
+.ura-markdown blockquote {
+  border-inline-start: 2px solid var(--ura-border-strong);
+  padding-inline-start: var(--ura-space-3);
+  color: var(--ura-fg-secondary);
+  margin-block: var(--ura-space-2);
+}

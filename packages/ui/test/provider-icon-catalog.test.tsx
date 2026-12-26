@@ -6,6 +6,7 @@ import {
   getHarnessCliCommands,
   getHarnessIconSpec,
   HARNESS_ICON_CATALOG,
+  wslCommand,
 } from '../src/lib/harness-icon-catalog';
 import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
 
@@ -40,6 +41,8 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['chatgpt-subscription']?.assetPath).toBe('openai.svg');
     expect(PROVIDER_ICON_CATALOG['gemini-subscription']?.assetPath).toBe('gemini.svg');
     expect(PROVIDER_ICON_CATALOG['grok-subscription']?.assetPath).toBe('grok.svg');
+    expect(PROVIDER_ICON_CATALOG.muse?.assetPath).toBe('muse-code.svg');
+    expect(PROVIDER_ICON_CATALOG['muse-subscription']?.assetPath).toBe('muse-code.svg');
     expect(PROVIDER_ICON_CATALOG['github-copilot']?.assetPath).toBe('githubcopilot.svg');
     expect(PROVIDER_ICON_CATALOG['opencode-go']?.assetPath).toBe('opencode.svg');
     const mapped = new Set([
@@ -49,8 +52,15 @@ describe('provider icon catalog', () => {
       'chatgpt-subscription',
       'gemini-subscription',
       'grok-subscription',
+      'muse',
+      'muse-subscription',
       'github-copilot',
       'opencode-go',
+      // These share the mark of the vendor's own harness.
+      'zai',
+      'zai-coding',
+      'minimax',
+      'gitlab',
     ]);
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
@@ -88,24 +98,14 @@ describe('provider icon catalog', () => {
   });
 });
 
-/** Built-in harnesses with no MIT-licensed vendor mark (none in LobeHub or Orca); they use the default glyph. */
-const HARNESSES_WITHOUT_VENDOR_MARK = new Set(['factory-droid', 'auggie', 'blackbox']);
-
 describe('harness icon & CLI login catalog', () => {
   test('every built-in harness manifest resolves to its own verified vendor SVG file and provenance row', () => {
     const provenance = readFileSync(PROVENANCE_PATH, 'utf8');
     const manifestIds = BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId);
-    expect(Object.keys(HARNESS_ICON_CATALOG).sort()).toEqual(
-      manifestIds.filter((id) => !HARNESSES_WITHOUT_VENDOR_MARK.has(id)).sort(),
-    );
+    expect(Object.keys(HARNESS_ICON_CATALOG).sort()).toEqual([...manifestIds].sort());
 
     for (const { harnessId } of BUILTIN_HARNESS_MANIFESTS) {
       const spec = getHarnessIconSpec(harnessId);
-      if (HARNESSES_WITHOUT_VENDOR_MARK.has(harnessId)) {
-        expect(spec.assetPath, `${harnessId} unexpectedly has a mark`).toBeUndefined();
-        expect(spec.glyph, `${harnessId} glyph`).toBe('terminal');
-        continue;
-      }
       expect(spec.assetPath, `${harnessId} missing assetPath`).toBeDefined();
       const assetPath = spec.assetPath ?? '';
       expect(existsSync(`${ASSET_DIR}${assetPath}`), `${assetPath} missing`).toBe(true);
@@ -134,6 +134,12 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('opencode').connect).toBe('opencode auth login');
     expect(getHarnessCliCommands('copilot-cli').connect).toBe('copilot login');
     expect(getHarnessCliCommands('pi').connect).toBe('pi');
+    expect(getHarnessCliCommands('autohand').connect).toBe('autohand --login');
+    // Set up with a provider's key, so there is nothing to sign in to.
+    expect(getHarnessCliCommands('crow-cli').connect).toBeUndefined();
+    // Bare, these two start an ACP server that waits forever.
+    expect(getHarnessCliCommands('glm-acp-agent').connect).toBeUndefined();
+    expect(getHarnessCliCommands('deepagents').connect).toBeUndefined();
 
     // Adapter installs also install the vendor CLI their Connect command runs.
     expect(getHarnessCliCommands('claude-code').install?.split(' ')).toContain(
@@ -142,6 +148,13 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('codex').install?.split(' ')).toContain('@openai/codex');
     expect(getHarnessCliCommands('pi').install?.split(' ')).toContain(
       '@earendil-works/pi-coding-agent',
+    );
+  });
+
+  test('wslCommand safely quotes commandDir, exports PATH across pipelines, and falls back when SHELL is unset', () => {
+    expect(wslCommand('fx login')).toBe(`"\${SHELL:-/bin/sh}" -lic 'fx login'`);
+    expect(wslCommand('curl -fsSL https://fx.sh/setup.sh | bash', '/home/a"b$(id)/.bin')).toBe(
+      `"\${SHELL:-/bin/sh}" -lic 'export PATH='\\''/home/a"b$(id)/.bin'\\'':"$PATH"; curl -fsSL https://fx.sh/setup.sh | bash'`,
     );
   });
 });

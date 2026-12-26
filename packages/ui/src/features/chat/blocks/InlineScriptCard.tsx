@@ -86,7 +86,7 @@ export function InlineScriptCard(
                 fallback={
                   <Badge tone="error">
                     <X class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span class="font-code tabular-nums">Failed · {telemetryLabel()}</span>
+                    <span class="font-ui tabular-nums">Failed · {telemetryLabel()}</span>
                   </Badge>
                 }
               >
@@ -99,7 +99,7 @@ export function InlineScriptCard(
           >
             <Badge tone="success">
               <Check class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-              <span class="font-code tabular-nums">{telemetryLabel()}</span>
+              <span class="font-ui tabular-nums">{telemetryLabel()}</span>
             </Badge>
           </Show>
         }
@@ -184,7 +184,7 @@ export function InlineScriptCard(
           when={run().output.length > 0}
           fallback={
             <Show when={!isRunning() && !run().errorMessage}>
-              <p class="m-0 text-caption text-fg-muted font-code">No output.</p>
+              <p class="m-0 text-caption text-fg-muted font-ui tabular-nums">No output.</p>
             </Show>
           }
         >
@@ -197,7 +197,7 @@ export function InlineScriptCard(
         </Show>
 
         <Show when={run().telemetry.spilledArtifactId || run().maskedSecretCount > 0}>
-          <div class="flex flex-wrap items-center gap-2 text-caption text-fg-muted font-code">
+          <div class="flex flex-wrap items-center gap-2 text-caption text-fg-muted font-ui tabular-nums">
             <Show when={run().telemetry.spilledArtifactId}>
               {(artId) => (
                 <Badge tone="info">

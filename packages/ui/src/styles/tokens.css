@@ -495,7 +495,6 @@
   --ura-cmp-slider-height: 30px;
   --ura-cmp-thumb-size: 24px;
   --ura-cmp-detent-size: 4px;
-  --ura-cmp-sparkle-size: 3px;
   --ura-cmp-ticks-height: 16px;
   --ura-cmp-pulse-spread: 7px;
   --ura-cmp-row-shift: 6px;
@@ -515,8 +514,6 @@
   --ura-cmp-tug-duration: 70ms;
   --ura-cmp-pop-duration: 280ms;
   --ura-cmp-aurora-duration: 5s;
-  --ura-cmp-sparkle-duration: 1.8s;
-  --ura-cmp-sparkle-stagger: 0.33s;
   --ura-cmp-pulse-duration: 1.4s;
 
   --ura-cmp-amber: #a75207;
@@ -551,7 +548,6 @@
   --ura-cmp-thumb-shadow: 0 1px 4px #00000059, 0 0 0 1px #0000000f;
   --ura-cmp-detent: #44382640;
   --ura-cmp-detent-passed: #ffffffd9;
-  --ura-cmp-sparkle: #ffffff;
   --ura-cmp-glass-blur: 24px;
   --ura-cmp-glass-saturation: 120%;
 

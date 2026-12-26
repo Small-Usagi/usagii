@@ -13,11 +13,13 @@ import { AppError, AppRouter } from '../src/app/router';
 import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
+import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';
 import type { DurableChatLifecycle } from '../src/turns/durable-chat';
 
 function memoryWorker(): AppStoreWorker {
   const db = new Database(':memory:');
   m0040AppSettings.up(db);
+  m0042NewSessionDrafts.up(db);
   const store = createAppStore(db);
   return {
     async appOp<T>(method: string, input?: unknown): Promise<T> {

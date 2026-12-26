@@ -16,11 +16,11 @@ import {
   wcagContrastRatio,
 } from '@usagii/shared';
 import { GLASS_EFFECTS } from '../../shared/src/theme-tokens';
+import { readStyles } from './helpers/read-styles';
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(TEST_DIR, '..');
 const TOKENS_CSS_PATH = join(UI_ROOT, 'src', 'styles', 'tokens.css');
-const INDEX_CSS_PATH = join(UI_ROOT, 'src', 'styles', 'index.css');
 // Tracked snapshot of the approved values from the local-only docs/design/mocks/tokens.html.
 const APPROVED_TOKENS_PATH = join(TEST_DIR, 'fixtures', 'approved-tokens.css');
 
@@ -890,7 +890,7 @@ describe('typography, CJK locale stacks and zero bundled fonts (R8)', () => {
 
   test('no @font-face declarations, font URLs or packaged font files exist in UI src/public', () => {
     const tokensCss = readFileSync(TOKENS_CSS_PATH, 'utf8');
-    const indexCss = readFileSync(INDEX_CSS_PATH, 'utf8');
+    const indexCss = readStyles();
     const combined = `${tokensCss}\n${indexCss}`;
 
     expect(combined).not.toMatch(/@font-face\b/i);
@@ -904,7 +904,7 @@ describe('typography, CJK locale stacks and zero bundled fonts (R8)', () => {
 
 describe('Tailwind v4 @theme inline alias bijection and compiled utilities (R4)', () => {
   test('index.css imports theme + utilities without preflight and defines 1:1 @theme inline aliases', () => {
-    const parsed = parseStylesheet(readFileSync(INDEX_CSS_PATH, 'utf8'));
+    const parsed = parseStylesheet(readStyles());
 
     const imports = parsed.atStatements.filter((stmt) => stmt.startsWith('@import'));
     expect(imports.some((stmt) => /tailwindcss\/theme(?:\.css)?/.test(stmt))).toBe(true);

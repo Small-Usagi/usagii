@@ -1,0 +1,1525 @@
+.ura-action-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-action-row:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-action-row:active:not(:disabled) {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-action-row:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-action-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-action-row-compact {
+  padding: 2px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-action-row {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-action-row {
+  transition: none;
+}
+
+.ura-thread-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-status-dot[data-status="idle"] {
+  background: var(--ura-fg-disabled);
+}
+
+.ura-thread-status-dot[data-status="running"] {
+  background: var(--ura-status-info-fg);
+}
+
+.ura-thread-status-dot[data-status="needs_input"],
+.ura-thread-status-dot[data-status="needs_review"] {
+  background: var(--ura-safety-warning-fg);
+}
+
+/* Clipboard error offer above the composer: one pill plus its dismiss button. */
+.ura-clipboard-error-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  padding-bottom: var(--ura-space-2);
+  animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
+}
+
+.ura-user-steer-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ura-space-1);
+}
+
+.ura-user-bubble-steer {
+  background: color-mix(in srgb, var(--ura-accent-subtle) 52%, transparent);
+  border: var(--ura-hairline) dashed color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+}
+
+.ura-steer-meta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* CollapsibleCard variant="inline" — harmonized with Thought & Tool Calls (transparent at rest, 4px inset pill) */
+.ura-collapsible-inline {
+  width: 100%;
+  border-radius: var(--ura-radius-panel);
+  border: var(--ura-hairline) solid transparent;
+  background: transparent;
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-collapsible-inline[data-open="true"] {
+  background: var(--ura-bg-surface);
+  border-color: var(--ura-border-subtle);
+}
+
+.ura-collapsible-inline[data-open="false"] .ura-collapsible-inline-hdr:hover {
+  background: var(--ura-bg-surface);
+}
+
+.ura-collapsible-inline-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  width: calc(100% - 8px);
+  margin: 4px;
+  min-block-size: 36px;
+  padding: 0 12px;
+  border-radius: var(--ura-radius-control);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-collapsible-inline-hdr:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-collapsible-inline-body {
+  border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding: 8px 12px 12px;
+}
+
+.ura-subagent-title-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ura-subagent-progress-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.ura-subagent-status-label {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-detail-size);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-subagent-status-label[data-subagent-status="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-subagent-status-label[data-subagent-status="cancelled"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-subagent-segs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: 42px;
+}
+
+.ura-subagent-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-subagent-seg[data-step-status="completed"] {
+  background: var(--ura-status-success-fg);
+}
+
+.ura-subagent-seg[data-step-status="running"] {
+  background: var(--ura-accent-solid);
+}
+
+.ura-subagent-seg[data-step-status="failed"] {
+  background: var(--ura-safety-error-fg);
+}
+
+.ura-subagent-pill-text {
+  font-weight: 400;
+  color: var(--ura-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-subagent-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  padding-top: var(--ura-space-1);
+}
+
+.ura-subagent-roadmap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-subagent-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2_5, 10px);
+  padding: 6px 8px;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  border: 0;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-subagent-step-row[data-step-status="running"] {
+  background: var(--ura-accent-subtle);
+}
+
+.ura-subagent-step-dot {
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+  margin-top: 2px;
+  border-radius: var(--ura-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-subagent-step-dot-completed {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-subagent-step-dot-running {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  box-shadow: inset 0 0 0 2px var(--ura-accent-solid);
+}
+
+.ura-subagent-step-dot-failed {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-subagent-step-dot-skipped,
+.ura-subagent-step-dot-pending {
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-muted);
+}
+
+.ura-subagent-step-spinner {
+  margin-top: 2px;
+}
+
+.ura-subagent-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-subagent-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-subagent-step-counter {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+}
+
+.ura-subagent-step-label {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-subagent-step-meta {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-accent-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-subagent-step-summary {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-subagent-envelope {
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: 8px;
+  background: var(--ura-bg-surface);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-subagent-envelope-heading {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-subagent-envelope-body {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+}
+
+/* ===================================================================== */
+/* SUBAGENT INSPECTOR WORKER CARDS & RIGHT SPLIT SIDE CHAT PANE          */
+/* ===================================================================== */
+
+.ura-sa-worker-shell {
+  position: relative;
+  border-radius: 13px;
+  background: var(--ura-bg-elevated);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  overflow: hidden;
+  transition:
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sa-worker-shell[data-status="needs_you"] {
+  border-color: color-mix(in srgb, var(--ura-safety-warning-border) 60%, var(--ura-border-subtle));
+}
+
+.ura-sa-worker-shell[data-status="failed"] {
+  border-color: color-mix(in srgb, var(--ura-safety-error-border) 55%, var(--ura-border-subtle));
+}
+
+.ura-sa-worker-shell[data-collapsed="true"]:hover {
+  border-color: color-mix(in srgb, var(--ura-border-strong) 45%, var(--ura-border-subtle));
+}
+
+.ura-sa-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: 10px 11px;
+}
+
+.ura-sa-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-sa-ident {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-sa-vendor-box {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-name-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.ura-sa-role {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-heading-weight);
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-sa-subline {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-sa-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-sa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--ura-radius-pill);
+  font-size: 10.5px;
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-sa-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--ura-radius-pill);
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.ura-sa-badge[data-status="running"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
+}
+
+.ura-sa-badge[data-status="running"] .ura-sa-badge-dot {
+  animation: ura-sa-dot-pulse 1.5s ease-in-out infinite;
+}
+
+.ura-sa-badge[data-status="needs_you"] {
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-sa-badge[data-dot-only="true"] {
+  width: 20px;
+  padding: 0;
+  justify-content: center;
+}
+
+.ura-sa-badge[data-dot-only="true"] .ura-sa-badge-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.ura-sa-badge[data-status="needs_you"] .ura-sa-badge-dot {
+  animation: ura-sa-dot-pulse 1.15s ease-in-out infinite;
+}
+
+.ura-sa-badge[data-status="completed"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-badge[data-status="failed"],
+.ura-sa-badge[data-status="cancelled"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+@keyframes ura-sa-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+/* Recessed active step well */
+.ura-sa-well {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: 6px 10px 6px 6px;
+  border-radius: 9px;
+  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  height: 36px;
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-sa-well[data-status="needs_you"] {
+  border-color: color-mix(in srgb, var(--ura-safety-warning-border) 48%, transparent);
+}
+
+.ura-sa-well[data-status="failed"],
+.ura-sa-well[data-status="cancelled"] {
+  border-color: color-mix(in srgb, var(--ura-safety-error-border) 48%, transparent);
+}
+
+.ura-sa-well-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  overflow: hidden;
+}
+
+/* One line of the well; a new line reels in from below while the old one leaves upward. */
+.ura-sa-well-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-sa-well-code {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ura-sa-tool-sq {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-tool-sq[data-status="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-tool-sq[data-status="needs_you"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-sa-tool-sq[data-status="failed"],
+.ura-sa-tool-sq[data-status="cancelled"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-sa-well-text {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ura-sa-well-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+}
+
+/* Zero-shift 5px proportional segmented progress bar */
+.ura-sa-seg-track {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 14px;
+}
+
+.ura-sa-seg-hit {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  flex-grow: var(--ura-sa-seg-weight, 1);
+  will-change: flex-grow;
+  transition: flex-grow 420ms var(--ura-ease-expo-out);
+}
+
+/* The active step's width is set every frame, so a transition would only make it lag behind. */
+.ura-sa-seg-hit[data-state="running"],
+.ura-sa-seg-hit[data-state="needs_you"] {
+  transition: none;
+}
+
+.ura-sa-seg-hit > .ura-action-row {
+  height: 14px;
+  min-height: 14px;
+  padding: 0;
+  background: transparent;
+}
+
+.ura-sa-seg-hit > .ura-action-row:hover,
+.ura-sa-seg-hit > .ura-action-row:active {
+  background: transparent;
+}
+
+/* Pending segments are inert progress marks, not unavailable actions. */
+.ura-sa-seg-hit > .ura-action-row:disabled {
+  cursor: default;
+}
+
+.ura-sa-seg-bar {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sa-seg-track:has(.ura-sa-seg-hit[data-interactive="true"]:hover)
+  .ura-sa-seg-hit:not(:hover)
+  .ura-sa-seg-bar,
+.ura-sa-seg-track:has(.ura-sa-seg-hit[data-inspected="true"])
+  .ura-sa-seg-hit:not([data-inspected="true"])
+  .ura-sa-seg-bar {
+  opacity: 0.45;
+}
+
+.ura-sa-seg-hit[data-state="completed"] .ura-sa-seg-bar {
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
+}
+
+.ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar,
+.ura-sa-seg-hit[data-inspected="true"][data-state="completed"] .ura-sa-seg-bar {
+  background: color-mix(in srgb, var(--ura-fg-primary) 50%, transparent);
+}
+
+/* When the run finishes, the segments turn green one after another, left to right. */
+.ura-sa-seg-hit[data-finished="true"] .ura-sa-seg-bar {
+  transition:
+    background-color 360ms var(--ura-ease-expo-out) calc(var(--ura-sa-seg-i, 0) * 45ms),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sa-seg-hit[data-state="completed"][data-finished="true"] .ura-sa-seg-bar {
+  background: color-mix(
+    in srgb,
+    var(--ura-status-success-border) 62%,
+    var(--ura-element-fill-hover)
+  );
+}
+
+.ura-sa-seg-hit[data-interactive="true"][data-state="completed"][data-finished="true"]:hover
+  .ura-sa-seg-bar {
+  background: var(--ura-status-success-border);
+}
+
+.ura-sa-seg-hit[data-state="failed"] .ura-sa-seg-bar {
+  background: var(--ura-safety-error-border);
+}
+
+/* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
+/* Stop: a quiet ghost button with a filled square, its text lined up with the card's left edge;
+   it only turns red on hover, so a running card doesn't shout. */
+.ura-sa-foot-left > [data-variant="ghost"] {
+  margin-inline-start: -6px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-stop-glyph {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.ura-sa-foot-left > [data-variant="ghost"]:hover,
+.ura-sa-foot-left > [data-variant="ghost"]:focus-visible {
+  color: var(--ura-safety-error-fg);
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 10%, transparent);
+}
+
+/* The tool word in the current-step box, bold like the chat's tool call rows (.ura-tool-row-verb). */
+.ura-sa-well-verb {
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sa-drop-ghost {
+  position: absolute;
+  left: var(--ura-sa-drop-left);
+  top: var(--ura-sa-drop-top);
+  width: var(--ura-sa-drop-w);
+  height: var(--ura-sa-drop-h);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ura-sa-drop-ghost[data-state="failed"] {
+  background: var(--ura-safety-error-border);
+}
+
+.ura-sa-seg-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-status-info-border);
+  /* Only the active segment shows its fill; its width, not its fill, shows how long it has run.
+     When the step finishes the fill fades out, so the colour eases into the finished grey. */
+  opacity: 0;
+  transition:
+    opacity 420ms var(--ura-ease-expo-out),
+    background-color 220ms var(--ura-ease-expo-out);
+}
+
+.ura-sa-seg-hit[data-state="running"] .ura-sa-seg-fill,
+.ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {
+  opacity: 1;
+}
+
+/* Waiting on the user: the segment breathes instead of sweeping. */
+.ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {
+  background: var(--ura-safety-warning-border);
+  animation: ura-sa-seg-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes ura-sa-seg-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.ura-sa-seg-hit[data-state="running"] .ura-sa-seg-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* A narrow glint that moves at the same pace whatever the segment's width, with a pause between passes. */
+  background: linear-gradient(
+      90deg,
+      transparent 0,
+      color-mix(in srgb, var(--ura-bg-elevated) 60%, transparent) 24px,
+      transparent 48px
+    )
+    no-repeat;
+  background-size: 48px 100%;
+  animation: ura-sa-bar-gleam 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes ura-sa-bar-gleam {
+  0% {
+    background-position: -48px 0;
+  }
+  70%,
+  100% {
+    background-position: calc(100% + 48px) 0;
+  }
+}
+
+/* Flush-left step rows (8px radius) */
+.ura-sa-steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-sa-step-item {
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+/* Room between the icon, the duration and the edge of the hover highlight. */
+.ura-sa-step-item > .ura-action-row-compact {
+  padding: 3px 8px 3px 6px;
+}
+
+.ura-sa-step-item[data-age="1"] {
+  opacity: 0.78;
+}
+
+.ura-sa-step-item[data-age="2"] {
+  opacity: 0.56;
+}
+
+.ura-sa-step-item:hover,
+.ura-sa-step-item[data-inspected="true"] {
+  opacity: 1;
+}
+
+/* The step the popover shows, whether opened from its row or its bar, reads as hovered. */
+.ura-sa-step-item[data-inspected="true"] .ura-action-row {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-sa-step-row-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.ura-sa-step-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-sa-step-ic {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-step-item[data-age="0"] .ura-sa-step-ic {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sa-step-label {
+  font-size: 11.5px;
+  color: var(--ura-fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  text-align: left;
+}
+
+.ura-sa-step-item[data-age="0"] .ura-sa-step-label {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-sa-step-dur {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+}
+
+/* Card footer */
+.ura-sa-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.ura-sa-foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-sa-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ura-sa-frac {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-gate-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+
+/* Key hint inside the Decline / Allow buttons (Esc, Return). */
+.ura-sa-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--ura-font-code);
+  font-size: 10px;
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  background: color-mix(in srgb, var(--ura-fg-primary) 8%, transparent);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-gate-split > :last-child .ura-sa-kbd {
+  background: rgb(25 20 8 / 16%);
+  color: inherit;
+}
+
+/* Compact collapsed worker tile (<=4 chip slots + right-aligned +N pill) */
+.ura-sa-compact-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+}
+
+/* Card header and collapsed row: one full-size toggle button sits under the content, so a
+   click anywhere on the row opens or closes the card. Words and marks let clicks through;
+   the side chat button and the step chips stay above it. */
+[data-row-toggle="true"] {
+  position: relative;
+}
+
+.ura-sa-row-toggle {
+  position: absolute;
+  inset: -3px -4px;
+  z-index: 0;
+}
+
+.ura-sa-row-toggle > .ura-action-row {
+  padding: 0;
+  min-height: 0;
+}
+
+[data-row-toggle="true"] > :not(.ura-sa-row-toggle) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+[data-row-toggle="true"] .ura-sa-chip-strip,
+[data-row-toggle="true"] .ura-sa-top-right button,
+[data-row-toggle="true"] .ura-sa-badge[data-dot-only="true"] {
+  pointer-events: auto;
+}
+
+.ura-sa-compact-body > .ura-sa-compact-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-sa-compact-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ura-sa-compact-vendor {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--ura-bg-subtle);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-compact-name {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Collapsed tile chips sit in an overlapping stack and fan out while the pointer or focus is on them.
+   Each chip has an opaque backing and a ring in the card colour so the overlap reads cleanly. */
+.ura-sa-chip-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+  padding: 2px;
+}
+
+.ura-sa-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 1.5px var(--ura-bg-elevated);
+  transition:
+    margin-left 260ms var(--ura-ease-expo-out),
+    transform 200ms var(--ura-ease-expo-out);
+}
+
+.ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: -5px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap + .ura-sa-chip-wrap,
+.ura-sa-chip-strip:focus-within > .ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: 3px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap:hover,
+.ura-sa-chip-strip > .ura-sa-chip-wrap:focus-within {
+  z-index: 1;
+  transform: translateY(-1px);
+}
+
+.ura-sa-chip-wrap > .ura-action-row {
+  width: auto;
+  padding: 0;
+  min-height: 19px;
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-sa-mini-chip-inner {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  border: var(--ura-hairline) solid transparent;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+  display: grid;
+  place-items: center;
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sa-mini-chip-inner[data-state="pending"] {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+}
+
+.ura-sa-mini-chip-inner[data-state="running"] {
+  color: var(--ura-status-info-fg);
+  background: var(--ura-status-info-bg);
+}
+
+.ura-sa-mini-chip-inner[data-state="needs_you"] {
+  color: var(--ura-safety-warning-fg);
+  background: var(--ura-safety-warning-bg);
+}
+
+.ura-sa-mini-chip-inner[data-state="failed"] {
+  color: var(--ura-safety-error-fg);
+  background: var(--ura-safety-error-bg);
+}
+
+.ura-sa-mini-overflow-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+  font-size: 10px;
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.ura-sa-compact-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ura-sa-dot-only {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-sa-dot-only[data-status="running"] {
+  background: var(--ura-status-info-border);
+  animation: ura-sa-dot-pulse 1.5s ease-in-out infinite;
+}
+
+.ura-sa-dot-only[data-status="needs_you"] {
+  background: var(--ura-safety-warning-border);
+  animation: ura-sa-dot-pulse 1.15s ease-in-out infinite;
+}
+
+.ura-sa-dot-only[data-status="completed"] {
+  background: var(--ura-status-success-border);
+}
+
+.ura-sa-dot-only[data-status="failed"],
+.ura-sa-dot-only[data-status="cancelled"] {
+  background: var(--ura-safety-error-border);
+}
+
+/* Left-anchored step & overflow inspection GlassPopover: tight padding, one head row, plain list rows */
+.ura-sa-step-popover-body {
+  width: max-content;
+  min-width: 180px;
+  max-width: 280px;
+  white-space: normal;
+}
+
+.ura-sa-pop-step,
+.ura-sa-pop-overflow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ura-sa-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ura-sa-pop-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sa-pop-meta {
+  font-size: 10.5px;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-sa-pop-summary {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sa-pop-code {
+  margin-top: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--ura-bg-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Step detail card: header with the state on the right, this step's slice of the run, a facts line,
+   then the summary and target. Its own padding sits inside the compact popover padding. */
+.ura-sa-pop-step {
+  width: 272px;
+  max-width: 100%;
+  gap: 10px;
+  padding: 4px 4px 2px;
+}
+
+.ura-sa-pop-ident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ura-sa-pop-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-pop-ident-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-sa-pop-source {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-sa-pop-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ura-sa-pop-state[data-tone="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-pop-state[data-tone="running"] {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-state[data-tone="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-sa-pop-track {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.ura-sa-pop-track-seg {
+  flex: var(--ura-sa-pop-grow, 1) 1 0;
+  min-width: 3px;
+  border-radius: 999px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-sa-pop-track-seg[data-current="true"] {
+  background: var(--ura-fg-secondary);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="running"] {
+  background: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="failed"] {
+  background: var(--ura-safety-error-fg);
+}
+
+/* One line of figures: label muted, value in full colour. */
+.ura-sa-pop-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.ura-sa-pop-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ura-sa-pop-facts dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-facts dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+}
+
+.ura-sa-pop-step > .ura-sa-pop-summary {
+  padding-top: 8px;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ura-sa-pop-step > .ura-sa-pop-code {
+  margin-top: 0;
+  padding: 6px 9px;
+}
+
+.ura-sa-pop-overflow-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 168px;
+  overflow-y: auto;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding-top: 2px;
+}
+
+.ura-sa-pop-overflow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 22px;
+  font-size: 11.5px;
+}
+
+.ura-sa-pop-overflow-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sa-pop-overflow-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Right Split Subagent Side Chat Pane */
+.ura-sa-sidechat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-sa-sidechat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-5);
+  text-align: center;
+}
+
+.ura-sa-sidechat-empty-text {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-sidechat-switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: 0;
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  overflow-x: auto;
+}
+
+.ura-sa-sidechat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-sa-sidechat-progress {
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Subagent side pane: bottom bar where a composer would sit. A subagent takes no messages, so the
+   bar says why and holds Stop / Retry on the right; a waiting permission sits just above it. */
+.ura-sa-sidechat-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3) 14px;
+}
+
+.ura-sa-sidechat-readonly {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-height: 44px;
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-sidechat-readonly-copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ura-chat-meta-size);
+  line-height: 1.4;
+}
+
+.ura-sa-sidechat-readonly-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-sa-sc-approval {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-radius: 12px;
+  background: var(--ura-safety-warning-bg);
+  border: var(--ura-hairline) solid var(--ura-safety-warning-border);
+}
+
+.ura-sa-sc-approval-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-sa-sc-approval-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-sa-sc-approval-title {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sa-sc-approval-key {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  word-break: break-word;
+}
+
+.ura-sa-sc-event-target {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  background: var(--ura-bg-subtle);
+  padding: 4px 7px;
+  border-radius: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-sa-sc-event-summary {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ura-fg-secondary);
+}

@@ -11,6 +11,7 @@ import {
   OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
   PROTOCOL_VERSION,
+  PROVIDERS_WITHOUT_KEY_CHECK,
   type ProviderRecord,
   type ProviderTestResult,
 } from '@usagii/shared';
@@ -21,6 +22,7 @@ import {
   probeInstalledHarnesses,
 } from '../acp/probe';
 import type { HarnessRegistry } from '../acp/registry';
+import type { WslHarnesses } from '../acp/wsl-harnesses';
 import { OPENROUTER_MODEL } from '../adapters/openrouter/adapter';
 import type { LocalCache } from '../cache/local-cache';
 import { DbError } from '../db/errors';
@@ -124,6 +126,20 @@ const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapt
   junie: 'acp',
   blackbox: 'acp',
   'deepseek-harness': 'acp',
+  'mimo-code': 'acp',
+  perch: 'acp',
+  fx: 'acp',
+  'muse-code': 'acp',
+  autohand: 'acp',
+  'crow-cli': 'acp',
+  'glm-acp-agent': 'acp',
+  'minimax-code': 'acp',
+  'gitlab-duo': 'acp',
+  bob: 'acp',
+  deepagents: 'acp',
+  poolside: 'acp',
+  vtcode: 'acp',
+  stakpak: 'acp',
 };
 
 export interface ProviderTestFetchResponse {
@@ -218,7 +234,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
 
 /**
  * Coordinates M6 SQLite provider/model registry persistence, explicit authenticated
- * model discovery, and 29-target official harness binary certification probing.
+ * model discovery, and 43-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
  * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
@@ -242,6 +258,7 @@ export class ProviderRegistryService {
   private readonly localCache?: LocalCache;
   private readonly planAccess: PlanAccessService;
   private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
+  private readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -258,6 +275,7 @@ export class ProviderRegistryService {
     /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
     readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
+    readonly wslHarnesses?: Pick<WslHarnesses, 'check' | 'checkedPlans'>;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -271,6 +289,7 @@ export class ProviderRegistryService {
     this.now = options.now ?? Date.now;
     this.localCache = options.localCache;
     this.harnessModels = options.harnessModels;
+    this.wslHarnesses = options.wslHarnesses;
     this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
   }
 
@@ -295,8 +314,9 @@ export class ProviderRegistryService {
         updatedAt: this.now(),
       });
     }
-    // Not awaited: new models arrive as an event.
+    // Not awaited: new models, and what is inside WSL, arrive as an event.
     this.harnessModels?.refresh();
+    void this.wslHarnesses?.check(true);
     return this.buildHarnessRoster(outcomes.map((o) => o.harnessId));
   }
 
@@ -376,7 +396,13 @@ export class ProviderRegistryService {
     const useWiths = [...new Set(rawBindings)];
     const manifests = this.registry.list();
     for (const binding of useWiths) {
-      if (!isBindingSupported(manifests, input.apiStyle, binding)) {
+      if (
+        !isBindingSupported(
+          manifests,
+          { providerId: input.providerId ?? '', apiStyle: input.apiStyle },
+          binding,
+        )
+      ) {
         throw new ProviderServiceError('unsupported_binding');
       }
     }
@@ -447,6 +473,7 @@ export class ProviderRegistryService {
       !isOpenRouter &&
       (target.accessMode === 'cloud_iam_unavailable' ||
         target.accessMode === 'subscription' ||
+        PROVIDERS_WITHOUT_KEY_CHECK.has(id) ||
         !target.available)
     ) {
       return testFailure(id, 'unsupported', null);
@@ -561,8 +588,34 @@ export class ProviderRegistryService {
 
   private async planAccessReply(id: string, refresh: boolean): Promise<Message> {
     await this.registry.checked();
-    const access = await this.planAccess.list(await this.listProviders(), { refresh });
-    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access } };
+    const providers = await this.listProviders();
+    const [access, ...distros] = await Promise.all([
+      this.planAccess.list(providers, { refresh }),
+      ...(this.wslHarnesses?.checkedPlans() ?? []).map(async ({ plans, ...place }) => ({
+        place,
+        access: await plans.list(providers, { refresh }),
+      })),
+    ]);
+    const inWsl = (providerId: string, harnessId: string) =>
+      distros.flatMap(({ place, access: there }) => {
+        const found = there
+          .find((plan) => plan.providerId === providerId)
+          ?.harnesses.find((harness) => harness.harnessId === harnessId);
+        if (!found) return [];
+        const { installed, signIn, models } = found;
+        return [{ ...place, installed, signIn, models }];
+      });
+    const merged =
+      distros.length === 0
+        ? access
+        : access.map((plan) => ({
+            ...plan,
+            harnesses: plan.harnesses.map((harness) => ({
+              ...harness,
+              wsl: inWsl(plan.providerId, harness.harnessId).slice(0, 16),
+            })),
+          }));
+    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access: merged } };
   }
 
   private async dispatch(msg: ProviderInboundMessage): Promise<Message> {
@@ -639,7 +692,13 @@ export class ProviderRegistryService {
             }
             continue;
           }
-          if (!isBindingSupported(manifests, effectiveStyle, binding)) {
+          if (
+            !isBindingSupported(
+              manifests,
+              { providerId: target.providerId, apiStyle: effectiveStyle },
+              binding,
+            )
+          ) {
             throw new ProviderServiceError('unsupported_binding');
           }
         }

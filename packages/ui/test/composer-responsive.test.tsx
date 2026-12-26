@@ -3,10 +3,11 @@ import { fireEvent, render, within } from '@solidjs/testing-library';
 import { Composer } from '../src/components/chat/Composer';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
+import { readStyles } from './helpers/read-styles';
 
 test('the composer and both toolbar groups use a single row at every width', async () => {
   // The Bun DOM does not perform layout or evaluate container queries.
-  const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+  const css = readStyles();
   for (const group of ['toolbar', 'actions', 'controls']) {
     const rule = css.match(new RegExp(`\\.ura-chat-composer-${group} \\{([^}]+)\\}`))?.[1];
     expect(rule).toContain('display: flex;');

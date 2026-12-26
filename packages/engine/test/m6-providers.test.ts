@@ -28,7 +28,7 @@ function providerById(id: string): ProviderRecord {
   return found;
 }
 
-describe('M6 discovery, telemetry, fallback, and 29-target roster service', () => {
+describe('M6 discovery, telemetry, fallback, and 43-target roster service', () => {
   test('OpenRouter discovery updates reasoning capability from supported parameters', async () => {
     const existing = await fetchProviderModels(providerById('openrouter'), {
       getCredential: () => 'sk-or-test',
@@ -335,7 +335,7 @@ describe('M6 discovery, telemetry, fallback, and 29-target roster service', () =
     expect(consented.nextRouteKey).toBe(crossBilling.route.routeId);
   });
 
-  test('probes all 29 official targets honestly and persists custom providers & model flags in SQLite v8', async () => {
+  test('probes all 32 official targets honestly and persists custom providers & model flags in SQLite v8', async () => {
     const worker = new SqliteWorkerClient();
     const registry = new HarnessRegistry();
     await worker.open(join(dir, 'roster.db'));
@@ -392,7 +392,7 @@ describe('M6 discovery, telemetry, fallback, and 29-target roster service', () =
         runVersion: async (p) => (p.includes('opencode') ? 'opencode 2.3.2' : 'claude 2.1.0'),
         checkAuth: async () => 'authenticated',
       });
-      expect(probed).toHaveLength(29);
+      expect(probed).toHaveLength(43);
       expect(probed.find((o) => o.harnessId === 'opencode')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.blocker).toBeNull();
@@ -467,8 +467,8 @@ describe('M6 discovery, telemetry, fallback, and 29-target roster service', () =
       });
       expect(rosterMsg.type).toBe('provider.roster');
       if (rosterMsg.type === 'provider.roster') {
-        expect(rosterMsg.payload.providers).toHaveLength(21);
-        expect(rosterMsg.payload.harnesses).toHaveLength(29);
+        expect(rosterMsg.payload.providers).toHaveLength(31);
+        expect(rosterMsg.payload.harnesses).toHaveLength(43);
         const orRoute = rosterMsg.payload.models.find(
           (m) => m.routeId === makeModelRouteId('direct-api', 'openrouter', 'gpt-4.1-mini'),
         );

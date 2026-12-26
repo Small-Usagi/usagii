@@ -1,0 +1,403 @@
+/* <InlineAlert variant="docked" />: a quiet tab attached to the top edge of the next surface. */
+.ura-inline-alert-docked {
+  padding: var(--ura-space-1) var(--ura-space-2) var(--ura-space-1) var(--ura-space-3);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-bottom: 0;
+  border-radius: var(--ura-radius-control) var(--ura-radius-control) 0 0;
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-secondary);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-inline-alert-docked[data-tone="warning"] {
+  --ura-inline-alert-icon: var(--ura-safety-warning-fg);
+}
+
+.ura-inline-alert-docked[data-tone="error"] {
+  --ura-inline-alert-icon: var(--ura-safety-error-fg);
+}
+
+.ura-inline-alert-docked[data-variant="docked"] > svg,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ura-inline-alert-icon);
+}
+
+/* Tone-matched trailing action buttons inside InlineAlert */
+.ura-inline-alert[data-tone="error"] .ura-inline-alert-action button:not(:disabled) {
+  color: var(--ura-safety-error-fg);
+  background-color: color-mix(in srgb, var(--ura-safety-error-fg) 12%, transparent);
+  box-shadow: none;
+}
+
+.ura-inline-alert[data-tone="error"] .ura-inline-alert-action button:not(:disabled):hover {
+  background-color: var(--ura-safety-error-solid);
+  color: var(--ura-safety-error-on-solid);
+}
+
+.ura-inline-alert[data-tone="warning"] .ura-inline-alert-action button:not(:disabled) {
+  color: var(--ura-safety-warning-fg);
+  background-color: color-mix(in srgb, var(--ura-safety-warning-fg) 14%, transparent);
+  box-shadow: none;
+}
+
+.ura-inline-alert[data-tone="warning"] .ura-inline-alert-action button:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--ura-safety-warning-fg) 24%, transparent);
+}
+
+/* <ComposerPlanDock />: the plan, docked as a tab on the composer's top edge. Collapsed it is one header row naming
+   the step in progress; open it lists the steps and, when the plan waits on the person, Approve / Adjust / Decline.
+   Its corner is the shell's corner less the inset, so the two curves run parallel. */
+.ura-cmp-plan-dock {
+  --ura-cmp-plan-pad: 3px;
+  --ura-cmp-plan-radius: calc(var(--ura-radius-panel) - var(--ura-space-1));
+  position: relative;
+  margin-block-end: calc(var(--ura-cmp-hairline) * -1);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-block-end: 0;
+  border-radius: var(--ura-cmp-plan-radius) var(--ura-cmp-plan-radius) 0 0;
+  background: var(--ura-bg-surface);
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-plan-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  inline-size: calc(100% - var(--ura-cmp-plan-pad) * 2);
+  margin: var(--ura-cmp-plan-pad);
+  block-size: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-plan-radius) - var(--ura-cmp-plan-pad));
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-weight: var(--ura-label-weight);
+  text-align: start;
+  cursor: pointer;
+  min-inline-size: 0;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-plan-head:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-plan-head:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: -2px;
+}
+
+.ura-cmp-plan-label {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-label,
+.ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-icon {
+  color: var(--ura-accent-fg);
+}
+
+.ura-cmp-plan-count {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-plan-chevron {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-cmp-plan-head[aria-expanded="true"] .ura-cmp-plan-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-cmp-plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: 0 var(--ura-cmp-plan-pad) var(--ura-space-2);
+}
+
+/* The plan list scrolls inside a <SmartScrollArea />; its viewport carries the height cap. */
+.ura-cmp-plan-scroll {
+  max-block-size: min(40vh, 240px);
+}
+
+.ura-cmp-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ura-cmp-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: calc(var(--ura-cmp-plan-radius) - var(--ura-cmp-plan-pad));
+}
+
+.ura-cmp-plan-row[data-status="in_progress"] {
+  background: var(--ura-accent-subtle);
+}
+
+.ura-cmp-plan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1_5);
+  padding-inline: var(--ura-space-2);
+}
+
+.ura-cmp-plan-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-2);
+}
+
+.ura-cmp-plan-adjust .ura-cmp-plan-actions {
+  padding-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-plan-dock,
+  .ura-cmp-plan-dock[data-live="true"] .ura-cmp-plan-label {
+    animation: none;
+  }
+}
+
+@keyframes ura-inline-alert-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-inline-alert-docked {
+    animation: none;
+  }
+}
+
+/* <QueuedFollowUpStrip />: queued follow-ups at the top of the composer box, above where you type. No header and
+   no fold: each prompt is one quiet dashed row, like the dashed steer bubble in the chat, with its icon actions
+   showing on hover or focus. It lives inside the shell, so it never stacks with the plan dock on its top edge. */
+.ura-cmp-queue {
+  margin: var(--ura-space-2) var(--ura-space-2) 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  max-block-size: calc(30px * 3 + var(--ura-space-1) * 2);
+  overflow-y: auto;
+}
+
+.ura-cmp-queue-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: 30px;
+  padding: 0 var(--ura-space-1) 0 var(--ura-space-2_5);
+  border: var(--ura-hairline) dashed var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  corner-shape: superellipse(1.35);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover,
+.ura-cmp-queue-row:focus-within {
+  background: var(--ura-element-fill-rest);
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-queue-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-queue-prompt {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmp-queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-queue-row:hover .ura-cmp-queue-actions,
+.ura-cmp-queue-row:focus-within .ura-cmp-queue-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ura-cmp-queue-actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-queue-row,
+  .ura-cmp-queue-actions {
+    transition: none;
+  }
+}
+
+/* Composer dock: inset so the docked tab reads as attached to the composer shell below it. */
+.ura-chat-composer-dock {
+  padding-inline: var(--ura-space-4);
+}
+
+.ura-chat-composer-note {
+  margin: 0;
+  padding-inline: var(--ura-space-4);
+  font-size: var(--ura-chat-meta-size);
+}
+
+.ura-chat-note-link {
+  color: var(--ura-accent-fg);
+  text-decoration: underline;
+  flex: none;
+  cursor: pointer;
+}
+
+.ura-switch-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  padding: 0 var(--ura-space-3) var(--ura-space-2);
+  font-size: var(--ura-chat-meta-size);
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
+}
+
+.ura-switch-pill-action {
+  appearance: none;
+  border: var(--ura-cmp-hairline) solid transparent;
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  border-radius: var(--ura-radius-pill);
+  padding: 2px var(--ura-space-2);
+  font: inherit;
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition:
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-switch-pill-action:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-subtle);
+  color: var(--ura-fg-primary);
+}
+
+.ura-switch-pill-action:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-switch-pill-action:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-chat-composer-toolbar {
+  --ura-cmp-pill-size: calc(var(--ura-space-6) + var(--ura-space-1));
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-3) calc(var(--ura-space-2) * 1.25);
+}
+
+.ura-chat-composer-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex: none;
+  gap: var(--ura-space-1);
+}
+
+.ura-chat-composer-settings {
+  display: flex;
+  gap: var(--ura-space-1);
+}
+
+.ura-chat-composer-overflow {
+  display: none;
+}
+
+.ura-chat-composer-mode {
+  display: flex;
+}
+
+.ura-chat-composer-attach button[aria-haspopup="menu"] {
+  width: calc(var(--ura-space-6) + var(--ura-space-1));
+  height: calc(var(--ura-space-6) + var(--ura-space-1));
+}
+
+.ura-chat-composer-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-inline-start: auto;
+  gap: calc(var(--ura-space-1) * 1.5);
+}
+
+.ura-chat-context-ring {
+  width: var(--ura-chat-context-size);
+  height: var(--ura-chat-context-size);
+}
+
+.ura-chat-send:disabled {
+  background: color-mix(in srgb, var(--ura-accent-solid) 72%, var(--ura-bg-elevated));
+  color: var(--ura-accent-on-solid);
+}

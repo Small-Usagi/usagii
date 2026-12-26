@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import type { ProfileList, ProjectRecord, SettingsGroup } from '@usagii/shared';
-import { stopAccountPrograms } from '../profiles/harness-accounts';
+import { removeWslAccounts, stopAccountPrograms } from '../profiles/harness-accounts';
 import type { ProfileCatalog } from '../profiles/profile-catalog';
 import { ProfileSwitcher, type ProfileSwitcherDeps } from '../profiles/profile-switcher';
 import { reloadSettingsGroup, type SharedSettings } from '../profiles/shared-settings';
@@ -66,6 +66,7 @@ export function attachProfiles(
     catalog.requireDeletable(id);
     if (switcher.waitingFor === id) switcher.cancel();
     await stopAccountPrograms(dirname(catalog.dbPath(id)));
+    await removeWslAccounts(id, dirname(catalog.dbPath(id)));
     await deps.forget(id);
     await catalog.delete(id);
     changed();

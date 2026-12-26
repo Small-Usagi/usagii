@@ -6,6 +6,7 @@ import { checkHarnessesAtStart } from './acp/custom-harnesses';
 import { HarnessModels } from './acp/harness-models';
 import { rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
+import { WslHarnesses } from './acp/wsl-harnesses';
 import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
@@ -245,6 +246,11 @@ async function main(): Promise<void> {
       secrets,
       projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
     });
+    const wslHarnesses = new WslHarnesses({
+      registry,
+      projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
+    });
+    wslHarnesses.onChange = () => appRouter.emit('harnesses.wslChanged', {});
     const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
     const host = new HostBridge(appRouter);
     const computerUse = new ComputerUseService({
@@ -321,9 +327,11 @@ async function main(): Promise<void> {
       blobStore,
       // Unfinished legacy rewind roots outlive a restart, so admission still sees them.
       legacyRewindRootsPath: join(dirname(path), 'legacy-rewind-roots.json'),
+      endpointFolder: join(dirname(path), 'harness-settings'),
       principalId,
       profileId,
       registry,
+      wslHarnesses,
       keyStore,
       planAccess,
       localCache,
@@ -353,6 +361,7 @@ async function main(): Promise<void> {
       localCache,
       planAccess,
       harnessModels,
+      wslHarnesses,
     });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });

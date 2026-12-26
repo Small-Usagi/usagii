@@ -403,8 +403,9 @@ export const EN_CATALOG = {
   'chat.threads.removalCancel': 'Cancel',
   'chat.threads.deleteFailed': "The session couldn't be deleted. Stop it first if it's running.",
   'chat.threads.removeProjectFailed': "The project couldn't be removed.",
+  'chat.threads.draft': 'Draft',
   'chat.threads.projectDraftKept':
-    'Your unsent message for that project is kept until you close the app. Add the same folder again to see it.',
+    'Your unsent messages for that project are kept. Add the same folder again to see them.',
   'chat.threads.viewLabel': 'Show sessions',
   'chat.threads.viewActive': 'Active',
   'chat.threads.archiveEmpty': 'No archived sessions',
@@ -1367,6 +1368,8 @@ export const EN_CATALOG = {
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',
   'chat.error.planDisabled':
     'This harness runs on a plan that is switched off. Turn it on in Settings → Model providers.',
+  'chat.error.approvalsUnsupported':
+    'This harness runs its tools without asking first. Give the chat full access to use it.',
   'chat.error.harnessUnavailable':
     'The selected harness is unavailable. Choose another model or check the harness in Settings → Providers.',
   'providers.harnesses.heading': 'Official Harness Roster',

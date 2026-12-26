@@ -401,8 +401,8 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.removalCancel': '取消',
   'chat.threads.deleteFailed': '無法刪除此工作階段。如果它正在執行，請先停止。',
   'chat.threads.removeProjectFailed': '無法移除此專案。',
-  'chat.threads.projectDraftKept':
-    '此專案中未傳送的訊息會保留到關閉應用程式為止。再次新增同一資料夾即可看到。',
+  'chat.threads.draft': '草稿',
+  'chat.threads.projectDraftKept': '此專案中未傳送的訊息已保留。再次新增同一資料夾即可看到。',
   'chat.threads.viewLabel': '顯示工作階段',
   'chat.threads.viewActive': '使用中',
   'chat.threads.archiveEmpty': '沒有已封存的工作階段',
@@ -1331,6 +1331,8 @@ export const ZH_HANT_CATALOG = {
   'chat.error.keyRequired': '請在設定 → 提供者中設定 API 金鑰，再重新嘗試。',
   'chat.error.notFound': '所選端點或模型已無法使用。請檢查設定 → 提供者，或選擇其他模型。',
   'chat.error.planDisabled': '此執行器使用的方案已關閉。請在設定 → 模型提供者中開啟。',
+  'chat.error.approvalsUnsupported':
+    '此執行器會直接執行工具而不先詢問。請將對話權限設為完整存取後再使用。',
   'chat.error.harnessUnavailable':
     '所選執行器無法使用。請選擇其他模型，或在設定 → 提供者中檢查執行器。',
   'providers.harnesses.heading': '官方 CLI 認證名錄',

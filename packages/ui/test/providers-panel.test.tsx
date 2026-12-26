@@ -408,7 +408,7 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     session.dispose();
   });
 
-  // shortcut: 29-target roster re-probe is slow on Windows; increase only if this nears 60 s.
+  // shortcut: 31-target roster re-probe is slow on Windows; increase only if this nears 60 s.
   test('creates, edits inline with the sticky save bar, tests and deletes an endpoint', async () => {
     const fake = createFakeProviderIpc();
     const session = createProviderSession(fake.ipc);

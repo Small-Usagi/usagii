@@ -222,6 +222,45 @@ export function cutActivityAtThought(
   return out;
 }
 
+/** Neighbouring activity of one kind, drawn as one block. */
+export interface ActivityRun {
+  readonly kind: 'thought' | 'tool';
+  readonly items: readonly HydratedActivity[];
+  readonly startedAt?: number;
+  /** When the run was over; undefined while that is unknown. */
+  readonly endedAt?: number;
+}
+
+/**
+ * Splits a turn into blocks in the order things happened. A block is sealed once the other kind follows it: later
+ * thinking or tool calls start a new block, and only a tool call already in a block can still update there.
+ */
+export function groupActivityRuns(activity: readonly HydratedActivity[]): ActivityRun[] {
+  const groups: { kind: ActivityRun['kind']; items: HydratedActivity[] }[] = [];
+  for (const item of activity) {
+    // Blank thinking shows nothing, so it does not split a row of tool calls.
+    if (item.kind === 'thought' && !item.text.trim()) continue;
+    const last = groups.at(-1);
+    if (last?.kind === item.kind) last.items.push(item);
+    else groups.push({ kind: item.kind, items: [item] });
+  }
+  const firstTime = (items: readonly HydratedActivity[] | undefined) =>
+    items?.find((item) => item.createdAt !== undefined)?.createdAt;
+  return groups.map(({ kind, items }, index) => {
+    let updated: number | undefined;
+    for (const item of items) {
+      if (item.updatedAt !== undefined) updated = Math.max(updated ?? 0, item.updatedAt);
+    }
+    const next = firstTime(groups[index + 1]?.items);
+    return {
+      kind,
+      items,
+      startedAt: firstTime(items),
+      endedAt: kind === 'thought' ? (next ?? updated) : (updated ?? next),
+    };
+  });
+}
+
 export function mapThinkingSteps(
   activity: readonly HydratedActivity[],
   plan: readonly HydratedPlanEntry[],

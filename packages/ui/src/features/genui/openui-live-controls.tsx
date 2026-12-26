@@ -264,7 +264,7 @@ export const OpenUiProgressComponent = defineComponent({
       <div data-openui-progress="true" class="flex flex-col gap-1.5">
         <div class="flex items-baseline justify-between gap-2 text-caption">
           <span class="text-fg-primary font-medium">{ctx.props.label}</span>
-          <span class="text-fg-muted font-code">
+          <span class="text-fg-muted font-ui tabular-nums">
             {ctx.props.display !== undefined
               ? String(ctx.props.display)
               : `${Math.round(value())}%`}

@@ -11,7 +11,7 @@
 
 /** Where a group of SVG files was taken from, and under which license. */
 export interface IconUpstream {
-  readonly kind: 'lobe-icons' | 'orca';
+  readonly kind: 'lobe-icons' | 'orca' | 'acp-registry' | 'vendor';
   /** Human name used in `PROVENANCE.md`. */
   readonly name: string;
   /** Short owner name used in the license sentence of the trademark notice. */
@@ -25,8 +25,11 @@ export interface IconUpstream {
   readonly fetchedAt?: string;
   /** Path of the source file(s) inside the upstream repo. */
   readonly path: string;
-  /** SPDX license identifier. Full text lives in `./LICENSE`. */
-  readonly license: 'MIT';
+  /**
+   * SPDX license identifier. Full texts live in `./LICENSE` and `./LICENSE-APACHE-2.0`. `null`: the vendor's own mark from
+   * its website, published without a license and shown only to name its product.
+   */
+  readonly license: 'MIT' | 'Apache-2.0' | null;
   readonly copyright?: string;
 }
 
@@ -51,6 +54,49 @@ export const ORCA: IconUpstream = {
   commit: null,
   path: 'src/renderer/src/components/agent/icons/agent-icon-glyphs.tsx',
   license: 'MIT',
+};
+
+export const ACP_REGISTRY: IconUpstream = {
+  kind: 'acp-registry',
+  name: 'the ACP registry',
+  shortName: 'ACP registry',
+  repo: 'https://github.com/agentclientprotocol/registry',
+  commit: 'd934b25683b08405aff636439f5fd4826ba41e9d',
+  path: '<name>/icon.svg',
+  license: 'Apache-2.0',
+};
+
+export const FX_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'fx',
+  shortName: 'fx',
+  repo: 'https://fx.sh/',
+  commit: null,
+  fetchedAt: '2026-12-26',
+  path: 'icon.svg',
+  license: null,
+};
+
+export const PERCH_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'Perch AI',
+  shortName: 'Perch AI',
+  repo: 'https://www.perchai.app/',
+  commit: null,
+  fetchedAt: '2026-12-25',
+  path: 'home page mark',
+  license: null,
+};
+
+export const BLACKBOX_SITE: IconUpstream = {
+  kind: 'vendor',
+  name: 'Blackbox AI',
+  shortName: 'Blackbox AI',
+  repo: 'https://docs.blackbox.ai/',
+  commit: null,
+  fetchedAt: '2026-12-25',
+  path: 'favicon.svg',
+  license: null,
 };
 
 export interface IconManifestEntry {
@@ -111,6 +157,15 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     tint: '#e6e6e6',
     owner: 'xAI',
     upstream: LOBE_ICONS,
+  },
+  {
+    id: 'muse',
+    kind: 'provider',
+    file: 'muse-code.svg',
+    label: 'Meta Muse',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
   },
   {
     id: 'deepseek',
@@ -205,6 +260,15 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     upstream: LOBE_ICONS,
   },
   {
+    id: 'muse-subscription',
+    kind: 'provider',
+    file: 'muse-code.svg',
+    label: 'Muse Subscription',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
+  },
+  {
     id: 'github-copilot',
     kind: 'provider',
     file: 'githubcopilot.svg',
@@ -221,6 +285,78 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     tint: '#e6e6e6',
     owner: 'SST/OpenCode',
     upstream: LOBE_ICONS,
+  },
+  {
+    id: 'zai',
+    kind: 'provider',
+    file: 'glm-acp-agent.svg',
+    label: 'Z.ai',
+    tint: '#3b82f6',
+    owner: 'Z.AI',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'zai-coding',
+    kind: 'provider',
+    file: 'glm-acp-agent.svg',
+    label: 'Z.ai Coding Plan',
+    tint: '#3b82f6',
+    owner: 'Z.AI',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'minimax',
+    kind: 'provider',
+    file: 'minimax-code.svg',
+    label: 'MiniMax',
+    tint: '#f23f5d',
+    owner: 'MiniMax',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'poolside',
+    kind: 'provider',
+    file: 'poolside.svg',
+    label: 'Poolside',
+    tint: '#38bdf8',
+    owner: 'Poolside',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'gitlab',
+    kind: 'provider',
+    file: 'gitlab-duo.svg',
+    label: 'GitLab',
+    tint: '#fc6d26',
+    owner: 'GitLab',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'bob',
+    kind: 'provider',
+    file: 'bob.svg',
+    label: 'IBM Bob',
+    tint: '#0f62fe',
+    owner: 'IBM',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'stakpak',
+    kind: 'provider',
+    file: 'stakpak.svg',
+    label: 'Stakpak',
+    tint: '#22c55e',
+    owner: 'Stakpak',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'autohand',
+    kind: 'provider',
+    file: 'autohand.svg',
+    label: 'Autohand',
+    tint: '#e6e6e6',
+    owner: 'Autohand AI',
+    upstream: ACP_REGISTRY,
   },
   {
     id: 'bedrock',
@@ -391,7 +527,62 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'Aider',
     upstream: ORCA,
   },
-  // `factory-droid`, `auggie` and `blackbox` have no LobeHub mark and use the default glyph.
+  {
+    id: 'mimo-code',
+    kind: 'harness',
+    file: 'xiaomimimo.svg',
+    label: 'MiMo Code',
+    tint: '#e6e6e6',
+    owner: 'Xiaomi',
+    upstream: LOBE_ICONS,
+    aliases: ['mimo'],
+  },
+  {
+    id: 'factory-droid',
+    kind: 'harness',
+    file: 'factory-droid.svg',
+    label: 'Factory Droid',
+    tint: '#e6e6e6',
+    owner: 'Factory',
+    upstream: ACP_REGISTRY,
+    aliases: ['droid'],
+  },
+  {
+    id: 'auggie',
+    kind: 'harness',
+    file: 'auggie.svg',
+    label: 'Auggie CLI',
+    tint: '#e6e6e6',
+    owner: 'Augment Code',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'blackbox',
+    kind: 'harness',
+    file: 'blackbox.svg',
+    label: 'Blackbox CLI',
+    tint: '#e6e6e6',
+    owner: 'Blackbox AI',
+    upstream: BLACKBOX_SITE,
+  },
+  {
+    id: 'fx',
+    kind: 'harness',
+    file: 'fx.svg',
+    label: 'fx',
+    tint: '#e6e6e6',
+    owner: 'Vercel',
+    upstream: FX_SITE,
+  },
+  {
+    id: 'perch',
+    kind: 'harness',
+    file: 'perch.svg',
+    label: 'Perch AI',
+    tint: '#3d7a52',
+    owner: 'Perch AI',
+    upstream: PERCH_SITE,
+  },
   {
     id: 'codebuddy-code',
     kind: 'harness',
@@ -487,6 +678,111 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'DeepSeek',
     upstream: LOBE_ICONS,
     aliases: ['dsh'],
+  },
+  {
+    id: 'muse-code',
+    kind: 'harness',
+    file: 'muse-code.svg',
+    label: 'Muse Code',
+    tint: '#0081fb',
+    owner: 'Meta',
+    upstream: ACP_REGISTRY,
+    aliases: ['muse'],
+  },
+  {
+    id: 'autohand',
+    kind: 'harness',
+    file: 'autohand.svg',
+    label: 'Autohand Code',
+    tint: '#e6e6e6',
+    owner: 'Autohand AI',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'crow-cli',
+    kind: 'harness',
+    file: 'crow-cli.svg',
+    label: 'Crow CLI',
+    tint: '#e6e6e6',
+    owner: 'Crow CLI',
+    upstream: ACP_REGISTRY,
+    aliases: ['crow'],
+  },
+  {
+    id: 'glm-acp-agent',
+    kind: 'harness',
+    file: 'glm-acp-agent.svg',
+    label: 'GLM Agent',
+    tint: '#3b82f6',
+    owner: 'Z.AI',
+    upstream: ACP_REGISTRY,
+    aliases: ['glm'],
+  },
+  {
+    id: 'minimax-code',
+    kind: 'harness',
+    file: 'minimax-code.svg',
+    label: 'MiniMax Code',
+    tint: '#f23f5d',
+    owner: 'MiniMax',
+    upstream: ACP_REGISTRY,
+    aliases: ['minimax', 'mcode'],
+  },
+  {
+    id: 'gitlab-duo',
+    kind: 'harness',
+    file: 'gitlab-duo.svg',
+    label: 'GitLab Duo',
+    tint: '#fc6d26',
+    owner: 'GitLab',
+    upstream: ACP_REGISTRY,
+    aliases: ['duo'],
+  },
+  {
+    id: 'bob',
+    kind: 'harness',
+    file: 'bob.svg',
+    label: 'IBM Bob',
+    tint: '#0f62fe',
+    owner: 'IBM',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'deepagents',
+    kind: 'harness',
+    file: 'deepagents.svg',
+    label: 'DeepAgents',
+    tint: '#10b981',
+    owner: 'LangChain',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'poolside',
+    kind: 'harness',
+    file: 'poolside.svg',
+    label: 'Poolside',
+    tint: '#38bdf8',
+    owner: 'Poolside',
+    upstream: ACP_REGISTRY,
+    aliases: ['pool'],
+  },
+  {
+    id: 'vtcode',
+    kind: 'harness',
+    file: 'vtcode.svg',
+    label: 'VT Code',
+    tint: '#a78bfa',
+    owner: 'VT Code',
+    upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'stakpak',
+    kind: 'harness',
+    file: 'stakpak.svg',
+    label: 'Stakpak',
+    tint: '#22c55e',
+    owner: 'Stakpak',
+    upstream: ACP_REGISTRY,
   },
 ];
 

@@ -1,6 +1,7 @@
 /** What the Model providers page derives from the provider session: names, connections, harnesses and models. */
 import {
   type EndpointModel,
+  HARNESS_ONLY_PROVIDER_IDS,
   type HarnessModel,
   type HarnessRosterEntry,
   isDualAuthProvider,
@@ -8,14 +9,13 @@ import {
   type ModelRouteRecord,
   ownHarnessForSubscription,
   type PlanHarnessAccess,
-  type ProviderApiStyle,
   type ProviderRecord,
   planHarnessEntries,
   providerBindingsOf,
   unifiedOAuthPeerId,
 } from '@usagii/shared';
 import type { usePrimitiveTranslate } from '../../../components/primitives';
-import type { ProviderSession } from '../../../lib/provider-session';
+import type { KeyProvider, ProviderSession } from '../../../lib/provider-session';
 import { validateBaseUrl } from '../../CustomEndpoints';
 
 export type Translate = ReturnType<typeof usePrimitiveTranslate>;
@@ -76,13 +76,13 @@ export interface HarnessOption {
   readonly name: string;
 }
 
-/** Installed harnesses that can send requests the way this provider expects. */
+/** Installed harnesses that can use this provider's key. */
 export const keyHarnesses = (
   session: ProviderSession,
-  style: ProviderApiStyle,
+  provider: KeyProvider,
 ): readonly HarnessOption[] =>
   session
-    .bindingTargets(style)
+    .bindingTargets(provider)
     .filter((target) => target.unavailable !== 'notInstalled')
     .map((target) => ({ id: target.id, name: target.label }));
 
@@ -114,7 +114,12 @@ export function planState(session: ProviderSession, plan: ProviderRecord): PlanS
   return entry?.manifest.certification.blocker === 'auth_required' ? 'signed_out' : 'unknown';
 }
 
-/** Harnesses the vendor lets the plan run in and Usagii can use: its own, and installed partners. */
+/** Whether a harness is signed in with a plan on Windows or in any WSL distro. */
+export const planSignedInAnywhere = (access: PlanHarnessAccess | undefined): boolean =>
+  access?.signIn === 'signed_in' ||
+  access?.wsl?.some((there) => there.signIn === 'signed_in') === true;
+
+/** Harnesses the vendor lets the plan run in and Usagii can use: its own, and partners installed here or inside WSL. */
 export const planHarnesses = (
   session: ProviderSession,
   plan: ProviderRecord,
@@ -123,7 +128,10 @@ export const planHarnesses = (
     .filter(
       (entry) =>
         entry.relation === 'own' ||
-        (entry.signIn !== undefined && harnessInstalled(harnessEntry(session, entry.harnessId))),
+        (entry.signIn !== undefined &&
+          (harnessInstalled(harnessEntry(session, entry.harnessId)) ||
+            planAccessOf(session, plan, entry.harnessId)?.wsl?.some((there) => there.installed) ===
+              true)),
     )
     .map((entry) => ({ id: entry.harnessId, name: harnessName(session, entry.harnessId) }));
 
@@ -132,12 +140,13 @@ export const planPicked = (session: ProviderSession, plan: ProviderRecord): read
   providerBindingsOf(plan).filter(
     (id) =>
       id === planOwner(plan) ||
-      ['signed_in', 'unknown'].includes(planAccessOf(session, plan, id)?.signIn ?? 'unknown'),
+      planSignedInAnywhere(planAccessOf(session, plan, id)) ||
+      (planAccessOf(session, plan, id)?.signIn ?? 'unknown') === 'unknown',
   );
 
 const partnerReady = (session: ProviderSession, plan: ProviderRecord): boolean =>
   planPicked(session, plan).some(
-    (id) => id !== planOwner(plan) && planAccessOf(session, plan, id)?.signIn === 'signed_in',
+    (id) => id !== planOwner(plan) && planSignedInAnywhere(planAccessOf(session, plan, id)),
   );
 
 /** The plan works somewhere, as far as the harnesses can tell. */
@@ -219,7 +228,7 @@ export function usedIn(session: ProviderSession, account: Account): readonly str
   const viaKey =
     account.kind !== 'builtin' || account.record.hasKey
       ? providerBindingsOf(account.record).filter((id) =>
-          keyHarnesses(session, account.record.apiStyle).some((option) => option.id === id),
+          keyHarnesses(session, account.record).some((option) => option.id === id),
         )
       : [];
   return [...new Set([...viaPlan, ...viaKey])];
@@ -230,6 +239,7 @@ export const canDuplicate = (account: Account): boolean =>
   account.kind === 'custom' ||
   (account.kind === 'builtin' &&
     account.record.accessMode === 'api_key' &&
+    !HARNESS_ONLY_PROVIDER_IDS.has(account.id) &&
     account.record.compatibility !== 'google');
 
 /* ---------- Address ---------- */

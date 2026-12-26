@@ -117,6 +117,44 @@ export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
  * verified against the installed CLI or its official docs may be declared.
  */
 const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
+
+/**
+ * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
+ * as `https://api.openai.com/v1`), `{baseUrl}` (the same without a last `/v1`), in `env` also `{apiKey}` and in the
+ * arguments `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
+ */
+const endpointText = z.string().min(1).max(256);
+const endpointArgs = z
+  .array(
+    endpointText.refine((arg) => !arg.includes('{apiKey}'), { message: 'no key in arguments' }),
+  )
+  .min(1)
+  .max(8);
+export const endpointRecipeSchema = z.strictObject({
+  env: z.record(z.string().regex(ENV_NAME_RE), endpointText),
+  args: endpointArgs.optional(),
+  /** Arguments that belong before the one that starts ACP. */
+  argsBeforeAcp: endpointArgs.optional(),
+  /** A settings file for harnesses that take a model or address no other way. Placeholders become quoted strings. */
+  file: z
+    .strictObject({
+      name: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z]+$/),
+      content: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine((text) => !text.includes('{apiKey}'), { message: 'no key in files' }),
+    })
+    .optional(),
+  /** ACP sign-in that uses the key in `env`. Like `savedLoginMethod`, never one that opens a browser. */
+  loginMethod: z.string().min(1).max(64).optional(),
+  /** ACP session option that picks the model. */
+  modelOption: z
+    .strictObject({ configId: z.string().min(1).max(64), value: endpointText })
+    .optional(),
+});
+export type EndpointRecipe = z.infer<typeof endpointRecipeSchema>;
+
 export const customEndpointSchema = z.union([
   z.strictObject({
     styles: endpointStyles,
@@ -148,8 +186,59 @@ export const customEndpointSchema = z.union([
     styles: endpointStyles,
     configContent: z.strictObject({ kind: z.literal('opencode') }),
   }),
+  /** Recipes: `byStyle` for any provider that speaks a style, `providers` for single ones, which win. */
+  z
+    .strictObject({
+      styles: z.array(providerApiStyleSchema).max(2),
+      byStyle: z.partialRecord(providerApiStyleSchema, endpointRecipeSchema).optional(),
+      providers: z.record(z.string().min(1).max(64), endpointRecipeSchema).optional(),
+    })
+    .refine(
+      (m) =>
+        [...m.styles].sort().join() ===
+        Object.keys(m.byStyle ?? {})
+          .sort()
+          .join(),
+      { message: 'styles must name exactly the byStyle recipes' },
+    ),
 ]);
 export type CustomEndpointMapping = z.infer<typeof customEndpointSchema>;
+
+/** Built-in providers whose key only works in the vendor's own harness, whatever API style it speaks. */
+export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  'gitlab',
+  'bob',
+  'stakpak',
+  'autohand',
+]);
+
+/** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */
+export interface EndpointReach {
+  readonly styles: readonly ProviderApiStyle[];
+  readonly providers: readonly string[];
+}
+
+export const endpointReach = (mapping: CustomEndpointMapping | undefined): EndpointReach => ({
+  styles: mapping?.styles ?? [],
+  providers: mapping && 'providers' in mapping ? Object.keys(mapping.providers ?? {}) : [],
+});
+
+/**
+ * @primitive acceptsProvider
+ * @invariants The only rule for "can this harness use this provider's key"; the engine's binding and launch checks and
+ * the pickers all ask it. A key that only works in its vendor's own harness needs a recipe of its own.
+ * @consumers `providers/endpoint.ts`, `HarnessRegistry`, `ProviderSession.bindingTargets`, `modelCatalog`
+ */
+export function acceptsProvider(
+  reach: EndpointReach,
+  provider: { readonly providerId: string; readonly apiStyle: ProviderApiStyle },
+): boolean {
+  return (
+    reach.providers.includes(provider.providerId) ||
+    (reach.styles.includes(provider.apiStyle) &&
+      !HARNESS_ONLY_PROVIDER_IDS.has(provider.providerId))
+  );
+}
 
 export const harnessManifestSchema = z.strictObject({
   manifestVersion: z.literal(1),
@@ -165,7 +254,8 @@ export const harnessManifestSchema = z.strictObject({
    */
   versionProbe: z.enum(['cli', 'acpInitialize']).optional(),
   executableCandidates: z.strictObject({
-    win32: z.array(z.string().min(1).max(256)).min(1).max(8),
+    /** Empty for a harness without a Windows build; it then runs only in projects inside WSL. */
+    win32: z.array(z.string().min(1).max(256)).max(8),
     wsl: z.array(z.string().min(1).max(256)).min(1).max(8),
   }),
   /**
@@ -176,6 +266,8 @@ export const harnessManifestSchema = z.strictObject({
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
   /** Environment the harness starts with; the user's own value for the same name wins. */
   defaultEnv: z.record(envAllowlistEntrySchema, z.string().max(256)).optional(),
+  /** Environment that makes the harness ask before it acts. Wins over the user's own value for the same name. */
+  approvalEnv: z.record(envAllowlistEntrySchema, z.string().max(256)).optional(),
   authOwner: z.literal('officialBinary'),
   /**
    * Set for ACP adapters that drive a vendor CLI which owns the subscription login
@@ -184,8 +276,19 @@ export const harnessManifestSchema = z.strictObject({
    * it unavailable (`auth_required`) instead of granting the official-binary route on version alone.
    * An inconclusive check still permits a compatible independently authenticated endpoint;
    * an explicit sign-out blocks both routes.
+   *
+   * Also set for harnesses without a login status that Usagii sets up with a provider's key only (`vtcode`, `poolside`):
+   * their check is always inconclusive, so they are listed but need a provider.
    */
   requiresVendorLogin: z.boolean().optional(),
+  /**
+   * ACP sign-in method that only uses a login the CLI already saved. Sent as `authenticate` before the session opens,
+   * when the harness offers it. Never name one that opens a browser: a chat start must not wait for that.
+   */
+  savedLoginMethod: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i)
+    .optional(),
   capabilities: harnessCapabilitiesSchema,
   certification: harnessCertificationSchema,
   /** Declarative per-turn model/effort/read-only CLI args (Q2). Absent = ignored. */
@@ -255,7 +358,63 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'copilot-cli',
   'codebuddy-code',
   'cline',
+  'oh-my-pi',
+  'grok-build',
+  'kimi-code',
+  'qwen-code',
+  'factory-droid',
+  'mistral-vibe',
+  'kilo',
+  'kiro-cli',
+  'amp',
+  'qoder',
+  'devin',
+  'auggie',
+  'deepseek-harness',
+  'mimo-code',
+  'perch',
+  'command-code',
+  'junie',
+  'fx',
+  'muse-code',
+  'autohand',
+  'crow-cli',
+  'glm-acp-agent',
+  'minimax-code',
+  'gitlab-duo',
+  'bob',
+  'deepagents',
+  'poolside',
+  'vtcode',
+  'stakpak',
 ]);
+
+const GLM_RECIPE: EndpointRecipe = {
+  env: { Z_AI_API_KEY: '{apiKey}', ACP_GLM_BASE_URL: '{apiUrl}', ACP_GLM_MODEL: '{model}' },
+};
+
+const vtcodeRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  args: ['--provider', provider, '--model', '{model}'],
+});
+
+const stakpakRecipe = (provider: string, env: Record<string, string>): EndpointRecipe => ({
+  env,
+  file: {
+    name: 'config.toml',
+    content: `[settings]
+
+[profiles.default]
+provider = "local"
+model = {model}
+
+[profiles.default.providers.${provider}]
+type = "${provider}"
+api_endpoint = {apiUrl}
+`,
+  },
+  argsBeforeAcp: ['--config', '{file}'],
+});
 
 export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
   harnessManifestSchema.parse({
@@ -546,12 +705,13 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'oh-my-pi',
     vendorDocsUrl: 'https://github.com/can1357/oh-my-pi',
     productIdentity: 'oh-my-pi Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '19.7.0',
     executableCandidates: {
       win32: ['omp.cmd', 'omp.exe', 'omp'],
       wsl: ['omp'],
     },
-    acpArgs: ['acp'],
+    // omp approves its own tools by default. Since 19.7.0 every approval reaches an ACP client.
+    acpArgs: ['acp', '--approval-mode', 'always-ask'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -560,16 +720,25 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       enforceableReadOnly: false,
       modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: true,
-      nativeApprovals: false,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Without it a `pty` command opens a screen that ACP can't draw (stablyai/orca).
+    defaultEnv: { PI_NO_PTY: '1' },
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'thinking',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
     },
   }),
   harnessManifestSchema.parse({
@@ -578,7 +747,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Nous Hermes Agent',
     vendorDocsUrl: 'https://hermes-agent.nousresearch.com',
     productIdentity: 'Nous Hermes Agent Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    // 0.23.0 made ACP work again (stablyai/orca).
+    minimumVersion: '0.23.0',
     executableCandidates: {
       win32: ['hermes.exe', 'hermes'],
       wsl: ['hermes'],
@@ -595,7 +765,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: false,
       images: false,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // Hermes MCP tool timeout 300 s: no blocking GenUI MCP tools.
       mcpToolTimeoutMs: 300000,
     },
@@ -643,32 +813,42 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     manifestVersion: 1,
     harnessId: 'command-code',
     displayName: 'CommandCode',
-    vendorDocsUrl: 'https://commandcode.ai/docs',
-    productIdentity: 'CommandCode Official CLI',
-    minimumVersion: '0.1.0',
+    vendorDocsUrl: 'https://commandcode.ai/docs/acp',
+    productIdentity: 'CommandCode Official CLI (ACP stdio)',
+    // ACP came in 1.74.0; Orca needs 1.93.0 (stablyai/orca#64433).
+    minimumVersion: '1.93.0',
     executableCandidates: {
       win32: ['command-code.cmd', 'command-code.exe', 'command-code'],
       wsl: ['command-code'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp', '--no-auto-update'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // From its docs and package. A chat starts in the mode of the user's own settings, which may never ask.
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'effort',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
     },
   }),
   harnessManifestSchema.parse({
@@ -755,28 +935,31 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['grok.exe', 'grok'],
       wsl: ['grok'],
     },
-    acpArgs: ['agent', 'stdio'],
+    // The user's config may approve everything, and a shared leader process keeps its own mode; both flags win over that.
+    acpArgs: ['--permission-mode', 'default', 'agent', '--no-leader', 'stdio'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
       modelSelection: false,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // Grok Build MCP tool timeout 60 s: no blocking GenUI MCP tools.
       mcpToolTimeoutMs: 60000,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // Signs in with the login `grok login` saved; grok opens no session before that.
+    savedLoginMethod: 'cached_token',
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -784,7 +967,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Kimi Code',
     vendorDocsUrl: 'https://kimi.moonshot.cn/docs',
     productIdentity: 'Kimi Code Official CLI',
-    minimumVersion: '0.1.0',
+    minimumVersion: '2.5.0',
     executableCandidates: {
       win32: ['kimi.exe', 'kimi'],
       wsl: ['kimi'],
@@ -793,21 +976,31 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    defaultEnv: { KIMI_CODE_NO_AUTO_UPDATE: '1' },
+    // `auto` and `yolo` run tools without asking, and the user's own default applies until a mode is set.
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'thinking',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
   }),
   harnessManifestSchema.parse({
@@ -816,7 +1009,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Qwen Code',
     vendorDocsUrl: 'https://github.com/QwenLM/qwen-code',
     productIdentity: 'Qwen Code Official CLI',
-    minimumVersion: '0.1.0',
+    minimumVersion: '0.16.0',
     executableCandidates: {
       win32: ['qwen.cmd', 'qwen.exe', 'qwen'],
       wsl: ['qwen'],
@@ -825,23 +1018,32 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // Qwen Code MCP tool timeout 10 min (unverified; Gemini CLI lineage).
       mcpToolTimeoutMs: 600000,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // A new session may start in Qwen's `auto` mode, which approves its own tools, so the mode is always set.
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'reasoning_effort',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
   }),
   harnessManifestSchema.parse({
@@ -850,7 +1052,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Goose',
     vendorDocsUrl: 'https://block.github.io/goose',
     productIdentity: 'Block Goose Official CLI',
-    minimumVersion: '1.0.0',
+    minimumVersion: '1.42.0',
     executableCandidates: {
       win32: ['goose.exe', 'goose'],
       wsl: ['goose'],
@@ -876,6 +1078,10 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Goose starts in `auto`, which runs every tool without asking. Versions before 1.42 don't take a mode over ACP.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'approve', normalValue: 'approve' },
     },
   }),
   harnessManifestSchema.parse({
@@ -961,7 +1167,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Factory Droid',
     vendorDocsUrl: 'https://docs.factory.ai/droid-cli/cli-reference',
     productIdentity: 'Factory Droid Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '0.236.0',
     executableCandidates: {
       win32: ['droid.cmd', 'droid.exe', 'droid'],
       wsl: ['droid'],
@@ -971,22 +1177,31 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
-      modelSelection: false,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // TODO(verify): Droid MCP tool timeout.
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    defaultEnv: {
+      DROID_DISABLE_AUTO_UPDATE: 'true',
+      FACTORY_DROID_AUTO_UPDATE_ENABLED: 'false',
+    },
+    // Droid starts on Auto (Medium), which edits files and runs commands without asking; `normal` asks.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'normal', normalValue: 'normal' },
     },
   }),
   harnessManifestSchema.parse({
@@ -995,7 +1210,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Mistral Vibe',
     vendorDocsUrl: 'https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides',
     productIdentity: 'Mistral Vibe Official ACP Binary (vibe-acp)',
-    minimumVersion: '0.1.0',
+    // 3.1.4 made the approval policies the ACP modes.
+    minimumVersion: '3.1.4',
     executableCandidates: {
       win32: ['vibe-acp.exe', 'vibe-acp'],
       wsl: ['vibe-acp'],
@@ -1005,22 +1221,30 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
-      modelSelection: false,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // TODO(verify): Vibe MCP tool timeout.
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'thinking',
+        values: { low: 'low', medium: 'medium', high: 'high', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
     },
   }),
   harnessManifestSchema.parse({
@@ -1038,21 +1262,32 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Kilo edits files without asking unless told to, and its question tool has no answer over ACP.
+    approvalEnv: { KILO_PERMISSION: '{"edit":"ask","bash":"ask"}' },
+    defaultEnv: { KILO_ENABLE_QUESTION_TOOL: 'false' },
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'effort',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'code' },
     },
   }),
   harnessManifestSchema.parse({
@@ -1098,29 +1333,31 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Kiro CLI',
     vendorDocsUrl: 'https://kiro.dev/docs/cli/acp/',
     productIdentity: 'Kiro CLI Official Binary (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '3.1.0',
     executableCandidates: {
-      // TODO(verify): the ACP registry ships no native Windows build; `kiro-cli.exe` is a guess.
       win32: ['kiro-cli.exe', 'kiro-cli'],
       wsl: ['kiro-cli'],
     },
-    acpArgs: ['acp'],
+    // The older engine speaks another protocol; `cli` uses the login `kiro-cli login` saved (stablyai/orca).
+    acpArgs: ['acp', '--agent-engine', 'v3', '--auth-method', 'cli'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
       modelSelection: false,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
       usage: false,
+      // The v3 engine starts on autopilot, which runs tools without asking, and even without it file writes didn't
+      // ask (robert-mcdermott/kiro-acp-gateway, 3.8.1). So it starts only in a chat with full access.
       nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
@@ -1131,7 +1368,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Amp',
     vendorDocsUrl: 'https://github.com/tao12345666333/amp-acp',
     productIdentity: 'Amp via amp-acp adapter (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '0.12.0',
+    // It has no `--version`: every start is an ACP start.
+    versionProbe: 'acpInitialize',
     executableCandidates: {
       win32: ['amp-acp.cmd', 'amp-acp.exe', 'amp-acp'],
       wsl: ['amp-acp'],
@@ -1142,22 +1381,25 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
-      modelSelection: false,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
+      // Amp runs every tool without asking and the adapter never sends a permission request, so the engine
+      // starts it only in a chat with full access.
       nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    sessionConfig: { model: 'model' },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1170,24 +1412,25 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['qodercli.cmd', 'qodercli.exe', 'qodercli'],
       wsl: ['qodercli'],
     },
-    acpArgs: ['--acp'],
+    // The user's own settings may skip the questions, so the mode is always named.
+    acpArgs: ['--acp', '--permission-mode', 'default'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
       modelSelection: false,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // TODO(verify): Qoder session mcpServers support and its MCP tool timeout.
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
@@ -1198,30 +1441,47 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Devin',
     vendorDocsUrl: 'https://docs.devin.ai/cli/reference/commands',
     productIdentity: 'Cognition Devin Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '3000.14.30821',
     executableCandidates: {
       win32: ['devin.exe', 'devin'],
       wsl: ['devin'],
     },
-    acpArgs: ['acp'],
+    // A Devin daemon would keep the environment of the chat that started it (stablyai/orca).
+    acpArgs: ['acp', '--process-model', 'in-process'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
       modelSelection: false,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
+      // Devin ignores the session MCP servers (stablyai/orca).
+      mcpTools: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Devin's strictest mode, `ask`, answers questions and changes nothing. `accept-edits` edits files by itself and
+    // asks before commands.
+    sessionConfig: {
+      readOnly: {
+        configId: 'mode',
+        value: 'ask',
+        levels: {
+          always: 'ask',
+          ask: 'ask',
+          risky: 'accept-edits',
+          full: 'accept-edits',
+        },
+      },
     },
   }),
   harnessManifestSchema.parse({
@@ -1230,67 +1490,82 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'Augment Auggie',
     vendorDocsUrl: 'https://docs.augmentcode.com/cli/overview',
     productIdentity: 'Augment Auggie Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '1.2.0',
     executableCandidates: {
-      // TODO(verify): Augment documents macOS, Linux and Windows WSL only; native win32 is untested.
       win32: ['auggie.cmd', 'auggie'],
       wsl: ['auggie'],
     },
-    acpArgs: ['--acp'],
+    // Auggie asks for nothing by itself. These rules only add to the user's own: the strictest one wins
+    // (https://docs.augmentcode.com/cli/permissions).
+    acpArgs: [
+      '--acp',
+      '--permission',
+      'bash:ask-user',
+      '--permission',
+      'edit:ask-user',
+      '--permission',
+      'write:ask-user',
+    ],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
       modelSelection: false,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // Auggie's ACP server ignores session/new mcpServers (1.2.2, per stablyai/orca's Auggie launch
       // spec): no GenUI MCP tools. TODO(verify) against a current Auggie build.
       mcpTools: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    defaultEnv: { AUGMENT_DISABLE_AUTO_UPDATE: '1' },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
     harnessId: 'junie',
     displayName: 'JetBrains Junie',
-    vendorDocsUrl: 'https://junie.jetbrains.com/docs/junie-cli.html',
+    vendorDocsUrl: 'https://junie.jetbrains.com/docs/junie-cli-acp.html',
     productIdentity: 'JetBrains Junie Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
+    // The version whose ACP answers the ACP registry recorded.
+    minimumVersion: '26.12.2',
     executableCandidates: {
       win32: ['junie.cmd', 'junie.exe', 'junie'],
       wsl: ['junie'],
     },
-    acpArgs: ['--acp=true'],
+    acpArgs: ['--acp=true', '--skip-update-check'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
+      observableTurnEnd: true,
+      toolIntents: true,
       enforceableReadOnly: false,
-      modelSelection: false,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
+      sessionLoad: true,
+      images: true,
       usage: false,
+      // It asks before commands, MCP tools and files outside the project, but its docs name no question for edits inside
+      // the project, so the engine starts it only in a chat with full access.
       nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // From JetBrains' own Hermes plugin (JetBrains/junie, hermes-plugin).
+    sessionConfig: { model: 'model' },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1332,7 +1607,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     displayName: 'DeepSeek Harness',
     vendorDocsUrl: 'https://github.com/deepseek-ai/deepseek-harness',
     productIdentity: 'DeepSeek Harness Official CLI (dsh, ACP stdio)',
-    minimumVersion: '0.1.0',
+    minimumVersion: '0.2.0',
     executableCandidates: {
       win32: ['dsh.cmd', 'dsh.exe', 'dsh'],
       wsl: ['dsh'],
@@ -1342,23 +1617,680 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: false,
+      nativeApprovals: true,
       // dsh-acp documents MCP server attachment; it has no elicitation (no native question path).
       // TODO(verify): dsh MCP tool timeout.
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // Its default writes in the project without asking. From `read-only` it asks for every wider step.
+    approvalEnv: { DSH_PERMISSION_MODE: 'read-only' },
+    sessionConfig: {
+      model: 'model',
+      effort: {
+        configId: 'reasoning_effort',
+        values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'mimo-code',
+    displayName: 'MiMo Code',
+    vendorDocsUrl: 'https://mimo.xiaomi.com/mimocode/start',
+    productIdentity: 'Xiaomi MiMo Code Official CLI (ACP stdio)',
+    // The version its source was read at; it is an OpenCode fork.
+    minimumVersion: '0.1.18',
+    executableCandidates: {
+      win32: ['mimo.exe', 'mimo.cmd', 'mimo'],
+      wsl: ['mimo'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Like Kilo, it edits files without asking unless told to, and its question tool has no answer over ACP.
+    approvalEnv: { MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}' },
+    defaultEnv: { MIMOCODE_ENABLE_QUESTION_TOOL: 'false', MIMOCODE_DISABLE_AUTOUPDATE: 'true' },
+    // No effort option: a model's variant is part of its id.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'build' },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'perch',
+    displayName: 'Perch AI',
+    vendorDocsUrl: 'https://www.perchai.app/docs/using-perch/cli',
+    productIdentity: 'Perch AI Official CLI (ACP stdio)',
+    // First version that answers `--version` (its README).
+    minimumVersion: '2.4.133',
+    executableCandidates: {
+      win32: ['perch.cmd', 'perch.exe', 'perch'],
+      wsl: ['perch'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: true,
+      modelSelection: false,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+      // Its documentation only names its own `mcp.json` files.
+      mcpTools: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    defaultEnv: { PERCH_NO_UPDATE_NOTIFIER: '1' },
+    // A chat starts in the mode the user last chose in `perch`, which may run everything. `default` asks before every
+    // write and command (https://www.perchai.app/docs/using-perch/cli).
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'fx',
+    displayName: 'fx',
+    vendorDocsUrl: 'https://fx.sh/docs/using-fx/acp',
+    productIdentity: 'Vercel Labs fx (ACP stdio)',
+    minimumVersion: '0.0.20',
+    executableCandidates: {
+      // macOS and Linux only.
+      win32: [],
+      wsl: ['fx'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    approvalEnv: { FX_PERMISSION_MODE: 'ask' },
+    // It has reported `ask` while running on the mode of the user's own settings, so the mode is always written.
+    sessionConfig: {
+      model: 'model',
+      readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'muse-code',
+    displayName: 'Muse Code',
+    vendorDocsUrl: 'https://dev.meta.ai/docs/muse-code',
+    productIdentity: 'Meta Muse Code Official CLI (ACP stdio)',
+    // ACP registry ships 1.5.x with `muse acp` + `MUSE_EXPERIMENTAL_ACP=on`.
+    minimumVersion: '1.5.0',
+    executableCandidates: {
+      win32: ['muse.exe', 'muse.cmd', 'muse'],
+      wsl: ['muse'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    // Required by the official ACP registry entry to enable `muse acp`.
+    defaultEnv: { MUSE_EXPERIMENTAL_ACP: 'on' },
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      // Edits inside the project pass without a question in every approval mode
+      // (https://dev.meta.ai/docs/muse-code/permissions), so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    models: [
+      {
+        modelId: 'muse-spark-1.3',
+        displayName: 'Muse Spark 1.3',
+        provider: 'Meta',
+        contextWindow: '1M',
+        default: true,
+      },
+      {
+        modelId: 'muse-wonder-1.0',
+        displayName: 'Muse Wonder 1.0',
+        provider: 'Meta',
+        contextWindow: '1M',
+      },
+      {
+        modelId: 'muse-ember-1.1',
+        displayName: 'Muse Ember 1.1',
+        provider: 'Meta',
+        contextWindow: '1M',
+        tag: 'fast',
+      },
+    ],
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'autohand',
+    displayName: 'Autohand Code',
+    vendorDocsUrl: 'https://github.com/autohandai/code-cli/blob/main/docs/guides/ACP.md',
+    productIdentity: 'Autohand Code Official CLI (ACP stdio)',
+    minimumVersion: '0.9.0',
+    executableCandidates: {
+      win32: ['autohand.cmd', 'autohand.exe', 'autohand'],
+      wsl: ['autohand'],
+    },
+    acpArgs: ['--acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // A chat starts in the mode of the user's own settings, which may run everything. `default` asks.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
+    // Checked against 0.9.x with a stand-in API. Other vendors' keys only work from its own config file.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        autohand: {
+          env: {
+            AUTOHAND_PROVIDER: 'autohandai',
+            AUTOHAND_AI_API_KEY: '{apiKey}',
+            AUTOHAND_AI_BASE_URL: '{apiUrl}',
+            AUTOHAND_AI_PLAN: 'cloud',
+          },
+          // It ignores `--model` over ACP.
+          modelOption: { configId: 'model', value: '{model}' },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'crow-cli',
+    displayName: 'Crow CLI',
+    vendorDocsUrl: 'https://crow-ai.dev',
+    productIdentity: 'Crow CLI Official ACP Agent (ACP stdio)',
+    minimumVersion: '0.1.0',
+    executableCandidates: {
+      win32: ['crow-cli.cmd', 'crow-cli.exe', 'crow-cli'],
+      wsl: ['crow-cli'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      // Its agent never sends a permission request, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. It reads providers only from the config folder; JSON is valid YAML.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: { USAGII_ENDPOINT_API_KEY: '{apiKey}' },
+          file: {
+            name: 'config.yaml',
+            // One database for every model, so a chat goes on after a switch.
+            content: `{"db_uri":{database},"providers":{"usagii":{"base_url":{apiUrl},"api_key":"\${USAGII_ENDPOINT_API_KEY}"}},"models":{{model}:{"provider":"usagii","model":{model}}}}`,
+          },
+          args: ['--config-dir', '{folder}', '--model', '{model}'],
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'glm-acp-agent',
+    displayName: 'GLM Agent',
+    vendorDocsUrl: 'https://github.com/natchster/glm-acp-agent',
+    productIdentity: 'Z.AI / Zhipu GLM ACP Agent (glm-acp-agent)',
+    minimumVersion: '1.0.0',
+    versionProbe: 'acpInitialize',
+    executableCandidates: {
+      win32: ['glm-acp-agent.cmd', 'glm-acp-agent.exe', 'glm-acp-agent'],
+      wsl: ['glm-acp-agent'],
+    },
+    acpArgs: [],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // A loaded session keeps its last mode, which may run everything. `default` asks before edits and commands.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
+    // Checked with a stand-in API. Z.ai has one address for pay as you go and one for the Coding Plan.
+    customEndpoint: {
+      styles: [],
+      providers: { zai: GLM_RECIPE, 'zai-coding': GLM_RECIPE },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'minimax-code',
+    displayName: 'MiniMax Code',
+    vendorDocsUrl: 'https://agent.minimax.io',
+    productIdentity: 'MiniMax Code Official ACP Agent (@minimax-ai/code-acp)',
+    minimumVersion: '0.9.0',
+    versionProbe: 'acpInitialize',
+    executableCandidates: {
+      win32: ['code-acp.cmd', 'code-acp.exe', 'code-acp', 'mcode.exe', 'mcode'],
+      wsl: ['code-acp', 'mcode'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: true,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // It starts in `auto`, which decides by itself what needs a question.
+    sessionConfig: {
+      readOnly: { configId: 'permissionMode', value: 'default', normalValue: 'default' },
+    },
+    // Checked against the real API with a wrong key. It also saves the key in its own config.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        minimax: {
+          env: { MCODE_PROVIDER_API_KEY: '{apiKey}' },
+          loginMethod: 'minimax-code-api-key-global',
+          modelOption: { configId: 'model', value: 'minimax/{model}' },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'gitlab-duo',
+    displayName: 'GitLab Duo',
+    vendorDocsUrl:
+      'https://docs.gitlab.com/user/gitlab_duo_cli/use/#use-the-gitlab-duo-cli-in-an-acp-client',
+    productIdentity: 'GitLab Duo Official CLI (ACP stdio)',
+    minimumVersion: '10.0.0',
+    executableCandidates: {
+      win32: ['duo.cmd', 'duo.exe', 'duo'],
+      wsl: ['duo'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // GitLab checks the token itself; Duo picks the model.
+    customEndpoint: {
+      styles: [],
+      providers: {
+        gitlab: {
+          env: {
+            GITLAB_TOKEN: '{apiKey}',
+            GITLAB_BASE_URL: '{baseUrl}',
+            GITLAB_URL: '{baseUrl}',
+          },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'bob',
+    displayName: 'IBM Bob',
+    vendorDocsUrl: 'https://bob.ibm.com',
+    productIdentity: 'IBM Bob Official CLI (ACP stdio)',
+    minimumVersion: '2.0.0',
+    executableCandidates: {
+      win32: ['bob.cmd', 'bob.exe', 'bob'],
+      wsl: ['bob'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      nativeApprovals: true,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Documented in its README. The first message asks to accept IBM's license, as a form in the chat.
+    customEndpoint: { styles: [], providers: { bob: { env: { BOB_API_KEY: '{apiKey}' } } } },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'deepagents',
+    displayName: 'DeepAgents',
+    vendorDocsUrl: 'https://docs.langchain.com/oss/javascript/deepagents/overview',
+    productIdentity: 'LangChain DeepAgents Official ACP Agent (deepagents-acp)',
+    minimumVersion: '0.1.0',
+    executableCandidates: {
+      win32: ['deepagents-acp.cmd', 'deepagents-acp.exe', 'deepagents-acp'],
+      wsl: ['deepagents-acp'],
+    },
+    acpArgs: [],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It asks only for tools named in `interruptOn`, which its command line never sets, so the engine starts it only in
+      // a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. OpenAI models go to `/responses`, which other OpenAI-style servers rarely have.
+    customEndpoint: {
+      styles: ['anthropic'],
+      byStyle: {
+        anthropic: {
+          env: { ANTHROPIC_API_KEY: '{apiKey}', ANTHROPIC_BASE_URL: '{baseUrl}' },
+          args: ['--model', 'anthropic:{model}'],
+        },
+      },
+      providers: {
+        openai: { env: { OPENAI_API_KEY: '{apiKey}' }, args: ['--model', 'openai:{model}'] },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'poolside',
+    displayName: 'Poolside',
+    vendorDocsUrl: 'https://poolside.ai',
+    productIdentity: 'Poolside Official CLI (ACP stdio)',
+    minimumVersion: '1.0.0',
+    executableCandidates: {
+      win32: ['pool.cmd', 'pool.exe', 'pool'],
+      wsl: ['pool'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It asks by default, but the user's or project's settings.yaml can change that, and its option id is not
+      // documented, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API, including Poolside's own provider, which speaks the OpenAI style.
+    customEndpoint: {
+      styles: ['openai'],
+      byStyle: {
+        openai: {
+          env: {
+            POOLSIDE_API_KEY: '{apiKey}',
+            POOLSIDE_STANDALONE_BASE_URL: '{apiUrl}',
+            POOLSIDE_STANDALONE_MODEL: '{model}',
+          },
+        },
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'vtcode',
+    displayName: 'VT Code',
+    vendorDocsUrl: 'https://github.com/vinhnx/VTCode/blob/main/docs/guides/zed-acp.md',
+    productIdentity: 'VT Code Official CLI (ACP stdio)',
+    minimumVersion: '0.90.0',
+    executableCandidates: {
+      win32: ['vtcode.cmd', 'vtcode.exe', 'vtcode'],
+      wsl: ['vtcode'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    // Required by the official ACP registry entry to enable `vtcode acp`.
+    defaultEnv: { VT_ACP_ENABLED: '1', VT_ACP_ZED_ENABLED: '1' },
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // Over ACP it trusts the workspace fully by default, and keeps a trust saved earlier, so the engine starts it only
+      // in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API per provider. Over ACP it refuses xAI, Mistral and Meta ("Unknown provider").
+    customEndpoint: {
+      styles: [],
+      providers: {
+        openai: vtcodeRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+        anthropic: vtcodeRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        google: vtcodeRecipe('gemini', { GEMINI_API_KEY: '{apiKey}' }),
+        openrouter: vtcodeRecipe('openrouter', { OPENROUTER_API_KEY: '{apiKey}' }),
+        deepseek: vtcodeRecipe('deepseek', { DEEPSEEK_API_KEY: '{apiKey}' }),
+        minimax: vtcodeRecipe('minimax', { MINIMAX_API_KEY: '{apiKey}' }),
+        zai: vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        'zai-coding': vtcodeRecipe('zai', { ZAI_API_KEY: '{apiKey}', ZAI_BASE_URL: '{apiUrl}' }),
+        ollama: vtcodeRecipe('ollama', { OLLAMA_BASE_URL: '{baseUrl}' }),
+        lmstudio: vtcodeRecipe('lmstudio', { LMSTUDIO_BASE_URL: '{apiUrl}' }),
+      },
+    },
+  }),
+  harnessManifestSchema.parse({
+    manifestVersion: 1,
+    harnessId: 'stakpak',
+    displayName: 'Stakpak',
+    vendorDocsUrl: 'https://stakpak.dev',
+    productIdentity: 'Stakpak Official CLI (ACP stdio)',
+    minimumVersion: '0.3.0',
+    executableCandidates: {
+      win32: ['stakpak.cmd', 'stakpak.exe', 'stakpak'],
+      wsl: ['stakpak'],
+    },
+    acpArgs: ['acp'],
+    envAllowlist: [],
+    authOwner: 'officialBinary',
+    requiresVendorLogin: true,
+    capabilities: {
+      observableTurnEnd: true,
+      toolIntents: true,
+      enforceableReadOnly: false,
+      modelSelection: true,
+      systemPrefixControl: false,
+      sessionLoad: true,
+      images: false,
+      usage: false,
+      // It runs the tools on a built-in list without asking, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
+    },
+    certification: {
+      state: 'unavailable',
+      blocker: 'uncertified_build',
+      verifiedVersion: null,
+      capabilityTestDate: null,
+    },
+    // Checked with a stand-in API. Over ACP it takes the model only from its config file, and finds the vendor by the
+    // model's name: OpenAI models work when their name contains "gpt".
+    customEndpoint: {
+      styles: [],
+      providers: {
+        stakpak: { env: { STAKPAK_API_KEY: '{apiKey}' } },
+        anthropic: stakpakRecipe('anthropic', { ANTHROPIC_API_KEY: '{apiKey}' }),
+        openai: stakpakRecipe('openai', { OPENAI_API_KEY: '{apiKey}' }),
+      },
     },
   }),
 ];

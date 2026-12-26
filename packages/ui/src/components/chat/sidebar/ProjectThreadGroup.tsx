@@ -60,8 +60,10 @@ export interface ProjectThreadGroupProps {
   readonly onNewFolder?: () => void;
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
+  /** The project's unsent new sessions (`DraftRow`s), shown above its sessions. */
+  readonly drafts?: JSX.Element;
   /**
-   * Whether the project holds any session or folder; without either it shows the dashed
+   * Whether the project holds any session, draft or folder; without either it shows the dashed
    * "New session in …" row. Defaults to `threads.length > 0`.
    */
   readonly hasContent?: boolean;
@@ -295,6 +297,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         <div class="ura-sidebar-group-body">
           {props.folders}
           <ul class="ura-thread-list" ref={flipRef}>
+            {props.drafts}
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>
           {/* An empty project offers its own first session instead of an empty gap. */}

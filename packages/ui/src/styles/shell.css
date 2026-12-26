@@ -1,0 +1,183 @@
+/* Chat transcript, selection overlay and aligned composer. */
+.ura-chat-column {
+  width: 100%;
+  max-width: var(--ura-chat-column-width);
+  margin-inline: auto;
+}
+
+.ura-chat-feed,
+.ura-chat-composer-card,
+.ura-chat-composer {
+  --ura-chat-inline-padding: clamp(var(--ura-space-5), 4vw, var(--ura-space-8));
+  padding-inline: var(--ura-chat-inline-padding);
+}
+
+.ura-chat-floating-header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  height: var(--ura-control-height);
+  padding-inline: var(--ura-space-4) var(--ura-space-2);
+  background: linear-gradient(
+    to bottom,
+    var(--ura-bg-canvas) 45%,
+    color-mix(in srgb, var(--ura-bg-canvas) 78%, transparent) 78%,
+    transparent 100%
+  );
+}
+
+.ura-chat-error-banner {
+  margin-block-start: calc(var(--ura-control-height) + var(--ura-space-2));
+}
+
+.ura-inspector-pane {
+  padding-block-start: calc(var(--ura-control-height) + var(--ura-space-1));
+}
+
+/* Main Chat width while a right split is focused (expanded): narrow but readable, like a side conversation. */
+:root {
+  --ura-chat-compact-width: 360px;
+}
+
+.ura-main-compact {
+  flex: 0 0 var(--ura-chat-compact-width);
+}
+
+/* How far a focusing right split has pushed the drawer + Main Chat left (WorkspaceShell); 0 at rest. */
+@property --ura-shell-push {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Live width of the right split host while it slides (primitives/motion flexPresence reveal); 0 at rest. */
+@property --ura-right-pane-reveal {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Live width of the left secondary drawer while it slides (SecondaryDrawerHost / WorkspaceShell). */
+@property --ura-sidebar-reveal {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Top-shell toolbar glyphs (sidebar / terminal / git changes / split pane): one slight step above
+   the 16px default glyph, inside the 32px ChromeIconButton md target. */
+.ura-shell-toolbar-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* <UpdateTitlebarButton />: pops in when a new version is found; the dot sits on the icon's top corner. */
+.ura-update-button {
+  animation: ura-update-button-in var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+.ura-update-button-dot {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  inline-size: 7px;
+  block-size: 7px;
+}
+
+@keyframes ura-update-button-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-update-button {
+    animation: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-update-button {
+  animation: none;
+}
+
+/* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
+.ura-titlebar-brand {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding-inline: var(--ura-space-1);
+  flex: none;
+}
+
+/* Windows/Linux: the bar starts with `pl-2`; shift the logo so the rabbit's centre lines up with the
+   activity rail's icon column below it. */
+[data-shell-topbar][data-platform="default"] > .ura-titlebar-brand:first-child {
+  padding-inline-start: 0;
+  margin-inline-start: max(
+    0px,
+    calc(
+      var(--ura-rail-width) /
+      2 -
+      var(--ura-space-2) -
+      var(--ura-app-logo-height) *
+      var(--ura-app-logo-emblem-center)
+    )
+  );
+}
+
+/* Native close / minimize / zoom (Overlay title bar) sit here; the strip stays a drag region. */
+.ura-titlebar-traffic-inset {
+  inline-size: 76px;
+  align-self: stretch;
+  flex: none;
+}
+
+/* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
+:root {
+  --ura-app-logo-height: calc(var(--ura-control-height) * 0.6);
+  /* Horizontal centre of the moon-and-rabbit emblem (x 87..397, so 242 - viewBox x 78 = 164) as a share of
+     the logo's height (388 viewBox units). */
+  --ura-app-logo-emblem-center: 0.423;
+}
+
+.ura-app-logo {
+  display: block;
+  block-size: var(--ura-app-logo-height);
+  inline-size: auto;
+  aspect-ratio: 1306 / 388;
+  pointer-events: none;
+}
+
+.ura-app-logo-accent {
+  fill: var(--ura-accent-solid);
+}
+
+.ura-app-logo-ink {
+  fill: var(--ura-fg-primary);
+}
+
+.ura-app-wordmark,
+.ura-moon {
+  display: block;
+  height: auto;
+}
+
+/* The part of the moon in shadow. */
+.ura-moon-dark {
+  fill: var(--ura-element-fill-selected);
+}
+
+/*
+ * The context panel's column only gives up the space the sliding right pane actually covers, so the pane
+ * moves over the panel first and pushes the chat only once the panel is fully hidden (and the reverse on close).
+ */
+.ura-inspector-reveal {
+  width: max(0px, calc(var(--ura-inspector-width) - var(--ura-right-pane-reveal)));
+  overflow: visible;
+}

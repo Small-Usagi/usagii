@@ -1,0 +1,233 @@
+/* Composer `/` command menu (rows inside <GlassPopover />; 8px list rows, 14px shell from the popover). */
+.ura-slash-menu {
+  width: min(360px, calc(100vw - var(--ura-space-8)));
+  padding: var(--ura-space-1);
+}
+
+.ura-slash-group {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-1);
+  color: var(--ura-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ura-slash-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px var(--ura-space-2);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-slash-row:hover:not([aria-disabled="true"]),
+.ura-slash-row[aria-selected="true"] {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-slash-row:active:not([aria-disabled="true"]) {
+  transform: scale(0.99);
+}
+
+.ura-slash-row[aria-disabled="true"] {
+  color: var(--ura-fg-muted);
+  cursor: default;
+}
+
+.ura-slash-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ura-slash-glyph[data-tone="accent"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+.ura-slash-command {
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
+/* A session's title or a commit's subject: words, not something to type. */
+.ura-slash-command[data-name] {
+  min-width: 0;
+  overflow: hidden;
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+.ura-slash-command[data-name] + .ura-slash-description {
+  flex: 0 1 auto;
+}
+
+.ura-slash-command mark {
+  background: transparent;
+  color: var(--ura-accent-fg);
+  font-weight: 600;
+}
+
+.ura-slash-description {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-slash-detail {
+  margin-left: auto;
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
+.ura-slash-keys {
+  display: flex;
+  gap: var(--ura-space-3);
+  margin-top: var(--ura-space-1);
+  border-top: 1px solid var(--ura-border-subtle);
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-1);
+  color: var(--ura-fg-muted);
+  font-size: 11px;
+}
+
+.ura-slash-keys kbd {
+  margin-right: var(--ura-space-1);
+  border-radius: 5px;
+  padding: 0 5px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+}
+
+/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
+   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
+   the list caps at ~6 rows so the popover stays short above the composer. */
+.ura-cmp-trigger-menu {
+  padding: 0;
+}
+
+.ura-cmp-trigger-menu .ura-command-list {
+  max-height: min(212px, 40vh);
+  padding: 0;
+  gap: 0;
+}
+
+.ura-cmp-trigger-menu .ura-command-group-heading {
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu .ura-slash-group {
+  padding: 0;
+}
+
+/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
+   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
+   Rows stay still; only the surface blooms on open. */
+/* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
+.ura-cmp-trigger-menu .ura-command-item[role="option"] {
+  animation: none;
+  min-height: 28px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  justify-content: flex-start;
+}
+
+.ura-cmp-trigger-menu .ura-slash-glyph {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ura-space-1);
+  font-size: 10px;
+}
+
+.ura-cmp-trigger-menu .ura-slash-keys {
+  margin-top: var(--ura-space-1);
+  padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
+}
+
+/* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
+.ura-cmp-token-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: auto;
+  border-radius: var(--ura-radius-pill);
+  padding: 0 var(--ura-space-1_5);
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* Inline `$ARGUMENTS` parameter bar (12px field radius, expo-out reveal). */
+.ura-cmp-args-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ura-space-2);
+  min-inline-size: 0;
+  margin: 0 0 var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-field);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  background: var(--ura-bg-elevated);
+  animation: uraChipPop 220ms var(--ura-ease-expo-out) backwards;
+}
+
+.ura-cmp-args-title {
+  flex-basis: 100%;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-cmp-args-field {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-args-bar {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-cmp-args-bar {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-slash-row {
+    transition: none;
+  }
+  .ura-slash-row:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}

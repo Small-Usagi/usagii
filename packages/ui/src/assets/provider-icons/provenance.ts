@@ -12,7 +12,7 @@ import {
  */
 
 const SAFETY_NOTE =
-  'Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Each was checked for `<script>`, event-handler attributes, `href`/`src`/`url()` external references, `<!ENTITY>` declarations, `<style>`, `<image>` and `<foreignObject>`; none were found.';
+  'Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Each was checked for `<script>`, event-handler attributes, `href`/`src`/`url()` external references, `<!ENTITY>` declarations, `<style>`, `<image>` and `<foreignObject>`; none were found. `xiaomimimo.svg` is cropped to its first two letters, so it stays readable at small sizes.';
 
 const WRAP_WIDTH = 80;
 
@@ -21,7 +21,9 @@ function baseName(file: string): string {
 }
 
 function upstreamFileLabel(upstream: IconUpstream, file: string): string {
-  return upstream.kind === 'orca' ? 'orca agent-icon-glyphs' : `icons/${file}`;
+  if (upstream.kind === 'orca') return 'orca agent-icon-glyphs';
+  if (upstream.kind === 'acp-registry') return `${baseName(file)}/icon.svg`;
+  return upstream.kind === 'vendor' ? upstream.path : `icons/${file}`;
 }
 
 function joinWithAnd(items: readonly string[]): string {
@@ -101,7 +103,7 @@ function renderAdditionalSources(
   const kinds = unique(
     manifest.filter((entry) => entry.upstream !== LOBE_ICONS).map((entry) => entry.kind),
   );
-  const licenses = unique(others.map((up) => up.license)).join('/');
+  const licenses = unique(others.flatMap((up) => up.license ?? [])).join('/');
   const heading = `Additional ${licenses}-licensed monochrome ${kinds.join(' / ')} marks:`;
   const bullets = others.map((up) => {
     // Manifest order, so the list reads like the catalog.
@@ -111,6 +113,8 @@ function renderAdditionalSources(
         .flatMap((entry) => [entry.file, ...(entry.colorFile ? [entry.colorFile] : [])]),
     );
     const commit = up.commit ? `, commit \`${up.commit}\`` : '';
+    if (!up.license)
+      return `- ${files.map((f) => `\`${f}\``).join(', ')}: ${up.name}'s own mark, reduced to one color, from its website (\`${up.repo}\`, ${up.path}, ${up.fetchedAt}). Published without a license; see the trademark notice.`;
     return `- ${files.map((f) => `\`${f}\``).join(', ')}: adapted from ${up.name} (\`${up.repo}\`, \`${up.path}\`${commit}, ${up.license} License).`;
   });
   return [heading, '', ...bullets, ''];
@@ -118,10 +122,11 @@ function renderAdditionalSources(
 
 function renderTrademarkNotice(manifest: readonly IconManifestEntry[]): string {
   const owners = joinWithAnd(unique(manifest.map((entry) => entry.owner)));
-  const sources = unique(manifest.map((entry) => entry.upstream.shortName)).join(' / ');
-  const licenses = unique(manifest.map((entry) => entry.upstream.license)).join('/');
+  const licensed = manifest.map((entry) => entry.upstream).filter((up) => up.license);
+  const sources = unique(licensed.map((up) => up.shortName)).join(' / ');
+  const licenses = unique(licensed.map((up) => up.license)).join(' and ');
   return wrap(
-    `The marks are trademarks or registered trademarks of their respective owners (${owners}). The ${licenses} license covers the ${sources} icon files and does not grant any rights in these marks. They are shown only to identify the provider or coding CLI a user configures; no endorsement or affiliation is implied.`,
+    `The marks are trademarks or registered trademarks of their respective owners (${owners}). The ${licenses} licenses cover the ${sources} icon files and do not grant any rights in these marks. They are shown only to identify the provider or coding CLI a user configures; no endorsement or affiliation is implied.`,
   );
 }
 

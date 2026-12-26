@@ -21,7 +21,7 @@ import { Button, Switch, usePrimitiveTranslate } from '../../../components/primi
 import { SpinnerIcon } from '../../../components/primitives/shared';
 import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
-import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
+import { getHarnessCliCommands, wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
@@ -60,6 +60,7 @@ import {
   planHarnesses,
   planOwner,
   planPicked,
+  planSignedInAnywhere,
   planState,
   rejected,
 } from './provider-data';
@@ -88,7 +89,7 @@ export interface ProviderDetailProps {
   readonly added: boolean;
   readonly nameTaken: (name: string) => boolean;
   readonly installs: HarnessInstalls;
-  readonly onRunCommand?: (command: string) => void;
+  readonly onRunCommand?: (command: string, distro?: string) => void;
   readonly onSwitch: (on: boolean) => Promise<boolean>;
   /** A way in works now: `plan` for the subscription, `record` for the key, endpoint or local server. */
   readonly onConnected: (via: 'plan' | 'record') => Promise<void>;
@@ -126,7 +127,10 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
   }): Promise<boolean> => {
     const current = record();
     const apiStyle = change.apiStyle ?? current.apiStyle;
-    const usable = keyHarnesses(props.session, apiStyle).map((option) => option.id);
+    const usable = keyHarnesses(props.session, {
+      providerId: current.providerId,
+      apiStyle,
+    }).map((option) => option.id);
     const kept =
       apiStyle === current.apiStyle
         ? [...providerBindingsOf(current)]
@@ -379,9 +383,14 @@ function PlanRows(
     try {
       const saved = await props.run(props.session.setProviderBindings(props.plan.providerId, next));
       const access = planAccessOf(props.session, props.plan, id);
-      if (saved && !on && access?.signIn !== 'signed_in' && access?.signInCommand) {
-        await props.session.startPlanSignIn(props.plan.providerId, id);
-        props.onRunCommand?.(access.signInCommand);
+      if (saved && !on && access?.signInCommand && !planSignedInAnywhere(access)) {
+        const there = access.installed ? undefined : access.wsl?.find((entry) => entry.installed);
+        if (there) {
+          props.onRunCommand?.(wslCommand(access.signInCommand, there.commandDir), there.distro);
+        } else {
+          await props.session.startPlanSignIn(props.plan.providerId, id);
+          props.onRunCommand?.(access.signInCommand);
+        }
       }
     } finally {
       setSaving(undefined);
@@ -529,7 +538,7 @@ function KeyRow(props: ProviderDetailProps): JSX.Element {
   const checking = () => saving() || props.session.testingProviderId() === id();
   const result = () => props.session.testResults()[id()];
   const unused = () =>
-    !keyHarnesses(props.session, props.account.record.apiStyle).some((option) =>
+    !keyHarnesses(props.session, props.account.record).some((option) =>
       providerBindingsOf(props.account.record).includes(option.id),
     );
 
@@ -597,7 +606,8 @@ function KeyRow(props: ProviderDetailProps): JSX.Element {
                 <Match when={rejected(props.session, props.account)}>
                   <span class="ura-set-error-text">{t('providersPage.key.rejected')}</span>
                 </Match>
-                <Match when={result()?.ok === false}>
+                {/* 'unsupported': this vendor has nothing to ask, so all that is known is that the key is saved. */}
+                <Match when={result()?.ok === false && result()?.errorCode !== 'unsupported'}>
                   <span class="ura-set-error-text">{endpointError(t, result()?.errorCode)}</span>
                 </Match>
                 <Match
@@ -696,7 +706,7 @@ function KeyHarnesses(props: ProviderDetailProps & { readonly run: Run }): JSX.E
   const t = usePrimitiveTranslate();
   const record = () => props.account.record;
   const [saving, setSaving] = createSignal<string>();
-  const options = createMemo(() => keyHarnesses(props.session, record().apiStyle));
+  const options = createMemo(() => keyHarnesses(props.session, record()));
   const picked = createMemo(() =>
     providerBindingsOf(record()).filter((id) => options().some((option) => option.id === id)),
   );

@@ -1,0 +1,275 @@
+/* Slice 5: Quote-to-Composer popover & docked Referenced Blocks tray */
+.ura-genui-quote-popover {
+  width: min(340px, calc(100vw - 24px));
+  padding: var(--ura-space-2_5);
+}
+
+.ura-genui-quote-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border-radius: 8px;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-chat-ref-chips {
+  margin: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-3) var(--ura-space-4) 0;
+}
+
+/* <AttachmentChip />: the one chip for an attached file, picture, session, pull request, issue or quote, in the
+   composer, a sent message, GenUI and the attachment bar. A soft pill: rest fill, no border, the icon, the name
+   and an optional X. */
+.ura-chat-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  max-inline-size: min(100%, 220px);
+  block-size: 24px;
+  padding-inline: var(--ura-space-2);
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+  vertical-align: middle;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+/* <AttachmentPreviewCard />: what a chip's preview shows when it is pressed. */
+.ura-attach-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  width: min(320px, calc(100vw - var(--ura-space-8)));
+  min-width: 0;
+  white-space: normal;
+}
+
+.ura-attach-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.2;
+}
+
+.ura-attach-preview-head > svg,
+.ura-attach-preview-head .ura-file-icon {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.ura-attach-preview-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 1.35;
+}
+
+.ura-attach-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ura-space-1_5);
+  margin: calc(var(--ura-space-1) * -0.5) 0 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ura-attach-preview-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-1_5);
+}
+
+.ura-attach-preview-image {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 180px;
+  margin-block-start: var(--ura-space-1);
+  border-radius: var(--ura-radius-control);
+  object-fit: cover;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-attach-preview-excerpt,
+.ura-attach-preview-body {
+  margin: var(--ura-space-1) 0 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  overflow: hidden;
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-attach-preview-excerpt[data-mono="true"] {
+  font-family: var(--ura-font-code);
+  line-height: 1.5;
+}
+
+.ura-attach-preview-excerpt-text {
+  max-block-size: 9lh;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+
+/* Fade the text, not the box: fully clear for most of it, then a long, soft ease to nothing over the last lines. */
+.ura-attach-preview-excerpt-text[data-faded="true"] {
+  mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - 4lh),
+    rgb(0 0 0 / 0.72) calc(100% - 2.75lh),
+    rgb(0 0 0 / 0.38) calc(100% - 1.5lh),
+    rgb(0 0 0 / 0.12) calc(100% - 0.6lh),
+    transparent 100%
+  );
+}
+
+.ura-attach-preview-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  line-clamp: 7;
+}
+
+button.ura-chat-ref-chip-label[aria-haspopup="dialog"] {
+  cursor: pointer;
+}
+
+/* A chip whose file or pull request could not be read. */
+.ura-chat-ref-chip[data-failed="true"] {
+  border-color: var(--ura-safety-error-fg);
+}
+
+/* With an X, the end padding tightens so the X sits in the pill's round end. */
+.ura-chat-ref-chip:has(> .ura-chat-ref-chip-remove) {
+  padding-inline-end: 3px;
+}
+
+.ura-chat-ref-chip:has(> button.ura-chat-ref-chip-label):hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-chat-ref-chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  outline: none;
+}
+
+.ura-chat-ref-chip-label > svg,
+.ura-chat-ref-chip-label > .ura-icon-frame > svg {
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-chat-ref-chip-label .ura-file-icon {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-chat-ref-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-inline-start: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-chat-ref-chip-remove:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-ref-chip-remove:active {
+  transform: scale(0.88);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+.ura-chat-ref-chip:has(.ura-chat-ref-chip-label:focus-visible),
+.ura-chat-ref-chip-remove:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-chat-ref-chip,
+  .ura-chat-ref-chip-remove,
+  .ura-chat-ref-chip-remove:active {
+    transform: none;
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"]
+  :is(.ura-chat-ref-chip, .ura-chat-ref-chip-remove, .ura-chat-ref-chip-remove:active) {
+  transform: none;
+  transition: none;
+}
+
+/* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
+[data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  --ura-r-pad: var(--ura-space-2);
+}
+
+.ura-chat-ref-popover-body {
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-chat-ref-chips + .ura-scrollbar-frame .ura-chat-textarea {
+  padding-top: var(--ura-space-1_5);
+}

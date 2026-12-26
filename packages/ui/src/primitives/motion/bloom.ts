@@ -59,7 +59,7 @@ const latestBloom = new WeakMap<HTMLElement, MotionHandle>();
  * - Animates only uniform `transform: scale(BLOOM_FROM_SCALE)` ↔ `scale(1)` and `opacity` through `motionAnimate` using
  *   the `popover` spring (`300ms`, `bounce: 0.18`) on open and the `exit` spring (`240ms`, `bounce: 0`) on close, so native
  *   WebView2 `liveBloomCutout` scaling mirrors the HTML surface 1:1 and reversals continue from current values.
- * - A glass bloom root never rests at identity: `index.css` gives `[data-motion-bloom="true"]` and the modal
+ * - A glass bloom root never rests at identity: `styles/glass-overlays.css` gives `[data-motion-bloom="true"]` and the modal
  *   frame `scale: var(--ura-glass-rest-scale)` (`1.00001`), which composes with the animated `transform`.
  *   Chromium renders a `backdrop-filter` differently at exact identity than under any other transform, so
  *   without it the spring's landing on `scale(1)` (~530ms) shows as a discrete blur step after the open.

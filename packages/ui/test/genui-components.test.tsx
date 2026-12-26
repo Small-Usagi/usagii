@@ -29,6 +29,7 @@ import { createSyncedSignal } from '../src/lib/sync-signal';
 import { InlineBlockHost } from '../src/primitives';
 import { OpenUiRenderer } from '../src/primitives/genui/openui-solid';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
+import { readStyles } from './helpers/read-styles';
 
 afterEach(cleanup);
 
@@ -1025,9 +1026,8 @@ describe('Slice 5: Quote-to-Composer flow', () => {
     expect(view.queryByRole('list', { name: 'Referenced blocks (1)' })).toBeNull();
   });
 
-  test('the quote peek is padded once, snugly, by its own surface', async () => {
-    const { readFileSync } = await import('node:fs');
-    const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  test('the quote peek is padded once, snugly, by its own surface', () => {
+    const css = readStyles();
     expect(css).toMatch(
       /\[data-popover-surface="true"\]\[role="tooltip"\]\.rounded-floating:has\(\s*> \.ura-chat-ref-popover-body\s*\) \{\s*padding: var\(--ura-space-2\) var\(--ura-space-2_5\);/,
     );

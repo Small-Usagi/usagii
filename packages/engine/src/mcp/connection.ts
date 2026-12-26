@@ -21,6 +21,7 @@ import { isWebAddress, type McpStoredServer, splitCommandLine } from '@usagii/sh
 import { ENGINE_VERSION } from '../hello';
 import { forwardToWsl } from '../process/cli-env';
 import type { ManagedChildHandle, ProcessRunner } from '../process/process-runner';
+import { classifyPath } from '../wsl/paths';
 
 /** Package runners download the server the first time, which takes a while. */
 const CONNECT_TIMEOUT_MS = 90_000;
@@ -93,11 +94,25 @@ class CommandTransport implements Transport {
     if (!program) throw new McpError('not_found', '');
     const command = inWsl ? 'wsl.exe' : Bun.which(program, { PATH: env.PATH ?? env.Path ?? '' });
     if (!command) throw new McpError('not_found', program);
+    // A folder inside WSL is only there in its own distro.
+    const place = classifyPath(cwd);
+    const there = place.kind === 'wsl' ? place : null;
     const child = this.runner.spawnManaged({
-      worktreeRoot: cwd.startsWith('/') ? homedir() : cwd,
+      worktreeRoot: cwd.startsWith('/') || there ? homedir() : cwd,
       command,
       args: inWsl
-        ? [...(cwd ? ['--cd', cwd] : []), '--', 'bash', '-lc', 'exec "$@"', '_', program, ...args]
+        ? [
+            ...(there ? ['-d', there.distro] : []),
+            '--cd',
+            there?.linuxPath ?? cwd,
+            '--',
+            'bash',
+            '-lc',
+            'exec "$@"',
+            '_',
+            program,
+            ...args,
+          ]
         : args,
       env,
       label: 'mcp',

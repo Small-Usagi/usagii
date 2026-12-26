@@ -123,10 +123,11 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'agy auth login',
   },
   'command-code': {
-    connect: 'command-code',
+    install: 'npm install -g command-code',
+    connect: 'command-code login',
   },
   'grok-build': {
-    connect: 'grok',
+    connect: 'grok login',
   },
   'kimi-code': {
     connect: 'kimi login',
@@ -139,7 +140,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'goose configure',
   },
   hermes: {
-    connect: 'hermes login',
+    connect: 'hermes model',
   },
   aider: {
     install: 'pip install aider-chat',
@@ -175,9 +176,10 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   },
   qoder: {
     install: 'npm install -g @qoder-ai/qodercli',
-    connect: 'qodercli',
+    connect: 'qodercli login',
   },
   devin: {
+    install: 'npm install -g devin',
     connect: 'devin auth login',
   },
   auggie: {
@@ -192,10 +194,80 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'blackbox configure',
   },
   'deepseek-harness': {
-    // dsh's ACP profile needs no sign-in; the DeepSeek provider credential lives in its profile config.
     install: 'npm install -g @deepseek-ai/dsh',
+    // Opens its settings page, where the DeepSeek key is entered.
+    connect: 'dsh web',
+  },
+  'mimo-code': {
+    connect: 'mimo auth login',
+  },
+  fx: {
+    // Installed only inside WSL (`WSL_INSTALLS`).
+    connect: 'fx login',
+  },
+  perch: {
+    install: 'npm install -g perchai-cli',
+    connect: 'perch login',
+  },
+  'muse-code': {
+    connect: 'muse',
+  },
+  autohand: {
+    connect: 'autohand --login',
+  },
+  // The next ones have no `connect`: they use a key from Settings > Providers.
+  'glm-acp-agent': {
+    install: 'npm install -g glm-acp-agent',
+  },
+  'minimax-code': {
+    install: 'npm install -g @minimax-ai/code-acp',
+  },
+  bob: {
+    install: 'npm install -g @ibm/bob',
+  },
+  deepagents: {
+    // Its vendor libraries have to be next to it.
+    install: 'npm install -g deepagents-acp @langchain/anthropic @langchain/openai',
   },
 };
+
+/**
+ * The vendors' own Linux installers, for harnesses without an npm package that brings the ACP program or whose vendor
+ * recommends this one. The others use the npm command above.
+ */
+const WSL_INSTALLS: Readonly<Record<string, string>> = {
+  'cursor-agent': 'curl -fsS https://cursor.com/install | bash',
+  antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  'grok-build': 'curl -fsSL https://x.ai/cli/install.sh | bash',
+  'kimi-code': 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+  goose:
+    'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash',
+  hermes: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
+  'mistral-vibe': 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
+  'kiro-cli': 'curl -fsSL https://cli.kiro.dev/install | bash',
+  junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
+  'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
+  fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
+  'muse-code': 'curl -fsSL https://dev.meta.ai/install.sh | bash',
+};
+
+/** The commands for a harness inside WSL, before `wslCommand`. */
+export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
+  const commands = getHarnessCliCommands(harnessId);
+  const key = canonicalHarnessIconId(harnessId);
+  const install = Object.hasOwn(WSL_INSTALLS, key) ? WSL_INSTALLS[key] : commands.install;
+  return { ...commands, install };
+}
+
+/**
+ * Runs a command in the user's own shell, which knows where nvm and the vendors' installers put programs; Usagii's WSL
+ * terminal is a plain `sh`. `commandDir`: the open profile's command files, so a sign-in lands in that profile.
+ */
+export function wslCommand(command: string, commandDir?: string): string {
+  const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+  const inner = commandDir ? `export PATH=${quoted(commandDir)}:"$PATH"; ${command}` : command;
+  return `"\${SHELL:-/bin/sh}" -lic ${quoted(inner)}`;
+}
 
 /** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */
 const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
@@ -204,8 +276,8 @@ const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     disconnect: 'claude-agent-acp.cmd --cli auth logout',
   },
   codex: { connect: 'codex-acp.cmd cli login', disconnect: 'codex-acp.cmd cli logout' },
-  // Only the ACP program is installed, which has no sign-in of its own.
-  'mistral-vibe': {},
+  // Only the ACP program is installed.
+  'mistral-vibe': { connect: 'vibe-acp.cmd --setup' },
 };
 
 /** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */

@@ -4,6 +4,7 @@ import type { CustomAcpHarness, HarnessRosterEntry } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
+import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { HarnessesPage } from '../src/pages/settings/HarnessesPage';
@@ -21,7 +22,7 @@ function rosterEntry(
     manifest: {
       harnessId: id,
       displayName: name,
-      executableCandidates: { win32: [`${id}.exe`] },
+      executableCandidates: { win32: id === 'fx' ? [] : [`${id}.exe`], wsl: [id] },
       acpArgs: ['--acp'],
       certification: {
         state,
@@ -41,7 +42,7 @@ function rosterEntry(
   } as unknown as HarnessRosterEntry;
 }
 
-function mount(initialHidden: readonly string[] = [], answers = true) {
+function mount(initialHidden: readonly string[] = [], answers = true, fxInWsl = false) {
   let changes = 0;
   const engine = fakeInstalls(
     ['claude-code', 'codex', 'goose'],
@@ -56,7 +57,8 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
     rosterEntry('hermes', 'Hermes', 'not_installed'),
     // Found on this computer, but it doesn't answer.
     rosterEntry('goose', 'Goose', 'broken'),
-    rosterEntry('devin', 'Devin', 'not_installed'),
+    rosterEntry('aider', 'Aider', 'not_installed'),
+    rosterEntry('fx', 'fx', 'not_installed'),
     rosterEntry('custom:mine', 'My agent', 'available'),
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
@@ -65,6 +67,7 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
   });
   const pickerSaves: unknown[] = [];
   const commands: string[] = [];
+  const places: (string | undefined)[] = [];
   const added: CustomAcpHarness[] = [];
   const removed: string[] = [];
   const session = {
@@ -77,6 +80,14 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
   const chat = {
     harnesses: () => [
       { harnessId: 'claude-code', displayName: 'Claude Code', availability: 'available' },
+      {
+        harnessId: 'fx',
+        displayName: 'fx',
+        availability: 'unavailable',
+        wsl: fxInWsl
+          ? [{ distro: 'Ubuntu', availability: 'available', verifiedVersion: '0.0.21' }]
+          : [],
+      },
     ],
     harnessPicker: picker,
     setHarnessPicker: (next: { order: string[]; hidden: string[] }) => {
@@ -85,24 +96,46 @@ function mount(initialHidden: readonly string[] = [], answers = true) {
     },
     refreshHarnesses: async () => {},
   } as unknown as ChatSession;
+  const opened: string[] = [];
+  const rpc = {
+    call: async (method: string, params: { url?: string }) => {
+      if (method === 'updates.open') opened.push(params.url ?? '');
+      return { version: '1.0.0', os: 'Windows 11', osBuild: '26300', channel: 'stable' };
+    },
+  } as unknown as AppRpc;
   const i18n = createI18n('en');
   const view = render(() => (
-    <PrimitiveI18nProvider i18n={i18n}>
-      <HarnessesPage
-        session={session}
-        chat={chat}
-        installs={engine.installs}
-        onRunCommand={(command) => commands.push(command)}
-        onAddCustomHarness={async (harness) => {
-          added.push(harness);
-        }}
-        onRemoveCustomHarness={async (id) => {
-          removed.push(id);
-        }}
-      />
-    </PrimitiveI18nProvider>
+    <AppRpcContext value={rpc}>
+      <PrimitiveI18nProvider i18n={i18n}>
+        <HarnessesPage
+          session={session}
+          chat={chat}
+          installs={engine.installs}
+          onRunCommand={(command, distro) => {
+            commands.push(command);
+            places.push(distro);
+          }}
+          onAddCustomHarness={async (harness) => {
+            added.push(harness);
+          }}
+          onRemoveCustomHarness={async (id) => {
+            removed.push(id);
+          }}
+        />
+      </PrimitiveI18nProvider>
+    </AppRpcContext>
   ));
-  return { view, pickerSaves, commands, added, removed, engine, changes: () => changes };
+  return {
+    view,
+    opened,
+    pickerSaves,
+    commands,
+    places,
+    added,
+    removed,
+    engine,
+    changes: () => changes,
+  };
 }
 
 describe('HarnessesPage', () => {
@@ -124,7 +157,14 @@ describe('HarnessesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
     await settle();
     expect(page.view.container.textContent).toContain('Codex');
+    // The card opens the website; only its button installs.
+    const website = page.view.getByRole('link', { name: 'Codex website' });
+    expect(website.getAttribute('href')).toBe('https://example.com/codex');
+    fireEvent.click(website);
+    expect(page.engine.calls).toEqual([]);
+    const card = website.closest('li');
     const install = page.view.getByRole('button', { name: 'Install Codex' });
+    expect(website.contains(install)).toBe(false);
     fireEvent.click(install);
     await settle();
     expect(page.engine.calls).toEqual(['install:codex']);
@@ -149,6 +189,9 @@ describe('HarnessesPage', () => {
     await settle();
     expect(page.view.container.textContent).toContain("It didn't start after installing");
     expect(page.view.getByRole('button', { name: 'Install Codex' }).textContent).toBe('Try again');
+    expect(card?.querySelector('[data-error="true"]')).toBeTruthy();
+    // Still the same card, so focus and motion survive the install.
+    expect(page.view.getByRole('link', { name: 'Codex website' }).closest('li')).toBe(card);
     expect(page.changes()).toBe(0);
 
     page.engine.emit('codex', { installed: { version: '2.0.0', bytes: 524_000_000 } });
@@ -156,6 +199,73 @@ describe('HarnessesPage', () => {
     expect(page.changes()).toBe(1);
     expect(page.view.queryByRole('button', { name: 'Install Codex' })).toBeNull();
     expect(page.commands).toEqual([]);
+  });
+
+  test('installs inside WSL by running the vendor command in a terminal there', async () => {
+    const page = mount([], true, true);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('About 520 MB');
+    // Installed there, but its testers still find the guide.
+    expect(page.view.getByRole('button', { name: 'Set up fx' })).toBeTruthy();
+    fireEvent.click(page.view.getByRole('button', { name: 'Ubuntu' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Inside Ubuntu');
+    expect(text).not.toContain('About 520 MB');
+    expect(text).toContain('Installed, version 0.0.21');
+    expect(text).not.toContain('My agent');
+    expect(page.view.queryByRole('button', { name: 'Install fx' })).toBeNull();
+    // Usagii can't use Aider, so it doesn't offer it.
+    expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Hermes' }));
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Codex' }));
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up fx' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('You have a project in Ubuntu.');
+    fireEvent.click(page.view.getByRole('button', { name: 'Sign in to fx' }));
+    expect(page.commands).toEqual([
+      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
+      `"\${SHELL:-/bin/sh}" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
+      `"\${SHELL:-/bin/sh}" -lic 'fx login'`,
+    ]);
+    expect(page.places).toEqual(['Ubuntu', 'Ubuntu', 'Ubuntu']);
+    expect(page.engine.calls).toEqual([]);
+  });
+
+  test('guides a tester without WSL, and fills in the report', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up fx' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Run wsl --install -d Ubuntu in a Windows terminal');
+    expect(text).toContain('\\\\wsl.localhost\\Ubuntu\\home\\you\\app');
+    for (const name of ['Install fx', 'Sign in to fx']) {
+      expect(page.view.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+    }
+    fireEvent.click(page.view.getByRole('button', { name: 'Report on GitHub' }));
+    await settle();
+    expect(page.opened).toHaveLength(1);
+    const url = new URL(page.opened[0] ?? '');
+    expect(url.origin + url.pathname).toBe('https://github.com/Small-Usagi/usagii/issues/new');
+    expect(url.searchParams.get('title')).toBe('fx in WSL: ');
+    const body = url.searchParams.get('body') ?? '';
+    expect(body).toContain('**What worked?**');
+    expect(body).toContain('Usagii 1.0.0 (stable)');
+    expect(body).toContain('WSL distro: none found\nfx: not found');
+    expect(page.commands).toEqual([]);
+  });
+
+  test('has no place to pick while no project is inside WSL', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Windows' })).toBeNull();
   });
 
   test('says so when the engine cannot list installs, instead of counting zero', async () => {
@@ -174,11 +284,26 @@ describe('HarnessesPage', () => {
     await settle();
     expect(page.view.queryByRole('button', { name: 'Install Hermes' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't install this one");
-    expect(page.view.queryByRole('button', { name: 'Install Devin' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't use this one yet.");
     fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
     expect(page.engine.calls).toEqual(['install:goose']);
     expect(page.commands).toEqual([]);
+  });
+
+  test('a harness without a Windows version says so, and is listed once a distro has it', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('Runs only inside WSL. Needs testers.');
+    page.view.unmount();
+
+    const there = mount([], true, true);
+    await settle();
+    fireEvent.click(there.view.getByRole('button', { name: 'fx' }));
+    await settle();
+    expect(there.view.container.textContent).toContain('0.0.21');
   });
 
   test("updates, signs out of and removes Usagii's own copy", async () => {

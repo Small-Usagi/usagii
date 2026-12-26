@@ -1,5 +1,4 @@
 import { expect, jest, mock, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
 import { Composer } from '../src/components/chat/Composer';
@@ -14,6 +13,7 @@ import { createChatSession } from '../src/lib/chat-session';
 import { createLocalStorageComposerPort } from '../src/lib/composer-preferences';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { readStyles } from './helpers/read-styles';
 
 function picker(overrides: Partial<ModelPickerProps> = {}) {
   const [harness, setHarness] = createSignal('codex');
@@ -347,13 +347,13 @@ test('the harness indicator follows the selected tab and springs on the snappy c
   expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('0');
   fireEvent.keyDown(ui.getByRole('tab', { name: 'Codex' }), { key: 'ArrowRight' });
   expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('1');
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   const rule = css.slice(css.indexOf('.ura-cmp-strip-indicator {'));
   expect(rule.slice(0, rule.indexOf('}'))).toContain('var(--ura-spring-snappy)');
 });
 
 test('harness tabs, indicator and arrows are concentric with the bordered strip track', () => {
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   const body = (selector: string) => {
     const rule = css.slice(css.indexOf(`${selector} {`));
     return rule.slice(0, rule.indexOf('}'));
@@ -369,7 +369,7 @@ test('harness tabs, indicator and arrows are concentric with the bordered strip 
 });
 
 test('provider names stay pinned to the top of the list while it scrolls', () => {
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   const head = css.slice(css.indexOf('.ura-cmp-group-head {'));
   expect(head.slice(0, head.indexOf('}'))).toContain('background-color: transparent');
   // The pinned copy floats over a fade in the list, with no painted backing of its own.
@@ -393,7 +393,7 @@ test('provider names stay pinned to the top of the list while it scrolls', () =>
 });
 
 test('the harness arrows step one whole tab at a time and keep their place at the ends', () => {
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   const rule = css.slice(css.indexOf('.ura-cmp-chevron {'));
   const body = rule.slice(0, rule.indexOf('}'));
   // Arrows sit beside the strip, not over its last tab.
@@ -450,7 +450,7 @@ test('the filter button lists the harness providers with their model counts and 
   expect(menu.closest('.ura-cmp-picker')).toBeTruthy();
   expect(menu.getAttribute('data-scroll')).toBe('false');
   expect(menu.parentElement?.querySelector('.ura-scrollbar-track')).toBeNull();
-  const providerCss = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const providerCss = readStyles();
   const rowRule = providerCss.slice(
     providerCss.indexOf('.ura-cmp-provider-list .ura-cmp-provider-option {'),
   );
@@ -499,7 +499,7 @@ test('the favorite star leads each row, empty stars only on hover, and no select
     models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha' }],
   });
   expect(ui.container.querySelector('.ura-cmp-dot')).toBeNull();
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   const star = css.slice(css.indexOf('.ura-cmp-star {'));
   const rule = star.slice(0, star.indexOf('}'));
   expect(rule).toContain('inset-inline-start');
@@ -561,7 +561,7 @@ test('rows without a reasoning handler show no level arrow, and providers are sp
     models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha', efforts: ['low'] }],
   });
   expect(ui.container.ownerDocument.querySelector('.ura-cmp-levels-btn')).toBeNull();
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   expect(css).toContain('.ura-cmp-list > * + * {\n  margin-top: var(--ura-space-3);');
 });
 
@@ -596,7 +596,7 @@ test('starring a model while the picker is open updates Favorites in place', () 
     ...ui.container.ownerDocument.querySelectorAll('.ura-cmp-list [data-flip-key^="row|"]'),
   ];
   expect(keys.length).toBe(3);
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   expect(css).toContain('.ura-cmp-list[data-settled="true"] .ura-cmp-model-row,');
 });
 
@@ -616,7 +616,7 @@ test('the footer holds new provider, provider settings and harness settings as i
   expect(buttons.every((button) => button.textContent?.trim() === '')).toBe(true);
   fireEvent.click(buttons[1] as HTMLButtonElement);
   expect(onOpenProviders).toHaveBeenCalledTimes(1);
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   expect(css).toMatch(/\.ura-cmp-footer \{[^}]*justify-content: flex-end;/);
 });
 
@@ -669,7 +669,7 @@ test('the filter button and footer buttons carry the app tooltip, and stars use 
   for (const button of doc.querySelectorAll('.ura-cmp-footer-btn')) {
     expect(button.getAttribute('data-tooltip')).toBe(button.getAttribute('aria-label'));
   }
-  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const css = readStyles();
   expect(css).toMatch(
     /\.ura-cmp-star\[aria-pressed="true"\]:hover \{[^}]*var\(--ura-accent-solid\)/,
   );

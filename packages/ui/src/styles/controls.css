@@ -1,0 +1,755 @@
+.ura-emulation-bar {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-inline-size: 0;
+  min-block-size: 36px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-icon-svg {
+  display: block;
+}
+
+.ura-icon-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+  transform: none;
+}
+
+.ura-icon-frame[data-sized="true"] {
+  width: var(--ura-icon-size);
+  height: var(--ura-icon-size);
+}
+
+.ura-icon-frame[data-has-optical="true"] {
+  transform: translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+[dir="rtl"] .ura-icon-frame[data-rtl-mirror="true"] {
+  transform: scaleX(-1) translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+.ura-icon-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ura-icon-optical-wrap {
+  transform: translate(var(--ura-icon-nudge-x, 0px), var(--ura-icon-nudge-y, 0px));
+}
+
+.ura-btn-xs {
+  height: 24px;
+  min-height: 24px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ura-btn-sm,
+.ura-btn-compact {
+  height: 28px;
+  min-height: 28px;
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.ura-btn-md {
+  height: 32px;
+  min-height: 32px;
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+}
+
+.ura-btn-lg {
+  height: 38px;
+  min-height: 38px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Layer 2: visual surface decoupled from stationary outer <button> hitbox & focus ring. */
+.ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  pointer-events: none;
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+.ura-btn-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Button variant fills and borders on .ura-btn-visual (resting 1px solid transparent). */
+.ura-btn[data-variant="primary"] > .ura-btn-visual {
+  background-color: var(--ura-accent-solid);
+}
+
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual,
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-accent-solid-hover);
+}
+
+.ura-btn[data-variant="secondary"] > .ura-btn-visual {
+  border-color: var(--ura-border-subtle);
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  border-color: var(--ura-border-strong);
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="secondary"][aria-pressed="true"] > .ura-btn-visual {
+  border-color: var(--ura-accent-solid);
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="secondary"][aria-invalid="true"] > .ura-btn-visual {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-btn[data-variant="ghost"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="ghost"][aria-pressed="true"] > .ura-btn-visual {
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="destructive"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-safety-error-bg);
+}
+
+.ura-btn[data-variant="destructive"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-safety-error-solid);
+}
+
+.ura-btn:disabled > .ura-btn-visual,
+.ura-btn[aria-disabled="true"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-element-fill-rest);
+}
+
+/*
+ * Press: every button gives as a whole. Its surface and its content shrink together to 0.95 and spring back; the
+ * button itself keeps its size, so the hit area and focus ring stay put.
+ */
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-visual {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    border-color 150ms var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-content {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+:is([data-press-mode="surface"], [data-press-mode="glyph"]):not(:disabled):not(
+    [aria-disabled="true"]
+  ):not([data-loading="true"]):active
+  > :is(.ura-btn-visual, .ura-btn-content) {
+  transform: translate3d(0, 0, 0) scale(0.95);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* Split pill: the shared surface shrinks above, and what sits in both halves shrinks with it. */
+.ura-split-menu > button > * {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-split-menu[data-press-mode="surface"]:active > button > * {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
+}
+
+/* Tab-bar buttons paint their own surface, so the button itself shrinks. */
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *) {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    color 150ms var(--ura-ease-expo-out);
+}
+
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *):not(
+  :disabled
+):active {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
+}
+
+/* Persistent compositor promotion strictly on interactive button glyphs (never on static feed/virtual icons). */
+.ura-btn .ura-icon-glyph,
+.ura-icon-btn .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+}
+
+/* Icon-only buttons also grow their icon on hover. */
+[data-press-mode="glyph"] {
+  --ura-glyph-hover-scale: 1.125;
+}
+
+[data-press-mode="glyph"][data-icon-size="12"] {
+  --ura-glyph-hover-scale: 1.1667;
+}
+
+[data-press-mode="glyph"][data-icon-size="14"] {
+  --ura-glyph-hover-scale: 1.1428;
+}
+
+[data-press-mode="glyph"][data-icon-size="16"] {
+  --ura-glyph-hover-scale: 1.125;
+}
+
+[data-press-mode="glyph"][data-icon-size="18"] {
+  --ura-glyph-hover-scale: 1.1111;
+}
+
+[data-press-mode="glyph"][data-icon-size="20"] {
+  --ura-glyph-hover-scale: 1.1;
+}
+
+[data-press-mode="glyph"][data-icon-size="24"] {
+  --ura-glyph-hover-scale: 1.0833;
+}
+
+[data-press-mode="glyph"] .ura-icon-glyph {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+      [data-loading="true"]
+    ):hover
+    .ura-icon-glyph {
+    transform: translate3d(0, 0, 0) scale(var(--ura-glyph-hover-scale));
+  }
+}
+
+[data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+.ura-btn-icon-only {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  gap: 0;
+  line-height: 0;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.ura-btn-icon-only > span.ura-btn-content {
+  display: inline-grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.ura-btn-xs.ura-btn-icon-only {
+  width: 24px;
+}
+
+.ura-btn-xs.ura-btn-icon-only svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ura-btn-sm.ura-btn-icon-only,
+.ura-btn-compact.ura-btn-icon-only {
+  width: 28px;
+}
+
+.ura-btn-sm.ura-btn-icon-only svg,
+.ura-btn-compact.ura-btn-icon-only svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-btn-md.ura-btn-icon-only {
+  width: 32px;
+}
+
+.ura-btn-md.ura-btn-icon-only svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-btn-lg.ura-btn-icon-only {
+  width: 38px;
+}
+
+.ura-btn-lg.ura-btn-icon-only svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ura-chrome-btn-lg {
+  width: 38px;
+  height: 38px;
+}
+
+.ura-chrome-icon-btn {
+  user-select: none;
+}
+
+.ura-chrome-icon-btn:not(:disabled):not([aria-disabled="true"]):hover > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-chrome-icon-btn[aria-pressed="true"]:not([data-quiet-pressed="true"]) > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn-tone-info {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-btn-tone-info > .ura-btn-visual {
+  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
+}
+
+.ura-btn-tone-info:hover:not(:disabled) > .ura-btn-visual {
+  border-color: color-mix(in srgb, var(--ura-status-info-fg) 58%, transparent);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
+}
+
+.ura-select-trigger {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--ura-space-3);
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.ura-select-trigger.ura-select-compact,
+.ura-select-compact {
+  height: 28px;
+  min-height: 28px;
+  gap: var(--ura-space-1);
+  padding: 0 10px;
+  border-color: var(--ura-border-subtle);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+}
+
+/*
+ * Select search: the field heads the surface and only the options scroll under it, so nothing slides behind the
+ * (translucent) field and the scrollbar stays beside the options.
+ */
+.ura-popover-portal-surface[data-searchable="true"] {
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+}
+
+.ura-select-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  height: 36px;
+  padding: 0 var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ura-select-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+}
+
+.ura-select-search-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ura-select-search:focus-within {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-select-search-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-height: 0;
+  max-height: 320px;
+  padding: var(--ura-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ura-select-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-input-field,
+.ura-textarea-field,
+.ura-tag-chip-field {
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-tag-chip-field:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-input-field:focus-visible,
+.ura-textarea-field:focus-visible,
+.ura-tag-chip-field:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+  box-shadow: 0 0 0 2px var(--ura-accent-subtle);
+}
+
+.ura-input-field {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--ura-space-3);
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+/* Multi-line sibling of `.ura-input-field` (Textarea primitive). */
+.ura-textarea-field {
+  min-height: 120px;
+  max-height: 360px;
+  padding: 10px var(--ura-space-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ura-segmented-track {
+  box-sizing: border-box;
+  grid-template-columns: repeat(var(--ura-seg-count, 1), minmax(0, 1fr));
+  gap: 0;
+  height: 32px;
+  padding: 3px;
+  align-items: center;
+}
+
+/* The track is a <fieldset>, whose anonymous content box ignores the track height, so `height: 100%` and
+   `inset-block` collapse to the text line (the pill sat high). Pill and segments take explicit heights:
+   32px track - 2 x 3px padding - 2 x 1px border = 24px (compact: 28 - 4 - 2 = 22px). */
+.ura-segmented-indicator {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  height: 24px;
+  width: calc((100% - 6px) / var(--ura-seg-count, 1));
+  transform: translateX(calc(var(--ura-seg-index, 0) * 100%));
+  transition: transform var(--ura-spring-soft-duration) var(--ura-spring-soft);
+}
+
+.ura-segmented-btn {
+  height: 24px;
+  min-block-size: 0;
+  padding: 0 var(--ura-space-3);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* An option's leading icon (`SegmentOption.icon`): 14px glyph, 6px before the label. */
+.ura-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline-end: var(--ura-space-1_5);
+  flex-shrink: 0;
+}
+
+.ura-segmented-track.ura-segmented-compact {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 2px;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.ura-segmented-compact > .ura-segmented-indicator {
+  top: 2px;
+  inset-inline-start: 2px;
+  height: 22px;
+  width: calc((100% - 4px) / var(--ura-seg-count, 1));
+}
+
+.ura-segmented-compact > .ura-segmented-btn {
+  height: 22px;
+  min-block-size: 22px;
+  min-inline-size: 24px;
+  padding: 0 var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+}
+
+.ura-prop-rows .ura-segmented-track {
+  background: var(--ura-bg-canvas);
+}
+
+.ura-segmented-track[data-variant="accent"] > .ura-segmented-indicator {
+  background: var(--ura-accent-solid);
+}
+
+[data-mode="light"] .ura-segmented-track:not([data-variant="accent"]) > .ura-segmented-indicator {
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+}
+
+.ura-segmented-track[data-variant="accent"] > .ura-segmented-btn[aria-pressed="true"] {
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-segmented-track[data-variant="accent"] > .ura-segmented-btn[aria-pressed="true"]:hover {
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-emulation-toggle {
+  border-radius: 9999px;
+}
+
+.ura-emulation-size {
+  flex: none;
+  box-sizing: border-box;
+  gap: var(--ura-space-1);
+  height: 28px;
+  padding-inline: var(--ura-space-2);
+}
+
+.ura-emulation-dimension {
+  appearance: textfield;
+  flex: none;
+  width: 4.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-emulation-dimension::-webkit-inner-spin-button,
+.ura-emulation-dimension::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.ura-emulation-scheme {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.ura-emulation-scheme-icon {
+  display: none;
+}
+
+[data-webview2-surface],
+[data-right-pane-id][data-split-tab="preview"] {
+  transition: none;
+}
+
+[data-resizing="true"],
+[data-resizing="true"] [data-workspace-canvas],
+[data-resizing="true"] [data-right-split-host],
+[data-resizing="true"] [data-right-pane-group],
+[data-resizing="true"] [data-right-pane-id],
+[data-resizing="true"] [data-webview2-surface] {
+  transition: none;
+}
+
+.ura-webview2-surface-cutout {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ura-webview2-surface-cutout[data-cutout-clipped="true"] {
+  inset: auto;
+  transition:
+    transform var(--ura-motion-spring-duration) var(--ura-ease-spring-soft),
+    opacity var(--ura-motion-base) var(--ura-ease-spring-soft);
+  animation: uraWebviewCutoutBloom var(--ura-motion-spring-duration) var(--ura-ease-spring-soft)
+    backwards;
+}
+
+@keyframes uraWebviewCutoutBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ura-webview2-surface-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  background-color: var(--ura-bg-canvas);
+  pointer-events: none;
+}
+
+.ura-webview2-surface-canvas[data-inset="true"] {
+  inset: auto;
+}
+
+.ura-popover-portal-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.ura-popover-portal-surface {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  pointer-events: auto;
+}
+
+/* `<GlassPopover width />` presets: the single home of responsive popover widths. */
+.ura-popover-portal-surface[data-width="md"] {
+  width: min(380px, calc(100vw - var(--ura-space-8)));
+}
+
+.ura-popover-portal-surface[data-width="lg"] {
+  width: min(420px, calc(100vw - var(--ura-space-8)));
+}
+
+@container (max-width: 560px) {
+  .ura-emulation-bar {
+    gap: var(--ura-space-1_5);
+  }
+
+  .ura-segmented-compact > button {
+    padding-inline: var(--ura-space-1);
+  }
+
+  .ura-emulation-scheme-icon {
+    display: block;
+  }
+
+  .ura-emulation-scheme-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 440px) {
+  .ura-emulation-bar {
+    gap: var(--ura-space-1);
+  }
+
+  .ura-emulation-preset {
+    min-inline-size: 0;
+    max-inline-size: 112px;
+  }
+
+  .ura-emulation-size {
+    padding-inline: var(--ura-space-1_5);
+  }
+
+  .ura-emulation-dimension {
+    width: 3.6ch;
+  }
+
+  .ura-emulation-scale {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .ura-emulation-scheme {
+    margin-inline-start: 0;
+  }
+}

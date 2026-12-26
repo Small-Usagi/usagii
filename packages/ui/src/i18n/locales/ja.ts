@@ -420,8 +420,9 @@ export const JA_CATALOG = {
   'chat.threads.deleteFailed':
     'セッションを削除できませんでした。実行中の場合は先に停止してください。',
   'chat.threads.removeProjectFailed': 'プロジェクトを削除できませんでした。',
+  'chat.threads.draft': '下書き',
   'chat.threads.projectDraftKept':
-    'そのプロジェクトの未送信メッセージはアプリを閉じるまで保持されます。同じフォルダーをもう一度追加すると表示されます。',
+    'そのプロジェクトの未送信メッセージは保存されています。同じフォルダーをもう一度追加すると表示されます。',
   'chat.threads.viewLabel': '表示するセッション',
   'chat.threads.viewActive': 'アクティブ',
   'chat.threads.archiveEmpty': 'アーカイブされたセッションはありません',
@@ -1395,6 +1396,8 @@ export const JA_CATALOG = {
     '選択したエンドポイントまたはモデルは利用できません。設定 → プロバイダーで確認するか、別のモデルを選んでください。',
   'chat.error.planDisabled':
     'このハーネスが使うプランはオフになっています。設定 → モデルプロバイダーでオンにしてください。',
+  'chat.error.approvalsUnsupported':
+    'このハーネスは確認なしでツールを実行します。使うには、チャットの権限をフルアクセスにしてください。',
   'chat.error.harnessUnavailable':
     '選択したハーネスは利用できません。別のモデルを選ぶか、設定 → プロバイダーでハーネスを確認してください。',
   'providers.harnesses.heading': '公式ハーネス一覧',

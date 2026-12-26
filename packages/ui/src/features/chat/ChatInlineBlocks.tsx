@@ -327,7 +327,7 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               {props.payload.title || t('chat.thinking.toolOutput')}
             </span>
             <Show when={props.payload.exitCode !== undefined && props.payload.exitCode !== 0}>
-              <span class="ura-tool-exit-chip font-code" data-ok="false">
+              <span class="ura-tool-exit-chip font-ui tabular-nums" data-ok="false">
                 {t('chat.thinking.exitChip', { code: props.payload.exitCode ?? 0 })}
               </span>
             </Show>
@@ -364,7 +364,7 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
               </span>
             </Show>
             <Show when={props.payload.exitCode !== undefined && props.payload.exitCode !== 0}>
-              <span class="ura-tool-exit-chip font-code" data-ok="false">
+              <span class="ura-tool-exit-chip font-ui tabular-nums" data-ok="false">
                 {t('chat.thinking.exitChip', { code: props.payload.exitCode ?? 0 })}
               </span>
             </Show>

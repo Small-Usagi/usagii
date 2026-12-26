@@ -3,7 +3,7 @@ import { type SpawnOptions, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HarnessSessionConfigEntry } from '@usagii/shared';
+import type { HarnessManifest, HarnessSessionConfigEntry } from '@usagii/shared';
 import { AcpAdapter } from '../src/acp/adapter';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { OPENCODE_ACP_DIALECT } from '../src/acp/dialects';
@@ -18,28 +18,42 @@ afterEach(() => {
   cleanupTempDirs(tempDirs);
 });
 
-function makeLaunch(sessionConfig: readonly HarnessSessionConfigEntry[]): LaunchResolution {
-  return makeRecorderLaunch({
-    envAllowlist: ['MOCK_ACP_RECORD_FILE', 'MOCK_ACP_REFUSE_CONFIG'],
+function makeLaunch(
+  sessionConfig: readonly HarnessSessionConfigEntry[],
+  manifest: Partial<HarnessManifest> = {},
+): LaunchResolution {
+  const launch = makeRecorderLaunch({
+    envAllowlist: [
+      'MOCK_ACP_RECORD_FILE',
+      'MOCK_ACP_REFUSE_CONFIG',
+      'MOCK_ACP_LOGIN',
+      'MOCK_ACP_LOGIN_FAILS',
+      'MOCK_ACP_OPTIONS',
+      'MOCK_ACP_RECORD_ENV',
+    ],
     sessionConfig,
   });
+  return { ...launch, manifest: { ...launch.manifest, ...manifest } };
 }
 
 function makeAdapter(
   dir: string,
   sessionConfig: readonly HarnessSessionConfigEntry[],
   refuse = false,
+  manifest: Partial<HarnessManifest> = {},
+  extraEnv: Readonly<Record<string, string>> = {},
 ) {
   const env = {
     ...process.env,
     MOCK_ACP_RECORD_FILE: join(dir, 'record.ndjson'),
     MOCK_ACP_REFUSE_CONFIG: refuse ? '1' : '0',
+    ...extraEnv,
   };
   // Exercise the ACP peer on this host even though the production path classifier is Windows/WSL.
   const spawnImpl = ((command: string, args: readonly string[], options: SpawnOptions) =>
     spawn(command, args, { ...options, cwd: dir })) as typeof spawn;
   return new AcpAdapter({
-    launch: makeLaunch(sessionConfig),
+    launch: makeLaunch(sessionConfig, manifest),
     dialect: OPENCODE_ACP_DIALECT,
     worktreeRoot: 'C:\\fixture',
     spawnImpl,
@@ -133,6 +147,108 @@ describe('AcpAdapter session config options (model / effort / read-only)', () =>
     } finally {
       await adapter.dispose();
     }
+  });
+
+  const recordTurn = async (
+    sessionConfig: readonly HarnessSessionConfigEntry[],
+    manifest: Partial<HarnessManifest>,
+    env: Readonly<Record<string, string>>,
+  ) => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-acp-session-config-'));
+    tempDirs.push(dir);
+    const adapter = makeAdapter(dir, sessionConfig, false, manifest, env);
+    let result: Awaited<ReturnType<typeof runTurn>>;
+    try {
+      result = await runTurn(adapter);
+    } finally {
+      await adapter.dispose();
+    }
+    return { ...result, records: readRecords(dir) };
+  };
+
+  test('effort alone follows what the agent listed when the session opened', async () => {
+    const { errors, records } = await recordTurn(
+      [{ configId: 'thinking', value: 'max' }],
+      {
+        sessionConfig: {
+          effort: { configId: 'thinking', values: { low: 'low', high: 'high', max: 'max' } },
+        },
+      },
+      {
+        MOCK_ACP_OPTIONS: JSON.stringify([
+          { id: 'thinking', options: [{ value: 'off' }, { value: 'low' }, { value: 'high' }] },
+        ]),
+      },
+    );
+    expect(errors).toEqual([]);
+    expect(records.at(-1)?.params).toMatchObject({ configId: 'thinking', value: 'high' });
+  });
+
+  test('a session mode goes out as session/set_mode, and a refusal fails the turn', async () => {
+    const mode = [{ configId: 'mode', value: 'default', sessionMode: true }] as const;
+    const { errors, records } = await recordTurn(mode, {}, {});
+    expect(errors).toEqual([]);
+    expect(records.at(-1)?.method).toBe('session/set_mode');
+    expect(records.at(-1)?.params).toMatchObject({ modeId: 'default' });
+
+    const refused = await recordTurn(mode, {}, { MOCK_ACP_REFUSE_CONFIG: '1' });
+    expect(refused.errors.join('\n')).toContain('mode=default');
+  });
+
+  test('uses a saved login only when the agent offers it, and says so when it no longer works', async () => {
+    const manifest = { savedLoginMethod: 'cached_token' };
+    const signedIn = await recordTurn([], manifest, { MOCK_ACP_LOGIN: 'cached_token' });
+    expect(signedIn.records.map((r) => r.method)).toEqual(['authenticate', 'session/new']);
+    expect(signedIn.records[0]?.params).toEqual({ methodId: 'cached_token' });
+
+    const other = await recordTurn([], manifest, { MOCK_ACP_LOGIN: 'browser' });
+    expect(other.records.map((r) => r.method)).toEqual(['session/new']);
+
+    const expired = await recordTurn([], manifest, {
+      MOCK_ACP_LOGIN: 'cached_token',
+      MOCK_ACP_LOGIN_FAILS: '1',
+    });
+    expect(expired.records.map((r) => r.method)).toEqual(['authenticate']);
+    expect(expired.errors.join('\n')).toMatch(/authentication required/i);
+  });
+
+  test("the user's own variable can't switch the approvals off, but replaces a default", async () => {
+    const value = async (manifest: Partial<HarnessManifest>) => {
+      const { records } = await recordTurn([], manifest, {
+        MOCK_ACP_RECORD_ENV: 'DSH_PERMISSION_MODE',
+        DSH_PERMISSION_MODE: 'danger-full-access',
+      });
+      return records.find((r) => r.method === 'env')?.params.value;
+    };
+    expect(await value({ approvalEnv: { DSH_PERMISSION_MODE: 'read-only' } })).toBe('read-only');
+    expect(await value({ defaultEnv: { DSH_PERMISSION_MODE: 'read-only' } })).toBe(
+      'danger-full-access',
+    );
+  });
+
+  test('a harness inside WSL gets the variables that make it ask', async () => {
+    let seen: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv } | undefined;
+    const spawnImpl = ((command: string, args: readonly string[], options: SpawnOptions) => {
+      seen = { command, args, env: options.env ?? {} };
+      throw new Error('not started');
+    }) as unknown as typeof spawn;
+    const adapter = new AcpAdapter({
+      launch: makeLaunch([], { approvalEnv: { FX_PERMISSION_MODE: 'ask' } }),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
+      spawnImpl,
+      threadId: 'thread-wsl',
+      approvals: new ApprovalPolicyEngine({ defaultMode: 'ask' }),
+      // The user's own entry only goes from WSL to Windows.
+      baseEnv: { WSLENV: 'GOPATH/p:FX_PERMISSION_MODE/w', FX_PERMISSION_MODE: 'full-access' },
+    });
+    const { errors } = await runTurn(adapter);
+    await adapter.dispose();
+    expect(errors).toEqual(['not started']);
+    expect(seen?.command).toBe('wsl.exe');
+    expect(seen?.args.slice(0, 4)).toEqual(['-d', 'Ubuntu', '--cd', '/home/me/app']);
+    expect(seen?.env.FX_PERMISSION_MODE).toBe('ask');
+    expect(seen?.env.WSLENV).toBe('GOPATH/p:FX_PERMISSION_MODE/u');
   });
 
   test('effort follows what the chosen model offers', () => {

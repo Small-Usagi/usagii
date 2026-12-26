@@ -1,0 +1,1474 @@
+/* ===================================================================== */
+/* COMPOSER CONTROLS: icon pills, glass popovers, model picker, effort   */
+/* slider, mic (docs/specs/composer-model-effort-permissions.md).         */
+/* Sizes and colours come from the --ura-cmp-* / --ura-effort-* tokens.   */
+/* ===================================================================== */
+
+.ura-cmp-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--ura-cmp-pill-size);
+  height: var(--ura-cmp-pill-size);
+  padding: 0;
+  border: var(--ura-cmp-hairline) solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background-color: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-pill svg {
+  display: block;
+}
+
+.ura-cmp-pill:hover:not(:disabled, .ura-cmp-pill-tinted),
+.ura-cmp-pill[aria-expanded="true"]:not(.ura-cmp-pill-tinted) {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-pill:disabled {
+  cursor: not-allowed;
+  color: var(--ura-fg-disabled);
+}
+
+.ura-cmp-pill:focus-visible,
+.ura-cmp-capsule-btn:focus-visible,
+.ura-cmp-option:focus-visible,
+.ura-cmp-group-head:focus-visible,
+.ura-cmp-star:focus-visible,
+.ura-cmp-clear:focus-visible,
+.ura-cmp-filter-btn:focus-visible,
+.ura-cmp-provider-option:focus-visible,
+.ura-cmp-chevron:focus-visible,
+.ura-effort-slider:focus-visible,
+.ura-effort-tick:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-cmp-slot:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-cmp-icon-sm {
+  width: var(--ura-cmp-icon-sm);
+  height: var(--ura-cmp-icon-sm);
+  flex-shrink: 0;
+}
+
+.ura-cmp-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 1;
+  width: var(--ura-chat-harness-icon-size, var(--ura-space-4));
+  height: var(--ura-chat-harness-icon-size, var(--ura-space-4));
+}
+
+.ura-cmp-trigger-icon > .ura-icon-frame,
+.ura-cmp-trigger-icon > .ura-icon-optical-wrap,
+.ura-cmp-trigger-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ura-cmp-trigger-icon.ura-cmp-logo-mask {
+  background: var(--ura-provider-logo-tint, currentColor);
+  mask: var(--ura-provider-logo-src) center / contain no-repeat;
+  -webkit-mask: var(--ura-provider-logo-src) center / contain no-repeat;
+}
+
+.ura-cmp-anchor {
+  position: relative;
+  display: flex;
+}
+
+.ura-cmp-capsule > .ura-cmp-anchor {
+  height: 100%;
+}
+
+.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  max-width: calc(100dvw - var(--ura-space-4));
+  padding: var(--ura-cmp-popover-pad);
+  --ura-r-pad: var(--ura-cmp-popover-pad);
+}
+
+.ura-cmp-tone-amber {
+  color: var(--ura-cmp-amber);
+}
+
+.ura-cmp-tone-sky {
+  color: var(--ura-cmp-sky);
+}
+
+.ura-cmp-tone-emerald {
+  color: var(--ura-cmp-emerald);
+}
+
+.ura-cmp-tone-cyan {
+  color: var(--ura-cmp-cyan);
+}
+
+.ura-cmp-tone-violet {
+  color: var(--ura-cmp-violet);
+}
+
+.ura-cmp-tone-coral {
+  color: var(--ura-role-coral-fg);
+}
+
+.ura-cmp-tone-orange {
+  color: var(--ura-role-amber-fg);
+}
+
+.ura-cmp-tone-rose {
+  color: var(--ura-role-rose-fg);
+}
+
+.ura-cmp-tone-red {
+  color: var(--ura-safety-error-solid);
+}
+
+.ura-cmp-tone-accent {
+  color: var(--ura-accent-fg);
+}
+
+:where(.ura-chat-harness) > .ura-cmp-trigger-icon {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-cmp-tone-muted {
+  color: var(--ura-fg-muted);
+}
+
+@keyframes uraCmpRowIn {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--ura-cmp-row-shift));
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ura-cmp-row-in {
+  animation: uraCmpRowIn var(--ura-cmp-row-duration) var(--ura-ease-expo-out) both;
+  animation-delay: calc(40ms + var(--i, 0) * var(--ura-cmp-row-stagger));
+}
+
+.ura-cmp-menu {
+  min-width: var(--ura-cmp-menu-min-width);
+}
+
+.ura-cmp-section {
+  padding: var(--ura-space-1) var(--ura-space-2);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-section);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ura-fg-muted);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  min-height: var(--ura-cmp-row-min-h);
+  padding: var(--ura-cmp-row-pad-block) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-cmp-row-radius);
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-option:hover,
+.ura-cmp-option:focus-visible,
+.ura-cmp-option[data-active="true"] {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-option[aria-checked="true"],
+.ura-cmp-option[aria-selected="true"],
+[role="menu"] .ura-cmp-option[aria-checked="true"],
+[role="listbox"] .ura-cmp-option[aria-selected="true"] {
+  background-color: var(--ura-cmp-active-row);
+}
+
+.ura-cmp-option[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ura-cmp-option-label {
+  font-size: var(--ura-cmp-type-label);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.ura-cmp-option-desc {
+  font-size: var(--ura-cmp-type-desc);
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-check {
+  margin-left: auto;
+  color: var(--ura-cmp-emerald);
+}
+
+.ura-cmp-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding: 3px;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-element-fill-rest);
+  border: var(--ura-cmp-hairline) solid transparent;
+}
+
+.ura-cmp-agent-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: var(--ura-cmp-pill-size);
+  padding: 0 var(--ura-space-3);
+  border: var(--ura-cmp-hairline) solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background-color: transparent;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The same menu as a settings field, sized like <Select />. */
+.ura-cmp-menu-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 32px;
+  padding: 0 var(--ura-space-2_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ura-cmp-menu-field:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-menu-field:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-cmp-agent-pill:hover:not(:disabled, .ura-cmp-pill-tinted),
+.ura-cmp-agent-pill[aria-expanded="true"]:not(.ura-cmp-pill-tinted) {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-amber {
+  background-color: color-mix(in srgb, var(--ura-cmp-amber) 14%, transparent);
+  border: var(--ura-cmp-hairline) solid color-mix(in srgb, var(--ura-cmp-amber) 38%, transparent);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-amber:hover:not(:disabled),
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-amber[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--ura-cmp-amber) 24%, transparent);
+  border-color: color-mix(in srgb, var(--ura-cmp-amber) 58%, transparent);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-sky {
+  background-color: color-mix(in srgb, var(--ura-cmp-sky) 14%, transparent);
+  border: var(--ura-cmp-hairline) solid color-mix(in srgb, var(--ura-cmp-sky) 38%, transparent);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-sky:hover:not(:disabled),
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-sky[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--ura-cmp-sky) 24%, transparent);
+  border-color: color-mix(in srgb, var(--ura-cmp-sky) 58%, transparent);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-emerald {
+  background-color: color-mix(in srgb, var(--ura-cmp-emerald) 14%, transparent);
+  border: var(--ura-cmp-hairline) solid color-mix(in srgb, var(--ura-cmp-emerald) 38%, transparent);
+}
+
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-emerald:hover:not(:disabled),
+.ura-cmp-pill-tinted.ura-cmp-pill-tone-emerald[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--ura-cmp-emerald) 24%, transparent);
+  border-color: color-mix(in srgb, var(--ura-cmp-emerald) 58%, transparent);
+}
+
+/* Composer: the mode trigger reads as tinted text with no pill fill or border. */
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted:hover:not(:disabled),
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  border-color: transparent;
+}
+
+.ura-cmp-option-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-option-glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ura-cmp-option-glyph svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-cmp-option-hint {
+  margin-left: auto;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-section-gap {
+  margin-top: var(--ura-space-1);
+}
+
+.ura-cmp-session-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-inline-start: var(--ura-space-3);
+}
+
+.ura-cmp-option-sub {
+  min-height: 28px;
+}
+
+/* Model picker. */
+.ura-cmp-picker {
+  width: var(--ura-cmp-picker-width);
+}
+
+.ura-cmp-picker[data-popover-surface="true"].rounded-floating {
+  max-height: none;
+  overflow: hidden;
+}
+
+/* When the popover is clamped to the room above the composer, the model list gives up the height
+   instead of the footer: the header and footer keep their size, and every row still scrolls. */
+.ura-cmp-picker[data-popover-surface="true"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-cmp-picker > .ura-cmp-header,
+.ura-cmp-picker > .ura-cmp-footer {
+  flex-shrink: 0;
+}
+
+.ura-cmp-picker > .ura-cmp-list-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-list-wrap > .ura-cmp-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* The model picker hugs its content with a much smaller inset than the other composer popovers. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
+}
+
+/* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
+   with a backdrop filter, or with opacity in will-change, is a backdrop root, and the menu inside it
+   could then only frost the picker's own rows, not the page behind. The picker keeps its own glass
+   the rest of the time, because a layer like this one shows no blur while the picker fades in or
+   out (a fading element is a backdrop root too). Both draw the same glass, so the swap can't be seen. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"] {
+  isolation: isolate;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  will-change: transform;
+}
+
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* The picker clips its overflow to its own rounded corners, so this layer follows them. */
+  pointer-events: none;
+  background-color: color-mix(
+    in srgb,
+    var(--ura-glass-floating-bg) var(--ura-glass-floating-opacity),
+    transparent
+  );
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+  backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+}
+
+.ura-cmp-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  margin-bottom: var(--ura-space-1);
+}
+
+/* Harness tabs: a full-width track; fixed-width tabs line up from the start and scroll when they overflow. */
+.ura-cmp-strip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-cmp-strip-pad);
+  overflow: hidden;
+  padding: var(--ura-cmp-strip-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: var(--ura-cmp-field-bg);
+  /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
+  --ura-r-outer: var(--ura-cmp-header-radius);
+  --ura-r-pad: var(--ura-cmp-strip-pad);
+  --ura-r-border: var(--ura-cmp-hairline);
+}
+
+.ura-cmp-strip {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--ura-cmp-strip-pad);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+/* Too many harnesses: show whole tabs only, with the arrows beside the strip rather than over it. */
+.ura-cmp-strip-wrap[data-overflowing="true"] {
+  justify-content: space-between;
+}
+
+.ura-cmp-strip-wrap[data-overflowing="true"] > .ura-cmp-strip {
+  flex: 0 0 auto;
+  width: calc(
+    var(--ura-cmp-strip-cols, 1) *
+    (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)) -
+    var(--ura-cmp-strip-pad)
+  );
+}
+
+.ura-cmp-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ura-cmp-slot {
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--ura-cmp-tab-width);
+  align-items: center;
+  justify-content: center;
+  height: var(--ura-cmp-tab-height);
+  padding: 0;
+  border: 0;
+  @apply rounded-concentric;
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  box-sizing: border-box;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+button.ura-cmp-slot {
+  cursor: pointer;
+}
+
+button.ura-cmp-slot > .ura-cmp-trigger-icon {
+  opacity: 0.45;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+button.ura-cmp-slot:hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
+button.ura-cmp-slot:hover > .ura-cmp-trigger-icon {
+  opacity: 0.85;
+}
+
+/* The selected tab shows through to the sliding indicator below it. */
+button.ura-cmp-slot[aria-selected="true"],
+button.ura-cmp-slot[aria-selected="true"]:hover {
+  background-color: transparent;
+}
+
+/* Selected harness: a plain soft fill, no border or shadow, that springs to the picked tab. */
+.ura-cmp-strip-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ura-cmp-tab-width);
+  height: var(--ura-cmp-tab-height);
+  @apply rounded-concentric;
+  background-color: var(--ura-element-fill-selected);
+  pointer-events: none;
+  transform: translateX(
+    calc(var(--ura-cmp-tab-index, 0) * (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)))
+  );
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+button.ura-cmp-slot[aria-selected="true"] > .ura-cmp-trigger-icon {
+  opacity: 1;
+}
+
+/* Unavailable harness: browsable, but its icon stays faint even when active. */
+button.ura-cmp-slot[data-unavailable="true"] > .ura-cmp-trigger-icon,
+button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
+  opacity: 0.25;
+  filter: grayscale(1);
+}
+
+.ura-cmp-live-dot {
+  position: absolute;
+  top: var(--ura-cmp-dot-inset);
+  right: var(--ura-cmp-dot-inset);
+  width: var(--ura-cmp-dot-size);
+  height: var(--ura-cmp-dot-size);
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-cmp-live-dot);
+}
+
+.ura-cmp-chevron {
+  display: flex;
+  flex: 0 0 var(--ura-cmp-chevron-width);
+  align-items: center;
+  justify-content: center;
+  height: var(--ura-cmp-tab-height);
+  padding: 0;
+  border: 0;
+  @apply rounded-concentric;
+  background-color: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-chevron:hover:not(:disabled) {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* At an end, the arrow stays in place but fades, so the tabs never shift sideways. */
+.ura-cmp-chevron:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.ura-cmp-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  height: var(--ura-cmp-filter-height);
+  padding-inline: var(--ura-space-3);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: var(--ura-cmp-field-bg);
+  color: var(--ura-fg-muted);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+/* The Explorer drawer's filter matches the sessions pane's search field (.ura-sidebar-search):
+   36px, control radius, elevated fill, subtle hairline, strong edge on focus. */
+[data-explorer-mode="sidebar"] .ura-explorer-filter {
+  height: var(--ura-space-9);
+  padding-inline: var(--ura-space-3) var(--ura-space-1_5);
+  border-color: var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background-color: var(--ura-bg-elevated);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-filter:focus-within {
+  border-color: var(--ura-border-strong);
+  box-shadow: none;
+}
+
+/* Same soft focus as the composer shell, not a solid accent border. */
+.ura-cmp-filter:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-cmp-hairline-color));
+  box-shadow: 0 0 0 var(--ura-cmp-hairline)
+    color-mix(in srgb, var(--ura-accent-fg) 14%, transparent);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmp-filter-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-label);
+}
+
+.ura-cmp-filter-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-filter-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ura-cmp-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+}
+
+.ura-cmp-clear:hover {
+  color: var(--ura-fg-primary);
+}
+
+/* Provider filter: an icon button at the end of the search field, and its menu. */
+.ura-cmp-filter-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-cmp-filter-btn-size);
+  height: var(--ura-cmp-filter-btn-size);
+  margin-inline-end: calc(var(--ura-space-2) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-space-1));
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-filter-btn:hover,
+.ura-cmp-filter-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* A provider is picked: the button keeps the accent so the narrowed list is never a surprise. */
+.ura-cmp-filter-btn[data-active="true"] {
+  color: var(--ura-cmp-amber);
+}
+
+/*
+ * Concentric corners: a nested shape's radius is its container's radius minus the gap between
+ * them (padding plus border), so every curve keeps the same centre and the gap stays even all
+ * the way round. The picker already follows it (14 = 10 + 3 + 1, with the search box at 10);
+ * the menu sits beside the search box at the same 10px, so its rows are 10 - 3 - 1 = 6px.
+ */
+.ura-cmp-provider-menu {
+  --ura-cmp-provider-menu-radius: var(--ura-cmp-header-radius);
+  --ura-cmp-provider-menu-pad: var(--ura-cmp-picker-pad);
+  --ura-cmp-provider-row-radius: calc(
+    var(--ura-cmp-provider-menu-radius) -
+    var(--ura-cmp-provider-menu-pad) -
+    var(--ura-cmp-hairline)
+  );
+  position: absolute;
+  top: calc(100% + var(--ura-space-1));
+  right: 0;
+  z-index: 5;
+  width: var(--ura-cmp-provider-menu-w);
+  padding: var(--ura-cmp-provider-menu-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-provider-menu-radius);
+  box-shadow: var(--ura-glass-tooltip-shadow);
+  transform-origin: top right;
+  animation: ura-cmp-provider-menu-in var(--ura-spring-popover-duration) var(--ura-spring-popover)
+    both;
+}
+
+.ura-cmp-provider-menu[data-closing="true"] {
+  pointer-events: none;
+  animation: ura-cmp-provider-menu-out 140ms var(--ura-motion-ease) both;
+}
+
+@keyframes ura-cmp-provider-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+}
+
+@keyframes ura-cmp-provider-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-provider-menu,
+  .ura-cmp-provider-menu[data-closing="true"] {
+    animation: none;
+  }
+}
+
+.ura-cmp-provider-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: var(--ura-cmp-list-max-h);
+  /* Rows rise into place as the menu opens; only real overflow may scroll. */
+  overflow: visible;
+}
+
+.ura-cmp-provider-list[data-scroll="true"] {
+  overflow-y: auto;
+}
+
+/* Beats the global [role="listbox"] [role="option"] radius and height. */
+.ura-cmp-provider-list .ura-cmp-provider-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  /* The height the app's other list rows use. */
+  min-height: 32px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-cmp-provider-row-radius);
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-cmp-provider-option:hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-provider-option[aria-selected="true"] {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-cmp-provider-mark {
+  display: block;
+  flex: none;
+  width: var(--ura-cmp-provider-mark-size);
+  height: var(--ura-cmp-provider-mark-size);
+  object-fit: contain;
+}
+
+.ura-cmp-provider-mark.ura-cmp-logo-mask {
+  background: var(--ura-provider-logo-tint, currentColor);
+  mask: var(--ura-provider-logo-src) center / contain no-repeat;
+  -webkit-mask: var(--ura-provider-logo-src) center / contain no-repeat;
+}
+
+.ura-cmp-provider-plug {
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-provider-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-provider-count {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-provider-check {
+  flex: none;
+  color: var(--ura-cmp-amber);
+}
+
+.ura-cmp-provider-check[data-shown="false"] {
+  visibility: hidden;
+}
+
+/* Holds the list and the floating copy of the provider name scrolled past. */
+.ura-cmp-list-wrap {
+  position: relative;
+  /* Keep the pinned name inside the list as the next one pushes it up. */
+  overflow: clip;
+}
+
+/* The pinned provider name: no backing of its own, so the picker's glass shows through. */
+.ura-cmp-pin {
+  position: absolute;
+  top: var(--ura-space-1);
+  right: 0;
+  left: 0;
+  z-index: 2;
+}
+
+.ura-cmp-pin:empty {
+  display: none;
+}
+
+.ura-cmp-pin > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* A name inside the fade is drawn by its copy above the mask instead. Only its paint goes, so
+   it stays the button that keyboard and screen-reader users reach; it shows again while it has
+   keyboard focus. */
+.ura-cmp-group-head[data-pin-hidden="true"]:not(:focus-visible) {
+  opacity: 0;
+  transition: none;
+}
+
+/* Rows fade out as they reach the top, leaving clear glass behind the pinned name. */
+.ura-cmp-list[data-pinned="true"] {
+  --ura-cmp-pin-fade: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px)),
+    #000 calc(var(--ura-space-1) + var(--ura-cmp-pin-end, 40px))
+  );
+  /* Two layers: the fade over the rows, and a solid strip over the scrollbar's gutter, so the
+     scrollbar is never faded with the rows. */
+  --ura-cmp-gutter: var(--ura-cmp-gutter-w, 0px);
+  mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  -webkit-mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  -webkit-mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  mask-position:
+    right top,
+    left top;
+  -webkit-mask-position:
+    right top,
+    left top;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+
+.ura-cmp-list {
+  max-height: var(--ura-cmp-list-max-h);
+  /* Reserve the scrollbar's room so rows don't jump when it comes and goes. */
+  scrollbar-gutter: stable;
+  overflow-y: auto;
+  /* The fade mask's layer can sit half a pixel low at fractional display scaling, leaving the
+     first pixel row of the list unmasked; a transparent border keeps scrolled rows out of it.
+     The padding gives that pixel back to the top gap. */
+  border-top: 1px solid transparent;
+  padding-block: calc(var(--ura-space-1) - 1px) var(--ura-space-1);
+}
+
+.ura-cmp-list:focus {
+  outline: none;
+}
+
+/* While the list grows or shrinks to fit its rows, the scrollbar would flash in and out; its gutter
+   is kept, so rows don't move. */
+.ura-cmp-list[data-resizing="true"] {
+  overflow-y: hidden;
+}
+
+.ura-cmp-list > * + * {
+  margin-top: var(--ura-space-3);
+}
+
+.ura-cmp-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  width: 100%;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-cmp-row-radius);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-group);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-cmp-group-head:hover {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cmp-group-chevron {
+  transition: transform var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-group-head[aria-expanded="false"] .ura-cmp-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.ura-cmp-model {
+  gap: var(--ura-space-2);
+}
+
+/* Once the picker has opened, rows that are added or rebuilt (a star toggled, a filter typed) appear
+   in place instead of replaying the opening cascade. */
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row,
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row [role="option"] {
+  animation: none;
+}
+
+.ura-cmp-model-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--ura-cmp-row-min-h);
+  border-radius: var(--ura-cmp-row-radius);
+}
+
+.ura-cmp-model-row .ura-cmp-model {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ura-cmp-row-min-h);
+  min-height: var(--ura-cmp-row-min-h);
+  border-radius: var(--ura-cmp-row-radius);
+}
+
+/* The favorite star takes the row's leading slot: a favorite always shows its filled star, and the
+   empty star appears there only while the row is hovered or the star has keyboard focus. */
+.ura-cmp-model-row .ura-cmp-model {
+  padding-inline-start: calc(var(--ura-space-6) + 2px);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-model:not([aria-selected="true"]) {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-model-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ura-cmp-type-model);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ura-cmp-mono {
+  flex-shrink: 0;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-mono);
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-tag {
+  flex-shrink: 0;
+  padding: var(--ura-cmp-tag-pad);
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-cmp-tag-bg);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-tag);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-star {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block: 0;
+  margin-block: auto;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background-color: transparent;
+  color: var(--ura-cmp-star-off);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-press-duration) var(--ura-press-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-star,
+.ura-cmp-star:focus-visible,
+.ura-cmp-star[aria-pressed="true"] {
+  opacity: 1;
+}
+
+/* The arrow at the row's end opens the model's reasoning levels beside the picker. It shows on row
+   hover, on keyboard focus, and while its panel is open; the row keeps room for it so nothing shifts. */
+.ura-cmp-model-row:has(.ura-cmp-levels-btn) .ura-cmp-model {
+  padding-inline-end: calc(var(--ura-cmp-row-min-h) + var(--ura-space-1));
+}
+
+/* Square, with the same inset above, beside and below it inside the row. */
+.ura-cmp-levels-btn {
+  position: absolute;
+  inset-inline-end: var(--ura-cmp-levels-inset);
+  inset-block: var(--ura-cmp-levels-inset);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--ura-cmp-row-min-h) - var(--ura-cmp-levels-inset) * 2);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-row-radius) - var(--ura-cmp-levels-inset));
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-levels-btn,
+.ura-cmp-levels-btn:focus-visible,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.ura-cmp-levels-btn:hover,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* The reasoning levels panel beside the model picker. */
+.ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  min-width: var(--ura-cmp-levels-w);
+  padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
+}
+
+.ura-cmp-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-cmp-levels-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  margin-bottom: var(--ura-cmp-picker-pad);
+  padding: 2px var(--ura-space-2) var(--ura-space-1);
+  border-bottom: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
+}
+
+.ura-cmp-levels-kicker {
+  color: var(--ura-fg-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ura-cmp-levels-model {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-group);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-level {
+  width: 100%;
+  font-size: var(--ura-cmp-type-model);
+}
+
+.ura-cmp-star:hover {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-star:active {
+  transform: scale(var(--ura-cmp-press-scale, var(--ura-press-scale)));
+}
+
+.ura-cmp-star[aria-pressed="true"],
+.ura-cmp-star[aria-pressed="true"]:hover {
+  color: var(--ura-accent-solid);
+}
+
+.ura-cmp-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+/* Group headings draw their star and provider mark in the heading's own text colour. */
+.ura-cmp-head-star {
+  fill: currentColor;
+}
+
+/* Stands in for model picker rows that are not mounted (long groups window their rows), so the
+   list keeps its real height and the scrollbar its real length. */
+.ura-cmp-model-spacer {
+  pointer-events: none;
+}
+
+.ura-cmp-empty {
+  padding: var(--ura-space-4) var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-label);
+  text-align: center;
+}
+
+/* New provider, provider settings and harness settings, as icon buttons on the right. */
+.ura-cmp-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  padding-top: var(--ura-cmp-picker-pad);
+  border-top: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
+}
+
+/* Concentric with the picker's corner, like the filter box: 14 - 3 padding - 1 hairline = 10. */
+.ura-cmp-footer-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-cmp-tab-height);
+  height: var(--ura-cmp-tab-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-footer-btn:hover {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-footer-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* Model and effort: two separate rounded-rectangle buttons. */
+.ura-cmp-capsule {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: var(--ura-cmp-capsule-height);
+  min-inline-size: 0;
+}
+
+/* Form-control surface (Settings): 12px recessed split field matching <Select /> & <Input />. */
+.ura-cmp-capsule[data-surface="field"] {
+  height: var(--ura-control-height, 36px);
+  max-inline-size: 100%;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  overflow: hidden;
+  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-capsule[data-surface="field"]:hover:not(:has(:disabled)) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-capsule[data-surface="field"]:focus-within {
+  border-color: var(--ura-accent-solid);
+}
+
+/* Row surface (Fallback models): borderless split cells inside an already-bordered 12px row. */
+.ura-cmp-capsule[data-surface="row"] {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"]) > .ura-cmp-anchor {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"]) > .ura-cmp-model-anchor {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"]) .ura-cmp-capsule-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--ura-space-3);
+  border-radius: 0;
+  font-size: var(--ura-type-body);
+  line-height: 1;
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"])
+  .ura-cmp-capsule-btn[data-half="model"] {
+  justify-content: flex-start;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"])
+  > .ura-cmp-anchor
+  + .ura-cmp-anchor {
+  border-left: 1px solid var(--ura-border-subtle);
+}
+
+.ura-cmp-capsule:is([data-surface="field"], [data-surface="row"]) .ura-cmp-effort-icon {
+  display: inline-flex;
+}
+
+.ura-cmp-capsule-harness {
+  font-size: var(--ura-type-caption);
+  font-weight: 400;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ura-cmp-field-chevron {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+  color: var(--ura-fg-muted);
+  flex-shrink: 0;
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-cmp-field-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+.ura-cmp-model-anchor,
+.ura-cmp-capsule-btn[data-half="model"] {
+  min-inline-size: 0;
+}
+
+.ura-cmp-capsule-btn[data-half="model"] {
+  inline-size: 100%;
+}
+
+.ura-cmp-capsule > .ura-cmp-anchor:not(.ura-cmp-model-anchor) {
+  flex: none;
+}
+
+.ura-cmp-capsule-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-cmp-popover-pad);
+  height: 100%;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-label);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-capsule-btn:hover:not(:disabled),
+.ura-cmp-capsule-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-capsule-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ura-cmp-capsule-model {
+  min-inline-size: 4ch;
+  max-width: var(--ura-cmp-model-max-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-cmp-effort-icon {
+  display: none;
+}
+
+/* The model label absorbs shrinking first; below this width, reclaim the effort text. */
+@container chat-composer (max-width: 400px) {
+  .ura-cmp-effort-label {
+    display: none;
+  }
+
+  .ura-cmp-effort-icon {
+    display: inline-flex;
+  }
+}
+
+@container chat-composer (max-width: 360px) {
+  .ura-chat-composer-settings,
+  .ura-chat-composer-mode {
+    display: none;
+  }
+
+  .ura-chat-composer-overflow {
+    display: block;
+  }
+
+  .ura-chat-composer-toolbar {
+    gap: var(--ura-space-1);
+    padding-inline: var(--ura-space-2);
+  }
+
+  .ura-chat-composer-controls {
+    gap: var(--ura-space-1);
+  }
+
+  .ura-cmp-capsule-btn {
+    gap: var(--ura-space-1);
+    padding-inline: var(--ura-space-1);
+  }
+
+  .ura-cmp-capsule-btn[data-half="effort"] {
+    justify-content: center;
+    min-inline-size: var(--ura-cmp-pill-size);
+  }
+}
+
+/* Effort popover. */
+.ura-cmp-effort-pop {
+  width: var(--ura-cmp-effort-width);
+}
+
+.ura-cmp-effort-pop.ura-cmp-glass[data-popover-surface="true"].rounded-floating {
+  max-height: none;
+  padding: var(--ura-cmp-effort-pad);
+  --ura-r-pad: var(--ura-cmp-effort-pad);
+}
+
+.ura-cmp-effort-title {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-effort-title);
+}
+
+.ura-cmp-effort-level {
+  display: inline-block;
+  font-size: var(--ura-cmp-type-effort-level);
+  font-weight: 600;
+  animation: uraCmpPop var(--ura-cmp-pop-duration) var(--ura-ease-spring-tactile) both;
+}
+
+@keyframes uraCmpPop {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ura-cmp-kbd {
+  padding: var(--ura-cmp-kbd-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-kbd-radius);
+  background-color: var(--ura-cmp-tag-bg);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-cmp-type-mono);
+}

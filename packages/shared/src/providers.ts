@@ -104,6 +104,8 @@ export const BUILTIN_CACHE_POLICIES: Readonly<Record<string, CachePolicy>> = Obj
   deepseek: DEEPSEEK_POLICY,
   openrouter: OPENROUTER_POLICY,
   xai: DEFAULT_REMOTE_POLICY,
+  muse: DEFAULT_REMOTE_POLICY,
+  'muse-subscription': DEFAULT_REMOTE_POLICY,
   mistral: DEFAULT_REMOTE_POLICY,
   groq: DEFAULT_REMOTE_POLICY,
   ollama: LOCAL_POLICY,

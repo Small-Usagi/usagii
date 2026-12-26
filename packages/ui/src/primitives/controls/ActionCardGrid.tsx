@@ -24,6 +24,10 @@ export interface ActionCardItem {
    * interactive controls belong in `trailing`.
    */
   readonly footer?: () => JSX.Element;
+  /** The card is a link that opens this address in the browser, instead of calling `onOpen`. */
+  readonly href?: string;
+  /** Accessible name of the open target when the label alone doesn't say what opens. */
+  readonly openLabel?: string;
   readonly disabled?: boolean;
   /** Highlights the card border in safety-error tones when the item needs user attention. */
   readonly error?: boolean;
@@ -43,7 +47,8 @@ export interface ActionCardLeadingAction {
 export interface ActionCardGridProps {
   readonly ariaLabel: string;
   readonly items: readonly ActionCardItem[];
-  readonly onOpen: (id: string) => void;
+  /** Left out when the cards are links; a card without `href` then opens nothing. */
+  readonly onOpen?: (id: string) => void;
   /** Optional dashed-outline "+" card rendered as the first slot in the grid. */
   readonly leadingAction?: ActionCardLeadingAction;
   /** Shown in place of the grid when `items` is empty and no `leadingAction` is supplied. */
@@ -56,10 +61,6 @@ export interface ActionCardGridProps {
    */
   readonly animated?: boolean;
   readonly class?: string;
-}
-
-function isSplit(item: ActionCardItem): boolean {
-  return item.trailing !== undefined || item.footer !== undefined;
 }
 
 /**
@@ -77,6 +78,8 @@ function isSplit(item: ActionCardItem): boolean {
  * - A card with neither `trailing` nor `footer` is one native button. A card with either is a split surface: the
  *   open target is a button wrapping only the card body, and `trailing` and `footer` are siblings of it inside the
  *   surface, never descendants of it.
+ * - A card with `href` is a split surface whose open target is a native link to a new window. Without `href` and
+ *   `onOpen` its body is plain text and the surface shows no pointer or hover.
  * - No interactive control is nested in the open target; a `trailing` control is the only place for a button, switch or menu.
  * - Disabled cards stay in the list (`disabled`, never `onOpen`).
  * - Optional `leadingAction` renders a dashed-outline "+" card as the first grid slot sharing the same card height and radius.
@@ -86,8 +89,8 @@ function isSplit(item: ActionCardItem): boolean {
  * - `animated` is opt-in motion through `createFlipList`: moves glide, added cards rise in, removed cards leave an inert
  *   ghost. It needs stable item objects; rebuilt ones read as every card leaving and entering. No-op under reduced motion.
  * - Takes plain items only; zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers Settings Providers grid and Add provider catalog (`ProvidersPanel`); planned Extensions and Subagent preset grids. The
- *   Harnesses roster is not a consumer: its rows expand in place.
+ * @consumers Settings Providers grid and Add provider catalog (`ProvidersPanel`), Settings Integrations, Browse harnesses
+ *   (`BrowseHarnesses`). The Harnesses roster is not a consumer: its rows expand in place.
  */
 export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
   const flip = untrack(() => props.animated) ? createFlipList({ spring: 'soft' }) : undefined;
@@ -98,44 +101,81 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
       props.class,
     );
 
-  const openTarget = (item: ActionCardItem, split: boolean) => (
-    <button
-      type="button"
-      class={split ? 'ura-action-card ura-action-card-open' : 'ura-choice-card ura-action-card'}
-      disabled={item.disabled}
-      data-error={!split && item.error ? 'true' : undefined}
-      title={split ? undefined : item.title}
-      onClick={() => props.onOpen(item.id)}
-    >
-      <span class="ura-action-card-head">
-        <Show when={item.leading}>
-          {(leading) => (
-            <span class="ura-action-card-leading" aria-hidden="true">
-              {leading()()}
-            </span>
-          )}
-        </Show>
-        <span class="ura-choice-card-text">
-          <span class="ura-action-card-title-row">
-            <span class="ura-choice-card-label">{item.label}</span>
-            <Show when={item.chips !== undefined && item.chips.length > 0}>
-              <span class="ura-choice-card-badges ura-action-card-chips">
-                <For each={item.chips}>
-                  {(chip) => (
-                    <span class="ura-choice-card-chip" data-tone={chip.tone ?? 'neutral'}>
-                      {chip.label}
-                    </span>
-                  )}
-                </For>
-              </span>
-            </Show>
+  const opens = (item: ActionCardItem): boolean =>
+    item.href !== undefined || props.onOpen !== undefined;
+  const isSplit = (item: ActionCardItem): boolean =>
+    item.trailing !== undefined ||
+    item.footer !== undefined ||
+    item.href !== undefined ||
+    !opens(item);
+
+  const body = (item: ActionCardItem) => (
+    <span class="ura-action-card-head">
+      <Show when={item.leading}>
+        {(leading) => (
+          <span class="ura-action-card-leading" aria-hidden="true">
+            {leading()()}
           </span>
-          <Show when={item.description}>
-            <span class="ura-choice-card-description">{item.description}</span>
+        )}
+      </Show>
+      <span class="ura-choice-card-text">
+        <span class="ura-action-card-title-row">
+          <span class="ura-choice-card-label">{item.label}</span>
+          <Show when={item.chips !== undefined && item.chips.length > 0}>
+            <span class="ura-choice-card-badges ura-action-card-chips">
+              <For each={item.chips}>
+                {(chip) => (
+                  <span class="ura-choice-card-chip" data-tone={chip.tone ?? 'neutral'}>
+                    {chip.label}
+                  </span>
+                )}
+              </For>
+            </span>
           </Show>
         </span>
+        <Show when={item.description}>
+          <span class="ura-choice-card-description">{item.description}</span>
+        </Show>
       </span>
-    </button>
+    </span>
+  );
+
+  const openTarget = (item: ActionCardItem, split: boolean) => (
+    <Show
+      when={item.href}
+      fallback={
+        <Show
+          when={opens(item)}
+          fallback={<div class="ura-action-card ura-action-card-open">{body(item)}</div>}
+        >
+          <button
+            type="button"
+            class={
+              split ? 'ura-action-card ura-action-card-open' : 'ura-choice-card ura-action-card'
+            }
+            disabled={item.disabled}
+            aria-label={item.openLabel}
+            data-error={!split && item.error ? 'true' : undefined}
+            title={split ? undefined : item.title}
+            onClick={() => props.onOpen?.(item.id)}
+          >
+            {body(item)}
+          </button>
+        </Show>
+      }
+    >
+      {(href) => (
+        <a
+          class="ura-action-card ura-action-card-open"
+          href={href()}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={item.openLabel}
+        >
+          {body(item)}
+        </a>
+      )}
+    </Show>
   );
 
   return (
@@ -175,6 +215,7 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
                 <div
                   class="ura-action-card-split"
                   data-disabled={item.disabled ? 'true' : undefined}
+                  data-static={opens(item) ? undefined : 'true'}
                   data-error={item.error ? 'true' : undefined}
                   title={item.title}
                 >

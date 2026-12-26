@@ -203,10 +203,18 @@ function AttachmentExcerptBox(props: { readonly excerpt: AttachmentExcerpt }): J
     () => [el(), props.excerpt.text] as const,
     ([node]) => {
       if (!node) return undefined;
-      const frame = requestAnimationFrame(() =>
-        setClipped(node.scrollHeight > node.clientHeight + 1),
-      );
-      return () => cancelAnimationFrame(frame);
+      const measure = (): void => {
+        setClipped(node.scrollHeight > node.clientHeight + 1);
+      };
+      const frame = requestAnimationFrame(measure);
+      // Re-measure when the box changes size too, so the fade follows text that rewraps.
+      const observer =
+        typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+      observer?.observe(node);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer?.disconnect();
+      };
     },
   );
   return (

@@ -22,7 +22,13 @@ import { acpHandshake } from '../acp/handshake';
 import { compareSemver, type HarnessRegistry } from '../acp/registry';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
 import { windowsCmdExe } from '../process/windows-cmd';
-import { createAcpRegistry, type Fetch, type HarnessDownload } from './acp-registry';
+import {
+  checkedRelease,
+  createAcpRegistry,
+  type Fetch,
+  type HarnessDownload,
+  latestRelease,
+} from './acp-registry';
 import { HARNESS_SOURCES, type HarnessSource } from './catalog';
 
 type Phase = NonNullable<HarnessInstall['job']>['phase'];
@@ -90,7 +96,8 @@ export interface HarnessInstallerOptions {
  * - Everything lives under one folder: `bin` (one command file per program, first on the engine's `PATH`),
  *   `agents/<harness>/<random>`, `runtime/<bun version>` and `installed.json`. Nothing global changes and no
  *   terminal opens.
- * - The vendor's own Windows program comes first, if the ACP registry has a checksum for it; then npm packages, run
+ * - The vendor's own Windows program comes first, if the ACP registry or its GitHub release has a checksum for it;
+ *   then npm packages, run
  *   by a private copy of Bun that the engine (itself a Bun program) downloads once; then the same packages run by
  *   the user's Node.js, if they don't start under Bun.
  * - An install counts only once it has answered an ACP `initialize`. Until then the working copy stays in use, and
@@ -244,17 +251,26 @@ export class HarnessInstaller {
   private async run(harnessId: string, source: HarnessSource, job: Job): Promise<void> {
     const { signal } = job.controller;
     const agent = source.registryId ? (await this.acpRegistry()).get(source.registryId) : undefined;
-    const download = agent?.download;
+    const release = source.github ? await latestRelease(this.fetchFn, source.github) : undefined;
+    const download =
+      release?.download ??
+      agent?.download ??
+      (agent?.release ? await checkedRelease(this.fetchFn, agent.release) : undefined);
+    const version = release?.version ?? agent?.version;
     const packages = source.packages;
     // The manifest's own arguments first; the registry knows builds that start another way.
     const builtIn = this.registry.builtInArgs(harnessId);
-    const starts = [builtIn, ...(agent && !sameArgs(agent.args, builtIn) ? [agent.args] : [])];
+    // Not when they only leave something out: the extra ones make the harness ask before it acts.
+    const starts = [
+      builtIn,
+      ...(agent?.args.some((arg) => !builtIn.includes(arg)) ? [agent.args] : []),
+    ];
     signal.throwIfAborted();
 
-    if (agent && download) {
+    if (version && download) {
       try {
         await this.attempt(harnessId, source, job, starts, async (folder) => ({
-          version: agent.version,
+          version,
           programs: [
             {
               name: source.bin,
@@ -298,7 +314,15 @@ export class HarnessInstaller {
       const runtime = programs.some((program) => program.script)
         ? await this.ensureRuntime()
         : undefined;
-      const args = await this.findStart(trial, source.bin, programs, runtime, starts, signal);
+      const args = await this.findStart(
+        harnessId,
+        trial,
+        source.bin,
+        programs,
+        runtime,
+        starts,
+        signal,
+      );
       if (!args) throw new InstallError('not_working', 'no answer over ACP');
 
       this.removeCommands(this.installed.get(harnessId)?.commands ?? []);
@@ -329,6 +353,7 @@ export class HarnessInstaller {
 
   /** Writes the commands and returns the arguments that made the harness answer over ACP, if any did. */
   private async findStart(
+    harnessId: string,
     trial: string,
     bin: string,
     programs: readonly Program[],
@@ -337,12 +362,13 @@ export class HarnessInstaller {
     signal: AbortSignal,
   ): Promise<readonly string[] | undefined> {
     const hasNode = runtime && Bun.which('node', { PATH: process.env.PATH ?? '' });
+    const env = { ...this.registry.builtInDefaultEnv(harnessId), ...childEnv([trial]) };
     for (const runner of hasNode ? (['bun', 'node'] as const) : (['bun'] as const)) {
       this.writeCommands(trial, programs, runtime, runner);
       for (const start of starts) {
         signal.throwIfAborted();
         const command = join(trial, `${bin}.cmd`);
-        if (await this.handshake(command, start, childEnv([trial]), HANDSHAKE_TIMEOUT_MS)) {
+        if (await this.handshake(command, start, env, HANDSHAKE_TIMEOUT_MS)) {
           signal.throwIfAborted();
           return start;
         }
@@ -521,7 +547,10 @@ export class HarnessInstaller {
     record: InstallRecord,
   ): Promise<string | undefined> {
     const source = this.sources[harnessId];
-    if (!record.runtime) return (await this.acpRegistry()).get(source?.registryId ?? '')?.version;
+    if (!record.runtime) {
+      if (source?.github) return (await latestRelease(this.fetchFn, source.github))?.version;
+      return (await this.acpRegistry()).get(source?.registryId ?? '')?.version;
+    }
     try {
       const response = await this.fetchFn(
         `https://registry.npmjs.org/${source?.packages?.[0]}/latest`,
@@ -667,14 +696,17 @@ const readManifest = (folder: string): z.infer<typeof packageSchema> =>
   packageSchema.parse(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')));
 
 /** The commands an npm package brings, as its `package.json` names them. */
-function packagePrograms(folder: string): Program[] {
+export function packagePrograms(folder: string): Program[] {
   const { name, bin } = readManifest(folder);
   const commands = typeof bin === 'string' ? { [name.replace(/^.*\//, '')]: bin } : (bin ?? {});
-  return Object.entries(commands)
-    .filter(([command]) => /^[\w.-]{1,64}$/.test(command))
-    .map(([command, path]) => ({
-      name: command,
-      path: join(folder, path),
-      script: !/\.exe$/i.test(path),
-    }));
+  return (
+    Object.entries(commands)
+      // Command Code also calls itself `cmd`. This folder is first on `PATH`, so that would replace Windows' own.
+      .filter(([command]) => /^[\w.-]{1,64}$/.test(command) && !/^cmd$/i.test(command))
+      .map(([command, path]) => ({
+        name: command,
+        path: join(folder, path),
+        script: !/\.exe$/i.test(path),
+      }))
+  );
 }

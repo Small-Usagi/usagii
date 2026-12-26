@@ -27,7 +27,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
-import { ActionCardGrid, type ActionCardItem, ExpandingSearch } from '../../primitives/controls';
+import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
 import { duplicateDisplayName, endpointError } from '../CustomEndpoints';
@@ -51,6 +51,7 @@ import {
   toEndpointModel,
   usedIn,
 } from './providers/provider-data';
+import { createCards } from './shared/cards';
 import { ListHead } from './shared/ItemList';
 import { CardSkeleton } from './shared/Skeletons';
 
@@ -91,7 +92,7 @@ export interface ProvidersPageProps {
   readonly initialProviderId?: string;
   readonly onConsumedInitialProvider?: () => void;
   readonly installs: HarnessInstalls;
-  readonly onRunCommand?: (command: string) => void;
+  readonly onRunCommand?: (command: string, distro?: string) => void;
 }
 
 /** Settings → Model providers. */
@@ -178,7 +179,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
     if (record && !record.enabled) await session.setProviderEnabled(record.providerId, true);
     if (via === 'record') {
       // Without a harness the models would never reach the model picker.
-      const options = keyHarnesses(session, account.record.apiStyle).map((option) => option.id);
+      const options = keyHarnesses(session, account.record).map((option) => option.id);
       const bound = providerBindingsOf(account.record);
       const first = options.includes('opencode') ? 'opencode' : options[0];
       if (
@@ -374,19 +375,6 @@ function mineWith(mine: readonly Account[], id: string): number {
 const matches = (record: ProviderRecord, query: string): boolean =>
   accountName(record).toLowerCase().includes(query.trim().toLowerCase()) ||
   matchesProviderSearch(record, query);
-
-/** One lasting card per provider, so the grid can tell a moved card from a new one. */
-function createCards<T>(idOf: (item: T) => string, make: (item: T) => ActionCardItem) {
-  const cards = new Map<string, ActionCardItem>();
-  return (item: T): ActionCardItem => {
-    const id = idOf(item);
-    const known = cards.get(id);
-    if (known) return known;
-    const card = make(item);
-    cards.set(id, card);
-    return card;
-  };
-}
 
 function UsedIn(props: {
   readonly session: ProviderSession;

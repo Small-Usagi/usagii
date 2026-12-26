@@ -11,7 +11,7 @@ Usagii enforces a strict, type-checked separation (`packages/shared/src/auth.ts`
 | Route | Used For | How Credentials Are Handled |
 | :--- | :--- | :--- |
 | **`OfficialBinaryRoute`** | Consumer subscriptions (e.g., Claude Pro/Max, ChatGPT Plus/Pro, Gemini CLI, GitHub Copilot, Antigravity, Cursor) | Authentication stays **100% inside the official vendor CLI binary**. Usagii spawns the binary you installed and never reads, scrapes, stores, or proxies subscription OAuth tokens or cookies. Harness `envAllowlist` rules explicitly reject secret-like environment variable names. |
-| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, DeepSeek, OpenRouter, xAI, Mistral, Groq, Bedrock, Vertex, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
+| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, Bedrock, Vertex, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
 
 Local providers (such as **Ollama** and **LM Studio**) run over local HTTP endpoints with no external credentials required.
 
@@ -24,7 +24,7 @@ A subscription runs in its vendor's own harness, plus the harnesses the vendor o
 | **ChatGPT** | Codex | OpenCode, Pi | [Sign in with ChatGPT](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) |
 | **GitHub Copilot** | Copilot CLI | OpenCode | [GitHub changelog](https://github.blog/changelog/2026-01-16-github-copilot-now-supports-opencode/) |
 | **Claude** | Claude Code | None | [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) |
-| **Gemini**, **Grok**, **OpenCode Go** | Antigravity, Grok Build, OpenCode | None in Usagii | |
+| **Gemini**, **Grok**, **Muse**, **OpenCode Go** | Antigravity, Grok Build, Muse Code, OpenCode | None in Usagii | |
 
 OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sign-ins yet, so they stay locked.
 
@@ -32,7 +32,7 @@ OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sig
 - **Each harness signs in separately**, with its own official command. Being signed in to Codex doesn't sign you in to OpenCode. Usagii only asks the harness whether it is signed in.
 - **A plan turn starts only when** the harness is on the list, you gave the plan to it, and it is signed in. Its plan models appear under that harness only then.
 - **After upgrading**, every plan stays with its own harness until you choose another. A plan always keeps at least one harness, and taking it away from its own harness stops plan turns there.
-- **WSL:** partner harnesses can use a plan only on Windows for now.
+- **WSL:** in a project inside WSL, the sign-in of the partner harness in that distro counts, not the Windows one.
 - **Signed in but no models?** The harness itself may hide them, for example when `openai` is in OpenCode's `disabled_providers`.
 
 ---
@@ -57,26 +57,87 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **xAI Grok Build** (`grok-build`)
 - **Kimi Code** (`kimi-code`)
 - **Qwen Code** (`qwen-code`)
-- **CommandCode** (`command-code`)
+- **CommandCode** (`command-code`): `command-code acp` (1.93.0 or newer)
 - **Block Goose** (`goose`)
 - **Aider** (`aider`)
 - **Tencent CodeBuddy Code** (`codebuddy-code`, aliases `codebuddy`, `workbuddy`): `codebuddy --acp`
-- **Factory Droid** (`factory-droid`): `droid exec --output-format acp`
+- **Factory Droid** (`factory-droid`): `droid exec --output-format acp` (0.236.0 or newer)
 - **Mistral Vibe** (`mistral-vibe`, alias `vibe`): `vibe-acp`
 - **Kilo** (`kilo`, alias `kilocode`): `kilo acp`
 - **Cline** (`cline`): `cline --acp`
-- **Kiro CLI** (`kiro-cli`, alias `kiro`): `kiro-cli acp`
-- **Amp** (`amp`): `amp-acp` adapter (needs the signed-in Amp CLI)
-- **Qoder CLI** (`qoder`, alias `qodercli`): `qodercli --acp`
-- **Devin** (`devin`): `devin acp`
-- **Augment Auggie** (`auggie`): `auggie --acp`
-- **JetBrains Junie** (`junie`): `junie --acp=true`
+- **Kiro CLI** (`kiro-cli`, alias `kiro`): `kiro-cli acp --agent-engine v3 --auth-method cli` (only in chats with full access)
+- **Amp** (`amp`): `amp-acp` adapter (needs the signed-in Amp CLI; only in chats with full access)
+- **Qoder CLI** (`qoder`, alias `qodercli`): `qodercli --acp --permission-mode default`
+- **Devin** (`devin`): `devin acp --process-model in-process`
+- **Augment Auggie** (`auggie`): `auggie --acp` with `--permission <tool>:ask-user` for `bash`, `edit` and `write`
+- **JetBrains Junie** (`junie`): `junie --acp=true` (only in chats with full access)
 - **Blackbox CLI** (`blackbox`): `blackbox --experimental-acp`
 - **DeepSeek Harness** (`deepseek-harness`, alias `dsh`): `dsh --profile acp`
+- **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
+- **Perch AI** (`perch`): `perch acp`
+- **fx** (`fx`): `fx acp` (0.0.20 or newer; no Windows version, so only in projects inside WSL)
+- **Muse Code** (`muse-code`, alias `muse`): `muse acp` with `MUSE_EXPERIMENTAL_ACP=on` (1.5.0 or newer; native Windows binary via ACP registry or Linux/WSL installer)
+- **Autohand Code** (`autohand`): `autohand --acp` (0.9.0 or newer; native Windows binary via ACP registry)
+- **Crow CLI** (`crow-cli`, alias `crow`): `crow-cli acp` (0.1.0 or newer; native Windows binary via ACP registry)
+- **GLM Agent** (`glm-acp-agent`, alias `glm`): `glm-acp-agent` (1.0.0 or newer; npm package via ACP registry)
+- **MiniMax Code** (`minimax-code`, aliases `minimax`, `mcode`): `code-acp acp` (0.9.0 or newer; npm package via ACP registry)
+- **GitLab Duo** (`gitlab-duo`, alias `duo`): `duo acp` (10.0.0 or newer; native Windows binary via ACP registry)
+- **IBM Bob** (`bob`): `bob acp` (2.0.0 or newer; npm package via ACP registry)
+- **DeepAgents** (`deepagents`): `deepagents-acp` (0.1.0 or newer; npm package via ACP registry)
+- **Poolside** (`poolside`, alias `pool`): `pool acp` (1.0.0 or newer; native Windows binary via ACP registry)
+- **VT Code** (`vtcode`): `vtcode acp` with `VT_ACP_ENABLED=1` and `VT_ACP_ZED_ENABLED=1` (0.90.0 or newer; GitHub release via ACP registry)
+- **Stakpak** (`stakpak`): `stakpak acp` (0.3.0 or newer; GitHub release via ACP registry)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
-> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/acp-manifest.ts`) — currently `gemini-cli`, `opencode`, `claude-code`, `codex`, `cursor-agent`, `goose`, `hermes`, `pi`, `antigravity`, `copilot-cli`, `codebuddy-code` and `cline` — plus `custom:<id>` harnesses can become available. Every other built-in, including the 13 added most recently (`codebuddy-code` through `deepseek-harness` above, except CodeBuddy Code and Cline), stays unavailable after a probe and cannot be launched until Usagii certifies it by adding it to that set. The probe reports `route_undocumented` only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
+> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/acp-manifest.ts`) plus `custom:<id>` harnesses can become available. Two built-ins are not in that set and cannot be launched: `aider` (no ACP of its own; the bridges other apps use never ask before editing) and `blackbox` (its documented Windows installer no longer exists, and its npm package was last updated in January 2026). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
+
+### Asking Before Tools Run
+
+Many CLIs approve their own tools by default. Usagii starts each one in the mode that asks, at every permission level, and answers the requests itself at the wider levels. So the level in the composer decides, not the CLI's own settings.
+
+| Harness | How it is made to ask |
+| :--- | :--- |
+| Claude Code, CodeBuddy, Kimi Code, Qwen Code | Session mode `default` |
+| Goose | Session mode `approve` |
+| Hermes | New sessions ask before edits; commands follow the user's Hermes profile |
+| Mistral Vibe | Session mode `ask` |
+| Factory Droid | Session mode `normal` |
+| Kilo | Session mode `code` and `KILO_PERMISSION` |
+| MiMo Code | Session mode `build` and `MIMOCODE_PERMISSION` |
+| fx | Session mode `ask` and `FX_PERMISSION_MODE` |
+| Perch AI, CommandCode, Autohand Code, GLM Agent | Session mode `default`, sent as `session/set_mode` |
+| MiniMax Code | Session option `permissionMode` set to `default` |
+| GitLab Duo, IBM Bob | They ask by default over ACP |
+| oh-my-pi | `--approval-mode always-ask` |
+| Grok Build, Qoder | `--permission-mode default` |
+| Auggie | `--permission <tool>:ask-user` |
+| DeepSeek Harness | `DSH_PERMISSION_MODE=read-only`; it asks for every wider step |
+| Devin | Mode `ask` changes no files at all, so the two strict levels only answer questions. The two wider levels use `accept-edits`: file edits run without a request, commands ask |
+| Amp, Kiro, Junie, Muse Code, Crow CLI, DeepAgents, VT Code, Stakpak, Poolside | They run tools without asking (Junie, Muse Code: edits inside the project; Stakpak: a built-in list), or their own settings can make them (Poolside). Without full access a turn is refused with `approvals_unsupported` |
+
+### What Was Checked
+
+Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx`, `muse-code`, `autohand`, `crow-cli`, `glm-acp-agent`, `minimax-code`, `gitlab-duo`, `bob`, `deepagents`, `poolside`, `vtcode` and `stakpak`. No chat has been run with them in Usagii yet.
+
+The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
+
+Usagii can't install `kiro-cli`, `cursor-agent` and `hermes`; they work once installed by hand.
+
+### Harnesses Inside WSL
+
+A chat in a project inside a WSL distro uses that distro's own copy of the harness, never the Windows one (`packages/engine/src/acp/wsl-harnesses.ts`).
+
+- Usagii looks only in distros that one of your projects lives in. It asks your own login shell there for its `PATH`, so npm, nvm and `~/.local/bin` installs are found. Windows folders under `/mnt` are skipped.
+- The checks are the same as on Windows: version, an ACP answer and, for Claude Code, Codex and OpenCode, the sign-in. **Check again** in **Settings → Harnesses** repeats them.
+- The variables that make a harness ask, and those of a custom endpoint, are passed on through `WSLENV`.
+- fx has a guide for testers: **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessWslGuide.tsx`). It goes from installing WSL to the first chat, and opens a filled-in GitHub report. Harnesses in `WSL_GUIDES` get it; take one out once it is known to work.
+- **Settings → Harnesses → Browse** has a switch between Windows and each distro. Inside a distro, **Install** and **Sign in** open a terminal there and run the vendor's own command (`WSL_INSTALLS` in `harness-icon-catalog.ts`). The npm ones need Node.js in the distro. Usagii doesn't update or remove these copies.
+- Plans on partner harnesses count the sign-in of the distro's own OpenCode or Pi.
+- MCP servers, computer use, subagents and the other tools of Usagii work when the distro can start Windows programs (the default). The harness starts the Windows engine as a small relay (`entryFromWsl`); without that ability the chat works, but without these tools.
+- Outside the Default profile every harness gets its own folder in `~/.usagii/accounts/<profile>` of the distro, and terminals there use it as well. Deleting the profile deletes that folder.
+
+The lookup, the folders, the relay, hook commands and terminals were run in a real distro with stand-in programs. No chat has been run with a real harness inside WSL yet.
 
 ### Custom ACP Harnesses
 
@@ -90,7 +151,24 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 - **Enable / Disable Providers:** Toggle providers without losing their saved configuration or model lists. Disabled providers are automatically excluded from turn routing and background compaction fallbacks.
 - **Custom Endpoints:** Add any OpenAI-compatible or Anthropic-compatible remote or local endpoint, probe available models, or add/remove model IDs persistently.
-- **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables or CLI args) strictly to that launched process.
+- **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables, CLI args or a settings file) strictly to that launched process.
+- **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
+
+| Harness | Providers it takes | Good to know |
+| :--- | :--- | :--- |
+| Crow CLI, Poolside | Every OpenAI-style provider | |
+| VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
+| Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |
+| DeepAgents | OpenAI and every Anthropic-style provider | Usagii installs the LangChain libraries it needs |
+| GLM Agent | Z.ai, Z.ai Coding Plan | |
+| MiniMax Code | MiniMax | Saves the key in its own config too |
+| GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
+| IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
+| Autohand Code | Autohand | Also works with its own sign-in |
+
+Except for Autohand Code these have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
+
+The key is only ever in the environment of that one process. Crow CLI and Stakpak also need a settings file; it is in `harness-settings` next to the profile's database and holds the address and the model, never the key.
 - **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
 - **Plan Usage Tracking:** View remaining quota and usage meters for supported subscription accounts (including ChatGPT, Google Antigravity, and GitHub Copilot) directly in the workspace.
 
@@ -98,7 +176,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 ## Prompt-Cache Governance
 
-Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii ships **18 built-in per-provider cache policies** in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`), summarized by family below:
+Long coding sessions can become expensive and slow if history mutations invalidate server-side prompt caches. Usagii ships **20 built-in per-provider cache policies** in `packages/shared/src/providers.ts` (`BUILTIN_CACHE_POLICIES`), summarized by family below:
 
 | Provider Family | Default TTL | Extended TTL | Notes |
 | :--- | :--- | :--- | :--- |

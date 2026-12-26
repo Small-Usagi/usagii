@@ -1,0 +1,511 @@
+/* Effort slider: --ura-effort-pct (0..1, includes the magnetic tug) drives fill and thumb. */
+/* RangeSlider (ura-range-*): label, muted hint, value pill, thin accent track and a round ringed thumb.
+   Separate from the DetentSlider's ura-effort-* styles. */
+@property --ura-range-pct {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --ura-range-width-ratio {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.ura-range {
+  --ura-range-thumb-size: 18px;
+  --ura-range-track-height: 6px;
+  --ura-range-tug-time: var(--ura-cmp-tug-duration, 55ms);
+  --ura-range-snap-time: 240ms;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  width: 100%;
+}
+
+.ura-range-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+}
+
+.ura-range-label {
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.ura-range-hint {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+}
+
+.ura-range-value {
+  flex: none;
+  padding: 3px var(--ura-space-2);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ura-range-value[data-tone="success"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-range-value[data-tone="neutral"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-range-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--ura-range-thumb-size);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.ura-range-slider:focus-visible {
+  outline: none;
+}
+
+.ura-range-slider[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ura-range-track {
+  position: relative;
+  width: 100%;
+  height: var(--ura-range-track-height);
+  overflow: hidden;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-range-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(
+    var(--ura-range-pct) *
+    (100% - var(--ura-range-thumb-size)) +
+    var(--ura-range-thumb-size) /
+    2
+  );
+  border-radius: inherit;
+  background: var(--ura-accent-solid);
+}
+
+.ura-range-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(
+    var(--ura-range-pct) *
+    (100% - var(--ura-range-thumb-size)) -
+    var(--ura-range-thumb-size) *
+    (var(--ura-range-width-ratio, 1) - 1) /
+    2
+  );
+  width: calc(var(--ura-range-thumb-size) * var(--ura-range-width-ratio, 1));
+  height: var(--ura-range-thumb-size);
+  box-sizing: border-box;
+  border: 3px solid var(--ura-accent-solid);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-cmp-thumb-bg);
+  box-shadow: var(--ura-cmp-thumb-shadow);
+  pointer-events: none;
+  transform: translateY(-50%) scale(1);
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-range[data-dragging="true"] .ura-range-thumb {
+  transform: translateY(-50%) scale(1.12);
+}
+
+/* Stepped drag (DetentSlider motion): the lean and stretch follow the pointer in a short linear tug. */
+.ura-range[data-motion="magnetic"][data-dragging="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-tug-time) linear,
+    width var(--ura-range-tug-time) linear;
+}
+
+.ura-range[data-motion="magnetic"][data-dragging="true"] .ura-range-fill {
+  transition: width var(--ura-range-tug-time) linear;
+}
+
+/* Snap glide: after a breakaway or a jump to a clicked spot, the thumb glides on the soft spring. */
+.ura-range[data-dragging="true"][data-snapping="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-snap-time) var(--ura-ease-spring-soft),
+    width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-range[data-dragging="true"][data-snapping="true"] .ura-range-fill {
+  transition: width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
+}
+
+/* A continuous slider glides to a clicked spot without overshoot, then follows the pointer 1:1. */
+.ura-range[data-motion="continuous"][data-dragging="true"][data-snapping="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-snap-time) var(--ura-ease-expo-out);
+}
+
+.ura-range[data-motion="continuous"][data-dragging="true"][data-snapping="true"] .ura-range-fill {
+  transition: width var(--ura-range-snap-time) var(--ura-ease-expo-out);
+}
+
+.ura-range-slider:focus-visible .ura-range-thumb {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+@media (forced-colors: active) {
+  .ura-range-fill {
+    background: Highlight;
+  }
+
+  .ura-range-thumb {
+    border-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-range {
+    --ura-range-tug-time: 0ms;
+    --ura-range-snap-time: 0ms;
+  }
+
+  .ura-range-thumb {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-range {
+  --ura-range-tug-time: 0ms;
+  --ura-range-snap-time: 0ms;
+}
+
+.ura-effort-slider {
+  --ura-effort-fill: var(--ura-effort-fill-default);
+  --ura-effort-glow: var(--ura-effort-glow-default);
+  --ura-effort-snap-time: var(--ura-cmp-snap-duration, 240ms);
+  --ura-effort-tug-time: var(--ura-cmp-tug-duration, 55ms);
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--ura-cmp-slider-height);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.ura-effort-slider[data-level="low"] {
+  --ura-effort-fill: var(--ura-effort-fill-low);
+  --ura-effort-glow: var(--ura-effort-glow-low);
+}
+
+.ura-effort-slider[data-level="medium"] {
+  --ura-effort-fill: var(--ura-effort-fill-medium);
+  --ura-effort-glow: var(--ura-effort-glow-medium);
+}
+
+.ura-effort-slider[data-level="high"] {
+  --ura-effort-fill: var(--ura-effort-fill-high);
+  --ura-effort-glow: var(--ura-effort-glow-high);
+}
+
+.ura-effort-slider[data-level="xhigh"] {
+  --ura-effort-fill: var(--ura-effort-fill-xhigh);
+  --ura-effort-glow: var(--ura-effort-glow-xhigh);
+}
+
+.ura-effort-slider[data-level="max"] {
+  --ura-effort-fill: var(--ura-effort-fill-max);
+  --ura-effort-glow: var(--ura-effort-glow-max);
+}
+
+@property --ura-effort-pct {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --ura-effort-width-ratio {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.ura-effort-track {
+  position: relative;
+  width: 100%;
+  height: var(--ura-cmp-track-height);
+  overflow: hidden;
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-track-border);
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-cmp-track-bg);
+  box-shadow: var(--ura-effort-glow);
+  transition: box-shadow var(--ura-effort-snap-time) var(--ura-ease-expo-out);
+}
+
+.ura-effort-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  width: calc(
+    var(--ura-cmp-track-height) +
+    (100% - var(--ura-cmp-track-height)) *
+    var(--ura-effort-pct, 0)
+  );
+  border-radius: inherit;
+  background: var(--ura-effort-fill);
+  transition: width var(--ura-effort-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-effort-slider[data-aurora="true"] .ura-effort-fill {
+  background-size: 200% 100%;
+  animation: uraEffortAurora var(--ura-cmp-aurora-duration) linear infinite;
+}
+
+/* Pure-CSS GPU-composited sheen + starfield sparkle texture (zero extra DOM nodes) */
+.ura-effort-slider[data-aurora="true"] .ura-effort-fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.2) 45%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0.2) 55%,
+    transparent 80%
+  );
+  pointer-events: none;
+  animation: uraEffortSheen 3.2s var(--ura-ease-expo-out) infinite;
+}
+
+.ura-effort-slider[data-aurora="true"] .ura-effort-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12px 6px, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.25px 1.25px at 34px 15px, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1.75px 1.75px at 58px 8px, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(1.25px 1.25px at 84px 16px, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 106px 7px, rgba(255, 255, 255, 0.85), transparent);
+  background-size: 120px 22px;
+  background-repeat: repeat-x;
+  pointer-events: none;
+  animation: uraEffortStarfield 4.4s linear infinite;
+}
+
+@keyframes uraEffortSheen {
+  0% {
+    transform: translateX(-60%);
+  }
+  100% {
+    transform: translateX(60%);
+  }
+}
+
+@keyframes uraEffortStarfield {
+  0% {
+    transform: translateX(0);
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(-120px);
+    opacity: 0.55;
+  }
+}
+
+@keyframes uraEffortAurora {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.ura-effort-detent {
+  position: absolute;
+  top: 50%;
+  left: calc(
+    var(--ura-cmp-track-height) /
+    2 +
+    (100% - var(--ura-cmp-track-height)) *
+    var(--ura-effort-dot, 0)
+  );
+  width: var(--ura-cmp-detent-size);
+  height: var(--ura-cmp-detent-size);
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-cmp-detent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-effort-detent[data-passed="true"] {
+  background-color: var(--ura-cmp-detent-passed);
+}
+
+.ura-effort-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(
+    var(--ura-cmp-track-height) /
+    2 +
+    (100% - var(--ura-cmp-track-height)) *
+    var(--ura-effort-pct, 0)
+  );
+  width: calc(var(--ura-cmp-thumb-size) * var(--ura-effort-width-ratio, 1));
+  min-width: var(--ura-cmp-thumb-size);
+  height: var(--ura-cmp-thumb-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-cmp-thumb-bg);
+  box-shadow: var(--ura-cmp-thumb-shadow);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  transition:
+    left var(--ura-effort-snap-time) var(--ura-ease-spring-soft),
+    width var(--ura-effort-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-effort-slider[data-dragging="true"] .ura-effort-thumb {
+  cursor: grabbing;
+  transition:
+    left var(--ura-effort-tug-time) linear,
+    width var(--ura-effort-tug-time) linear;
+}
+
+.ura-effort-slider[data-dragging="true"] .ura-effort-fill {
+  transition: width var(--ura-effort-tug-time) linear;
+}
+
+.ura-effort-slider[data-dragging="true"][data-snapping="true"] .ura-effort-thumb {
+  transition:
+    left var(--ura-effort-snap-time) var(--ura-ease-spring-soft),
+    width var(--ura-effort-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-effort-slider[data-dragging="true"][data-snapping="true"] .ura-effort-fill {
+  transition: width var(--ura-effort-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-effort-ticks {
+  position: relative;
+  height: var(--ura-cmp-ticks-height);
+  margin-top: var(--ura-space-1);
+}
+
+.ura-effort-tick {
+  position: absolute;
+  top: 0;
+  left: calc(
+    var(--ura-cmp-track-height) /
+    2 +
+    (100% - var(--ura-cmp-track-height)) *
+    var(--ura-effort-dot, 0)
+  );
+  padding: 0 var(--ura-space-1);
+  border: 0;
+  border-radius: var(--ura-cmp-kbd-radius);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-tick);
+  transform: translateX(-50%);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-motion-ease);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-effort-tick:hover,
+.ura-effort-tick[aria-current="true"] {
+  color: var(--ura-fg-primary);
+}
+
+/* Mic: red pulse while listening. */
+.ura-cmp-mic[aria-pressed="true"],
+.ura-cmp-mic[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: var(--ura-cmp-listening-bg);
+  color: var(--ura-cmp-listening);
+  animation: uraCmpMicPulse var(--ura-cmp-pulse-duration) var(--ura-ease-expo-out) infinite;
+}
+
+@keyframes uraCmpMicPulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--ura-cmp-listening-glow);
+  }
+  70% {
+    box-shadow: 0 0 0 var(--ura-cmp-pulse-spread) transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-row-in,
+  .ura-cmp-effort-level,
+  .ura-cmp-mic[aria-pressed="true"],
+  .ura-effort-slider[data-aurora="true"] .ura-effort-fill {
+    animation: none;
+  }
+
+  .ura-effort-slider {
+    --ura-effort-snap-time: 0ms;
+  }
+
+  :root {
+    --ura-cmp-interaction-time: var(--ura-motion-fast);
+    --ura-cmp-press-scale: 1;
+  }
+}
+
+[data-reduced-motion="true"] .ura-cmp-row-in,
+[data-reduced-motion="true"] .ura-cmp-effort-level {
+  animation-duration: 0ms;
+  animation-delay: 0ms;
+}
+
+[data-reduced-motion="true"] .ura-cmp-mic[aria-pressed="true"],
+[data-reduced-motion="true"] .ura-effort-slider[data-aurora="true"] .ura-effort-fill {
+  animation: none;
+}
+
+[data-reduced-motion="true"] .ura-effort-slider {
+  --ura-effort-snap-time: 0ms;
+}
+
+[data-reduced-motion="true"] {
+  --ura-cmp-interaction-time: var(--ura-motion-fast);
+  --ura-cmp-press-scale: 1;
+}

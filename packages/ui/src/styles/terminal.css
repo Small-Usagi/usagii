@@ -1,0 +1,94 @@
+/* Terminal screen host (features/terminal). FitAddon subtracts this padding when sizing the grid.
+   The inline start (16px) lines the first column up with the drawer tab's icon (8px bar inset + 8px tab
+   padding); the end stays tight so xterm's scrollbar sits near the edge. */
+.ura-terminal-screen {
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--ura-space-2) var(--ura-space-1) var(--ura-space-2) var(--ura-space-4);
+  background: var(--ura-term-bg);
+}
+
+/* The shell's own scrollbar only shows while hovering or scrolling, like the app's .smart-scroll. */
+.ura-terminal-screen .xterm .xterm-scrollable-element > .scrollbar {
+  transition: opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-terminal-screen .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border-radius: var(--ura-radius-pill);
+}
+
+/* Terminal key row: each role group is one quiet segmented rail; keys inside are transparent pills. */
+.ura-key-group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-hairline);
+  padding: var(--ura-hairline);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+}
+
+/* SplitMenuButton: borderless tonal pill with two halves divided by a soft inset hairline */
+.ura-split-menu {
+  width: fit-content;
+  height: 28px;
+  align-self: flex-start;
+  overflow: hidden;
+}
+
+.ura-split-menu > .ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ura-element-fill-rest);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ura-split-menu-labeled > .ura-btn-visual {
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+}
+
+.ura-split-menu > button {
+  position: relative;
+  z-index: 1;
+}
+
+/* The pill clips its halves, so an outset ring would be cut off: draw each half's ring inside it. */
+.ura-split-menu > button:focus-visible {
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+
+.ura-split-menu-labeled {
+  height: 32px;
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+}
+
+.ura-split-menu[data-open="true"] .ura-split-menu-chevron {
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-split-menu-popover {
+  min-width: 224px;
+}
+
+.ura-split-menu > button + button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 7px;
+  inline-size: var(--ura-hairline);
+  background: var(--ura-border-subtle);
+}
+
+/* xterm paints this layer black; it shows as a strip below the last whole row. */
+.ura-terminal-screen .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
+.ura-terminal-screen .xterm {
+  height: 100%;
+}

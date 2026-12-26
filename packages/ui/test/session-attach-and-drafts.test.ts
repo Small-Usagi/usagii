@@ -1,10 +1,13 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
+import { savedDraftPartSchema } from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
 import { createChatSession } from '../src/lib/chat-session';
+import { type DraftStorage, fromSavedParts, toSavedParts } from '../src/lib/new-session-drafts';
 import {
   attachForgeRef,
   createOrderedDraft,
+  type DraftPart,
   draftAttachments,
   setTextPart,
   toPlainPrompt,
@@ -18,6 +21,18 @@ function textOf(state: ReturnType<typeof createOrderedDraft>): string {
     .map((p) => (p.kind === 'text' ? p.text : ''))
     .join('');
 }
+
+type Session = ReturnType<typeof createChatSession>;
+
+/** Goes back to a draft from the sessions list, by its title. */
+function reopen(session: Session, title: string): void {
+  const draft = session.newSessionDrafts?.().find((d) => d.title === title);
+  if (!draft) throw new Error(`no draft ${title}`);
+  session.openNewSessionDraft?.(draft.id);
+}
+
+const titles = (session: Session): string[] =>
+  (session.newSessionDrafts?.() ?? []).map((d) => d.title);
 
 describe('attachments are chips in line with the text', () => {
   test('attachForgeRef with no caret goes at the end of the text', () => {
@@ -94,8 +109,8 @@ describe('attaching a session reads it without touching its queue', () => {
   });
 });
 
-describe('each project keeps its own new-session draft', () => {
-  test('switching projects swaps the blank draft and coming back restores it', () => {
+describe('unsent new sessions are kept as drafts', () => {
+  test('New session is blank, and the drafts left behind can be opened again', () => {
     const session = createChatSession(createNoopChatIpc());
     try {
       session.startNewSession('project-a');
@@ -110,17 +125,188 @@ describe('each project keeps its own new-session draft', () => {
       expect(textOf(session.currentDraft())).toBe('');
 
       session.startNewSession('project-a');
+      expect(textOf(session.currentDraft())).toBe('');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'another for A'));
+      expect(session.newSessionDrafts?.().map((d) => [d.title, d.projectId])).toEqual([
+        ['another for A', 'project-a'],
+        ['draft for B', 'project-b'],
+        ['draft for A', 'project-a'],
+      ]);
+      reopen(session, 'draft for A');
       expect(textOf(session.currentDraft())).toBe('draft for A');
-      session.startNewSession('project-b');
-      expect(textOf(session.currentDraft())).toBe('draft for B');
+      expect(session.newSessionProjectId?.()).toBe('project-a');
+      expect(titles(session)).toHaveLength(3);
     } finally {
       session.dispose();
+    }
+  });
+
+  test('erasing everything, or leaving only spaces, takes the draft out of the list', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      expect(titles(session)).toEqual([]);
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'hello'));
+      const id = session.openDraftId?.();
+      expect(titles(session)).toEqual(['hello']);
+      const textId = session.currentDraft().parts[0]?.id ?? '';
+      session.updateCurrentDraft((prev) => setTextPart(prev, textId, '  '));
+      expect(titles(session)).toEqual([]);
+      session.updateCurrentDraft((prev) => setTextPart(prev, textId, ''));
+      expect(titles(session)).toEqual([]);
+      // The composer still shows the same draft, so typing again brings its row back.
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'again'));
+      expect(titles(session)).toEqual(['again']);
+      expect(session.openDraftId?.()).toBe(id ?? '');
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('picking another project moves the open draft and leaves the drafts there alone', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession('project-b');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for B'));
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'moving'));
+      session.retargetNewSession?.('project-b');
+      expect(textOf(session.currentDraft())).toBe('moving');
+      expect(session.newSessionDrafts?.().map((d) => [d.title, d.projectId])).toEqual([
+        ['moving', 'project-b'],
+        ['draft for B', 'project-b'],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a permission picked for one draft stays with it and never reaches a new session', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession('project-a');
+      const usual = session.permission();
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'careful one'));
+      session.setPermission('full');
+      const picked = session.permission();
+      expect(picked).not.toEqual(usual);
+      session.startNewSession('project-a');
+      expect(session.permission()).toEqual(usual);
+      reopen(session, 'careful one');
+      expect(session.permission()).toEqual(picked);
+      // Erased and left behind: the next new session may use its place, but not its permission.
+      const textId = session.currentDraft().parts[0]?.id ?? '';
+      session.updateCurrentDraft((prev) => setTextPart(prev, textId, ''));
+      session.startNewSession(null);
+      session.startNewSession('project-a');
+      expect(session.permission()).toEqual(usual);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('every kind of attachment fits the saved form, and new parts get their own ids', () => {
+    const parts: DraftPart[] = [
+      { id: 'text-1', kind: 'text', text: 'Look at ' },
+      {
+        id: 'mention-7.2',
+        kind: 'mention',
+        prefix: '#',
+        mentionKind: 'pr',
+        ref: '!pr:12',
+        label: 'Fix',
+        preview: { text: 'Body', truncated: false },
+        github: {
+          repo: 'o/r',
+          kind: 'pr',
+          number: 12,
+          include: ['changes'],
+          available: ['changes', 'comments', 'checks'],
+        },
+      },
+      {
+        id: 'ann-3',
+        kind: 'browser_annotation',
+        annotation: {
+          id: 'ann-0123456789abcdef',
+          kind: 'browser_annotation',
+          mode: 'area',
+          url: 'http://localhost/',
+          viewport: { width: 800, height: 600, dpr: 1 },
+          region: { x: 0, y: 0, width: 10, height: 10 },
+          comment: 'too tight',
+          screenshot: { digest: 'a'.repeat(64), mediaType: 'image/png', width: 10, height: 10 },
+          targets: [],
+          createdAt: 1,
+        },
+      },
+      { id: 'ref-4', kind: 'forge_ref', refId: 'file:a.ts', label: 'a.ts', kindTag: 'file' },
+      { id: 'img-5', kind: 'image', slotId: 'slot-5', status: 'pending', label: 'wait.png' },
+    ];
+    const saved = toSavedParts(parts);
+    // The picture still uploading is the only thing left out.
+    expect(saved.map((part) => part.id)).toEqual(['text-1', 'mention-7.2', 'ann-3', 'ref-4']);
+    expect(savedDraftPartSchema.array().parse(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    expect(fromSavedParts(saved)).toMatchObject({ parts: saved, nextSeq: 8 });
+  });
+  test('drafts are saved, come back after a restart, and go when sent or erased', async () => {
+    const saved = new Map<string, Parameters<DraftStorage['save']>[0]>();
+    let offline = false;
+    const storage: DraftStorage = {
+      list: async () => {
+        if (offline) throw new Error('unreachable');
+        return [...saved.values()];
+      },
+      save: async (draft) => {
+        if (offline) throw new Error('unreachable');
+        saved.set(draft.id, draft);
+      },
+      remove: async (id) => {
+        saved.delete(id);
+      },
+    };
+    const texts = () => [...saved.values()].map((d) => d.parts.map((p) => 'text' in p && p.text));
+    const first = createChatSession(createNoopChatIpc(), { draftStorage: storage });
+    first.startNewSession('project-a');
+    first.updateCurrentDraft((prev) => setTextPart(prev, '', 'keep me'));
+    first.startNewSession(null);
+    first.updateCurrentDraft((prev) => setTextPart(prev, '', 'send me'));
+    // A write that fails goes out with the next one.
+    offline = true;
+    await first.syncDrafts?.();
+    expect(saved.size).toBe(0);
+    offline = false;
+    await first.syncDrafts?.();
+    expect(texts()).toEqual([['keep me'], ['send me']]);
+    first.dispose();
+
+    offline = true;
+    const second = createChatSession(createNoopChatIpc(), { draftStorage: storage });
+    try {
+      await second.syncDrafts?.();
+      expect(titles(second)).toEqual([]);
+      offline = false;
+      await second.syncDrafts?.();
+      expect(titles(second)).toEqual(['send me', 'keep me']);
+      reopen(second, 'send me');
+      expect(await second.sendCurrentDraft()).toBe('accepted');
+      await second.syncDrafts?.();
+      expect(titles(second)).toEqual(['keep me']);
+      expect(texts()).toEqual([['keep me']]);
+
+      reopen(second, 'keep me');
+      expect(second.newSessionProjectId?.()).toBe('project-a');
+      const textId = second.currentDraft().parts[0]?.id ?? '';
+      second.updateCurrentDraft((prev) => setTextPart(prev, textId, ''));
+      await second.syncDrafts?.();
+      expect(saved.size).toBe(0);
+    } finally {
+      second.dispose();
     }
   });
 });
 
 describe("a removed project's draft stays with the project", () => {
-  test('the open draft gives way to the Workspace draft and is back if the project returns', () => {
+  test('the open draft gives way to a blank Workspace one and is still there if the project returns', () => {
     const session = createChatSession(createNoopChatIpc());
     try {
       session.startNewSession(null);
@@ -128,11 +314,11 @@ describe("a removed project's draft stays with the project", () => {
       session.startNewSession('project-a');
       session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
       expect(session.releaseProjectDraft?.('project-a')).toBe('kept');
-      // Nothing from project A reaches the Workspace draft, which now opens.
+      // Nothing from project A reaches the Workspace.
       expect(session.newSessionProjectId?.()).toBeNull();
-      expect(textOf(session.currentDraft())).toBe('workspace words');
-      // The same folder added again gets its draft back.
-      session.startNewSession('project-a');
+      expect(textOf(session.currentDraft())).toBe('');
+      expect(titles(session)).toEqual(['draft for A', 'workspace words']);
+      reopen(session, 'draft for A');
       expect(textOf(session.currentDraft())).toBe('draft for A');
     } finally {
       session.dispose();
@@ -185,7 +371,7 @@ describe("a removed project's draft stays with the project", () => {
       finish?.('sha256:project');
       await upload;
       expect(session.currentDraft().parts.some((p) => p.kind === 'image')).toBe(false);
-      session.startNewSession('project-a');
+      reopen(session, 'project.png');
       const images = session
         .currentDraft()
         .parts.filter((p) => p.kind === 'image')
@@ -231,8 +417,9 @@ describe("a removed project's draft stays with the project", () => {
         await sending;
         session.startNewSession(null);
         expect(textOf(session.currentDraft())).toBe('');
-        session.startNewSession('project-a');
-        expect(textOf(session.currentDraft())).toBe(bindingFails ? 'send me once' : '');
+        expect(session.newSessionDrafts?.().map((d) => [d.title, d.projectId])).toEqual(
+          bindingFails ? [['send me once', 'project-a']] : [],
+        );
       } finally {
         session.dispose();
       }
@@ -286,7 +473,7 @@ describe('a project draft sends only once its session is bound to the project', 
     }
   });
 
-  test("deleting the open session opens its own project's draft", async () => {
+  test('deleting the open session opens a blank draft in its own project', async () => {
     const noop = createNoopChatIpc();
     const session = createChatSession({
       ...noop,

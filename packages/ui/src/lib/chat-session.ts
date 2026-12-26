@@ -66,6 +66,14 @@ import {
 import { decodeImageDimensionsFromBase64 } from './image-dimensions';
 import { trimMarkdownHighlightCache } from './markdown';
 import {
+  createDraftSaver,
+  type DraftStorage,
+  draftHasContent,
+  fromSavedParts,
+  type NewSessionDraft,
+  toSavedParts,
+} from './new-session-drafts';
+import {
   jsonByteLength,
   MAX_OPS_PER_BATCH,
   OPENUI_VAR_SAVE_BUDGET_BYTES,
@@ -133,6 +141,8 @@ export type HydratedActivity =
       readonly id: string;
       readonly text: string;
       readonly createdAt?: number;
+      /** When the last text was added, if any came after the first. */
+      readonly updatedAt?: number;
     }
   | (HydratedToolCall & {
       readonly kind: 'tool';
@@ -329,6 +339,8 @@ export interface SideChatState {
 export interface ChatSessionOptions {
   readonly pollIntervalMs?: number;
   readonly composerStorage?: ComposerStoragePort;
+  /** Keeps unsent new sessions across restarts. Without it they last until the app closes. */
+  readonly draftStorage?: DraftStorage;
   /**
    * AHP client (desktop). When live, stop, approvals, checklist toggles and AHP-expressible sends
    * go through AHP; v1 stays authoritative for snapshots, streamed text and checklist revisions,
@@ -337,6 +349,8 @@ export interface ChatSessionOptions {
   readonly ahp?: AhpClient;
   /** The permission level of the open chat's project, when it sets its own. */
   readonly projectPermission?: () => PermissionLevel | null;
+  /** The WSL distro the project of a new chat lives in; without `projectId`, the open chat's project. */
+  readonly distro?: (projectId?: string | null) => string | null;
   /** The model new chats of a project start with, when it sets its own. */
   readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
   /** The agents a chat can use. Omitted: Build and Ask. */
@@ -352,6 +366,19 @@ export interface ChatSessionOptions {
     threadId: string,
     projectId: string | null,
   ) => Promise<NewSessionCheckout | undefined> | NewSessionCheckout | undefined;
+}
+
+/** What a chat in this distro can use: only the distro's own copy counts. */
+function harnessInDistro(harness: HarnessSummary, distro: string): HarnessSummary {
+  const { endpointOnly: _onWindows, ...rest } = harness;
+  const there = harness.wsl?.find((entry) => entry.distro.toLowerCase() === distro.toLowerCase());
+  return {
+    ...rest,
+    availability: there?.availability ?? 'unavailable',
+    blocker: there ? there.blocker : 'binary_not_found',
+    verifiedVersion: there?.verifiedVersion ?? null,
+    ...(there?.endpointOnly ? { endpointOnly: true as const } : {}),
+  };
 }
 
 const AHP_GATE_DECISION: Readonly<
@@ -372,7 +399,7 @@ const AHP_ERROR_CODE: Readonly<Record<AhpErrorCode, string>> = {
 };
 
 const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
-const EMPTY_DRAFT_KEY = '__empty__';
+const NEW_DRAFT_KEY = '__new__';
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -758,7 +785,11 @@ export function parseRowsIntoTurns(
       if (text) {
         const prev = turn.lastActivityId ? turn.activity.get(turn.lastActivityId) : undefined;
         if (prev?.kind === 'thought') {
-          turn.activity.set(prev.id, { ...prev, text: prev.text + text });
+          turn.activity.set(prev.id, {
+            ...prev,
+            text: prev.text + text,
+            ...(row.createdAt === undefined ? {} : { updatedAt: row.createdAt }),
+          });
         } else {
           const id = `thought:${row.seq}`;
           turn.activity.set(id, { kind: 'thought', id, text, createdAt: row.createdAt });
@@ -1159,26 +1190,38 @@ export interface ChatSession {
   readonly setFilter: (next: ThreadFilter) => Promise<void>;
   readonly createAndOpenThread: (title: string) => Promise<string | null>;
   /**
-   * Opens the blank new-session draft of a project (null or omitted: the Workspace, no project).
-   * Each project keeps its own draft, so going back to a project's New session brings back what
-   * was typed there. The thread is created when the first message is sent.
+   * Opens a blank new-session draft in a project (null or omitted: the Workspace, no project). A
+   * draft with anything in it is kept and stays in `newSessionDrafts`. The thread is created when
+   * the first message is sent.
    */
   readonly startNewSession: (projectId?: string | null) => void;
+  /**
+   * The new-session drafts with words or attachments in them, newest first. Erasing or sending one
+   * takes it out. Optional for test doubles.
+   */
+  readonly newSessionDrafts?: Accessor<readonly NewSessionDraft[]>;
+  /** Goes back to one of `newSessionDrafts`; a no-op when it is gone. */
+  readonly openNewSessionDraft?: (id: string) => void;
+  /** The new-session draft the composer shows; null while a thread is open. */
+  readonly openDraftId?: Accessor<string | null>;
+  /**
+   * Writes waiting draft changes now, and loads the saved drafts if that has not worked yet. Run it
+   * before the app closes and after the engine comes back.
+   */
+  readonly syncDrafts?: () => Promise<void>;
   /** The project whose new-session draft is open while no thread is (null: the Workspace). */
   readonly newSessionProjectId?: () => string | null;
   /**
    * Moves the open new-session draft to another project (null: the Workspace), carrying what is
-   * typed: picking a project under the composer must not swap in that project's saved draft. The
-   * target's own non-empty draft is never overwritten; it is kept and the typed one moves only if
-   * the target is empty. No-op while a thread is open. Optional for test doubles.
+   * typed. Drafts already in that project are left alone. No-op while a thread is open. Optional
+   * for test doubles.
    */
   readonly retargetNewSession?: (projectId: string | null) => void;
   /**
-   * Called after a project is removed: its new-session draft can no longer start a turn there, so
-   * if it is open the Workspace draft opens instead. The draft itself stays under the project's key
-   * in memory (never moved or sent elsewhere), so it is back if the same folder is added again
-   * before the app closes. Returns
-   * `kept` when the draft had content, or `empty`. Optional for test doubles.
+   * Called after a project is removed: its new-session drafts can no longer start a turn there, so
+   * if one is open a blank Workspace draft opens instead. The drafts stay with the project (never
+   * moved or sent elsewhere), so they are back if the same folder is added again. Returns `kept`
+   * when any had content, or `empty`. Optional for test doubles.
    */
   readonly releaseProjectDraft?: (projectId: string) => 'kept' | 'empty';
   /** The last thread a new-session draft created, with the draft's project; null until one is. */
@@ -1198,7 +1241,7 @@ export interface ChatSession {
    * Deletes a session for good (the engine hides it from every list). Resolves false when it could
    * not be deleted, for example while a turn runs (`thread_busy`). Optional for test doubles.
    */
-  /** Deletes a session. `homeProjectId` is its project, whose new-session draft opens if it was open. */
+  /** Deletes a session. `homeProjectId` is its project, where a blank new-session draft opens if it was open. */
   readonly deleteThread?: (threadId: string, homeProjectId?: string | null) => Promise<boolean>;
   readonly pinThread: (threadId: string, pinned: boolean) => Promise<void>;
   readonly search: (query: string) => Promise<void>;
@@ -1217,8 +1260,7 @@ export interface ChatSession {
     updater: (prev: OrderedDraftState) => OrderedDraftState,
   ) => void;
   /**
-   * Opaque key of the draft the composer shows now (a thread's, or a project's new-session
-   * draft). An async flow captures it before awaiting and writes back through
+   * Opaque key of the draft the composer shows now (a thread's, or a new session's). An async flow captures it before awaiting and writes back through
    * `updateDraftForKey` / `attachImageAsync({ draftKey })`, so a switch mid-flight never edits
    * the wrong draft. Optional so lightweight test doubles can omit it.
    */
@@ -1483,7 +1525,26 @@ export function createChatSession(
   const [route, setRouteSignal] = createSyncedSignal<ComposerRoute>(
     initialComposer.lastTarget?.route ?? 'acp',
   );
-  const [harnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
+  const [allHarnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
+  let shownHarnesses: {
+    readonly all: readonly HarnessSummary[];
+    readonly distro: string | null;
+    readonly list: readonly HarnessSummary[];
+  } | null = null;
+  /** The harnesses as they are where a chat runs: on Windows, or in the WSL distro of its project. */
+  const harnesses = (projectId?: string | null): readonly HarnessSummary[] => {
+    const all = allHarnesses();
+    if (all.length === 0) return all;
+    const distro = options.distro?.(projectId) ?? null;
+    if (shownHarnesses?.all !== all || shownHarnesses.distro !== distro) {
+      shownHarnesses = {
+        all,
+        distro,
+        list: distro ? all.map((harness) => harnessInDistro(harness, distro)) : all,
+      };
+    }
+    return shownHarnesses.list;
+  };
   const [selectedHarnessId, setSelectedHarnessIdSignal] = createSyncedSignal<string | null>(
     initialComposer.lastTarget?.harnessId ?? null,
   );
@@ -1631,13 +1692,40 @@ export function createChatSession(
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
 
-  // The new-session drafts: one per project (and one for the Workspace), never shared.
+  // The new-session drafts by draft key: any number per project (null: the Workspace). An emptied one
+  // is used again by the next New session there.
+  interface NewDraftRecord {
+    readonly id: string;
+    projectId: string | null;
+    createdAt: number;
+    updatedAt: number;
+  }
+  const newDrafts = new Map<string, NewDraftRecord>();
+  let lastDraftAt = 0;
+  const newDraftKey = (id: string): string => `${NEW_DRAFT_KEY}:${id}`;
+  const createBlankDraft = (projectId: string | null): string => {
+    const id = crypto.randomUUID();
+    newDrafts.set(newDraftKey(id), { id, projectId, createdAt: 0, updatedAt: 0 });
+    return newDraftKey(id);
+  };
   const [newSessionProjectId, setNewSessionProjectId] = createSyncedSignal<string | null>(null);
+  const [openDraftKey, setOpenDraftKey] = createSyncedSignal(createBlankDraft(null));
   const [lastNewSessionThread, setLastNewSessionThread] =
     createSyncedSignal<NewSessionThreadRecord | null>(null);
-  const blankDraftKey = (projectId: string | null): string =>
-    projectId ? `${EMPTY_DRAFT_KEY}:${projectId}` : EMPTY_DRAFT_KEY;
-  const draftKey = (): string => activeThreadId() ?? blankDraftKey(newSessionProjectId());
+  const draftKey = (): string => activeThreadId() ?? openDraftKey();
+  const openDraftId = (): string | null =>
+    activeThreadId() === null ? (newDrafts.get(openDraftKey())?.id ?? null) : null;
+
+  const draftStorage = options.draftStorage;
+  const draftSaver = draftStorage
+    ? createDraftSaver(draftStorage, (id) => {
+        const record = newDrafts.get(newDraftKey(id));
+        const state = drafts.get(newDraftKey(id));
+        if (!record || !state || !draftHasContent(state)) return null;
+        const parts = toSavedParts(state.parts);
+        return parts.length > 0 ? { ...record, parts } : null;
+      })
+    : undefined;
 
   const getDraftForKey = (key: string): OrderedDraftState => {
     const existing = drafts.get(key);
@@ -1659,7 +1747,59 @@ export function createChatSession(
     const prev = getDraftForKey(key);
     const next = updater(prev);
     drafts.set(key, next);
+    const record = newDrafts.get(key);
+    if (record && next.parts !== prev.parts) {
+      record.updatedAt = Date.now();
+      if (!draftHasContent(prev) && draftHasContent(next)) {
+        // Strictly rising, so drafts started within one millisecond keep their order.
+        lastDraftAt = Math.max(record.updatedAt, lastDraftAt + 1);
+        record.createdAt = lastDraftAt;
+      }
+      draftSaver?.touch(record.id);
+    }
     setDraftVersion((v) => v + 1);
+  };
+
+  const newSessionDrafts = (): readonly NewSessionDraft[] => {
+    draftVersion();
+    return [...newDrafts]
+      .flatMap(([key, record]) => {
+        const state = drafts.get(key);
+        return state && draftHasContent(state) ? [{ record, state }] : [];
+      })
+      .sort((a, b) => b.record.createdAt - a.record.createdAt)
+      .map(({ record, state }) => ({
+        id: record.id,
+        projectId: record.projectId,
+        title: draftTitle(state),
+      }));
+  };
+
+  let restoringDrafts: Promise<void> | undefined;
+  /** Loads the saved drafts once; a failed load can be tried again. */
+  const restoreDrafts = (): Promise<void> => {
+    if (!draftStorage) return Promise.resolve();
+    restoringDrafts ??= draftStorage.list().then(
+      (saved) => {
+        if (disposed) return;
+        draftSaver?.markStored(saved.map((draft) => draft.id));
+        for (const { parts, ...record } of saved) {
+          const key = newDraftKey(record.id);
+          if (newDrafts.has(key)) continue;
+          lastDraftAt = Math.max(lastDraftAt, record.createdAt);
+          newDrafts.set(key, record);
+          drafts.set(key, fromSavedParts(parts));
+        }
+        setDraftVersion((v) => v + 1);
+      },
+      () => {
+        restoringDrafts = undefined;
+      },
+    );
+    return restoringDrafts;
+  };
+  const syncDrafts = async (): Promise<void> => {
+    await Promise.all([draftSaver?.flush(), restoreDrafts()]);
   };
 
   /**
@@ -1696,7 +1836,7 @@ export function createChatSession(
     threadId,
     updater,
   ) => {
-    updateDraftForKey(threadId ?? blankDraftKey(newSessionProjectId()), updater);
+    updateDraftForKey(threadId ?? openDraftKey(), updater);
   };
 
   const captureError = (err: unknown): void => {
@@ -2102,10 +2242,11 @@ export function createChatSession(
     }, pollIntervalMs);
   };
 
-  const applyHarnesses = (list: readonly HarnessSummary[]): void => {
+  const applyHarnesses = (all: readonly HarnessSummary[]): void => {
+    setHarnesses(all);
+    const list = harnesses();
     const currentId = selectedHarnessId();
     const current = list.find((h) => h.harnessId === currentId);
-    setHarnesses(list);
     if (current?.availability === 'available' || (current?.endpointOnly && providerId())) return;
 
     // The selected harness is missing or unavailable (uninstalled, or a restored target from an
@@ -2323,6 +2464,7 @@ export function createChatSession(
   };
 
   const load = async (): Promise<void> => {
+    void restoreDrafts();
     try {
       const [currentFilter, list, harnessList] = await Promise.all([
         ipc.getThreadFilter(),
@@ -2371,10 +2513,13 @@ export function createChatSession(
     return agentSource.all().find((entry) => entry.id === agent)?.model ?? null;
   };
   /** Puts the chat on a project's or an agent's model; false when there is none or it can't run now. */
-  const applyModelChoice = (choice: HarnessModelChoice | null): boolean => {
+  const applyModelChoice = (
+    choice: HarnessModelChoice | null,
+    projectId?: string | null,
+  ): boolean => {
     const usable =
       choice &&
-      harnesses().some(
+      harnesses(projectId).some(
         (h) =>
           h.harnessId === choice.harnessId &&
           (h.availability === 'available' || (h.endpointOnly && !!choice.providerId)),
@@ -2397,7 +2542,7 @@ export function createChatSession(
   };
   /** Starts a new chat on the model it has to use, or gives back what was picked before one did. */
   const applyProjectModel = (projectId: string | null): boolean => {
-    if (applyModelChoice(newSessionChoice(projectId))) return true;
+    if (applyModelChoice(newSessionChoice(projectId), projectId)) return true;
     const before = beforeProject;
     beforeProject = null;
     if (before) {
@@ -2416,7 +2561,7 @@ export function createChatSession(
     if (
       pinnedDefault &&
       (pinnedDefault.route !== 'acp' ||
-        harnesses().some(
+        harnesses(projectId).some(
           (h) =>
             h.harnessId === pinnedDefault.harnessId &&
             (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
@@ -2438,15 +2583,16 @@ export function createChatSession(
   };
 
   /**
-   * Leaves the open thread for a blank chat. No thread exists until the first message is sent:
-   * sending with no active thread creates one titled from the prompt.
+   * Leaves the open thread for a new-session draft. No thread exists until the first message is
+   * sent: sending with no active thread creates one titled from the prompt.
    */
-  const startNewSession = (projectId: string | null = null): void => {
-    setNewSessionProjectId(projectId);
+  const showNewDraft = (key: string): void => {
+    setNewSessionProjectId(newDrafts.get(key)?.projectId ?? null);
+    setOpenDraftKey(key);
     hydrationSelection += 1;
     requestedThreadId = null;
     setErrorCode(null);
-    applyDefaultNewSession(projectId);
+    applyDefaultNewSession(newSessionProjectId());
     setActiveThreadId(null);
     setActiveThread(null);
     setChecklistTurnId(null);
@@ -2455,20 +2601,38 @@ export function createChatSession(
     setPendingApprovals([]);
   };
 
+  const startNewSession = (projectId: string | null = null): void => {
+    const isBlank = (key: string): boolean =>
+      newDrafts.get(key)?.projectId === projectId && !draftHasContent(getDraftForKey(key));
+    let key = [openDraftKey(), ...newDrafts.keys()].find(isBlank);
+    if (key === undefined) {
+      key = createBlankDraft(projectId);
+    } else if (key !== draftKey()) {
+      // A new session starts clean: no leftover spaces, and no undo back to an erased message.
+      // Nor does it keep the agent or permission picked for that message.
+      const reused = key;
+      drafts.set(reused, createOrderedDraft());
+      caretByKey.delete(reused);
+      setAgentPicks(({ [reused]: _dropped, ...rest }) => rest);
+      setChatPermissions(({ [reused]: _dropped, ...rest }) => rest);
+      setDraftVersion((v) => v + 1);
+    }
+    showNewDraft(key);
+  };
+
+  const openNewSessionDraft = (id: string): void => {
+    const key = newDraftKey(id);
+    if (newDrafts.has(key)) showNewDraft(key);
+  };
+
   const retargetNewSession = (projectId: string | null): void => {
     if (activeThreadId() !== null) return;
-    const fromKey = blankDraftKey(newSessionProjectId());
-    const toKey = blankDraftKey(projectId);
-    if (fromKey !== toKey) {
-      const typed = drafts.get(fromKey);
-      const target = drafts.get(toKey);
-      // Carry the typed draft only onto an empty target; a target's own text is never lost.
-      if (typed && typed.parts.length > 0 && (!target || target.parts.length === 0)) {
-        drafts.set(toKey, typed);
-        drafts.set(fromKey, createOrderedDraft());
-        setDraftVersion((v) => v + 1);
-      }
-    }
+    const record = newDrafts.get(openDraftKey());
+    if (!record || record.projectId === projectId) return;
+    record.projectId = projectId;
+    record.updatedAt = Date.now();
+    draftSaver?.touch(record.id);
+    setDraftVersion((v) => v + 1);
     setNewSessionProjectId(projectId);
     if (beforeProject || newSessionChoice(projectId)) {
       applyDefaultNewSession(projectId);
@@ -2477,8 +2641,7 @@ export function createChatSession(
 
   const releaseProjectDraft = (projectId: string): 'kept' | 'empty' => {
     if (activeThreadId() === null && newSessionProjectId() === projectId) startNewSession(null);
-    const projectDraft = drafts.get(blankDraftKey(projectId));
-    return projectDraft && projectDraft.parts.length > 0 ? 'kept' : 'empty';
+    return newSessionDrafts().some((draft) => draft.projectId === projectId) ? 'kept' : 'empty';
   };
 
   const createAndOpenThread = async (title: string): Promise<string | null> => {
@@ -2532,7 +2695,7 @@ export function createChatSession(
       await ipc.deleteThread(threadId);
       drafts.delete(threadId);
       hotThreads.delete(threadId);
-      // The open session went away: show its own project's new-session draft instead.
+      // The open session went away: show a blank draft in its own project instead.
       if (activeThreadId() === threadId) startNewSession(homeProjectId ?? null);
       await refreshThreads();
       return true;
@@ -2740,14 +2903,14 @@ export function createChatSession(
           return 'rejected';
         }
         const createdFor = targetThreadId;
-        setAgentPicks(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+        setAgentPicks(({ [keyBefore]: _moved, ...rest }) => ({
           ...rest,
           [createdFor]: selection.presetId,
         }));
-        const draftPermission = chatPermissions()[blankDraftKey(draftProjectId)];
+        const draftPermission = chatPermissions()[keyBefore];
         if (draftPermission !== undefined) {
           const createdId = targetThreadId;
-          setChatPermissions(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+          setChatPermissions(({ [keyBefore]: _moved, ...rest }) => ({
             ...rest,
             [createdId]: draftPermission,
           }));
@@ -2797,9 +2960,12 @@ export function createChatSession(
       }
       settledOutcome = 'accepted';
       // Clear only the draft this send consumed. If the person edited that draft while the send
-      // was in flight, or started a new blank session that reuses the empty-session key and
-      // typed into it, their newer text stays.
-      if (drafts.get(keyBefore) === draft) drafts.set(keyBefore, createOrderedDraft());
+      // was in flight, their newer text stays.
+      if (drafts.get(keyBefore) === draft) {
+        updateDraftForKey(keyBefore, () => createOrderedDraft());
+        // Now, not in a moment: a sent message must not be back as a draft after a crash.
+        void draftSaver?.flush();
+      }
       if (targetThreadId !== keyBefore) drafts.set(targetThreadId, createOrderedDraft());
       setDraftVersion((v) => v + 1);
       if (turnId) {
@@ -4205,6 +4371,7 @@ export function createChatSession(
 
   const dispose = (): void => {
     disposed = true;
+    void draftSaver?.flush();
     stopPolling();
     hotThreads.clear();
     unsubscribeAhp?.();
@@ -4230,7 +4397,7 @@ export function createChatSession(
     agents: chatAgents,
     route,
     setRoute,
-    harnesses,
+    harnesses: () => harnesses(),
     harnessPicker: () => composer().harnessPicker,
     setHarnessPicker: (harnessPicker) => saveComposer({ ...composer(), harnessPicker }),
     selectedHarnessId,
@@ -4300,6 +4467,10 @@ export function createChatSession(
     setFilter,
     createAndOpenThread,
     startNewSession,
+    newSessionDrafts,
+    openNewSessionDraft,
+    openDraftId,
+    syncDrafts,
     retargetNewSession,
     newSessionProjectId,
     releaseProjectDraft,
