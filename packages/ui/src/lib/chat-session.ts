@@ -1786,6 +1786,7 @@ export function createChatSession(
         for (const { parts, ...record } of saved) {
           const key = newDraftKey(record.id);
           if (newDrafts.has(key)) continue;
+          lastDraftAt = Math.max(lastDraftAt, record.createdAt);
           newDrafts.set(key, record);
           drafts.set(key, fromSavedParts(parts));
         }
@@ -2629,6 +2630,7 @@ export function createChatSession(
     const record = newDrafts.get(openDraftKey());
     if (!record || record.projectId === projectId) return;
     record.projectId = projectId;
+    record.updatedAt = Date.now();
     draftSaver?.touch(record.id);
     setDraftVersion((v) => v + 1);
     setNewSessionProjectId(projectId);
