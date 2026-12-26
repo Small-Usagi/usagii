@@ -120,14 +120,17 @@ const DROPDOWN_FROM_HEIGHT = 0.15;
 /**
  * Sizes and offsets that unroll a surface from the corner that meets its trigger: the top corner
  * when it opens below, the bottom one when above, on the side it is aligned to (right when the
- * trigger sits right of its centre). `content` holds the surface's content still while the box moves.
+ * trigger sits right of its centre). The offsets move the box's own left and top, so nothing is
+ * transformed and nothing re-renders when the motion ends.
  */
 export function dropdownFromTrigger(
   trigger: BloomRect,
   surface: BloomRect,
 ): {
-  readonly from: { width: string; height: string; transform: string; content: string };
-  readonly to: { width: string; height: string; transform: string; content: string };
+  readonly fromRight: boolean;
+  readonly fromBottom: boolean;
+  readonly from: { width: string; height: string; left: string; top: string };
+  readonly to: { width: string; height: string; left: string; top: string };
 } {
   const width = Math.max(1, surface.width * DROPDOWN_FROM_WIDTH);
   const height = Math.max(1, surface.height * DROPDOWN_FROM_HEIGHT);
@@ -136,17 +139,19 @@ export function dropdownFromTrigger(
   const dx = fromRight ? surface.width - width : 0;
   const dy = fromBottom ? surface.height - height : 0;
   return {
+    fromRight,
+    fromBottom,
     from: {
       width: px(width),
       height: px(height),
-      transform: `translate(${px(dx)}, ${px(dy)})`,
-      content: `translate(${px(-dx)}, ${px(-dy)})`,
+      left: px(surface.left + dx),
+      top: px(surface.top + dy),
     },
     to: {
       width: px(surface.width),
       height: px(surface.height),
-      transform: 'translate(0px, 0px)',
-      content: 'translate(0px, 0px)',
+      left: px(surface.left),
+      top: px(surface.top),
     },
   };
 }
@@ -157,6 +162,8 @@ export const DROPDOWN_UNROLLING_ATTR = 'data-unrolling';
 const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 const pinned = new WeakMap<HTMLElement, () => void>();
 const latestDropdown = new WeakMap<HTMLElement, MotionHandle>();
+/** The left and top the positioner gave a surface, kept while an unroll moves them. */
+const latestRest = new WeakMap<HTMLElement, { left: string; top: string }>();
 
 /** Holds the surface's content at its resting width so text never reflows while the box resizes. */
 function pinContent(el: HTMLElement): () => void {
@@ -165,7 +172,8 @@ function pinContent(el: HTMLElement): () => void {
   const children = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
   const widths = children.map((c) => c.style.width);
   const overflow = el.style.overflow;
-  for (const child of children) child.style.width = `${child.offsetWidth}px`;
+  // Fractional widths: a whole-pixel pin would reflow the text by a hair when it lets go.
+  for (const child of children) child.style.width = `${child.getBoundingClientRect().width}px`;
   el.style.overflow = 'hidden';
   const release = (): void => {
     if (pinned.get(el) !== release) return;
@@ -187,8 +195,9 @@ function pinContent(el: HTMLElement): () => void {
  *   sliver of its height to its own size, fading in, and folds back into that corner on close.
  * - Its content keeps its resting width and place throughout, so the box reveals the rows rather than
  *   carrying or squashing them.
- * - Size, corner offset and the content's counter-offset share one `popover` spring (unless `spring` is
- *   given), so the corner stays fixed through the spring's overshoot; a reopen mid-close starts over.
+ * - Size and position share one `popover` spring (unless `spring` is given), so the corner stays fixed
+ *   through the spring's overshoot; a reopen mid-close starts over. No transform is used, so the
+ *   settled surface draws exactly as its last frame did.
  * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
  * @consumers `PopoverPortal` (`bloomMotion="dropdown"`), `GlassPopover` (`openMotion="dropdown"`)
  */
@@ -206,41 +215,51 @@ export function animateOriginDropdown(
   }
   // Measure the resting box: end a running unroll (and any size it kept inline) first, then
   // start from the trigger again, since a box caught mid-close has no size worth keeping.
-  stopMotionProps(el, ['width', 'height', 'transform', 'opacity']);
-  for (const prop of ['width', 'height', 'transform', 'opacity']) el.style.removeProperty(prop);
-  for (const child of el.children) {
-    if (!(child instanceof HTMLElement)) continue;
-    stopMotionProps(child, ['opacity', 'transform']);
-    child.style.removeProperty('opacity');
-    child.style.removeProperty('transform');
+  stopMotionProps(el, ['width', 'height', 'left', 'top', 'opacity']);
+  const rest = latestRest.get(el) ?? { left: el.style.left, top: el.style.top };
+  for (const prop of ['width', 'height', 'opacity', 'align-items', 'justify-content']) {
+    el.style.removeProperty(prop);
   }
+  el.style.left = rest.left;
+  el.style.top = rest.top;
+  latestRest.delete(el);
   el.removeAttribute(DROPDOWN_UNROLLING_ATTR);
   const rect = el.getBoundingClientRect();
   const release = pinContent(el);
-  const { from, to } = dropdownFromTrigger(triggerRect, rect);
+  const { fromRight, fromBottom, from, to } = dropdownFromTrigger(triggerRect, rect);
   const spring = options.spring ?? 'popover';
   el.setAttribute(DROPDOWN_UNROLLING_ATTR, 'true');
-  // The box springs open from that corner while its content stays where it will rest, so the box
-  // reveals the rows rather than carrying them along.
-  const content = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-  const boxFrames: MotionKeyframes = {
+  latestRest.set(el, rest);
+  // The box springs open from that corner while its content, pinned to the same corner by the
+  // box's own alignment, stays where it will rest: the box reveals the rows instead of carrying
+  // them, and nothing is transformed, so the last frame and the resting page draw the same pixels.
+  if (fromRight) el.style.alignItems = 'flex-end';
+  if (fromBottom) el.style.justifyContent = 'flex-end';
+  const frames: MotionKeyframes = {
     width: [from.width, to.width],
     height: [from.height, to.height],
-    transform: [from.transform, to.transform],
+    left: [from.left, to.left],
+    top: [from.top, to.top],
+    opacity: [0, 1],
   };
-  const contentFrames: MotionKeyframes = { transform: [from.content, to.content] };
-  const reverse = (frames: MotionKeyframes): MotionKeyframes =>
-    Object.fromEntries(Object.entries(frames).map(([k, v]) => [k, [...v].reverse()]));
+  const settleAtRest = (box: HTMLElement): void => {
+    for (const prop of ['width', 'height', 'opacity', 'align-items', 'justify-content']) {
+      box.style.removeProperty(prop);
+    }
+    box.style.left = rest.left;
+    box.style.top = rest.top;
+  };
   const handle = options.open
-    ? motionAnimate(el, { ...boxFrames, opacity: [0, 1] }, { spring })
-    : motionAnimate(el, { ...reverse(boxFrames), opacity: [1, 0] }, { spring, settle: 'keep' });
-  for (const child of content) {
-    if (options.open) motionAnimate(child, contentFrames, { spring });
-    else motionAnimate(child, reverse(contentFrames), { spring, settle: 'keep' });
-  }
+    ? motionAnimate(el, frames, { spring, settle: settleAtRest })
+    : motionAnimate(
+        el,
+        Object.fromEntries(Object.entries(frames).map(([k, v]) => [k, [...v].reverse()])),
+        { spring, settle: 'keep' },
+      );
   const settled = (): void => {
     if (latestDropdown.get(el) !== handle) return;
     latestDropdown.delete(el);
+    latestRest.delete(el);
     el.removeAttribute(DROPDOWN_UNROLLING_ATTR);
     if (options.open) release();
   };

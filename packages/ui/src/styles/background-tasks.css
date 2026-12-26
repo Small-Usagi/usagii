@@ -33,18 +33,28 @@
   background: var(--ura-safety-error-fg);
 }
 
+/* The card itself never scrolls: it gives the list whatever height it has, and the list scrolls
+   inside it. Its end padding moves onto the list so the scrollbar can sit on the card's edge. */
+.ura-bg-tasks-popover {
+  overflow: hidden;
+  padding-inline-end: 0;
+}
+
 .ura-bg-tasks-panel {
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  min-height: 0;
 }
 
 .ura-bg-tasks-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px var(--ura-space-2) 6px;
+  /* The card has no end padding here (see .ura-bg-tasks-popover), so the head carries it. */
+  padding: 2px calc(var(--ura-space-2) + var(--ura-space-1)) 6px var(--ura-space-2);
   font-size: var(--ura-type-caption);
   font-weight: var(--ura-label-weight);
   color: var(--ura-fg-muted);
@@ -54,11 +64,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The list scrolls under the panel's own padding, so its scrollbar sits on the panel's right edge
-   like the session list's, not inside the rows. */
+/* The list runs to the card's right edge, so its scrollbar sits there like the session list's,
+   not inside the rows. */
 .ura-bg-tasks-scroll {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
   min-height: 0;
-  margin-inline-end: calc(-1 * var(--ura-r-pad, 12px));
 }
 
 .ura-bg-tasks-list {
@@ -67,7 +79,8 @@
   gap: 2px;
   max-height: min(360px, 60vh);
   margin: 0;
-  padding: 0 var(--ura-r-pad, 12px) 0 0;
+  min-height: 0;
+  padding: 0 var(--ura-space-1) 0 0;
   overflow-y: auto;
   list-style: none;
 }
