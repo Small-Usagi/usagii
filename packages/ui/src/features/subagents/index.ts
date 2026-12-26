@@ -1,1 +1,5 @@
-export { matchPendingApprovalForRun, SubagentInspectorCard } from './SubagentInspectorCard';
+export {
+  formatSubagentElapsed,
+  matchPendingApprovalForRun,
+  SubagentInspectorCard,
+} from './SubagentInspectorCard';

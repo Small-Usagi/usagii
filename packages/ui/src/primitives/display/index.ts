@@ -14,12 +14,7 @@ export {
 } from './CommitGraph';
 export {
   DashedLine,
-  type DashedLineProps,
   DashedOutline,
-  type DashedOutlineProps,
-  fitDashLine,
-  fitDashPattern,
-  roundedRectPerimeter,
 } from './DashedOutline';
 export {
   DeviceViewport,
