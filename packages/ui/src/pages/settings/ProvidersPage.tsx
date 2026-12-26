@@ -30,25 +30,22 @@ import type { ProviderSession } from '../../lib/provider-session';
 import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
-import { duplicateDisplayName, endpointError } from '../CustomEndpoints';
+import { endpointError } from '../CustomEndpoints';
 import { ProviderLogo } from '../ProvidersPanel';
 import { ProviderDetail } from './providers/ProviderDetail';
-import { EndpointForm, type EndpointTemplate } from './providers/ProviderForms';
+import { EndpointForm, type EndpointTemplate, endpointTemplate } from './providers/ProviderForms';
 import {
   type Account,
-  accountModels,
   accountName,
   accountOn,
   accountProblem,
   canDuplicate,
   connectionLabel,
-  customModelsPath,
   harnessName,
   keyHarnesses,
   planConnected,
   statusLine,
   toAccount,
-  toEndpointModel,
   usedIn,
 } from './providers/provider-data';
 import { createCards } from './shared/cards';
@@ -209,20 +206,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
     return true;
   };
 
-  const templateOf = (account: Account): EndpointTemplate => ({
-    name: duplicateDisplayName(
-      accountName(account.record),
-      mine().map((entry) => entry.record),
-    ),
-    baseUrl: account.record.baseUrl,
-    apiStyle: account.record.apiStyle,
-    modelsPath: customModelsPath(account.record),
-    models: accountModels(session, account)
-      .filter((model) => !model.fromPlan && model.on)
-      .slice(0, 256)
-      .map(toEndpointModel),
-    harnesses: providerBindingsOf(account.record),
-  });
+  const templateOf = (account: Account) => endpointTemplate(session, account, mine());
 
   /** Picking a vendor again adds another account, when its API can be used a second time. */
   const openFromCatalogue = (id: string): void => {

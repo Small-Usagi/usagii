@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
 import {
   harnessCliArgsSchema,
   harnessModelSchema,
@@ -106,8 +107,11 @@ export const envAllowlistEntrySchema = z
     message: 'env allowlist must never forward secret or credential variables',
   });
 
-/** Wire style an endpoint speaks; a harness declares which styles it accepts (D2/D3). */
-export const providerApiStyleSchema = z.enum(['openai', 'anthropic']);
+/**
+ * Wire style an endpoint speaks; a harness declares which styles it accepts (D2/D3). `openai` is Chat Completions.
+ * `custom` goes with a format name the user typed (`ProviderRecord.apiFormat`).
+ */
+export const providerApiStyleSchema = z.enum(['openai', 'openai-responses', 'anthropic', 'custom']);
 export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
 
 /**
@@ -116,12 +120,12 @@ export type ProviderApiStyle = z.infer<typeof providerApiStyleSchema>;
  * `envAllowlist`, so the secret-name guard on forwarded environment stays intact. Only mappings
  * verified against the installed CLI or its official docs may be declared.
  */
-const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
+const endpointStyles = z.array(providerApiStyleSchema).min(1).max(4);
 
 /**
  * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
- * as `https://api.openai.com/v1`), `{baseUrl}` (the same without a last `/v1`), in `env` also `{apiKey}` and in the
- * arguments `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
+ * as `https://api.openai.com/v1`), `{chatUrl}` / `{messagesUrl}` (the full address of one request), `{baseUrl}` (`{apiUrl}` without a
+ * last `/v1`), in `env` also `{apiKey}`, and outside the file `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
  */
 const endpointText = z.string().min(1).max(256);
 const endpointArgs = z
@@ -138,7 +142,7 @@ export const endpointRecipeSchema = z.strictObject({
   /** A settings file for harnesses that take a model or address no other way. Placeholders become quoted strings. */
   file: z
     .strictObject({
-      name: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z]+$/),
+      name: z.string().regex(/^[a-z][a-z0-9-]*(\.[a-z]+)+$/),
       content: z
         .string()
         .min(1)
@@ -189,7 +193,7 @@ export const customEndpointSchema = z.union([
   /** Recipes: `byStyle` for any provider that speaks a style, `providers` for single ones, which win. */
   z
     .strictObject({
-      styles: z.array(providerApiStyleSchema).max(2),
+      styles: z.array(providerApiStyleSchema).max(4),
       byStyle: z.partialRecord(providerApiStyleSchema, endpointRecipeSchema).optional(),
       providers: z.record(z.string().min(1).max(64), endpointRecipeSchema).optional(),
     })
@@ -203,42 +207,6 @@ export const customEndpointSchema = z.union([
     ),
 ]);
 export type CustomEndpointMapping = z.infer<typeof customEndpointSchema>;
-
-/** Built-in providers whose key only works in the vendor's own harness, whatever API style it speaks. */
-export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
-  'gitlab',
-  'bob',
-  'stakpak',
-  'autohand',
-]);
-
-/** Which providers a harness can use: every one that speaks `styles`, and the ones named in `providers`. */
-export interface EndpointReach {
-  readonly styles: readonly ProviderApiStyle[];
-  readonly providers: readonly string[];
-}
-
-export const endpointReach = (mapping: CustomEndpointMapping | undefined): EndpointReach => ({
-  styles: mapping?.styles ?? [],
-  providers: mapping && 'providers' in mapping ? Object.keys(mapping.providers ?? {}) : [],
-});
-
-/**
- * @primitive acceptsProvider
- * @invariants The only rule for "can this harness use this provider's key"; the engine's binding and launch checks and
- * the pickers all ask it. A key that only works in its vendor's own harness needs a recipe of its own.
- * @consumers `providers/endpoint.ts`, `HarnessRegistry`, `ProviderSession.bindingTargets`, `modelCatalog`
- */
-export function acceptsProvider(
-  reach: EndpointReach,
-  provider: { readonly providerId: string; readonly apiStyle: ProviderApiStyle },
-): boolean {
-  return (
-    reach.providers.includes(provider.providerId) ||
-    (reach.styles.includes(provider.apiStyle) &&
-      !HARNESS_ONLY_PROVIDER_IDS.has(provider.providerId))
-  );
-}
 
 export const harnessManifestSchema = z.strictObject({
   manifestVersion: z.literal(1),
@@ -467,6 +435,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         tag: 'fast',
       },
     ],
+    customEndpoint: HARNESS_KEY_RECIPES['gemini-cli'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -501,7 +470,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     // OpenCode 2.3.2 ACP verified with https://opencode.ai/docs/providers/.
     customEndpoint: {
-      styles: ['openai', 'anthropic'],
+      styles: ['openai', 'openai-responses', 'anthropic'],
       configContent: { kind: 'opencode' },
     },
   }),
@@ -641,8 +610,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // `openai_base_url` config key. codex-acp ignores `-c` at ACP startup and instead merges the
     // `CODEX_CONFIG` JSON into the session config (verified: 2.14.0 source), so the URL goes there.
     // The model goes through the `model` session config option above.
+    // Codex only speaks the Responses API.
     customEndpoint: {
-      styles: ['openai'],
+      styles: ['openai-responses'],
       env: { apiKey: 'OPENAI_API_KEY' },
       configJson: { env: 'CODEX_CONFIG', baseUrlKey: 'openai_base_url' },
     },
@@ -698,6 +668,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.pi,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -740,6 +711,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
       },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['oh-my-pi'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -775,6 +747,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.hermes,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -923,6 +896,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         normalValue: 'https://agentclientprotocol.com/protocol/session-modes#agent',
       },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['copilot-cli'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -960,6 +934,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     // Signs in with the login `grok login` saved; grok opens no session before that.
     savedLoginMethod: 'cached_token',
+    customEndpoint: HARNESS_KEY_RECIPES['grok-build'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1002,6 +977,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['kimi-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1045,6 +1021,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['qwen-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1083,6 +1060,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: {
       readOnly: { configId: 'mode', value: 'approve', normalValue: 'approve' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES.goose,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1160,6 +1138,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['codebuddy-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1246,6 +1225,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'ask', normalValue: 'ask' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['mistral-vibe'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1289,6 +1269,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'code' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES.kilo,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1326,6 +1307,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       model: 'model',
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'act' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES.cline,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1567,6 +1549,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     // From JetBrains' own Hermes plugin (JetBrains/junie, hermes-plugin).
     sessionConfig: { model: 'model' },
+    customEndpoint: HARNESS_KEY_RECIPES.junie,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1645,6 +1628,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
       },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['deepseek-harness'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1686,6 +1670,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       model: 'model',
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'build' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['mimo-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1825,6 +1810,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         tag: 'fast',
       },
     ],
+    customEndpoint: HARNESS_KEY_RECIPES['muse-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,

@@ -120,7 +120,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx`, `muse-code`, `autohand`, `crow-cli`, `glm-acp-agent`, `minimax-code`, `gitlab-duo`, `bob`, `deepagents`, `poolside`, `vtcode` and `stakpak`. No chat has been run with them in Usagii yet.
 
-The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
+The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. The same was done for the older harnesses that take a key (table below), except that Muse Code's Meta key only got as far as Meta refusing a wrong one, and Junie got no usable answer from the stand-in. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
 
 Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
 
@@ -152,12 +152,14 @@ In **Settings → Harnesses**, you can also register custom ACP-compatible binar
 In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpoints.md`):
 
 - **Enable / Disable Providers:** Toggle providers without losing their saved configuration or model lists. Disabled providers are automatically excluded from turn routing and background compaction fallbacks.
-- **Custom Endpoints:** Add any OpenAI-compatible or Anthropic-compatible remote or local endpoint, probe available models, or add/remove model IDs persistently.
+- **Custom Endpoints:** Add any remote or local endpoint and pick its **API format** (below), probe available models, or add/remove model IDs persistently.
 - **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables, CLI args or a settings file) strictly to that launched process.
+- **API format:** what the address understands. **OpenAI Chat Completions** is the usual one; **OpenAI Responses** is the only one Codex and Muse Code speak; **Anthropic Messages** is Claude's. **Custom** takes the format's name as Pi, Oh My Pi and DeepSeek Harness write it, such as `google-generative-ai`; it works only in those three, its address is used as typed, and its key can't be tested. Usagii never converts between formats. Built-in providers that document both OpenAI formats work in harnesses for either.
 - **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |
@@ -167,10 +169,17 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
 | IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
 | Autohand Code | Autohand | Also works with its own sign-in |
+| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
+| Kimi Code | Every OpenAI-style and Anthropic-style provider | |
+| CodeBuddy | Every OpenAI-style provider | |
+| Muse Code | Meta, and the same as Codex | Only speaks OpenAI's Responses API |
+| Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
 
-Except for Autohand Code these have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
+Autohand Code and everything below it keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Amp, Factory Droid, Command Code, Qoder, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
 
-The key is only ever in the environment of that one process. Crow CLI and Stakpak also need a settings file; it is in `harness-settings` next to the profile's database and holds the address and the model, never the key.
+The others have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
+
+The key is only ever in the environment of that one process. Some harnesses also need a settings file; it is in `harness-settings` next to the profile's database and holds the address and the model, never the key.
 - **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
 - **Plan Usage Tracking:** View remaining quota and usage meters for supported subscription accounts (including ChatGPT, Google Antigravity, and GitHub Copilot) directly in the workspace.
 

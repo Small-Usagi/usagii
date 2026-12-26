@@ -44,7 +44,7 @@ import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
 import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
-import { ApiFormatRow } from './ProviderForms';
+import { fallbackHarness, SavedFormat } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
 import {
   type Account,
@@ -123,6 +123,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
   const saveEndpoint = (change: {
     readonly baseUrl?: string;
     readonly apiStyle?: ProviderApiStyle;
+    readonly apiFormat?: string;
     readonly modelsPath?: string;
   }): Promise<boolean> => {
     const current = record();
@@ -135,13 +136,14 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
       apiStyle === current.apiStyle
         ? [...providerBindingsOf(current)]
         : providerBindingsOf(current).filter((id) => usable.includes(id));
-    const useWith = kept[0] ?? usable[0] ?? 'opencode';
+    const useWith = kept[0] ?? usable[0] ?? fallbackHarness(apiStyle);
     const modelsPath = change.modelsPath ?? customModelsPath(current);
     return run(
       props.session.saveEndpoint({
         providerId: current.providerId as CustomProviderUpsert['providerId'],
         displayName: current.displayName,
         apiStyle,
+        ...(apiStyle === 'custom' ? { apiFormat: change.apiFormat ?? current.apiFormat } : {}),
         useWith,
         useWiths: kept.length > 0 ? kept : [useWith],
         baseUrl: change.baseUrl ?? current.baseUrl,
@@ -216,10 +218,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
                 validate={(value) => addressError(t, value)}
                 onSave={(baseUrl) => void saveEndpoint({ baseUrl })}
               />
-              <ApiFormatRow
-                value={record().apiStyle}
-                onChange={(apiStyle) => void saveEndpoint({ apiStyle })}
-              />
+              <SavedFormat record={record()} onSave={saveEndpoint} />
               <FieldRow
                 label={t('providersPage.path.label')}
                 description={t('providersPage.path.info')}

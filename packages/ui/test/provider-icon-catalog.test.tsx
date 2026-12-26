@@ -62,6 +62,9 @@ describe('provider icon catalog', () => {
       'zai-coding',
       'minimax',
       'gitlab',
+      'moonshot',
+      'kimi-coding',
+      'alibaba',
     ]);
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
