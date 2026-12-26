@@ -21,7 +21,7 @@ export {
 } from './animate';
 export {
   animateOriginBloom,
-  animateOriginMorph,
+  animateOriginDropdown,
   BLOOM_CLOSE_DURATION_MS,
   BLOOM_CLOSE_EASE,
   BLOOM_FROM_SCALE,

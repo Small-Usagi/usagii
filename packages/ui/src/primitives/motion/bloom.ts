@@ -104,68 +104,77 @@ export function animateOriginBloom(el: HTMLElement, options: OriginBloomOptions)
   return handle;
 }
 
-/** Options for {@link animateOriginMorph}. */
-export interface OriginMorphOptions {
-  /** `true` morphs out of the trigger, `false` morphs back into it (styles kept for retained exit DOM). */
+/** Options for {@link animateOriginDropdown}. */
+export interface OriginDropdownOptions {
+  /** `true` unrolls the surface out of the trigger's corner, `false` rolls it back up (styles kept for retained exit DOM). */
   readonly open: boolean;
-  /** Element or rect the surface morphs out of. Without one it falls back to {@link animateOriginBloom}. */
+  /** Element or rect the surface drops from. Without one it falls back to {@link animateOriginBloom}. */
   readonly trigger?: Element | BloomRect;
   readonly spring?: SpringPresetName;
 }
 
-const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
-
-/**
- * The surface's clip and offset that make it read as its trigger: a band of the trigger's height and
- * horizontal span, rounded like a pill, drawn over the trigger itself.
- */
-export function morphFromTrigger(
+/** Sizes and offsets that unroll a surface from the corner nearest its trigger. */
+export function dropdownFromTrigger(
   trigger: BloomRect,
   surface: BloomRect,
-  surfaceRadius: string,
 ): {
-  readonly from: { clipPath: string; transform: string };
-  readonly to: { clipPath: string; transform: string };
+  readonly from: { width: string; height: string; transform: string };
+  readonly to: { width: string; height: string; transform: string };
 } {
-  const height = Math.min(trigger.height, surface.height);
-  const left = Math.max(0, Math.min(trigger.left - surface.left, surface.width - 1));
-  const right = Math.max(
-    0,
-    Math.min(
-      surface.left + surface.width - (trigger.left + trigger.width),
-      surface.width - left - 1,
-    ),
-  );
-  // Below the trigger, the band is the surface's top edge; above it, its bottom edge.
-  const below = trigger.top + trigger.height / 2 <= surface.top + surface.height / 2;
-  const top = below ? 0 : surface.height - height;
-  const bottom = below ? surface.height - height : 0;
-  const dy = below
-    ? trigger.top - surface.top
-    : trigger.top + trigger.height - (surface.top + surface.height);
+  const width = Math.max(1, Math.min(trigger.width, surface.width));
+  const height = Math.max(1, Math.min(trigger.height, surface.height));
+  // The corner that stays put is the one under (or over) the trigger: right when the trigger
+  // sits right of centre, bottom when the surface opens above it.
+  const fromRight = trigger.left + trigger.width / 2 > surface.left + surface.width / 2;
+  const fromBottom = trigger.top + trigger.height / 2 > surface.top + surface.height / 2;
+  const dx = fromRight ? surface.width - width : 0;
+  const dy = fromBottom ? surface.height - height : 0;
   return {
-    from: {
-      clipPath: `inset(${px(top)} ${px(right)} ${px(bottom)} ${px(left)} round ${px(height / 2)})`,
-      transform: `translateY(${px(dy)})`,
-    },
-    to: {
-      clipPath: `inset(0px 0px 0px 0px round ${surfaceRadius})`,
-      transform: 'translateY(0px)',
-    },
+    from: { width: px(width), height: px(height), transform: `translate(${px(dx)}, ${px(dy)})` },
+    to: { width: px(surface.width), height: px(surface.height), transform: 'translate(0px, 0px)' },
   };
 }
 
+const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
+const pinned = new WeakMap<HTMLElement, () => void>();
+
+/** Holds the surface's content at its resting width so text never reflows while the box resizes. */
+function pinContent(el: HTMLElement): () => void {
+  const done = pinned.get(el);
+  if (done) return done;
+  const children = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+  const widths = children.map((c) => c.style.width);
+  const overflow = el.style.overflow;
+  for (const child of children) child.style.width = `${child.offsetWidth}px`;
+  el.style.overflow = 'hidden';
+  const release = (): void => {
+    if (pinned.get(el) !== release) return;
+    pinned.delete(el);
+    children.forEach((c, i) => {
+      c.style.width = widths[i] ?? '';
+    });
+    el.style.overflow = overflow;
+  };
+  pinned.set(el, release);
+  return release;
+}
+
 /**
- * @primitive animateOriginMorph
+ * @primitive animateOriginDropdown
  * @invariants
- * - The surface grows out of its trigger's own shape: a clip that starts as a pill over the trigger opens
- *   to the surface's rounded box while the surface slides into place, and closing runs the same path back.
- * - Both directions use the `popover` spring (unless `spring` is given) and continue from current values when reversed.
+ * - A dropdown that unrolls: the surface's box grows from the trigger's size, out of the corner nearest
+ *   the trigger, to its own size, and rolls back the same way on close. Its content keeps its resting
+ *   width and position, so the box reveals it rather than squashing it.
+ * - Width, height and the corner offset share one `popover` spring (unless `spring` is given), so the
+ *   corner stays fixed through the spring's overshoot; reversals continue from current values.
  * - Open settles by clearing inline styles; close keeps the end state for exit DOM still mounted.
  * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
- * @consumers `PopoverPortal` (`bloomMotion="morph"`), `GlassPopover` (`openMotion="morph"`)
+ * @consumers `PopoverPortal` (`bloomMotion="dropdown"`), `GlassPopover` (`openMotion="dropdown"`)
  */
-export function animateOriginMorph(el: HTMLElement, options: OriginMorphOptions): MotionHandle {
+export function animateOriginDropdown(
+  el: HTMLElement,
+  options: OriginDropdownOptions,
+): MotionHandle {
   const triggerRect = options.trigger
     ? 'getBoundingClientRect' in options.trigger
       ? options.trigger.getBoundingClientRect()
@@ -174,18 +183,20 @@ export function animateOriginMorph(el: HTMLElement, options: OriginMorphOptions)
   if (!triggerRect || triggerRect.width <= 0 || triggerRect.height <= 0) {
     return animateOriginBloom(el, options);
   }
-  const radius =
-    typeof getComputedStyle === 'function'
-      ? getComputedStyle(el).borderTopLeftRadius || '14px'
-      : '14px';
-  const { from, to } = morphFromTrigger(triggerRect, el.getBoundingClientRect(), radius);
+  // Measure the resting box: drop any size a running unroll left inline first.
+  el.style.removeProperty('width');
+  el.style.removeProperty('height');
+  const rect = el.getBoundingClientRect();
+  const release = pinContent(el);
+  const { from, to } = dropdownFromTrigger(triggerRect, rect);
   const spring = options.spring ?? 'popover';
-  return options.open
+  const handle = options.open
     ? motionAnimate(
         el,
         {
-          opacity: [0.25, 1],
-          clipPath: [from.clipPath, to.clipPath],
+          opacity: [0, 1],
+          width: [from.width, to.width],
+          height: [from.height, to.height],
           transform: [from.transform, to.transform],
         },
         { spring, interruptFromCurrent: true },
@@ -194,9 +205,12 @@ export function animateOriginMorph(el: HTMLElement, options: OriginMorphOptions)
         el,
         {
           opacity: [1, 0],
-          clipPath: [to.clipPath, from.clipPath],
+          width: [to.width, from.width],
+          height: [to.height, from.height],
           transform: [to.transform, from.transform],
         },
         { spring, settle: 'keep', interruptFromCurrent: true },
       );
+  if (options.open) void handle.finished.then(release, release);
+  return handle;
 }

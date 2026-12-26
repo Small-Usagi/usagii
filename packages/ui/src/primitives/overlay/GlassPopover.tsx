@@ -27,10 +27,10 @@ export interface GlassPopoverProps {
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
   /**
-   * How the origin bloom moves: `'bloom'` (default) grows the surface from the anchor; `'morph'`
-   * reshapes the anchor itself into the surface and back, on the `popover` spring both ways.
+   * How the origin bloom moves: `'bloom'` (default) grows the surface from the anchor; `'dropdown'`
+   * unrolls it out of the anchor's corner and rolls it back up, on the `popover` spring both ways.
    */
-  readonly openMotion?: 'bloom' | 'morph';
+  readonly openMotion?: 'bloom' | 'dropdown';
   readonly shadow?: boolean;
   /**
    * Responsive width preset owned by the primitive (consumers never set viewport widths):
@@ -189,7 +189,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       align={props.align}
       glide={props.glide}
       bloom={jsBloom() ? bloom : undefined}
-      bloomMotion={props.openMotion === 'morph' ? 'morph' : undefined}
+      bloomMotion={props.openMotion === 'dropdown' ? 'dropdown' : undefined}
     >
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: role is constrained to 'menu' | 'listbox' | 'dialog' | 'tooltip', all of which support aria-label */}
       <div

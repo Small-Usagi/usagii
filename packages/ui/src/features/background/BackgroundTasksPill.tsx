@@ -3,8 +3,8 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from 'soli
 import { FloatingScrollbar } from '../../components/primitives/FloatingScrollbar';
 import { ErrorIcon, usePrimitiveTranslate } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
+import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
-import { PillButton } from '../../primitives/controls/PillButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import {
   AlertCircle,
@@ -136,10 +136,11 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
         class={cn('inline-flex shrink-0 items-center', props.class)}
         data-background-tasks="true"
       >
-        <PillButton
+        <Button
           variant="secondary"
           size="sm"
-          compact
+          radius="row"
+          pressMode="none"
           ariaLabel={t('chat.background.summary', { summary: summary() })}
           ariaHasPopup="dialog"
           ariaExpanded={open()}
@@ -178,7 +179,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
               </span>
             </Show>
           </span>
-        </PillButton>
+        </Button>
 
         <GlassPopover
           open={open()}
@@ -188,7 +189,7 @@ export function BackgroundTasksPill(props: BackgroundTasksPillProps): JSX.Elemen
           placement="down"
           align="end"
           width="md"
-          openMotion="morph"
+          openMotion="dropdown"
           anchorEl={() => anchorRef}
         >
           <div class="ura-bg-tasks-panel">

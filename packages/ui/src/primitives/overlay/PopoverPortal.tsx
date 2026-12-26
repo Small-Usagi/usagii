@@ -12,7 +12,7 @@ import {
 } from 'solid-js';
 import {
   animateOriginBloom,
-  animateOriginMorph,
+  animateOriginDropdown,
   canAnimate,
   type MotionHandle,
   motionAnimate,
@@ -120,10 +120,10 @@ export interface PopoverPortalProps {
   /** Optional spring preset for the open bloom (defaults to `'popover'`). */
   readonly bloomSpring?: SpringPresetName;
   /**
-   * How the retained bloom moves: `'scale'` (default) grows the panel from its anchor, `'morph'`
-   * reshapes the anchor itself into the panel and back ({@link animateOriginMorph}).
+   * How the retained bloom moves: `'scale'` (default) grows the panel from its anchor, `'dropdown'`
+   * unrolls it out of the anchor's corner and back ({@link animateOriginDropdown}).
    */
-  readonly bloomMotion?: 'scale' | 'morph';
+  readonly bloomMotion?: 'scale' | 'dropdown';
   /**
    * Opt-in glide for a surface shared by many anchors (a hover card over list rows): while it stays open,
    * moving to another anchor, or a size change that moves it, slides the panel from where it was drawn
@@ -607,8 +607,8 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
   let bloomOpen: boolean | undefined;
   // Closing reads the anchor too: it may have moved since the open.
   const runBloom = (panel: HTMLElement, open: boolean) =>
-    props.bloomMotion === 'morph'
-      ? animateOriginMorph(panel, {
+    props.bloomMotion === 'dropdown'
+      ? animateOriginDropdown(panel, {
           open,
           trigger: props.anchorEl?.(),
           spring: open ? props.bloomSpring : undefined,
