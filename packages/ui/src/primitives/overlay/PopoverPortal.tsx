@@ -466,6 +466,8 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   // Hoisted so the lazy memo behind an expression `open` prop is created here, not in an effect.
   const isOpen = createMemo(() => Boolean(props.open));
+  // Hoisted so the prop memo is created in the component body, not inside an effect's apply phase.
+  const bloomMotion = createMemo(() => props.bloomMotion);
   const glideEnabled = createMemo(() => Boolean(props.glide));
   const shown = (): boolean => isOpen() || (props.bloom?.present() ?? false);
 
@@ -611,7 +613,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
   let bloomOpen: boolean | undefined;
   // Closing reads the anchor too: it may have moved since the open.
   const runBloom = (panel: HTMLElement, open: boolean) =>
-    props.bloomMotion === 'dropdown'
+    bloomMotion() === 'dropdown'
       ? animateOriginDropdown(panel, {
           open,
           trigger: props.anchorEl?.(),

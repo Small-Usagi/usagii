@@ -180,16 +180,28 @@ function pinContent(el: HTMLElement): () => void {
   const done = pinned.get(el);
   if (done) return done;
   const children = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-  const widths = children.map((c) => c.style.width);
+  const saved = children.map((c) => ({
+    width: c.style.width,
+    height: c.style.height,
+    flexShrink: c.style.flexShrink,
+  }));
   const overflow = el.style.overflow;
-  // Fractional widths: a whole-pixel pin would reflow the text by a hair when it lets go.
-  for (const child of children) child.style.width = `${child.getBoundingClientRect().width}px`;
+  // Fractional sizes: a whole-pixel pin would reflow the text by a hair when it lets go. Height is
+  // held too, so a child that may shrink keeps its place while the box grows past it.
+  for (const child of children) {
+    const box = child.getBoundingClientRect();
+    child.style.width = `${box.width}px`;
+    child.style.height = `${box.height}px`;
+    child.style.flexShrink = '0';
+  }
   el.style.overflow = 'hidden';
   const release = (): void => {
     if (pinned.get(el) !== release) return;
     pinned.delete(el);
     children.forEach((c, i) => {
-      c.style.width = widths[i] ?? '';
+      c.style.width = saved[i]?.width ?? '';
+      c.style.height = saved[i]?.height ?? '';
+      c.style.flexShrink = saved[i]?.flexShrink ?? '';
     });
     el.style.overflow = overflow;
   };
