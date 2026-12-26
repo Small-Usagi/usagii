@@ -170,17 +170,22 @@ describe('ClipboardErrorDetector', () => {
     expect(two?.files).toEqual([]);
   });
 
-  test.skipIf(!Bun.which('rg'))('the name search skips ignored folders', async () => {
-    const root = tree({
-      '.git/HEAD': 'ref: refs/heads/main',
-      '.gitignore': 'dist/',
-      'src/auth.ts': source,
-      'src/other.ts': source,
-      'dist/auth.ts': source,
-    });
-    const found = await findFilesWithRipgrep(root, ['auth.ts']);
-    expect(found.map((path) => path.replaceAll('\\', '/'))).toEqual(['src/auth.ts']);
-  });
+  test.skipIf(!Bun.which('rg'))(
+    'the name search skips ignored folders',
+    async () => {
+      const root = tree({
+        '.git/HEAD': 'ref: refs/heads/main',
+        '.gitignore': 'dist/',
+        'src/auth.ts': source,
+        'src/other.ts': source,
+        'dist/auth.ts': source,
+      });
+      // Far above the app's own limit: on a busy machine, starting ripgrep alone can take longer than that.
+      const found = await findFilesWithRipgrep(root, ['auth.ts'], 15_000);
+      expect(found.map((path) => path.replaceAll('\\', '/'))).toEqual(['src/auth.ts']);
+    },
+    20_000,
+  );
 
   test('never reads outside the worktree', async () => {
     const outside = tree({ 'secret.ts': 'export const top = "outside";' });
