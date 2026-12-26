@@ -33,9 +33,13 @@ export interface ProbeHarnessesOptions {
   readonly runVersion?: (binaryPath: string) => Promise<string | null>;
   /**
    * Reads the version of a manifest with `versionProbe: 'acpInitialize'`. Defaults to `runVersion`
-   * when that is injected, else to an ACP `initialize` handshake.
+   * when that is injected, else to an ACP `initialize` handshake with the manifest's arguments.
    */
-  readonly runAcpVersion?: (binaryPath: string) => Promise<string | null>;
+  readonly runAcpVersion?: (
+    binaryPath: string,
+    args: readonly string[],
+    defaultEnv?: Readonly<Record<string, string>>,
+  ) => Promise<string | null>;
   /** Whether the program answers an ACP `initialize` when started with these arguments. */
   readonly checkAcp?: (
     binaryPath: string,
@@ -349,7 +353,8 @@ export async function probeInstalledHarnesses(
       const runAcpVersion =
         options.runAcpVersion ??
         options.runVersion ??
-        (async (path: string) => (await handshake(path, []))?.version ?? null);
+        (async (path: string, args: readonly string[]) =>
+          (await handshake(path, args))?.version ?? null);
       // Tests that supply their own versions have no real program to start.
       const checkAcp =
         options.checkAcp ??
@@ -384,7 +389,7 @@ export async function probeInstalledHarnesses(
 
       const rawVersion =
         manifest.versionProbe === 'acpInitialize'
-          ? await runAcpVersion(resolvedPath)
+          ? await runAcpVersion(resolvedPath, manifest.acpArgs, manifest.defaultEnv)
           : await runVersion(resolvedPath);
       const parsedVersion = rawVersion ? extractSemver(rawVersion) : null;
       const isCertifiable =

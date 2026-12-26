@@ -28,7 +28,7 @@ function providerById(id: string): ProviderRecord {
   return found;
 }
 
-describe('M6 discovery, telemetry, fallback, and 32-target roster service', () => {
+describe('M6 discovery, telemetry, fallback, and 43-target roster service', () => {
   test('OpenRouter discovery updates reasoning capability from supported parameters', async () => {
     const existing = await fetchProviderModels(providerById('openrouter'), {
       getCredential: () => 'sk-or-test',

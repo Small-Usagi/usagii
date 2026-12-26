@@ -1673,7 +1673,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: true,
       usage: false,
-      nativeApprovals: true,
+      // Edits inside the project pass without a question in every approval mode
+      // (https://dev.meta.ai/docs/muse-code/permissions), so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
@@ -1735,6 +1737,10 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // A chat starts in the mode of the user's own settings, which may run everything. `default` asks.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1759,7 +1765,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: true,
       usage: false,
-      nativeApprovals: true,
+      // Its agent never sends a permission request, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
@@ -1800,6 +1807,10 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    // A loaded session keeps its last mode, which may run everything. `default` asks before edits and commands.
+    sessionConfig: {
+      readOnly: { configId: 'mode', value: 'default', normalValue: 'default', sessionMode: true },
+    },
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1832,6 +1843,10 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
+    },
+    // It starts in `auto`, which decides by itself what needs a question.
+    sessionConfig: {
+      readOnly: { configId: 'permissionMode', value: 'default', normalValue: 'default' },
     },
   }),
   harnessManifestSchema.parse({
@@ -1906,7 +1921,6 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     vendorDocsUrl: 'https://docs.langchain.com/oss/javascript/deepagents/overview',
     productIdentity: 'LangChain DeepAgents Official ACP Agent (deepagents-acp)',
     minimumVersion: '0.1.0',
-    versionProbe: 'acpInitialize',
     executableCandidates: {
       win32: ['deepagents-acp.cmd', 'deepagents-acp.exe', 'deepagents-acp'],
       wsl: ['deepagents-acp'],
@@ -1923,7 +1937,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: true,
+      // It asks only for tools named in `interruptOn`, which its command line never sets, so the engine starts it only in
+      // a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
@@ -1955,7 +1971,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: true,
+      // It asks by default, but the user's or project's settings.yaml can change that, and its option id is not
+      // documented, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
@@ -1989,7 +2007,9 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: true,
+      // Over ACP it trusts the workspace fully by default, and keeps a trust saved earlier, so the engine starts it only
+      // in a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',
@@ -2021,7 +2041,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       sessionLoad: true,
       images: false,
       usage: false,
-      nativeApprovals: true,
+      // It runs the tools on a built-in list without asking, so the engine starts it only in a chat with full access.
+      nativeApprovals: false,
     },
     certification: {
       state: 'unavailable',

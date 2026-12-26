@@ -129,6 +129,11 @@ describe('harness icon & CLI login catalog', () => {
     expect(getHarnessCliCommands('opencode').connect).toBe('opencode auth login');
     expect(getHarnessCliCommands('copilot-cli').connect).toBe('copilot login');
     expect(getHarnessCliCommands('pi').connect).toBe('pi');
+    expect(getHarnessCliCommands('autohand').connect).toBe('autohand --login');
+    expect(getHarnessCliCommands('crow-cli').connect).toBe('crow-cli init');
+    // Bare, these two start an ACP server that waits forever.
+    expect(getHarnessCliCommands('glm-acp-agent').connect).toBe('glm-acp-agent --setup');
+    expect(getHarnessCliCommands('deepagents').connect).toBeUndefined();
 
     // Adapter installs also install the vendor CLI their Connect command runs.
     expect(getHarnessCliCommands('claude-code').install?.split(' ')).toContain(

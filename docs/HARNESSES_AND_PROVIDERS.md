@@ -106,13 +106,15 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Kilo | Session mode `code` and `KILO_PERMISSION` |
 | MiMo Code | Session mode `build` and `MIMOCODE_PERMISSION` |
 | fx | Session mode `ask` and `FX_PERMISSION_MODE` |
-| Perch AI, CommandCode | Session mode `default`, sent as `session/set_mode` |
+| Perch AI, CommandCode, Autohand Code, GLM Agent | Session mode `default`, sent as `session/set_mode` |
+| MiniMax Code | Session option `permissionMode` set to `default` |
+| GitLab Duo, IBM Bob | They ask by default over ACP |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
 | Auggie | `--permission <tool>:ask-user` |
 | DeepSeek Harness | `DSH_PERMISSION_MODE=read-only`; it asks for every wider step |
 | Devin | Mode `ask` changes no files at all, so the two strict levels only answer questions. The two wider levels use `accept-edits`: file edits run without a request, commands ask |
-| Amp, Kiro, Junie | They run tools without asking (Junie: edits inside the project). Without full access a turn is refused with `approvals_unsupported` |
+| Amp, Kiro, Junie, Muse Code, Crow CLI, DeepAgents, VT Code, Stakpak, Poolside | They run tools without asking (Junie, Muse Code: edits inside the project; Stakpak: a built-in list), or their own settings can make them (Poolside). Without full access a turn is refused with `approvals_unsupported` |
 
 ### What Was Checked
 

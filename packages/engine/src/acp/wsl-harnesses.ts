@@ -292,7 +292,8 @@ export class WslHarnesses {
         const result = await run(program, ['--version']);
         return result?.exitCode === 0 ? `${result.stdout}\n${result.stderr}`.trim() : null;
       },
-      runAcpVersion: async (program) => (await handshake(program, []))?.version ?? null,
+      runAcpVersion: async (program, args, defaultEnv) =>
+        (await handshake(program, args, defaultEnv))?.version ?? null,
       checkAcp: async (program, args, _isCertifiable, defaultEnv) => {
         const key = JSON.stringify([distro.toLowerCase(), program, args]);
         if (this.answered.has(key)) return true;

@@ -196,6 +196,21 @@ describe('ACP CLI startup probe', () => {
     expect(pi?.blocker).not.toBe('version_unsupported');
   });
 
+  test('reads a version over ACP with the arguments that start ACP', async () => {
+    const started: (readonly string[])[] = [];
+    const outcomes = await probeInstalledHarnesses(new HarnessRegistry(), {
+      resolveBinary: (_candidate, id) => (id === 'minimax-code' ? 'C:\\bin\\code-acp.cmd' : null),
+      runAcpVersion: async (_path, args) => {
+        started.push(args);
+        return '0.9.2';
+      },
+      checkAuth: async () => 'unknown',
+    });
+    // Without `acp` it opens its terminal app instead, and never answers.
+    expect(started).toEqual([['acp']]);
+    expect(outcomes.find((o) => o.harnessId === 'minimax-code')?.verifiedVersion).toBe('0.9.2');
+  });
+
   test('login status falls back to the adapter passthrough when no vendor CLI is on PATH', () => {
     expect(vendorAuthStatusCommand('claude-code', 'C:\\a\\claude-agent-acp.cmd', null)).toEqual({
       binaryPath: 'C:\\a\\claude-agent-acp.cmd',

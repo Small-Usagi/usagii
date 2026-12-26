@@ -213,29 +213,29 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'muse',
   },
   autohand: {
-    connect: 'autohand login',
+    connect: 'autohand --login',
   },
   'crow-cli': {
-    connect: 'crow-cli',
+    connect: 'crow-cli init',
   },
   'glm-acp-agent': {
     install: 'npm install -g glm-acp-agent',
-    connect: 'glm-acp-agent',
+    connect: 'glm-acp-agent --setup',
   },
   'minimax-code': {
     install: 'npm install -g @minimax-ai/code-acp',
     connect: 'code-acp login',
   },
   'gitlab-duo': {
-    connect: 'duo auth login',
+    connect: 'duo',
   },
   bob: {
     install: 'npm install -g @ibm/bob',
     connect: 'bob',
   },
   deepagents: {
+    // No sign-in: it only reads an API key from its environment.
     install: 'npm install -g deepagents-acp',
-    connect: 'deepagents-acp',
   },
   poolside: {
     connect: 'pool login',
@@ -244,7 +244,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'vtcode',
   },
   stakpak: {
-    connect: 'stakpak login',
+    connect: 'stakpak',
   },
 };
 
