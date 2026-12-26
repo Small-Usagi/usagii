@@ -237,6 +237,23 @@ test('an endpoint is used in the format it was given', () => {
   );
 });
 
+test('a model name with quotes stays valid JSON in variables and session options', () => {
+  const model = 'm"1\\x';
+  const vibe = point('mistral-vibe', provider('openai'), model).env;
+  expect(JSON.parse(vibe.VIBE_MODELS ?? '')).toEqual([
+    { name: model, provider: 'usagii', alias: model },
+  ]);
+  expect(JSON.parse(vibe.VIBE_PROVIDERS ?? '')[0].api_base).toBe('https://api.openai.com/v1');
+  expect(vibe.VIBE_ACTIVE_MODEL).toBe(model);
+  for (const [id, name] of [
+    ['openai', 'usagii'],
+    ['deepseek', 'deepseek-official'],
+  ] as const) {
+    const option = point('deepseek-harness', provider(id), model).launch.sessionConfig?.[0];
+    expect(JSON.parse(String(option?.value))).toEqual([name, model]);
+  }
+});
+
 test('a bare server address gets the path its API lives under', () => {
   expect(apiUrl(provider('openai'))).toBe('https://api.openai.com/v1');
   expect(apiUrl(provider('anthropic'))).toBe('https://api.anthropic.com/v1');

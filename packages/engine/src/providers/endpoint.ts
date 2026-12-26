@@ -209,10 +209,13 @@ function buildRecipeLaunch(
     ...(provider.apiFormat ? { apiFormat: provider.apiFormat } : {}),
     baseUrl: trimSlash(provider.baseUrl).replace(/\/v1$/, ''),
   };
+  // A placeholder between double quotes sits in JSON or TOML, also in variables and arguments.
   const fill = (text: string, write = (value: string) => value): string =>
-    text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-      texts[name] === undefined ? whole : write(texts[name]),
-    );
+    text.replace(/"\{(\w+)\}"|\{(\w+)\}/g, (whole, quoted?: string, plain?: string) => {
+      const value = texts[quoted ?? plain ?? ''];
+      if (value === undefined) return whole;
+      return quoted ? JSON.stringify(value) : write(value);
+    });
   let file: EndpointLaunch['file'];
   if (recipe.file && place) {
     const home = join(place.folder, harnessId);

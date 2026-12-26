@@ -264,11 +264,15 @@ export function SavedFormat(props: {
   readonly onSave: (change: {
     readonly apiStyle: ProviderApiStyle;
     readonly apiFormat?: string;
-  }) => void;
+  }) => Promise<boolean>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [naming, setNaming] = createSignal(false);
   const style = () => (naming() ? 'custom' : props.record.apiStyle);
+  /** After a failed save the name stays, to try again. */
+  const saveName = async (apiFormat: string): Promise<void> => {
+    if (await props.onSave({ apiStyle: 'custom', apiFormat })) setNaming(false);
+  };
   return (
     <>
       <ApiFormatRow
@@ -276,17 +280,14 @@ export function SavedFormat(props: {
         onChange={(apiStyle) => {
           setNaming(apiStyle === 'custom' && props.record.apiStyle !== 'custom');
           if (apiStyle !== 'custom' && apiStyle !== props.record.apiStyle)
-            props.onSave({ apiStyle });
+            void props.onSave({ apiStyle });
         }}
       />
       <Show when={style() === 'custom'}>
         <FormatNameRow
           value={props.record.apiFormat ?? ''}
           validate={(value) => formatNameError(t, value)}
-          onSave={(apiFormat) => {
-            setNaming(false);
-            props.onSave({ apiStyle: 'custom', apiFormat });
-          }}
+          onSave={(apiFormat) => void saveName(apiFormat)}
         />
       </Show>
     </>

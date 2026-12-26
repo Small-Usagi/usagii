@@ -385,7 +385,8 @@ export class ProviderRegistryService {
     existing: readonly ProviderRecord[],
   ): ProviderRecord {
     const builtIn = input.providerId === OPENROUTER_PROVIDER_ID;
-    if ((input.apiStyle === 'custom') !== (input.apiFormat !== undefined)) {
+    const custom = input.apiStyle === 'custom';
+    if (custom !== (input.apiFormat !== undefined) || (custom && builtIn)) {
       throw new ProviderServiceError('invalid_endpoint');
     }
     const baseUrl = builtIn ? openRouterBaseUrl(input.apiStyle) : input.baseUrl;

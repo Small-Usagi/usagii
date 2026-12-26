@@ -605,6 +605,9 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
     // A format name comes with `custom`, and only with it.
     expect(await code({ ...direct, apiStyle: 'custom', useWith: 'pi' })).toBe('invalid_endpoint');
     expect(await code({ ...direct, apiFormat: 'x-api' })).toBe('invalid_endpoint');
+    // OpenRouter's own address is fixed, and so are its formats.
+    const named = { ...direct, apiStyle: 'custom', apiFormat: 'x-api', useWith: 'pi' };
+    expect(await code({ ...named, providerId: 'openrouter' })).toBe('invalid_endpoint');
     expect(await code({ ...direct, apiStyle: 'anthropic', useWith: 'codex' })).toBe(
       'unsupported_binding',
     );

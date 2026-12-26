@@ -218,7 +218,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
                 validate={(value) => addressError(t, value)}
                 onSave={(baseUrl) => void saveEndpoint({ baseUrl })}
               />
-              <SavedFormat record={record()} onSave={(change) => void saveEndpoint(change)} />
+              <SavedFormat record={record()} onSave={saveEndpoint} />
               <FieldRow
                 label={t('providersPage.path.label')}
                 description={t('providersPage.path.info')}

@@ -115,6 +115,14 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
       setProviders((prev) => [...prev, saved]);
       return saved;
     },
+    saveEndpoint: async (input: CustomProviderUpsert) => {
+      calls.push(['saveEndpoint', input]);
+      if (input.apiFormat === 'refused') return null;
+      return patch(input.providerId ?? '', {
+        apiStyle: input.apiStyle,
+        apiFormat: input.apiFormat ?? 'x',
+      });
+    },
     deleteEndpoint: async () => undefined,
   } as unknown as ProviderSession;
   const engine = fakeInstalls(['codex', 'claude-code']);
@@ -334,6 +342,31 @@ describe('ProvidersPage', () => {
       apiStyle: 'custom',
       apiFormat: 'google-generative-ai',
     });
+  });
+
+  test('a format name that could not be saved stays, to try again', async () => {
+    const page = mount([
+      record({ providerId: 'custom:work', displayName: 'Work gateway', kind: 'custom' }),
+    ]);
+    await settle();
+    await page.click('button', /^Work gateway/);
+    const format = () => page.view.getByRole('combobox', { name: 'API format' });
+    fireEvent.click(format());
+    await settle();
+    fireEvent.click(page.view.getByRole('option', { name: 'Custom' }));
+    await settle();
+    expect(page.calls).toEqual([]);
+    await page.type('Format name', 'refused', true);
+    expect(page.calls).toHaveLength(1);
+    expect(format().textContent).toContain('Custom');
+    const field = page.view.getByLabelText('Format name', { selector: 'input' });
+    expect((field as HTMLInputElement).value).toBe('refused');
+    await page.type('Format name', 'google-generative-ai', true);
+    expect(page.calls[1]?.[1]).toMatchObject({
+      apiStyle: 'custom',
+      apiFormat: 'google-generative-ai',
+    });
+    expect(format().textContent).toContain('Custom');
   });
 
   test('duplicating keeps everything but the key', async () => {
