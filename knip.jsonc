@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  // Findings known when the gate was added are in `.knip-suppressions.json`; new ones fail `check:dead-code`.
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.{ts,mjs}!", "tests/**/*.test.ts"],
+      "project": ["scripts/**/*.{ts,mjs}!", "tests/**/*.ts"],
+      // Optional: `webkit-smoke.mjs` says how to install it when it is missing.
+      "ignoreDependencies": ["playwright"]
+    },
+    "packages/shared": {
+      "entry": ["test/**/*.{test,type-test}.ts"],
+      "project": ["src/**/*.ts!", "test/**/*.ts"]
+    },
+    "packages/engine": {
+      "entry": [
+        "src/main.ts!",
+        "src/db/sqlite-worker.ts!",
+        // Bundled by path in `scripts/build-annotation-overlay.ts`.
+        "src/browser/annotation-overlay.ts!",
+        "src/browser/annotation-resolver.ts!",
+        "test/**/*.test.ts",
+        // Several are started as child processes by path.
+        "test/fixtures/*.ts"
+      ],
+      "project": ["src/**/*.ts!", "test/**/*.ts"],
+      "ignore": ["src/genui/baml_client/**"],
+      // `playwright-core` is loaded from a runtime path; `happy-dom` comes from packages/ui.
+      "ignoreDependencies": ["playwright-core", "happy-dom"]
+    },
+    "packages/ui": {
+      // `src/index.tsx` also reaches the `?dev=kit` pages and the render worker.
+      "entry": ["src/index.tsx!", "scripts/*.ts", "test/**/*.test.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx,css}!", "scripts/**/*.ts", "test/**/*.{ts,tsx}"],
+      // Resolved by name in `test/setup-dom.ts`.
+      "ignoreDependencies": ["@babel/preset-typescript"]
+    }
+  }
+}

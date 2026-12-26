@@ -36,7 +36,7 @@ const ALLOWED_SHARED_THEME_SYMBOLS = new Set([
   'ThemeSlotKind',
 ]);
 
-function stripCommentsPreserveLines(source: string, isCss: boolean): string {
+export function stripCommentsPreserveLines(source: string, isCss: boolean): string {
   let out = '';
   let i = 0;
   let quote: string | null = null;
@@ -80,7 +80,7 @@ function stripCommentsPreserveLines(source: string, isCss: boolean): string {
   return out;
 }
 
-function lineNumberAt(text: string, index: number): number {
+export function lineNumberAt(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index; i += 1) {
     if (text.charCodeAt(i) === 10) line += 1;
@@ -258,7 +258,7 @@ export function checkPrimitiveFile(filePath: string, content: string): TokenViol
   return violations;
 }
 
-function collectFiles(dir: string, extensions: readonly string[]): string[] {
+export function collectFiles(dir: string, extensions: readonly string[]): string[] {
   if (!existsSync(dir)) return [];
   const results: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -272,7 +272,7 @@ function collectFiles(dir: string, extensions: readonly string[]): string[] {
   return results.sort();
 }
 
-function toPosixRelative(rootDir: string, filePath: string): string {
+export function toPosixRelative(rootDir: string, filePath: string): string {
   return relative(rootDir, filePath).split(sep).join('/');
 }
 

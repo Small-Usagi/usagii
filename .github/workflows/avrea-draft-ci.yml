@@ -65,6 +65,9 @@ jobs:
       - name: UI token and motion boundary checks
         run: bun run check:ui-tokens && bun run check:motion-boundaries
 
+      - name: File-size ratchet, feature boundaries and dead code
+        run: bun run check:file-sizes && bun run check:boundaries && bun run check:dead-code
+
       - name: Static lint checks (oxlint + Biome)
         run: bun run lint:oxlint && bunx biome check .
 
