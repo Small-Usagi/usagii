@@ -22,6 +22,7 @@ export const KIT_PAGE_ORDER: readonly string[] = [
   'composer-send-button',
   'model-picker',
   'composer-context-ring',
+  'context-xray',
   'composer-inline-editor',
   'composer-trigger-popover',
   'composer-attach-menu',

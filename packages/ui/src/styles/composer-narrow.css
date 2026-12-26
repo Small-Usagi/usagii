@@ -65,7 +65,8 @@
 }
 
 @container chat-composer (max-width: 320px) {
-  .ura-chat-context-ring {
+  .ura-chat-context-ring,
+  .ura-cmp-pill:has(> .ura-chat-context-ring) {
     display: none;
   }
 

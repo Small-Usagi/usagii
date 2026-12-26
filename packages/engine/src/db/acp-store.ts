@@ -18,6 +18,7 @@ export interface AppendAcpEventInput {
     | 'handoff.packet'
     | 'handoff_event'
     | 'context_compacted'
+    | 'context_usage'
     | 'diff.hunk_reverted'
     | 'checkpoint.created'
     | 'checkpoint.rewound'

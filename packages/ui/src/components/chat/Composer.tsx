@@ -104,7 +104,7 @@ import {
 import { AnnotationChipPopover } from './composer/AnnotationChipPopover';
 import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
-import { ComposerContextRing } from './composer/ComposerContextRing';
+import { ComposerContextMeter } from './composer/ComposerContextMeter';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
@@ -183,8 +183,6 @@ function focusInBrowserPane(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-split-tab="preview"]') !== null;
 }
 
-const CONTEXT_RING_CIRCUMFERENCE = 50.27;
-const DEFAULT_CONTEXT_LIMIT = 200_000;
 /** Largest local image the composer uploads (the engine's `blob.put` cap, 16 MiB). */
 const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
 
@@ -194,13 +192,6 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(bytes[i] ?? 0);
   }
   return btoa(binary);
-}
-
-function formatCompactTokens(tokens: number): string {
-  if (tokens >= 1000) {
-    return `${Math.round(tokens / 1000)}k`;
-  }
-  return String(tokens);
 }
 
 function formatReplayTokens(tokens: number): string {
@@ -1108,29 +1099,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     });
   });
 
-  const contextStats = () => {
-    const turns = props.session.activeThread()?.turns ?? [];
-    let chars = 0;
-    for (const turn of turns) {
-      chars += turn.prompt.length + turn.assistantText.length + turn.thoughtText.length;
-    }
-    for (const part of draft().parts) {
-      if (part.kind === 'text') {
-        chars += part.text.length;
-      }
-    }
-    const usedTokens = Math.max(1200, Math.round(chars / 4));
-    const pct = Math.min(100, Math.max(1, Math.round((usedTokens / DEFAULT_CONTEXT_LIMIT) * 100)));
-    const dashOffset = CONTEXT_RING_CIRCUMFERENCE * (1 - pct / 100);
-    return { usedTokens, pct, dashOffset };
-  };
-  const contextLabel = () =>
-    t('chat.composer.contextLabel', {
-      used: formatCompactTokens(contextStats().usedTokens),
-      limit: formatCompactTokens(DEFAULT_CONTEXT_LIMIT),
-      pct: contextStats().pct,
-    });
-
   const handleGlobalKeyDown = (event: KeyboardEvent): void => {
     if (isIMECompositionEvent(event)) {
       return;
@@ -1669,10 +1637,15 @@ export function Composer(props: ComposerProps): JSX.Element {
                 align="start"
               />
             </div>
-            <ComposerContextRing
-              label={contextLabel()}
-              circumference={CONTEXT_RING_CIRCUMFERENCE}
-              dashOffset={contextStats().dashOffset}
+            <ComposerContextMeter
+              session={props.session}
+              {...(props.contextSession ? { contextSession: props.contextSession } : {})}
+              draftChars={() =>
+                draft().parts.reduce(
+                  (n, part) => n + (part.kind === 'text' ? part.text.length : 0),
+                  0,
+                )
+              }
             />
             <div class="ura-chat-composer-mode">
               <IconPillMenu<string>

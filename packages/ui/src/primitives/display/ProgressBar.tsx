@@ -1,4 +1,5 @@
 import type { JSX } from '@solidjs/web';
+import { For } from 'solid-js';
 import { cn } from '../../lib/cn';
 import type { StatusTone } from '../types';
 
@@ -51,6 +52,74 @@ export function ProgressBar(props: ProgressBarProps): JSX.Element {
         data-indeterminate={props.value === undefined ? 'true' : undefined}
         style={{ '--ura-progress-pct': `${clamped()}%` }}
       />
+    </div>
+  );
+}
+
+/** One part of a {@link StackedProgressBar}. */
+export interface StackedProgressSegment {
+  /** Stable key, also set as the segment's `data-segment`. */
+  readonly id: string;
+  /** Share of the track on a 0–100 scale; segments past 100 in total are cut at the end. */
+  readonly value: number;
+  /** Fill colour as a CSS value, usually a token such as `var(--ura-cmp-sky)`. */
+  readonly color: string;
+}
+
+/** Props for {@link StackedProgressBar}. */
+export interface StackedProgressBarProps {
+  readonly segments: readonly StackedProgressSegment[];
+  readonly ariaLabel?: string;
+  /** The total shown as `aria-valuenow`; defaults to the segments' sum. */
+  readonly value?: number;
+  readonly class?: string;
+}
+
+/**
+ * @primitive StackedProgressBar
+ * @invariants
+ * - The same slim pill track as {@link ProgressBar}, filled by several segments in order with a
+ *   hairline gap between them; the track's own colour shows for whatever is left.
+ * - Segment widths and colours are CSS custom properties set inside the primitive, so callers pass
+ *   no inline styles. Widths animate with the track's fill motion; reduced motion turns it off.
+ * @consumers `ContextXRayPanel`
+ */
+export function StackedProgressBar(props: StackedProgressBarProps): JSX.Element {
+  const clamp = (value: number): number =>
+    Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  const widths = () => {
+    let left = 100;
+    return props.segments.map((segment) => {
+      const width = Math.min(left, clamp(segment.value));
+      left -= width;
+      return width;
+    });
+  };
+  const total = () =>
+    props.value ?? props.segments.reduce((sum, segment) => sum + clamp(segment.value), 0);
+  return (
+    <div
+      role="progressbar"
+      aria-label={props.ariaLabel}
+      aria-valuenow={Math.round(clamp(total()))}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      data-progress-bar="stacked"
+      class={cn('ura-progress-track ura-progress-stack', props.class)}
+    >
+      <For each={props.segments}>
+        {(segment, index) => (
+          <div
+            class="ura-progress-segment"
+            data-segment={segment.id}
+            data-empty={(widths()[index()] ?? 0) === 0 ? 'true' : undefined}
+            style={{
+              '--ura-progress-pct': `${widths()[index()] ?? 0}%`,
+              '--ura-progress-color': segment.color,
+            }}
+          />
+        )}
+      </For>
     </div>
   );
 }

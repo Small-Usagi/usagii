@@ -4,6 +4,7 @@ import {
   autoVerifyResultPayloadSchema,
   COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
+  type ContextUsage,
   type InlineShellRun,
   InlineShellRunSchema,
   type PermissionLevel,
@@ -12,6 +13,7 @@ import {
   reasoningEffortSchema,
   toolOutputRefSchema,
 } from '@usagii/shared';
+import { readContextUsage } from '../context-rows';
 import type { GenUiBlockState } from '../genui-store';
 import type {
   HydratedActivity,
@@ -55,6 +57,7 @@ export interface MutableTurn {
   handoffs: HydratedHandoffNotice[];
   contextHandoff?: HydratedContextHandoff;
   compaction?: HydratedCompaction;
+  contextUsage?: ContextUsage;
   genUiOrder: string[];
   genUiBlocks: Map<string, GenUiBlockState>;
   unknownVariants: string[];
@@ -251,6 +254,7 @@ export function startTurn(
     handoffs: existing?.handoffs ?? [],
     ...(existing?.contextHandoff ? { contextHandoff: existing.contextHandoff } : {}),
     ...(existing?.compaction ? { compaction: existing.compaction } : {}),
+    ...(existing?.contextUsage ? { contextUsage: existing.contextUsage } : {}),
     genUiOrder: existing?.genUiOrder ?? [],
     genUiBlocks: existing?.genUiBlocks ?? new Map(),
     unknownVariants: existing?.unknownVariants ?? [],
@@ -443,6 +447,8 @@ export function applyTurnRow(turn: MutableTurn, row: CommittedRow, payload: RowP
   } else if (row.kind === 'context_compacted') {
     const compaction = readCompaction(payload);
     if (compaction) turn.compaction = compaction;
+  } else if (row.kind === 'context_usage') {
+    turn.contextUsage = readContextUsage(payload) ?? turn.contextUsage;
   } else if (row.kind === 'acp.unknown') {
     const variant = typeof payload.variant === 'string' ? payload.variant : 'unknown';
     turn.unknownVariants.push(variant);
