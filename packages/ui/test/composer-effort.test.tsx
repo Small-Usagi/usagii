@@ -9,6 +9,9 @@ import {
 } from '../src/components/chat/composer/effort-levels';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+type Level = string | undefined;
+
 test('the thumb tugs before breakaway and snaps after 56% of a step', () => {
   const before = computeMagneticDrag(2, 0.511);
   expect(before.index).toBe(2);
@@ -25,8 +28,8 @@ test('the thumb tugs before breakaway and snaps after 56% of a step', () => {
 });
 
 test('Arrow, End and Home keys change the announced effort', () => {
-  const [value, setValue] = createSignal(0);
-  const ui = render(() => <EffortSlider value={value()} onChange={setValue} />);
+  const [value, setValue] = createSignal<Level>(undefined);
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
   const slider = ui.getByRole('slider', { name: 'Effort' });
   fireEvent.keyDown(slider, { key: 'ArrowRight' });
   expect(slider.getAttribute('aria-valuetext')).toBe('Low');
@@ -39,12 +42,12 @@ test('Arrow, End and Home keys change the announced effort', () => {
 });
 
 test('effort value changes settle the inline position immediately without WAAPI', () => {
-  const [value, setValue] = createSignal(0);
-  const ui = render(() => <EffortSlider value={value()} onChange={setValue} />);
+  const [value, setValue] = createSignal<Level>(undefined);
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
   const slider = ui.getByRole('slider', { name: 'Effort' });
   Object.defineProperty(slider, 'animate', { value: undefined });
 
-  setValue(2);
+  setValue('medium');
   expect(slider.getAttribute('aria-valuenow')).toBe('1');
   expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0.25');
   fireEvent.keyDown(slider, { key: 'End' });
@@ -54,8 +57,8 @@ test('effort value changes settle the inline position immediately without WAAPI'
 });
 
 test('dragging applies magnetic tug immediately and releases to the committed value', () => {
-  const [value, setValue] = createSignal(2);
-  const ui = render(() => <EffortSlider value={value()} onChange={setValue} />);
+  const [value, setValue] = createSignal<Level>('medium');
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
   const slider = ui.getByRole('slider', { name: 'Effort' });
   const thumb = slider.querySelector('.ura-effort-thumb');
   if (!thumb) throw new Error('Effort thumb not found');
@@ -76,8 +79,8 @@ test('dragging applies magnetic tug immediately and releases to the committed va
 });
 
 test('effort slider latches smooth glide across subsequent drag frames after detent breakaway', () => {
-  const [value, setValue] = createSignal(2);
-  const ui = render(() => <EffortSlider value={value()} onChange={setValue} />);
+  const [value, setValue] = createSignal<Level>('medium');
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
   const slider = ui.getByRole('slider', { name: 'Effort' });
   slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
   const thumb = slider.querySelector<HTMLElement>('.ura-effort-thumb')!;
@@ -97,10 +100,27 @@ test('effort slider latches smooth glide across subsequent drag frames after det
   expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0.5');
 });
 
+test('pressing the track away from the thumb jumps to that stop and keeps dragging', () => {
+  const [value, setValue] = createSignal<Level>('low');
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
+  const slider = ui.getByRole('slider', { name: 'Effort' });
+  slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
+
+  fireEvent.pointerDown(slider, { button: 0, clientX: 151, pointerId: 3 });
+  expect(value()).toBe('xhigh');
+  expect(slider.getAttribute('data-dragging')).toBe('true');
+  fireEvent.pointerMove(slider, { clientX: 200, pointerId: 3 });
+  expect(value()).toBe('max');
+  fireEvent.pointerUp(slider, { pointerId: 3 });
+  // The click that ends the press does not pick a second time.
+  fireEvent.click(slider, { clientX: 10 });
+  expect(value()).toBe('max');
+});
+
 test('clicking the track picks the nearest detent and clicking a tick selects its level', () => {
-  const [value, setValue] = createSignal(0);
+  const [value, setValue] = createSignal<Level>(undefined);
   const ui = render(() => (
-    <EffortPopover open value={value()} onChange={setValue} onClose={() => {}} />
+    <EffortPopover open levels={LEVELS} value={value()} onChange={setValue} onClose={() => {}} />
   ));
   const slider = ui.getByRole('slider');
   slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
@@ -111,18 +131,17 @@ test('clicking the track picks the nearest detent and clicking a tick selects it
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
 });
 
-test('Default has no stop: the slider shows no level until one is picked, and reset goes back', () => {
-  const [value, setValue] = createSignal(0);
+test('unknown default: an Auto pill until a level is picked, then a reset icon in the header', () => {
+  const [value, setValue] = createSignal<Level>(undefined);
   const ui = render(() => (
-    <EffortPopover open value={value()} onChange={setValue} onClose={() => {}} />
+    <EffortPopover open levels={LEVELS} value={value()} onChange={setValue} onClose={() => {}} />
   ));
   const slider = ui.getByRole('slider');
   expect(slider.getAttribute('data-unset')).toBe('true');
   expect(slider.getAttribute('aria-valuetext')).toBe('Default');
-  expect(ui.getByText('The harness picks')).toBeTruthy();
-  expect(ui.queryByRole('button', { name: 'Default' })).toBeNull();
+  expect(ui.getByText('Auto · slide to pick')).toBeTruthy();
+  expect(ui.queryByText('def')).toBeNull();
   expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
-  // Five stops, Low to Max.
   expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
     'Low',
     'Medium',
@@ -131,13 +150,61 @@ test('Default has no stop: the slider shows no level until one is picked, and re
     'Max',
   ]);
 
-  // The first click on the track picks a level even where an unpicked thumb would rest.
+  // The first click on the track picks a level, even at the very start.
   slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
   fireEvent.click(slider, { clientX: 1 });
-  expect(value()).toBe(1);
+  expect(value()).toBe('low');
   expect(slider.getAttribute('data-unset')).toBeNull();
+  expect(ui.queryByText('Auto · slide to pick')).toBeNull();
+  expect(ui.queryByText('def')).toBeNull();
 
   fireEvent.click(ui.getByRole('button', { name: 'Use default' }));
-  expect(value()).toBe(0);
+  expect(value()).toBeUndefined();
   expect(slider.getAttribute('data-unset')).toBe('true');
+});
+
+test('known default: the thumb rests on it, its stop says def, and picking it clears the pick', () => {
+  const [value, setValue] = createSignal<Level>(undefined);
+  const ui = render(() => (
+    <EffortPopover
+      open
+      levels={LEVELS}
+      defaultValue="medium"
+      value={value()}
+      onChange={setValue}
+      onClose={() => {}}
+    />
+  ));
+  const slider = ui.getByRole('slider');
+  expect(slider.getAttribute('data-unset')).toBeNull();
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
+  expect(ui.queryByText('Auto · slide to pick')).toBeNull();
+  expect(ui.getByRole('button', { name: 'Medium' }).textContent).toContain('def');
+  expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
+
+  fireEvent.click(ui.getByRole('button', { name: 'High' }));
+  expect(value()).toBe('high');
+  expect(ui.getByRole('button', { name: 'Medium' }).textContent).toContain('def');
+  expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
+
+  fireEvent.click(ui.getByRole('button', { name: 'Medium' }));
+  expect(value()).toBeUndefined();
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
+});
+
+test('a model with fewer levels gets only those stops', () => {
+  const ui = render(() => (
+    <EffortPopover
+      open
+      levels={['low', 'high']}
+      value={undefined}
+      onChange={() => {}}
+      onClose={() => {}}
+    />
+  ));
+  expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Low',
+    'High',
+  ]);
+  expect(ui.getByRole('slider').getAttribute('aria-valuemax')).toBe('1');
 });

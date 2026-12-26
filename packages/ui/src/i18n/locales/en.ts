@@ -649,7 +649,7 @@ export const EN_CATALOG = {
   'chat.composer.effort.unsupported': 'This model does not support effort settings',
   'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': 'Default',
-  'chat.composer.effort.defaultHint': 'The harness picks',
+  'chat.composer.effort.autoHint': 'Auto · slide to pick',
   'chat.composer.effort.useDefault': 'Use default',
   'chat.composer.effort.level.low': 'Low',
   'chat.composer.effort.level.medium': 'Medium',

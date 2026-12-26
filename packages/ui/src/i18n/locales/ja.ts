@@ -661,7 +661,7 @@ export const JA_CATALOG = {
   'chat.composer.effort.unsupported': 'このモデルは推論強度の設定に対応していません',
   'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': '既定',
-  'chat.composer.effort.defaultHint': 'ハーネスが選択',
+  'chat.composer.effort.autoHint': '自動 · スライドで選択',
   'chat.composer.effort.useDefault': 'デフォルトに戻す',
   'chat.composer.effort.level.low': '低',
   'chat.composer.effort.level.medium': '中',

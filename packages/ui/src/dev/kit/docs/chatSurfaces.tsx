@@ -1,8 +1,7 @@
 import { createSignal, For } from 'solid-js';
 import { EffortDial } from '../../../components/chat/composer/EffortDial';
-import { EffortSlider } from '../../../components/chat/composer/EffortSlider';
-import { Button, ChatBubble, IconButton, motionAnimate } from '../../../primitives';
-import { RotateCcw } from '../../../primitives/icon';
+import { EffortPanel } from '../../../components/chat/composer/EffortPopover';
+import { Button, ChatBubble, motionAnimate } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 /** Kit pages for the chat surface polish: the message bubble, the composer's line growth and the effort dial. */
@@ -163,32 +162,52 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
     section: 'animations',
     status: 'canonical',
     summary:
-      "The effort popover's slider has five stops, Low to Max. Default isn't a level (the harness picks), so it has no stop: on Default the slider shows no thumb and dims, the header says the harness picks, and a reset button returns to Default once a level is set.",
+      "The effort popover's slider takes the model's own levels (Low to Max, or fewer). With a known default the thumb rests on it and its stop says def. With no known default the track holds an Auto pill until a level is picked, and a reset icon beside the shortcut clears the pick.",
     guidelines: {
       doUse: [
-        'Treat Default as no choice: picking any stop sets a level, and the reset icon button clears it.',
+        'Pass defaultValue only when the model or profile names a real default level.',
+        "Pass the model's own levels, so a model with three levels shows three stops.",
       ],
-      avoid: ['Putting Default at the left end, where it reads as the lowest level.'],
+      avoid: [
+        'Guessing a default (such as Medium) when the backend names none.',
+        'Putting Default at the left end, where it reads as the lowest level.',
+      ],
     },
-    importStatement: "import { EffortSlider } from '../components/chat/composer/EffortSlider';",
-    sourcePath: 'packages/ui/src/components/chat/composer/EffortSlider.tsx',
-    keywords: ['effort', 'reasoning', 'slider', 'default', 'reset'],
+    importStatement: "import { EffortPanel } from '../components/chat/composer/EffortPopover';",
+    sourcePath: 'packages/ui/src/components/chat/composer/EffortPopover.tsx',
+    keywords: ['effort', 'reasoning', 'slider', 'default', 'auto', 'reset'],
     playground: () => {
-      const [effort, setEffort] = createSignal(0);
+      const levels = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+      const [known, setKnown] = createSignal<string | undefined>(undefined);
+      const [unknown, setUnknown] = createSignal<string | undefined>(undefined);
+      const [few, setFew] = createSignal<string | undefined>(undefined);
+      const panel =
+        'flex flex-col gap-2 rounded-panel border border-border-subtle bg-bg-elevated p-3';
       return (
-        <div class="flex flex-col gap-2 max-w-xs">
-          <div class="flex items-center justify-between gap-2 text-caption text-fg-muted">
-            <span>{effort() === 0 ? 'Default: the harness picks' : `Level ${effort()} of 5`}</span>
-            <IconButton
-              size="xs"
-              ariaLabel="Use default"
-              dataTooltip="Use default"
-              disabled={effort() === 0}
-              icon={<RotateCcw class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => setEffort(0)}
-            />
+        <div class="grid max-w-md gap-4">
+          <div class="flex flex-col gap-1">
+            <span class="text-caption text-fg-muted">Known default (Medium)</span>
+            <div class={panel}>
+              <EffortPanel
+                levels={levels}
+                defaultValue="medium"
+                value={known()}
+                onChange={setKnown}
+              />
+            </div>
           </div>
-          <EffortSlider value={effort()} onChange={setEffort} />
+          <div class="flex flex-col gap-1">
+            <span class="text-caption text-fg-muted">No known default</span>
+            <div class={panel}>
+              <EffortPanel levels={levels} value={unknown()} onChange={setUnknown} />
+            </div>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-caption text-fg-muted">A model with three levels</span>
+            <div class={panel}>
+              <EffortPanel levels={['low', 'medium', 'high']} value={few()} onChange={setFew} />
+            </div>
+          </div>
         </div>
       );
     },

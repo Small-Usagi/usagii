@@ -633,7 +633,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.effort.unsupported': '此模型不支援調整推理強度',
   'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': '預設',
-  'chat.composer.effort.defaultHint': '由執行環境決定',
+  'chat.composer.effort.autoHint': '自動 · 滑動選擇',
   'chat.composer.effort.useDefault': '恢復預設',
   'chat.composer.effort.level.low': '低',
   'chat.composer.effort.level.medium': '中',

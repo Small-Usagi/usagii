@@ -420,8 +420,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     registry: mentionRegistry,
     text: () => activeSegment()?.part.text ?? '',
     caret: () => activeSegment()?.caret ?? 0,
-    // Text of the draft before the caret's segment: an opening fence there (with a pill in
-    // between) still makes the trigger code.
+    // Draft text before the caret's segment: an opening fence there still makes the trigger code.
     precedingText: () => {
       const seg = activeSegment();
       if (!seg) return '';
@@ -1729,6 +1728,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   : undefined
               }
               modelName={currentModel()?.displayName}
+              effortLevels={currentModel()?.reasoningLevels}
               effort={effortIndexOf(props.session.effort())}
               onEffortChange={(index) => props.session.setEffort(effortIdAt(index))}
               effortDisabled={effortDisabled()}
