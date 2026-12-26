@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { CustomAcpHarness, HarnessRosterEntry } from '@usagii/shared';
+import {
+  BUILTIN_HARNESS_MANIFESTS,
+  type CustomAcpHarness,
+  type HarnessRosterEntry,
+} from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
@@ -317,6 +321,29 @@ describe('HarnessesPage', () => {
       expect(page.commands[0]).not.toContain('install.ps1');
       expect(page.commands[0]).toEndWith('; kiro-cli login"');
     });
+  });
+
+  test('keeps Sign in for a harness that also takes keys, and leaves it out for one that needs a key', async () => {
+    const signedOut = (id: string, name: string) => {
+      const entry = rosterEntry(id, name, 'broken', { blocker: 'auth_required' });
+      const real = BUILTIN_HARNESS_MANIFESTS.find((m) => m.harnessId === id);
+      const { requiresVendorLogin, customEndpoint } = real ?? {};
+      return {
+        ...entry,
+        manifest: {
+          ...entry.manifest,
+          customEndpoint,
+          ...(requiresVendorLogin ? { requiresVendorLogin } : {}),
+        },
+      };
+    };
+    const page = mount([], true, false, [
+      signedOut('qwen-code', 'Qwen Code'),
+      signedOut('poolside', 'Poolside'),
+    ]);
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Sign in to Qwen Code' })).not.toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Sign in to Poolside' })).toBeNull();
   });
 
   test('has no place to pick while no project is inside WSL', async () => {

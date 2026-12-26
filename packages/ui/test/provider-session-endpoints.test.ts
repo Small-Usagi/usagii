@@ -266,11 +266,42 @@ describe('provider session: custom endpoints', () => {
     const session = createProviderSession(fake.ipc);
     await session.load();
     expect(session.bindingTargets({ providerId: '', apiStyle: 'openai' }).map((t) => t.id)).toEqual(
-      ['opencode', 'codex', 'crow-cli', 'poolside'],
+      [
+        'opencode',
+        'codex',
+        'pi',
+        'oh-my-pi',
+        'hermes',
+        'copilot-cli',
+        'kimi-code',
+        'qwen-code',
+        'goose',
+        'codebuddy-code',
+        'mistral-vibe',
+        'kilo',
+        'cline',
+        'junie',
+        'mimo-code',
+        'crow-cli',
+        'poolside',
+      ],
     );
     expect(
       session.bindingTargets({ providerId: '', apiStyle: 'anthropic' }).map((t) => t.id),
-    ).toEqual(['opencode', 'claude-code', 'deepagents']);
+    ).toEqual([
+      'opencode',
+      'claude-code',
+      'pi',
+      'oh-my-pi',
+      'copilot-cli',
+      'kimi-code',
+      'goose',
+      'mistral-vibe',
+      'kilo',
+      'cline',
+      'mimo-code',
+      'deepagents',
+    ]);
     expect(
       session.bindingTargets({ providerId: 'gitlab', apiStyle: 'openai' }).map((t) => t.id),
     ).toEqual(['gitlab-duo']);

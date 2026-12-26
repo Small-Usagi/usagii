@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -67,6 +67,16 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('opencode')).toContain('zai');
   expect(usable('poolside')).toContain('poolside');
   expect(usable('vtcode')).not.toContain('xai');
+  expect(usable('gemini-cli')).toEqual(['google']);
+  expect(usable('grok-build')).toEqual(['xai']);
+  expect(usable('deepseek-harness')).toEqual(['deepseek']);
+  expect(usable('muse-code')).toEqual(['muse']);
+  expect(usable('goose')).toEqual(expect.arrayContaining(['anthropic', 'openai', 'moonshot']));
+  // It sends the key in a header Anthropic refuses.
+  expect(usable('qwen-code')).not.toContain('anthropic');
+  // These run on their own account only.
+  for (const id of ['cursor-agent', 'amp', 'factory-droid', 'devin'])
+    expect(usable(id)).toEqual([]);
   for (const id of HARNESS_ONLY_PROVIDER_IDS) {
     const takers = BUILTIN_HARNESS_MANIFESTS.filter((m) => usable(m.harnessId).includes(id));
     expect(takers.map((m) => m.harnessId)).toEqual([...providerBindingsOf(provider(id))]);
@@ -78,14 +88,54 @@ test('the key is only ever in the environment', () => {
     for (const id of usable(harnessId)) {
       const { launch, env } = point(harnessId, provider(id));
       expect(JSON.stringify([launch.args, launch.sessionConfig ?? []])).not.toContain(KEY);
-      const file = launch.args.find((arg) => /[\\/][a-f0-9]{12}(\/config\.toml)?$/.test(arg));
-      if (file) {
-        const path = file.endsWith('.toml') ? file : join(file, 'config.yaml');
-        expect(readFileSync(path, 'utf8')).not.toContain(KEY);
-      }
       if (provider(id).accessMode === 'api_key') expect(Object.values(env).join()).toContain(KEY);
     }
   }
+  const files = (readdirSync(folder, { recursive: true }) as string[])
+    .map((name) => join(folder, name))
+    .filter((path) => statSync(path).isFile());
+  expect(files.length).toBeGreaterThan(10);
+  for (const path of files) expect(readFileSync(path, 'utf8')).not.toContain(KEY);
+});
+
+test('a harness with a sign-in of its own is pointed at the key for that launch only', () => {
+  const kimi = point('kimi-code', provider('kimi-coding'), 'k');
+  expect(kimi.env.KIMI_MODEL_BASE_URL).toBe('https://api.kimi.com/coding/v1');
+  const grok = point('grok-build', provider('xai'), 'grok-4').launch;
+  expect(grok.manifest.savedLoginMethod).toBe('xai.api_key');
+  expect(harness('grok-build').savedLoginMethod).toBe('cached_token');
+
+  const junie = point('junie', provider('google'), 'vendor/m:free');
+  const folderArg = junie.launch.args.find((arg) => arg.startsWith('--model-location=')) ?? '';
+  const profile = join(folderArg.slice('--model-location='.length), 'usagii.json');
+  expect(JSON.parse(readFileSync(profile, 'utf8'))).toMatchObject({
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    id: 'vendor/m:free',
+  });
+  for (const id of ['kilo', 'mimo-code']) {
+    const path = Object.values(point(id, provider('openai'), 'm"1').env).find((v) =>
+      v.endsWith('usagii.json'),
+    );
+    expect(JSON.parse(readFileSync(path ?? '', 'utf8')).provider.usagii.models).toEqual({
+      'm"1': { name: 'm"1' },
+    });
+  }
+});
+
+test("a recipe's own model name replaces the plain one, and other session options stay", () => {
+  const mode = { configId: 'mode', value: 'plan' };
+  const options = (id: string) =>
+    applyEndpoint(
+      { ...launchOf(id), sessionConfig: [{ configId: 'model', value: 'm1' }, mode] },
+      provider('openai'),
+      KEY,
+      'm1',
+      null,
+      folder,
+    )?.launch.sessionConfig;
+  expect(options('kilo')).toEqual([{ configId: 'model', value: 'usagii/m1' }, mode]);
+  expect(options('kimi-code')).toEqual([mode]);
+  expect(options('codex')).toEqual([{ configId: 'model', value: 'm1' }, mode]);
 });
 
 test('each harness gets the provider the way it reads it', () => {

@@ -198,6 +198,7 @@ function buildRecipeLaunch(
     apiKey: apiKey ?? 'local',
     model: modelId,
     apiUrl: url,
+    chatUrl: chatCompletionsUrl(url),
     baseUrl: trimSlash(provider.baseUrl).replace(/\/v1$/, ''),
   };
   const fill = (text: string, write = (value: string) => value): string =>
@@ -295,14 +296,19 @@ export function applyEndpoint(
     const at = args.indexOf(manifest.acpArgs[0] ?? '');
     args.splice(Math.max(at, 0), 0, ...built.argsBeforeAcp);
   }
+  // A recipe picks the model itself. The harness knows it under another name there, or not at all.
+  const mapping = manifest.customEndpoint;
+  const byRecipe = mapping && !('env' in mapping) && !('configContent' in mapping);
+  const own = (launch.sessionConfig ?? []).filter(
+    (entry) => !byRecipe || entry.configId !== manifest.sessionConfig?.model,
+  );
+  const sessionConfig = built.modelOption ? [built.modelOption, ...own] : own;
   return {
     env: built.env,
     launch: {
       ...launch,
       args,
-      ...(built.modelOption
-        ? { sessionConfig: [...(launch.sessionConfig ?? []), built.modelOption] }
-        : {}),
+      ...(sessionConfig.length > 0 || launch.sessionConfig ? { sessionConfig } : {}),
       ...(built.loginMethod
         ? { manifest: { ...manifest, savedLoginMethod: built.loginMethod } }
         : {}),

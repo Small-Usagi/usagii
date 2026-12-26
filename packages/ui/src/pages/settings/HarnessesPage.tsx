@@ -106,7 +106,12 @@ function toRow(
   const inWsl = wslOnly && wslVersion !== undefined;
   const installed = own || inWsl || entryInstalled(entry);
   const custom = manifest.harnessId.startsWith('custom:');
-  const usesKeys = manifest.customEndpoint !== undefined && !manifest.models?.length;
+  // One with a sign-in of its own takes a key as an extra, so it keeps that button.
+  const endpoint = manifest.customEndpoint;
+  const usesKeys =
+    endpoint !== undefined &&
+    !manifest.models?.length &&
+    (manifest.requiresVendorLogin === true || 'configContent' in endpoint);
   return {
     id: manifest.harnessId,
     name: manifest.displayName,

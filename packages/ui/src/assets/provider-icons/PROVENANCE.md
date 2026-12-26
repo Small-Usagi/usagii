@@ -52,7 +52,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | hermesagent.svg   | icons/hermesagent.svg   | hermes                              |
 | junie.svg         | icons/junie.svg         | junie                               |
 | kilocode.svg      | icons/kilocode.svg      | kilo                                |
-| kimi.svg          | icons/kimi.svg          | kimi-code                           |
+| kimi.svg          | icons/kimi.svg          | moonshot, kimi-coding, kimi-code    |
 | kiro.svg          | icons/kiro.svg          | kiro-cli                            |
 | lmstudio.svg      | icons/lmstudio.svg      | lmstudio                            |
 | minimax-code.svg  | minimax-code/icon.svg   | minimax, minimax-code               |
@@ -67,7 +67,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | pi.svg            | icons/pi.svg            | pi                                  |
 | poolside.svg      | poolside/icon.svg       | poolside, poolside                  |
 | qoder.svg         | icons/qoder.svg         | qoder                               |
-| qwen.svg          | icons/qwen.svg          | qwen-code                           |
+| qwen.svg          | icons/qwen.svg          | alibaba, qwen-code                  |
 | stakpak.svg       | stakpak/icon.svg        | stakpak, stakpak                    |
 | vertexai.svg      | icons/vertexai.svg      | vertex                              |
 | vtcode.svg        | vtcode/icon.svg         | vtcode                              |
@@ -78,9 +78,9 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 
 The marks are trademarks or registered trademarks of their respective owners
 (Anthropic, OpenAI, Google, xAI, Meta, DeepSeek, Mistral AI, Groq, OpenRouter,
-Ollama, LM Studio, GitHub, SST/OpenCode, Z.AI, MiniMax, Poolside, GitLab, IBM,
-Stakpak, Autohand AI, Amazon Web Services, Google Cloud, Pi, Nous Research,
-CommandCode, Cursor, Moonshot AI, Alibaba Qwen, Block, Aider, Xiaomi, Factory,
+Ollama, LM Studio, GitHub, SST/OpenCode, Z.AI, MiniMax, Moonshot AI, Alibaba
+Qwen, Poolside, GitLab, IBM, Stakpak, Autohand AI, Amazon Web Services, Google
+Cloud, Pi, Nous Research, CommandCode, Cursor, Block, Aider, Xiaomi, Factory,
 Augment Code, Blackbox AI, Vercel, Perch AI, Tencent, Kilo Code, Cline, Amp,
 Qoder, Cognition, JetBrains, Crow CLI, LangChain, and VT Code). The MIT and
 Apache-2.0 licenses cover the LobeHub / ACP registry / Orca icon files and do
