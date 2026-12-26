@@ -201,8 +201,8 @@ describe('ThreadSidebar redesign', () => {
     // Each segment carries a decorative icon; its label stays the accessible name.
     const active = getByRole('button', { name: 'Active' });
     expect(active.querySelector('.ura-segmented-icon')?.getAttribute('aria-hidden')).toBe('true');
-    // The search box comes before the buttons.
-    const search = container.querySelector('.ura-sidebar-search');
+    // The search sits in the header, before the buttons.
+    const search = getByRole('button', { name: 'Search sessions' });
     expect(
       search && actions
         ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -895,10 +895,11 @@ describe('ThreadSidebar sort menu and new session', () => {
   beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   afterEach(() => cleanup());
 
-  test('the session filter is a context menu with a Sort by heading, kept between visits', async () => {
+  test('Explorer Settings holds the sort under a Sort by heading, kept between visits', async () => {
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
+    expect(view.queryByRole('button', { name: 'Session sort' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const group = view.getByRole('group', { name: 'Sort by' });
     const radios = [...group.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
@@ -918,9 +919,8 @@ describe('ThreadSidebar sort menu and new session', () => {
       view.getByRole('menuitemradio', { name: 'Descending' }).getAttribute('aria-checked'),
     ).toBe('true');
     expect(window.localStorage.getItem('usagii.threadSort')).toBe('za');
-    expect(view.queryByRole('menuitemcheckbox', { name: 'Pinned' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
+    // The display mode and the Pinned toggle share the same menu.
+    expect(view.getByRole('group', { name: 'Display mode' })).toBeTruthy();
     expect(
       view.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked'),
     ).toBe('true');
@@ -929,8 +929,8 @@ describe('ThreadSidebar sort menu and new session', () => {
   test('the chosen sort is read back on the next visit', async () => {
     window.localStorage.setItem('usagii.threadSort', 'oldest');
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(view.getByRole('menuitemradio', { name: 'Oldest' }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -1131,8 +1131,8 @@ describe('sidebar display mode', () => {
   test('Segmented projects shows one project at a time with a picker in the footer', async () => {
     const view = renderSidebar();
     expect(view.queryByRole('button', { name: /Project to show/ })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     expect(
       view
@@ -1152,5 +1152,37 @@ describe('sidebar display mode', () => {
     await waitFor(() => view.getByRole('button', { name: 'Project to show: Chat' }));
     expect(view.container.textContent).toContain('Loose session');
     expect(view.container.textContent).not.toContain('Main folder session');
+  });
+});
+
+describe('ThreadSidebar header search', () => {
+  afterEach(() => cleanup());
+
+  test('the Search button opens a field in the title place; Escape clears, then closes it', async () => {
+    const view = renderSidebar();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    expect(view.getByRole('heading', { name: 'Sessions' })).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Search sessions' }));
+    flush();
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field).toBeTruthy();
+    expect(field.closest('.ura-sidebar-header')).toBeTruthy();
+    expect(view.queryByRole('heading', { name: 'Sessions' })).toBeNull();
+    // Search sits left of Explorer Settings.
+    const settings = view.getByRole('button', { name: 'Explorer Settings' });
+    expect(field.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    flush();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    expect(view.getByRole('button', { name: 'Search sessions' })).toBeTruthy();
+  });
+
+  test('a running search keeps the field open', () => {
+    const view = renderSidebar(undefined, {
+      searchHits: [{ threadId: 't-main', title: 'Main folder session', excerpt: 'hit' }],
+    });
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field?.value).toBe('hit');
+    expect(view.getByRole('button', { name: 'Clear' })).toBeTruthy();
   });
 });

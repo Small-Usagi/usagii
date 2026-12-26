@@ -1059,8 +1059,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
     expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
-    // The session filter is a context menu: sort under a "Sort by" heading, then close it.
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
+    // Explorer Settings holds the sort under a "Sort by" heading; close it after.
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
     await flush();
     const sortGroup = view.getByRole('group', { name: 'Sort by' });
     expect(
@@ -1078,7 +1078,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         .getAttribute('aria-checked'),
     ).toBe('true');
     fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.
@@ -1138,6 +1138,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'New session' }));
     await flush();
 
+    fireEvent.click(view.getByRole('button', { name: 'Search sessions' }));
+    await flush();
     const searchBox = document.getElementById('chat-thread-search') as HTMLInputElement;
     fireEvent.input(searchBox, { target: { value: 'Alpha' } });
     await flush();

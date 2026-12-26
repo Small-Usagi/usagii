@@ -172,7 +172,7 @@ Once Usagii opens:
 1. **Open Settings → Harnesses** to probe which official coding agent CLIs are installed on your machine (Windows or WSL2). Use **Connect** or **Install** actions to authenticate directly with the vendor CLI in the built-in terminal.
 2. **Open Settings → Providers** to enable built-in providers, add custom OpenAI/Anthropic-compatible or local (Ollama / LM Studio) endpoints, store API keys via the native Windows credential prompt, and bind providers to installed harnesses.
 3. **Import Existing Chats (Optional):** Bring in past sessions from Claude Code, Codex, OpenCode, Google Antigravity, GitHub Copilot CLI, DeepSeek Harness, CodeBuddy Code, or Pi — complete and automatically organized under their projects.
-4. **Add a Project or Worktree** with the folder-plus New project button under the left sidebar's search field, and start your first durable thread.
+4. **Add a Project or Worktree** with the folder-plus New project button under the left sidebar's New session button, and start your first durable thread.
 5. **Updates & About:** Check **Settings → Updates & Backup** for signed in-app updates and calendar-strip backups, or **Settings → About** for your version and quick issue reporting.
 
 ---
