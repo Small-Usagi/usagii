@@ -212,7 +212,9 @@
   }
 }
 
-.ura-chat-user-bubble {
+/* ChatBubble (primitives/display/ChatBubble.tsx): the transcript's message bubble. The bottom corner on
+   the speaker's side is tightened, so the bubble reads as a speech bubble pointing at its speaker. */
+.ura-chat-bubble {
   min-width: 0;
   max-width: 100%;
   padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
@@ -223,6 +225,14 @@
   font-size: var(--ura-chat-body-size);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.ura-chat-bubble[data-tail="true"][data-side="end"] {
+  border-end-end-radius: var(--ura-chat-tail-corner);
+}
+
+.ura-chat-bubble[data-tail="true"][data-side="start"] {
+  border-end-start-radius: var(--ura-chat-tail-corner);
 }
 
 .ura-chat-user-image {
@@ -951,7 +961,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-compaction-summary-head {
@@ -1254,6 +1264,11 @@
 
 .ura-scrollbar-frame {
   position: relative;
+}
+
+/* While the composer's message box eases to a new height, its frame clips the line coming in or out. */
+.ura-composer-grow[data-growing="true"] {
+  overflow: clip;
 }
 
 .ura-scrollbar-viewport {

@@ -70,12 +70,12 @@
 
 .ura-tools-card[data-expanded="true"],
 .ura-tools-card[data-live="true"] {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
   border-color: var(--ura-border-subtle);
 }
 
 .ura-tools-card[data-expanded="false"]:not([data-live="true"]) .ura-tools-hdr:hover {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-tools-hdr {

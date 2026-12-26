@@ -1345,6 +1345,10 @@ export const JA_CATALOG = {
     'このプロバイダーで有効なハーネスがありません。モデルを使うにはハーネスをインストールまたは有効にしてください。',
   'providers.binding.openHarnesses': 'ハーネスを開く',
   'chat.composer.noHarnesses': '有効なハーネスがないため、チャットとモデルを利用できません。',
+  'chat.composer.noHarnessesTitle': 'オンのハーネスがありません',
+  'chat.composer.noHarnessesBody':
+    'チャットとモデルの選択には、設定でハーネスをオンにしてください。',
+  'chat.composer.noHarnessesAction': '設定を開く',
   'providers.add.button': '+ 追加',
   'providers.endpoint.assignedHarnesses': '割り当てハーネス',
   'providers.catalog.search': '内蔵プロバイダーを検索',

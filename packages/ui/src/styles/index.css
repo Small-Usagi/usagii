@@ -14,6 +14,7 @@
 @import "./chat-transcript.css";
 @import "./composer-dock.css";
 @import "./composer-controls.css";
+@import "./composer-narrow.css";
 @import "./effort-slider.css";
 @import "./activity-indicators.css";
 @import "./sidebar.css";

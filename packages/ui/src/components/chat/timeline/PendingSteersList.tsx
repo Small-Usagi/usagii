@@ -7,6 +7,7 @@ import {
 import { For, Show } from 'solid-js';
 import { sentReferences } from '../../../lib/sent-references';
 import { PillButton } from '../../../primitives/controls/PillButton';
+import { ChatBubble } from '../../../primitives/display/ChatBubble';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { PencilLine, Trash2 } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -28,7 +29,7 @@ export function PendingSteersList(props: PendingSteersListProps): JSX.Element {
         <For each={props.steers}>
           {(steer) => (
             <div class="ura-user-steer-wrap" data-pending-steer-id={steer.id}>
-              <div class="ura-chat-user-bubble ura-user-bubble-steer">
+              <ChatBubble tail={false} class="ura-chat-user-bubble ura-user-bubble-steer">
                 <DashedOutline />
                 <span class="ura-chat-user-text">
                   <MessageText
@@ -36,7 +37,7 @@ export function PendingSteersList(props: PendingSteersListProps): JSX.Element {
                     references={sentReferences(steer.prompt)}
                   />
                 </span>
-              </div>
+              </ChatBubble>
               <div class="ura-steer-meta-row">
                 <span>{t('chat.steer.pendingNote')}</span>
                 <Show when={props.onEditSteer}>

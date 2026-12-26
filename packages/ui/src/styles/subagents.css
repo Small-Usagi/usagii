@@ -114,12 +114,12 @@
 }
 
 .ura-collapsible-inline[data-open="true"] {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
   border-color: var(--ura-border-subtle);
 }
 
 .ura-collapsible-inline[data-open="false"] .ura-collapsible-inline-hdr:hover {
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-collapsible-inline-hdr {

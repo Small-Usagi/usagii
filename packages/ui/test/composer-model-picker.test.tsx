@@ -248,9 +248,10 @@ test('shows a no-harness empty state linking to Harnesses when no harness is ava
       }}
     />
   ));
-  const alert = ui.getByRole('alert');
-  expect(alert.textContent).toContain('No harness enabled');
-  fireEvent.click(ui.getByRole('button', { name: 'Open Harnesses' }));
+  expect(ui.getByText('No harnesses turned on')).toBeTruthy();
+  // Nothing to filter yet, so the field steps aside for the way to Settings.
+  expect(ui.queryByRole('searchbox')).toBeNull();
+  fireEvent.click(ui.getByRole('button', { name: 'Open Settings' }));
   expect(closed).toBe(1);
   expect(openedHarnesses).toBe(1);
 });

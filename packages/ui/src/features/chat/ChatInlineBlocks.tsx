@@ -383,6 +383,7 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
                   <span class="truncate">{hunk.header}</span>
                   <Show when={props.payload.filePath}>
                     <DiffHunkActions
+                      compact
                       filePath={props.payload.filePath ?? ''}
                       startLine={hunk.startLine}
                       endLine={hunk.endLine}

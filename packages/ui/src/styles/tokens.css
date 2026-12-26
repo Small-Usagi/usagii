@@ -170,12 +170,13 @@
   --ura-modal-split-frame-height: min(860px, calc(100vh - 2 * var(--ura-modal-gutter)));
   --ura-chat-column-width: 740px;
   --ura-chat-input-max-height: 160px;
-  --ura-chat-input-min-height: 64px;
+  --ura-chat-input-min-height: 42px; /* one line plus padding: the composer grows per line */
   --ura-chat-body-size: 13.5px;
   --ura-chat-meta-size: 11.5px;
   --ura-chat-detail-size: 10px;
   --ura-chat-compact-height: 26px;
   --ura-chat-corner: 16px;
+  --ura-chat-tail-corner: 4px; /* a bubble's bottom corner on its speaker's side */
   --ura-chat-context-size: 18px;
   --ura-chat-scrollbar-width: 7px;
   --ura-chat-scrollbar-rest-width: 5px;
@@ -290,7 +291,7 @@
   --ura-glass-tooltip-shadow: 0 10px 26px -6px #00000099;
   --ura-bg-canvas: #131214;
   --ura-bg-surface: #0d0c0e;
-  --ura-bg-elevated: #1d1c20;
+  --ura-bg-elevated: #1a191d;
   --ura-bg-subtle: #17161a;
   --ura-surface-frosted-bg: #131214ef;
   --ura-glass-floating-bg: #17161a8a;
@@ -454,9 +455,8 @@
   --ura-font-ui: var(--ura-font-ja);
 }
 
-/* Composer model / effort / permission controls (docs/specs/composer-model-effort-permissions.md).
-   Light defaults here; dark and high-contrast overrides follow. Read only by the .ura-cmp-* and
-   .ura-effort-* rules in index.css. */
+/* Composer model / effort / permission controls (docs/specs/composer-model-effort-permissions.md):
+   light defaults; dark and high-contrast overrides follow. Read only by .ura-cmp-* / .ura-effort-*. */
 :root {
   --ura-cmp-pill-size: 32px;
   --ura-cmp-capsule-height: 28px;

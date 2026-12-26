@@ -5,9 +5,10 @@ import {
   createFormatForDisplay,
   useOptionalAppHotkeys,
 } from '../../../primitives/hotkeys';
-import { ChevronDown, Gauge } from '../../../primitives/icon';
+import { ChevronDown } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { appHotkeys } from '../../../registries/appHotkeys';
+import { EffortDial } from './EffortDial';
 import { EffortPopover } from './EffortPopover';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
 import { HarnessIcon } from './harness-icons';
@@ -179,7 +180,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             class={`ura-cmp-trigger-icon ura-cmp-effort-icon ${meta().toneClass}`}
             aria-hidden="true"
           >
-            <Gauge />
+            <EffortDial level={EFFORT_LEVEL_IDS.indexOf(effortIdAt(props.effort))} />
           </span>
           <span class={`ura-cmp-effort-label ${meta().toneClass}`}>{t(meta().labelKey)}</span>
           <Show when={isFormSurface()}>

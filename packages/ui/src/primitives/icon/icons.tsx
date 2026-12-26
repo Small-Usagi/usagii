@@ -9,6 +9,7 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  AiBrain03Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
   AiSecurity01Icon,
@@ -99,7 +100,7 @@ import {
   HeadingIcon,
   HistoryIcon,
   Home09Icon,
-  BrainIcon as HugeBrainIcon,
+  QuoteIcon as HugeQuoteIcon,
   IdeaIcon,
   Image01Icon,
   ImageAdd02Icon,
@@ -150,7 +151,6 @@ import {
   PuzzleIcon,
   Queue01Icon,
   Queue02Icon,
-  QuoteDownIcon,
   RefreshCwIcon,
   RefreshIcon,
   Robot01Icon,
@@ -236,7 +236,8 @@ export const Bookmark = makeIcon(Bookmark01Icon);
 export const BookmarkPlus = makeIcon(BookmarkAdd01Icon);
 export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
-export const BrainIcon = makeIcon(HugeBrainIcon);
+/** The thinking (reasoning) icon. */
+export const BrainIcon = makeIcon(AiBrain03Icon);
 export const Check = makeIcon(Tick02Icon);
 /** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers None in the sidebar now; kept for done states elsewhere. */
 /** @primitive Briefcase @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProfileTile`. */
@@ -344,7 +345,8 @@ export const Queue = makeIcon(Queue01Icon);
 export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);
-export const MessageSquareQuote = makeIcon(QuoteDownIcon);
+/** The quote icon (quote a passage, quoted references). */
+export const MessageSquareQuote = makeIcon(HugeQuoteIcon);
 export const QuoteChat = makeIcon(Chat01Icon);
 export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);

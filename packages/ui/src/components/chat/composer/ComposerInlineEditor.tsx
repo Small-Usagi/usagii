@@ -7,6 +7,7 @@ import { FloatingScrollbar } from '../../../primitives';
 import { Globe, Image, X } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';
+import { createComposerGrow } from './composer-grow';
 import {
   CHIP_ATTR,
   linearLength,
@@ -284,8 +285,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const read = readEditor(box, props.draft.parts, selectionInBox());
     if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
     const before = read.parts[read.caret.partIndex - 1];
-    // The reference of a pull request, issue or session is not worth editing (a session's is an
-    // internal id): Backspace removes it like any other chip.
+    // A pull request, issue or session reference isn't worth editing: Backspace removes the chip.
     return before?.kind === 'mention' && !isGithubMention(before) && before.mentionKind !== 'thread'
       ? before.id
       : null;
@@ -464,8 +464,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       props.onActivePosChange(positionAtLinear(parts, lastLinear));
       return;
     }
-    // Chips that came with a space after them (one or more pull requests or issues): the caret goes
-    // after the last one and its space.
+    // Chips that came with a space after them (pull requests, issues): caret after the last space.
     const last = parts.findIndex((part) => part.id === added.at(-1)?.id);
     const spacedInsert =
       last >= 0 &&
@@ -517,13 +516,14 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     },
   );
 
+  const grow = createComposerGrow();
   onCleanup(() => {
     for (const chip of chips.values()) chip.dispose();
     chips.clear();
   });
 
   return (
-    <div class="ura-scrollbar-frame">
+    <div ref={grow.frame} class="ura-scrollbar-frame ura-composer-grow">
       {/* biome-ignore lint/a11y/useSemanticElements: a textarea cannot hold chips in line with the text */}
       {/* biome-ignore lint/a11y/useFocusableInteractive: contenteditable is focusable; Solid 2.0 uses lowercase tabindex */}
       <div

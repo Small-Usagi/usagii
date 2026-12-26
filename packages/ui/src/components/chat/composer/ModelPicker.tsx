@@ -10,8 +10,6 @@ import {
   Show,
 } from 'solid-js';
 import { FloatingScrollbar } from '../../../primitives';
-import { InlineAlert } from '../../../primitives/controls';
-import { Button } from '../../../primitives/controls/Button';
 import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -24,6 +22,7 @@ import {
   ModelPickerGroup,
   type PickerModel,
 } from './ModelPickerGroup';
+import { ModelPickerNoHarness } from './ModelPickerNoHarness';
 import { ProviderMark } from './ProviderMark';
 
 export { getHarnessOverflow, type PickerHarness } from './ModelHarnessStrip';
@@ -125,7 +124,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   const [providersOpen, setProvidersOpen] = createSignal(false);
   let providerButton!: HTMLButtonElement;
   let providerMenu: HTMLDivElement | undefined;
-  let filter!: HTMLInputElement;
+  // Absent while no harness is on: the empty state's Settings button takes focus instead.
+  let filter: HTMLInputElement | undefined;
   let list!: HTMLDivElement;
   const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
   createEffect(listNode, (element) => {
@@ -813,7 +813,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       role="dialog"
       label={t('chat.composer.model.label')}
       class="ura-cmp-picker"
-      focusFirst={() => filter.focus()}
+      focusFirst={() => {
+        if (filter) filter.focus();
+        else list?.querySelector<HTMLElement>('.ura-cmp-no-harness button')?.focus();
+      }}
     >
       <div class="ura-cmp-header">
         <Show when={showStrip()}>
@@ -828,88 +831,91 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
             panelId={panelId}
           />
         </Show>
-        <div class="ura-cmp-filter">
-          <Search class="ura-cmp-icon-sm" aria-hidden="true" />
-          <input
-            ref={filter}
-            type="search"
-            class="ura-cmp-filter-input"
-            aria-label={t('chat.composer.model.filter')}
-            placeholder={t('chat.composer.model.filter')}
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={moveRow}
-          />
-          <Show when={query()}>
+        {/* With no harness on, nothing can be filtered or added: the list shows the way to Settings. */}
+        <Show when={!noAvailableHarnesses()}>
+          <div class="ura-cmp-filter">
+            <Search class="ura-cmp-icon-sm" aria-hidden="true" />
+            <input
+              ref={filter}
+              type="search"
+              class="ura-cmp-filter-input"
+              aria-label={t('chat.composer.model.filter')}
+              placeholder={t('chat.composer.model.filter')}
+              value={query()}
+              onInput={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={moveRow}
+            />
+            <Show when={query()}>
+              <button
+                type="button"
+                class="ura-cmp-clear"
+                aria-label={t('chat.composer.model.clearFilter')}
+                onClick={() => {
+                  setQuery('');
+                  filter?.focus();
+                }}
+              >
+                <X class="ura-cmp-icon-sm" aria-hidden="true" />
+              </button>
+            </Show>
             <button
+              ref={providerButton}
               type="button"
-              class="ura-cmp-clear"
-              aria-label={t('chat.composer.model.clearFilter')}
-              onClick={() => {
-                setQuery('');
-                filter.focus();
-              }}
+              class="ura-cmp-filter-btn"
+              aria-label={t('chat.composer.model.filterProviders')}
+              data-tooltip={t('chat.composer.model.filterProviders')}
+              title={t('chat.composer.model.filterProviders')}
+              aria-haspopup="listbox"
+              aria-expanded={providersOpen() ? 'true' : 'false'}
+              data-active={providerFilter() !== undefined ? 'true' : undefined}
+              onClick={() => setProvidersOpen((open) => !open)}
             >
-              <X class="ura-cmp-icon-sm" aria-hidden="true" />
+              <Filter class="ura-cmp-icon-sm" aria-hidden="true" />
             </button>
-          </Show>
-          <button
-            ref={providerButton}
-            type="button"
-            class="ura-cmp-filter-btn"
-            aria-label={t('chat.composer.model.filterProviders')}
-            data-tooltip={t('chat.composer.model.filterProviders')}
-            title={t('chat.composer.model.filterProviders')}
-            aria-haspopup="listbox"
-            aria-expanded={providersOpen() ? 'true' : 'false'}
-            data-active={providerFilter() !== undefined ? 'true' : undefined}
-            onClick={() => setProvidersOpen((open) => !open)}
-          >
-            <Filter class="ura-cmp-icon-sm" aria-hidden="true" />
-          </button>
-          <Show when={providersOpen() || providerMenuShown()}>
-            <div
-              class="ura-cmp-provider-menu bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating"
-              data-closing={providersOpen() ? undefined : 'true'}
-              aria-hidden={providersOpen() ? undefined : 'true'}
-            >
-              <div class="ura-scrollbar-frame">
-                <div
-                  ref={providerMenu}
-                  role="listbox"
-                  aria-label={t('chat.composer.model.filterProviders')}
-                  class="ura-cmp-provider-list ura-scrollbar-viewport"
-                  data-scroll={providersScroll() ? 'true' : 'false'}
-                >
-                  <ProviderOption
-                    all
-                    label={t('chat.composer.model.allProviders')}
-                    count={props.models.length}
-                    selected={providerFilter() === undefined}
-                    onPick={() => pickProvider(undefined)}
-                    onKeyDown={moveProvider}
-                  />
-                  <For each={providers()}>
-                    {(provider) => (
-                      <ProviderOption
-                        label={provider.name}
-                        providerId={provider.providerId}
-                        count={provider.count}
-                        selected={providerFilter() === provider.key}
-                        onPick={() => pickProvider(provider.key)}
-                        onKeyDown={moveProvider}
-                      />
-                    )}
-                  </For>
+            <Show when={providersOpen() || providerMenuShown()}>
+              <div
+                class="ura-cmp-provider-menu bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating"
+                data-closing={providersOpen() ? undefined : 'true'}
+                aria-hidden={providersOpen() ? undefined : 'true'}
+              >
+                <div class="ura-scrollbar-frame">
+                  <div
+                    ref={providerMenu}
+                    role="listbox"
+                    aria-label={t('chat.composer.model.filterProviders')}
+                    class="ura-cmp-provider-list ura-scrollbar-viewport"
+                    data-scroll={providersScroll() ? 'true' : 'false'}
+                  >
+                    <ProviderOption
+                      all
+                      label={t('chat.composer.model.allProviders')}
+                      count={props.models.length}
+                      selected={providerFilter() === undefined}
+                      onPick={() => pickProvider(undefined)}
+                      onKeyDown={moveProvider}
+                    />
+                    <For each={providers()}>
+                      {(provider) => (
+                        <ProviderOption
+                          label={provider.name}
+                          providerId={provider.providerId}
+                          count={provider.count}
+                          selected={providerFilter() === provider.key}
+                          onPick={() => pickProvider(provider.key)}
+                          onKeyDown={moveProvider}
+                        />
+                      )}
+                    </For>
+                  </div>
+                  {/* Only when the providers really don't fit: rows rising into place never count. */}
+                  <Show when={providersScroll()}>
+                    <FloatingScrollbar viewport={() => providerMenu} />
+                  </Show>
                 </div>
-                {/* Only when the providers really don't fit: rows rising into place never count. */}
-                <Show when={providersScroll()}>
-                  <FloatingScrollbar viewport={() => providerMenu} />
-                </Show>
               </div>
-            </div>
-          </Show>
-        </div>
+            </Show>
+          </div>
+        </Show>
       </div>
       <div class="ura-cmp-list-wrap">
         {/* Visual copies only: a click goes to the real provider name, which screen readers reach. */}
@@ -943,26 +949,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                   </div>
                 }
               >
-                <div class="ura-cmp-empty text-left">
-                  <InlineAlert
-                    tone="warning"
-                    message={t('chat.composer.noHarnesses')}
-                    action={
-                      props.onOpenHarnesses ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            props.onClose();
-                            props.onOpenHarnesses?.();
-                          }}
-                        >
-                          {t('providers.binding.openHarnesses')}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </div>
+                <ModelPickerNoHarness
+                  onOpenSettings={
+                    props.onOpenHarnesses
+                      ? () => {
+                          props.onClose();
+                          props.onOpenHarnesses?.();
+                        }
+                      : undefined
+                  }
+                />
               </Show>
             }
           >
