@@ -87,6 +87,14 @@
   font-weight: 600;
 }
 
+.ura-slash-args {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
 .ura-slash-description {
   min-width: 0;
   overflow: hidden;

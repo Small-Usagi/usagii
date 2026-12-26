@@ -35,6 +35,8 @@ export interface ComposerInlineEditorProps {
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
   readonly onKeyDown: (ev: KeyboardEvent) => void;
+  /** A typed `/command`'s arguments still to fill, drawn as ghost text after the caret. */
+  readonly argHint?: string | undefined;
   /** Combobox wiring for the `/` command menu. */
   readonly commandMenu?: {
     readonly open: boolean;
@@ -366,8 +368,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     if (!box || composing) return;
     const read = readEditor(box, props.draft.parts, selectionInBox());
     if (read.linearCaret !== null) lastLinear = read.linearCaret;
-    // A chip the draft gained while the box could not redraw (an image that finished loading
-    // during IME composition) was never shown, so the box can't have deleted it: keep it.
+    // A chip added while the box could not redraw (e.g. during IME) was never shown, so keep it.
     const parts = keepUnshownChips(props.draft.parts, read.parts);
     lastLength = linearLength(parts);
     lastFlat = flatKey(parts);
@@ -408,9 +409,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     sync();
   };
 
-  // Keep the box in step with the draft. Typing changes the draft to what the box already shows,
-  // so the box is left alone; anything else (attach, undo, send, another session's draft)
-  // rebuilds it and puts the caret back where it belongs.
+  // Keep the box in step with the draft: typing leaves it alone; anything else (attach, undo, send,
+  // another session's draft) rebuilds it and puts the caret back where it belongs.
   const reconcile = (parts: readonly DraftPart[]): void => {
     if (!box) return;
     if (composing) {
@@ -538,6 +538,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         tabindex="0"
         aria-label={t('chat.composer.label')}
         data-placeholder={t('chat.composer.placeholder')}
+        data-arg-hint={props.argHint}
         spellcheck={true}
         onFocus={onFocus}
         onMouseUp={reportCaret}
@@ -590,8 +591,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
           props.onKeyDown(ev);
           if (ev.defaultPrevented) return;
           if (ev.key === 'Backspace' && !ev.isComposing && ev.keyCode !== 229) {
-            // Backspace right after a mention turns it back into its raw reference text, so the
-            // user can edit it, instead of letting the browser delete the chip.
+            // Backspace right after a mention turns it back into its raw, editable reference text.
             const id = mentionBeforeCaret();
             if (id && props.onUnwrapMention) {
               ev.preventDefault();

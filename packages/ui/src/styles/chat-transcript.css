@@ -1417,6 +1417,14 @@
   cursor: text;
 }
 
+/* A typed /command's arguments still to fill, as ghost text after it: `/review:pr <number> [focus]`. */
+.ura-chat-inline-editor[data-arg-hint]::after {
+  content: attr(data-arg-hint);
+  pointer-events: none;
+  color: var(--ura-fg-muted);
+  white-space: pre;
+}
+
 /* The placeholder: shown while the box holds nothing, text or chips. */
 .ura-chat-inline-editor[data-empty="true"]::before {
   content: attr(data-placeholder);

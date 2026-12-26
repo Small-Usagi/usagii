@@ -527,7 +527,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       ],
       avoid: [
         'Adding a second send or stop button next to it.',
-        'Restyling Stop: its red square (the theme\'s error colour) is how people find it mid-turn.',
+        "Restyling Stop: its red square (the theme's error colour) is how people find it mid-turn.",
       ],
     },
     importStatement:

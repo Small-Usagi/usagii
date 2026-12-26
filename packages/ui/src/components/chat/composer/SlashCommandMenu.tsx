@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
+import { formatSlashArguments } from '../../../features/composer/slash-arg-hint';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import type { SlashCommandMatch } from '../../../registries/slashCommandRegistry';
@@ -38,7 +39,7 @@ function highlighted(command: string, range: SlashCommandMatch['highlight']): JS
 /**
  * Composer `/` command menu: a `<GlassPopover role="listbox" />` blooming up from the composer
  * (`placement="up"`, `originBloom`), grouped by registry group, with the matched part of each
- * command highlighted and a keyboard legend. Pure view: the composer owns the query, active index
+ * command highlighted, its arguments as a usage line (`<number> [focus]`) and a keyboard legend. Pure view: the composer owns the query, active index
  * and key handling; rows only report hover/pick. Disabled rows (hints) are shown but not pickable.
  */
 export function SlashCommandMenu(props: SlashCommandMenuProps): JSX.Element {
@@ -103,6 +104,11 @@ export function SlashCommandMenu(props: SlashCommandMenuProps): JSX.Element {
                   <span class="ura-slash-command">
                     {highlighted(match.entry.command, match.highlight)}
                   </span>
+                  <Show when={match.entry.argumentsSchema?.length}>
+                    <span class="ura-slash-args">
+                      {formatSlashArguments(match.entry.argumentsSchema ?? [])}
+                    </span>
+                  </Show>
                   <Show when={match.entry.detail?.() ?? match.entry.description?.()}>
                     {(text) => <span class="ura-slash-detail">{text()}</span>}
                   </Show>

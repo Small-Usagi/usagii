@@ -30,6 +30,7 @@ import {
   QueuedFollowUpStrip,
   type QueuedFollowUpStripProps,
 } from '../../features/composer/QueuedFollowUpStrip';
+import { slashArgumentHint } from '../../features/composer/slash-arg-hint';
 import {
   applyScopeCandidate,
   createComposerTriggerController,
@@ -640,8 +641,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       props.session.updateCurrentDraft((prev) => replaceDraftText(prev, opened.priorText));
     }
   };
-  // The bar and its command belong to the draft that opened them (a thread, or one project's
-  // blank draft).
+  // The bar and its command belong to the draft that opened them (a thread or a blank draft).
   let lastArgsDraftKey: string | undefined;
   createEffect(
     () => composerDraftKey(),
@@ -811,8 +811,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!text) return;
     const sentIdentity = midStreamDraftIdentity(sent);
     const sentIds = new Set(sent.parts.map((part) => part.id));
-    // Resolve the draft's thread before awaiting: a thread switch mid-flight must not edit
-    // another thread's draft.
+    // Resolve the thread before awaiting: a switch mid-flight must not edit another thread's draft.
     const threadId = props.session.activeThreadId();
     setMidStreamSending(true);
     try {
@@ -1522,6 +1521,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
+          argHint={slashArgumentHint(slashRegistry(), commandText(), argsCommand() !== null)}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
           onOpenMention={(partId, anchor) => {
