@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import { KIMI_AND_QWEN_PROVIDERS, PROVIDER_SEARCH_ALIASES } from './provider-catalog';
+import {
+  GATEWAY_MODELS,
+  GATEWAY_PROVIDERS,
+  KIMI_AND_QWEN_PROVIDERS,
+  PROVIDER_SEARCH_ALIASES,
+} from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -346,10 +351,15 @@ export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'gitlab',
   'bob',
   'stakpak',
+  'deploy',
 ]);
 
 /** Providers with no known address that says whether a key works; the first message shows it. */
-export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set(['bob', 'stakpak']);
+export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
+  'bob',
+  'stakpak',
+  'deploy',
+]);
 
 /** Returns true when a provider supports both OAuth CLI auth and direct API key auth. */
 export function isDualAuthProvider(providerId: string): boolean {
@@ -875,7 +885,9 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  ...KIMI_AND_QWEN_PROVIDERS.map((provider) => providerRecordSchema.parse(provider)),
+  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS].map((provider) =>
+    providerRecordSchema.parse(provider),
+  ),
   providerRecordSchema.parse({
     providerId: 'bedrock',
     displayName: 'Amazon Bedrock',
@@ -963,6 +975,7 @@ export const BUILTIN_PROVIDER_MODELS: readonly ModelRouteRecord[] = [
   catalogModel('direct-api', 'gitlab', 'default', 'GitLab Duo default', null),
   catalogModel('direct-api', 'bob', 'default', 'IBM Bob default', null),
   catalogModel('direct-api', 'stakpak', 'default', 'Stakpak default', null),
+  ...GATEWAY_MODELS.map((model) => catalogModel('direct-api', ...model)),
   catalogModel('local-api', 'ollama', 'qwen2.5-coder:14b', 'Qwen 2.5 Coder 14B', null),
   catalogModel('local-api', 'lmstudio', 'local-model', 'LM Studio Loaded Model', null),
 ];

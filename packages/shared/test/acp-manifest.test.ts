@@ -53,10 +53,11 @@ const EXPECTED_HARNESS_IDS = [
   'poolside',
   'vtcode',
   'stakpak',
+  'jouzu',
 ] as const;
 
 describe('M3 ACP & M6 harness manifests and enums', () => {
-  test('built-in 43-target manifests default to unavailable/uncertified and own auth exclusively', () => {
+  test('built-in 44-target manifests default to unavailable/uncertified and own auth exclusively', () => {
     expect(BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId)).toEqual([...EXPECTED_HARNESS_IDS]);
     for (const m of BUILTIN_HARNESS_MANIFESTS) {
       expect(m.authOwner).toBe('officialBinary');
@@ -87,6 +88,7 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
       'poolside',
       'vtcode',
       'stakpak',
+      'jouzu',
     ]);
 
     // These would otherwise start in a mode that runs tools by itself, whatever the chat's level is.

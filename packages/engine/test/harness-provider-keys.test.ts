@@ -73,6 +73,12 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('muse-code')).not.toContain('zai');
   expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
   expect(usable('codex')).not.toContain('zai');
+  // The same holds for the gateways: only the ones that document the Responses API.
+  const responses = ['bynara', 'apmix', 'deeprelay', 'unorouter', 'anyrouter'];
+  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim'];
+  expect(usable('codex')).toEqual(expect.arrayContaining(responses));
+  for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
+  expect(usable('opencode')).toEqual(expect.arrayContaining([...responses, ...chatOnly]));
   for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }

@@ -65,7 +65,9 @@ describe('provider icon catalog', () => {
       'moonshot',
       'kimi-coding',
       'alibaba',
+      'shisa',
     ]);
+    expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);

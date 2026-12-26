@@ -8,36 +8,20 @@
  *
  * Data only: no Vite or DOM imports, so the generator script and tests can load it under plain Bun.
  */
+import type { IconManifestEntry } from './entry';
+import { GATEWAY_ICONS } from './gateway-icons';
 import {
   ACP_REGISTRY,
   BLACKBOX_SITE,
   FX_SITE,
-  type IconUpstream,
+  JOUZU,
   LOBE_ICONS,
   ORCA,
   PERCH_SITE,
 } from './upstreams';
 
+export type { IconManifestEntry } from './entry';
 export * from './upstreams';
-
-export interface IconManifestEntry {
-  /** `BUILTIN_PROVIDERS` provider id or `BUILTIN_HARNESS_MANIFESTS` harness id. */
-  readonly id: string;
-  readonly kind: 'provider' | 'harness';
-  /** Monochrome `currentColor` SVG file name in this directory. */
-  readonly file: string;
-  /** Optional full-colour SVG file name in this directory (same upstream as `file`). */
-  readonly colorFile?: string;
-  /** Display name. */
-  readonly label: string;
-  /** Monochrome `#rrggbb` brand tint. */
-  readonly tint: string;
-  /** Trademark owner listed in `PROVENANCE.md`'s trademark notice. */
-  readonly owner: string;
-  readonly upstream: IconUpstream;
-  /** Harness only: short ids (composer shorthands) that resolve to this entry. */
-  readonly aliases?: readonly string[];
-}
 
 /** Ordered: providers in `BUILTIN_PROVIDERS` order, then harnesses. Catalog key order follows this list. */
 export const ICON_MANIFEST: readonly IconManifestEntry[] = [
@@ -306,6 +290,7 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'Autohand AI',
     upstream: ACP_REGISTRY,
   },
+  ...GATEWAY_ICONS,
   {
     id: 'bedrock',
     kind: 'provider',
@@ -731,6 +716,16 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     tint: '#22c55e',
     owner: 'Stakpak',
     upstream: ACP_REGISTRY,
+  },
+  {
+    id: 'jouzu',
+    kind: 'harness',
+    file: 'jouzu.svg',
+    label: 'Jouzu',
+    tint: '#22d3ee',
+    owner: 'Shisa AI',
+    upstream: JOUZU,
+    aliases: ['jz'],
   },
 ];
 
