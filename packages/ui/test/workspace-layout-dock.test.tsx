@@ -111,7 +111,7 @@ test('switching projects restores their own split tab, openness, ratio and left 
   expect(view.getByRole('complementary', { name: 'Git' })).toBeTruthy();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
   fireEvent.click(button('Open Split Pane'));
-  fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+  fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
   // The browser pane is a lazy import: wait for it instead of reading it synchronously after the click.
   expect(
     await view.findByLabelText('Isolated Browser Preview', {}, { timeout: 5000 }),
@@ -175,7 +175,7 @@ test('Git round-trips between docks with the same panel session', async () => {
 
   // Git is off the rail: open it from the right-pane launcher, then dock it left and back.
   click('Open Split Pane');
-  fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
+  fireEvent.click(view.getByRole('button', { name: /^Changes — / }));
   await view.findByRole('button', { name: 'More options' });
   selectProject(view, 'b');
   await waitFor(
@@ -238,7 +238,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
       visibility.length = 0;
     };
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
-    fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await expectVisibility(uncovered);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
     expect(view.getByRole('separator', { name: 'Resize split pane' })).toBeTruthy();

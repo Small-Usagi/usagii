@@ -474,7 +474,7 @@ describe('AppShell views', () => {
       fireEvent.click(settingsButton);
 
       fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
-      fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+      fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
       const host = view.container.querySelector('[data-right-split-host="true"]') as HTMLElement;
       expect(await within(host).findByRole('tab', { name: 'example.test' })).toBeTruthy();
       expect(preview.calls.filter(({ cmd }) => cmd === 'tab_open')).toEqual([
@@ -583,7 +583,7 @@ describe('AppShell views', () => {
 
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
@@ -624,7 +624,7 @@ describe('AppShell views', () => {
     expect(panesBtn).not.toBeNull();
     if (panesBtn) fireEvent.click(panesBtn);
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
