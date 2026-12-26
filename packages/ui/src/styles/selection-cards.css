@@ -729,10 +729,6 @@ a.ura-action-card-open {
   background: var(--ura-bg-elevated);
 }
 
-.ura-action-grid-tall .ura-action-card-footer {
-  font-family: var(--ura-font-code);
-}
-
 /* Pure brand-color marks with no colored background box or border. */
 .ura-provider-logo,
 .ura-provider-plug {
@@ -1171,7 +1167,6 @@ a.ura-action-card-open {
 }
 
 .ura-action-grid-tall .ura-choice-card-description {
-  font-family: var(--ura-font-code);
   line-height: 1.3;
 }
 

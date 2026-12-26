@@ -678,8 +678,8 @@
   justify-content: space-between;
 }
 
-/* The extra class outranks the tall grid's own rule in selection-cards.css, which loads later. */
-.ura-set-cards:not(.ura-set-int) .ura-choice-card-text {
+/* The grid's class outranks the tall grid's own rule in selection-cards.css, which loads later. */
+.ura-set-cards .ura-action-grid .ura-choice-card-text {
   flex: none;
   max-width: 100%;
 }
