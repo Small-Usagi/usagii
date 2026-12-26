@@ -37,7 +37,6 @@ import {
   EmbeddedSectionContext,
 } from '../../primitives/inline-block/EmbeddedSection';
 import { filterNonNull } from './css-sanitizer';
-import { createFrameWrite } from './frame-write';
 import { GenUiArchitectureStack } from './GenUiArchitectureStack';
 import { GenUiChart } from './GenUiChart';
 import { GenUiChoice } from './GenUiChoice';
@@ -979,7 +978,6 @@ export const OpenUiSliderComponent = defineComponent({
     const formatted = () =>
       ctx.props.unit ? `${currentValue()} ${ctx.props.unit}` : String(currentValue());
     const parts = () => splitSliderLabel(ctx.props.label ?? '');
-    const write = createFrameWrite((next: number) => field().setValue(next));
     return (
       <RangeSlider
         min={ctx.props.min ?? 0}
@@ -990,7 +988,7 @@ export const OpenUiSliderComponent = defineComponent({
         hint={parts().hint}
         ariaLabel={ctx.props.label ?? 'Slider'}
         valueText={formatted()}
-        onChange={write}
+        onChange={(next) => field().setValue(next)}
       />
     );
   },

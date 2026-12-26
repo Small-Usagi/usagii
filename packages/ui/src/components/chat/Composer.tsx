@@ -1520,7 +1520,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
-          argHint={slashArgumentHint(slashRegistry(), commandText(), argsCommand() !== null)}
+          argHint={slashArgumentHint(slashRegistry(), draft().parts, argsCommand() !== null)}
           onUnwrapMention={unwrapMention}
           onOpenAnnotation={setOpenAnnotation}
           onOpenMention={(partId, anchor) => {

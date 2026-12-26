@@ -208,3 +208,30 @@ test('a model with fewer levels gets only those stops', () => {
   ]);
   expect(ui.getByRole('slider').getAttribute('aria-valuemax')).toBe('1');
 });
+
+test('a model with one level gets one stop, at the far end', () => {
+  const [value, setValue] = createSignal<Level>(undefined);
+  const ui = render(() => (
+    <EffortPopover open levels={['high']} value={value()} onChange={setValue} onClose={() => {}} />
+  ));
+  expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['High']);
+  const slider = ui.getByRole('slider');
+  expect(slider.getAttribute('data-unset')).toBe('true');
+  fireEvent.click(slider, { clientX: 10 });
+  expect(value()).toBe('high');
+  expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('1');
+});
+
+test('the click that ends a drag from the thumb does not pick a second stop', () => {
+  const [value, setValue] = createSignal<Level>('medium');
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
+  const slider = ui.getByRole('slider', { name: 'Effort' });
+  slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
+  const thumb = slider.querySelector<HTMLElement>('.ura-effort-thumb')!;
+  fireEvent.pointerDown(thumb, { button: 0, clientX: 50, pointerId: 4 });
+  // Not far enough to break away from Medium.
+  fireEvent.pointerMove(slider, { clientX: 76, pointerId: 4 });
+  fireEvent.pointerUp(slider, { pointerId: 4 });
+  fireEvent.click(slider, { clientX: 76 });
+  expect(value()).toBe('medium');
+});

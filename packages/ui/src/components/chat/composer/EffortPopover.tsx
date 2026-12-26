@@ -107,7 +107,9 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
             <button
               type="button"
               class="ura-effort-tick"
-              style={{ '--ura-effort-dot': stop() / (levels().length - 1) }}
+              style={{
+                '--ura-effort-dot': levels().length > 1 ? stop() / (levels().length - 1) : 1,
+              }}
               aria-label={t(effortMeta(id).labelKey)}
               aria-current={id === shown() ? 'true' : 'false'}
               onClick={() => pick(id)}

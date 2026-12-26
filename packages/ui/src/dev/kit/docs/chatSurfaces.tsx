@@ -1,4 +1,4 @@
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, flush } from 'solid-js';
 import { EffortDial } from '../../../components/chat/composer/EffortDial';
 import { EffortPanel } from '../../../components/chat/composer/EffortPopover';
 import { Button, ChatBubble, motionAnimate } from '../../../primitives';
@@ -80,6 +80,8 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
         if (!frame || !box) return;
         const from = box.offsetHeight;
         setLines(next);
+        // Solid queues the DOM update; flush it so the second read sees the new height.
+        flush();
         const to = box.offsetHeight;
         if (from !== to) {
           motionAnimate(frame, { height: [`${from}px`, `${to}px`] }, { duration: 0.18 });

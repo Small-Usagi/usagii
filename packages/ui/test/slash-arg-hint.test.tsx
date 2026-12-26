@@ -38,6 +38,12 @@ describe('slash command argument hints', () => {
     const r = registry();
     expect(slashArgumentHint(r, '/review:pr', false)).toBe(' <number> [focus]');
     expect(slashArgumentHint(r, '/review:pr ', false)).toBe('<number> [focus]');
+    // A newline means the draft is past the command line: no hint.
+    expect(slashArgumentHint(r, '/review:pr\n', false)).toBeUndefined();
+    // The composer passes its draft parts as typed, untrimmed.
+    expect(slashArgumentHint(r, [{ kind: 'text', text: '/review:pr ' }], false)).toBe(
+      '<number> [focus]',
+    );
     expect(slashArgumentHint(r, '/review:pr 12', false)).toBe(' [focus]');
     expect(slashArgumentHint(r, '/review:pr 12 tests', false)).toBeUndefined();
     // The open arguments bar already shows the fields; commands without arguments get nothing.

@@ -815,7 +815,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       class="ura-cmp-picker"
       focusFirst={() => {
         if (filter) filter.focus();
-        else list?.querySelector<HTMLElement>('.ura-cmp-no-harness button')?.focus();
+        // With no harness and no Settings button, the list itself (tabindex -1) takes focus.
+        else (list?.querySelector<HTMLElement>('.ura-cmp-no-harness button') ?? list)?.focus();
       }}
     >
       <div class="ura-cmp-header">

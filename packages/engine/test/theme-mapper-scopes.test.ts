@@ -225,6 +225,16 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     }
   });
 
+  test('a transparent canvas is resolved over white before chat block colours are flattened', () => {
+    const result = mapVsCodeColorsToTokens('vs', {
+      'editor.background': '#00000000',
+      'editor.foreground': '#202020',
+      'list.hoverBackground': '#FF000000',
+    });
+    // The fully transparent hover sits on the white the canvas resolves to, not on black.
+    expect(result.tokens['--ura-bg-subtle']).toBe('#FFFFFF');
+  });
+
   test('reports failingAaPairs when mapped colors fail WCAG 2.1 AA contrast (R16)', () => {
     const result = mapVsCodeColorsToTokens('vs-dark', {
       'editor.background': '#1E1E1E',

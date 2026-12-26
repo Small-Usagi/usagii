@@ -19,10 +19,10 @@ export const EFFORT_SLIDER_LEVELS = EFFORT_LEVELS.filter((level) => level.id !==
 const isLevelId = (id: string | undefined): id is EffortLevelId =>
   id !== undefined && (EFFORT_LEVEL_IDS as readonly string[]).includes(id) && id !== 'default';
 
-/** The levels shown on the slider: the ones given that the app knows, or all five. */
+/** The levels shown on the slider: the ones given that the app knows (even one), or all five. */
 export function sliderLevels(levels: readonly string[]): readonly EffortLevelId[] {
   const known = levels.filter(isLevelId);
-  return known.length >= 2 ? known : EFFORT_SLIDER_LEVELS.map((level) => level.id);
+  return known.length > 0 ? known : EFFORT_SLIDER_LEVELS.map((level) => level.id);
 }
 
 /** A known default only counts when it is one of the slider's levels. */

@@ -122,12 +122,14 @@ const THUMB_STYLE = flatPillThumbStyle(
  * - Magnetic tug changes thumb width and horizontal offset without changing height.
  * - While `unsetLabel` is set, a full-width pill (`unsetHint`) stands in for the thumb and fill.
  * - The thumb and fill spring to committed values from their current visual state; reduced motion settles instantly.
- * - Generalized for any `options.length >= 2` with zero domain imports.
+ * - Generalized for any `options.length >= 1` (one option sits at the far end) with zero domain imports.
  * @consumers Reasoning effort (`Ctrl+T`), temperature/verbosity controls, settings forms
  */
 export function DetentSlider(props: DetentSliderProps): JSX.Element {
-  const count = () => Math.max(2, props.options.length);
+  const count = () => Math.max(1, props.options.length);
   const maxIndex = () => count() - 1;
+  // With one option its stop sits at the far end, so the fill reads as that option taken.
+  const fraction = (i: number): number => (maxIndex() > 0 ? i / maxIndex() : 1);
   const index = () => clampDetentIndex(props.value, count());
   const activeOption = () => props.options[index()];
   const [drag, setDrag] = createSignal<DetentMagneticDragState>();
@@ -172,14 +174,14 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const handlePointerDown: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
     if (props.disabled || event.button !== 0 || pointer !== undefined) return;
     event.currentTarget.focus();
-    pressed = false;
+    // The click that ends this press (on the root, which holds the capture) must not pick again.
+    pressed = true;
     pointer = event.pointerId;
     event.currentTarget.setPointerCapture?.(pointer);
     clearSnapLatch();
     let start = index();
     if (event.target !== thumb || props.unsetLabel !== undefined) {
       start = nearestDetentIndex(pointerPct(event.clientX, event.currentTarget), count());
-      pressed = true;
       latchSnapGlide();
       commitIndex(start);
     }
@@ -269,7 +271,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
               <span
                 class="ura-effort-detent"
                 data-passed={i() <= index() && props.unsetLabel === undefined ? 'true' : 'false'}
-                style={{ '--ura-effort-dot': i() / maxIndex() }}
+                style={{ '--ura-effort-dot': fraction(i()) }}
               />
             )}
           </For>
@@ -295,7 +297,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const position = () => {
     const state = drag();
-    return (state?.index ?? index()) / maxIndex() + (state?.tug ?? 0);
+    return fraction(state?.index ?? index()) + (maxIndex() > 0 ? (state?.tug ?? 0) : 0);
   };
   const widthRatio = () => drag()?.widthRatio ?? 1;
 

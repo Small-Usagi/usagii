@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createUniqueId, Show } from 'solid-js';
+import { createEffect, createUniqueId, Show } from 'solid-js';
 import {
   createFormatForAria,
   createFormatForDisplay,
@@ -69,6 +69,16 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
   };
   const modelTooltip = () => modelName() ?? t('chat.composer.model.label');
   const meta = () => effortMeta(effortIdAt(props.effort));
+  // A picked level the current model doesn't take is dropped (back to Default), so the popover never
+  // shows Auto while that level would still be sent with the next turn.
+  createEffect(
+    () => [props.effortLevels, props.effort] as const,
+    ([levels, effort]) => {
+      if (levels && levels.length > 0 && effort > 0 && !levels.includes(effortIdAt(effort))) {
+        props.onEffortChange(0);
+      }
+    },
+  );
   const effortOff = () => props.effortDisabled === true || props.disabled === true;
   const shortcut = () => props.effortShortcut !== false && !effortOff();
   const openEffort = () => props.effortOpen && !effortOff();

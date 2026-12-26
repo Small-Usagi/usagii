@@ -105,7 +105,10 @@ export function SlashCommandMenu(props: SlashCommandMenuProps): JSX.Element {
                     {highlighted(match.entry.command, match.highlight)}
                   </span>
                   <Show when={match.entry.argumentsSchema?.length}>
-                    <span class="ura-slash-args">
+                    <span
+                      class="ura-slash-args"
+                      title={formatSlashArguments(match.entry.argumentsSchema ?? [])}
+                    >
                       {formatSlashArguments(match.entry.argumentsSchema ?? [])}
                     </span>
                   </Show>
