@@ -1,20 +1,29 @@
 import { type Component, createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL } from '../lib/sync-signal';
 
+/** Every inline block kind the app registers itself, plus reserved ones; see `BUILT_IN_PANE_KINDS`. */
+export const BUILT_IN_INLINE_BLOCK_KINDS = [
+  'reasoning-pill',
+  'subagent-card',
+  'inline-diff',
+  'git-graph',
+  'inline_question',
+  'approval-gate',
+  'auto-verify-receipt',
+  'ephemeral-secret',
+  'jit-tool-install',
+  'jit_install',
+  'mcp-ui',
+  'genui-block',
+  'inline_script_run',
+  'inline_shell_run',
+] as const;
+
+/** An inline block kind the app registers itself. */
+export type BuiltInInlineBlockKind = (typeof BUILT_IN_INLINE_BLOCK_KINDS)[number];
+
 /** Stream-embedded inline card block kinds (including SEP-1865 `ui://` MCP App resources). */
-export type InlineBlockKind =
-  | 'reasoning-pill'
-  | 'subagent-card'
-  | 'inline-diff'
-  | 'inline_question'
-  | 'approval-gate'
-  | 'ephemeral-secret'
-  | 'jit-tool-install'
-  | 'jit_install'
-  | 'mcp-ui'
-  | 'genui-block'
-  | 'inline_script_run'
-  | (string & {});
+export type InlineBlockKind = BuiltInInlineBlockKind | (string & {});
 
 /** Props passed to every component mounted inside `<InlineBlockHost />`. */
 export interface InlineBlockComponentProps<TPayload = unknown> {

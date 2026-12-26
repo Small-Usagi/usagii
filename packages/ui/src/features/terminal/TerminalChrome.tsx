@@ -13,7 +13,7 @@ import {
   SquareTerminal,
   Trash2,
 } from '../../primitives/icon';
-import type { TerminalProfileRegistry } from '../../registries/terminalProfileRegistry';
+import type { TerminalProfileRegistry } from '../../registries';
 import type { TerminalSessions } from './terminalSessions';
 
 // Terminal chrome lives apart from `TerminalView` so the shell can render the header actions and the
