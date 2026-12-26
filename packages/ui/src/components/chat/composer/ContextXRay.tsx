@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
+import { StackedProgressBar, type StackedProgressSegment } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls/IconButton';
 import { Badge } from '../../../primitives/display/Badge';
-import { StackedProgressBar } from '../../../primitives/display/ProgressBar';
 import { AiContentGenerator, ExpandParagraph, ListCollapse } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
@@ -108,11 +108,13 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
       </div>
       <StackedProgressBar
         ariaLabel={t('chat.composer.xray.usedPct', { pct: usedPct() })}
-        segments={CATEGORIES.map(({ id, color }) => ({
-          id,
-          color,
-          value: share(Math.max(0, props.counts[id])),
-        }))}
+        segments={CATEGORIES.map(
+          ({ id, color }): StackedProgressSegment => ({
+            id,
+            color,
+            value: share(Math.max(0, props.counts[id])),
+          }),
+        )}
       />
       <ul class="ura-xray-rows">
         <For each={CATEGORIES}>
