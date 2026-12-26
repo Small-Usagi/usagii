@@ -251,31 +251,31 @@
 
 /* Icon-only buttons also grow their icon on hover. */
 [data-press-mode="glyph"] {
-  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-hover-scale: 1.0625;
 }
 
 [data-press-mode="glyph"][data-icon-size="12"] {
-  --ura-glyph-hover-scale: 1.1667;
+  --ura-glyph-hover-scale: 1.0833;
 }
 
 [data-press-mode="glyph"][data-icon-size="14"] {
-  --ura-glyph-hover-scale: 1.1428;
+  --ura-glyph-hover-scale: 1.0714;
 }
 
 [data-press-mode="glyph"][data-icon-size="16"] {
-  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-hover-scale: 1.0625;
 }
 
 [data-press-mode="glyph"][data-icon-size="18"] {
-  --ura-glyph-hover-scale: 1.1111;
+  --ura-glyph-hover-scale: 1.0556;
 }
 
 [data-press-mode="glyph"][data-icon-size="20"] {
-  --ura-glyph-hover-scale: 1.1;
+  --ura-glyph-hover-scale: 1.05;
 }
 
 [data-press-mode="glyph"][data-icon-size="24"] {
-  --ura-glyph-hover-scale: 1.0833;
+  --ura-glyph-hover-scale: 1.0417;
 }
 
 [data-press-mode="glyph"] .ura-icon-glyph {

@@ -152,6 +152,25 @@ describe('Button primitive', () => {
     expect(queryByTestId('icon')).not.toBeNull();
   });
 
+  test('a labeled button presses its icons and label as one group', () => {
+    const { getByRole } = render(() => (
+      <Button
+        leadingIcon={<svg data-testid="lead" aria-hidden="true" />}
+        trailingIcon={<svg data-testid="trail" aria-hidden="true" />}
+      >
+        Commit
+      </Button>
+    ));
+    const button = getByRole('button', { name: 'Commit' });
+    const groups = button.querySelectorAll('.ura-btn-content');
+    // One group shrinks toward the button's middle, so the icons move with the label.
+    expect(groups).toHaveLength(1);
+    const group = groups[0] as HTMLElement;
+    expect(group.querySelector('[data-testid="lead"]')).not.toBeNull();
+    expect(group.querySelector('[data-testid="trail"]')).not.toBeNull();
+    expect(group.textContent).toContain('Commit');
+  });
+
   test('localizes loading status fallback via locale prop and PrimitiveI18nProvider', () => {
     const { getByRole, unmount } = render(() => (
       <Button loading locale="ja">

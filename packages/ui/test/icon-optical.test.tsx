@@ -279,7 +279,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
     expect(indexCss).toMatch(
       /\[data-press-mode="glyph"\]:not\(:disabled\):not\(\s*\[aria-disabled="true"\]\s*\):not\(\s*\[data-loading="true"\]\s*\):hover/,
     );
-    expect(indexCss).toContain('--ura-glyph-hover-scale: 1.1111;');
+    expect(indexCss).toContain('--ura-glyph-hover-scale: 1.0556;');
     // One press for labeled and icon-only buttons; no separate icon shrink.
     expect(indexCss).toMatch(
       /:is\(\[data-press-mode="surface"\], \[data-press-mode="glyph"\]\)[^{]*:active\s*> :is\(\.ura-btn-visual, \.ura-btn-content\) \{\s*transform: translate3d\(0, 0, 0\) scale\(0\.95\)/,
