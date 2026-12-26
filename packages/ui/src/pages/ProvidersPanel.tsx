@@ -7,7 +7,7 @@ import {
   type ModelModality,
   type ModelRouteRecord,
   matchesProviderSearch,
-  OPENROUTER_BASE_URLS,
+  openRouterBaseUrl,
   ownHarnessForSubscription,
   POPULAR_PROVIDER_IDS,
   type ProviderApiStyle,
@@ -31,11 +31,8 @@ import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
+import { Button, Input, SegmentedControl, Select } from '../primitives';
 import { ActionCardGrid, type ActionCardItem, InlineAlert } from '../primitives/controls';
-import { Button } from '../primitives/controls/Button';
-import { Input } from '../primitives/controls/Input';
-import { SegmentedControl } from '../primitives/controls/SegmentedControl';
-import { Select } from '../primitives/controls/Select';
 import { Switch } from '../primitives/controls/Switch';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
@@ -994,9 +991,7 @@ function ProviderDetail(
   const isCustom = () => provider()?.kind === 'custom';
   const isOpenRouter = () => provider()?.providerId === 'openrouter';
   const effectiveStyleOf = (record: ProviderRecord): ProviderApiStyle =>
-    record.compatibility === 'anthropic' || record.apiStyle === 'anthropic'
-      ? 'anthropic'
-      : 'openai';
+    record.compatibility === 'anthropic' ? 'anthropic' : record.apiStyle;
 
   const [nameDraft, setNameDraft] = createSignal(initialRecord?.displayName ?? '');
   const [urlDraft, setUrlDraft] = createSignal(initialRecord?.baseUrl ?? '');
@@ -1272,7 +1267,7 @@ function ProviderDetail(
 
       if (needsUpsert) {
         const nextStyle = styleDraft();
-        const nextUrl = isOpenRouter() ? OPENROUTER_BASE_URLS[nextStyle] : urlDraft().trim();
+        const nextUrl = isOpenRouter() ? openRouterBaseUrl(nextStyle) : urlDraft().trim();
         const activeOpts = installedHarnessOptions(props, t, nextStyle);
         const validBindings = bindingsDraft().filter((id) => activeOpts.some((o) => o.id === id));
         const finalBindings =

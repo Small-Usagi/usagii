@@ -3,20 +3,22 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { createI18n, translate } from '../src/i18n/catalog';
 import type { SupportedLocale } from '../src/i18n/types';
-import { Button } from '../src/primitives/controls/Button';
-import { Checkbox } from '../src/primitives/controls/Checkbox';
-import { Input } from '../src/primitives/controls/Input';
-import { SegmentedControl } from '../src/primitives/controls/SegmentedControl';
-import { Select } from '../src/primitives/controls/Select';
-import { Switch } from '../src/primitives/controls/Switch';
-import { Badge } from '../src/primitives/display/Badge';
-import { List } from '../src/primitives/display/List';
-import { Menu } from '../src/primitives/overlay/Menu';
-import { Sheet } from '../src/primitives/overlay/Sheet';
-import { Tooltip } from '../src/primitives/overlay/Tooltip';
-import { PrimitiveI18nProvider } from '../src/primitives/shared';
-import { Tabs } from '../src/primitives/tabs/Tabs';
-import { VirtualList } from '../src/primitives/virtual/VirtualList';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Input,
+  List,
+  Menu,
+  PrimitiveI18nProvider,
+  SegmentedControl,
+  Select,
+  Sheet,
+  Switch,
+  Tabs,
+  Tooltip,
+  VirtualList,
+} from '../src/primitives';
 
 const EXPECTED_EXPORTS = [
   Button,

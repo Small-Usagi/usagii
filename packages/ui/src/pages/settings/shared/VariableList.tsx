@@ -2,13 +2,11 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
+import { Button, Input, usePrimitiveTranslate } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls';
-import { Button } from '../../../primitives/controls/Button';
-import { Input } from '../../../primitives/controls/Input';
 import { PropertyRow } from '../../../primitives/form';
 import { Code, Plus, X } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from './SettingsRows';
 
 const ENV_ERRORS: Readonly<Record<string, CatalogKey>> = {

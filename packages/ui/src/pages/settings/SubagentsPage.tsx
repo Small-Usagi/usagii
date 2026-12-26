@@ -28,13 +28,16 @@ import type { CatalogKey } from '../../i18n/types';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
 import { isBuiltInSubagentProfileId } from '../../lib/subagent-settings';
+import {
+  Button,
+  SegmentedControl,
+  Select,
+  Switch,
+  Textarea,
+  usePrimitiveTranslate,
+} from '../../primitives';
 import { IconButton, NumberStepper } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
 import { DashedAddButton } from '../../primitives/controls/DashedAddButton';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
-import { Select } from '../../primitives/controls/Select';
-import { Switch } from '../../primitives/controls/Switch';
-import { Textarea } from '../../primitives/controls/Textarea';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
@@ -59,7 +62,6 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { ReorderList } from '../../primitives/reorder';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import {
   firstHarnessModel,

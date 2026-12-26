@@ -2,7 +2,7 @@ import type { AppearanceSettings } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { appearanceErrorKey } from '../i18n/appearance-error';
 import type { AppearanceSession } from '../lib/appearance-session';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../primitives';
 
 /** What an operation is shown under: the setting it saves, or one of the theme tools. */
 export type AppearanceField = keyof AppearanceSettings | 'import' | 'scan';

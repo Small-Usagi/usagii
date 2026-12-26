@@ -58,6 +58,7 @@ import {
   ModalHost,
   PaneContainer,
   PRIMARY_PANE_POLICY,
+  PrimitiveI18nProvider,
   RightSplitHost,
   SecondaryDrawerHost,
   WorkspaceDragOverlay,
@@ -65,7 +66,7 @@ import {
 } from './primitives';
 import { HotkeysProvider } from './primitives/hotkeys';
 import { CollapsePane, Columns2, ExpandPane, PanelLeft } from './primitives/icon';
-import { GlobalGlassTooltip, PrimitiveI18nProvider } from './primitives/shared';
+import { GlobalGlassTooltip } from './primitives/shared';
 import { appHotkeys } from './registries/appHotkeys';
 import type { MediaQueryPort } from './theme/media-queries';
 

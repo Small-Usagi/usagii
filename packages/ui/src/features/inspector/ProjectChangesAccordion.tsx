@@ -4,7 +4,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { cn } from '../../lib/cn';
 import { insertTextAt } from '../../lib/ordered-draft';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { Button } from '../../primitives/controls/Button';
+import { Button } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { ChevronRight, FileTypeIcon } from '../../primitives/icon';

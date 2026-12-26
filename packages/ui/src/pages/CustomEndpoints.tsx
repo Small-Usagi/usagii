@@ -11,12 +11,9 @@ import {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show } from 'solid-js';
 import { HarnessLogo } from '../lib/HarnessLogo';
+import { Badge, Button, Input, Select } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
-import { Button } from '../primitives/controls/Button';
-import { Input } from '../primitives/controls/Input';
-import { Select } from '../primitives/controls/Select';
 import { Switch } from '../primitives/controls/Switch';
-import { Badge } from '../primitives/display/Badge';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {

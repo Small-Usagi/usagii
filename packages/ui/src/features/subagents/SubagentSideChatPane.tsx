@@ -7,8 +7,7 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
-import { Button } from '../../primitives/controls/Button';
-import { Input } from '../../primitives/controls/Input';
+import { Button, Input } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Bot, BrainIcon, Lock, Plus, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';

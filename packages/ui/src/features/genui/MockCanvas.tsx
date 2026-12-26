@@ -25,10 +25,9 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Button } from '../../primitives/controls/Button';
+import { Badge, Button } from '../../primitives';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { DeviceViewport } from '../../primitives/display';
-import { Badge } from '../../primitives/display/Badge';
 import { Monitor, ShieldAlert, Smartphone } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 

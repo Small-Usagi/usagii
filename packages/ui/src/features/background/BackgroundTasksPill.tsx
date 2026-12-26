@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { FloatingScrollbar } from '../../primitives';
 import { Button } from '../../primitives/controls/Button';
-import { FloatingScrollbar } from '../../primitives/controls/FloatingScrollbar';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import {
@@ -15,7 +15,8 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion/Collapse';
 import { GlassPopover } from '../../primitives/overlay';
-import { ErrorIcon, usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
+import { ErrorIcon } from '../../primitives/shared-icons';
 import { formatSubagentElapsed } from '../subagents';
 
 /** Where a shell command left running in the background stands. */

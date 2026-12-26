@@ -3,12 +3,12 @@ import { createEffect, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
 import {
-  CloseIcon,
   createPrimitiveId,
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
 } from '../shared';
+import { CloseIcon } from '../shared-icons';
 
 /**
  * Props for {@link Sheet}.

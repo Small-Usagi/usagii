@@ -2,7 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote, SpinnerIcon } from '../shared';
+import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
+import { SpinnerIcon } from '../shared-icons';
 
 /**
  * Visual variant of {@link Button}.

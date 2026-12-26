@@ -14,10 +14,9 @@ import {
 } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import { useProfiles } from '../../lib/profile-session';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
 import { ChevronRight } from '../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { HarnessRow } from './HarnessesPage';
 import { SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';

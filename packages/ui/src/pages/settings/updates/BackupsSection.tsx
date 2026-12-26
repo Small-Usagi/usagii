@@ -6,9 +6,8 @@ import { useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../../lib/file-picker';
 import { formatSize, formatWhen } from '../../../lib/update-status';
+import { Button, SegmentedControl, usePrimitiveTranslate } from '../../../primitives';
 import { IconButton, NumberStepper } from '../../../primitives/controls';
-import { Button } from '../../../primitives/controls/Button';
-import { SegmentedControl } from '../../../primitives/controls/SegmentedControl';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Archive,
@@ -20,7 +19,6 @@ import {
   Trash2,
   X,
 } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { rowIcon } from '../shared/SettingsRows';
 
 const DAYS = 14;

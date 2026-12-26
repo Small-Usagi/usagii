@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import { Badge } from '../../primitives/display/Badge';
+import { Badge } from '../../primitives';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { ShimmerText } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';

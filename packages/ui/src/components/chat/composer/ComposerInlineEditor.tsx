@@ -3,7 +3,7 @@ import { annotationLabel } from '@usagii/shared';
 import { createEffect, For, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
 import { isGithubMention, removePart, replaceDraftParts } from '../../../lib/ordered-draft';
-import { FloatingScrollbar } from '../../../primitives/controls/FloatingScrollbar';
+import { FloatingScrollbar } from '../../../primitives';
 import { Globe, Image, X } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { REFERENCE_ICONS, referenceIcon, referenceKindLabel } from '../reference-kinds';

@@ -5,8 +5,7 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import { type AboutDetails, detailsOf, REPO, reportUrl } from '../../lib/report-link';
 import { createUpdateStatus } from '../../lib/update-status';
-import { AppWordmark, MoonProgress } from '../../primitives';
-import { Button } from '../../primitives/controls/Button';
+import { AppWordmark, Button, MoonProgress, usePrimitiveTranslate } from '../../primitives';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,7 +19,6 @@ import {
   Globe,
   WindowsLogo,
 } from '../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface AboutPageProps {
   readonly onOpenUpdates: () => void;

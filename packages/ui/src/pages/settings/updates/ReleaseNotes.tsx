@@ -3,8 +3,7 @@ import type { UpdateNote, UpdateRelease } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../../i18n/types';
 import { formatDate } from '../../../lib/update-status';
-import { Button } from '../../../primitives/controls/Button';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { Button, usePrimitiveTranslate } from '../../../primitives';
 
 const KINDS = [
   ['added', 'updates.log.new'],

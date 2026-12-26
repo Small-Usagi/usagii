@@ -10,10 +10,11 @@ import type { SupportedLocale } from '../i18n/types';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
+import { Button } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
-import { Button } from '../primitives/controls/Button';
 import { Check, Download, Lock, Plus } from '../primitives/icon';
-import { SpinnerIcon, usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../primitives/shared';
+import { SpinnerIcon } from '../primitives/shared-icons';
 
 export interface PlanHarnessPickerProps {
   readonly session: ProviderSession;

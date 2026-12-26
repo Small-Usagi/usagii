@@ -1,9 +1,8 @@
 /** A list whose rows open a page of their own, and the heading above it. */
 import type { JSX } from '@solidjs/web';
 import { createEffect, For, onCleanup, Show } from 'solid-js';
-import { Switch } from '../../../primitives/controls/Switch';
+import { Switch, usePrimitiveTranslate } from '../../../primitives';
 import { ChevronRight } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { IndexPageTool, useIndexSubpage } from '../../../primitives/tabs';
 import { type RowGlyph, rowIcon } from './SettingsRows';
 

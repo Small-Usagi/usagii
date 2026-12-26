@@ -14,10 +14,9 @@ import { createMemo, createSignal, For, flush, onCleanup, Show } from 'solid-js'
 import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
 import { USAGII_COMMANDS } from '../../lib/usagii-commands';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
 import { SquareTerminal } from '../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { useLeaveGuard } from '../../primitives/tabs';
 import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';

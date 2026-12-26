@@ -7,7 +7,7 @@ import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { Globe, Plus, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
-import { SpinnerIcon } from '../../primitives/shared';
+import { SpinnerIcon } from '../../primitives/shared-icons';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 

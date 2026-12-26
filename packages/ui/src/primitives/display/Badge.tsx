@@ -2,17 +2,15 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from '../shared';
 import {
   ElevatedIcon,
   ErrorIcon,
   InfoIcon,
   NeutralIcon,
-  PrimitiveErrorNote,
-  PrimitiveStatusNote,
   SuccessIcon,
-  usePrimitiveTranslate,
   WarningIcon,
-} from '../shared';
+} from '../shared-icons';
 import type { SemanticTone } from '../types';
 
 /** Semantic tone variants supported by {@link Badge}. */

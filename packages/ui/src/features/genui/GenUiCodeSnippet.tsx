@@ -1,12 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
+import { Badge, Button } from '../../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
-import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { Badge } from '../../primitives/display/Badge';
 import { Check, Copy, TextWrap } from '../../primitives/icon';
 import { FileTypeIcon } from '../../primitives/icon/FileTypeIcon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';

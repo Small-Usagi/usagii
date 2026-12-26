@@ -26,7 +26,7 @@ describe('one primitives layer', () => {
 
   test('no source or test file imports from components/primitives', () => {
     const offenders: string[] = [];
-    const spec = /(?:from|import\(|module\()\s*'([^']+)'/g;
+    const spec = /(?:from|import|import\(|module\()\s*['"]([^'"]+)['"]/g;
     for (const file of [
       ...sourceFiles(join(UI_ROOT, 'src')),
       ...sourceFiles(join(UI_ROOT, 'test')),

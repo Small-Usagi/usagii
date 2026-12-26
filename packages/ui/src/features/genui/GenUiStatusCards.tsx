@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import { sanitizeExternalHref } from '../../lib/markdown';
-import { Badge } from '../../primitives/display/Badge';
+import { Badge } from '../../primitives';
 import { ExternalLink } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { type GenUiVisualTone, toGenUiBadgeTone } from './GenUiArchitectureStack';

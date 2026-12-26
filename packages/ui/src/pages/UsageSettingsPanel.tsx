@@ -8,8 +8,7 @@ import type {
   UsageRailSettingsError,
   UsageRailSettingsStore,
 } from '../lib/usage-rail-settings';
-import { Switch } from '../primitives/controls/Switch';
-import { Badge } from '../primitives/display/Badge';
+import { Badge, Switch } from '../primitives';
 import { PropertyGroup, PropertyRow } from '../primitives/form';
 import { ReorderList } from '../primitives/reorder';
 import { PrimitiveErrorNote, PrimitiveStatusNote } from '../primitives/shared';

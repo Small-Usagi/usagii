@@ -160,7 +160,7 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         'More tabs than fit; use VerticalTabList.',
       ],
     },
-    importStatement: "import { Tabs } from '../primitives/tabs/Tabs';",
+    importStatement: "import { Tabs } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/tabs/Tabs.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Accessible label for the tablist.' },

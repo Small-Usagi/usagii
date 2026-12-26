@@ -17,16 +17,14 @@ import {
 } from 'solid-js';
 import { isMarkdownFilePath } from '../../lib/syntax-theme';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Badge, Button, SegmentedControl } from '../../primitives';
 import { PierreFileView } from '../../primitives/code';
-import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { SplitMenuButton, type SplitMenuItem } from '../../primitives/controls/SplitMenuButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { UnstyledInput } from '../../primitives/controls/UnstyledInput';
 import { EmptyState } from '../../primitives/display';
-import { Badge } from '../../primitives/display/Badge';
 import {
   ArrowUp,
   ChevronRight,

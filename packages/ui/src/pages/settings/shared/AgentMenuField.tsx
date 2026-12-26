@@ -4,7 +4,7 @@ import type { Agent } from '@usagii/shared';
 import { createMemo } from 'solid-js';
 import { AGENT_TONES } from '../../../components/chat/composer/agent-tones';
 import { IconPillMenu } from '../../../components/chat/composer/IconPillMenu';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives';
 import { RoleGlyph } from './RoleTile';
 
 export function AgentMenuField(props: {

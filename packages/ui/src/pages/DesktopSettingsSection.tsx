@@ -1,12 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import type { DesktopSettings, DesktopSettingsPort } from '../lib/desktop-settings';
+import { Button, Switch, usePrimitiveTranslate } from '../primitives';
 import { InlineAlert } from '../primitives/controls';
-import { Button } from '../primitives/controls/Button';
-import { Switch } from '../primitives/controls/Switch';
 import { PropertyGroup, PropertyIcon, PropertyRow, PropertySection } from '../primitives/form';
 import { DownloadTray, Power } from '../primitives/icon';
-import { usePrimitiveTranslate } from '../primitives/shared';
 
 /**
  * Settings → General → Startup & tray. The host is asked again each time the page opens, because the startup

@@ -4,12 +4,12 @@ import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
 import { isInstantMotion, motionAnimate } from '../motion';
 import {
-  CheckIcon,
   createPrimitiveId,
   PrimitiveErrorNote,
   PrimitiveStatusNote,
   usePrimitiveTranslate,
 } from '../shared';
+import { CheckIcon } from '../shared-icons';
 
 /**
  * Props for {@link Checkbox}.

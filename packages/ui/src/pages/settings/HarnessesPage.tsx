@@ -11,6 +11,7 @@ import {
   type HarnessRosterEntry,
   type ProviderRecord,
   providerBindingsOf,
+  runsOnKeysOnly,
 } from '@usagii/shared';
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from 'solid-js';
 import { SignInNote } from '../../features/profiles/SignInNote';
@@ -21,9 +22,8 @@ import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
+import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
-import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -39,7 +39,6 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
 import { HarnessSetupGuide } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
@@ -108,7 +107,6 @@ function toRow(
   const inWsl = wslOnly && wslVersion !== undefined;
   const installed = own || inWsl || entryInstalled(entry);
   const custom = manifest.harnessId.startsWith('custom:');
-  const usesKeys = manifest.customEndpoint !== undefined && !manifest.models?.length;
   return {
     id: manifest.harnessId,
     name: manifest.displayName,
@@ -117,7 +115,7 @@ function toRow(
     args: manifest.acpArgs.join(' '),
     version: (inWsl ? wslVersion : manifest.certification.verifiedVersion) ?? '',
     custom,
-    usesKeys,
+    usesKeys: runsOnKeysOnly(manifest),
     wslOnly,
     ...(manifest.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
     statusKind: inWsl ? 'ready' : statusKindFor(entry, installed),

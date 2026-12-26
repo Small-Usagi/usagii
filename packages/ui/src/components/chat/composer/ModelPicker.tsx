@@ -9,9 +9,9 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { FloatingScrollbar } from '../../../primitives';
 import { InlineAlert } from '../../../primitives/controls';
 import { Button } from '../../../primitives/controls/Button';
-import { FloatingScrollbar } from '../../../primitives/controls/FloatingScrollbar';
 import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { usePrimitiveTranslate } from '../../../primitives/shared';

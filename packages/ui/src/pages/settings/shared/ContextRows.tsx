@@ -3,9 +3,8 @@ import type { JSX } from '@solidjs/web';
 import type { ContextSettings, HarnessModelChoice, ProviderRecord } from '@usagii/shared';
 import { createMemo, createSignal, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
+import { SegmentedControl, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { NumberStepper } from '../../../primitives/controls';
-import { SegmentedControl } from '../../../primitives/controls/SegmentedControl';
-import { Switch } from '../../../primitives/controls/Switch';
 import { PropertyRow } from '../../../primitives/form';
 import {
   ArrowDataTransferVertical,
@@ -17,7 +16,6 @@ import {
   Sparkles,
 } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import {
   firstHarnessModel,
   HarnessModelField,

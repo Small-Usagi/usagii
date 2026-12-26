@@ -3,10 +3,7 @@ import type { ComputerUseCapability, McpTransport } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../i18n/types';
 import type { ExtensibilitySession } from '../lib/extensibility-session';
-import { Button } from '../primitives/controls/Button';
-import { Input } from '../primitives/controls/Input';
-import { SegmentedControl } from '../primitives/controls/SegmentedControl';
-import { Badge } from '../primitives/display/Badge';
+import { Badge, Button, Input, SegmentedControl } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ExtensionsPanelProps {

@@ -1,21 +1,43 @@
 /** The API format row and the custom endpoint form, also used to add a second account with a vendor. */
 import type { JSX } from '@solidjs/web';
-import type { EndpointModel, ProviderApiStyle, ProviderRecord } from '@usagii/shared';
+import {
+  API_FORMAT_RE,
+  type EndpointModel,
+  type ProviderApiStyle,
+  type ProviderRecord,
+  providerBindingsOf,
+} from '@usagii/shared';
 import { createSignal, createStore, Show, untrack } from 'solid-js';
 import type { ProviderSession } from '../../../lib/provider-session';
-import { Button } from '../../../primitives/controls/Button';
-import { SegmentedControl } from '../../../primitives/controls/SegmentedControl';
+import {
+  Button,
+  type PrimitiveTranslateFn,
+  Select,
+  usePrimitiveTranslate,
+} from '../../../primitives';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { Code, Globe, ListTree, Lock, Pencil } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
-import { endpointError } from '../../CustomEndpoints';
+import { duplicateDisplayName, endpointError } from '../../CustomEndpoints';
 import { FieldRow, isName, rowIcon } from '../shared/SettingsRows';
-import { addressError, keyHarnesses, pathError } from './provider-data';
+import {
+  type Account,
+  accountModels,
+  accountName,
+  addressError,
+  customModelsPath,
+  keyHarnesses,
+  pathError,
+  toEndpointModel,
+} from './provider-data';
 
-export const API_STYLES: readonly { value: ProviderApiStyle; label: string }[] = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'anthropic', label: 'Anthropic' },
-];
+const API_STYLES = ['openai', 'openai-responses', 'anthropic', 'custom'] as const;
+
+/** Bound when no installed harness speaks the format, so the endpoint can be set up first. */
+export const fallbackHarness = (style: ProviderApiStyle): string =>
+  style === 'custom' ? 'pi' : 'opencode';
+
+export const formatNameError = (t: PrimitiveTranslateFn, name: string): string | undefined =>
+  API_FORMAT_RE.test(name) ? undefined : t('providersPage.apiFormat.nameError');
 
 export function ApiFormatRow(props: {
   readonly value: ProviderApiStyle;
@@ -29,13 +51,43 @@ export function ApiFormatRow(props: {
       settingId="providers.apiStyle"
       leading={rowIcon(Code)}
     >
-      <SegmentedControl
-        ariaLabel={t('providersPage.apiFormat.label')}
+      <Select<ProviderApiStyle>
+        label={t('providersPage.apiFormat.label')}
+        hideLabel
         value={props.value}
-        options={API_STYLES}
+        options={API_STYLES.map((value) => ({
+          value,
+          label: t(`providersPage.apiFormat.${value}` as const),
+        }))}
         onChange={(value) => props.onChange(value)}
       />
     </PropertyRow>
+  );
+}
+
+/** The format's name, for an endpoint that speaks none of the usual ones. */
+export function FormatNameRow(props: {
+  readonly value: string;
+  readonly error?: string | undefined;
+  readonly validate?: (value: string) => string | undefined;
+  readonly onSave: (value: string) => void;
+  readonly onDraft?: (value: string) => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <FieldRow
+      label={t('providersPage.apiFormat.name')}
+      description={t('providersPage.apiFormat.nameInfo')}
+      settingId="providers.apiFormatName"
+      glyph={Code}
+      monospace
+      value={props.value}
+      placeholder="google-generative-ai"
+      error={props.error}
+      validate={props.validate}
+      onSave={props.onSave}
+      onDraft={props.onDraft}
+    />
   );
 }
 
@@ -44,6 +96,7 @@ export interface EndpointTemplate {
   readonly name: string;
   readonly baseUrl: string;
   readonly apiStyle: ProviderApiStyle;
+  readonly apiFormat?: string | undefined;
   readonly modelsPath: string;
   readonly models: readonly EndpointModel[];
   readonly harnesses: readonly string[];
@@ -62,13 +115,14 @@ export function EndpointForm(props: {
     name: template?.name ?? '',
     baseUrl: template?.baseUrl ?? '',
     apiStyle: template?.apiStyle ?? ('openai' as ProviderApiStyle),
+    apiFormat: template?.apiFormat ?? '',
     modelsPath: template?.modelsPath ?? '',
     key: '',
   });
   const [tried, setTried] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string>();
-  const put = (key: 'name' | 'baseUrl' | 'modelsPath' | 'key') => (value: string) => {
+  const put = (key: 'name' | 'baseUrl' | 'apiFormat' | 'modelsPath' | 'key') => (value: string) => {
     setError(undefined);
     setDraft((next) => {
       next[key] = value;
@@ -86,6 +140,7 @@ export function EndpointForm(props: {
     setTried(true);
     if (saving()) return;
     if (nameError() || addressError(t, draft.baseUrl) || pathError(t, draft.modelsPath)) return;
+    if (draft.apiStyle === 'custom' && formatNameError(t, draft.apiFormat)) return;
     setSaving(true);
     setError(undefined);
     const session = props.session;
@@ -93,10 +148,14 @@ export function EndpointForm(props: {
       (option) => option.id,
     );
     const kept = (template?.harnesses ?? []).filter((id) => usable.includes(id));
-    const useWith = kept[0] ?? (usable.includes('opencode') ? 'opencode' : usable[0]) ?? 'opencode';
+    const useWith =
+      kept[0] ??
+      (usable.includes('opencode') ? 'opencode' : usable[0]) ??
+      fallbackHarness(draft.apiStyle);
     const saved = await session.addCustomProvider({
       displayName: draft.name,
       apiStyle: draft.apiStyle,
+      ...(draft.apiStyle === 'custom' ? { apiFormat: draft.apiFormat } : {}),
       useWith,
       useWiths: kept.length > 0 ? kept : [useWith],
       baseUrl: draft.baseUrl,
@@ -149,6 +208,14 @@ export function EndpointForm(props: {
             })
           }
         />
+        <Show when={draft.apiStyle === 'custom'}>
+          <FormatNameRow
+            value={draft.apiFormat}
+            error={shown(formatNameError(t, draft.apiFormat))}
+            onSave={() => {}}
+            onDraft={put('apiFormat')}
+          />
+        </Show>
         <FieldRow
           label={t('providersPage.key.label')}
           description={t('providersPage.key.optional')}
@@ -190,3 +257,60 @@ export function EndpointForm(props: {
     </div>
   );
 }
+
+/** A saved endpoint's format. Custom is saved only once the format has a name. */
+export function SavedFormat(props: {
+  readonly record: ProviderRecord;
+  readonly onSave: (change: {
+    readonly apiStyle: ProviderApiStyle;
+    readonly apiFormat?: string;
+  }) => Promise<boolean>;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [naming, setNaming] = createSignal(false);
+  const style = () => (naming() ? 'custom' : props.record.apiStyle);
+  /** After a failed save the name stays, to try again. */
+  const saveName = async (apiFormat: string): Promise<void> => {
+    if (await props.onSave({ apiStyle: 'custom', apiFormat })) setNaming(false);
+  };
+  return (
+    <>
+      <ApiFormatRow
+        value={style()}
+        onChange={(apiStyle) => {
+          setNaming(apiStyle === 'custom' && props.record.apiStyle !== 'custom');
+          if (apiStyle !== 'custom' && apiStyle !== props.record.apiStyle)
+            void props.onSave({ apiStyle });
+        }}
+      />
+      <Show when={style() === 'custom'}>
+        <FormatNameRow
+          value={props.record.apiFormat ?? ''}
+          validate={(value) => formatNameError(t, value)}
+          onSave={(apiFormat) => void saveName(apiFormat)}
+        />
+      </Show>
+    </>
+  );
+}
+
+/** What a copy of an account starts with: everything but the key. */
+export const endpointTemplate = (
+  session: ProviderSession,
+  account: Account,
+  listed: readonly Account[],
+): EndpointTemplate => ({
+  name: duplicateDisplayName(
+    accountName(account.record),
+    listed.map((entry) => entry.record),
+  ),
+  baseUrl: account.record.baseUrl,
+  apiStyle: account.record.apiStyle,
+  apiFormat: account.record.apiFormat,
+  modelsPath: customModelsPath(account.record),
+  models: accountModels(session, account)
+    .filter((model) => !model.fromPlan && model.on)
+    .slice(0, 256)
+    .map(toEndpointModel),
+  harnesses: providerBindingsOf(account.record),
+});

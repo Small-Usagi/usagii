@@ -27,9 +27,9 @@ import {
   threadTitleOverrides,
 } from '../../lib/thread-titles';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { FloatingScrollbar } from '../../primitives';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
-import { FloatingScrollbar } from '../../primitives/controls/FloatingScrollbar';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import {

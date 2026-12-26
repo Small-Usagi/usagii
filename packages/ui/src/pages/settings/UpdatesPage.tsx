@@ -11,8 +11,7 @@ import { useAppSetting } from '../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { useProfiles } from '../../lib/profile-session';
 import { createUpdateStatus } from '../../lib/update-status';
-import { Button } from '../../primitives/controls/Button';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Button, SegmentedControl, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Download,
@@ -22,7 +21,6 @@ import {
   Gauge,
   RefreshCw,
 } from '../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { BackupsSection } from './updates/BackupsSection';

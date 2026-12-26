@@ -22,10 +22,7 @@ import {
 import { shownDevice } from '../lib/preview-tab-devices';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
-import { Button } from '../primitives/controls/Button';
-import { Input } from '../primitives/controls/Input';
-import { Select } from '../primitives/controls/Select';
-import { Badge } from '../primitives/display/Badge';
+import { Badge, Button, Input, Select, Sheet } from '../primitives';
 import { PenTool, ShieldAlert, Smartphone } from '../primitives/icon';
 import {
   hasUntrackedPopoverOverlay,
@@ -40,7 +37,6 @@ import {
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
 import { isViewportFrozen } from '../primitives/motion/viewport-freeze';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
-import { Sheet } from '../primitives/overlay/Sheet';
 import { usePrimitiveTranslate } from '../primitives/shared';
 import {
   BrowserControlPill,

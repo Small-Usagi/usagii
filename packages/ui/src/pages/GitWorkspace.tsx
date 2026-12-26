@@ -6,16 +6,13 @@ import type { CatalogKey } from '../i18n/types';
 import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
+import { Badge, Input, SegmentedControl, Select } from '../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
-import { Input } from '../primitives/controls/Input';
 import { PillButton } from '../primitives/controls/PillButton';
-import { SegmentedControl } from '../primitives/controls/SegmentedControl';
-import { Select } from '../primitives/controls/Select';
 import { SmartScrollArea } from '../primitives/controls/SmartScrollArea';
 import { SplitMenuButton } from '../primitives/controls/SplitMenuButton';
 import { CommitGraph, type CommitGraphItem, EmptyState } from '../primitives/display';
-import { Badge } from '../primitives/display/Badge';
 import {
   Archive,
   ArchiveArrowUp,

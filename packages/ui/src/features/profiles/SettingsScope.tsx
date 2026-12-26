@@ -3,8 +3,7 @@ import type { Profile, SettingsGroup } from '@usagii/shared';
 import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import type { CatalogKey } from '../../i18n/types';
 import { useProfiles } from '../../lib/profile-session';
-import { Select } from '../../primitives/controls/Select';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { Select, usePrimitiveTranslate } from '../../primitives';
 import { ProfileMark } from './ProfileTile';
 
 /** The group each settings page belongs to. General and Appearance are saved as one. */

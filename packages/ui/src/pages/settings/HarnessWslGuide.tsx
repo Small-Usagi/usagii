@@ -6,9 +6,8 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import { getWslHarnessCommands, wslCommand } from '../../lib/harness-icon-catalog';
 import { type AboutDetails, detailsOf, reportUrl } from '../../lib/report-link';
-import { Button } from '../../primitives/controls/Button';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { GuideStep } from './shared/GuideStep';
 
 /** Harnesses that still need people to try them inside WSL. */

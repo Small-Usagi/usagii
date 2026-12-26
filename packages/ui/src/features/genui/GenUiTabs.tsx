@@ -2,9 +2,9 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal } from 'solid-js';
 import { renderSafeMarkdown } from '../../lib/markdown';
+import { Tabs } from '../../primitives';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { Tabs } from '../../primitives/tabs/Tabs';
 
 export interface GenUiTabEntry {
   readonly label: string;

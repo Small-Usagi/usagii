@@ -6,9 +6,7 @@ import type { SupportedLocale } from '../i18n/types';
 import type { createBrowserSettings } from '../lib/browser-settings';
 import { cn } from '../lib/cn';
 import type { OptionalToolsSessionIpc } from '../lib/engine-ipc';
-import { Button } from '../primitives/controls/Button';
-import { Input } from '../primitives/controls/Input';
-import { Switch } from '../primitives/controls/Switch';
+import { Button, Input, Switch } from '../primitives';
 import { PropertyGroup, PropertyRow } from '../primitives/form';
 import { useLeaveGuard } from '../primitives/tabs';
 

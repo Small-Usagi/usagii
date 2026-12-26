@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { useProfiles } from '../../lib/profile-session';
-import { usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives';
 
 /** Next to a sign-in that may replace the one of another profile. */
 export function SignInNote(props: { readonly harnessId: string }): JSX.Element {

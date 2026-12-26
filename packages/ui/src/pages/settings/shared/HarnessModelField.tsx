@@ -27,7 +27,7 @@ import {
   harnessTabs,
   visibleHarnessTabs,
 } from '../../../lib/model-catalog';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives';
 
 /** Picker row for the harness's own default model; saved as `modelId: null`. */
 const DEFAULT_MODEL = '__harness-default__';

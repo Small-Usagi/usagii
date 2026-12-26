@@ -16,13 +16,10 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { z } from 'zod';
-import { Checkbox } from '../../primitives/controls/Checkbox';
+import { Badge, Checkbox, Input, Textarea } from '../../primitives';
 import { ColorPicker } from '../../primitives/controls/ColorPicker';
 import { DatePicker } from '../../primitives/controls/DatePicker';
-import { Input } from '../../primitives/controls/Input';
 import { NumberStepper } from '../../primitives/controls/NumberStepper';
-import { Textarea } from '../../primitives/controls/Textarea';
-import { Badge } from '../../primitives/display/Badge';
 import { ProgressBar } from '../../primitives/display/ProgressBar';
 import { defineComponent, reactive } from '../../primitives/genui/openui-solid';
 

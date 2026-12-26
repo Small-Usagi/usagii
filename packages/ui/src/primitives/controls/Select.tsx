@@ -10,8 +10,6 @@ import {
 } from '../modal/modal-overlay-bridge';
 import { createPopoverBloom, PopoverPortal } from '../overlay/PopoverPortal';
 import {
-  CheckIcon,
-  ChevronDownIcon,
   clampFloatingPopover,
   createPrimitiveId,
   POPOVER_ITEM_BASE_CLASS,
@@ -21,6 +19,7 @@ import {
   PrimitiveStatusNote,
   usePrimitiveTranslate,
 } from '../shared';
+import { CheckIcon, ChevronDownIcon } from '../shared-icons';
 
 /**
  * Option entry rendered inside {@link Select}.

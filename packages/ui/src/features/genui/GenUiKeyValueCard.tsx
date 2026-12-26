@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { parseInlineBadgeSegments, stripInlineBadgeMarkup } from '../../lib/inline-badges';
-import { Button } from '../../primitives/controls/Button';
+import { Button } from '../../primitives';
 import { Check, Copy } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { usePrimitiveTranslate } from '../../primitives/shared';

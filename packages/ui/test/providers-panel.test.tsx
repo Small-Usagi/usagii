@@ -62,7 +62,7 @@ function createFakeProviderIpc(): {
   let models = [...BUILTIN_PROVIDER_MODELS];
   const harnesses = BUILTIN_HARNESS_MANIFESTS.map((m) => ({
     manifest:
-      m.harnessId === 'codex'
+      m.harnessId === 'codex' || m.harnessId === 'codebuddy-code'
         ? {
             ...m,
             certification: {
@@ -77,7 +77,9 @@ function createFakeProviderIpc(): {
       ? 'acp'
       : 'structured_cli') as 'acp' | 'structured_cli',
     osSupport: ['win32' as const, 'wsl' as const],
-    binaryPath: ['opencode', 'codex'].includes(m.harnessId) ? `C:\\bin\\${m.harnessId}.exe` : null,
+    binaryPath: ['opencode', 'codex', 'codebuddy-code'].includes(m.harnessId)
+      ? `C:\\bin\\${m.harnessId}.exe`
+      : null,
     subscriptionLabel: 'Vendor-managed subscription',
   }));
 
@@ -440,9 +442,9 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     ]);
 
     const card = () => within(view.getByRole('article', { name: 'Local vLLM' }));
-    // Edit name, multi-select OpenAI Codex alongside OpenCode, and enter API key, then save via the sticky save bar.
+    // Edit name, multi-select CodeBuddy Code alongside OpenCode, and enter API key, then save via the sticky save bar.
     fireEvent.input(card().getByLabelText('Name'), { target: { value: 'Local inference' } });
-    fireEvent.click(card().getByRole('button', { name: /^OpenAI Codex/ }));
+    fireEvent.click(card().getByRole('button', { name: /^CodeBuddy Code/ }));
     const setKey = spyOn(session, 'setKey');
     const key = card().getByLabelText<HTMLInputElement>('API key');
     expect(key.type).toBe('password');
@@ -455,7 +457,7 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     const updatedCard = () => within(view.getByRole('article', { name: 'Local inference' }));
     await updatedCard().findByRole('button', { name: 'Replace' });
     expect(setKey).toHaveBeenCalledWith('custom:new', 'fake-endpoint-key');
-    expect(session.endpoints()[0]?.useWiths).toEqual(['opencode', 'codex']);
+    expect(session.endpoints()[0]?.useWiths).toEqual(['opencode', 'codebuddy-code']);
 
     const testButton = () =>
       updatedCard().getByRole<HTMLButtonElement>('button', { name: 'Test Connection' });
@@ -594,13 +596,13 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     const group = () => within(view.getByRole('group', { name: 'Assigned Harnesses' }));
     expect(group().queryByRole('button', { name: /^Direct \(no harness\)/ })).toBeNull();
     expect(group().getByRole('button', { name: /^OpenCode/ })).toBeTruthy();
-    expect(group().getByRole('button', { name: /^OpenAI Codex/ })).toBeTruthy();
+    expect(group().getByRole('button', { name: /^CodeBuddy Code/ })).toBeTruthy();
     fireEvent.click(view.getByRole('combobox', { name: 'API style' }));
     fireEvent.click(view.getByRole('option', { name: 'Anthropic' }));
     // Claude Code is not installed in the fixture, so it is omitted rather than shown disabled.
     expect(group().queryByRole('button', { name: /^Claude Code/ })).toBeNull();
     expect(group().queryByRole('button', { name: /^Direct \(no harness\)/ })).toBeNull();
-    expect(group().queryByRole('button', { name: /^OpenAI Codex/ })).toBeNull();
+    expect(group().queryByRole('button', { name: /^CodeBuddy Code/ })).toBeNull();
     expect(group().getByRole('button', { name: /^OpenCode/ })).toBeTruthy();
     session.dispose();
   });
@@ -841,13 +843,13 @@ describe('S5.5 endpoint detail order and Assigned Harnesses', () => {
       expect(btn.querySelector('.ura-provider-logo, .ura-provider-plug')).not.toBeNull();
     }
 
-    // Multi-select OpenCode and OpenAI Codex.
+    // Multi-select OpenCode and CodeBuddy Code.
     const opencode = group.getByRole('button', { name: /^OpenCode/ });
-    const codex = group.getByRole('button', { name: /^OpenAI Codex/ });
+    const codebuddy = group.getByRole('button', { name: /^CodeBuddy Code/ });
     fireEvent.click(opencode);
-    fireEvent.click(codex);
+    fireEvent.click(codebuddy);
     expect(opencode.getAttribute('aria-pressed')).toBe('true');
-    expect(codex.getAttribute('aria-pressed')).toBe('true');
+    expect(codebuddy.getAttribute('aria-pressed')).toBe('true');
     session.dispose();
   });
 
@@ -900,12 +902,12 @@ describe('S5.5 endpoint detail order and Assigned Harnesses', () => {
     const group = within(card.getByRole('group', { name: ASSIGNED_HARNESSES }));
 
     fireEvent.click(group.getByRole('button', { name: /^OpenCode/ }));
-    fireEvent.click(group.getByRole('button', { name: /^OpenAI Codex/ }));
+    fireEvent.click(group.getByRole('button', { name: /^CodeBuddy Code/ }));
     // Staged until Save Changes is clicked!
     expect(setBindings).not.toHaveBeenCalled();
     fireEvent.click(card.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(setBindings).toHaveBeenCalledTimes(1));
-    expect(setBindings).toHaveBeenCalledWith('groq', ['opencode', 'codex']);
+    expect(setBindings).toHaveBeenCalledWith('groq', ['opencode', 'codebuddy-code']);
     session.dispose();
   });
 
@@ -918,18 +920,18 @@ describe('S5.5 endpoint detail order and Assigned Harnesses', () => {
 
     const card = within(view.getByRole('article', { name: 'OpenAI local' }));
     const group = within(card.getByRole('group', { name: ASSIGNED_HARNESSES }));
-    const codex = group.getByRole('button', { name: /^OpenAI Codex/ });
-    fireEvent.click(codex);
+    const codebuddy = group.getByRole('button', { name: /^CodeBuddy Code/ });
+    fireEvent.click(codebuddy);
     expect(saveEndpoint).not.toHaveBeenCalled();
-    expect(codex.getAttribute('aria-pressed')).toBe('true');
+    expect(codebuddy.getAttribute('aria-pressed')).toBe('true');
 
     fake.ipc.upsertProvider = async () => Promise.reject('network');
     fireEvent.click(card.getByRole('button', { name: 'Save Changes' }));
     await card.findByRole('alert');
     expect(saveEndpoint).toHaveBeenCalledTimes(1);
-    expect(group.getByRole('button', { name: /^OpenAI Codex/ }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(
+      group.getByRole('button', { name: /^CodeBuddy Code/ }).getAttribute('aria-pressed'),
+    ).toBe('true');
     session.dispose();
   });
 

@@ -3,11 +3,8 @@ import { IMPORT_SOURCES, type ImportProject, type ImportSource } from '@usagii/s
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { ImportedProject, ImportSession, ImportState } from '../../lib/import-session';
-import { Button } from '../../primitives/controls/Button';
-import { Checkbox } from '../../primitives/controls/Checkbox';
+import { Button, Checkbox, Input, SegmentedControl } from '../../primitives';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
-import { Input } from '../../primitives/controls/Input';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmptyState } from '../../primitives/display/EmptyState';

@@ -521,9 +521,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Register modals in modalRegistry and open via ModalHost so WebView2 coordination runs automatically.',
       ],
-      avoid: [
-        'Do not use the deprecated Sheet primitive for new side panels; use PaneAside or SecondaryDrawerHost.',
-      ],
+      avoid: ['Do not use the deprecated Sheet; use PaneAside or SecondaryDrawerHost.'],
     },
     playground: () => {
       const [open, setOpen] = createSignal(false);

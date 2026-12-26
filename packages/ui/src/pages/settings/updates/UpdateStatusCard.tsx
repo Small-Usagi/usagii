@@ -8,10 +8,8 @@ import {
   type UpdateMoment,
   type UpdateStatus,
 } from '../../../lib/update-status';
-import { MoonProgress } from '../../../primitives';
-import { Button } from '../../../primitives/controls/Button';
+import { Button, MoonProgress, usePrimitiveTranslate } from '../../../primitives';
 import { Clock, Download, ExternalLink, RefreshCw, type Sun, X } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { hasNotes, ReleaseNotes } from './ReleaseNotes';
 
 const icon = (Glyph: typeof Sun) => <Glyph class="stroke-icon w-4 h-4" aria-hidden="true" />;

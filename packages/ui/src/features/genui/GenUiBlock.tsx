@@ -3,8 +3,7 @@ import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
 import { createOpenUiVarSaver, oversizeVarNames } from '../../lib/openui-var-saver';
-import { Button } from '../../primitives/controls/Button';
-import { Badge } from '../../primitives/display/Badge';
+import { Badge, Button } from '../../primitives';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type {

@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
+import { Badge } from '../../primitives';
 import { AttachmentChip } from '../../primitives/controls/AttachmentChip';
-import { Badge } from '../../primitives/display/Badge';
 import { MessageSquareQuote } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';

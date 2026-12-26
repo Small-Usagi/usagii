@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { CHOICE_CUSTOM_ANSWER_ID, type UiActionRejectionCode } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { Badge, Textarea } from '../../primitives';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -13,8 +14,6 @@ import {
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
-import { Textarea } from '../../primitives/controls/Textarea';
-import { Badge } from '../../primitives/display/Badge';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {

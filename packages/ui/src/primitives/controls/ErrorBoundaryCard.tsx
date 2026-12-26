@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Errored, Show } from 'solid-js';
-import { ErrorIcon } from './InlineAlert';
+import { ErrorIcon } from '../shared-icons';
 import { PillButton } from './PillButton';
 
 /** Props for {@link ErrorBoundaryCard}. */

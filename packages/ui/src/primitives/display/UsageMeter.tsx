@@ -96,9 +96,7 @@ export function isUsageMeterOverflowActive(input: UsageMeterOverflowInput): bool
   if (billing === 'credit') {
     return clampPct(input.creditPctLeft ?? input.weeklyPctLeft ?? 0) <= 0;
   }
-  if (input.monthlyPctLeft != null) {
-    return clampPct(input.monthlyPctLeft) <= 0;
-  }
+  if (input.monthlyPctLeft != null) return clampPct(input.monthlyPctLeft) <= 0;
   const weeklyEmpty = clampPct(input.weeklyPctLeft ?? 0) <= 0;
   const shortEmpty = input.shortPctLeft != null && clampPct(input.shortPctLeft) <= 0;
   return weeklyEmpty || shortEmpty;

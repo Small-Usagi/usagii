@@ -19,8 +19,8 @@ import {
 } from 'solid-js';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import { getHarnessIconSpec } from '../../lib/harness-icon-catalog';
+import { Button } from '../../primitives';
 import { ActionRow } from '../../primitives/controls/ActionRow';
-import { Button } from '../../primitives/controls/Button';
 import { IconButton } from '../../primitives/controls/IconButton';
 import {
   Bot,

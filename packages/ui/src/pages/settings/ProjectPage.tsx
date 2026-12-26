@@ -40,11 +40,8 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Button, SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, NumberStepper } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
-import { Select } from '../../primitives/controls/Select';
-import { Switch } from '../../primitives/controls/Switch';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bell,
@@ -69,7 +66,6 @@ import {
   Terminal,
   Workflow,
 } from '../../primitives/icon';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';

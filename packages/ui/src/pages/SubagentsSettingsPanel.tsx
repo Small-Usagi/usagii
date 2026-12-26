@@ -51,17 +51,13 @@ import {
   type SubagentSettingsSaveResult,
   type SubagentSettingsStore,
 } from '../lib/subagent-settings';
+import { Badge, Input, Select, type SelectOption, Switch, Textarea } from '../primitives';
 import { DashedAddButton } from '../primitives/controls/DashedAddButton';
 import { HoldToConfirmButton } from '../primitives/controls/HoldToConfirmButton';
 import { IconButton } from '../primitives/controls/IconButton';
-import { Input } from '../primitives/controls/Input';
 import { NumberStepper } from '../primitives/controls/NumberStepper';
 import { PillButton } from '../primitives/controls/PillButton';
 import { SegmentedControl } from '../primitives/controls/SegmentedControl';
-import { Select, type SelectOption } from '../primitives/controls/Select';
-import { Switch } from '../primitives/controls/Switch';
-import { Textarea } from '../primitives/controls/Textarea';
-import { Badge } from '../primitives/display/Badge';
 import { PropertyGroup, PropertyIdentity, PropertyRow } from '../primitives/form';
 import {
   Bot,

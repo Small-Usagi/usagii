@@ -26,8 +26,7 @@ import {
   GenUiTabs,
   usagiiOpenUiLibrary,
 } from '../../../features/genui';
-import { Button, ModalShell, toast } from '../../../primitives';
-import { Input } from '../../../primitives/controls/Input';
+import { Button, Input, ModalShell, toast } from '../../../primitives';
 import { OpenUiRenderer } from '../../../primitives/genui/openui-solid';
 import type { ComponentDocEntry } from '../types';
 

@@ -2,7 +2,7 @@
  *  moment, so a fast answer never flashes them. */
 import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives';
 
 interface SkeletonProps {
   readonly count?: number;

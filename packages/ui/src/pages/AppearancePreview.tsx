@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { AppearanceSettings } from '@usagii/shared';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { usePrimitiveTranslate } from '../primitives';
 
 /**
  * Settings › Appearance side column: a small copy of the workspace, and the current choices in words. The copy paints

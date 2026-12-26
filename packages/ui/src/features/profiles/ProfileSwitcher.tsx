@@ -2,11 +2,10 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { CatalogKey } from '../../i18n/types';
 import type { BusySwitch, ProfileSession } from '../../lib/profile-session';
+import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ChromeIconButton } from '../../primitives/controls';
-import { Button } from '../../primitives/controls/Button';
 import { Plus, Settings } from '../../primitives/icon';
 import { ContextMenu, ContextMenuItem } from '../../primitives/overlay/ContextMenu';
-import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ProfileTile } from './ProfileTile';
 
 const SWITCH_ERRORS: Readonly<Record<string, CatalogKey>> = {

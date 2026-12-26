@@ -23,10 +23,8 @@ import type { JsonPatchOp } from '@usagii/shared';
 import { Show, useContext } from 'solid-js';
 import { z } from 'zod';
 import { cn } from '../../lib/cn';
-import { Button } from '../../primitives/controls/Button';
+import { Badge, Button, SegmentedControl } from '../../primitives';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
-import { Badge } from '../../primitives/display/Badge';
 import {
   action,
   defineComponent,

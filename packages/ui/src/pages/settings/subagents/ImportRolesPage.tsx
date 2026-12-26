@@ -2,12 +2,9 @@
 import type { JSX } from '@solidjs/web';
 import type { RepoAgentImportCandidate, RepoAgentScanError, SubagentProfile } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Button } from '../../../primitives/controls/Button';
-import { Checkbox } from '../../../primitives/controls/Checkbox';
-import { Switch } from '../../../primitives/controls/Switch';
+import { Button, Checkbox, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { Folder } from '../../../primitives/icon';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { RoleTile, roleColor, roleIcon } from '../shared/RoleTile';
 import { rowIcon } from '../shared/SettingsRows';
 

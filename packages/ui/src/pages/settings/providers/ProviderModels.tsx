@@ -16,9 +16,7 @@ import {
 } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
 import type { ProviderSession } from '../../../lib/provider-session';
-import { Button } from '../../../primitives/controls/Button';
-import { Input } from '../../../primitives/controls/Input';
-import { Switch } from '../../../primitives/controls/Switch';
+import { Button, Input, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Brain,
@@ -34,7 +32,6 @@ import {
   Wrench,
 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
-import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { endpointError, ReasoningChipInput } from '../../CustomEndpoints';
 import { type RowGlyph, SearchField } from '../shared/SettingsRows';
 import {

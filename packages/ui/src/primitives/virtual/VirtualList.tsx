@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createRenderEffect, createSignal, For, Show } from 'solid-js';
 import type { ListProps } from '../display/List';
 import { PrimitiveErrorNote, PrimitiveStatusNote, usePrimitiveTranslate } from '../shared';
-import { createVirtualizer } from '.';
+import { createVirtualizer } from './createVirtualizer';
 
 /**
  * Props for {@link VirtualList}.

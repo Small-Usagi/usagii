@@ -3,8 +3,8 @@ import { createMemo, createSignal, For, flush, Show } from 'solid-js';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
+import { Button } from '../primitives';
 import { ExpandingSearch, HoldToConfirmButton } from '../primitives/controls';
-import { Button } from '../primitives/controls/Button';
 import { DashedOutline } from '../primitives/display/DashedOutline';
 import {
   PropertyGroup,
