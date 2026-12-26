@@ -199,6 +199,7 @@ function buildRecipeLaunch(
     model: modelId,
     apiUrl: url,
     chatUrl: chatCompletionsUrl(url),
+    messagesUrl: anthropicMessagesUrl(provider.baseUrl),
     baseUrl: trimSlash(provider.baseUrl).replace(/\/v1$/, ''),
   };
   const fill = (text: string, write = (value: string) => value): string =>

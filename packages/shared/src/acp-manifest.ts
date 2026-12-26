@@ -121,7 +121,7 @@ const endpointStyles = z.array(providerApiStyleSchema).min(1).max(2);
 
 /**
  * How one process is pointed at a provider. Values may hold `{model}`, `{apiUrl}` (the address requests go under, such
- * as `https://api.openai.com/v1`), `{chatUrl}` (the full chat completions address), `{baseUrl}` (`{apiUrl}` without a
+ * as `https://api.openai.com/v1`), `{chatUrl}` / `{messagesUrl}` (the full address of one request), `{baseUrl}` (`{apiUrl}` without a
  * last `/v1`), in `env` also `{apiKey}`, and outside the file `{file}` / `{folder}`. The key never goes into an argument or a file: those can be read by other programs.
  */
 const endpointText = z.string().min(1).max(256);
@@ -139,7 +139,7 @@ export const endpointRecipeSchema = z.strictObject({
   /** A settings file for harnesses that take a model or address no other way. Placeholders become quoted strings. */
   file: z
     .strictObject({
-      name: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z]+$/),
+      name: z.string().regex(/^[a-z][a-z0-9-]*(\.[a-z]+)+$/),
       content: z
         .string()
         .min(1)

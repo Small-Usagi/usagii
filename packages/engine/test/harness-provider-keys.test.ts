@@ -68,12 +68,12 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('poolside')).toContain('poolside');
   expect(usable('vtcode')).not.toContain('xai');
   expect(usable('gemini-cli')).toEqual(['google']);
-  expect(usable('grok-build')).toEqual(['xai']);
-  expect(usable('deepseek-harness')).toEqual(['deepseek']);
-  expect(usable('muse-code')).toEqual(['muse']);
-  expect(usable('goose')).toEqual(expect.arrayContaining(['anthropic', 'openai', 'moonshot']));
-  // It sends the key in a header Anthropic refuses.
-  expect(usable('qwen-code')).not.toContain('anthropic');
+  // DeepSeek has no Responses API, the only one Muse Code speaks.
+  expect(usable('muse-code')).toEqual(expect.arrayContaining(['muse', 'openai', 'openrouter']));
+  expect(usable('muse-code')).not.toContain('deepseek');
+  for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
+    expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
+  }
   // These run on their own account only.
   for (const id of ['cursor-agent', 'amp', 'factory-droid', 'devin'])
     expect(usable(id)).toEqual([]);
@@ -104,6 +104,24 @@ test('a harness with a sign-in of its own is pointed at the key for that launch 
   const grok = point('grok-build', provider('xai'), 'grok-4').launch;
   expect(grok.manifest.savedLoginMethod).toBe('xai.api_key');
   expect(harness('grok-build').savedLoginMethod).toBe('cached_token');
+
+  // Any other provider goes in as a model of its own, away from the saved sign-in.
+  const other = point('grok-build', provider('anthropic'), 'claude-x');
+  const toml = readFileSync(join(other.env.GROK_HOME ?? '', 'config.toml'), 'utf8');
+  expect(Bun.TOML.parse(toml)).toMatchObject({
+    model: { usagii: { model: 'claude-x', base_url: 'https://api.anthropic.com/v1' } },
+  });
+  expect(other.launch.sessionConfig).toEqual([{ configId: 'model', value: 'usagii' }]);
+  const dsh = point('deepseek-harness', provider('zai'), 'glm-5');
+  const patch = readFileSync(join(dsh.env.DSH_HOME ?? '', 'cordis.patch.yml'), 'utf8');
+  expect(JSON.parse(patch)[0].insert[0].config).toMatchObject({
+    api: 'openai-completions',
+    baseURL: 'https://api.z.ai/api/paas/v4',
+    models: [{ id: 'glm-5' }],
+  });
+  expect(point('muse-code', provider('openrouter')).launch.args).toContain(
+    'endpoint_transport.base_url="https://openrouter.ai/api/v1"',
+  );
 
   const junie = point('junie', provider('google'), 'vendor/m:free');
   const folderArg = junie.launch.args.find((arg) => arg.startsWith('--model-location=')) ?? '';

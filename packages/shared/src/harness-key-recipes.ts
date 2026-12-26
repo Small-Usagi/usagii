@@ -85,11 +85,76 @@ const vibe = (style: string, url: string): EndpointRecipe => ({
   },
 });
 
+const hermes = (mode: string, url: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', HERMES_HOME: '{folder}' },
+  file: {
+    name: 'config.yaml',
+    content: `{"model":{"provider":"custom:usagii","default":{model}},"custom_providers":[{"name":"usagii","base_url":${url},"key_env":"${KEY}","api_mode":"${mode}"}]}`,
+  },
+});
+
+const qwen = (type: 'openai' | 'anthropic', url: string): EndpointRecipe => {
+  const name = type === 'openai' ? 'OPENAI' : 'ANTHROPIC';
+  return {
+    env: {
+      [`${name}_API_KEY`]: '{apiKey}',
+      [`${name}_BASE_URL`]: url,
+      [`${name}_MODEL`]: '{model}',
+    },
+    args: ['--auth-type', type, '--model', '{model}'],
+  };
+};
+
+/** `more`: Junie and Grok send every key as `Bearer`; Anthropic's own header goes along. */
+const junie = (type: string, url: string, more = ''): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}' },
+  args: ['--model-location={folder}', '--model=custom:usagii'],
+  file: {
+    name: 'usagii.json',
+    content: `{"baseUrl":${url},"id":{model},"apiType":"${type}","apiKey":"\${${KEY}}"${more}}`,
+  },
+});
+
+const grok = (backend: string, more = ''): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', GROK_HOME: '{folder}' },
+  file: {
+    name: 'config.toml',
+    // Without `session_summary` it asks the provider for a Grok model to name the chat.
+    content: `[models]
+default = "usagii"
+session_summary = "usagii"
+
+[model.usagii]
+model = {model}
+name = {model}
+base_url = {apiUrl}
+env_key = "${KEY}"
+api_backend = "${backend}"
+context_window = 128000
+${more}`,
+  },
+  modelOption: { configId: 'model', value: 'usagii' },
+});
+
+const deepSeekHarness = (api: string, url: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', DSH_HOME: '{folder}' },
+  file: {
+    name: 'cordis.patch.yml',
+    content: `[{"insert":[{"id":"llm-usagii","name":"@deepseek-ai/dsh-llm-pi-ai/provider","config":{"provider":"usagii","displayName":"Usagii","apiKeyEnv":"${KEY}","api":"${api}","baseURL":${url},"models":[{"id":{model}}]}}]}]`,
+  },
+  modelOption: { configId: 'model', value: '["usagii","{model}"]' },
+});
+
+const MUSE_ELSEWHERE: EndpointRecipe = {
+  env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' },
+  args: ['-c', 'endpoint_transport.base_url="{apiUrl}"', '-c', 'endpoint_transport.auth="bearer"'],
+};
+
 /**
  * @primitive HARNESS_KEY_RECIPES
  * @invariants How harnesses with a sign-in of their own are pointed at a provider's key. The key is an extra: without a
- * provider they start as before. Each recipe was run with the real program and a stand-in API. A harness that sends an
- * Anthropic key in a way `api.anthropic.com` refuses (`Authorization: Bearer`) only gets the OpenAI style.
+ * provider they start as before. Each recipe was run with the real program and a stand-in API. Muse Code
+ * only speaks OpenAI's Responses API, so it names the providers known to offer that.
  * @consumers `BUILTIN_HARNESS_MANIFESTS`
  */
 export const HARNESS_KEY_RECIPES = {
@@ -114,21 +179,17 @@ export const HARNESS_KEY_RECIPES = {
     ohMyPi('openai-completions', '{apiUrl}'),
     ohMyPi('anthropic-messages', '{baseUrl}'),
   ),
-  hermes: {
-    styles: ['openai'],
-    byStyle: {
-      openai: {
-        env: { [KEY]: '{apiKey}', HERMES_HOME: '{folder}' },
-        file: {
-          name: 'config.yaml',
-          content: `{"model":{"provider":"custom","default":{model},"base_url":{apiUrl},"key_env":"${KEY}","api_mode":"chat_completions"}}`,
-        },
-      },
-    },
-  },
+  // Installs its Anthropic package on first use; that first message fails.
+  hermes: bothStyles(
+    hermes('chat_completions', '{apiUrl}'),
+    hermes('anthropic_messages', '{baseUrl}'),
+  ),
   'copilot-cli': bothStyles(copilot('openai', '{apiUrl}'), copilot('anthropic', '{baseUrl}')),
   'grok-build': {
-    styles: [],
+    ...bothStyles(
+      grok('chat_completions'),
+      grok('messages', `env_http_headers = { "x-api-key" = "${KEY}" }\n`),
+    ),
     providers: {
       xai: {
         env: {
@@ -145,19 +206,7 @@ export const HARNESS_KEY_RECIPES = {
     ...bothStyles(kimi('openai', '{apiUrl}'), kimi('anthropic', '{baseUrl}')),
     providers: { 'kimi-coding': kimi('openai', '{apiUrl}') },
   },
-  'qwen-code': {
-    styles: ['openai'],
-    byStyle: {
-      openai: {
-        env: {
-          OPENAI_API_KEY: '{apiKey}',
-          OPENAI_BASE_URL: '{apiUrl}',
-          OPENAI_MODEL: '{model}',
-        },
-        args: ['--auth-type', 'openai', '--model', '{model}'],
-      },
-    },
-  },
+  'qwen-code': bothStyles(qwen('openai', '{apiUrl}'), qwen('anthropic', '{baseUrl}')),
   goose: bothStyles(
     {
       env: {
@@ -193,21 +242,15 @@ export const HARNESS_KEY_RECIPES = {
   'mistral-vibe': bothStyles(vibe('openai', '{apiUrl}'), vibe('anthropic', '{baseUrl}')),
   kilo: openCodeFork('KILO_CONFIG'),
   cline: bothStyles(cline('openai-compatible'), cline('anthropic')),
-  junie: {
-    styles: ['openai'],
-    byStyle: {
-      openai: {
-        env: { [KEY]: '{apiKey}' },
-        args: ['--model-location={folder}', '--model=custom:usagii'],
-        file: {
-          name: 'usagii.json',
-          content: `{"baseUrl":{chatUrl},"id":{model},"apiType":"OpenAICompletion","apiKey":"\${${KEY}}"}`,
-        },
-      },
-    },
-  },
+  junie: bothStyles(
+    junie('OpenAICompletion', '{chatUrl}'),
+    junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
+  ),
   'deepseek-harness': {
-    styles: [],
+    ...bothStyles(
+      deepSeekHarness('openai-completions', '{apiUrl}'),
+      deepSeekHarness('anthropic-messages', '{baseUrl}'),
+    ),
     providers: {
       deepseek: {
         env: { DEEPSEEK_API_KEY: '{apiKey}' },
@@ -218,6 +261,18 @@ export const HARNESS_KEY_RECIPES = {
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
     styles: [],
-    providers: { muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } } },
+    providers: {
+      muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } },
+      openai: MUSE_ELSEWHERE,
+      openrouter: MUSE_ELSEWHERE,
+      xai: MUSE_ELSEWHERE,
+      groq: MUSE_ELSEWHERE,
+      mistral: MUSE_ELSEWHERE,
+      moonshot: MUSE_ELSEWHERE,
+      alibaba: MUSE_ELSEWHERE,
+      minimax: MUSE_ELSEWHERE,
+      ollama: MUSE_ELSEWHERE,
+      lmstudio: MUSE_ELSEWHERE,
+    },
   },
 } satisfies Record<string, CustomEndpointMapping>;

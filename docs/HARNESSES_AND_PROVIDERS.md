@@ -120,7 +120,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 
 Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx`, `muse-code`, `autohand`, `crow-cli`, `glm-acp-agent`, `minimax-code`, `gitlab-duo`, `bob`, `deepagents`, `poolside`, `vtcode` and `stakpak`. No chat has been run with them in Usagii yet.
 
-The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. The same was done for the older harnesses that take a key (table below), except that Muse Code only reached Meta with a wrong key and Junie got no usable answer from the stand-in. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
+The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. The same was done for the older harnesses that take a key (table below), except that Muse Code's Meta key only got as far as Meta refusing a wrong one, and Junie got no usable answer from the stand-in. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
 
 Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
 
@@ -167,11 +167,11 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | GitLab Duo | GitLab | An access token for gitlab.com with the `api` scope; Duo picks the model |
 | IBM Bob | IBM Bob | Asks to accept IBM's license in the first chat; it picks the model |
 | Autohand Code | Autohand | Also works with its own sign-in |
-| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe | Every OpenAI-style and Anthropic-style provider | Pi doesn't load the user's own Pi settings and extensions in these chats |
+| Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
 | Kimi Code | The same, and Kimi Coding Plan | |
-| Qwen Code, CodeBuddy, Junie, Hermes | Every OpenAI-style provider | Hermes doesn't load the user's own settings and memory in these chats, and starts slowly |
-| Gemini CLI | Google | Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
-| Grok Build, DeepSeek Harness, Muse Code | xAI, DeepSeek and Meta, in that order | Grok Build and DeepSeek Harness refuse models they don't list |
+| CodeBuddy | Every OpenAI-style provider | |
+| Muse Code | Meta, OpenAI, OpenRouter, xAI, Groq, Mistral, Moonshot AI, Alibaba Qwen, MiniMax, Ollama, LM Studio | Only speaks OpenAI's Responses API, which the others don't offer or aren't known to |
+| Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
 
 Autohand Code and everything below it keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Amp, Factory Droid, Command Code, Qoder, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
 
