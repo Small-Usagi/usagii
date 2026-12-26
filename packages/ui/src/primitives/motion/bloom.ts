@@ -113,31 +113,41 @@ export interface OriginDropdownOptions {
   readonly spring?: SpringPresetName;
 }
 
-/** How far a dropdown's content drifts in from its trigger's side while it unrolls. */
-const DROPDOWN_CONTENT_DRIFT_PX = 6;
+/** Share of its own width and height a dropdown starts from before it springs open. */
+const DROPDOWN_FROM_WIDTH = 0.5;
+const DROPDOWN_FROM_HEIGHT = 0.15;
 
 /**
- * Sizes and offsets that unroll a surface from the edge facing its trigger: down from its top when it
- * opens below the trigger, up from its bottom when it opens above. Its width never changes.
+ * Sizes and offsets that unroll a surface from the corner that meets its trigger: the top corner
+ * when it opens below, the bottom one when above, on the side it is aligned to (right when the
+ * trigger sits right of its centre). `content` holds the surface's content still while the box moves.
  */
 export function dropdownFromTrigger(
   trigger: BloomRect,
   surface: BloomRect,
 ): {
-  readonly from: { height: string; transform: string; content: string };
-  readonly to: { height: string; transform: string; content: string };
+  readonly from: { width: string; height: string; transform: string; content: string };
+  readonly to: { width: string; height: string; transform: string; content: string };
 } {
-  const height = Math.max(1, Math.min(trigger.height, surface.height));
+  const width = Math.max(1, surface.width * DROPDOWN_FROM_WIDTH);
+  const height = Math.max(1, surface.height * DROPDOWN_FROM_HEIGHT);
+  const fromRight = trigger.left + trigger.width / 2 > surface.left + surface.width / 2;
   const fromBottom = trigger.top + trigger.height / 2 > surface.top + surface.height / 2;
+  const dx = fromRight ? surface.width - width : 0;
   const dy = fromBottom ? surface.height - height : 0;
-  const drift = fromBottom ? DROPDOWN_CONTENT_DRIFT_PX : -DROPDOWN_CONTENT_DRIFT_PX;
   return {
     from: {
+      width: px(width),
       height: px(height),
-      transform: `translateY(${px(dy)})`,
-      content: `translateY(${px(drift - dy)})`,
+      transform: `translate(${px(dx)}, ${px(dy)})`,
+      content: `translate(${px(-dx)}, ${px(-dy)})`,
     },
-    to: { height: px(surface.height), transform: 'translateY(0px)', content: 'translateY(0px)' },
+    to: {
+      width: px(surface.width),
+      height: px(surface.height),
+      transform: 'translate(0px, 0px)',
+      content: 'translate(0px, 0px)',
+    },
   };
 }
 
@@ -172,13 +182,13 @@ function pinContent(el: HTMLElement): () => void {
 /**
  * @primitive animateOriginDropdown
  * @invariants
- * - A dropdown that unrolls: the surface's box grows from the trigger's height to its own, out of the edge
- *   that faces the trigger (down below it, up above it), and rolls back the same way on close. Its width
- *   never changes. Its content keeps its resting width and place, fading in with a small drift from the
- *   trigger's side, so the box reveals it rather than squashing or slicing it.
- * - Height and the edge offset share one `popover` spring (unless `spring` is given), so the trigger's edge
- *   stays fixed through the spring's overshoot; a reopen mid-close starts again from the trigger.
- * - Open settles by clearing inline styles; close keeps the end state for exit DOM still mounted.
+ * - A dropdown that springs open from the corner meeting its trigger (top right below a right-aligned
+ *   trigger, bottom left above a left-aligned one, and so on): its box grows from half its width and a
+ *   sliver of its height to its own size, fading in, and folds back into that corner on close.
+ * - Its content keeps its resting width and place throughout, so the box reveals the rows rather than
+ *   carrying or squashing them.
+ * - Size, corner offset and the content's counter-offset share one `popover` spring (unless `spring` is
+ *   given), so the corner stays fixed through the spring's overshoot; a reopen mid-close starts over.
  * - With no trigger, or a trigger that has no size, it is the plain {@link animateOriginBloom}.
  * @consumers `PopoverPortal` (`bloomMotion="dropdown"`), `GlassPopover` (`openMotion="dropdown"`)
  */
@@ -196,8 +206,8 @@ export function animateOriginDropdown(
   }
   // Measure the resting box: end a running unroll (and any size it kept inline) first, then
   // start from the trigger again, since a box caught mid-close has no size worth keeping.
-  stopMotionProps(el, ['height', 'transform', 'opacity']);
-  for (const prop of ['height', 'transform', 'opacity']) el.style.removeProperty(prop);
+  stopMotionProps(el, ['width', 'height', 'transform', 'opacity']);
+  for (const prop of ['width', 'height', 'transform', 'opacity']) el.style.removeProperty(prop);
   for (const child of el.children) {
     if (!(child instanceof HTMLElement)) continue;
     stopMotionProps(child, ['opacity', 'transform']);
@@ -210,23 +220,23 @@ export function animateOriginDropdown(
   const { from, to } = dropdownFromTrigger(triggerRect, rect);
   const spring = options.spring ?? 'popover';
   el.setAttribute(DROPDOWN_UNROLLING_ATTR, 'true');
-  // The box grows from the trigger's edge while its content, held where it will rest, fades in
-  // with a small drift from the same side, so no row reads as sliced mid-way.
+  // The box springs open from that corner while its content stays where it will rest, so the box
+  // reveals the rows rather than carrying them along.
   const content = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
   const boxFrames: MotionKeyframes = {
+    width: [from.width, to.width],
     height: [from.height, to.height],
     transform: [from.transform, to.transform],
   };
-  const contentFrames: MotionKeyframes = { opacity: [0, 1], transform: [from.content, to.content] };
+  const contentFrames: MotionKeyframes = { transform: [from.content, to.content] };
   const reverse = (frames: MotionKeyframes): MotionKeyframes =>
     Object.fromEntries(Object.entries(frames).map(([k, v]) => [k, [...v].reverse()]));
   const handle = options.open
-    ? motionAnimate(el, { ...boxFrames, opacity: [0.6, 1] }, { spring })
+    ? motionAnimate(el, { ...boxFrames, opacity: [0, 1] }, { spring })
     : motionAnimate(el, { ...reverse(boxFrames), opacity: [1, 0] }, { spring, settle: 'keep' });
   for (const child of content) {
-    stopMotionProps(child, ['opacity', 'transform']);
     if (options.open) motionAnimate(child, contentFrames, { spring });
-    else motionAnimate(child, reverse(contentFrames), { spring: 'exit', settle: 'keep' });
+    else motionAnimate(child, reverse(contentFrames), { spring, settle: 'keep' });
   }
   const settled = (): void => {
     if (latestDropdown.get(el) !== handle) return;

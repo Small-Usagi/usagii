@@ -4,26 +4,26 @@ import { dropdownFromTrigger } from '../src/primitives/motion/bloom';
 describe('dropdownFromTrigger', () => {
   const surface = { left: 100, top: 140, width: 380, height: 300 };
 
-  test('a surface below its trigger grows down from its top edge, at full width', () => {
+  test('below a right-aligned trigger it springs open from its top right corner', () => {
     const trigger = { left: 360, top: 100, width: 120, height: 28 };
     const { from, to } = dropdownFromTrigger(trigger, surface);
-    expect(from.height).toBe('28px');
-    expect(from.transform).toBe('translateY(0px)');
-    // Its content starts a little above where it rests, drifting down with the box.
-    expect(from.content).toBe('translateY(-6px)');
+    expect(from.width).toBe('190px');
+    expect(from.height).toBe('45px');
+    // Held at the right edge, and the content held still against the moving box.
+    expect(from.transform).toBe('translate(190px, 0px)');
+    expect(from.content).toBe('translate(-190px, 0px)');
     expect(to).toEqual({
+      width: '380px',
       height: '300px',
-      transform: 'translateY(0px)',
-      content: 'translateY(0px)',
+      transform: 'translate(0px, 0px)',
+      content: 'translate(0px, 0px)',
     });
-    expect('width' in from).toBe(false);
   });
 
-  test('a surface above its trigger grows up from its bottom edge', () => {
+  test('above a left-aligned trigger it springs open from its bottom left corner', () => {
     const trigger = { left: 100, top: 460, width: 80, height: 24 };
     const { from } = dropdownFromTrigger(trigger, surface);
-    // The box sits on its bottom edge; its content stays put under the moving box.
-    expect(from.transform).toBe('translateY(276px)');
-    expect(from.content).toBe('translateY(-270px)');
+    expect(from.transform).toBe('translate(0px, 255px)');
+    expect(from.content).toBe('translate(0px, -255px)');
   });
 });
