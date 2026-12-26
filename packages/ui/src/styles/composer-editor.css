@@ -67,6 +67,6 @@
 
 .ura-editor-chip-tokens {
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-variant-numeric: tabular-nums;
 }

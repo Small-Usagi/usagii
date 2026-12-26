@@ -323,7 +323,7 @@
   align-items: center;
   gap: var(--ura-space-2);
   min-width: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
@@ -488,9 +488,10 @@
 }
 
 .ura-cg-subtitle {
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cg-status {
@@ -786,10 +787,16 @@ button.ura-cg-row:hover {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ura-cg-sha,
+.ura-cg-stat-add,
+.ura-cg-stat-del {
+  font-family: var(--ura-font-code);
 }
 
 .ura-cg-author {

@@ -970,8 +970,9 @@ a.ura-action-card-open {
   padding-top: var(--ura-space-2);
   border-top: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-genui-choice-card-meta {
@@ -1135,11 +1136,12 @@ a.ura-action-card-open {
   border-radius: var(--ura-space-1);
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
+  font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-choice-card-chip[data-tone="success"] {

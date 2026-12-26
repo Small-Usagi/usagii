@@ -67,7 +67,9 @@ export function GenUiKeyValueCard(props: GenUiKeyValueCardProps): JSX.Element {
               const segments = createMemo(() => parseInlineBadgeSegments(item.v));
               return (
                 <div class="ura-genui-kv-row">
-                  <dt class="ura-genui-kv-key font-code text-caption text-fg-muted">{item.k}</dt>
+                  <dt class="ura-genui-kv-key font-ui tabular-nums text-caption text-fg-muted">
+                    {item.k}
+                  </dt>
                   <dd class="ura-genui-kv-val font-ui text-body text-fg-primary m-0">
                     <Show when={item.v.includes(':badge[')} fallback={item.v}>
                       <For each={segments()}>
