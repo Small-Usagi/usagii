@@ -632,6 +632,8 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.effort.unsupported': '此模型不支持调整推理强度',
   'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': '默认',
+  'chat.composer.effort.defaultHint': '由运行环境决定',
+  'chat.composer.effort.useDefault': '恢复默认',
   'chat.composer.effort.level.low': '低',
   'chat.composer.effort.level.medium': '中',
   'chat.composer.effort.level.high': '高',

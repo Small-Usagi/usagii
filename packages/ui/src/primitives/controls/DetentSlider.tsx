@@ -19,6 +19,11 @@ export interface DetentSliderProps {
   readonly sparkles?: boolean;
   readonly hideTicks?: boolean;
   readonly tone?: 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /**
+   * Names the state where no option is picked yet (e.g. "Default"). While set, the thumb and fill
+   * hide, the track dims, and the next click, drag or arrow key picks an option.
+   */
+  readonly unsetLabel?: string;
   readonly onChange: (index: number) => void;
 }
 
@@ -153,7 +158,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const commitIndex = (next: number): void => {
     if (props.disabled) return;
     const clamped = clampDetentIndex(next, count());
-    if (clamped !== index()) {
+    if (clamped !== index() || props.unsetLabel !== undefined) {
       props.onChange(clamped);
     }
   };
@@ -192,7 +197,8 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const handleKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
     if (props.disabled) return;
-    const current = index();
+    // From the unpicked state an arrow key lands on the first option.
+    const current = props.unsetLabel !== undefined ? -1 : index();
     const next = {
       ArrowUp: current + 1,
       ArrowRight: current + 1,
@@ -219,7 +225,8 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
         aria-valuemin={0}
         aria-valuemax={maxIndex()}
         aria-valuenow={index()}
-        aria-valuetext={activeOption()?.label ?? String(index())}
+        aria-valuetext={props.unsetLabel ?? activeOption()?.label ?? String(index())}
+        data-unset={props.unsetLabel !== undefined ? 'true' : undefined}
         data-level={props.tone ?? 'default'}
         data-aurora={props.sparkles ? 'true' : 'false'}
         data-dragging={drag() ? 'true' : 'false'}
@@ -244,7 +251,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
             {(_, i) => (
               <span
                 class="ura-effort-detent"
-                data-passed={i() <= index() ? 'true' : 'false'}
+                data-passed={i() <= index() && props.unsetLabel === undefined ? 'true' : 'false'}
                 style={{ '--ura-effort-dot': i() / maxIndex() }}
               />
             )}

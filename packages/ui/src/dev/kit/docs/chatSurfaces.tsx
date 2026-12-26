@@ -1,6 +1,8 @@
 import { createSignal, For } from 'solid-js';
 import { EffortDial } from '../../../components/chat/composer/EffortDial';
-import { Button, ChatBubble, motionAnimate } from '../../../primitives';
+import { EffortSlider } from '../../../components/chat/composer/EffortSlider';
+import { Button, ChatBubble, IconButton, motionAnimate } from '../../../primitives';
+import { RotateCcw } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
 /** Kit pages for the chat surface polish: the message bubble, the composer's line growth and the effort dial. */
@@ -151,6 +153,42 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
               </div>
             )}
           </For>
+        </div>
+      );
+    },
+  },
+  {
+    id: 'effort-slider',
+    name: 'Effort slider',
+    section: 'animations',
+    status: 'canonical',
+    summary:
+      "The effort popover's slider has five stops, Low to Max. Default isn't a level (the harness picks), so it has no stop: on Default the slider shows no thumb and dims, the header says the harness picks, and a reset button returns to Default once a level is set.",
+    guidelines: {
+      doUse: [
+        'Treat Default as no choice: picking any stop sets a level, and the reset icon button clears it.',
+      ],
+      avoid: ['Putting Default at the left end, where it reads as the lowest level.'],
+    },
+    importStatement: "import { EffortSlider } from '../components/chat/composer/EffortSlider';",
+    sourcePath: 'packages/ui/src/components/chat/composer/EffortSlider.tsx',
+    keywords: ['effort', 'reasoning', 'slider', 'default', 'reset'],
+    playground: () => {
+      const [effort, setEffort] = createSignal(0);
+      return (
+        <div class="flex flex-col gap-2 max-w-xs">
+          <div class="flex items-center justify-between gap-2 text-caption text-fg-muted">
+            <span>{effort() === 0 ? 'Default: the harness picks' : `Level ${effort()} of 5`}</span>
+            <IconButton
+              size="xs"
+              ariaLabel="Use default"
+              dataTooltip="Use default"
+              disabled={effort() === 0}
+              icon={<RotateCcw class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+              onClick={() => setEffort(0)}
+            />
+          </div>
+          <EffortSlider value={effort()} onChange={setEffort} />
         </div>
       );
     },

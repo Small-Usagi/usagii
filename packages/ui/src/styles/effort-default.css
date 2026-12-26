@@ -1,0 +1,23 @@
+/* Effort on Default (the harness picks): the slider has no stop for it, so it shows no thumb or fill
+   and its track dims until a level is picked. Imported right after effort-slider.css. */
+.ura-effort-slider[data-unset="true"] .ura-effort-thumb,
+.ura-effort-slider[data-unset="true"] .ura-effort-fill {
+  opacity: 0;
+}
+
+.ura-effort-slider[data-unset="true"] .ura-effort-track {
+  opacity: 0.6;
+}
+
+.ura-cmp-effort-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-effort-reset {
+  flex: none;
+}

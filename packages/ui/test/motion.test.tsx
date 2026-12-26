@@ -467,17 +467,17 @@ test('dragging applies magnetic tug immediately and releases to the committed va
 
   expectFlatThumb();
   fireEvent.pointerDown(thumb, { button: 0, pointerId: 1 });
-  fireEvent.pointerMove(thumb, { clientX: 100, pointerId: 1 });
-  expect(slider.getAttribute('aria-valuenow')).toBe('2');
-  expect(Number(slider.style.getPropertyValue('--ura-effort-pct'))).toBeGreaterThan(0.4);
+  fireEvent.pointerMove(thumb, { clientX: 70, pointerId: 1 });
+  expect(slider.getAttribute('aria-valuenow')).toBe('1');
+  expect(Number(slider.style.getPropertyValue('--ura-effort-pct'))).toBeGreaterThan(0.25);
   expect(Number(slider.style.getPropertyValue('--ura-effort-width-ratio'))).toBeGreaterThan(1);
   expectFlatThumb();
-  fireEvent.pointerMove(thumb, { clientX: 103, pointerId: 1 });
-  expect(slider.getAttribute('aria-valuenow')).toBe('3');
-  expect(Number(slider.style.getPropertyValue('--ura-effort-pct'))).toBeLessThan(0.6);
+  fireEvent.pointerMove(thumb, { clientX: 80, pointerId: 1 });
+  expect(slider.getAttribute('aria-valuenow')).toBe('2');
+  expect(Number(slider.style.getPropertyValue('--ura-effort-pct'))).toBeLessThan(0.5);
 
   fireEvent.pointerUp(thumb, { pointerId: 1 });
-  expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0.6');
+  expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0.5');
   expect(slider.style.getPropertyValue('--ura-effort-width-ratio')).toBe('1');
   expectFlatThumb();
 });
