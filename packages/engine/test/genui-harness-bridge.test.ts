@@ -1600,6 +1600,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
       chat,
       frames,
       launches,
+      registry,
       threadId,
       setScript: (next: TurnScript) => {
         script = next;
@@ -1886,11 +1887,17 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     // Jouzu never asks before a tool runs.
     const refused = await t.send('deepseek/deepseek-v3', 'jouzu').catch(String);
     expect(refused).toContain('approvals_unsupported');
-    for (const harnessId of ['jouzu', 'pi']) {
+    const sentTo = async (harnessId: string): Promise<number> => {
       await t.send('deepseek/deepseek-v3', harnessId, 'full');
       await t.idle();
-      expect(t.launches.at(-1)?.mcpServers ?? []).toEqual([]);
-    }
-    expect(t.launches).toHaveLength(2);
+      return t.launches.at(-1)?.mcpServers?.length ?? 0;
+    };
+    expect(await sentTo('jouzu')).toBe(0);
+    // An old pi-acp ignores them, a current one takes them.
+    t.registry.setProbedCapabilities('pi', { mcpTools: false });
+    expect(await sentTo('pi')).toBe(0);
+    t.registry.setProbedCapabilities('pi', null);
+    expect(await sentTo('pi')).toBeGreaterThan(0);
+    expect(t.launches).toHaveLength(3);
   });
 });
