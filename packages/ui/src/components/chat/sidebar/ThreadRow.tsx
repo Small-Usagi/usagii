@@ -138,7 +138,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-sb-home={props.homeProjectId === undefined ? undefined : (props.homeProjectId ?? '')}
       data-sb-label={props.title}
       data-two-line={props.branch ? 'true' : undefined}
-      data-three-line={props.project && props.branch ? 'true' : undefined}
+      data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
       data-done={props.done ? 'true' : undefined}
@@ -199,6 +199,12 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                     <span class="truncate">{branch()}</span>
                   </span>
                 )}
+              </Show>
+              {/* By date rows keep a third line, so every row there is the same height. */}
+              <Show when={props.project && !props.branch}>
+                <span class="ura-thread-row-meta" aria-hidden="true">
+                  {' '}
+                </span>
               </Show>
             </span>
           </button>

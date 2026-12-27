@@ -1,4 +1,5 @@
 import type { JSX } from '@solidjs/web';
+import { Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { Pencil } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
@@ -8,6 +9,8 @@ export interface DraftRowProps {
   readonly title: string;
   /** True while the composer shows this draft. */
   readonly selected: boolean;
+  /** The draft's project, shown above its title in the By date view. */
+  readonly project?: string;
   readonly onSelect: () => void;
 }
 
@@ -22,6 +25,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
     <li
       data-flip-item
       data-draft="true"
+      data-three-line={props.project ? 'true' : undefined}
       class={cn('ura-thread-row ura-thread-draft-row', { 'is-selected': props.selected })}
     >
       <button
@@ -31,6 +35,9 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
         class="ura-thread-row-main"
       >
         <span class="ura-thread-row-text">
+          <Show when={props.project}>
+            {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+          </Show>
           <span
             class={cn('ura-thread-row-title font-label italic', {
               'text-fg-primary': props.selected,
@@ -39,6 +46,12 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
           >
             <span class="truncate">{props.title}</span>
           </span>
+          {/* By date rows keep a third line, so every row there is the same height. */}
+          <Show when={props.project}>
+            <span class="ura-thread-row-meta" aria-hidden="true">
+              {' '}
+            </span>
+          </Show>
         </span>{' '}
         <span
           class="ura-thread-draft-mark"

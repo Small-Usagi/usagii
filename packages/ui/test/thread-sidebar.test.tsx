@@ -1242,8 +1242,35 @@ describe('ThreadSidebar By date view', () => {
     expect(row.querySelector('.ura-thread-row-project')?.textContent).toBe('app');
     expect(row.getAttribute('data-three-line')).toBe('true');
     expect(row.hasAttribute('data-sb-drag')).toBe(false);
-    // A session in no project shows the Workspace's name.
+    // A session in no project shows the Workspace's name, and keeps three lines with no branch.
     const loose = rowOf(view.container, 'Loose session');
     expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('Chat');
+    expect(loose.getAttribute('data-three-line')).toBe('true');
+    expect(loose.querySelectorAll('.ura-thread-row-meta').length).toBe(1);
+  });
+
+  test('groups keep their All projects block, with their own date headings inside', () => {
+    window.localStorage.setItem('usagii.sidebarDisplayMode', 'date');
+    window.localStorage.setItem(
+      'usagii.sidebarLayout',
+      JSON.stringify({
+        groups: [{ id: 'g1', name: 'Client work', projectIds: ['p-app'] }],
+        order: [
+          { kind: 'group', id: 'g1' },
+          { kind: 'project', id: 'p-site' },
+        ],
+      }),
+    );
+    const view = renderSidebar();
+    const group = view.container.querySelector<HTMLElement>('[data-sb-group="g1"]');
+    expect(group?.textContent).toContain('Client work');
+    // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
+    expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
+    expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);
+    const loose = rowOf(view.container, 'Loose session');
+    expect(group?.contains(loose)).toBe(false);
+    expect(
+      loose.compareDocumentPosition(group as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

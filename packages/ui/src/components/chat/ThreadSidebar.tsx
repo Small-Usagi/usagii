@@ -105,6 +105,7 @@ import {
   savedTopLevelIndex,
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
+import { sortThreadList, type ThreadSortMode } from './sidebar/sidebar-sort';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
 
 /** Where the sessions pane gets the subagents it nests under their session. */
@@ -206,7 +207,6 @@ const newFolderId = (): string =>
   `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** How the session lists are ordered. */
-export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
 
 const SORT_STORAGE_KEY = 'usagii.threadSort';
 
@@ -420,8 +420,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const segmented = (): boolean => displayMode() === 'segmented';
   const byDate = (): boolean => displayMode() === 'date';
   /** The project a session is filed under, for the By date view's line above the title. */
-  const projectLabel = (item: ThreadListItem): string =>
-    projectsList().find((project) => project.projectId === threadProjects()[item.threadId])?.name ??
+  const projectName = (projectId: string | null | undefined): string =>
+    projectsList().find((project) => project.projectId === projectId)?.name ??
     t('chat.threads.chatGroup');
   const [displayMenuOpen, setDisplayMenuOpen] = createSignal(false);
   let displayAnchorEl: HTMLButtonElement | undefined;
@@ -869,27 +869,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return targets;
   };
 
-  const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] => {
-    const copy = [...list];
-    switch (sortMode()) {
-      case 'newest':
-        copy.sort((a, b) => b.updatedAt - a.updatedAt);
-        break;
-      case 'oldest':
-        copy.sort((a, b) => a.updatedAt - b.updatedAt);
-        break;
-      case 'created':
-        copy.sort((a, b) => (b.createdSeq ?? 0) - (a.createdSeq ?? 0));
-        break;
-      case 'az':
-        copy.sort((a, b) => displayTitle(a).localeCompare(displayTitle(b)));
-        break;
-      case 'za':
-        copy.sort((a, b) => displayTitle(b).localeCompare(displayTitle(a)));
-        break;
-    }
-    return copy;
-  };
+  const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] =>
+    sortThreadList(list, sortMode(), displayTitle);
 
   // Search hits leave out a session deleted a moment ago too, so it can't be jumped into mid-undo.
   const visibleSearchHits = (): ReturnType<typeof props.session.searchHits> => {
@@ -906,19 +887,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const threadReviewStatus = (item: ThreadListItem): ThreadReviewStatus => {
     if (item.reviewStatus) return item.reviewStatus;
     if (item.activeTurnId !== null) return 'running';
-    if (
-      props.session.activeThreadId() === item.threadId &&
-      props.session.pendingApprovals().length > 0
-    ) {
-      return 'needs_input';
-    }
-    if (
-      props.session.activeThreadId() === item.threadId &&
-      props.session.activeThread()?.turns.some((turn) => turn.needsReview)
-    ) {
-      return 'needs_review';
-    }
-    return 'idle';
+    if (props.session.activeThreadId() !== item.threadId) return 'idle';
+    if (props.session.pendingApprovals().length > 0) return 'needs_input';
+    const needsReview = props.session.activeThread()?.turns.some((turn) => turn.needsReview);
+    return needsReview ? 'needs_review' : 'idle';
   };
 
   const isDone = (item: ThreadListItem): boolean => Boolean(doneThreads()[item.threadId]);
@@ -967,21 +939,40 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
     allDrafts().filter((draft) => draft.projectId === projectId);
 
-  /** One project's drafts, or every project's when `projectId` is left out (the By date view). */
-  const renderDrafts = (projectId?: string | null): JSX.Element => (
+  const renderDrafts = (
+    scope: string | null | ((draft: NewSessionDraft) => boolean),
+  ): JSX.Element => (
     <For
-      each={projectId === undefined ? allDrafts() : draftsOf(projectId)}
+      each={typeof scope === 'function' ? allDrafts().filter(scope) : draftsOf(scope)}
       keyed={(draft) => draft.id}
     >
       {(draft) => (
         <DraftRow
           title={draft().title}
+          project={byDate() ? projectName(draft().projectId) : undefined}
           selected={props.session.openDraftId?.() === draft().id}
           onSelect={() => openDraft(draft().id, draft().projectId)}
         />
       )}
     </For>
   );
+
+  // By date: sessions outside any group are dated at the top, each group's below in its own block.
+  const groupedProjectIds = createMemo(
+    () => new Set(fittedLayout().groups.flatMap((g) => g.projectIds)),
+  );
+  const dateList = (inScope: (projectId: string | undefined) => boolean): JSX.Element => {
+    const keep = (draft: NewSessionDraft): boolean => inScope(draft.projectId ?? undefined);
+    return (
+      <DateGroupedList
+        threads={viewThreads().filter((item) => inScope(threadProjects()[item.threadId]))}
+        oldestFirst={sortMode() === 'oldest'}
+        drafts={() => renderDrafts(keep)}
+        hasDrafts={allDrafts().some(keep)}
+        renderRow={renderThreadRow}
+      />
+    );
+  };
 
   const threadFolder = (item: ThreadListItem, projectId: string): string | null =>
     folderOfThread(folderState(), item.threadId, projectId);
@@ -1080,7 +1071,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}
-      project={byDate() ? projectLabel(item) : undefined}
+      project={byDate() ? projectName(threadProjects()[item.threadId]) : undefined}
       draggable={!byDate()}
       homeProjectId={homeProjectOf(item.threadId)}
       moveTargets={threadMoveTargets(item)}
@@ -1180,7 +1171,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     </Show>
   );
 
-  const renderGroup = (groupId: string, index: () => number) => (
+  const renderGroup = (groupId: string, index: () => number, body?: () => JSX.Element) => (
     <Show
       when={
         (showActive() ||
@@ -1210,9 +1201,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onCloseMenu={() => setOpenMenuGroupId(null)}
           onDelete={() => updateLayout((current) => removeGroup(current, groupId))}
         >
-          <For each={group().projectIds}>
-            {(projectId, projectIndex) => renderProject(projectId, groupId, projectIndex)}
-          </For>
+          {body ? (
+            body()
+          ) : (
+            <For each={group().projectIds}>
+              {(projectId, projectIndex) => renderProject(projectId, groupId, projectIndex)}
+            </For>
+          )}
         </SidebarGroupBlock>
       )}
     </Show>
@@ -1568,13 +1563,16 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   </Show>
 
                   <Show when={byDate()}>
-                    <DateGroupedList
-                      threads={viewThreads()}
-                      oldestFirst={sortMode() === 'oldest'}
-                      drafts={() => renderDrafts()}
-                      hasDrafts={allDrafts().length > 0}
-                      renderRow={renderThreadRow}
-                    />
+                    {dateList((projectId) => !groupedProjectIds().has(projectId ?? ''))}
+                    <For each={fittedLayout().order.filter((entry) => entry.kind === 'group')}>
+                      {(entry, index) =>
+                        renderGroup(entry.id, index, () =>
+                          dateList((id) =>
+                            Boolean(groupById(entry.id)?.projectIds.includes(id ?? '')),
+                          ),
+                        )
+                      }
+                    </For>
                   </Show>
                   <Show
                     when={segmented()}
