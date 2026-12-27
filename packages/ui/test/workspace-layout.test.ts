@@ -319,7 +319,7 @@ describe('AppShell layout persistence', () => {
     await flush();
     expect(pressed(second.view, 'Close Split Pane')).toBe('true');
 
-    fireEvent.click(second.view.getByRole('button', { name: /^Browser tab\b/ }));
+    fireEvent.click(second.view.getByRole('button', { name: /^Browser — / }));
     await flush();
     fireEvent.click(second.view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();

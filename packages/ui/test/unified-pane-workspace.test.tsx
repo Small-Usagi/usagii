@@ -17,7 +17,6 @@ import {
   reorderTabList,
   resolveReattachTargetPaneId,
   resolveSidebarSessionClick,
-  SPAWN_MENU_HIDDEN_KINDS,
 } from '../src/lib/workspace-panes';
 import {
   addColumnWeight,
@@ -685,7 +684,7 @@ describe('unified pane workspace', () => {
     });
   });
 
-  describe('reorderTabList and spawn menu filtering', () => {
+  describe('reorderTabList and launcher rules', () => {
     const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
     it('moves by pre-move insert index and returns the same array for no-ops', () => {
       expect(reorderTabList(list, 'a', 3).map((t) => t.id)).toEqual(['b', 'c', 'a']);
@@ -695,11 +694,7 @@ describe('unified pane workspace', () => {
       expect(reorderTabList(list, 'missing', 0)).toBe(list);
     });
 
-    it('hides the mirror-only chat tab and the duplicate browser entry from + menus', () => {
-      expect(SPAWN_MENU_HIDDEN_KINDS.has('chat')).toBe(true);
-      expect(SPAWN_MENU_HIDDEN_KINDS.has('browser')).toBe(true);
-      expect(SPAWN_MENU_HIDDEN_KINDS.has('preview')).toBe(false);
-      expect(SPAWN_MENU_HIDDEN_KINDS.has('terminal')).toBe(false);
+    it('keeps browser views out of Main', () => {
       // Main has no browser tab session, so it never offers browser views.
       expect(MAIN_PANE_UNSUPPORTED_KINDS.has('preview')).toBe(true);
       expect(MAIN_PANE_UNSUPPORTED_KINDS.has('browser')).toBe(true);

@@ -533,7 +533,7 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Changes — / }));
     await flush();
     // GitWorkspace is a lazy import: wait for its first paint instead of reading it one tick after the click.
     expect(
@@ -592,7 +592,7 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     expect(addTabBtn).not.toBeNull();
     if (addTabBtn) fireEvent.click(addTabBtn);
     await flush();
-    fireEvent.click(view.getByRole('menuitem', { name: 'Changes' }));
+    fireEvent.click(view.getByRole('button', { name: /^Changes — / }));
     await flush();
     const gitDrawer = (await waitFor(() => {
       const el = document.querySelector<HTMLElement>('[data-git-section="changes"]');

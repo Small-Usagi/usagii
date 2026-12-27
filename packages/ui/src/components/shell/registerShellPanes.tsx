@@ -18,6 +18,7 @@ import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import type { ShellIpcInput } from '../../lib/noop-ipc';
 import { insertTextAt, updateDiffComment } from '../../lib/ordered-draft';
+import { MAIN_PANE_UNSUPPORTED_KINDS, parseLauncherUrl } from '../../lib/workspace-panes';
 import { ChatWorkspace } from '../../pages/ChatWorkspace';
 import { isModalOverlayActive, PaneLauncher } from '../../primitives';
 import {
@@ -40,6 +41,7 @@ import {
   createBottomPaneRegistry,
   createDrawerRegistry,
   createPaneRegistry,
+  type RightPaneKind,
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
 import { ThreadSidebar } from '../chat/ThreadSidebar';
@@ -95,8 +97,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     subagentSettings,
     profileSession,
     subagentSession,
-    subagentDispatchIpc,
-    watchDispatchApprovals,
     previewSessionForPane,
     previewHistory,
     browserControl,
@@ -129,8 +129,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     openCompactionSummary,
     visibleCompactionSummaryTarget,
     rightPaneRevealing,
-    secondaryPaneKey,
-    rightPanes,
     visibleRightPanes,
     secondaryOpenSessionIds,
     sideChatLifecycle,
@@ -140,7 +138,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     openSplitPane,
     openFileInRightSplit,
     openTerminalAndEnsureSession,
-    handleSpawnRightTab,
+    handleReplaceNewTab,
     activeSubagentSideChatId,
     openSubagentSideChat,
     sidebarSubagents,
@@ -298,7 +296,9 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
-        inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
+        inspectorOpen={
+          layout.inspectorOpen() && (visibleRightPanes().length === 0 || rightPaneRevealing())
+        }
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
         }
@@ -539,32 +539,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
             }}
             onAbort={handleAbortSubagent}
             onRetry={handleRetrySubagent}
-            onStartSubagent={
-              subagentDispatchIpc
-                ? async (profileId, task) => {
-                    const threadId = chatSession.activeThreadId();
-                    if (!threadId) {
-                      spawnToast('error', i18n.t('slash.spawn.noThread'));
-                      return;
-                    }
-                    const res = await subagentDispatchIpc.dispatchSubagent(
-                      threadId,
-                      profileId,
-                      task,
-                    );
-                    if (res.ok && res.runId) {
-                      watchDispatchApprovals(threadId, res.runId);
-                      openSubagentSideChat(res.runId);
-                    } else if (!res.ok) {
-                      spawnToast(
-                        'error',
-                        res.summary ||
-                          i18n.t('chat.error.generic', { code: res.errorCode ?? 'refused' }),
-                      );
-                    }
-                  }
-                : undefined
-            }
           />
         </Loading>
       ),
@@ -672,55 +646,80 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       label: i18n.t('shell.split.newTabChip'),
       icon: () => <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
-      component: () => {
-        const targetPaneId = () =>
-          rightPanes().find((p) => p.tabs.some((t) => t.kind === 'new-tab'))?.id ??
-          secondaryPaneKey();
+      component: (paneProps) => {
+        const isMain = () => paneProps.paneId === 'main';
+        const open = (kind: RightPaneKind, url?: string): void =>
+          handleReplaceNewTab(paneProps.paneId, paneProps.tabId, kind, {
+            url,
+            singleInstance: shellPaneRegistry.get(kind)?.allowMultiple === false,
+          });
+        const items = () => {
+          const all = [
+            {
+              id: 'preview',
+              label: i18n.t('shell.view.browser'),
+              description: i18n.t('shell.split.launcher.browserDesc'),
+              keywords: ['browser', 'web', 'url', 'localhost', 'http', 'preview'],
+              icon: () => <Globe class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
+              onSelect: () => open('preview'),
+            },
+            {
+              id: 'terminal',
+              label: i18n.t('git.terminal.toggle'),
+              description: i18n.t('shell.split.launcher.terminalDesc'),
+              keywords: ['shell', 'bash', 'zsh', 'powershell', 'cmd', 'cli'],
+              icon: () => (
+                <SquareTerminal class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />
+              ),
+              onSelect: () => open('terminal'),
+            },
+            {
+              id: 'side-chat',
+              label: i18n.t('chat.sideChat.title'),
+              description: i18n.t('shell.split.launcher.sideChatDesc'),
+              keywords: ['ask', 'thread', 'assistant', 'question', 'chat'],
+              icon: () => <MessageSquare class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
+              onSelect: () => open('side-chat'),
+            },
+            {
+              id: 'git',
+              label: i18n.t('git.tabs.changes'),
+              description: i18n.t('shell.split.launcher.gitDesc'),
+              keywords: ['git', 'diff', 'stage', 'status', 'changes'],
+              icon: () => <GitBranch class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
+              onSelect: () => open('git'),
+            },
+            {
+              id: 'git-history',
+              label: i18n.t('git.tabs.history'),
+              description: i18n.t('shell.split.launcher.gitHistoryDesc'),
+              keywords: ['git', 'log', 'commits', 'blame', 'history'],
+              icon: () => <History class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
+              onSelect: () => open('git-history'),
+            },
+          ];
+          return isMain()
+            ? all.filter((entry) => !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.id as 'preview'))
+            : all;
+        };
         return (
           <PaneLauncher
             title={i18n.t('shell.split.newTabTitle')}
-            subtitle={i18n.t('shell.split.newTabSubtitle')}
-            items={[
-              {
-                id: 'preview',
-                label: i18n.t('shell.split.browserTab'),
-                description: i18n.t('shell.split.launcher.browserDesc'),
-                icon: () => <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-                onSelect: () => handleSpawnRightTab(targetPaneId(), 'preview'),
-              },
-              {
-                id: 'terminal',
-                label: i18n.t('git.terminal.toggle'),
-                description: i18n.t('shell.split.launcher.terminalDesc'),
-                icon: () => (
-                  <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                ),
-                onSelect: () => handleSpawnRightTab(targetPaneId(), 'terminal'),
-              },
-              {
-                id: 'side-chat',
-                label: i18n.t('chat.sideChat.title'),
-                description: i18n.t('shell.split.launcher.sideChatDesc'),
-                icon: () => (
-                  <MessageSquare class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                ),
-                onSelect: () => handleSpawnRightTab(targetPaneId(), 'side-chat'),
-              },
-              {
-                id: 'git',
-                label: i18n.t('shell.split.launcher.gitChanges'),
-                description: i18n.t('shell.split.launcher.gitDesc'),
-                icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-                onSelect: () => handleSpawnRightTab(targetPaneId(), 'git'),
-              },
-              {
-                id: 'git-history',
-                label: i18n.t('git.tabs.history'),
-                description: i18n.t('shell.split.launcher.gitHistoryDesc'),
-                icon: () => <History class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-                onSelect: () => handleSpawnRightTab(targetPaneId(), 'git-history'),
-              },
-            ]}
+            items={items()}
+            resolveQueryAction={
+              isMain()
+                ? undefined
+                : (query) => {
+                    const url = parseLauncherUrl(query);
+                    if (!url) return null;
+                    return {
+                      label: i18n.t('shell.view.browser'),
+                      detail: url,
+                      icon: () => <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+                      onSelect: () => open('preview', url),
+                    };
+                  }
+            }
           />
         );
       },

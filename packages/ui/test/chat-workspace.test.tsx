@@ -1121,7 +1121,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.queryByRole('region', { name: 'Side Chat' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await flush();
     const addTabBtn = view.container.querySelector<HTMLButtonElement>(
       '[data-pane-add-trigger="true"]',
@@ -1129,7 +1129,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(addTabBtn).not.toBeNull();
     if (addTabBtn) fireEvent.click(addTabBtn);
     await flush();
-    fireEvent.click(view.getByRole('menuitem', { name: 'Side Chat' }));
+    fireEvent.click(view.getByRole('button', { name: /^Side Chat — / }));
     await flush();
     expect(view.getByRole('region', { name: 'Side Chat' })).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));

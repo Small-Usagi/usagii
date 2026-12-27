@@ -217,18 +217,19 @@ export function reorderTabList<T extends { readonly id: string }>(
 }
 
 /**
- * Pane kinds left out of every `+` spawn menu. `'chat'` has one live session, owned by the Main pane, so a second
- * chat tab would only mirror it; `'browser'` duplicates `'preview'` (same view, same label) and stays registered
- * for tabs that arrive by drop or re-attach; the rest are opened by their own entry points.
+ * Normalizes a New Tab omnibox query into a navigable URL when it looks like a URL,
+ * localhost or IPv4 address (both `http`), or bare domain (`https`); returns `null` for plain search terms.
  */
-export const SPAWN_MENU_HIDDEN_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>([
-  'chat',
-  'browser',
-  'new-tab',
-  'file-explorer',
-  'context-inspector',
-  'compaction-summary',
-]);
+export function parseLauncherUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s || /\s/.test(s)) return null;
+  if (/^https?:\/\/[^/]/i.test(s)) return s;
+  if (/^(([a-z0-9-]+\.)*localhost|(\d{1,3}\.){3}\d{1,3}|\[::1\])(:\d+)?([/?#].*)?$/i.test(s)) {
+    return `http://${s}`;
+  }
+  if (/^([a-z0-9-]+\.)+[a-z][a-z0-9-]+(:\d+)?([/?#].*)?$/i.test(s)) return `https://${s}`;
+  return null;
+}
 
 /**
  * Kinds whose live state belongs to the pane that hosts them: a terminal tab owns its shell sessions and a browser

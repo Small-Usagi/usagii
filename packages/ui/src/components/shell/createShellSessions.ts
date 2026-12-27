@@ -1411,8 +1411,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     accountUsage,
     railUsageMeters,
     subagentSession,
-    subagentDispatchIpc,
-    watchDispatchApprovals,
     repoRoles,
     chatPlace,
     instructionTags,
