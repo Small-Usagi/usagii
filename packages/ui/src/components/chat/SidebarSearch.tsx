@@ -21,6 +21,8 @@ export interface SidebarSearchProps {
  */
 export function SidebarSearch(props: SidebarSearchProps): JSX.Element {
   let input: HTMLInputElement | undefined;
+  // Escape gives focus back to the Search button; an outside click leaves focus where it went.
+  let refocusButton = false;
   const closeIfEmpty = (): void => {
     if (props.query.length === 0) props.onOpenChange(false);
   };
@@ -33,6 +35,11 @@ export function SidebarSearch(props: SidebarSearchProps): JSX.Element {
           ariaLabel={props.label}
           title={props.label}
           ariaExpanded={false}
+          ref={(el) => {
+            if (!refocusButton) return;
+            refocusButton = false;
+            queueMicrotask(() => el.focus());
+          }}
           onClick={() => props.onOpenChange(true)}
           icon={() => <Search class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
         />
@@ -63,7 +70,10 @@ export function SidebarSearch(props: SidebarSearchProps): JSX.Element {
             if (event.key !== 'Escape') return;
             event.preventDefault();
             if (props.query.length > 0) props.onSearch('');
-            else props.onOpenChange(false);
+            else {
+              refocusButton = true;
+              props.onOpenChange(false);
+            }
           }}
         />
         <Show when={props.query.length > 0}>

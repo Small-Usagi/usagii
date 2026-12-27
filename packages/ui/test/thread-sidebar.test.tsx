@@ -99,6 +99,8 @@ interface SidebarOptions {
   /** Puts the list in search mode with these hits. */
   readonly searchHits?: readonly { threadId: string; title: string; excerpt: string }[];
   readonly newSessionShortcut?: string;
+  /** A search query that the session really stores, so clearing it shows. */
+  readonly liveSearch?: string;
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
@@ -107,6 +109,13 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
   if (options.searchHits) {
     const hits = options.searchHits;
     Object.assign(session, { searchQuery: () => 'hit', searchHits: () => hits });
+  }
+  if (options.liveSearch !== undefined) {
+    const [query, setQuery] = createSyncedSignal(options.liveSearch);
+    Object.assign(session, {
+      searchQuery: query,
+      search: async (text: string) => setQuery(text),
+    });
   }
   if (options.drafts) {
     const drafts = options.drafts;
@@ -1181,6 +1190,22 @@ describe('ThreadSidebar header search', () => {
     flush();
     expect(document.getElementById('chat-thread-search')).toBeNull();
     expect(view.getByRole('button', { name: 'Search sessions' })).toBeTruthy();
+  });
+
+  test('Escape first clears a query and keeps the field, then closes it and refocuses Search', async () => {
+    const view = renderSidebar(undefined, { liveSearch: 'parser' });
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field.value).toBe('parser');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    flush();
+    const still = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(still).toBeTruthy();
+    expect(still.value).toBe('');
+    fireEvent.keyDown(still, { key: 'Escape' });
+    flush();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    const button = view.getByRole('button', { name: 'Search sessions' });
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   test('a running search keeps the field open', () => {

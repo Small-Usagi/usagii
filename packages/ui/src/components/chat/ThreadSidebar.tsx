@@ -1246,7 +1246,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             if (!open) void props.session.search('');
           }}
           query={props.session.searchQuery()}
-          onSearch={(text) => void props.session.search(text)}
+          onSearch={(text) => {
+            // Once edited here, the field stays open when the query is cleared.
+            setSearchOpen(true);
+            void props.session.search(text);
+          }}
           label={t('chat.threads.searchLabel')}
           placeholder={t('chat.threads.searchPlaceholder')}
           clearLabel={t('primitive.clear')}
