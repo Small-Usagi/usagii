@@ -1,10 +1,7 @@
 import type { Database } from 'bun:sqlite';
-import { randomUUID } from 'node:crypto';
-import { posix } from 'node:path';
 import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   inferSubagentRoleKind,
-  type SubagentFileClaim,
   type SubagentOrchestrationSettings,
   type SubagentProfile,
   type SubagentRunState,
@@ -14,50 +11,6 @@ import {
 } from '@usagii/shared';
 import type { SqliteWorkerClient } from './worker-client';
 
-/** Another active run on the same thread already holds `filePath`. */
-export class SubagentFileClaimConflictError extends Error {
-  readonly code = 'file_claim_conflict' as const;
-  readonly filePath: string;
-  readonly conflictingRunId: string;
-
-  constructor(filePath: string, conflictingRunId: string) {
-    super(`File "${filePath}" is already claimed by active subagent run "${conflictingRunId}"`);
-    this.name = 'SubagentFileClaimConflictError';
-    this.filePath = filePath;
-    this.conflictingRunId = conflictingRunId;
-  }
-}
-
-/** A claim path that is absolute, escapes the worktree, or names no file. */
-export class SubagentClaimPathError extends Error {
-  readonly filePath: string;
-
-  constructor(filePath: string) {
-    super(`Invalid subagent file claim path: ${filePath}`);
-    this.name = 'SubagentClaimPathError';
-    this.filePath = filePath;
-  }
-}
-
-/**
- * Canonical claim key for a worktree-relative path, so one file always maps to one key:
- * `\\` -> `/`, `.`/`..`/`//` segments resolved, and case folded (Windows and macOS file systems
- * are case-insensitive; folding everywhere may over-block two Linux files that differ only by
- * case, which is the safe direction for a lock). Absolute paths (`/x`, `C:\\x`, `\\\\server`) and
- * paths that escape the worktree throw {@link SubagentClaimPathError}.
- */
-export function normalizeClaimPath(filePath: string): string {
-  const slashed = filePath.trim().replaceAll('\\', '/');
-  if (!slashed || slashed.startsWith('/') || /^[A-Za-z]:/.test(slashed)) {
-    throw new SubagentClaimPathError(filePath);
-  }
-  const normalized = posix.normalize(slashed).replace(/\/+$/, '');
-  if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
-    throw new SubagentClaimPathError(filePath);
-  }
-  return normalized.toLowerCase();
-}
-
 export interface SubagentStore {
   upsertProfile(profile: SubagentProfile): SubagentProfile;
   getProfile(profileId: string): SubagentProfile | null;
@@ -66,20 +19,8 @@ export interface SubagentStore {
   saveRun(state: SubagentRunState): void;
   getRun(runId: string): SubagentRunState | null;
   listRunsByThread(parentThreadId: string, parentTurnId?: string): SubagentRunState[];
-  acquireFileClaims(input: {
-    readonly runId: string;
-    readonly parentThreadId: string;
-    readonly filePaths: readonly string[];
-  }): SubagentFileClaim[];
-  releaseFileClaims(runId: string): number;
-  listFileClaims(parentThreadId: string): SubagentFileClaim[];
-  /**
-   * Drops every claim. Call once at engine start: claims belong to in-process runs, so any claim
-   * that survived a crash or kill is orphaned and would otherwise block that thread forever.
-   */
-  releaseAllFileClaims(): number;
-  /** Deletes a thread's runs and claims (thread deletion). */
-  deleteThreadData(parentThreadId: string): { readonly runs: number; readonly claims: number };
+  /** Deletes a thread's runs (thread deletion). */
+  deleteThreadData(parentThreadId: string): { readonly runs: number };
   /** Retention: deletes finished runs whose `finished_at` is older than `olderThanMs` ago. */
   pruneFinishedRuns(olderThanMs: number): number;
   /** Reads orchestration settings (`subagent_settings` + `subagent_profiles`), flagging defaults. */
@@ -101,11 +42,9 @@ export type SubagentStoreLike = {
 /**
  * @primitive SubagentStore
  * @invariants
- * - Operates on SQLite WAL STRICT tables `subagent_profiles`, `subagent_runs`, and `subagent_file_claims` (migration v23).
- * - `acquireFileClaims` runs atomically inside `BEGIN IMMEDIATE` and throws `SubagentFileClaimConflictError` before writing if any requested path is held by another active run on the same `parentThreadId`.
+ * - Operates on SQLite WAL STRICT tables `subagent_profiles` and `subagent_runs` (migration v23). File claims are worker leases (`claimWorktreeFiles`), not kept here.
  * - `saveRun` persists terminal snapshots once on completion/failure/cancellation rather than per-step during execution.
- * - Claim keys are canonical (`normalizeClaimPath`: slashes, `.`/`..` resolved, case-folded); absolute or escaping paths are rejected.
- * - Claims are process-scoped: `releaseAllFileClaims` at engine start clears orphans left by a crash. `deleteThreadData` and `pruneFinishedRuns` bound growth (no FKs to threads, so the thread-delete path must call `deleteThreadData`).
+ * - `deleteThreadData` and `pruneFinishedRuns` bound growth (no FKs to threads, so the thread-delete path must clear the runs itself).
  * - `getSettings` / `listProfiles` never throw on a corrupt `profile_json` row: it is skipped with a `console.warn` naming only the row id (never its content). If every stored row is corrupt, `getSettings` returns the default profiles with `isDefault: false` (`isDefault` is true only when nothing was ever stored).
  * @consumers `SubagentOrchestrator`, `StepTracker`, `DurableChatService` (`subagents.settings.get`), `packages/engine/test/subagents.test.ts`, `packages/engine/test/subagent-settings-persistence.test.ts`
  */
@@ -216,31 +155,10 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
     'SELECT * FROM subagent_runs WHERE parent_thread_id = ? AND parent_turn_id = ? ORDER BY started_at ASC, run_id ASC',
   );
 
-  const insertClaimStmt = db.query(
-    'INSERT INTO subagent_file_claims (claim_id, run_id, parent_thread_id, file_path, acquired_at) VALUES (?, ?, ?, ?, ?)',
-  );
-  const deleteClaimsByRunStmt = db.query('DELETE FROM subagent_file_claims WHERE run_id = ?');
-  const deleteAllClaimsStmt = db.query('DELETE FROM subagent_file_claims');
-  const deleteClaimsByThreadStmt = db.query(
-    'DELETE FROM subagent_file_claims WHERE parent_thread_id = ?',
-  );
   const deleteRunsByThreadStmt = db.query('DELETE FROM subagent_runs WHERE parent_thread_id = ?');
   const pruneFinishedRunsStmt = db.query(
     'DELETE FROM subagent_runs WHERE finished_at IS NOT NULL AND finished_at < ?',
   );
-  const listClaimsByThreadStmt = db.query<
-    {
-      claim_id: string;
-      run_id: string;
-      parent_thread_id: string;
-      file_path: string;
-      acquired_at: number;
-    },
-    [string]
-  >(
-    'SELECT claim_id, run_id, parent_thread_id, file_path, acquired_at FROM subagent_file_claims WHERE parent_thread_id = ? ORDER BY acquired_at ASC, file_path ASC',
-  );
-
   const hydrateRun = (row: RunRow): SubagentRunState =>
     subagentRunStateSchema.parse({
       runId: row.run_id,
@@ -325,100 +243,12 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
       return rows.map(hydrateRun);
     },
 
-    acquireFileClaims({ runId, parentThreadId, filePaths }) {
-      // Throws SubagentClaimPathError before touching the database.
-      const normalized = [...new Set(filePaths.map(normalizeClaimPath))];
-      if (normalized.length === 0) return [];
-      const ts = now();
-      const acquired: SubagentFileClaim[] = [];
-      db.run('BEGIN IMMEDIATE');
-      try {
-        const threadClaims = listClaimsByThreadStmt.all(parentThreadId);
-        for (const filePath of normalized) {
-          let exactSelf: (typeof threadClaims)[number] | undefined;
-          for (const existing of threadClaims) {
-            const overlaps =
-              existing.file_path === filePath ||
-              existing.file_path.startsWith(`${filePath}/`) ||
-              filePath.startsWith(`${existing.file_path}/`);
-            if (!overlaps) continue;
-            if (existing.run_id !== runId) {
-              throw new SubagentFileClaimConflictError(filePath, existing.run_id);
-            }
-            if (existing.file_path === filePath) {
-              exactSelf = existing;
-            }
-          }
-          if (exactSelf) {
-            acquired.push({
-              claimId: exactSelf.claim_id,
-              runId,
-              parentThreadId,
-              filePath,
-              acquiredAt: exactSelf.acquired_at,
-            });
-            continue;
-          }
-          const claimId = `claim-${randomUUID()}`;
-          insertClaimStmt.run(claimId, runId, parentThreadId, filePath, ts);
-          const inserted = {
-            claim_id: claimId,
-            run_id: runId,
-            parent_thread_id: parentThreadId,
-            file_path: filePath,
-            acquired_at: ts,
-          };
-          threadClaims.push(inserted);
-          acquired.push({
-            claimId,
-            runId,
-            parentThreadId,
-            filePath,
-            acquiredAt: ts,
-          });
-        }
-        db.run('COMMIT');
-        return acquired;
-      } catch (err) {
-        db.run('ROLLBACK');
-        throw err;
-      }
-    },
-
-    releaseFileClaims(runId) {
-      const result = deleteClaimsByRunStmt.run(runId);
-      return result.changes;
-    },
-
-    releaseAllFileClaims() {
-      return deleteAllClaimsStmt.run().changes;
-    },
-
     deleteThreadData(parentThreadId) {
-      db.run('BEGIN IMMEDIATE');
-      try {
-        const claims = deleteClaimsByThreadStmt.run(parentThreadId).changes;
-        const runs = deleteRunsByThreadStmt.run(parentThreadId).changes;
-        db.run('COMMIT');
-        return { runs, claims };
-      } catch (err) {
-        db.run('ROLLBACK');
-        throw err;
-      }
+      return { runs: deleteRunsByThreadStmt.run(parentThreadId).changes };
     },
 
     pruneFinishedRuns(olderThanMs) {
       return pruneFinishedRunsStmt.run(now() - Math.max(0, olderThanMs)).changes;
-    },
-
-    listFileClaims(parentThreadId) {
-      return listClaimsByThreadStmt.all(parentThreadId).map((row) => ({
-        claimId: row.claim_id,
-        runId: row.run_id,
-        parentThreadId: row.parent_thread_id,
-        filePath: row.file_path,
-        acquiredAt: row.acquired_at,
-      }));
     },
 
     getSettings() {
@@ -483,33 +313,11 @@ export function createSubagentStore(db: Database, now: () => number = Date.now):
   };
 }
 
-function rehydrateClaimError(err: unknown): never {
-  if (err && typeof err === 'object') {
-    const rec = err as {
-      readonly code?: unknown;
-      readonly filePath?: unknown;
-      readonly conflictingRunId?: unknown;
-    };
-    if (
-      rec.code === 'file_claim_conflict' &&
-      typeof rec.filePath === 'string' &&
-      typeof rec.conflictingRunId === 'string'
-    ) {
-      throw new SubagentFileClaimConflictError(rec.filePath, rec.conflictingRunId);
-    }
-    if (rec.code === 'invalid_claim_path' && typeof rec.filePath === 'string') {
-      throw new SubagentClaimPathError(rec.filePath);
-    }
-  }
-  throw err;
-}
-
 /**
  * @primitive createWorkerSubagentStore
- * @invariants Routes every subagent profile/run/claim SQLite operation through the engine's single
+ * @invariants Routes every subagent profile/run SQLite operation through the engine's single
  * serialized `SqliteWorkerClient` (`subagentOp`) so no second SQLite handle contends for write
- * locks, while rehydrating `SubagentFileClaimConflictError` and `SubagentClaimPathError` instances
- * across the worker boundary.
+ * locks.
  * @consumers `main.ts`, `SubagentOrchestrator`, `DurableChatService`, `packages/engine/test/subagent-worker-store.test.ts`
  */
 export function createWorkerSubagentStore(
@@ -528,21 +336,8 @@ export function createWorkerSubagentStore(
         parentThreadId,
         ...(parentTurnId ? { parentTurnId } : {}),
       }),
-    acquireFileClaims: async (input) => {
-      try {
-        return await worker.subagentOp<SubagentFileClaim[]>('acquireFileClaims', input);
-      } catch (err) {
-        rehydrateClaimError(err);
-      }
-    },
-    releaseFileClaims: (runId) => worker.subagentOp<number>('releaseFileClaims', { runId }),
-    listFileClaims: (parentThreadId) =>
-      worker.subagentOp<SubagentFileClaim[]>('listFileClaims', { parentThreadId }),
-    releaseAllFileClaims: () => worker.subagentOp<number>('releaseAllFileClaims'),
     deleteThreadData: (parentThreadId) =>
-      worker.subagentOp<{ readonly runs: number; readonly claims: number }>('deleteThreadData', {
-        parentThreadId,
-      }),
+      worker.subagentOp<{ readonly runs: number }>('deleteThreadData', { parentThreadId }),
     pruneFinishedRuns: (olderThanMs) =>
       worker.subagentOp<number>('pruneFinishedRuns', { olderThanMs }),
     getSettings: () =>

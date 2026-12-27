@@ -3,14 +3,12 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_SUBAGENT_PROFILES, type SubagentRunState } from '@usagii/shared';
-import {
-  createWorkerSubagentStore,
-  SubagentClaimPathError,
-  SubagentFileClaimConflictError,
-} from '../src/db/subagent-store';
+import { createWorkerSubagentStore } from '../src/db/subagent-store';
 import { SqliteWorkerClient } from '../src/db/worker-client';
 import { SubagentOrchestrator } from '../src/orchestrator/subagent-orchestrator';
 import { cleanupIsolatedWorktree } from '../src/parallel/worktrees';
+import { claimWorktreeFiles, SubagentFileClaimConflictError } from '../src/workers/file-claims';
+import { createWorkerLeaseClient } from '../src/workers/lease-client';
 
 const THREAD_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TURN_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -33,11 +31,16 @@ describe('Worker-backed SubagentStore & worktree cleanup (R5, R9)', () => {
     const worker = new SqliteWorkerClient();
     await worker.open(join(dir, 'profile.sqlite'));
     workers.push(worker);
-    return { worker, store: createWorkerSubagentStore(worker) };
+    return {
+      worker,
+      path: join(dir, 'profile.sqlite'),
+      store: createWorkerSubagentStore(worker),
+      leases: createWorkerLeaseClient(worker),
+    };
   }
 
-  test('round-trips profiles, runs, claims, and rehydrates claim errors across the SQLite worker', async () => {
-    const { store } = await openWorker();
+  test('round-trips profiles and file leases across the SQLite worker', async () => {
+    const { store, leases } = await openWorker();
     const implement = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'implement');
     if (!implement) throw new Error('missing implement profile');
 
@@ -45,53 +48,35 @@ describe('Worker-backed SubagentStore & worktree cleanup (R5, R9)', () => {
     expect((await store.getProfile('implement'))?.id).toBe('implement');
     expect((await store.listProfiles()).map((p) => p.id)).toContain('implement');
 
-    const claims = await store.acquireFileClaims({
-      runId: 'run-1',
-      parentThreadId: THREAD_ID,
-      filePaths: ['src/a.ts'],
-    });
-    expect(claims).toHaveLength(1);
-
-    let conflictErr: unknown;
-    try {
-      await store.acquireFileClaims({
-        runId: 'run-2',
-        parentThreadId: THREAD_ID,
-        filePaths: ['SRC\\A.ts'],
-      });
-    } catch (err) {
-      conflictErr = err;
-    }
-    expect(conflictErr).toBeInstanceOf(SubagentFileClaimConflictError);
-    expect((conflictErr as SubagentFileClaimConflictError).conflictingRunId).toBe('run-1');
-
-    let pathErr: unknown;
-    try {
-      await store.acquireFileClaims({
-        runId: 'run-3',
-        parentThreadId: THREAD_ID,
-        filePaths: ['../escape.ts'],
-      });
-    } catch (err) {
-      pathErr = err;
-    }
-    expect(pathErr).toBeInstanceOf(SubagentClaimPathError);
-
-    expect(await store.releaseFileClaims('run-1')).toBe(1);
-    expect(await store.listFileClaims(THREAD_ID)).toHaveLength(0);
+    const claim = (workerId: string, path: string) =>
+      claimWorktreeFiles(leases, { workerId, worktreeRoot: 'C:\\repo', filePaths: [path] });
+    const first = await claim('run-1', 'src/a.ts');
+    expect(await first.stillHeld()).toBe(true);
+    const conflict = await claim('run-2', 'SRC\\A.ts').catch((error: unknown) => error);
+    expect(conflict).toBeInstanceOf(SubagentFileClaimConflictError);
+    expect(conflict).toMatchObject({ filePath: 'SRC/A.ts', conflictingRunId: 'run-1' });
+    await first.release();
+    await (await claim('run-2', 'src/a.ts')).release();
   });
 
-  test('SubagentOrchestrator persists terminal run and startupMaintenance sweeps orphans & prunes old runs', async () => {
-    const { store } = await openWorker();
+  test('leases of a crashed engine are gone when the next one opens the profile', async () => {
+    const crashed = await openWorker();
+    const claim = (leases: typeof crashed.leases, workerId: string) =>
+      claimWorktreeFiles(leases, { workerId, worktreeRoot: 'C:\\repo', filePaths: ['a.ts'] });
+    await claim(crashed.leases, 'orphan');
+    // Still open, so nothing was released: what a kill leaves behind.
+    const next = new SqliteWorkerClient();
+    workers.push(next);
+    await next.open(crashed.path);
+    await (await claim(createWorkerLeaseClient(next), 'run-2')).release();
+  });
+
+  test('SubagentOrchestrator persists terminal run and startupMaintenance prunes old runs', async () => {
+    const { store, leases } = await openWorker();
     const implement = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'implement');
     if (!implement) throw new Error('missing implement profile');
 
-    // Seed an orphaned claim and an old terminal run (> 30 days old).
-    await store.acquireFileClaims({
-      runId: 'orphan-run',
-      parentThreadId: THREAD_ID,
-      filePaths: ['src/orphan.ts'],
-    });
+    // Seed an old terminal run (> 30 days old).
     const oldRun: SubagentRunState = {
       runId: 'old-run',
       profileId: 'explore',
@@ -106,9 +91,8 @@ describe('Worker-backed SubagentStore & worktree cleanup (R5, R9)', () => {
     };
     await store.saveRun(oldRun);
 
-    const orch = new SubagentOrchestrator({ store, releaseOrphanedClaims: false });
+    const orch = new SubagentOrchestrator({ store, leases });
     const maint = await orch.startupMaintenance(30 * 24 * 60 * 60 * 1000);
-    expect(maint.releasedClaims).toBe(1);
     expect(maint.prunedRuns).toBe(1);
 
     const res = await orch.executeRun({
@@ -131,7 +115,6 @@ describe('Worker-backed SubagentStore & worktree cleanup (R5, R9)', () => {
     const persisted = await store.getRun(res.state.runId);
     expect(persisted?.status).toBe('completed');
     expect(persisted?.returnEnvelope).toContain('Updated src/orphan.ts');
-    expect(await store.listFileClaims(THREAD_ID)).toHaveLength(0);
 
     const listed = await orch.listRunsForThread(THREAD_ID);
     expect(listed.map((r) => r.runId)).toEqual([res.state.runId]);

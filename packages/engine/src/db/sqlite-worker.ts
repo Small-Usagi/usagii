@@ -1,5 +1,8 @@
 import type { Database } from 'bun:sqlite';
+import { randomUUID } from 'node:crypto';
 import { AppearanceStoreError, SqliteAppearanceStore } from '../theme/store';
+import { createLeaseOps } from '../workers/lease-client';
+import { WorkerLeaseManager } from '../workers/lease-manager';
 import { type AcpStore, createAcpStore } from './acp-store';
 import { type AppStore, createAppStore } from './app-store';
 import { type AutomationStore, createAutomationStore } from './automation-store';
@@ -22,12 +25,7 @@ import { createProjectStore, type ProjectStore } from './project-store';
 import { createProviderStore, type ProviderStore } from './provider-store';
 import { changedPart, createSharedSettingsStore } from './shared-settings';
 import { callStoreMethod } from './store-dispatch';
-import {
-  createSubagentStore,
-  SubagentClaimPathError,
-  SubagentFileClaimConflictError,
-  type SubagentStore,
-} from './subagent-store';
+import { createSubagentStore, type SubagentStore } from './subagent-store';
 import { createThreadOpsStore, type ThreadOpsStore } from './thread-ops-store';
 import { createTurnStore, type TurnStorePort } from './turn-store';
 import { createUsageRailStore, type UsageRailStore } from './usage-rail-store';
@@ -35,6 +33,9 @@ import type { WorkerReply, WorkerRequest } from './worker-client';
 
 // Bun types the worker-side handlers through Worker rather than the global self type.
 declare const self: Worker;
+
+/** One per engine start, also when a profile is opened again. */
+const HOST_BOOT_ID = randomUUID();
 
 let db: Database | undefined;
 let store: SqliteAppearanceStore | undefined;
@@ -51,6 +52,7 @@ let browserTabsOps: BrowserTabsStore | undefined;
 let contextOps: ContextStore | undefined;
 let installedToolsOps: InstalledToolsStore | undefined;
 let subagentOps: SubagentStore | undefined;
+let leases: WorkerLeaseManager | undefined;
 let usageRailOps: UsageRailStore | undefined;
 let hotkeySettingsOps: HotkeySettingsStore | undefined;
 let projectSettingsOps: ProjectSettingsStore | undefined;
@@ -66,6 +68,7 @@ function closeProfile(): void {
       `[shared-sessions] not all shared: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  leases?.dispose();
   const current = db;
   db = undefined;
   store = undefined;
@@ -82,6 +85,7 @@ function closeProfile(): void {
   contextOps = undefined;
   installedToolsOps = undefined;
   subagentOps = undefined;
+  leases = undefined;
   usageRailOps = undefined;
   hotkeySettingsOps = undefined;
   projectSettingsOps = undefined;
@@ -111,6 +115,9 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     contextOps = createContextStore(db, Date.now);
     installedToolsOps = createInstalledToolsStore(db, Date.now);
     subagentOps = createSubagentStore(db, Date.now);
+    leases = new WorkerLeaseManager(db, { hostBootId: HOST_BOOT_ID });
+    leases.reapStaleBootLeases();
+    leases.startReaper();
     usageRailOps = createUsageRailStore(db, Date.now);
     hotkeySettingsOps = createHotkeySettingsStore(db, Date.now);
     projectSettingsOps = createProjectSettingsStore(db, Date.now);
@@ -138,6 +145,7 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     !contextOps ||
     !installedToolsOps ||
     !subagentOps ||
+    !leases ||
     !usageRailOps ||
     !hotkeySettingsOps ||
     !projectSettingsOps ||
@@ -296,32 +304,6 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
             result: subagentOps.listRunsByThread(args.parentThreadId, args.parentTurnId),
           };
         }
-        case 'acquireFileClaims':
-          return {
-            ok: true,
-            op,
-            result: subagentOps.acquireFileClaims(
-              request.input as Parameters<SubagentStore['acquireFileClaims']>[0],
-            ),
-          };
-        case 'releaseFileClaims':
-          return {
-            ok: true,
-            op,
-            result: subagentOps.releaseFileClaims(
-              (request.input as { readonly runId: string }).runId,
-            ),
-          };
-        case 'listFileClaims':
-          return {
-            ok: true,
-            op,
-            result: subagentOps.listFileClaims(
-              (request.input as { readonly parentThreadId: string }).parentThreadId,
-            ),
-          };
-        case 'releaseAllFileClaims':
-          return { ok: true, op, result: subagentOps.releaseAllFileClaims() };
         case 'deleteThreadData':
           return {
             ok: true,
@@ -356,6 +338,12 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
           throw new DbError('malformed', `Unsupported subagentOp method: ${request.method}`);
       }
     }
+    case 'leaseOp':
+      return {
+        ok: true,
+        op,
+        result: callStoreMethod(createLeaseOps(leases), request.method, request.input, op),
+      };
     case 'usageRailOp': {
       switch (request.method) {
         case 'getSettings':
@@ -419,26 +407,10 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     ) {
       sharedOps?.projectsChanged();
     }
-    sharedOps?.noteChange();
+    // Leases are never shared, and a heartbeat must not make every session look changed.
+    if (event.data.op !== 'leaseOp') sharedOps?.noteChange();
   } catch (error) {
-    if (error instanceof SubagentFileClaimConflictError) {
-      reply = {
-        ok: false,
-        op,
-        code: 'file_claim_conflict',
-        message: error.message,
-        filePath: error.filePath,
-        conflictingRunId: error.conflictingRunId,
-      };
-    } else if (error instanceof SubagentClaimPathError) {
-      reply = {
-        ok: false,
-        op,
-        code: 'invalid_claim_path',
-        message: error.message,
-        filePath: error.filePath,
-      };
-    } else if (op === 'open' || op === 'close') {
+    if (op === 'open' || op === 'close') {
       reply = {
         ok: false,
         op,
@@ -460,6 +432,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       op === 'contextOp' ||
       op === 'installedToolsOp' ||
       op === 'subagentOp' ||
+      op === 'leaseOp' ||
       op === 'usageRailOp' ||
       op === 'hotkeySettingsOp' ||
       op === 'projectSettingsOp' ||

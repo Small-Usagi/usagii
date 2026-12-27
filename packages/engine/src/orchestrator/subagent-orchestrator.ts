@@ -21,6 +21,8 @@ import { TokenCounter } from '../context/tokenizer';
 import { hostReadableRoot } from '../context/worktree-files';
 import type { SubagentStoreLike } from '../db/subagent-store';
 import { assembleStaticSystemPrefix, compileGenUiCatalogBundle } from '../genui/catalog-compiler';
+import { claimWorktreeFiles, type FileClaims } from '../workers/file-claims';
+import type { WorkerLeasePort } from '../workers/lease-manager';
 import { AgentHookRunner, type HookCommandExecutor } from './agent-hook-runner';
 import {
   ADVANCE_STEP_TOOL_DEFINITION,
@@ -328,6 +330,8 @@ export interface SubagentWorkerContext {
   readonly task: string;
   readonly worktreePath?: string;
   readonly claimedFiles: readonly string[];
+  /** Whether the run still holds its files; ask right before writing to the parent worktree. */
+  readonly claimsHeld: () => Promise<boolean>;
   readonly signal: AbortSignal;
   readonly tracker: StepTracker;
   readonly advanceStepTool: typeof ADVANCE_STEP_TOOL_DEFINITION;
@@ -365,7 +369,7 @@ export interface ExecuteSubagentInput {
   readonly routing?: SubagentRoutingOptions;
   /** A slot already reserved with `planRun`; when set, `executeRun` uses it instead of reserving another. */
   readonly reservationId?: string;
-  /** Files a write worker will edit; required for any non-`read-only` sandbox (SQLite `subagent_file_claims`). */
+  /** Files a write worker will edit; required for any non-`read-only` sandbox. Leased in the parent workspace (`hookCwd`), where edits end up. */
   readonly claimFilePaths?: readonly string[];
   /** Optional isolated worktree lifecycle hooks for `workspaceMode === 'worktree'` write workers. */
   readonly prepareWorktree?: (runId: string) => Promise<string>;
@@ -390,6 +394,8 @@ export interface SubagentExecutionResult {
 export interface SubagentOrchestratorOptions {
   readonly now?: () => number;
   readonly store?: SubagentStoreLike;
+  /** Holds the files write workers claim; without it only `read-only` workers may run. */
+  readonly leases?: WorkerLeasePort;
   readonly tokenCounter?: TokenCounter;
   /** Concurrent active run cap, clamped to `1..SUBAGENT_MAX_PARALLEL` (default `4`). */
   readonly maxConcurrency?: number;
@@ -398,8 +404,6 @@ export interface SubagentOrchestratorOptions {
   readonly onSubagentUpdate?: (state: SubagentRunState) => void;
   /** Terminal SQLite flush failed; the run result is still returned to the caller. */
   readonly onPersistError?: (error: unknown, state: SubagentRunState) => void;
-  /** Drop claims left by a previous process at construction (default `true` when a store is given). */
-  readonly releaseOrphanedClaims?: boolean;
   /** Runs profile hook commands (default: the platform shell); tests inject a fake. */
   readonly hookExecutor?: HookCommandExecutor;
 }
@@ -439,12 +443,14 @@ async function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
   }
 }
 
-/** Logs a failed claim release with its context and run id only (never file paths or contents). */
-function logClaimReleaseFailure(context: string, runId: string | undefined, error: unknown): void {
-  const reason = error instanceof Error ? error.message : String(error);
-  console.error(
-    `[subagent-orchestrator] file-claim release failed (${context}${runId ? `, runId=${runId}` : ''}): ${reason}`,
-  );
+/** Gives up a run's files; a failure is logged with the run id only, and a stuck database not waited for. */
+async function releaseClaims(claims: FileClaims | undefined, runId: string): Promise<void> {
+  if (!claims) return;
+  const release = claims.release().catch((error: unknown) => {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(`[subagent-orchestrator] file-claim release failed (runId=${runId}): ${reason}`);
+  });
+  await settleWithin(release, SUBAGENT_ABORT_DEADLINE_MS);
 }
 
 function surrogateSafeSlice(text: string, maxChars: number): string {
@@ -463,12 +469,12 @@ function surrogateSafeSlice(text: string, maxChars: number): string {
  * - Enforces hub-and-spoke flat execution (`SUBAGENT_MAX_DEPTH = 1`), stripping `spawn_subagent` and its aliases (`spawn-subagent`, `mcp__*__spawn_subagent`, `Task`/`Agent`) from every child tool allowlist as defense-in-depth.
  * - Enforces the persisted `maxConcurrency` cap, clamped to `1..SUBAGENT_MAX_PARALLEL` (`4`, also the default). There is no swarm toggle: the parent model decides sequential vs fan-out within the cap. `planRun` reserves a slot (`SUBAGENT_RESERVATION_TTL_MS`); a spawn over the cap is rejected immediately with `max_parallel_exceeded` (never queued); a run releases exactly its own reservation once it is tracked.
  * - Labels read-only `explore` routes `executionMode: 'in_process'` (others `'acp_subprocess'`) and shares identical static `AGENTS.md` + `SKILL.md` prompt-cache prefix bytes (`assembleStaticSystemPrefix` + `staticPrefixSha256`). The orchestrator never launches processes itself: the injected `worker` does, and the wired `DurableChatService` worker runs every role as an ACP subprocess of its profile's harness (direct-API subagents were dropped, #32).
- * - Refuses to start any worker whose sandbox is not `read-only` unless it has a `SubagentStore` and non-empty `claimFilePaths` (claimed transactionally before execution), plus `prepareWorktree` when the profile asks for `worktree` isolation (`write_guard_required`).
+ * - Refuses to start any worker whose sandbox is not `read-only` unless it has a `WorkerLeasePort` and non-empty `claimFilePaths` (leased all-or-none before execution, in the parent workspace, so runs of other chats there conflict too), plus `prepareWorktree` when the profile asks for `worktree` isolation (`write_guard_required`).
  * - Bounds every return envelope to `<= 300` `gpt-tokenizer` tokens and `<= 1200` chars (surrogate-safe) and buffers `1/5 -> 5/5` step updates in memory via `StepTracker` (`16ms` IPC batcher) with one terminal SQLite flush. A failed flush goes to `onPersistError` and never turns a finished run into a failure.
  * - `abortRun` signals, runs teardown within `< 250ms` and marks the run cancelled, but file claims stay held until the worker promise settles, so no other run can claim files a stopping worker may still write.
- * - With a store, construction sweeps claims orphaned by a previous crash (`releaseOrphanedClaims: false` to opt out). Claim-release failures (constructor sweep, setup rollback, post-run release) never throw: they are logged with the `runId` (no file contents) via `console.error`.
+ * - A run's file leases are renewed while it runs. One that lapsed is taken again if its files are still free; if another worker took them, the run is failed and stopped. Release never throws, waits at most `250ms`, and is not part of `abortRun`.
  * - Every run gets an `AgentHookRunner` (`SubagentWorkerContext.hooks`): the worker asks `beforeToolCall` before a child tool runs (built-in read-only / `explore` write+shell block, spawning-tool block, allowlist, then `onBeforeToolCall` rules) and records file mutations; `advanceStep` (for workers that report steps; the shipped ACP worker does not) runs `onFileMutated` rules before marking a step done, and the run is only marked `completed` after `completeTurn` (`onFileMutated` for queued files, then `onTurnCompleted`) passes, otherwise it is `failed` with the hook failures as its envelope.
- * - Settings (`getSettings` / `saveSettings` / `startupMaintenance`): `getSettings` returns `DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS` (`enableSubagents: true`, `maxConcurrency: 4`) with `isDefault: true` when nothing was saved; `saveSettings` persists through the store (or keeps an in-memory copy without one) and applies `maxConcurrency` live via `configureConcurrency`; `startupMaintenance` releases orphaned claims, prunes terminal runs older than 30 days (A4) and applies the persisted cap. Once settings were saved (`isDefault: false`), spawn callers must refuse profiles absent from the saved list rather than fall back to built-in defaults. The orchestrator itself does not gate on `enableSubagents`; `DurableChatService` does (per turn, per spawn and per dispatch).
+ * - Settings (`getSettings` / `saveSettings` / `startupMaintenance`): `getSettings` returns `DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS` (`enableSubagents: true`, `maxConcurrency: 4`) with `isDefault: true` when nothing was saved; `saveSettings` persists through the store (or keeps an in-memory copy without one) and applies `maxConcurrency` live via `configureConcurrency`; `startupMaintenance` prunes terminal runs older than 30 days (A4) and applies the persisted cap. Once settings were saved (`isDefault: false`), spawn callers must refuse profiles absent from the saved list rather than fall back to built-in defaults. The orchestrator itself does not gate on `enableSubagents`; `DurableChatService` does (per turn, per spawn and per dispatch).
  * @consumers `main.ts` (one shared instance over `createWorkerSubagentStore`, `startupMaintenance` at boot), `DurableChatService` (reads `settings.enableSubagents` per turn to offer the `spawn_subagent` MCP bridge, executes runs via `executeRun`, pushes `subagent.update`, serves `subagents.settings.get` / `subagents.settings.set` via `getSettings` / `saveSettings`), `<SubagentCard />`, `SubagentsSettingsPanel`, `packages/engine/test/subagents.test.ts`. `spawn_subagent` is offered only on non-WSL ACP turns when the persisted `enableSubagents` setting is `true` (or the dev override `USAGII_SUBAGENTS=1` is set).
  */
 export class SubagentOrchestrator {
@@ -487,6 +493,7 @@ export class SubagentOrchestrator {
   private nextReservation = 1;
   private readonly now: () => number;
   private readonly store?: SubagentStoreLike;
+  private readonly leases?: WorkerLeasePort;
   private readonly tokenCounter: TokenCounter;
   private readonly batchIntervalMs: number;
   private readonly timers?: StepTrackerTimers;
@@ -505,38 +512,24 @@ export class SubagentOrchestrator {
   constructor(options: SubagentOrchestratorOptions = {}) {
     this.now = options.now ?? Date.now;
     this.store = options.store;
+    this.leases = options.leases;
     this.tokenCounter = options.tokenCounter ?? new TokenCounter();
     this.batchIntervalMs = options.batchIntervalMs ?? STEP_TRACKER_BATCH_MS;
     this.timers = options.timers;
     this.onSubagentUpdate = options.onSubagentUpdate;
     this.onPersistError = options.onPersistError;
     this.hookExecutor = options.hookExecutor;
-    // Claims belong to in-process runs; any left in SQLite now were orphaned by a crash or kill.
-    if (this.store && options.releaseOrphanedClaims !== false) {
-      try {
-        const sweep = this.store.releaseAllFileClaims();
-        if (sweep && typeof (sweep as Promise<number>).catch === 'function') {
-          void (sweep as Promise<number>).catch((error: unknown) => {
-            logClaimReleaseFailure('constructor orphan sweep', undefined, error);
-          });
-        }
-      } catch (error) {
-        logClaimReleaseFailure('constructor orphan sweep', undefined, error);
-      }
-    }
     this.maxConcurrency = clampConcurrency(
       options.maxConcurrency ?? DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS.maxConcurrency,
     );
   }
 
-  /** Releases `runId`'s file claims; never throws (sync or async failures are logged). */
-  private async releaseClaimsQuietly(runId: string, context: string): Promise<void> {
-    if (!this.store) return;
-    try {
-      await this.store.releaseFileClaims(runId);
-    } catch (error) {
-      logClaimReleaseFailure(context, runId, error);
-    }
+  /** Another worker has the run's files: it may write no more. */
+  private stopLostRun(runId: string): void {
+    this.executions
+      .get(runId)
+      ?.tracker.fail('Stopped: its hold on its files lapsed and another worker took them over.');
+    void this.abortRun(runId);
   }
 
   /** Subscribes to live coalesced and terminal `SubagentRunState` emissions (unsubscribe returned). */
@@ -668,7 +661,7 @@ export class SubagentOrchestrator {
   /**
    * Runs a subagent end-to-end under hub-and-spoke governance:
    * - Strips `spawn_subagent` from child allowlist (`maxDepth = 1`).
-   * - Acquires transactional SQLite `subagent_file_claims` advisory locks for write workers.
+   * - Leases the files of write workers (`claimWorktreeFiles`).
    * - Runs the injected `worker` (the wired `DurableChatService` worker launches an ACP subprocess for every role; `executionMode` is a route label).
    * - Tracks `1/5 -> 5/5` steps in memory via `StepTracker` (`16ms` coalesced IPC) and flushes once to SQLite on completion.
    * - Truncates return envelope to `<= 300` tokens and always attempts to release file claims after the worker settles (failures are logged, never thrown).
@@ -690,14 +683,14 @@ export class SubagentOrchestrator {
           });
     const runId = input.runId ?? `sub-${randomUUID()}`;
     const claimPaths = input.claimFilePaths ?? [];
-    let claimsAcquired = false;
+    let claims: FileClaims | undefined;
     let worktreePath: string | undefined;
 
     // Write workers never run unguarded in the shared tree.
     if (planned.sandboxPolicy !== 'read-only') {
       const missing =
-        !this.store || claimPaths.length === 0
-          ? 'a SubagentStore and claimFilePaths'
+        !this.leases || claimPaths.length === 0
+          ? 'a WorkerLeasePort and claimFilePaths'
           : input.profile.workspaceMode === 'worktree' && !input.prepareWorktree
             ? 'prepareWorktree for worktree isolation'
             : null;
@@ -710,6 +703,7 @@ export class SubagentOrchestrator {
       }
     }
 
+    const parentRoot = hostReadableRoot(input.hookCwd ?? process.cwd(), input.distro);
     const controller = new AbortController();
     this.pendingSetup.set(runId, {
       controller,
@@ -717,13 +711,13 @@ export class SubagentOrchestrator {
       parentTurnId: input.parentTurnId,
     });
     try {
-      if (claimPaths.length > 0 && this.store) {
-        await this.store.acquireFileClaims({
-          runId,
-          parentThreadId: input.parentThreadId,
+      if (claimPaths.length > 0 && this.leases) {
+        claims = await claimWorktreeFiles(this.leases, {
+          workerId: runId,
+          worktreeRoot: parentRoot,
           filePaths: claimPaths,
+          onLost: () => this.stopLostRun(runId),
         });
-        claimsAcquired = true;
       }
 
       if (controller.signal.aborted) {
@@ -750,9 +744,7 @@ export class SubagentOrchestrator {
           SUBAGENT_WORKTREE_CLEANUP_TIMEOUT_MS,
         );
       }
-      if (claimsAcquired) {
-        await this.releaseClaimsQuietly(runId, 'setup rollback');
-      }
+      await releaseClaims(claims, runId);
       this.releaseReservation(planned.reservationId);
       throw err;
     } finally {
@@ -816,7 +808,7 @@ export class SubagentOrchestrator {
 
     const hooks = new AgentHookRunner({
       profile: input.profile,
-      cwd: hostReadableRoot(worktreePath ?? input.hookCwd ?? process.cwd(), input.distro),
+      cwd: worktreePath ? hostReadableRoot(worktreePath, input.distro) : parentRoot,
       sandboxPolicy: planned.sandboxPolicy,
       signal: controller.signal,
       ...(this.hookExecutor ? { executor: this.hookExecutor } : {}),
@@ -843,6 +835,7 @@ export class SubagentOrchestrator {
         task: input.task,
         worktreePath,
         claimedFiles: claimPaths,
+        claimsHeld: async () => (claims ? await claims.stillHeld() : true),
         signal: controller.signal,
         tracker,
         advanceStepTool: ADVANCE_STEP_TOOL_DEFINITION,
@@ -907,9 +900,7 @@ export class SubagentOrchestrator {
       if (pendingPersist) {
         await pendingPersist;
       }
-      if (claimsAcquired) {
-        await this.releaseClaimsQuietly(runId, 'post-run release');
-      }
+      await releaseClaims(claims, runId);
       if (worktreePath && input.cleanupWorktree) {
         await settleWithin(
           input.cleanupWorktree(worktreePath),
@@ -1002,23 +993,21 @@ export class SubagentOrchestrator {
   }
 
   /**
-   * Startup maintenance: sweeps orphaned file claims from a prior crash, prunes terminal runs
+   * Startup maintenance: prunes terminal runs
    * older than `retentionMs` (default 30 days, R5 / A4), and applies the persisted `maxConcurrency` cap (R11).
    * @primitive SubagentOrchestrator.startupMaintenance
-   * @invariants Call once at engine boot, before any run starts (it releases every claim). Store
+   * @invariants Call once at engine boot, before any run starts. Store
    * errors propagate to the caller (`main.ts` logs and continues). Without a store it returns zeros.
    * @consumers `main.ts`, `packages/engine/test/subagent-worker-store.test.ts`
    */
   async startupMaintenance(retentionMs: number = 30 * 24 * 60 * 60 * 1000): Promise<{
-    readonly releasedClaims: number;
     readonly prunedRuns: number;
   }> {
-    if (!this.store) return { releasedClaims: 0, prunedRuns: 0 };
-    const releasedClaims = await this.store.releaseAllFileClaims();
+    if (!this.store) return { prunedRuns: 0 };
     const prunedRuns = await this.store.pruneFinishedRuns(retentionMs);
     const loaded = await this.store.getSettings();
     this.configureConcurrency({ maxConcurrency: loaded.settings.maxConcurrency });
-    return { releasedClaims, prunedRuns };
+    return { prunedRuns };
   }
 
   /**
