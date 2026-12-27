@@ -675,6 +675,17 @@ aside[data-dragging] * {
   font-style: italic;
 }
 
+/* The preview fades out at the end of the line instead of ending in an ellipsis. */
+.ura-thread-row-preview-text {
+  display: block;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+}
+
 .ura-thread-row-trail {
   display: inline-flex;
   align-items: center;

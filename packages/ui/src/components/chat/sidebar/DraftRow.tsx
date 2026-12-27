@@ -53,7 +53,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
             data-empty="true"
             aria-hidden="true"
           >
-            <span class="truncate">{t('chat.threads.draftNotSent')}</span>
+            <span class="ura-thread-row-preview-text">{t('chat.threads.draftNotSent')}</span>
           </span>
         </span>{' '}
         <span

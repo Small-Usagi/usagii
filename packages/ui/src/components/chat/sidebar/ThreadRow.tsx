@@ -206,7 +206,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   class="ura-thread-row-meta ura-thread-row-preview"
                   data-empty={props.item.lastReply ? undefined : 'true'}
                 >
-                  <span class="truncate">
+                  <span class="ura-thread-row-preview-text">
                     {props.item.lastReply ?? t('chat.threads.noReplyYet')}
                   </span>
                 </span>
