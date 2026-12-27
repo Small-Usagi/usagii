@@ -358,6 +358,11 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
                 props.session.activeThread()?.title?.trim() ||
                 t('shell.view.chat')}
             </span>
+            <Show when={props.headerTrailing}>
+              {(trailing) => (
+                <div class="ml-auto flex shrink-0 items-center pl-3">{trailing()}</div>
+              )}
+            </Show>
           </div>
         </Show>
         <Show when={isBlankSession()}>

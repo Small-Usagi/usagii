@@ -761,6 +761,7 @@ export const ZH_HANT_CATALOG = {
   'chat.background.hideOutput': '隱藏輸出',
   'chat.background.openTerminal': '在終端機中開啟',
   'chat.background.stop': '停止指令',
+  'chat.background.stopFailed': '無法停止該指令，請再試一次。',
   'chat.background.noOutput': '尚無輸出',
   'chat.background.failed': '{count} 個失敗',
   'chat.background.finished': '{count} 個已完成',

@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show, useContext } from 'solid-js';
+import { createMemo, Show, untrack, useContext } from 'solid-js';
 import {
   type ApprovalGatePayload,
   ensureDefaultChatInlineBlocks,
@@ -19,7 +19,7 @@ export function ApprovalDock(props: {
 }): JSX.Element {
   const inline = useContext(InlineApprovalsContext);
   const registry = (): InlineBlockRegistry => props.inlineBlocks ?? inlineBlockRegistry;
-  ensureDefaultChatInlineBlocks(registry());
+  ensureDefaultChatInlineBlocks(untrack(registry));
   const items = createMemo(() =>
     props.session.pendingApprovals().filter((item) => !inline?.onScreen(item.requestId)),
   );

@@ -760,6 +760,7 @@ export const ZH_HANS_CATALOG = {
   'chat.background.hideOutput': '隐藏输出',
   'chat.background.openTerminal': '在终端中打开',
   'chat.background.stop': '停止命令',
+  'chat.background.stopFailed': '无法停止该命令，请重试。',
   'chat.background.noOutput': '暂无输出',
   'chat.background.failed': '{count} 个失败',
   'chat.background.finished': '{count} 个已完成',

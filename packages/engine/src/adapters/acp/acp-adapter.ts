@@ -28,6 +28,7 @@ import {
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
+  type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
 import type { AcpMcpServerEntry } from '../../context/mcp-gate';
@@ -53,6 +54,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './client-requests';
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
@@ -148,32 +150,6 @@ const elicitationRequestSchema = z.looseObject({
 });
 
 // Extra fields are dropped, not refused: ACP lets an agent add `_meta` to any request, and CodeBuddy does.
-const fsReadSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  line: z.number().int().positive().optional(),
-  limit: z.number().int().positive().optional(),
-});
-
-const fsWriteSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  content: z.string(),
-});
-
-const termCreateSchema = z.looseObject({
-  sessionId: z.string().optional(),
-  command: z.string().min(1),
-  args: z.array(z.string()).optional(),
-  cwd: z.string().optional(),
-  outputByteLimit: z.number().int().positive().optional(),
-});
-
-const termIdSchema = z.object({
-  sessionId: z.string().optional(),
-  terminalId: z.string().min(1),
-});
-
 export interface AcpElicitationRequest {
   readonly sessionId: string;
   /** Tool call the elicitation belongs to (e.g. Claude Code `AskUserQuestion`), when given. */
@@ -226,6 +202,7 @@ export interface AcpAdapterOptions {
     commandLine: string,
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
+  readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
   /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
   readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
@@ -557,6 +534,7 @@ export class AcpAdapter implements AdapterContract {
       maxFileBytes: options.maxFileBytes,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
+      onTerminalStarted: options.onTerminalStarted,
       ...(options.onBeforeWrite
         ? {
             onBeforeWrite: (safePath: string) =>

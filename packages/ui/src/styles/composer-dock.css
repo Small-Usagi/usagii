@@ -53,14 +53,23 @@
   font-size: var(--ura-type-caption);
 }
 
+/* One notice under another: a single stack, rounded only at its top. */
+.ura-chat-composer-dock + .ura-chat-composer-dock > .ura-inline-alert-docked {
+  border-radius: 0;
+}
+
 /* Tone-matched trailing action buttons inside InlineAlert */
-.ura-inline-alert[data-tone="error"] .ura-inline-alert-action button:not(:disabled) {
+.ura-inline-alert[data-tone="error"]:not(.ura-inline-alert-docked)
+  .ura-inline-alert-action
+  button:not(:disabled) {
   color: var(--ura-safety-error-fg);
   background-color: color-mix(in srgb, var(--ura-safety-error-fg) 12%, transparent);
   box-shadow: none;
 }
 
-.ura-inline-alert[data-tone="error"] .ura-inline-alert-action button:not(:disabled):hover {
+.ura-inline-alert[data-tone="error"]:not(.ura-inline-alert-docked)
+  .ura-inline-alert-action
+  button:not(:disabled):hover {
   background-color: var(--ura-safety-error-solid);
   color: var(--ura-safety-error-on-solid);
 }

@@ -791,6 +791,7 @@ export const JA_CATALOG = {
   'chat.background.hideOutput': '出力を隠す',
   'chat.background.openTerminal': 'ターミナルで開く',
   'chat.background.stop': 'コマンドを停止',
+  'chat.background.stopFailed': 'コマンドを停止できませんでした。もう一度お試しください。',
   'chat.background.noOutput': 'まだ出力はありません',
   'chat.background.failed': '{count} 件失敗',
   'chat.background.finished': '{count} 件完了',

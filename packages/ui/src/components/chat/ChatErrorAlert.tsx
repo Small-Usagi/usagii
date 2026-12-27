@@ -39,6 +39,7 @@ export function ChatErrorAlert(props: {
             action={
               <IconButton
                 size="xs"
+                variant="ghost"
                 ariaLabel={t('primitive.close')}
                 onClick={() => props.onDismiss()}
                 icon={<X class="size-3.5 shrink-0" aria-hidden="true" />}

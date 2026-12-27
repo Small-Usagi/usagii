@@ -85,6 +85,7 @@ import {
   type PendingApprovalRecord,
   toPendingApprovalItem,
 } from '../acp/approvals';
+import { BackgroundCommands } from '../acp/background-commands';
 import { claudeToolRules } from '../acp/claude-rules';
 import { loadCustomHarnesses } from '../acp/custom-harnesses';
 import { dialectForHarness } from '../acp/dialects';
@@ -1736,6 +1737,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  readonly backgroundCommands = new BackgroundCommands();
   private readonly artifactRegistry: EphemeralArtifactRegistry;
   private readonly readHashTracker: SessionReadHashTracker;
   private readonly handoffCompiler: HandoffCompiler;
@@ -10220,6 +10222,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             preparePrompt,
+            onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
             spillToolOutput: async (spillInput) => {
               const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(

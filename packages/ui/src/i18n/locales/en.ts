@@ -778,6 +778,7 @@ export const EN_CATALOG = {
   'chat.background.hideOutput': 'Hide output',
   'chat.background.openTerminal': 'Open in terminal',
   'chat.background.stop': 'Stop command',
+  'chat.background.stopFailed': "Couldn't stop the command. Try again.",
   'chat.background.noOutput': 'No output yet',
   'chat.background.failed': '{count} failed',
   'chat.background.finished': '{count} finished',

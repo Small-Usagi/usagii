@@ -5,6 +5,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
+### New
+
+- **See long-running commands.** Commands an agent runs for more than 10 seconds show in the chat's title bar, with their latest output and a Stop button.
+
 ### Better
 
 - **Approvals stay in reach.** A request you have scrolled past waits on top of the composer until you answer it.
