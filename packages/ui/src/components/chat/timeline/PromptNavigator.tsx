@@ -19,15 +19,20 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
       <SmartScrollArea viewportClass="overscroll-y-contain" watch={() => props.turns.length}>
         <div class="ura-prompt-nav-dots">
           <For each={props.turns}>
-            {(navTurn, index) => (
-              <button
-                type="button"
-                class="ura-prompt-nav-btn"
-                aria-label={t('chat.timeline.jumpPrompt', { index: index() + 1 })}
-                data-tooltip={withoutSessionContext(promptWithNames(navTurn.prompt)).slice(0, 60)}
-                onClick={() => props.onJumpToIndex(index())}
-              />
-            )}
+            {(navTurn, index) => {
+              const label = () => t('chat.timeline.jumpPrompt', { index: index() + 1 });
+              const preview = () =>
+                withoutSessionContext(promptWithNames(navTurn.prompt)).slice(0, 60);
+              return (
+                <button
+                  type="button"
+                  class="ura-prompt-nav-btn"
+                  aria-label={label()}
+                  data-tooltip={preview() ? `${label()} · ${preview()}` : label()}
+                  onClick={() => props.onJumpToIndex(index())}
+                />
+              );
+            }}
           </For>
         </div>
       </SmartScrollArea>

@@ -294,8 +294,8 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(dots.map((dot) => dot.getAttribute('aria-label'))).toEqual(
       turns.map((_, index) => `Jump to prompt ${index + 1}`),
     );
-    expect(dots[0]?.getAttribute('data-tooltip')).toBe('User prompt 0');
-    expect(dots[59]?.getAttribute('data-tooltip')).toBe('User prompt 59');
+    expect(dots[0]?.getAttribute('data-tooltip')).toBe('Jump to prompt 1 · User prompt 0');
+    expect(dots[59]?.getAttribute('data-tooltip')).toBe('Jump to prompt 60 · User prompt 59');
 
     const chatFeed = view.container.querySelector('.ura-scrollbar-viewport.ura-chat-feed');
     const viewport = navigator.querySelector<HTMLElement>('.ura-scrollbar-viewport');
