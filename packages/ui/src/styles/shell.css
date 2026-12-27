@@ -31,10 +31,6 @@
   );
 }
 
-.ura-chat-error-banner {
-  margin-block-start: calc(var(--ura-control-height) + var(--ura-space-2));
-}
-
 .ura-inspector-pane {
   padding-block-start: calc(var(--ura-control-height) + var(--ura-space-1));
 }

@@ -28,6 +28,7 @@ import {
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
+  type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
 import type { AcpMcpServerEntry } from '../../context/mcp-gate';
@@ -53,6 +54,7 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './client-requests';
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
@@ -148,32 +150,6 @@ const elicitationRequestSchema = z.looseObject({
 });
 
 // Extra fields are dropped, not refused: ACP lets an agent add `_meta` to any request, and CodeBuddy does.
-const fsReadSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  line: z.number().int().positive().optional(),
-  limit: z.number().int().positive().optional(),
-});
-
-const fsWriteSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  content: z.string(),
-});
-
-const termCreateSchema = z.looseObject({
-  sessionId: z.string().optional(),
-  command: z.string().min(1),
-  args: z.array(z.string()).optional(),
-  cwd: z.string().optional(),
-  outputByteLimit: z.number().int().positive().optional(),
-});
-
-const termIdSchema = z.object({
-  sessionId: z.string().optional(),
-  terminalId: z.string().min(1),
-});
-
 export interface AcpElicitationRequest {
   readonly sessionId: string;
   /** Tool call the elicitation belongs to (e.g. Claude Code `AskUserQuestion`), when given. */
@@ -226,6 +202,7 @@ export interface AcpAdapterOptions {
     commandLine: string,
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
+  readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
   /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
   readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
@@ -492,8 +469,8 @@ export function supportedEffort(
 }
 
 /** Names one command or one file, however its path is written. */
-function callKey(kind: MutationKind, worktreeRoot: string, subject: string): string {
-  return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
+function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
+  return `${kind}:${kind === 'terminal.exec' ? subject : resolve(worktreeRoot, subject).toLowerCase()}`;
 }
 
 interface OpenedSession {
@@ -539,7 +516,7 @@ export class AcpAdapter implements AdapterContract {
   private resumeFallbackPrefix: string | null = null;
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
-  /** Commands and writes allowed through `session/request_permission` that haven't run here yet. */
+  /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
   private readonly approvedCalls = new Set<string>();
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
@@ -557,6 +534,7 @@ export class AcpAdapter implements AdapterContract {
       maxFileBytes: options.maxFileBytes,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
+      onTerminalStarted: options.onTerminalStarted,
       ...(options.onBeforeWrite
         ? {
             onBeforeWrite: (safePath: string) =>
@@ -663,6 +641,10 @@ export class AcpAdapter implements AdapterContract {
     const verdict = this.options.approvals.evaluateRules(call);
     if (verdict.decision === 'deny') return false;
     if (verdict.decision !== 'ask') return true;
+    // The harness already asked about this very file; one yes covers one read.
+    if (this.approvedCalls.delete(callKey('fs.read', this.options.worktreeRoot, relPath))) {
+      return true;
+    }
     let pendingRequestId: string | null = null;
     const onAbort = (): void => {
       if (pendingRequestId) {
@@ -1723,11 +1705,12 @@ export class AcpAdapter implements AdapterContract {
         if (typeof command === 'string') {
           this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
         } else if (
-          (toolKind === 'edit' || toolKind === 'other') &&
+          (toolKind === 'edit' || toolKind === 'other' || toolKind === 'read') &&
           affectedPaths.length === 1 &&
           affectedPaths[0]
         ) {
-          this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+          const kind = toolKind === 'read' ? 'fs.read' : 'fs.write';
+          this.approvedCalls.add(callKey(kind, this.options.worktreeRoot, affectedPaths[0]));
         }
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };

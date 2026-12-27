@@ -2,10 +2,6 @@
   padding-block: calc(var(--ura-control-height) + var(--ura-space-3)) var(--ura-space-6);
 }
 
-[data-no-floating-header="true"] .ura-chat-error-banner {
-  margin-block-start: var(--ura-space-2);
-}
-
 [data-no-floating-header="true"] .ura-inspector-pane {
   padding-block-start: var(--ura-space-3);
 }

@@ -162,6 +162,8 @@ export interface ComposerProps {
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
   /** Rendered right under the composer shell, in the same column (the new-session draft target row). */
   readonly belowShell?: JSX.Element;
+  /** Docked on the composer's top edge, above its own notices (waiting approvals, the last error). */
+  readonly docked?: JSX.Element;
   /**
    * The plan docked on top of the composer. Unset, the composer shows the latest turn's plan while the turn
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
@@ -1397,6 +1399,8 @@ export function Composer(props: ComposerProps): JSX.Element {
           );
         }}
       </Show>
+
+      {props.docked}
 
       {/* No usable harness: a docked notice attached above the composer, never inside the input. */}
       <Show when={noHarnessEnabled()}>

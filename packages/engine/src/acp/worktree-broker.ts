@@ -26,6 +26,8 @@ import { defaultShellProbe, findGitBash } from '../pty/profiles';
 import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
 import { classifyPath } from '../wsl/paths';
+import type { StartedTerminal } from './background-commands';
+import { TerminalOutput } from './terminal-output';
 import {
   attachProcessTreeGuard,
   buildSafeChildEnv,
@@ -448,6 +450,8 @@ export interface WorktreeBrokerOptions {
   readonly onBeforeTerminal?: (
     commandLine: string,
   ) => Promise<WritePreparation | undefined> | Promise<void> | WritePreparation | undefined | void;
+  /** Called once a command has started, for the chat's list of background tasks. */
+  readonly onTerminalStarted?: (terminal: StartedTerminal) => void;
   /** Keep existing CRLF/LF (else `.editorconfig`) on `fs/write_text_file`. Default true. */
   readonly preserveLineEndings?: boolean;
   readonly fs?: WorktreeFsPort;
@@ -501,9 +505,7 @@ interface ManagedTerminal {
   readonly args: readonly string[];
   readonly proc: ChildProcess;
   readonly job: ProcessTreeGuard | null;
-  readonly chunks: Buffer[];
-  totalBytes: number;
-  truncated: boolean;
+  readonly output: TerminalOutput;
   exitCode: number | null;
   signal: string | null;
   reaping?: boolean;
@@ -558,6 +560,7 @@ export class WorktreeBroker {
   private readonly authorizeRead?: WorktreeBrokerOptions['authorizeRead'];
   private readonly onBeforeWrite?: WorktreeBrokerOptions['onBeforeWrite'];
   private readonly onBeforeTerminal?: WorktreeBrokerOptions['onBeforeTerminal'];
+  private readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
   private readonly preserveLineEndings: boolean;
   private readonly fsPort: WorktreeFsPort;
   private readonly spawnImpl: typeof spawn;
@@ -604,6 +607,7 @@ export class WorktreeBroker {
     this.authorizeRead = options.authorizeRead;
     this.onBeforeWrite = options.onBeforeWrite;
     this.onBeforeTerminal = options.onBeforeTerminal;
+    this.onTerminalStarted = options.onTerminalStarted;
     this.preserveLineEndings = options.preserveLineEndings ?? true;
     this.fsPort = options.fs ?? DEFAULT_FS;
     this.spawnImpl = options.spawnImpl ?? spawn;
@@ -961,41 +965,15 @@ export class WorktreeBroker {
       args: input.args ?? [],
       proc,
       job,
-      chunks: [],
-      totalBytes: 0,
-      truncated: false,
+      output: new TerminalOutput(byteCap),
       exitCode: null,
       signal: null,
       exited,
       ...(wslTag ? { wsl: wslTag } : {}),
     };
 
-    // Keep the newest `byteCap` bytes: drop/trim from the head byte-wise, never whole-chunk only.
-    const appendChunk = (chunk: Buffer): void => {
-      if (byteCap <= 0) {
-        managed.truncated = managed.truncated || chunk.length > 0;
-        return;
-      }
-      const incoming = chunk.length > byteCap ? chunk.subarray(chunk.length - byteCap) : chunk;
-      if (incoming !== chunk) managed.truncated = true;
-      managed.chunks.push(Buffer.from(incoming));
-      managed.totalBytes += incoming.length;
-      while (managed.totalBytes > byteCap && managed.chunks.length > 0) {
-        managed.truncated = true;
-        const head = managed.chunks[0] as Buffer;
-        const excess = managed.totalBytes - byteCap;
-        if (head.length <= excess) {
-          managed.chunks.shift();
-          managed.totalBytes -= head.length;
-        } else {
-          managed.chunks[0] = Buffer.from(head.subarray(excess));
-          managed.totalBytes -= excess;
-        }
-      }
-    };
-
-    proc.stdout?.on('data', (d: Buffer) => appendChunk(Buffer.from(d)));
-    proc.stderr?.on('data', (d: Buffer) => appendChunk(Buffer.from(d)));
+    proc.stdout?.on('data', (d: Buffer) => managed.output.append(Buffer.from(d)));
+    proc.stderr?.on('data', (d: Buffer) => managed.output.append(Buffer.from(d)));
     proc.once('exit', (code, sig) => {
       // On POSIX, if this terminal is being killed/reaped, immediately reap any surviving
       // descendants in the detached process group at exit (never later on a retained handle, and
@@ -1023,6 +1001,13 @@ export class WorktreeBroker {
       if (term.exitCode !== null || term.signal !== null) this.terminals.delete(oldId);
     }
     this.terminals.set(id, managed);
+    this.onTerminalStarted?.({
+      command: [input.command, ...managed.args].join(' '),
+      output: () => managed.output.text(),
+      exited,
+      killed: () => managed.reaping === true,
+      stop: () => this.reap(managed),
+    });
     return { terminalId: id };
   }
 
@@ -1038,16 +1023,7 @@ export class WorktreeBroker {
     if (!term) {
       throw new WorktreeBrokerError('terminal_not_found');
     }
-    let buf = Buffer.concat(term.chunks);
-    if (term.truncated) {
-      // Head trimming may cut a multi-byte UTF-8 sequence: skip orphan continuation bytes.
-      let start = 0;
-      while (start < Math.min(3, buf.length) && ((buf[start] as number) & 0xc0) === 0x80) {
-        start += 1;
-      }
-      buf = buf.subarray(start);
-    }
-    const rawOutput = buf.toString('utf8');
+    const rawOutput = term.output.text();
     const postCollapse =
       term.exitCode === 0 && this.collapsePassingChecks()
         ? collapsePassingCheckOutput({
@@ -1069,7 +1045,7 @@ export class WorktreeBroker {
       : postCollapse;
     return {
       output,
-      truncated: term.truncated,
+      truncated: term.output.truncated,
       exitStatus:
         term.exitCode !== null || term.signal !== null
           ? { exitCode: term.exitCode, signal: term.signal }

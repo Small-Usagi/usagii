@@ -8,15 +8,13 @@ import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { ListTree } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { InspectorContent, type InspectorSubagentItem } from './InspectorContent';
+import { InspectorContent } from './InspectorContent';
 import { useInspectorNarrow } from './inspector-narrow';
 
 export interface InspectorTitlebarButtonProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
-  readonly subagents?: readonly InspectorSubagentItem[];
   readonly onOpenGit?: () => void;
-  readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -79,8 +77,6 @@ export function InspectorTitlebarButton(props: InspectorTitlebarButtonProps): JS
                 setOpen(false);
                 props.onOpenGit?.();
               }}
-              subagents={props.subagents}
-              onFocusSubagent={props.onFocusSubagent}
               subagentRuns={props.subagentRuns}
               subagentProfiles={props.subagentProfiles}
               activeSubagentSideChatId={props.activeSubagentSideChatId}

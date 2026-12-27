@@ -96,6 +96,8 @@ export interface ChatSession extends ChatReadModel {
    * (user `/spawn:` dispatches), which no AHP gate event announces.
    */
   readonly refreshApprovals: (threadId?: string) => Promise<void>;
+  /** Clears `errorCode` once the user has read it. */
+  dismissError(): void;
   readonly setSwitchReplayOverride: (mode: SwitchReplayMode | null) => void;
   readonly load: () => Promise<void>;
   readonly refreshThreads: () => Promise<void>;

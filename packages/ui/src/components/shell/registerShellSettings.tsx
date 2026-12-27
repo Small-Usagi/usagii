@@ -294,6 +294,8 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
           { id: 'general.showReplyTime', label: i18n.t('appearance.showReplyTime.label') },
           { id: 'general.showReplySpeed', label: i18n.t('appearance.showReplySpeed.label') },
           { id: 'general.stickyUserHeader', label: i18n.t('appearance.stickyUserHeader.label') },
+          { id: 'general.chatWidth', label: i18n.t('appearance.chatWidth.label') },
+          { id: 'general.chatFontSize', label: i18n.t('appearance.chatFontSize.label') },
           { id: 'general.promptNavigator', label: i18n.t('appearance.promptNavigator.label') },
           {
             id: 'general.inlineAssistantActions',
@@ -453,18 +455,12 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
             id: 'appearance.interfaceFontSize',
             label: i18n.t('appearance.interfaceFontSize.label'),
           },
-          { id: 'appearance.chatFontSize', label: i18n.t('appearance.chatFontSize.label') },
           {
             id: 'appearance.interfaceFontWeight',
             label: i18n.t('appearance.interfaceFontWeight.label'),
           },
           { id: 'appearance.terminalFontSize', label: i18n.t('appearance.terminalFontSize.label') },
           { id: 'appearance.spacingDensity', label: i18n.t('appearance.spacingDensity.label') },
-          {
-            id: 'appearance.chatWidth',
-            label: i18n.t('appearance.chatWidth.label'),
-            keywords: [i18n.t('appearance.layout.heading')],
-          },
           { id: 'appearance.reduceMotion', label: i18n.t('appearance.reduceMotion.label') },
           { id: 'appearance.buttonRipple', label: i18n.t('appearance.buttonRipple.label') },
           { id: 'appearance.highContrast', label: i18n.t('appearance.highContrast.label') },

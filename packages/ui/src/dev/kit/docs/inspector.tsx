@@ -819,7 +819,6 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       ],
       avoid: [
         'Filtering out finished runs; the list keeps them so their results stay one click away.',
-        'Passing parallel-run candidates as subagentRuns; they go in subagents, as plain rows.',
         'Adding run controls outside the run cards; stop and retry live on each card.',
       ],
     },
@@ -841,17 +840,6 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         name: 'subagentProfiles',
         type: 'readonly SubagentProfile[]',
         description: 'Profiles, for each run’s role icon and model.',
-      },
-      {
-        name: 'subagents',
-        type: 'readonly InspectorSubagentItem[]',
-        description:
-          'Parallel-run candidates, shown as plain rows under the runs with a Focus button.',
-      },
-      {
-        name: 'onFocusSubagent',
-        type: '(id: string) => void',
-        description: 'Focus button on a parallel-run candidate row.',
       },
       {
         name: 'activeSubagentSideChatId',

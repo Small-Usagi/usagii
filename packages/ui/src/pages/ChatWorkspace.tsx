@@ -6,13 +6,16 @@ import type {
   SubagentRunState,
   TimeFormat,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { ApprovalDock } from '../components/chat/ApprovalDock';
+import { ChatErrorAlert } from '../components/chat/ChatErrorAlert';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
+import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
 import type { GenUiQuotedReference } from '../features/genui';
-import { Inspector, type InspectorSubagentItem } from '../features/inspector';
+import { Inspector } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
 import type { ClipboardErrorWatcher } from '../lib/clipboard-error-watcher';
 import type { ContextSession } from '../lib/context-session';
@@ -29,7 +32,6 @@ import {
 } from '../lib/ordered-draft';
 import type { SessionRecapStore } from '../lib/session-recap';
 import type { WorkspaceSession } from '../lib/workspace-session';
-import { InlineAlert } from '../primitives/controls/InlineAlert';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 
 export interface ChatWorkspaceProps {
@@ -54,8 +56,6 @@ export interface ChatWorkspaceProps {
   /** Inline shell runs for Run on shell code fences. */
   readonly inlineShell?: InlineShellSession;
   readonly onOpenTerminal?: () => void;
-  readonly subagents?: readonly InspectorSubagentItem[];
-  readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -111,6 +111,16 @@ export interface ChatWorkspaceProps {
 }
 
 export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
+  const inlineApprovals = createInlineApprovals();
+  onCleanup(() => inlineApprovals.dispose());
+  return (
+    <InlineApprovalsContext value={inlineApprovals}>
+      <ChatWorkspaceView {...props} />
+    </InlineApprovalsContext>
+  );
+}
+
+function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [localQueued, setLocalQueued] = createSignal<readonly QueuedFollowUpItem[]>([]);
   const activeThreadId = () => props.session.activeThread()?.threadId ?? 'default';
@@ -267,31 +277,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
 
   const canRewind = (): boolean => Boolean(props.onRewindTurn && props.confirmRewind);
 
-  const errorText = (code: string) => {
-    switch (code) {
-      case 'key_required':
-        return t('chat.error.keyRequired');
-      case 'not_found':
-        return t('chat.error.notFound');
-      case 'harness_unavailable':
-        return t('chat.error.harnessUnavailable');
-      case 'plan_disabled':
-        return t('chat.error.planDisabled');
-      case 'approvals_unsupported':
-        return t('chat.error.approvalsUnsupported');
-      case 'prompt_blocked':
-        return t('chat.error.promptBlocked');
-      case 'thread_busy':
-        return t('chat.error.threadBusy');
-      case 'prompt_too_long':
-        return t('chat.error.tooLong');
-      case 'send_stopped':
-        return t('chat.error.sendStopped');
-      default:
-        return t('chat.error.generic', { code });
-    }
-  };
-
   const [quotedGenUiRefs, setQuotedGenUiRefs] = createSignal<readonly GenUiQuotedReference[]>([]);
 
   const activeQuotedGenUiRefs = createMemo(() => {
@@ -373,12 +358,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
                 props.session.activeThread()?.title?.trim() ||
                 t('shell.view.chat')}
             </span>
+            <Show when={props.headerTrailing}>
+              {(trailing) => (
+                <div class="ml-auto flex shrink-0 items-center pl-3">{trailing()}</div>
+              )}
+            </Show>
           </div>
         </Show>
-        <Show when={props.session.errorCode()}>
-          {(code) => <InlineAlert class="ura-chat-error-banner mx-6" message={errorText(code())} />}
-        </Show>
-
         <Show when={isBlankSession()}>
           <div class="ura-chat-blank-spacer" aria-hidden="true" />
           <h2 class="ura-chat-blank-heading">{t('chat.blank.heading')}</h2>
@@ -453,6 +439,15 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
               const consumed = new Set(ids);
               setQuotedGenUiRefs((prev) => prev.filter((item) => !consumed.has(item.id)));
             }}
+            docked={
+              <>
+                <ApprovalDock session={props.session} />
+                <ChatErrorAlert
+                  code={props.session.errorCode()}
+                  onDismiss={() => props.session.dismissError()}
+                />
+              </>
+            }
             belowShell={
               isBlankSession() && props.session.activeThreadId() === null
                 ? props.draftTargetBar
@@ -471,8 +466,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         open={props.inspectorOpen}
         onOpenGit={props.onOpenGit}
         draftNote={props.draftNote}
-        subagents={props.subagents}
-        onFocusSubagent={props.onFocusSubagent}
         subagentRuns={props.subagentRuns}
         subagentProfiles={props.subagentProfiles}
         activeSubagentSideChatId={props.activeSubagentSideChatId}

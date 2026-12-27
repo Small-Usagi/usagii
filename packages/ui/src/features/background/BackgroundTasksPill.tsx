@@ -83,7 +83,8 @@ export function BackgroundStatusGlyph(props: {
 /**
  * @feature BackgroundTasksPill
  * @invariants
- * - Feature consumer for the session header's trailing slot (`ChatWorkspace` `headerTrailing`):
+ * - Feature consumer for the session header's trailing slot (`ChatWorkspace` `headerTrailing`,
+ *   fed by `ChatBackgroundTasks`):
  *   a pill that sums up the session's background shell commands ("2 running · 1 failed", or
  *   "3 finished" once nothing runs), and opens a `GlassPopover` list of them. Renders nothing
  *   while the session has none.
