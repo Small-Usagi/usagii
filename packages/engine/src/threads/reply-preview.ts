@@ -11,17 +11,59 @@
 export const REPLY_PREVIEW_CHARS = 140;
 
 export const LAST_REPLY_SQL = `(SELECT group_concat(json_extract(r.payload_json, '$.text'), '')
-   FROM (SELECT e.payload_json FROM event_log e
-     WHERE e.thread_id = t.thread_id AND e.kind = 'text.range' AND e.turn_id = (
-       SELECT l.turn_id FROM event_log l
-        WHERE l.thread_id = t.thread_id AND l.kind = 'text.range'
-        ORDER BY l.seq DESC LIMIT 1)
-     ORDER BY e.seq ASC LIMIT 40) r)`;
+   FROM (
+     SELECT e.payload_json
+     FROM event_log e
+     WHERE e.thread_id = t.thread_id
+       AND e.kind = 'text.range'
+       AND e.turn_id = (
+         SELECT l.turn_id
+         FROM event_log l
+         WHERE l.thread_id = t.thread_id AND l.kind = 'text.range'
+         ORDER BY l.seq DESC LIMIT 1)
+     ORDER BY e.seq ASC
+     LIMIT 40
+   ) r)`;
 
 /** Markdown to plain words: no code blocks, links keep their words, marks and headings go. */
 export function plainReplyText(markdown: string): string {
-  return markdown
-    .replace(/```[\s\S]*?(```|$)/g, ' ')
+  const withoutCodeBlocks: string[] = [];
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLength = 0;
+  const fenceMarker = (line: string): RegExpMatchArray | null => {
+    const unquoted = line.replace(/^(?: {0,3}>[ \t]?)+/, '');
+    const unlisted = unquoted.replace(/^(?: {0,3}(?:[-+*]|\d+[.)])[ \t]+)/, '');
+    return unlisted.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  };
+  for (const line of markdown.split(/\r?\n/)) {
+    const fence = fenceMarker(line);
+    if (fenceChar) {
+      const closingText = fence?.[1];
+      const closingInfo = fence?.[2] ?? '';
+      if (
+        closingText &&
+        closingText[0] === fenceChar &&
+        closingText.length >= fenceLength &&
+        closingInfo.trim() === ''
+      ) {
+        fenceChar = null;
+        fenceLength = 0;
+      }
+      continue;
+    }
+    if (fence) {
+      const openingText = fence[1];
+      if (openingText) {
+        fenceChar = openingText[0] as '`' | '~';
+        fenceLength = openingText.length;
+      }
+      continue;
+    }
+    withoutCodeBlocks.push(line);
+  }
+
+  return withoutCodeBlocks
+    .join('\n')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<[^>\n]+>/g, ' ')

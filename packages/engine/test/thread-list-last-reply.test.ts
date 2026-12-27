@@ -78,6 +78,15 @@ describe('replyPreview', () => {
     expect(replyPreview(null)).toBeNull();
   });
 
+  test('matches code-fence characters and lengths', () => {
+    expect(plainReplyText('Before\n~~~ts\nconst a = 1;\n~~~\nAfter')).toBe('Before After');
+    expect(plainReplyText('Before\n````text\n```\nstill code\n````\nAfter')).toBe(
+      'Before After',
+    );
+    expect(plainReplyText('Before\n> ```ts\n> const a = 1;\n> ```\nAfter')).toBe('Before After');
+    expect(plainReplyText('Before\n```ts\nunfinished code')).toBe('Before');
+  });
+
   test('cuts a long reply to the preview length with an ellipsis', () => {
     const preview = replyPreview('word '.repeat(100)) ?? '';
     expect(Array.from(preview).length).toBeLessThanOrEqual(REPLY_PREVIEW_CHARS);
