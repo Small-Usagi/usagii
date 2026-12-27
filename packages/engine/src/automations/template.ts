@@ -47,7 +47,7 @@ const envName = (name: string): string =>
   `USAGII_AUTOMATION_${name.replace(/[A-Z]/g, '_$&').replaceAll('.', '_').toUpperCase()}`;
 
 /** `cmd.exe` puts a variable's value in the line before it reads the line, so these would run as code there. */
-const UNSAFE_IN_CMD = /["%&|<>^!]/;
+const UNSAFE_IN_CMD = /["%&|<>^!()]/;
 
 /**
  * @primitive fillCommand

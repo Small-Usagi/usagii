@@ -211,6 +211,12 @@ export class AutomationService {
     const { passed, trace: conditions } = evaluateConditions(rule.conditions, facts);
     if (dryRun) return { passed, conditions, run: null };
 
+    const current = this.rows.find((item) => item.rule.id === id);
+    if (!current) return { passed: false, conditions: [], run: null };
+    if (context.trigger !== 'manual' && (this.stopped || this.pausedBy() !== null)) {
+      return { passed: false, conditions: [], run: null };
+    }
+
     const now = this.deps.clock.now();
     const run: AutomationRun = {
       id: crypto.randomUUID(),
@@ -228,8 +234,11 @@ export class AutomationService {
 
     const begun = await this.op<BeginRunResult>('beginRun', {
       run,
-      policy: rule.concurrencyPolicy,
+      policy: current.rule.concurrencyPolicy,
     });
+    if (!this.rows.some((item) => item.rule.id === id)) {
+      return { passed: false, conditions: [], run: null };
+    }
     if (begun.decision === 'skip') {
       return { passed, conditions, run: await this.skip(run, 'still_running') };
     }
@@ -245,7 +254,11 @@ export class AutomationService {
     }
     for (const old of begun.cancel) this.live.get(old)?.abort.abort();
     await this.changed();
-    this.launch(rule, run, context, project, values);
+    if (this.stopped || !this.rows.some((item) => item.rule.id === id)) {
+      await this.skip(run, this.stopped ? 'interrupted' : 'deleted');
+      return { passed: false, conditions: [], run: null };
+    }
+    this.launch(current.rule, run, context, project, values);
     return { passed, conditions, run };
   }
 
@@ -311,14 +324,39 @@ export class AutomationService {
   }
 
   private async startQueued(automationId: string): Promise<void> {
+    if (this.stopped || this.pausedBy() !== null) return;
+    const before = this.rows.find((item) => item.rule.id === automationId);
+    if (!before?.rule.enabled) return;
     const run = await this.op<AutomationRun | null>('takeQueued', { automationId });
     if (!run) return;
     const context = this.queued.get(run.id) ?? { trigger: run.trigger };
     this.queued.delete(run.id);
-    const { rule } = this.row(automationId);
-    const { values, project } = await this.look(rule, context);
-    await this.changed();
-    this.launch(rule, run, context, project, values);
+    try {
+      const current = this.rows.find((item) => item.rule.id === automationId);
+      if (!current) return;
+      if (this.stopped || this.pausedBy() !== null || !current.rule.enabled) {
+        await this.skip(run, this.stopped ? 'interrupted' : 'paused');
+        return;
+      }
+      const { values, project } = await this.look(current.rule, context);
+      const after = this.rows.find((item) => item.rule.id === automationId);
+      if (!after) return;
+      if (this.stopped || this.pausedBy() !== null || !after.rule.enabled) {
+        await this.skip(run, this.stopped ? 'interrupted' : 'paused');
+        return;
+      }
+      await this.changed();
+      this.launch(after.rule, run, context, project, values);
+    } catch (error: unknown) {
+      const failedRun: AutomationRun = {
+        ...run,
+        status: 'failed',
+        reason: error instanceof Error ? error.message : String(error),
+        finishedAt: this.deps.clock.now(),
+      };
+      await this.op('putRun', failedRun).catch(() => undefined);
+      this.deps.onRun(failedRun);
+    }
   }
 
   /** Leaves a running run alone: `takeQueued` only hands one out when none is running. */

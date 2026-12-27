@@ -84,7 +84,7 @@
   "packages/ui/src/components/chat/timeline/ContextDividers.tsx": 678,
   "packages/ui/src/components/shell/createShellLayout.ts": 1586,
   "packages/ui/src/components/shell/createShellSessions.ts": 1448,
-  "packages/ui/src/components/shell/registerShellPanes.tsx": 763,
+  "packages/ui/src/components/shell/registerShellPanes.tsx": 762,
   "packages/ui/src/components/shell/registerShellSettings.tsx": 942,
   "packages/ui/src/dev/kit/docs/animations.tsx": 649,
   "packages/ui/src/dev/kit/docs/buttons.tsx": 522,

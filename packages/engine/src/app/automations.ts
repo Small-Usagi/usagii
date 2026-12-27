@@ -59,9 +59,10 @@ export function attachAutomations(
     await ready;
     return service.fire(id, { trigger: 'manual' }, dryRun);
   });
-  router.handle('automations.listRuns', async ({ id, limit }) => ({
-    runs: await service.listRuns(id, limit ?? 20),
-  }));
+  router.handle('automations.listRuns', async ({ id, limit }) => {
+    await ready;
+    return { runs: await service.listRuns(id, limit ?? 20) };
+  });
   router.handle('automations.previewSchedule', ({ schedule, timezone, count }) => {
     const problem = checkSchedule(schedule, timezone);
     return {

@@ -191,7 +191,8 @@ export class AutomationExecutor {
           sandboxPolicy: action.sandboxPolicy,
         },
       });
-      expectReply(sent, 'thread.accepted');
+      const accepted = expectReply(sent, 'thread.accepted');
+      turn.markSent(accepted.payload.turnId ?? undefined);
       return await turn.done;
     } finally {
       turn.stop();
@@ -201,14 +202,25 @@ export class AutomationExecutor {
   private watchTurn(
     threadId: string,
     { signal, onWaiting }: ExecutionInput,
-  ): { readonly done: Promise<ExecutionResult>; stop(): void } {
+  ): {
+    readonly done: Promise<ExecutionResult>;
+    markSent(acceptedTurnId?: string): void;
+    stop(): void;
+  } {
     const { chat } = this.deps;
     const { promise, resolve } = Promise.withResolvers<ExecutionResult>();
     let turnId: string | undefined;
+    let sent = false;
+    let stopping = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pending = new Set<string>();
     const stopTurn = (): void => {
-      if (!signal.aborted || !turnId) return;
+      if (!signal.aborted || stopping) return;
+      if (!turnId) {
+        if (sent) resolve(CANCELLED);
+        return;
+      }
+      stopping = true;
       void chat
         .handleCommand({
           v: PROTOCOL_VERSION,
@@ -247,6 +259,11 @@ export class AutomationExecutor {
     signal.addEventListener('abort', stopTurn, { once: true });
     return {
       done: promise,
+      markSent(acceptedTurnId?: string) {
+        sent = true;
+        if (!turnId && acceptedTurnId) turnId = acceptedTurnId;
+        stopTurn();
+      },
       stop() {
         unobserve();
         clearTimeout(timer);
