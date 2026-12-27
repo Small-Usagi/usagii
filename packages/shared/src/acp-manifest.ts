@@ -53,13 +53,14 @@ export type HarnessCapabilities = z.infer<typeof harnessCapabilitiesSchema>;
 
 /**
  * @primitive harnessSupportsMcpTools
- * @invariants Pure: `capabilities.mcpTools !== false` (absent defaults to `true` for ACP harnesses).
+ * @invariants Pure: `capabilities.mcpTools !== false` or `Boolean(mcpConfigFlag)` (absent defaults to `true`).
  * @consumers `DurableChatService` GenUI tier routing, `packages/engine/test/genui-harness-bridge.test.ts`
  */
 export function harnessSupportsMcpTools(manifest: {
   readonly capabilities: Pick<HarnessCapabilities, 'mcpTools'>;
+  readonly mcpConfigFlag?: string;
 }): boolean {
-  return manifest.capabilities.mcpTools !== false;
+  return manifest.capabilities.mcpTools !== false || Boolean(manifest.mcpConfigFlag);
 }
 
 /** Minimum harness MCP tool timeout (10 min) for offering blocking GenUI MCP tools. */
@@ -74,6 +75,7 @@ export const MIN_BLOCKING_MCP_TOOL_TIMEOUT_MS = 600_000;
  */
 export function harnessAllowsBlockingMcpTools(manifest: {
   readonly capabilities: Pick<HarnessCapabilities, 'mcpTools' | 'mcpToolTimeoutMs'>;
+  readonly mcpConfigFlag?: string;
 }): boolean {
   const timeout = manifest.capabilities.mcpToolTimeoutMs;
   return (
@@ -231,6 +233,8 @@ export const harnessManifestSchema = z.strictObject({
    * binaries that take no arguments (e.g. `vibe-acp`, `amp-acp`).
    */
   acpArgs: z.array(z.string().min(1).max(128)).max(16),
+  /** CLI flag taking a per-turn `{ mcpServers }` JSON file when ACP `session/new` ignores `mcpServers` (e.g. `--mcp-config`). */
+  mcpConfigFlag: z.string().min(1).max(64).optional(),
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
   /** Environment the harness starts with; the user's own value for the same name wins. */
   defaultEnv: z.record(envAllowlistEntrySchema, z.string().max(256)).optional(),
@@ -636,15 +640,22 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     manifestVersion: 1,
     harnessId: 'pi',
     displayName: 'Pi Coding Agent',
-    vendorDocsUrl: 'https://github.com/svkozak/pi-acp',
+    vendorDocsUrl: 'https://github.com/xintaofei/pi-acp',
     productIdentity: 'Pi Coding Agent ACP Adapter (pi-acp)',
-    // pi-acp has no `--version` handler (its bin always starts ACP); it reports its own package
-    // version as `agentInfo.version` on `initialize` (verified: 0.0.36 source).
+    // Legacy svkozak/pi-acp has no `--version` handler; `acpInitialize` works for all pi-acp forks
+    // and lets the probe downgrade legacy 0.0.x builds without mcpCapabilities to `mcpTools: false`.
     minimumVersion: '0.0.36',
     versionProbe: 'acpInitialize',
     executableCandidates: {
-      win32: ['pi-acp.cmd', 'pi-acp.exe', 'pi-acp'],
-      wsl: ['pi-acp'],
+      win32: [
+        'pi-acp.cmd',
+        'pi-acp.exe',
+        'pi-acp',
+        'openma-pi-acp.cmd',
+        'openma-pi-acp.exe',
+        'openma-pi-acp',
+      ],
+      wsl: ['pi-acp', 'openma-pi-acp'],
     },
     acpArgs: [],
     envAllowlist: [],
@@ -659,8 +670,6 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       images: false,
       usage: true,
       nativeApprovals: true,
-      // pi-acp accepts session mcpServers but ignores them: no GenUI MCP tools.
-      mcpTools: false,
     },
     certification: {
       state: 'unavailable',
@@ -1489,6 +1498,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       '--permission',
       'write:ask-user',
     ],
+    // Auggie's ACP server ignores session/new mcpServers (1.2.2), but loads `--mcp-config <path>`.
+    mcpConfigFlag: '--mcp-config',
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -1501,9 +1512,6 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       images: false,
       usage: false,
       nativeApprovals: true,
-      // Auggie's ACP server ignores session/new mcpServers (1.2.2, per stablyai/orca's Auggie launch
-      // spec): no GenUI MCP tools. TODO(verify) against a current Auggie build.
-      mcpTools: false,
     },
     certification: {
       state: 'unavailable',

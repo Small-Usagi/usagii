@@ -5,6 +5,7 @@ import {
   customAcpHarnessSchema,
   endpointReach,
   type HarnessBlockerCode,
+  type HarnessCapabilities,
   type HarnessCertification,
   type HarnessManifest,
   type HarnessModel,
@@ -64,6 +65,10 @@ export class HarnessRegistry {
   private readonly customs = new Map<string, CustomAcpHarness>();
   private readonly installedCopies = new Map<string, InstalledCopy>();
   private readonly models = new Map<string, readonly HarnessModel[]>();
+  private readonly capabilityOverrides = new Map<
+    string,
+    Partial<Pick<HarnessCapabilities, 'mcpTools'>>
+  >();
   private firstCheck: Promise<unknown> = Promise.resolve();
 
   constructor(initialManifests: readonly HarnessManifest[] = BUILTIN_HARNESS_MANIFESTS) {
@@ -115,6 +120,18 @@ export class HarnessRegistry {
     this.models.set(harnessId, models);
   }
 
+  /** Applies runtime capability overrides learned from the harness's ACP `initialize` reply. */
+  setProbedCapabilities(
+    harnessId: string,
+    overrides: Partial<Pick<HarnessCapabilities, 'mcpTools'>> | null,
+  ): void {
+    if (overrides && Object.keys(overrides).length > 0) {
+      this.capabilityOverrides.set(harnessId, overrides);
+    } else {
+      this.capabilityOverrides.delete(harnessId);
+    }
+  }
+
   /** The manifest's own models, whatever the harness reported. */
   builtInModels(harnessId: string): readonly HarnessModel[] {
     return this.builtins.get(harnessId)?.models ?? [];
@@ -133,10 +150,12 @@ export class HarnessRegistry {
   private currentBuiltin(base: HarnessManifest): HarnessManifest {
     const args = this.installedCopies.get(base.harnessId)?.args;
     const models = this.models.get(base.harnessId);
+    const capOverrides = this.capabilityOverrides.get(base.harnessId);
     return {
       ...base,
       ...(args ? { acpArgs: [...args] } : {}),
       ...(models ? { models: [...models] } : {}),
+      ...(capOverrides ? { capabilities: { ...base.capabilities, ...capOverrides } } : {}),
       certification: this.certifications.get(base.harnessId) ?? base.certification,
     };
   }
