@@ -1264,6 +1264,8 @@ describe('ThreadSidebar By date view', () => {
     const view = renderSidebar();
     const group = view.container.querySelector<HTMLElement>('[data-sb-group="g1"]');
     expect(group?.textContent).toContain('Client work');
+    expect(group?.hasAttribute('data-sb-entry')).toBe(false);
+    expect(group?.querySelector('[data-sb-drag="group"]')).toBeNull();
     // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
     expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
     expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);
@@ -1272,5 +1274,30 @@ describe('ThreadSidebar By date view', () => {
     expect(
       loose.compareDocumentPosition(group as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  test('By date shows drafts for Workspace and active projects, but hides removed-project drafts', () => {
+    window.localStorage.setItem('usagii.sidebarDisplayMode', 'date');
+    const { session, workspace } = makeSessions();
+    const [drafts] = createSyncedSignal<readonly NewSessionDraft[]>([
+      { id: 'd-ws', projectId: null, title: 'Workspace draft' },
+      { id: 'd-app', projectId: 'p-app', title: 'App draft' },
+      { id: 'd-gone', projectId: 'p-removed', title: 'Removed project draft' },
+    ]);
+    Object.assign(session, { newSessionDrafts: drafts });
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ThreadSidebar
+          session={session}
+          workspaceSession={workspace}
+          onCreateProjectThread={async () => null}
+          envKind="local"
+          onToggleEnv={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    expect(view.container.textContent).toContain('Workspace draft');
+    expect(view.container.textContent).toContain('App draft');
+    expect(view.container.textContent).not.toContain('Removed project draft');
   });
 });

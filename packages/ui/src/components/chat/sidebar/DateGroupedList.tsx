@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { type DateBucket, groupByDate } from './sidebar-dates';
 
@@ -23,7 +23,9 @@ export interface DateGroupedListProps {
  */
 export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const groups = () => groupByDate(props.threads, (props.now ?? Date.now)(), props.oldestFirst);
+  const groups = createMemo(() =>
+    groupByDate(props.threads, (props.now ?? Date.now)(), props.oldestFirst),
+  );
   const label = (bucket: DateBucket): string => {
     switch (bucket.kind) {
       case 'today':

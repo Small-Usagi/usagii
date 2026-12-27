@@ -27,6 +27,8 @@ describe('sidebar date groups', () => {
     expect(dateBucket(daysBack(20), now)).toEqual({ kind: 'weeks', count: 2 });
     expect(dateBucket(daysBack(28), now)).toEqual({ kind: 'months', count: 1 });
     expect(dateBucket(daysBack(95), now)).toEqual({ kind: 'months', count: 3 });
+    expect(dateBucket(daysBack(364), now)).toEqual({ kind: 'months', count: 11 });
+    expect(dateBucket(daysBack(365), now)).toEqual({ kind: 'years', count: 1 });
     expect(dateBucket(daysBack(400), now)).toEqual({ kind: 'years', count: 1 });
   });
 

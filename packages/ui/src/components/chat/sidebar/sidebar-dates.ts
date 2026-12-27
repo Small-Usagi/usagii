@@ -29,7 +29,8 @@ export function dateBucket(then: number, now: number): DateBucket {
   if (days === 1) return { kind: 'yesterday' };
   if (days < 7) return { kind: 'days', count: days };
   if (days < 28) return { kind: 'weeks', count: Math.floor(days / 7) };
-  if (days < 365) return { kind: 'months', count: Math.max(1, Math.floor(days / 30)) };
+  if (days < 365)
+    return { kind: 'months', count: Math.min(11, Math.max(1, Math.floor(days / 30))) };
   return { kind: 'years', count: Math.floor(days / 365) };
 }
 

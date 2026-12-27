@@ -206,8 +206,6 @@ const newGroupId = (): string =>
 const newFolderId = (): string =>
   `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** How the session lists are ordered. */
-
 const SORT_STORAGE_KEY = 'usagii.threadSort';
 
 const SORT_OPTIONS: readonly {
@@ -933,7 +931,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   // Unsent new sessions sit above the sessions, in the active list only. A removed project's drafts
   // are not listed: they can't start there, and come back with the project.
   const allDrafts = createMemo(() =>
-    showActive() ? (props.session.newSessionDrafts?.() ?? []) : [],
+    (showActive() ? (props.session.newSessionDrafts?.() ?? []) : []).filter(
+      (draft) => draft.projectId === null || projectIds().has(draft.projectId),
+    ),
   );
 
   const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
@@ -1184,6 +1184,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           groupId={groupId}
           name={group().name}
           index={index()}
+          draggable={!byDate()}
           projectCount={group().projectIds.length}
           open={!closedGroups().has(groupId)}
           onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
