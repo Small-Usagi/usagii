@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { AUTOMATION_SCHEDULE_ERRORS, checkSchedule, isTimeZone } from './automation-schedule';
-import { modelIdSchema, sandboxPolicySchema } from './model-controls';
+import {
+  type AutomationTarget,
+  automationTargetSchema,
+  checkAutomationTarget,
+  resolvedTargetSchema,
+} from './automation-target';
+
+export * from './automation-target';
 
 /**
  * @primitive Automation contracts (`automationRuleSchema`, `automationRunSchema`)
@@ -9,7 +16,7 @@ import { modelIdSchema, sandboxPolicySchema } from './model-controls';
  *   calls through `action.type === 'workflow'`.
  * - Only `shell` and `script` actions can block, and only on `BLOCKABLE_HOOKS`, for at most
  *   `AUTOMATION_BLOCKING_TIMEOUT_MS`. `prompt` and `workflow` have no such field.
- * - `active_thread` needs a trigger that comes with a thread, so a schedule can't use it.
+ * - `target` says where and by whom; `checkAutomationTarget` refuses what the trigger can't provide.
  * - A schedule that can never run is refused, not saved.
  * @consumers `packages/shared/src/app/automations.ts`, `packages/engine/src/automations/*`
  */
@@ -143,10 +150,6 @@ export const automationActionSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('prompt'),
     prompt: text(32_000),
-    harnessId: text(128).optional(),
-    modelId: modelIdSchema.optional(),
-    executionMode: z.enum(['new_thread', 'worktree', 'active_thread']),
-    sandboxPolicy: sandboxPolicySchema,
   }),
   z.strictObject({
     type: z.literal('workflow'),
@@ -170,11 +173,7 @@ export type ConcurrencyPolicy = z.infer<typeof concurrencyPolicySchema>;
 const ruleFields = {
   name: text(128),
   enabled: z.boolean(),
-  /**
-   * A schedule runs there. An event or hook only counts in that project; null means any, and the action runs where
-   * it happened.
-   */
-  projectId: text(128).nullable(),
+  target: automationTargetSchema,
   trigger: automationTriggerSchema,
   conditions: automationConditionsSchema,
   action: automationActionSchema,
@@ -184,23 +183,19 @@ const ruleFields = {
 interface RuleParts {
   readonly trigger: AutomationTrigger;
   readonly action: AutomationAction;
+  readonly target: AutomationTarget;
 }
 
 function checkRule(rule: RuleParts, ctx: z.RefinementCtx): void {
-  const { trigger, action } = rule;
+  const { trigger, action, target } = rule;
   const issue = (path: string[], message: string): void => {
     ctx.addIssue({ code: 'custom', path, message });
   };
   if (trigger.kind === 'schedule') {
     const problem = checkSchedule(trigger.schedule, trigger.timezone);
     if (problem) issue(['trigger', 'schedule'], AUTOMATION_SCHEDULE_ERRORS[problem]);
-    if (action.type === 'prompt' && action.executionMode === 'active_thread') {
-      issue(
-        ['action', 'executionMode'],
-        'A schedule has no active thread. Use new_thread or worktree.',
-      );
-    }
   }
+  checkAutomationTarget(trigger, action.type, target, issue);
   if ((action.type === 'shell' || action.type === 'script') && action.blocking) {
     if (trigger.kind !== 'hook' || !BLOCKABLE_HOOKS.has(trigger.hook)) {
       issue(
@@ -220,18 +215,23 @@ export type AutomationRuleDraft = z.infer<typeof automationRuleDraftSchema>;
 
 const instant = z.int().nonnegative();
 
-export const automationRuleSchema = z
-  .strictObject({
-    id: z.uuid(),
-    ...ruleFields,
-    createdAt: instant,
-    updatedAt: instant,
-    /** Null for events and hooks, and while the rule is off. */
-    nextRunAt: instant.nullable(),
-    lastRunAt: instant.nullable(),
-  })
-  .superRefine(checkRule);
+const savedRuleFields = {
+  id: z.uuid(),
+  ...ruleFields,
+  createdAt: instant,
+  updatedAt: instant,
+  /** Null for events and hooks, and while the rule is off. */
+  nextRunAt: instant.nullable(),
+  lastRunAt: instant.nullable(),
+};
+export const automationRuleSchema = z.strictObject(savedRuleFields).superRefine(checkRule);
 export type AutomationRule = z.infer<typeof automationRuleSchema>;
+
+/** A rule for the UI, with the names behind its ids. */
+export const automationViewSchema = z
+  .strictObject({ ...savedRuleFields, resolved: resolvedTargetSchema })
+  .superRefine(checkRule);
+export type AutomationView = z.infer<typeof automationViewSchema>;
 
 /** Why one guard passed or didn't. `note` is a stable code, such as `quota_uncached`. */
 export const conditionTraceSchema = z.strictObject({
@@ -253,6 +253,17 @@ export const automationRunStatusSchema = z.enum([
 ]);
 export type AutomationRunStatus = z.infer<typeof automationRunStatusSchema>;
 
+/** Where a run worked and who did it, by the names of that moment. */
+const automationRunTargetSchema = z.strictObject({
+  projectName: z.string().max(256).nullable(),
+  agentName: z.string().max(256).nullable(),
+  harnessId: z.string().max(128).nullable(),
+  modelId: z.string().max(256).nullable(),
+  /** The run's own copy of the project, while there is one. */
+  worktreePath: z.string().max(4_096).nullable(),
+});
+export type AutomationRunTarget = z.infer<typeof automationRunTargetSchema>;
+
 export const automationRunSchema = z.strictObject({
   id: z.uuid(),
   automationId: z.uuid(),
@@ -264,10 +275,23 @@ export const automationRunSchema = z.strictObject({
   /** A stable code for a skip or failure, then what a command printed. Secrets are masked. */
   reason: z.string().max(64).nullable(),
   output: z.string().max(4_000).nullable(),
+  /** Null when nothing was started. */
+  target: automationRunTargetSchema.nullable(),
   startedAt: instant,
   finishedAt: instant.nullable(),
 });
 export type AutomationRun = z.infer<typeof automationRunSchema>;
+
+/** A run for the UI. A `temporary` session can be kept with `automations.promoteRun`. */
+export const automationRunViewSchema = automationRunSchema.extend({
+  session: z
+    .strictObject({
+      title: z.string().max(256),
+      state: z.enum(['temporary', 'session', 'deleted']),
+    })
+    .nullable(),
+});
+export type AutomationRunView = z.infer<typeof automationRunViewSchema>;
 
 /** Stamped on every thread an automation starts, so it can't start more of them. */
 export const automationOriginSchema = z.strictObject({
@@ -288,6 +312,6 @@ export function missedRunPolicyOf(
 
 /** The part of a rule that people and agents write. */
 export function automationDraftOf(rule: AutomationRule): AutomationRuleDraft {
-  const { name, enabled, projectId, trigger, conditions, action, concurrencyPolicy } = rule;
-  return { name, enabled, projectId, trigger, conditions, action, concurrencyPolicy };
+  const { name, enabled, target, trigger, conditions, action, concurrencyPolicy } = rule;
+  return { name, enabled, target, trigger, conditions, action, concurrencyPolicy };
 }

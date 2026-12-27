@@ -1,37 +1,44 @@
 import { posix, win32 } from 'node:path';
 import {
+  type AgentEvent,
   AUTOMATION_BLOCKING_TIMEOUT_MS,
   type AutomationAction,
   type AutomationOrigin,
+  type AutomationRunTarget,
+  type AutomationTarget,
   type Message,
   type PermissionLevel,
   PROTOCOL_VERSION,
   type ProjectRecord,
+  type SandboxPolicy,
 } from '@usagii/shared';
 import type { AutoVerifyExec } from '../orchestrator/auto-verify';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import type { PsychoscriptVm } from '../script/vm';
 import type { DurableInboundMessage } from '../turns/durable-chat';
 import type { DurableChatLifecycle } from '../turns/lifecycle';
-import type { WorkspaceInboundMessage } from '../workspace/service';
 import { classifyPath } from '../wsl/paths';
+import {
+  CANCELLED,
+  CommandRefused,
+  type ExecutionResult,
+  expectReply,
+  failed,
+  skipped,
+} from './outcome';
+import type { AutomationTargets, Launch } from './targets';
 import { fillCommand, fillPrompt, type TemplateValues } from './template';
+import { watchTurn } from './turn-watch';
+import type { RunWorktree, RunWorktrees } from './worktrees';
 
 const MAX_OUTPUT_CHARS = 4_000;
 const SHELL_TIMEOUT_MS = 5 * 60_000;
 const SCRIPT_TIMEOUT_MS = 30_000;
-/** An automatic follow-up, such as a fix after failed checks, starts right after a turn and is part of the run. */
-const SETTLE_MS = 400;
-
-export interface ExecutionResult {
-  readonly status: 'succeeded' | 'failed' | 'cancelled';
-  readonly reason: string | null;
-  readonly output: string | null;
-}
 
 export interface ExecutionInput {
   readonly name: string;
   readonly action: AutomationAction;
+  readonly target: AutomationTarget;
   readonly origin: AutomationOrigin;
   readonly project: ProjectRecord | null;
   /** The thread the trigger came from. */
@@ -39,6 +46,8 @@ export interface ExecutionInput {
   readonly values: TemplateValues;
   readonly signal: AbortSignal;
   onThread(threadId: string): void;
+  /** Where it works and who does it. Told again when its worktree is gone. */
+  onTarget(target: AutomationRunTarget): void;
   /** An agent waits for the user's permission, or goes on. */
   onWaiting(waiting: boolean): void;
 }
@@ -48,29 +57,29 @@ export interface AutomationExecutorDeps {
     handleCommand(message: DurableInboundMessage): Promise<Message>;
     observeLifecycle(observer: DurableChatLifecycle): () => void;
     isTurnActive(threadId: string): boolean;
+    cancelQueuedTurn(threadId: string, itemId: string): boolean;
+    subscribeQueueEvents(listener: (event: AgentEvent) => void): () => void;
   };
-  readonly workspace: { handleCommand(message: WorkspaceInboundMessage): Promise<Message> };
+  readonly worktrees: RunWorktrees;
+  readonly targets: Pick<AutomationTargets, 'plan'>;
   readonly exec: AutoVerifyExec;
   /** Made on first use: most people never write a script. */
   readonly vm: () => Pick<PsychoscriptVm, 'execute'>;
-  readonly defaultHarnessId: () => string | undefined;
   readonly projectEnv: (root: string) => Promise<Readonly<Record<string, string>>>;
   saveOrigin(threadId: string, origin: AutomationOrigin): Promise<void>;
   readonly settleMs?: number;
 }
 
-const PERMISSIONS = {
-  'read-only': 'read_only',
-  workspace: 'risky',
-  'full-access': 'full',
-} as const satisfies Record<string, PermissionLevel>;
-
-const failed = (reason: string, output: string | null = null): ExecutionResult => ({
-  status: 'failed',
-  reason: reason.slice(0, 64),
-  output,
-});
-const CANCELLED: ExecutionResult = { status: 'cancelled', reason: 'cancelled', output: null };
+/** What each workspace mode means for the chat. */
+const ACCESS = {
+  'read-only': { permission: 'read_only', sandboxPolicy: 'read-only' },
+  worktree: { permission: 'risky', sandboxPolicy: 'workspace' },
+  workspace: { permission: 'risky', sandboxPolicy: 'workspace' },
+  'full-access': { permission: 'full', sandboxPolicy: 'full-access' },
+} as const satisfies Record<
+  AutomationTarget['workspaceMode'],
+  { readonly permission: PermissionLevel; readonly sandboxPolicy: SandboxPolicy }
+>;
 
 /** The end of what was printed, without secrets. */
 function tail(text: string): string | null {
@@ -78,25 +87,26 @@ function tail(text: string): string | null {
   return clean ? clean.slice(-MAX_OUTPUT_CHARS) : null;
 }
 
-/** A refusal from the chat or workspace service, by its stable code. */
-class CommandRefused extends Error {}
+const frame = () => ({ v: PROTOCOL_VERSION, id: `automation-${crypto.randomUUID()}` }) as const;
 
-function expectReply<T extends Message['type']>(
-  reply: Message,
-  type: T,
-): Extract<Message, { type: T }> {
-  if (reply.type === 'error') throw new CommandRefused(reply.payload.code);
-  if (reply.type !== type) throw new CommandRefused('unexpected_reply');
-  return reply as Extract<Message, { type: T }>;
-}
+const placeOf = (project: ProjectRecord | null, launch?: Launch): AutomationRunTarget => ({
+  projectName: project?.name.slice(0, 256) ?? null,
+  agentName: launch?.agent.name ?? null,
+  harnessId: launch?.choice?.harnessId ?? null,
+  modelId: launch?.choice?.modelId ?? null,
+  worktreePath: null,
+});
 
 /**
  * @primitive AutomationExecutor
  * @invariants
  * - Drives chats and worktrees with the same messages the UI sends, so locks, approvals and history apply.
  * - A thread is marked with its `AutomationOrigin` before its first turn starts.
- * - The sandbox becomes the chat's permission level: `read-only` denies writes, `workspace` asks for risky actions
- *   and waits for the user, `full-access` allows. Nothing here ever answers a permission request.
+ * - The workspace mode becomes the chat's permission level: `read-only` denies writes, `workspace` and `worktree`
+ *   ask for risky actions and wait for the user, `full-access` allows. Nothing here ever answers a permission request.
+ * - A busy existing session gets the prompt in its queue. The turn that runs is never stopped, not even by cancelling.
+ * - The worktree of a temporary session is removed after the run when nothing changed in it.
+ * - A project, session or agent that is gone means `skipped`, with the reason.
  * - Commands run in the project folder, in its own environment, with secrets of the engine removed. A blocking one
  *   gets at most `AUTOMATION_BLOCKING_TIMEOUT_MS`. Scripts have no files, network or environment at all.
  * - `execute` never throws; a failure is a stable reason code.
@@ -108,7 +118,11 @@ export class AutomationExecutor {
   async execute(input: ExecutionInput): Promise<ExecutionResult> {
     try {
       if (input.signal.aborted) return CANCELLED;
-      const { action } = input;
+      const { action, target } = input;
+      if (target.projectScope.type === 'pinned' && !input.project) {
+        return skipped('project_not_found');
+      }
+      if (action.type !== 'prompt') input.onTarget(placeOf(input.project));
       switch (action.type) {
         case 'prompt':
           return await this.prompt(input, action);
@@ -132,148 +146,116 @@ export class AutomationExecutor {
     input: ExecutionInput,
     action: Extract<AutomationAction, { type: 'prompt' }>,
   ): Promise<ExecutionResult> {
-    const { chat, workspace } = this.deps;
-    const { project, origin } = input;
-    const base = { v: PROTOCOL_VERSION } as const;
-    const id = (): string => `automation-${crypto.randomUUID()}`;
-    const harnessId = action.harnessId ?? this.deps.defaultHarnessId();
-    if (!harnessId) return failed('no_harness');
-
-    let threadId = input.activeThreadId;
-    if (action.executionMode === 'active_thread') {
-      if (!threadId) return failed('no_active_thread');
-    } else {
-      let rootPath = project?.rootPath;
-      if (action.executionMode === 'worktree') {
-        if (!project) return failed('no_project');
-        const created = await workspace.handleCommand({
-          ...base,
-          id: id(),
-          type: 'project.worktree.create',
-          payload: { projectId: project.projectId },
-        });
-        rootPath = expectReply(created, 'project.worktree.created').payload.worktreePath;
+    const { target, project } = input;
+    const launch = await this.deps.targets.plan(target, project, input.activeThreadId);
+    if (typeof launch === 'string') return skipped(launch);
+    if (!launch.choice) return failed('no_harness');
+    const place = placeOf(project, launch);
+    // An existing session that is gone may have been replaced by a new one, which gets the project's folder.
+    if (launch.session.type === 'existing_session' || target.workspaceMode !== 'worktree') {
+      input.onTarget(place);
+      return this.send(input, action, launch, project?.rootPath);
+    }
+    if (!project) return failed('no_project');
+    const worktree = await this.deps.worktrees.create(project);
+    input.onTarget({ ...place, worktreePath: worktree.path });
+    let threadId: string | undefined;
+    const watched: ExecutionInput = {
+      ...input,
+      onThread: (id) => {
+        threadId = id;
+        input.onThread(id);
+      },
+    };
+    try {
+      return await this.send(watched, action, launch, worktree.path);
+    } finally {
+      if (launch.session.type === 'ephemeral') {
+        const gone = await this.tidy(worktree, project, threadId);
+        if (gone) input.onTarget(place);
       }
+    }
+  }
+
+  private async send(
+    input: ExecutionInput,
+    action: Extract<AutomationAction, { type: 'prompt' }>,
+    { agent, choice, session }: Launch,
+    rootPath: string | undefined,
+  ): Promise<ExecutionResult> {
+    const { chat } = this.deps;
+    if (!choice) return failed('no_harness');
+    const existing = session.type === 'existing_session';
+    let threadId: string;
+    if (existing) threadId = session.threadId;
+    else {
       const thread = await chat.handleCommand({
-        ...base,
-        id: id(),
+        ...frame(),
         type: 'thread.create',
-        payload: { title: input.name },
+        payload: {
+          title: input.name,
+          ...(session.type === 'ephemeral' ? { kind: 'side' as const } : {}),
+        },
       });
       threadId = expectReply(thread, 'thread.accepted').payload.threadId;
-      await this.deps.saveOrigin(threadId, origin);
-      if (rootPath) {
-        const bound = await chat.handleCommand({
-          ...base,
-          id: id(),
-          type: 'thread.worktree.set',
-          payload: { threadId, rootPath },
-        });
-        expectReply(bound, 'thread.worktree.result');
-      }
+      await this.deps.saveOrigin(threadId, input.origin);
+      if (rootPath) await this.bind(threadId, rootPath);
     }
     if (input.signal.aborted) return CANCELLED;
     input.onThread(threadId);
 
-    const turn = this.watchTurn(threadId, input);
+    const command = frame();
+    const { settleMs } = this.deps;
+    const turn = watchTurn(chat, { ...input, threadId, existing, commandId: command.id, settleMs });
     try {
       const sent = await chat.handleCommand({
-        ...base,
-        id: id(),
+        ...command,
         type: 'thread.send',
         payload: {
           threadId,
           prompt: fillPrompt(action.prompt, input.values),
-          presetId: 'builder',
+          presetId: agent.id,
           route: 'acp',
-          harnessId,
-          ...(action.modelId ? { modelId: action.modelId } : {}),
-          permission: PERMISSIONS[action.sandboxPolicy],
-          sandboxPolicy: action.sandboxPolicy,
-          // Waits for the turn that is running now.
-          ...(action.executionMode === 'active_thread' ? { queueMode: 'queue' as const } : {}),
+          harnessId: choice.harnessId,
+          ...(choice.providerId ? { providerId: choice.providerId } : {}),
+          ...(choice.modelId ? { modelId: choice.modelId } : {}),
+          effort: choice.effort,
+          ...ACCESS[input.target.workspaceMode],
+          ...(existing ? { queueMode: 'queue' as const } : {}),
         },
       });
-      const accepted = expectReply(sent, 'thread.accepted');
-      turn.markSent(accepted.payload.turnId ?? undefined);
+      expectReply(sent, 'thread.accepted');
       return await turn.done;
     } finally {
       turn.stop();
     }
   }
 
-  private watchTurn(
-    threadId: string,
-    { signal, onWaiting, activeThreadId }: ExecutionInput,
-  ): {
-    readonly done: Promise<ExecutionResult>;
-    markSent(acceptedTurnId?: string): void;
-    stop(): void;
-  } {
-    const { chat } = this.deps;
-    const { promise, resolve } = Promise.withResolvers<ExecutionResult>();
-    let turnId: string | undefined;
-    let sent = false;
-    let stopping = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending = new Set<string>();
-    const stopTurn = (): void => {
-      if (!signal.aborted || stopping) return;
-      if (!turnId) {
-        if (sent || activeThreadId) resolve(CANCELLED);
-        return;
-      }
-      stopping = true;
-      void chat
-        .handleCommand({
-          v: PROTOCOL_VERSION,
-          id: `automation-${crypto.randomUUID()}`,
-          type: 'turn.stop',
-          payload: { threadId, turnId },
-        })
-        .catch(() => undefined)
-        // Also when the stop is refused: a cancelled run must not stay open.
-        .finally(() => resolve(CANCELLED));
-    };
-    const unobserve = chat.observeLifecycle({
-      onTurnStarted(thread, turn) {
-        if (thread !== threadId) return;
-        turnId = turn;
-        stopTurn();
-      },
-      onTurnFinished: (thread, _turn, _status, reason) => {
-        // Without `turnId` it is the turn this prompt waits for.
-        if (thread !== threadId || !turnId) return;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (chat.isTurnActive(threadId)) return;
-          if (reason === 'completed') resolve({ status: 'succeeded', reason: null, output: null });
-          else if (reason === 'requested') resolve(CANCELLED);
-          else resolve(failed(reason));
-        }, this.deps.settleMs ?? SETTLE_MS);
-      },
-      onApprovalPending(thread, requestId) {
-        if (thread === threadId && pending.add(requestId).size === 1) onWaiting(true);
-      },
-      onApprovalSettled(thread, requestId) {
-        if (thread === threadId && pending.delete(requestId) && pending.size === 0)
-          onWaiting(false);
-      },
+  private async bind(threadId: string, rootPath: string): Promise<void> {
+    const bound = await this.deps.chat.handleCommand({
+      ...frame(),
+      type: 'thread.worktree.set',
+      payload: { threadId, rootPath },
     });
-    signal.addEventListener('abort', stopTurn, { once: true });
-    return {
-      done: promise,
-      markSent(acceptedTurnId?: string) {
-        sent = true;
-        if (!turnId && acceptedTurnId) turnId = acceptedTurnId;
-        stopTurn();
-      },
-      stop() {
-        unobserve();
-        clearTimeout(timer);
-        signal.removeEventListener('abort', stopTurn);
-      },
-    };
+    expectReply(bound, 'thread.worktree.result');
+  }
+
+  /** Removes a worktree nothing changed in; its session goes on in the project itself. */
+  private async tidy(
+    worktree: RunWorktree,
+    project: ProjectRecord,
+    threadId: string | undefined,
+  ): Promise<boolean> {
+    try {
+      if (!(await this.deps.worktrees.removeUnchanged(project, worktree))) return false;
+      if (threadId) await this.bind(threadId, project.rootPath);
+      return true;
+    } catch (error) {
+      console.error(
+        `automations: worktree not removed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
   }
 
   private async shell(

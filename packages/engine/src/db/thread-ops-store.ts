@@ -163,12 +163,10 @@ export interface ThreadOpsStore {
     parentThreadId: string | null;
   }): void;
   /**
-   * Deletes the owner's side threads (`kind = 'side'`) untouched since `olderThan` (ms) and with no
-   * open turn, through `deleteThread` (one `side-sweep:<threadId>` command each). Side chats are
-   * ephemeral and their ids are never saved, so one left behind by a quit or crash (the UI deletes
-   * its own on close/clear) can't be reopened. Returns how many it deleted.
+   * Deletes the owner's side threads without an open turn, through `deleteThread` (`side-sweep:<threadId>`),
+   * untouched since `olderThan` (ms), or `automated` for those of automations: their runs still show them.
    */
-  sweepSideThreads(input: { principalId: string; olderThan: number }): number;
+  sweepSideThreads(input: { principalId: string; olderThan: number; automated: number }): number;
   /**
    * Deletes a session for its owner: sets `thread.deleted_at` and logs `thread.deleted`. A deleted
    * thread is hidden from every list and search and reads as `not_found` afterwards. Idempotent
@@ -521,11 +519,12 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             active_turn_id: string | null;
             subagent_count: number;
             last_reply: string | null;
+            automated: number;
           },
           [string, number, number]
         >(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
-                  t.rowid AS created_seq,
+                  t.rowid AS created_seq, EXISTS (SELECT 1 FROM automation_origin WHERE thread_id = t.thread_id) AS automated,
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
                   (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count,
                   ${LAST_REPLY_SQL} AS last_reply
@@ -550,6 +549,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           activeTurnId: r.active_turn_id,
           ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
           ...lastReplyField(r.last_reply),
+          ...(r.automated ? { automated: true as const } : {}),
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };
@@ -651,14 +651,14 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       ]);
     },
 
-    sweepSideThreads({ principalId, olderThan }) {
+    sweepSideThreads({ principalId, olderThan, automated }) {
       const stale = db
-        .query<{ thread_id: string }, [string, number]>(
-          `SELECT t.thread_id FROM thread t
-           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < ?2
+        .query<{ thread_id: string }, [string, number, number]>(
+          `SELECT t.thread_id FROM thread t LEFT JOIN automation_origin o USING (thread_id)
+           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < iif(o.depth, ?3, ?2)
              AND NOT EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open')`,
         )
-        .all(principalId, olderThan);
+        .all(principalId, olderThan, automated);
       for (const { thread_id } of stale) {
         this.deleteThread({
           principalId,

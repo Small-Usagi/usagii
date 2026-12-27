@@ -4,7 +4,7 @@ import { gitEventOf } from '../src/automations/git-watch';
 import { AutomationTriggers, toolNames } from '../src/automations/triggers';
 import { ExtensionHost } from '../src/extensions/extension-host';
 import { askGates, checkToolCall, type DurableChatLifecycle } from '../src/turns/lifecycle';
-import { draft, PROJECT, setup } from './helpers/automations';
+import { draft, PROJECT, pinned, setup, target } from './helpers/automations';
 
 const THREAD = '11111111-1111-4111-8111-111111111111';
 const OTHER = '33333333-3333-4333-8333-333333333333';
@@ -72,7 +72,7 @@ describe('events', () => {
       [true, ['app.startup', 'app.updated']],
     ] as const) {
       const { service, triggers, names, started } = await start(updated);
-      await service.save(on({ kind: 'event', event: 'app.startup' }, { projectId: 'p1' }));
+      await service.save(on({ kind: 'event', event: 'app.startup' }));
       await service.save(on({ kind: 'event', event: 'app.updated' }));
       await triggers.started();
       await settled();
@@ -124,8 +124,13 @@ describe('events', () => {
     expect(await chat.gate?.({ at: 'before_prompt', threadId: THREAD })).toBeNull();
     await settled();
     expect(lookups()).toBe(0);
-    await service.save(on({ kind: 'event', event: 'session.completed' }, { projectId: 'p2' }));
-    await service.save(on({ kind: 'event', event: 'session.completed' }, { projectId: 'p1' }));
+    await service.save(
+      on(
+        { kind: 'event', event: 'session.completed' },
+        { target: target({ projectScope: pinned('p2') }) },
+      ),
+    );
+    await service.save(on({ kind: 'event', event: 'session.completed' }, { target: target() }));
     chat.onTurnFinished?.(THREAD, 't2', 'completed', 'completed');
     await settled();
     expect(names()).toHaveLength(1);

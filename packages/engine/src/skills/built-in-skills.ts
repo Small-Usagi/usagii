@@ -154,7 +154,7 @@ Needs \`automations_propose\`. Without it, this chat was started by an automatio
 }
 \`\`\`
 
-Left out, a rule is on, belongs to this chat's project, has no conditions and skips a run while the last one still works. \`projectId: null\` means any project. \`concurrencyPolicy\`: \`skip\`, \`queue_one\` or \`cancel_previous\`.
+Left out, a rule is on, has no conditions, works as described under Target and skips a run while the last one still works. \`concurrencyPolicy\`: \`skip\`, \`queue_one\` or \`cancel_previous\`.
 
 ## Triggers
 
@@ -171,20 +171,42 @@ Left out, a rule is on, belongs to this chat's project, has no conditions and sk
 }
 \`\`\`
 
+## Target
+
+\`target\` says where a rule works and who does it. Send only the parts that differ from the defaults. Projects, sessions and agents can be given by their exact name or id.
+
+\`\`\`json
+{
+  "name": "Weekly wrap-up",
+  "trigger": { "kind": "schedule", "schedule": { "type": "weekly", "daysOfWeek": [5], "time": "17:00" } },
+  "action": { "type": "prompt", "prompt": "Sum up what changed this week and what is still open." },
+  "target": {
+    "sessionTarget": { "type": "existing_session", "threadId": "this_session" },
+    "agentAssignment": { "type": "settings_agent", "agentId": "Ask" }
+  }
+}
+\`\`\`
+
+- \`projectScope\`: \`{type: "pinned", projectId}\` (default for schedules and \`app.*\`: this chat's project; other events then only count there), \`{type: "trigger_project"}\` (default for the rest: any project, the one it happens in) or \`{type: "global"}\` (no project; not for \`shell\`).
+- \`sessionTarget\`, for prompts: \`{type: "ephemeral"}\` (default: a hidden session, removed after 7 days unless the user keeps it), \`{type: "new_session"}\` or \`{type: "existing_session", threadId, onMissingSession}\`. \`threadId\` can be \`"this_session"\`, or \`"trigger_session"\` with session, subagent and hook triggers. A busy session gets the prompt after its turn. \`onMissingSession\`: \`skip\` (default), \`create_new\` or \`ephemeral\`.
+- \`agentAssignment\`, for prompts: \`{type: "default"}\` or \`{type: "settings_agent", agentId}\`, one of the user's agents in Settings. It brings its own model, tool rules and instructions.
+- \`model\`, only when the user asks for one: \`{harnessId, modelId, effort}\`. It is used in place of the agent's.
+- \`workspaceMode\`, for prompts: \`read-only\` (default), \`worktree\` (its own copy of the project, for changes nobody watches; not in an existing session), \`workspace\` (default in an existing session: asks before risky steps, so it waits for the user) or \`full-access\` (only when the user asked for exactly that).
+
 ## Conditions
 
 \`matchMode\` is \`all\` or \`any\`. Each predicate is \`{type, value}\`: \`project_name\`, \`project_id\`, \`git_branch\` (name or glob), \`git_dirty\` (true or false), \`harness_id\`, \`tool_name\`, \`modified_files_glob\`, \`min_quota_remaining_pct\` (0 to 100). \`only_when_idle\` has no value. \`time_window\` has \`startHHmm\` and \`endHHmm\`.
 
 ## Actions
 
-- \`prompt\`: starts an agent. \`executionMode\`: \`new_thread\`, \`worktree\` (its own copy of the project), or \`active_thread\` (the chat it happened in, not for schedules). \`sandboxPolicy\`: \`read-only\` by default, \`workspace\` in a worktree, \`full-access\` only when the user asked for exactly that. \`harnessId\` and \`modelId\` are optional.
+- \`prompt\`: gives an agent the text in \`prompt\`. \`target\` says which one and where.
 - \`shell\`: \`command\`, optional \`cwd\` below the project. Prefer \`prompt\` unless a fixed command does the job.
 - \`script\`: \`code\`, JavaScript without files or network.
 - \`blocking: true\` on \`shell\` or \`script\` works only with \`hook.before_prompt\`, \`hook.before_tool\` and \`hook.turn_stop\`: the step waits up to 10 seconds, and a failure refuses it (the end of a turn is only delayed). Tools a harness runs without asking can't be stopped.
 
 Prompts and commands can use \`{{project.name}}\`, \`{{project.path}}\`, \`{{git.branch}}\`, \`{{git.headSha}}\`, \`{{session.id}}\`, \`{{session.title}}\`, \`{{trigger.type}}\` and \`{{timestamp}}\`.
 
-The agent of an automation starts without this conversation, so its prompt has to say everything it needs. What an automation does never sets off another one. For \`shell\`, \`script\` and \`full-access\` the card shows a warning, so say why it is needed.`,
+Unless it works in this session, the agent of an automation starts without this conversation, so its prompt has to say everything it needs. What an automation does never sets off another one. For \`shell\`, \`script\` and \`full-access\` the card shows a warning, so say why it is needed.`,
   },
 ];
 

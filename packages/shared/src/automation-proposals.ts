@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolvedTargetSchema } from './automation-target';
 import { automationRuleDraftSchema } from './automations';
 
 /**
@@ -59,6 +60,8 @@ export const automationProposalSchema = z.strictObject({
   /** The rule after approval; null for a delete. */
   rule: automationRuleDraftSchema.nullable(),
   before: automationRuleDraftSchema.nullable(),
+  /** The names in `rule`, or in `before` for a delete. */
+  resolved: resolvedTargetSchema,
   nextRuns: z.array(z.int()).max(3),
   warnings: z.array(automationWarningSchema).max(3),
   status: z.enum(['pending', 'approved', 'dismissed']),

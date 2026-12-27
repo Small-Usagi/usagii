@@ -2,7 +2,8 @@ import type { AutomationTrigger, ProjectRecord, SubagentRunState } from '@usagii
 import type { ChatGate, DurableChatLifecycle, ToolActivity } from '../turns/lifecycle';
 import { classifyPath } from '../wsl/paths';
 import { GitWatch } from './git-watch';
-import type { AutomationService, TriggerContext } from './service';
+import type { AutomationService } from './service';
+import type { TriggerContext } from './surroundings';
 
 type TriggerName =
   | Extract<AutomationTrigger, { kind: 'event' }>['event']
@@ -106,7 +107,11 @@ export class AutomationTriggers {
       this.git.close();
       return;
     }
-    const wanted = new Set(rules.map(({ projectId }) => projectId));
+    const wanted = new Set(
+      rules.map(({ target: { projectScope } }) =>
+        projectScope.type === 'pinned' ? projectScope.projectId : null,
+      ),
+    );
     const projects = (await this.deps.projects()).filter(
       ({ projectId }) => wanted.has(null) || wanted.has(projectId),
     );

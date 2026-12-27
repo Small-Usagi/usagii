@@ -34,7 +34,7 @@ const proposal = {
 const TOOLS = {
   automations_list: {
     name: 'automations_list',
-    description: 'Lists the user’s automations in Usagii with trigger, action and last run.',
+    description: 'Lists the user’s automations in Usagii: trigger, target, agent and last run.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   automations_propose: {
