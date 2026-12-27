@@ -650,16 +650,6 @@ aside[data-dragging] * {
   color: var(--ura-fg-muted);
 }
 
-/* By date: a quiet heading over each day's sessions. */
-.ura-sidebar-date-heading {
-  margin: 0;
-  padding: var(--ura-space-1) var(--ura-space-2) 2px;
-  font-size: 11px;
-  font-weight: var(--ura-label-weight);
-  line-height: 1.3;
-  color: var(--ura-fg-muted);
-}
-
 .ura-thread-row-meta {
   display: flex;
   align-items: center;
