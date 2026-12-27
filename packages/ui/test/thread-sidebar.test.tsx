@@ -1143,18 +1143,16 @@ describe('sidebar display mode', () => {
   beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   afterEach(() => cleanup());
 
-  test('Segmented projects shows one project at a time with a picker in the footer', async () => {
+  test('One project shows one project at a time with a picker in the footer', async () => {
     const view = renderSidebar();
     expect(view.queryByRole('button', { name: /Project to show/ })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
     const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     expect(
-      view
-        .getByRole('menuitemradio', { name: 'All projects by group' })
-        .getAttribute('aria-checked'),
+      view.getByRole('menuitemradio', { name: 'All projects' }).getAttribute('aria-checked'),
     ).toBe('true');
-    fireEvent.click(view.getByRole('menuitemradio', { name: 'Segmented projects' }));
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'One project' }));
     expect(window.localStorage.getItem('usagii.sidebarDisplayMode')).toBe('segmented');
 
     const picker = await waitFor(() => view.getByRole('button', { name: 'Project to show: app' }));
@@ -1215,5 +1213,37 @@ describe('ThreadSidebar header search', () => {
     const field = document.getElementById('chat-thread-search') as HTMLInputElement;
     expect(field?.value).toBe('hit');
     expect(view.getByRole('button', { name: 'Clear' })).toBeTruthy();
+  });
+});
+
+describe('ThreadSidebar By date view', () => {
+  // The chosen view is saved; leave the next test file on the default one.
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem('usagii.sidebarDisplayMode');
+  });
+
+  test('Explorer Settings names the three views; By date lists sessions under day headings', async () => {
+    const view = renderSidebar();
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const group = await waitFor(() => view.getByRole('group', { name: 'Display mode' }));
+    const names = [...group.querySelectorAll('[role="menuitemradio"]')].map(
+      (el) => el.querySelector('.ura-context-menu-label')?.textContent,
+    );
+    expect(names).toEqual(['All projects', 'One project', 'By date']);
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'By date' }));
+    flush();
+    await waitFor(() => expect(view.container.querySelector('[data-sb-dates]')).not.toBeNull());
+    expect(window.localStorage.getItem('usagii.sidebarDisplayMode')).toBe('date');
+    // No project folders here: one Today heading over every project's sessions.
+    expect(view.container.querySelector('[data-sb-project]')).toBeNull();
+    expect(view.getByRole('heading', { name: 'Today' })).toBeTruthy();
+    const row = rowOf(view.container, 'Main folder session');
+    expect(row.querySelector('.ura-thread-row-project')?.textContent).toBe('app');
+    expect(row.getAttribute('data-three-line')).toBe('true');
+    expect(row.hasAttribute('data-sb-drag')).toBe(false);
+    // A session in no project shows the Workspace's name.
+    const loose = rowOf(view.container, 'Loose session');
+    expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('Chat');
   });
 });

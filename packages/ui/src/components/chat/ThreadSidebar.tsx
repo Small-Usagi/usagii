@@ -69,6 +69,7 @@ import {
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SidebarSearch } from './SidebarSearch';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
+import { DateGroupedList } from './sidebar/DateGroupedList';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
@@ -250,7 +251,8 @@ const SORT_OPTIONS: readonly {
 ];
 
 /** How the pane lays projects out: every project under its group, or one project at a time. */
-export type SidebarDisplayMode = 'grouped' | 'segmented';
+export type SidebarDisplayMode = 'grouped' | 'segmented' | 'date';
+const MODE_ORDER: readonly SidebarDisplayMode[] = ['grouped', 'segmented', 'date'];
 
 const DISPLAY_MODE_KEY = 'usagii.sidebarDisplayMode';
 /** The project the segmented mode shows; an empty string is the Workspace (sessions in no project). */
@@ -376,7 +378,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       : 0;
   const subagentsRegionPrefix = createUniqueId();
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(
-    readStoredString(DISPLAY_MODE_KEY) === 'segmented' ? 'segmented' : 'grouped',
+    MODE_ORDER.find((mode) => mode === readStoredString(DISPLAY_MODE_KEY)) ?? 'grouped',
   );
   // The list slides out and the next view slides in when the display mode or the shown project
   // changes. dir is +1 when the next view sits to the right (segmented after grouped, a later
@@ -412,9 +414,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const setDisplayMode = (mode: SidebarDisplayMode): void => {
     if (mode === displayMode()) return;
     writeStoredString(DISPLAY_MODE_KEY, mode);
-    swapView(mode === 'segmented' ? 1 : -1, () => setDisplayModeSignal(mode));
+    const dir = MODE_ORDER.indexOf(mode) > MODE_ORDER.indexOf(displayMode()) ? 1 : -1;
+    swapView(dir, () => setDisplayModeSignal(mode));
   };
   const segmented = (): boolean => displayMode() === 'segmented';
+  const byDate = (): boolean => displayMode() === 'date';
+  /** The project a session is filed under, for the By date view's line above the title. */
+  const projectLabel = (item: ThreadListItem): string =>
+    projectsList().find((project) => project.projectId === threadProjects()[item.threadId])?.name ??
+    t('chat.threads.chatGroup');
   const [displayMenuOpen, setDisplayMenuOpen] = createSignal(false);
   let displayAnchorEl: HTMLButtonElement | undefined;
   const [storedSegment, setStoredSegment] = createSignal<string | null>(
@@ -959,8 +967,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
     allDrafts().filter((draft) => draft.projectId === projectId);
 
-  const renderDrafts = (projectId: string | null): JSX.Element => (
-    <For each={draftsOf(projectId)} keyed={(draft) => draft.id}>
+  /** One project's drafts, or every project's when `projectId` is left out (the By date view). */
+  const renderDrafts = (projectId?: string | null): JSX.Element => (
+    <For
+      each={projectId === undefined ? allDrafts() : draftsOf(projectId)}
+      keyed={(draft) => draft.id}
+    >
       {(draft) => (
         <DraftRow
           title={draft().title}
@@ -1068,6 +1080,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}
+      project={byDate() ? projectLabel(item) : undefined}
+      draggable={!byDate()}
       homeProjectId={homeProjectOf(item.threadId)}
       moveTargets={threadMoveTargets(item)}
       onMove={(projectId, folderId) =>
@@ -1290,6 +1304,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             >
               {t('chat.threads.displayMode.segmented')}
             </ContextMenuItem>
+            <ContextMenuItem
+              checked={byDate()}
+              icon={<Clock class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={() => setDisplayMode('date')}
+            >
+              {t('chat.threads.displayMode.date')}
+            </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup heading={t('chat.threads.sortBy')}>
@@ -1454,6 +1475,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
                   <Show
                     when={
+                      !byDate() &&
                       (!segmented() || segmentProjectId() === '') &&
                       (showActive() || workspaceThreads().length > 0)
                     }
@@ -1545,23 +1567,34 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     </div>
                   </Show>
 
+                  <Show when={byDate()}>
+                    <DateGroupedList
+                      threads={viewThreads()}
+                      oldestFirst={sortMode() === 'oldest'}
+                      drafts={() => renderDrafts()}
+                      hasDrafts={allDrafts().length > 0}
+                      renderRow={renderThreadRow}
+                    />
+                  </Show>
                   <Show
                     when={segmented()}
                     fallback={
-                      <div
-                        class="ura-sidebar-tree"
-                        ref={topFlipRef}
-                        data-sb-root
-                        data-sb-count={String(topLevelKeys().length)}
-                      >
-                        <For each={topLevelKeys()}>
-                          {(key, index) =>
-                            key.startsWith('group:')
-                              ? renderGroup(key.slice('group:'.length), index)
-                              : renderProject(key.slice('project:'.length), null, index)
-                          }
-                        </For>
-                      </div>
+                      <Show when={!byDate()}>
+                        <div
+                          class="ura-sidebar-tree"
+                          ref={topFlipRef}
+                          data-sb-root
+                          data-sb-count={String(topLevelKeys().length)}
+                        >
+                          <For each={topLevelKeys()}>
+                            {(key, index) =>
+                              key.startsWith('group:')
+                                ? renderGroup(key.slice('group:'.length), index)
+                                : renderProject(key.slice('project:'.length), null, index)
+                            }
+                          </For>
+                        </div>
+                      </Show>
                     }
                   >
                     <Show when={segmentProjectId() !== '' && segmentProjectId()} keyed>
