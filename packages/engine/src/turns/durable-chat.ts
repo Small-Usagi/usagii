@@ -227,6 +227,7 @@ import {
   RepoAgentImportError,
   scanRepoAgents,
 } from '../orchestrator/repo-agents';
+import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
 import {
   buildTurnMcpServersWithSubagentBridge,
   isTurnBridgeAvailable,
@@ -604,6 +605,7 @@ export interface DurableChatOptions {
     readonly interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
     readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
     readonly onElicitation?: AcpAdapterOptions['onElicitation'];
+    readonly asksItself?: AcpAdapterOptions['asksItself'];
     readonly mcpServers?: readonly AcpMcpServerEntry[];
   }) => AdapterContract;
 }
@@ -1060,6 +1062,8 @@ interface SubagentParentContext {
   readonly distro?: string;
   readonly activeSkillPaths?: readonly string[];
   readonly approvals: ApprovalPolicyEngine;
+  /** The user typed `/spawn:`, so starting it needs no approval. */
+  readonly startedByUser?: boolean;
   /** False once the parent ended (bridge token revoked); checked before launching the child. */
   readonly isActive: () => boolean;
 }
@@ -7883,6 +7887,7 @@ export class DurableChatService implements ContextChatDelegate {
       ...(distro ? { distro } : {}),
       ...(meta?.activeSkillPaths ? { activeSkillPaths: meta.activeSkillPaths } : {}),
       approvals,
+      startedByUser: true,
       isActive: () => true,
     };
     // The run now owns the count until it settles.
@@ -8222,23 +8227,18 @@ export class DurableChatService implements ContextChatDelegate {
           summary: `Parent turn is read-only and cannot spawn write subagent "${profile.name}".`,
         };
       }
-      const approval = await bridge.approvals.requestApproval({
-        threadId: bridge.threadId,
-        turnId: bridge.turnId,
-        sessionId: 'subagent-bridge',
-        toolCallId: `subspawn-${randomUUID().slice(0, 12)}`,
-        toolKey: `subagent.spawn:${profile.id}`,
-        title: `Spawn write subagent: ${profile.name}`,
-        toolKind: 'subagent',
-      });
-      if (approval.decision !== 'allow_once' && approval.decision !== 'allow_tool_in_thread') {
-        return {
-          ok: false,
-          status: 'refused',
-          errorCode: 'approval_denied',
-          summary: `Write subagent "${profile.name}" was declined (${approval.reason}).`,
-        };
-      }
+    }
+    // Typing `/spawn:` is the user's yes to starting it; what it then does still asks.
+    const approval = bridge.startedByUser
+      ? null
+      : await approveSubagentSpawn(bridge, profile, isWriteRole);
+    if (approval?.decision === 'reject_once') {
+      return {
+        ok: false,
+        status: 'refused',
+        errorCode: 'approval_denied',
+        summary: `Subagent "${profile.name}" was declined (${approval.reason}).`,
+      };
     }
 
     await this.ensureRegistryHydrated();
@@ -10173,10 +10173,9 @@ export class DurableChatService implements ContextChatDelegate {
         settings: DEFAULT_CONTEXT_SETTINGS,
         env: {},
       };
-      const asksItself =
-        toolTurns.length > 0
-          ? (title: string) => toolTurns.some((turn) => turn.asksItself(title))
-          : undefined;
+      const asksItself = (title: string): boolean =>
+        toolTurns.some((turn) => turn.asksItself(title)) ||
+        (subagentBridgeToken !== null && bridgeToolAsksItself(title, policy));
       const sessionMeta = claudeToolRules(
         input.launch.manifest.harnessId,
         agent.toolPolicies,
@@ -10200,7 +10199,7 @@ export class DurableChatService implements ContextChatDelegate {
             preparePrompt,
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            ...(asksItself ? { asksItself } : {}),
+            asksItself,
           })
         : new AcpAdapter({
             launch,
@@ -10234,7 +10233,7 @@ export class DurableChatService implements ContextChatDelegate {
             },
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            ...(asksItself ? { asksItself } : {}),
+            asksItself,
             ...(sessionMeta ? { sessionMeta } : {}),
           });
     } else {

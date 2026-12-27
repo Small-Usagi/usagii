@@ -492,8 +492,8 @@ export function supportedEffort(
 }
 
 /** Names one command or one file, however its path is written. */
-function callKey(kind: MutationKind, worktreeRoot: string, subject: string): string {
-  return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
+function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
+  return `${kind}:${kind === 'terminal.exec' ? subject : resolve(worktreeRoot, subject).toLowerCase()}`;
 }
 
 interface OpenedSession {
@@ -539,7 +539,7 @@ export class AcpAdapter implements AdapterContract {
   private resumeFallbackPrefix: string | null = null;
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
-  /** Commands and writes allowed through `session/request_permission` that haven't run here yet. */
+  /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
   private readonly approvedCalls = new Set<string>();
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
@@ -663,6 +663,10 @@ export class AcpAdapter implements AdapterContract {
     const verdict = this.options.approvals.evaluateRules(call);
     if (verdict.decision === 'deny') return false;
     if (verdict.decision !== 'ask') return true;
+    // The harness already asked about this very file; one yes covers one read.
+    if (this.approvedCalls.delete(callKey('fs.read', this.options.worktreeRoot, relPath))) {
+      return true;
+    }
     let pendingRequestId: string | null = null;
     const onAbort = (): void => {
       if (pendingRequestId) {
@@ -1723,11 +1727,12 @@ export class AcpAdapter implements AdapterContract {
         if (typeof command === 'string') {
           this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
         } else if (
-          (toolKind === 'edit' || toolKind === 'other') &&
+          (toolKind === 'edit' || toolKind === 'other' || toolKind === 'read') &&
           affectedPaths.length === 1 &&
           affectedPaths[0]
         ) {
-          this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+          const kind = toolKind === 'read' ? 'fs.read' : 'fs.write';
+          this.approvedCalls.add(callKey(kind, this.options.worktreeRoot, affectedPaths[0]));
         }
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
