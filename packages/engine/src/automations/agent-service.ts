@@ -252,7 +252,16 @@ export class AutomationAgentService {
     return { nextRuns: isoTimes(nextRunsOf(parsed.data, zone, count, this.deps.now())) };
   }
 
-  private async propose(caller: AutomationCaller, raw: unknown): Promise<unknown> {
+  private propose(caller: AutomationCaller, raw: unknown): Promise<unknown> {
+    const next = this.queue.then(() => this.proposeNow(caller, raw));
+    this.queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async proposeNow(caller: AutomationCaller, raw: unknown): Promise<unknown> {
     if (!(await this.mayPropose(caller))) {
       throw new ProposalError(
         'Automations and subagents can’t propose automations. Tell the user what you would suggest.',
@@ -384,11 +393,18 @@ export class AutomationAgentService {
     if (approved && operation === 'delete' && edited) throw new AppError('malformed');
 
     // Marked first: after a crash in between, asking again is better than doing it twice.
+    const now = this.deps.now();
+    const nextRuns =
+      approved && edited
+        ? edited.enabled && edited.trigger.kind === 'schedule'
+          ? nextRunsOf(edited.trigger.schedule, edited.trigger.timezone, 3, now)
+          : []
+        : proposal.nextRuns;
     const settled: AutomationProposal = {
       ...proposal,
-      ...(approved ? { rule } : {}),
+      ...(approved ? { rule, ...(edited ? { warnings: warningsOf(rule), nextRuns } : {}) } : {}),
       status: approved ? 'approved' : 'dismissed',
-      resolvedAt: this.deps.now(),
+      resolvedAt: now,
     };
     await this.deps.worker.automationOp('saveProposals', { proposals: [settled] });
     let automation: AutomationRule | null = null;

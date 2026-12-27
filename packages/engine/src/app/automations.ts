@@ -64,21 +64,17 @@ export function attachAutomations(
     await ready;
     return service.fire(id, { trigger: 'manual' }, dryRun);
   });
-<<<<<<< HEAD
   router.handle('automations.listRuns', async ({ id, limit }) => {
     await ready;
     return { runs: await service.listRuns(id, limit ?? 20) };
-=======
-  router.handle('automations.listRuns', async ({ id, limit }) => ({
-    runs: await service.listRuns(id, limit ?? 20),
-  }));
-  router.handle('automations.listProposals', async ({ threadId }) => ({
-    proposals: await agents.listProposals(threadId),
-  }));
+  });
+  router.handle('automations.listProposals', async ({ threadId }) => {
+    await ready;
+    return { proposals: await agents.listProposals(threadId) };
+  });
   router.handle('automations.resolveProposal', async ({ id, decision, rule }) => {
     await ready;
     return agents.resolve(id, decision, rule);
->>>>>>> 2b59361 (feat(engine): let agents propose automations)
   });
   router.handle('automations.previewSchedule', ({ schedule, timezone, count }) => {
     const problem = checkSchedule(schedule, timezone);

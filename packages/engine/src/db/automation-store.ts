@@ -293,7 +293,7 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
           db.query<never, [string, number]>(
             `DELETE FROM automation_proposals WHERE status != 'pending' AND id IN (
                SELECT id FROM automation_proposals WHERE thread_id = ?1
-               ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?2)`,
+               ORDER BY (status = 'pending') DESC, created_at DESC, rowid DESC LIMIT -1 OFFSET ?2)`,
           ).run(threadId, MAX_PROPOSALS);
         }
         return null;
