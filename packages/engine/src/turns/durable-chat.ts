@@ -85,6 +85,7 @@ import {
   type PendingApprovalRecord,
   toPendingApprovalItem,
 } from '../acp/approvals';
+import { BackgroundCommands } from '../acp/background-commands';
 import { claudeToolRules } from '../acp/claude-rules';
 import { loadCustomHarnesses } from '../acp/custom-harnesses';
 import { dialectForHarness } from '../acp/dialects';
@@ -209,7 +210,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
-import { entryFromWsl } from '../mcp/relay';
+import { applyTurnMcpConfigFile } from '../mcp/config-file';
 import type { McpAsk, McpService, McpTurn, McpTurnInput, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { toolPolicyLookup } from '../orchestrator/agent-hook-runner';
@@ -227,6 +228,7 @@ import {
   RepoAgentImportError,
   scanRepoAgents,
 } from '../orchestrator/repo-agents';
+import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
 import {
   buildTurnMcpServersWithSubagentBridge,
   isTurnBridgeAvailable,
@@ -604,6 +606,7 @@ export interface DurableChatOptions {
     readonly interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
     readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
     readonly onElicitation?: AcpAdapterOptions['onElicitation'];
+    readonly asksItself?: AcpAdapterOptions['asksItself'];
     readonly mcpServers?: readonly AcpMcpServerEntry[];
   }) => AdapterContract;
 }
@@ -1060,6 +1063,8 @@ interface SubagentParentContext {
   readonly distro?: string;
   readonly activeSkillPaths?: readonly string[];
   readonly approvals: ApprovalPolicyEngine;
+  /** The user typed `/spawn:`, so starting it needs no approval. */
+  readonly startedByUser?: boolean;
   /** False once the parent ended (bridge token revoked); checked before launching the child. */
   readonly isActive: () => boolean;
 }
@@ -1732,6 +1737,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  readonly backgroundCommands = new BackgroundCommands();
   private readonly artifactRegistry: EphemeralArtifactRegistry;
   private readonly readHashTracker: SessionReadHashTracker;
   private readonly handoffCompiler: HandoffCompiler;
@@ -7883,6 +7889,7 @@ export class DurableChatService implements ContextChatDelegate {
       ...(distro ? { distro } : {}),
       ...(meta?.activeSkillPaths ? { activeSkillPaths: meta.activeSkillPaths } : {}),
       approvals,
+      startedByUser: true,
       isActive: () => true,
     };
     // The run now owns the count until it settles.
@@ -8222,23 +8229,18 @@ export class DurableChatService implements ContextChatDelegate {
           summary: `Parent turn is read-only and cannot spawn write subagent "${profile.name}".`,
         };
       }
-      const approval = await bridge.approvals.requestApproval({
-        threadId: bridge.threadId,
-        turnId: bridge.turnId,
-        sessionId: 'subagent-bridge',
-        toolCallId: `subspawn-${randomUUID().slice(0, 12)}`,
-        toolKey: `subagent.spawn:${profile.id}`,
-        title: `Spawn write subagent: ${profile.name}`,
-        toolKind: 'subagent',
-      });
-      if (approval.decision !== 'allow_once' && approval.decision !== 'allow_tool_in_thread') {
-        return {
-          ok: false,
-          status: 'refused',
-          errorCode: 'approval_denied',
-          summary: `Write subagent "${profile.name}" was declined (${approval.reason}).`,
-        };
-      }
+    }
+    // Typing `/spawn:` is the user's yes to starting it; what it then does still asks.
+    const approval = bridge.startedByUser
+      ? null
+      : await approveSubagentSpawn(bridge, profile, isWriteRole);
+    if (approval?.decision === 'reject_once') {
+      return {
+        ok: false,
+        status: 'refused',
+        errorCode: 'approval_denied',
+        summary: `Subagent "${profile.name}" was declined (${approval.reason}).`,
+      };
     }
 
     await this.ensureRegistryHydrated();
@@ -9458,7 +9460,9 @@ export class DurableChatService implements ContextChatDelegate {
         }
       }
     }
-    if (route === 'acp') {
+    // A harness that takes no session MCP servers may refuse the whole session over one.
+    const takesMcp = !launch || harnessSupportsMcpTools(launch.manifest);
+    if (route === 'acp' && takesMcp) {
       const mcpState = await this.worker
         .extensibilityOp<{ readonly mcpServers: readonly McpServerRecord[] }>('listAll')
         .catch(() => ({ mcpServers: [] as readonly McpServerRecord[] }));
@@ -9476,9 +9480,9 @@ export class DurableChatService implements ContextChatDelegate {
       wslEngine: launch?.wsl?.engine,
     });
     // Usagii's tools reach a harness as this program, which not every WSL distro can start.
-    const toolsReachable = !distro || Boolean(launch?.wsl?.engine);
+    const toolsReachable = takesMcp && (!distro || Boolean(launch?.wsl?.engine));
     const subagentGate =
-      route === 'acp' && bridgeAvailable
+      route === 'acp' && bridgeAvailable && takesMcp
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
@@ -9933,7 +9937,7 @@ export class DurableChatService implements ContextChatDelegate {
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
-        pipeName: this.subagentBridgePipeName,
+        pipeName: input.subagentGate && this.subagentBridgePipeName,
         distro: input.distro,
         wslEngine,
         base: input.mcpServers ?? [],
@@ -9993,23 +9997,12 @@ export class DurableChatService implements ContextChatDelegate {
             })
           ).blocked,
       };
-      if (this.mcp && turnServers.length > 0) {
+      if (this.mcp && turnServers.length > 0)
         toolTurns.push(this.mcp.openTurn(turnServers, toolTurn));
-      }
-      if (this.computerUse && input.project?.computer) {
+      if (this.computerUse && input.project?.computer)
         toolTurns.push(this.computerUse.openTurn({ ...toolTurn, threadId: input.threadId }));
-      }
-      if (this.settingsTools && input.project?.appSettings) {
+      if (this.settingsTools && input.project?.appSettings)
         toolTurns.push(this.settingsTools.openTurn(toolTurn));
-      }
-      if (toolTurns.length > 0) {
-        effectiveMcpServers = [
-          ...(effectiveMcpServers ?? []),
-          ...toolTurns
-            .flatMap((turn) => turn.entries)
-            .map((entry) => (wslEngine ? entryFromWsl(entry, wslEngine) : entry)),
-        ];
-      }
       const onElicitation: NonNullable<AcpAdapterOptions['onElicitation']> = (request, signal) =>
         this.handleTurnElicitation(
           {
@@ -10039,6 +10032,15 @@ export class DurableChatService implements ContextChatDelegate {
         endpointEnv = pointed.env;
         launch = pointed.launch;
       }
+      const mcpConfig = applyTurnMcpConfigFile({
+        launch,
+        servers: effectiveMcpServers,
+        toolTurns,
+        wslEngine,
+        ...(this.endpointFolder ? { folder: this.endpointFolder } : {}),
+      });
+      launch = mcpConfig.launch;
+      effectiveMcpServers = mcpConfig.mcpServers;
       const onFileTouch = (filePath: string): void => {
         void this.astLedger.recordFileTouch({
           threadId: input.threadId,
@@ -10175,10 +10177,9 @@ export class DurableChatService implements ContextChatDelegate {
         settings: DEFAULT_CONTEXT_SETTINGS,
         env: {},
       };
-      const asksItself =
-        toolTurns.length > 0
-          ? (title: string) => toolTurns.some((turn) => turn.asksItself(title))
-          : undefined;
+      const asksItself = (title: string): boolean =>
+        toolTurns.some((turn) => turn.asksItself(title)) ||
+        (subagentBridgeToken !== null && bridgeToolAsksItself(title, policy));
       const sessionMeta = claudeToolRules(
         input.launch.manifest.harnessId,
         agent.toolPolicies,
@@ -10202,7 +10203,7 @@ export class DurableChatService implements ContextChatDelegate {
             preparePrompt,
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            ...(asksItself ? { asksItself } : {}),
+            asksItself,
           })
         : new AcpAdapter({
             launch,
@@ -10223,6 +10224,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             preparePrompt,
+            onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
             spillToolOutput: async (spillInput) => {
               const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
@@ -10236,7 +10238,7 @@ export class DurableChatService implements ContextChatDelegate {
             },
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
-            ...(asksItself ? { asksItself } : {}),
+            asksItself,
             ...(sessionMeta ? { sessionMeta } : {}),
           });
     } else {

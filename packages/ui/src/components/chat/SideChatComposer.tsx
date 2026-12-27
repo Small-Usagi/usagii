@@ -20,6 +20,8 @@ export interface SideChatComposerProps {
   readonly note?: string;
   /** Set while files are dragged over the side chat. */
   readonly dropLabel?: string;
+  /** Docked on the composer's top edge (the last error). */
+  readonly docked?: JSX.Element;
   /** Attachment chips rendered above the textarea inside the composer shell. */
   readonly attachments?: JSX.Element;
   /** Leading toolbar controls (attach menu, sandboxed permission selector, context view). */
@@ -70,6 +72,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
         if (props.canSend) props.onSubmit();
       }}
     >
+      {props.docked}
       <div class="ura-chat-composer-shell ura-sidechat-composer-shell">
         <FileDropHint show={props.dropLabel !== undefined} label={props.dropLabel ?? ''} />
         <Show when={props.attachments}>

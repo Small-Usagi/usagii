@@ -301,7 +301,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | Block | File | Registry Kind | Purpose |
 |---|---|---|---|
 | `ReasoningPillBlock` | `features/chat/ChatInlineBlocks.tsx` | `reasoning-pill` | Compact collapsible reasoning summary card. |
-| `ApprovalGateBlock` | `features/chat/ChatInlineBlocks.tsx` | `approval-gate` | Inline tool/command approval card (Allow / Deny / Always Allow). |
+| `ApprovalGateBlock` | `features/chat/ChatInlineBlocks.tsx` | `approval-gate` | Open requests whose tool card is off screen, docked on the composer (Reject / Allow in session / Allow once). |
 | `InlineDiffBlock` | `features/chat/ChatInlineBlocks.tsx` | `inline-diff` | Compact file diff card embedded in timeline. |
 | `GitGraphBlock` | `features/chat/ChatInlineBlocks.tsx` | `git-graph` *(untyped in union)* | Inline `CommitGraph` embedded in chat. |
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |

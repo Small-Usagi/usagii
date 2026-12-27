@@ -1,9 +1,16 @@
 import type { JSX } from '@solidjs/web';
+import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { Show } from 'solid-js';
 import type { AppearanceSession } from '../lib/appearance-session';
 import type { DesktopSettingsPort } from '../lib/desktop-settings';
 import type { ThreadTitleSettingsStore } from '../lib/thread-title-settings';
-import { SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../primitives';
+import {
+  NumberStepper,
+  SegmentedControl,
+  Select,
+  Switch,
+  usePrimitiveTranslate,
+} from '../primitives';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -17,6 +24,7 @@ import {
   ChatQuestion,
   Clock,
   ClockFading,
+  FitToScreen,
   Gauge,
   Languages,
   LayoutGrid,
@@ -26,6 +34,7 @@ import {
   Pin,
   QueueList,
   Sparkles,
+  TextSmallcaps,
 } from '../primitives/icon';
 import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
 import { createAppearanceFields } from './appearance-fields';
@@ -147,6 +156,45 @@ export function GeneralPanel(props: {
               label={t('appearance.stickyUserHeader.label')}
               description={t('appearance.stickyUserHeader.info')}
             />
+            <PropertyRow
+              label={t('appearance.chatWidth.label')}
+              description={t('appearance.chatWidth.info')}
+              settingId="general.chatWidth"
+              leading={<PropertyIcon glyph={FitToScreen} />}
+            >
+              <SegmentedControl
+                ariaLabel={t('appearance.chatWidth.label')}
+                value={settings().chatWidth}
+                options={[
+                  { value: 'default', label: t('appearance.chatWidth.default') },
+                  { value: 'wider', label: t('appearance.chatWidth.wider') },
+                  { value: 'full', label: t('appearance.chatWidth.full') },
+                ]}
+                disabled={!ready()}
+                error={errorFor('chatWidth')}
+                onChange={(width) => save('chatWidth', width)}
+              />
+            </PropertyRow>
+            <PropertyRow
+              label={t('appearance.chatFontSize.label')}
+              description={t('appearance.chatFontSize.info')}
+              settingId="general.chatFontSize"
+              leading={<PropertyIcon glyph={TextSmallcaps} />}
+            >
+              <NumberStepper
+                ariaLabel={t('appearance.chatFontSize.label')}
+                value={settings().chatFontSize}
+                min={80}
+                max={150}
+                step={5}
+                unit="%"
+                defaultValue={DEFAULT_APPEARANCE_SETTINGS.chatFontSize}
+                resetLabel={`${t('appearance.resetDefault')}: ${t('appearance.chatFontSize.label')}`}
+                disabled={!ready()}
+                error={errorFor('chatFontSize')}
+                onChange={(value) => save('chatFontSize', value)}
+              />
+            </PropertyRow>
           </PropertyGroup>
           <PropertyGroup label={t('appearance.reading.replies')}>
             <PropertyRow

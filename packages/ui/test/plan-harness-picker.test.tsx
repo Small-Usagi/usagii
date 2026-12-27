@@ -201,7 +201,7 @@ describe('Use your plan in', () => {
     const card = group().getByRole('button', { name: /^Install .*Pi/ });
     expect(card.getAttribute('aria-pressed')).toBeNull();
     fireEvent.click(card);
-    expect(log).toEqual(['run:npm install -g pi-acp @earendil-works/pi-coding-agent']);
+    expect(log).toEqual(['run:npm install -g @spacering/pi-acp @earendil-works/pi-coding-agent']);
   });
 
   test('a chosen harness says what is missing and how to fix it', async () => {

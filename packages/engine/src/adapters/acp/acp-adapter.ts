@@ -28,8 +28,11 @@ import {
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
+  type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import type { AcpMcpServerEntry } from '../../context/mcp-gate';
+import { formatAcpMcpServer } from '../../mcp/config-file';
 import { forwardToWsl } from '../../process/cli-env';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
@@ -51,19 +54,20 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
+import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './client-requests';
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
+  formatExtensionReply,
   formatGrokReply,
-  formatPiReply,
   formatQwenReply,
   GROK_ASK_USER_QUESTION_METHODS,
   GROK_MCP_ELICIT_METHOD,
   type NativeAnswers,
   type NativeQuestion,
   parseCursorAskQuestion,
+  parseExtensionQuestion,
   parseGrokAskUserQuestion,
-  parsePiQuestion,
   parseQwenUserQuestion,
   questionsToElicitation,
   readNativeAnswers,
@@ -146,32 +150,6 @@ const elicitationRequestSchema = z.looseObject({
 });
 
 // Extra fields are dropped, not refused: ACP lets an agent add `_meta` to any request, and CodeBuddy does.
-const fsReadSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  line: z.number().int().positive().optional(),
-  limit: z.number().int().positive().optional(),
-});
-
-const fsWriteSchema = z.object({
-  sessionId: z.string().optional(),
-  path: z.string().min(1),
-  content: z.string(),
-});
-
-const termCreateSchema = z.looseObject({
-  sessionId: z.string().optional(),
-  command: z.string().min(1),
-  args: z.array(z.string()).optional(),
-  cwd: z.string().optional(),
-  outputByteLimit: z.number().int().positive().optional(),
-});
-
-const termIdSchema = z.object({
-  sessionId: z.string().optional(),
-  terminalId: z.string().min(1),
-});
-
 export interface AcpElicitationRequest {
   readonly sessionId: string;
   /** Tool call the elicitation belongs to (e.g. Claude Code `AskUserQuestion`), when given. */
@@ -224,6 +202,7 @@ export interface AcpAdapterOptions {
     commandLine: string,
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
+  readonly onTerminalStarted?: WorktreeBrokerOptions['onTerminalStarted'];
   /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
   readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
@@ -247,12 +226,7 @@ export interface AcpAdapterOptions {
     request: AcpElicitationRequest,
     signal: AbortSignal,
   ) => Promise<AcpElicitationResponse | null>;
-  readonly mcpServers?: ReadonlyArray<{
-    readonly name: string;
-    readonly command: string;
-    readonly args: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
-  }>;
+  readonly mcpServers?: readonly AcpMcpServerEntry[];
   /** Vendor extras for the session (`_meta` of `session/new`, `load` and `resume`). */
   readonly sessionMeta?: Readonly<Record<string, unknown>>;
   readonly onResumeFallback?: () => Promise<string | null>;
@@ -495,8 +469,8 @@ export function supportedEffort(
 }
 
 /** Names one command or one file, however its path is written. */
-function callKey(kind: MutationKind, worktreeRoot: string, subject: string): string {
-  return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
+function callKey(kind: MutationKind | 'fs.read', worktreeRoot: string, subject: string): string {
+  return `${kind}:${kind === 'terminal.exec' ? subject : resolve(worktreeRoot, subject).toLowerCase()}`;
 }
 
 interface OpenedSession {
@@ -542,7 +516,7 @@ export class AcpAdapter implements AdapterContract {
   private resumeFallbackPrefix: string | null = null;
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
-  /** Commands and writes allowed through `session/request_permission` that haven't run here yet. */
+  /** Commands, writes and reads allowed through `session/request_permission` that haven't run here yet. */
   private readonly approvedCalls = new Set<string>();
   /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
   private readonly announcedTools = new Map<string, { title: string; kind: string }>();
@@ -560,6 +534,7 @@ export class AcpAdapter implements AdapterContract {
       maxFileBytes: options.maxFileBytes,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
+      onTerminalStarted: options.onTerminalStarted,
       ...(options.onBeforeWrite
         ? {
             onBeforeWrite: (safePath: string) =>
@@ -666,6 +641,10 @@ export class AcpAdapter implements AdapterContract {
     const verdict = this.options.approvals.evaluateRules(call);
     if (verdict.decision === 'deny') return false;
     if (verdict.decision !== 'ask') return true;
+    // The harness already asked about this very file; one yes covers one read.
+    if (this.approvedCalls.delete(callKey('fs.read', this.options.worktreeRoot, relPath))) {
+      return true;
+    }
     let pendingRequestId: string | null = null;
     const onAbort = (): void => {
       if (pendingRequestId) {
@@ -1105,6 +1084,7 @@ export class AcpAdapter implements AdapterContract {
     const effort = this.options.launch.manifest.sessionConfig?.effort;
     // What the agent last said it offers; every change answers with the whole list.
     let offered = this.openedConfig;
+    if (this.options.dialect.isSignedOut?.(offered)) throw new AcpAuthRequiredError();
     for (const entry of this.options.launch.sessionConfig ?? []) {
       if (this.stopRequested) return;
       const value =
@@ -1302,11 +1282,8 @@ export class AcpAdapter implements AdapterContract {
     this.sessionTitleSupported = supportsSessionTitle(initRes);
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
-    // ACP wants env as a list of names and values, always present; strict harnesses refuse the session otherwise.
-    const mcpServers = (this.options.mcpServers ?? []).map((server) => ({
-      ...server,
-      env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
-    }));
+    // ACP wants env/headers as a list of names and values, always present; strict harnesses refuse the session otherwise.
+    const mcpServers = (this.options.mcpServers ?? []).map(formatAcpMcpServer);
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt
@@ -1570,8 +1547,8 @@ export class AcpAdapter implements AdapterContract {
       const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
-      // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; pi-acp
-      // `choice-<n>` select / `pi-ui-*` confirm), so real tool permissions keep the approval path.
+      // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; an extension's
+      // question in Pi or Jouzu), so real tool permissions keep the approval path.
       const permissionOptions = parsed.data.options ?? [];
       if (
         (this.options.onElicitation || this.options.denyNativeQuestions) &&
@@ -1586,14 +1563,13 @@ export class AcpAdapter implements AdapterContract {
           return formatQwenReply(qwen, answers);
         }
       }
-      if ((this.options.onElicitation || this.options.denyNativeQuestions) && harnessId === 'pi') {
-        const pi = parsePiQuestion(parsed.data.toolCall, permissionOptions, title);
-        if (pi) {
-          if (this.options.denyNativeQuestions) {
-            return { outcome: { outcome: 'cancelled' } };
-          }
-          const answers = await this.askNativeQuestions(pi.message, [pi.question], params, signal);
-          return formatPiReply(pi, answers);
+      if (this.options.onElicitation || this.options.denyNativeQuestions) {
+        const { toolCall } = parsed.data;
+        const ui = parseExtensionQuestion(harnessId, toolCall, permissionOptions, title);
+        if (ui) {
+          if (this.options.denyNativeQuestions) return { outcome: { outcome: 'cancelled' } };
+          const answers = await this.askNativeQuestions(ui.message, [ui.question], params, signal);
+          return formatExtensionReply(ui, answers);
         }
       }
       if (this.options.interceptToolCall) {
@@ -1729,11 +1705,12 @@ export class AcpAdapter implements AdapterContract {
         if (typeof command === 'string') {
           this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
         } else if (
-          (toolKind === 'edit' || toolKind === 'other') &&
+          (toolKind === 'edit' || toolKind === 'other' || toolKind === 'read') &&
           affectedPaths.length === 1 &&
           affectedPaths[0]
         ) {
-          this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+          const kind = toolKind === 'read' ? 'fs.read' : 'fs.write';
+          this.approvedCalls.add(callKey(kind, this.options.worktreeRoot, affectedPaths[0]));
         }
       }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };

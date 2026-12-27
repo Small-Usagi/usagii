@@ -10,7 +10,7 @@ import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { DevServerPill } from '../../features/devserver/DevServerPill';
 import type { DevServerStore } from '../../features/devserver/useDevServerStore';
-import { type InspectorSubagentItem, InspectorTitlebarButton } from '../../features/inspector';
+import { InspectorTitlebarButton } from '../../features/inspector';
 import { UpdateTitlebarButton } from '../../features/updates/UpdateTitlebarButton';
 import type { createI18n } from '../../i18n/catalog';
 import type { createChatSession } from '../../lib/chat-session';
@@ -34,9 +34,7 @@ export interface ShellTitlebarProps {
   readonly devServerStore: DevServerStore;
   readonly chatSession: ReturnType<typeof createChatSession>;
   readonly workspaceSession: ReturnType<typeof createWorkspaceSession>;
-  readonly subagents: readonly InspectorSubagentItem[];
   readonly onOpenGit: () => void;
-  readonly onFocusSubagent: () => void;
   readonly subagentRuns: readonly SubagentRunState[];
   readonly subagentProfiles: readonly SubagentProfile[];
   readonly activeSubagentSideChatId: string | null;
@@ -70,9 +68,7 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
           <InspectorTitlebarButton
             session={props.chatSession}
             workspaceSession={props.workspaceSession}
-            subagents={props.subagents}
             onOpenGit={() => props.onOpenGit()}
-            onFocusSubagent={() => props.onFocusSubagent()}
             subagentRuns={props.subagentRuns}
             subagentProfiles={props.subagentProfiles}
             activeSubagentSideChatId={props.activeSubagentSideChatId}

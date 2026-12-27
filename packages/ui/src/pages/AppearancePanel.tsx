@@ -38,7 +38,6 @@ import {
   CursorPointer,
   ExpandParagraph,
   Eye,
-  FitToScreen,
   LaptopProgramming,
   Moon,
   Palette,
@@ -46,7 +45,6 @@ import {
   SquareTerminal,
   Sun,
   TextBold,
-  TextSmallcaps,
   Transparency,
   Type,
   Zap,
@@ -218,7 +216,7 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
 
   /** The numeric settings, all steppers with a way back to the default. */
   const stepper = (
-    name: 'interfaceFontSize' | 'chatFontSize' | 'terminalFontSize' | 'spacingDensity',
+    name: 'interfaceFontSize' | 'terminalFontSize' | 'spacingDensity',
     glyph: typeof Sun,
     range: { readonly min: number; readonly max: number; readonly step: number; unit: string },
   ) => {
@@ -450,7 +448,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   step: 5,
                   unit: '%',
                 })}
-                {stepper('chatFontSize', TextSmallcaps, { min: 80, max: 150, step: 5, unit: '%' })}
                 <PropertyRow
                   label={t('appearance.interfaceFontWeight.label')}
                   description={t('appearance.interfaceFontWeight.info')}
@@ -520,25 +517,6 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
 
             <PropertySection id="layout" title={t('appearance.layout.heading')}>
               <PropertyGroup label={t('appearance.layout.heading')}>
-                <PropertyRow
-                  label={t('appearance.chatWidth.label')}
-                  description={t('appearance.chatWidth.info')}
-                  settingId="appearance.chatWidth"
-                  leading={<PropertyIcon glyph={FitToScreen} />}
-                >
-                  <SegmentedControl
-                    ariaLabel={t('appearance.chatWidth.label')}
-                    value={settings().chatWidth}
-                    options={[
-                      { value: 'default', label: t('appearance.chatWidth.default') },
-                      { value: 'wider', label: t('appearance.chatWidth.wider') },
-                      { value: 'full', label: t('appearance.chatWidth.full') },
-                    ]}
-                    disabled={!ready()}
-                    error={errorFor('chatWidth')}
-                    onChange={(width) => save('chatWidth', width)}
-                  />
-                </PropertyRow>
                 {stepper('spacingDensity', ExpandParagraph, {
                   min: 80,
                   max: 120,

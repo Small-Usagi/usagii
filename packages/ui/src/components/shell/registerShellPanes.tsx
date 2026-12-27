@@ -10,6 +10,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show } from 'solid-js';
+import { ChatBackgroundTasks } from '../../features/background';
 import { InspectorContent } from '../../features/inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
@@ -117,7 +118,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     activeSubagentRuns,
     handleAbortSubagent,
     handleRetrySubagent,
-    sessionSubagents,
     shortcutLabelFor,
   } = sessions;
 
@@ -293,6 +293,9 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        headerTrailing={
+          <ChatBackgroundTasks threadId={chatSession.activeThread()?.threadId ?? null} />
+        }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
@@ -318,8 +321,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         onOpenFile={openFileInRightSplit}
         inlineShell={inlineShell}
         onOpenTerminal={openTerminalAndEnsureSession}
-        subagents={sessionSubagents()}
-        onFocusSubagent={() => openDrawer('threads')}
         subagentRuns={activeSubagentRuns()}
         subagentProfiles={subagentSettings.settings().profiles}
         activeSubagentSideChatId={activeSubagentSideChatId()}
@@ -642,8 +643,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
             workspaceSession={workspaceSession}
             onOpenGit={() => openSplitPane('git')}
             onOpenHistory={() => openSplitPane('git-history')}
-            subagents={sessionSubagents()}
-            onFocusSubagent={() => openDrawer('threads')}
             subagentRuns={activeSubagentRuns()}
             subagentProfiles={subagentSettings.settings().profiles}
             activeSubagentSideChatId={activeSubagentSideChatId()}

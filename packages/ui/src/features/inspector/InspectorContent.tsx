@@ -7,9 +7,7 @@ import { SectionCard } from '../../primitives/display';
 import { Archive2 } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ProjectDetailsCard } from './ProjectDetailsCard';
-import { type InspectorSubagentItem, SubagentsListCard } from './SubagentsListCard';
-
-export type { InspectorSubagentItem } from './SubagentsListCard';
+import { SubagentsListCard } from './SubagentsListCard';
 
 export interface InspectorContentProps {
   readonly session: ChatSession;
@@ -18,8 +16,6 @@ export interface InspectorContentProps {
   readonly onOpenHistory?: () => void;
   /** The new-session draft's branch plan (e.g. "New worktree from dev"), shown under the Project card. */
   readonly draftNote?: string | null;
-  readonly subagents?: readonly InspectorSubagentItem[];
-  readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -71,8 +67,6 @@ export function InspectorContent(props: InspectorContentProps): JSX.Element {
       </Show>
       <SubagentsListCard
         session={props.session}
-        subagents={props.subagents}
-        onFocusSubagent={props.onFocusSubagent}
         subagentRuns={props.subagentRuns}
         subagentProfiles={props.subagentProfiles}
         activeSubagentSideChatId={props.activeSubagentSideChatId}

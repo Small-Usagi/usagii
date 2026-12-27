@@ -1,10 +1,16 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
+import type { SubagentRunState } from '@usagii/shared';
+import { ApprovalDock } from '../src/components/chat/ApprovalDock';
+import {
+  createInlineApprovals,
+  InlineApprovalsContext,
+} from '../src/components/chat/inline-approvals';
 import { Timeline } from '../src/components/chat/Timeline';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
-import { InspectorContent, type InspectorSubagentItem } from '../src/features/inspector';
+import { InspectorContent } from '../src/features/inspector';
 import { registerJitInstallBlock } from '../src/features/tools/JitInstallCard';
 import { createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
@@ -160,6 +166,7 @@ describe('UI Primitive & Registry Alignment', () => {
     const view = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
         <Timeline session={session} inlineBlocks={customRegistry} />
+        <ApprovalDock session={session} inlineBlocks={customRegistry} />
       </PrimitiveI18nProvider>
     ));
 
@@ -188,7 +195,7 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(view.container.querySelector('[data-inline-block-host^="approval-turn-1"]')).toBeNull();
   });
 
-  test('Timeline keeps an offscreen tool turn approval in the mounted gate until scrolled into view', () => {
+  test('Timeline docks an offscreen tool turn approval on the composer until scrolled into view', async () => {
     const approvalDecisions: Array<{ id: string; decision: string }> = [];
     const toolActivity = (index: number) => [
       {
@@ -225,9 +232,13 @@ describe('UI Primitive & Registry Alignment', () => {
       ],
       onRespondApproval: (id, decision) => approvalDecisions.push({ id, decision }),
     });
+    const inlineApprovals = createInlineApprovals();
     const view = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
-        <Timeline session={session} />
+        <InlineApprovalsContext value={inlineApprovals}>
+          <Timeline session={session} />
+          <ApprovalDock session={session} />
+        </InlineApprovalsContext>
       </PrimitiveI18nProvider>
     ));
 
@@ -249,7 +260,7 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(hasPending(gate(), 'req-offscreen')).toBe(true);
 
     const approvalGate = gate();
-    if (!approvalGate) throw new Error('Missing pending approvals gate');
+    if (!approvalGate) throw new Error('Missing approval dock');
     fireEvent.click(within(approvalGate).getByRole('button', { name: 'Allow once' }));
     expect(approvalDecisions).toEqual([{ id: 'req-offscreen', decision: 'allow_once' }]);
 
@@ -266,7 +277,8 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(view.container.querySelector('article[data-turn-id="turn-1"]')).toBeNull();
     expect(hasPending(reasoning('turn-49'), 'req-offscreen')).toBe(true);
     expect(hasPending(gate(), 'req-offscreen')).toBe(false);
-    expect(hasPending(gate(), 'req-mounted')).toBe(true);
+    // A card that left the screen docks after a short grace, so a redraw never flashes the dock.
+    await waitFor(() => expect(hasPending(gate(), 'req-mounted')).toBe(true));
   });
 
   test('Timeline prompt navigator renders 60 dots in its own viewport and hides for 1 turn or when disabled', () => {
@@ -372,16 +384,22 @@ describe('UI Primitive & Registry Alignment', () => {
       truncated: boolean;
       content: string;
     } | null>(null);
-    const subagents: InspectorSubagentItem[] = [
+    const session = makeFakeChatSession({ turns: [makeTurn(0)] });
+    const subagentRuns: SubagentRunState[] = [
       {
-        id: 'sub-1',
-        name: 'Sonnet Reviewer',
-        role: 'PR Reviewer',
-        model: 'claude-sonnet',
-        status: 'running',
+        runId: 'sub-01',
+        profileId: 'explore',
+        profileName: 'Explore',
+        roleKind: 'explore',
+        executionMode: 'in_process',
+        status: 'completed',
+        currentStep: 1,
+        totalSteps: 1,
+        startedAt: 1000,
+        finishedAt: 2000,
+        steps: [{ index: 1, label: 'Scan', status: 'completed' }],
       },
     ];
-    const session = makeFakeChatSession({ turns: [makeTurn(0)] });
     const workspaceSession = {
       activeWorktreePath: () => 'C:/repo/usagii',
       explorerRelPath: relPath,
@@ -405,7 +423,7 @@ describe('UI Primitive & Registry Alignment', () => {
         kind: 'context-inspector',
         label: 'Inspector',
         allowMultiple: false,
-        component: () => <InspectorContent session={session} subagents={subagents} />,
+        component: () => <InspectorContent session={session} subagentRuns={subagentRuns} />,
       },
       {
         kind: 'file-explorer',
@@ -489,7 +507,7 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(MAX_RIGHT_PANES).toBe(2);
     expect(view.container.querySelectorAll('[data-right-pane-id]')).toHaveLength(2);
     expect(view.queryByTestId('right-terminal')).toBeNull();
-    expect(view.getByText('Sonnet Reviewer')).toBeTruthy();
+    expect(view.getByText('Subagents')).toBeTruthy();
 
     const subagentsToggle = view.getByRole('button', { name: /Subagents/i });
     expect(subagentsToggle.getAttribute('aria-expanded')).toBe('true');
