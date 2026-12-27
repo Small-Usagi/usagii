@@ -11,7 +11,6 @@ import {
   Switch,
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
-import { cn } from '../../../lib/cn';
 import { Button } from '../../../primitives/controls/Button';
 import {
   BrainIcon,

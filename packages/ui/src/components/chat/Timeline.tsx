@@ -16,7 +16,6 @@ import {
 } from 'solid-js';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
-  type ApprovalGatePayload,
   type AutoVerifyReceiptPayload,
   ensureDefaultChatInlineBlocks,
   type GitGraphBlockPayload,
