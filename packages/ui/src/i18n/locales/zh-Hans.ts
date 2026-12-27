@@ -590,6 +590,7 @@ export const ZH_HANS_CATALOG = {
   'chat.timeline.showLess': '收起',
   'chat.timeline.promptNavigator': '提示词导航器',
   'chat.timeline.jumpPrompt': '跳转到提示 {index}',
+  'chat.timeline.promptOf': '第 {index} 个，共 {total} 个',
   'chat.timeline.copyRaw': '复制 Markdown 源码',
   'chat.timeline.toolCallHeading': '工具活动',
   'chat.timeline.planHeading': '计划',

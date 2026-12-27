@@ -281,7 +281,7 @@ describe('UI Primitive & Registry Alignment', () => {
     await waitFor(() => expect(hasPending(gate(), 'req-mounted')).toBe(true));
   });
 
-  test('Timeline prompt navigator renders 60 dots in its own viewport and hides for 1 turn or when disabled', () => {
+  test('Timeline prompt navigator renders 60 dots in its own viewport and hides for 1 turn or when disabled', async () => {
     const turns = Array.from({ length: 60 }, (_, index) => makeTurn(index));
     const view = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
@@ -294,8 +294,15 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(dots.map((dot) => dot.getAttribute('aria-label'))).toEqual(
       turns.map((_, index) => `Jump to prompt ${index + 1}`),
     );
-    expect(dots[0]?.getAttribute('data-tooltip')).toBe('Jump to prompt 1 · User prompt 0');
-    expect(dots[59]?.getAttribute('data-tooltip')).toBe('Jump to prompt 60 · User prompt 59');
+    expect(dots[0]?.getAttribute('data-tooltip')).toBeNull();
+    fireEvent.focus(dots[0] as HTMLElement);
+    const tip = view.getByRole('tooltip');
+    expect(tip.textContent).toContain('User prompt 0');
+    expect(tip.textContent).toContain('Assistant response number 0');
+    expect(tip.textContent).toContain('1 of 60');
+    expect(dots[0]?.getAttribute('aria-describedby')).toBe(tip.id);
+    fireEvent.blur(dots[0] as HTMLElement);
+    await waitFor(() => expect(view.queryByRole('tooltip')).toBeNull());
 
     const chatFeed = view.container.querySelector('.ura-scrollbar-viewport.ura-chat-feed');
     const viewport = navigator.querySelector<HTMLElement>('.ura-scrollbar-viewport');

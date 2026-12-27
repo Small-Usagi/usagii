@@ -195,7 +195,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const copyFeedback = createCopyFeedback();
   const [expandedUserTurns, setExpandedUserTurns] = createSignal<Record<string, boolean>>({});
   const [liveStatusAnnouncement, setLiveStatusAnnouncement] = createSignal('');
-
   const shouldFollowStreaming = (): boolean => props.followStreaming !== false;
   const shouldCollapseUser = (): boolean => props.collapseLongUserMessages !== false;
   const isStickyUserHeader = (): boolean => Boolean(props.stickyUserHeader);
@@ -1291,6 +1290,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
       <Show when={showPromptNavigator() && rendered.turns.length > 1}>
         <PromptNavigator
           turns={rendered.turns}
+          is12HourTime={is12HourTime()}
           onJumpToIndex={(index) =>
             virtualizer.scrollToIndex(index, {
               align: 'start',

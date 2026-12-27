@@ -606,6 +606,7 @@ export const EN_CATALOG = {
   'chat.timeline.showLess': 'Show less',
   'chat.timeline.promptNavigator': 'Prompt navigator',
   'chat.timeline.jumpPrompt': 'Jump to prompt {index}',
+  'chat.timeline.promptOf': '{index} of {total}',
   'chat.timeline.copyRaw': 'Copy raw Markdown',
   'chat.timeline.toolCallHeading': 'Tool activity',
   'chat.timeline.planHeading': 'Plan',

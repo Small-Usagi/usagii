@@ -618,6 +618,7 @@ export const JA_CATALOG = {
   'chat.timeline.showLess': '折りたたむ',
   'chat.timeline.promptNavigator': 'プロンプトナビゲーター',
   'chat.timeline.jumpPrompt': 'プロンプト {index} へ移動',
+  'chat.timeline.promptOf': '{total} 件中 {index} 番目',
   'chat.timeline.copyRaw': 'Markdown ソースをコピー',
   'chat.timeline.toolCallHeading': 'ツール実行',
   'chat.timeline.planHeading': '計画',
