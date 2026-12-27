@@ -187,6 +187,7 @@ export interface SideThreadStore {
   readonly busy: Accessor<boolean>;
   /** Engine refusal code (`thread_busy`, `not_found`, …) or null. */
   readonly errorCode: Accessor<string | null>;
+  dismissError(): void;
   /**
    * True after an intentional discard/promote close while the host pane may still be retained for
    * its exit animation; suppresses the mount effect's automatic `open()` until resumed or reopened.
@@ -792,6 +793,9 @@ export function createSideThreadStore(
     pendingApprovals,
     busy: () => sending() || openTurnRunning(),
     errorCode,
+    dismissError: () => {
+      setErrorCode(null);
+    },
     autoOpenSuspended,
     resumeAutoOpen,
     open,

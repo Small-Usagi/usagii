@@ -3,6 +3,15 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Better
+
+- **Approvals stay in reach.** A request you have scrolled past waits on top of the composer until you answer it.
+- **Fewer repeated approvals.** Starting a subagent, a question from the agent and reading a file ask at most once.
+- **Errors where you type.** A message that could not be sent says why on the composer, with a button to dismiss it.
+- **Chat settings together.** Chat width and chat text size moved from Appearance to General.
+
 ## 0.1.0-beta.2 - 2026-12-26
 
 ### New

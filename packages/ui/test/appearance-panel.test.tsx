@@ -1019,7 +1019,7 @@ describe('AppearancePanel text, code and layout controls', () => {
     expect(view.ipc.port.state.settings.editorFontSize).toBe(19);
   });
 
-  test('updates steppers, font weight and chat width', async () => {
+  test('updates steppers, font weight and roundness', async () => {
     const view = await mount();
     const t = (key: CatalogKey) => tr(view.locale, key);
 
@@ -1045,12 +1045,6 @@ describe('AppearancePanel text, code and layout controls', () => {
     );
     await settle();
     expect(lastSettings(view.ipc).interfaceFontWeight).toBe('strong');
-
-    fireEvent.click(
-      segment(fieldset(view, t('appearance.chatWidth.label')), t('appearance.chatWidth.wider')),
-    );
-    await settle();
-    expect(lastSettings(view.ipc).chatWidth).toBe('wider');
 
     // A roundness between the named steps shows the nearest one; picking a step saves its number.
     const roundness = fieldset(view, t('appearance.allo.roundness.label'));
@@ -1102,6 +1096,20 @@ describe('GeneralPanel', () => {
     );
     await settle();
     expected = { ...expected, activeTurnSendMode: 'queue' };
+    expect(lastSettings(view.ipc)).toEqual(expected);
+
+    fireEvent.click(
+      segment(fieldset(view, t('appearance.chatWidth.label')), t('appearance.chatWidth.wider')),
+    );
+    await settle();
+    expected = { ...expected, chatWidth: 'wider' };
+    expect(lastSettings(view.ipc)).toEqual(expected);
+
+    fireEvent.click(
+      view.getByRole('button', { name: `Increase ${t('appearance.chatFontSize.label')}` }),
+    );
+    await settle();
+    expected = { ...expected, chatFontSize: expected.chatFontSize + 5 };
     expect(lastSettings(view.ipc)).toEqual(expected);
 
     for (const name of [

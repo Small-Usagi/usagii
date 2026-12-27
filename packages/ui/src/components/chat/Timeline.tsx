@@ -349,21 +349,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
     },
   });
 
-  // A tool turn can only host its pending approvals inline while its row is mounted in the
-  // virtualizer window. Offscreen tool turns must fall back to the always-mounted gate.
-  const mountedToolTurnIds = createMemo(() => {
-    const toolIds = toolTurnIds();
-    const mounted = new Set<string>();
-    for (const virtualRow of virtualizer.getVirtualItems()) {
-      const turnId = rendered.turns[virtualRow.index]?.turnId;
-      if (turnId && toolIds.has(turnId)) mounted.add(turnId);
-    }
-    return mounted;
-  });
-  const unattachedApprovals = createMemo(() =>
-    props.session.pendingApprovals().filter((item) => !mountedToolTurnIds().has(item.turnId)),
-  );
-
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'
@@ -601,21 +586,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
         afterViewport={<PassageToolbar session={props.session} viewport={() => scrollEl} />}
       >
         <div class="ura-chat-column ura-chat-log">
-          <Show when={unattachedApprovals().length > 0}>
-            <InlineBlockHost<ApprovalGatePayload>
-              id="pending-approvals"
-              kind="approval-gate"
-              registry={activeRegistry()}
-              payload={{
-                items: unattachedApprovals(),
-                asksEveryTime: props.session.permission() === 'always',
-                onRespond: (requestId, decision) => {
-                  void props.session.respondToApproval(requestId, decision);
-                },
-              }}
-            />
-          </Show>
-
           <Show
             when={rendered.turns.length > 0}
             fallback={
@@ -778,7 +748,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               <div class="ura-chat-assistant">
                                 {(() => {
                                   const turnPendingApprovals = () =>
-                                    mountedToolTurnIds().has(currentTurn.turnId)
+                                    toolTurnIds().has(currentTurn.turnId)
                                       ? props.session
                                           .pendingApprovals()
                                           .filter((item) => item.turnId === currentTurn.turnId)

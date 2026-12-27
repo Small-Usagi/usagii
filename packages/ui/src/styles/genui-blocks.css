@@ -650,59 +650,6 @@
 }
 
 /* ApprovalGateBlock — Option 3 Borderless Tonal Sheet + Markdown Codeblock */
-.ura-approval-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-subtle);
-  font-family: var(--ura-font-ui);
-}
-
-.ura-approval-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.ura-approval-sheet-title {
-  font-size: var(--ura-type-body);
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-approval-sheet-tag {
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-approval-code {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--ura-radius-row);
-  background: var(--ura-bg-canvas);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
-  color: var(--ura-fg-primary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.ura-approval-code-prompt {
-  color: var(--ura-fg-muted);
-  user-select: none;
-}
-
 .ura-settings-change {
   display: flex;
   flex-direction: column;
@@ -793,14 +740,6 @@
 
 .ura-change-line[data-kind="del"]::before {
   content: "- " / "";
-}
-
-.ura-approval-sheet-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 /* InlineDiffBlock — Recessed IDE Code-Diff Surface */

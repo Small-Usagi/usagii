@@ -719,7 +719,6 @@ export const ZH_HANT_CATALOG = {
   'chat.inspector.projectHeading': '專案',
   'chat.inspector.subagentsHeading': '子代理人',
   'chat.inspector.subagentsEmpty': '目前工作階段無作用中的子代理人。',
-  'chat.inspector.subagentFocus': '檢視',
   'chat.inspector.branchFallback': 'main',
   'chat.inspector.branchLabel': '分支',
   'chat.inspector.changesLabel': '變更',

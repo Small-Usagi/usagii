@@ -748,7 +748,6 @@ export const JA_CATALOG = {
   'chat.inspector.projectHeading': 'プロジェクト',
   'chat.inspector.subagentsHeading': 'サブエージェント',
   'chat.inspector.subagentsEmpty': 'このセッションにアクティブなサブエージェントはありません。',
-  'chat.inspector.subagentFocus': '確認',
   'chat.inspector.branchFallback': 'main',
   'chat.inspector.branchLabel': 'ブランチ',
   'chat.inspector.changesLabel': '変更',

@@ -718,7 +718,6 @@ export const ZH_HANS_CATALOG = {
   'chat.inspector.projectHeading': '项目',
   'chat.inspector.subagentsHeading': '子智能体',
   'chat.inspector.subagentsEmpty': '当前会话暂无活跃子智能体。',
-  'chat.inspector.subagentFocus': '查看',
   'chat.inspector.branchFallback': 'main',
   'chat.inspector.branchLabel': '分支',
   'chat.inspector.changesLabel': '变更',

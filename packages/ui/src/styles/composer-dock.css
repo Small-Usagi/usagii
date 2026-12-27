@@ -25,6 +25,34 @@
   color: var(--ura-inline-alert-icon);
 }
 
+/* Approvals whose tool card isn't on screen: the same tab, one row per request. */
+.ura-approval-dock {
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(320px, 40vh);
+  overflow-y: auto;
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-bottom: 0;
+  border-radius: var(--ura-radius-control) var(--ura-radius-control) 0 0;
+  background: var(--ura-bg-elevated);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-approval-dock > .ura-tool-approval-row {
+  flex: none;
+  padding: var(--ura-space-2) var(--ura-space-3);
+}
+
+.ura-approval-dock > .ura-tool-approval-row + .ura-tool-approval-row {
+  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-tool-approval-tag {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
 /* Tone-matched trailing action buttons inside InlineAlert */
 .ura-inline-alert[data-tone="error"] .ura-inline-alert-action button:not(:disabled) {
   color: var(--ura-safety-error-fg);
@@ -199,7 +227,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-inline-alert-docked {
+  .ura-inline-alert-docked,
+  .ura-approval-dock {
     animation: none;
   }
 }

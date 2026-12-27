@@ -736,7 +736,6 @@ export const EN_CATALOG = {
   'chat.inspector.projectHeading': 'Project',
   'chat.inspector.subagentsHeading': 'Subagents',
   'chat.inspector.subagentsEmpty': 'No active subagents for this session.',
-  'chat.inspector.subagentFocus': 'Inspect',
   'chat.inspector.branchFallback': 'main',
   'chat.inspector.branchLabel': 'Branch',
   'chat.inspector.changesLabel': 'Changes',

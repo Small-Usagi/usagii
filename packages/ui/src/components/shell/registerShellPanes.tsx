@@ -117,7 +117,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     activeSubagentRuns,
     handleAbortSubagent,
     handleRetrySubagent,
-    sessionSubagents,
     shortcutLabelFor,
   } = sessions;
 
@@ -318,8 +317,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         onOpenFile={openFileInRightSplit}
         inlineShell={inlineShell}
         onOpenTerminal={openTerminalAndEnsureSession}
-        subagents={sessionSubagents()}
-        onFocusSubagent={() => openDrawer('threads')}
         subagentRuns={activeSubagentRuns()}
         subagentProfiles={subagentSettings.settings().profiles}
         activeSubagentSideChatId={activeSubagentSideChatId()}
@@ -642,8 +639,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
             workspaceSession={workspaceSession}
             onOpenGit={() => openSplitPane('git')}
             onOpenHistory={() => openSplitPane('git-history')}
-            subagents={sessionSubagents()}
-            onFocusSubagent={() => openDrawer('threads')}
             subagentRuns={activeSubagentRuns()}
             subagentProfiles={subagentSettings.settings().profiles}
             activeSubagentSideChatId={activeSubagentSideChatId()}
