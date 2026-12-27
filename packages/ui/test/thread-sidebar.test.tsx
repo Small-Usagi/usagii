@@ -99,6 +99,8 @@ interface SidebarOptions {
   /** Puts the list in search mode with these hits. */
   readonly searchHits?: readonly { threadId: string; title: string; excerpt: string }[];
   readonly newSessionShortcut?: string;
+  /** A search query that the session really stores, so clearing it shows. */
+  readonly liveSearch?: string;
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
@@ -107,6 +109,13 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
   if (options.searchHits) {
     const hits = options.searchHits;
     Object.assign(session, { searchQuery: () => 'hit', searchHits: () => hits });
+  }
+  if (options.liveSearch !== undefined) {
+    const [query, setQuery] = createSyncedSignal(options.liveSearch);
+    Object.assign(session, {
+      searchQuery: query,
+      search: async (text: string) => setQuery(text),
+    });
   }
   if (options.drafts) {
     const drafts = options.drafts;
@@ -201,8 +210,8 @@ describe('ThreadSidebar redesign', () => {
     // Each segment carries a decorative icon; its label stays the accessible name.
     const active = getByRole('button', { name: 'Active' });
     expect(active.querySelector('.ura-segmented-icon')?.getAttribute('aria-hidden')).toBe('true');
-    // The search box comes before the buttons.
-    const search = container.querySelector('.ura-sidebar-search');
+    // The search sits in the header, before the buttons.
+    const search = getByRole('button', { name: 'Search sessions' });
     expect(
       search && actions
         ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -232,7 +241,7 @@ describe('ThreadSidebar redesign', () => {
     expect(newRow?.tagName).toBe('BUTTON');
   });
 
-  test('unsent new sessions are rows at the top of their project, marked Draft', () => {
+  test('unsent new sessions are rows at the top of their project, marked with a pencil', () => {
     const { session, workspace } = makeSessions();
     const [drafts, setDrafts] = createSyncedSignal<readonly NewSessionDraft[]>([]);
     const [open, setOpen] = createSyncedSignal<string | null>(null);
@@ -262,8 +271,14 @@ describe('ThreadSidebar redesign', () => {
     flush();
     // The empty project's "New session in site" row gives way to the draft.
     expect(site()?.querySelector('[data-sidebar-new-row]')).toBeNull();
-    const row = getByRole('button', { name: 'Fix the Draft' });
+    const row = getByRole('button', { name: 'Fix the Draft Session' });
     expect(site()?.contains(row)).toBe(true);
+    // The title is italic, and a pencil with a "Draft Session" hover label takes the old word's place.
+    expect(row.querySelector('.ura-thread-row-title')?.classList.contains('italic')).toBe(true);
+    const mark = row.querySelector('.ura-thread-draft-mark');
+    expect(mark?.getAttribute('title')).toBe('Draft Session');
+    expect(mark?.querySelector('svg')).toBeTruthy();
+    expect(row.textContent).not.toContain('Draft');
     const loose = container.querySelector('[data-sb-loose] .ura-thread-list');
     expect(loose?.firstElementChild?.textContent).toContain('Loose idea');
     expect(container.textContent).not.toContain('Removed project');
@@ -895,10 +910,11 @@ describe('ThreadSidebar sort menu and new session', () => {
   beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   afterEach(() => cleanup());
 
-  test('the session filter is a context menu with a Sort by heading, kept between visits', async () => {
+  test('Explorer Settings holds the sort under a Sort by heading, kept between visits', async () => {
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
+    expect(view.queryByRole('button', { name: 'Session sort' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const group = view.getByRole('group', { name: 'Sort by' });
     const radios = [...group.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
@@ -918,9 +934,8 @@ describe('ThreadSidebar sort menu and new session', () => {
       view.getByRole('menuitemradio', { name: 'Descending' }).getAttribute('aria-checked'),
     ).toBe('true');
     expect(window.localStorage.getItem('usagii.threadSort')).toBe('za');
-    expect(view.queryByRole('menuitemcheckbox', { name: 'Pinned' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
+    // The display mode and the Pinned toggle share the same menu.
+    expect(view.getByRole('group', { name: 'Display mode' })).toBeTruthy();
     expect(
       view.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked'),
     ).toBe('true');
@@ -929,8 +944,8 @@ describe('ThreadSidebar sort menu and new session', () => {
   test('the chosen sort is read back on the next visit', async () => {
     window.localStorage.setItem('usagii.threadSort', 'oldest');
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(view.getByRole('menuitemradio', { name: 'Oldest' }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -1128,18 +1143,16 @@ describe('sidebar display mode', () => {
   beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   afterEach(() => cleanup());
 
-  test('Segmented projects shows one project at a time with a picker in the footer', async () => {
+  test('One project shows one project at a time with a picker in the footer', async () => {
     const view = renderSidebar();
     expect(view.queryByRole('button', { name: /Project to show/ })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     expect(
-      view
-        .getByRole('menuitemradio', { name: 'All projects by group' })
-        .getAttribute('aria-checked'),
+      view.getByRole('menuitemradio', { name: 'All projects' }).getAttribute('aria-checked'),
     ).toBe('true');
-    fireEvent.click(view.getByRole('menuitemradio', { name: 'Segmented projects' }));
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'One project' }));
     expect(window.localStorage.getItem('usagii.sidebarDisplayMode')).toBe('segmented');
 
     const picker = await waitFor(() => view.getByRole('button', { name: 'Project to show: app' }));
@@ -1152,5 +1165,139 @@ describe('sidebar display mode', () => {
     await waitFor(() => view.getByRole('button', { name: 'Project to show: Chat' }));
     expect(view.container.textContent).toContain('Loose session');
     expect(view.container.textContent).not.toContain('Main folder session');
+  });
+});
+
+describe('ThreadSidebar header search', () => {
+  afterEach(() => cleanup());
+
+  test('the Search button opens a field in the title place; Escape clears, then closes it', async () => {
+    const view = renderSidebar();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    expect(view.getByRole('heading', { name: 'Sessions' })).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Search sessions' }));
+    flush();
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field).toBeTruthy();
+    expect(field.closest('.ura-sidebar-header')).toBeTruthy();
+    expect(view.queryByRole('heading', { name: 'Sessions' })).toBeNull();
+    // Search sits left of Explorer Settings.
+    const settings = view.getByRole('button', { name: 'Explorer Settings' });
+    expect(field.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    flush();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    expect(view.getByRole('button', { name: 'Search sessions' })).toBeTruthy();
+  });
+
+  test('Escape first clears a query and keeps the field, then closes it and refocuses Search', async () => {
+    const view = renderSidebar(undefined, { liveSearch: 'parser' });
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field.value).toBe('parser');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    flush();
+    const still = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(still).toBeTruthy();
+    expect(still.value).toBe('');
+    fireEvent.keyDown(still, { key: 'Escape' });
+    flush();
+    expect(document.getElementById('chat-thread-search')).toBeNull();
+    const button = view.getByRole('button', { name: 'Search sessions' });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  test('a running search keeps the field open', () => {
+    const view = renderSidebar(undefined, {
+      searchHits: [{ threadId: 't-main', title: 'Main folder session', excerpt: 'hit' }],
+    });
+    const field = document.getElementById('chat-thread-search') as HTMLInputElement;
+    expect(field?.value).toBe('hit');
+    expect(view.getByRole('button', { name: 'Clear' })).toBeTruthy();
+  });
+});
+
+describe('ThreadSidebar By date view', () => {
+  // The chosen view is saved; leave the next test file on the default one.
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem('usagii.sidebarDisplayMode');
+  });
+
+  test('Explorer Settings names the three views; By date lists sessions under day headings', async () => {
+    const view = renderSidebar();
+    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    const group = await waitFor(() => view.getByRole('group', { name: 'Display mode' }));
+    const names = [...group.querySelectorAll('[role="menuitemradio"]')].map(
+      (el) => el.querySelector('.ura-context-menu-label')?.textContent,
+    );
+    expect(names).toEqual(['All projects', 'One project', 'By date']);
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'By date' }));
+    flush();
+    await waitFor(() => expect(view.container.querySelector('[data-sb-dates]')).not.toBeNull());
+    expect(window.localStorage.getItem('usagii.sidebarDisplayMode')).toBe('date');
+    // No project folders here: one Today heading over every project's sessions.
+    expect(view.container.querySelector('[data-sb-project]')).toBeNull();
+    expect(view.getByRole('heading', { name: 'Today' })).toBeTruthy();
+    const row = rowOf(view.container, 'Main folder session');
+    expect(row.querySelector('.ura-thread-row-project')?.textContent).toBe('app');
+    expect(row.getAttribute('data-three-line')).toBe('true');
+    expect(row.hasAttribute('data-sb-drag')).toBe(false);
+    // A session in no project shows the Workspace's name, and keeps three lines with no branch.
+    const loose = rowOf(view.container, 'Loose session');
+    expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('Chat');
+    expect(loose.getAttribute('data-three-line')).toBe('true');
+    expect(loose.querySelectorAll('.ura-thread-row-meta').length).toBe(1);
+  });
+
+  test('groups keep their All projects block, with their own date headings inside', () => {
+    window.localStorage.setItem('usagii.sidebarDisplayMode', 'date');
+    window.localStorage.setItem(
+      'usagii.sidebarLayout',
+      JSON.stringify({
+        groups: [{ id: 'g1', name: 'Client work', projectIds: ['p-app'] }],
+        order: [
+          { kind: 'group', id: 'g1' },
+          { kind: 'project', id: 'p-site' },
+        ],
+      }),
+    );
+    const view = renderSidebar();
+    const group = view.container.querySelector<HTMLElement>('[data-sb-group="g1"]');
+    expect(group?.textContent).toContain('Client work');
+    expect(group?.hasAttribute('data-sb-entry')).toBe(false);
+    expect(group?.querySelector('[data-sb-drag="group"]')).toBeNull();
+    // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
+    expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
+    expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);
+    const loose = rowOf(view.container, 'Loose session');
+    expect(group?.contains(loose)).toBe(false);
+    expect(
+      loose.compareDocumentPosition(group as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test('By date shows drafts for Workspace and active projects, but hides removed-project drafts', () => {
+    window.localStorage.setItem('usagii.sidebarDisplayMode', 'date');
+    const { session, workspace } = makeSessions();
+    const [drafts] = createSyncedSignal<readonly NewSessionDraft[]>([
+      { id: 'd-ws', projectId: null, title: 'Workspace draft' },
+      { id: 'd-app', projectId: 'p-app', title: 'App draft' },
+      { id: 'd-gone', projectId: 'p-removed', title: 'Removed project draft' },
+    ]);
+    Object.assign(session, { newSessionDrafts: drafts });
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ThreadSidebar
+          session={session}
+          workspaceSession={workspace}
+          onCreateProjectThread={async () => null}
+          envKind="local"
+          onToggleEnv={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    expect(view.container.textContent).toContain('Workspace draft');
+    expect(view.container.textContent).toContain('App draft');
+    expect(view.container.textContent).not.toContain('Removed project draft');
   });
 });

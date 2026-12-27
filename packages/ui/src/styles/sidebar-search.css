@@ -1,0 +1,87 @@
+/*
+ * The sessions pane's header search (SidebarSearch): a pill field that takes the title's place when
+ * its icon button opens it, in the same grammar as the settings modal's header search.
+ */
+.ura-sidebar-hsearch {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  animation: ura-sidebar-hsearch-in var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+[data-reduced-motion="true"] .ura-sidebar-hsearch {
+  animation: none;
+}
+
+@keyframes ura-sidebar-hsearch-in {
+  from {
+    clip-path: inset(0 0 0 calc(100% - var(--ura-control-height)) round var(--ura-radius-pill));
+    opacity: 0;
+  }
+  to {
+    clip-path: inset(0 round var(--ura-radius-pill));
+    opacity: 1;
+  }
+}
+
+.ura-sidebar-hsearch-icon {
+  position: absolute;
+  left: 10px;
+  width: 13px;
+  height: 13px;
+  color: var(--ura-fg-muted);
+  pointer-events: none;
+}
+
+.ura-sidebar-hsearch-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 30px;
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  outline: none;
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-hsearch-input:focus {
+  border-color: var(--ura-accent-solid);
+  background: var(--ura-bg-canvas);
+}
+
+.ura-sidebar-hsearch-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidebar-hsearch-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ura-sidebar-hsearch-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+}
+
+.ura-sidebar-hsearch-clear:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}

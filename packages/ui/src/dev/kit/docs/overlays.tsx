@@ -350,7 +350,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     section: 'overlays',
     status: 'canonical',
     summary:
-      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. ContextMenuGroup puts rows under a small heading, such as Sort by. Rows can be radio choices, on/off checkboxes, carry a second line or a small hint like A-Z. The sidebar's session, project, group, filter, new project and environment menus all use it. Popovers that hold forms stay GlassPopovers.",
+      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. ContextMenuGroup puts rows under a small heading, such as Sort by. Rows can be radio choices, on/off checkboxes, carry a second line or a small hint like A-Z. The sidebar's session, project, group, Explorer Settings, new project and environment menus all use it. Popovers that hold forms stay GlassPopovers.",
     importStatement:
       "import { ContextMenu, ContextMenuGroup, ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/ContextMenu.tsx',

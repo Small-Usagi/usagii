@@ -93,25 +93,28 @@ describe('Design System & Primitive Enforcement', () => {
     expect(src).not.toContain('ura-chat-retry-pill');
   });
 
-  test('ThreadSidebar keeps a calm top header with only display mode, collapse (and archived back) buttons, actions under search, and GlassPopover filter/sort', () => {
+  test('ThreadSidebar keeps a calm top header: Search, Explorer Settings, collapse (and archived back), with the actions under it', () => {
     const src = readRepoFile('packages/ui/src/components/chat/ThreadSidebar.tsx');
     const headerStart = src.indexOf('class="ura-sidebar-header');
-    const searchStart = src.indexOf('class="ura-sidebar-search', headerStart);
-    const actionsStart = src.indexOf('class="ura-sidebar-actions', searchStart);
+    const actionsStart = src.indexOf('class="ura-sidebar-actions', headerStart);
     const listStart = src.indexOf('overflow-y-auto', actionsStart);
     expect(headerStart).toBeGreaterThan(-1);
-    expect(searchStart).toBeGreaterThan(headerStart);
-    // The titlebar row stays clear for the sidebar toggle; only the display mode and collapse
-    // buttons sit at its right, and the archived pane adds a back button before its title.
-    const headerBlock = src.slice(headerStart, searchStart);
+    expect(actionsStart).toBeGreaterThan(headerStart);
+    // The titlebar row stays clear for the sidebar toggle; Search, Explorer Settings and collapse
+    // sit at its right, and the archived pane adds a back button before its title.
+    const headerBlock = src.slice(headerStart, actionsStart);
     expect((headerBlock.match(/<button\b|<Button\b/g) ?? []).length).toBe(0);
     expect((headerBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(3);
-    expect(headerBlock).toContain('chat.threads.displayMode');
+    expect((headerBlock.match(/<SidebarSearch\b/g) ?? []).length).toBe(1);
+    expect(headerBlock).toContain('chat.threads.explorerSettings');
+    expect(headerBlock).toContain('chat.threads.sortBy');
     expect(headerBlock).toContain('chat.threads.collapsePane');
     expect(headerBlock).toContain('chat.threads.archivedBack');
-    // Under the search box: one full-width New session button, then the tool row with the
+    expect(headerBlock.indexOf('<SidebarSearch')).toBeLessThan(
+      headerBlock.indexOf('chat.threads.explorerSettings'),
+    );
+    // Under the header: one full-width New session button, then the tool row with the
     // Active | Done switch and New project / New group as toolbar icons.
-    expect(actionsStart).toBeGreaterThan(searchStart);
     const actionsBlock = src
       .slice(actionsStart, listStart)
       .replace(/<AddProjectPopover[\s\S]*?\/>/g, '');
@@ -119,7 +122,7 @@ describe('Design System & Primitive Enforcement', () => {
     expect((actionsBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(2);
     expect(actionsBlock).toContain('<SegmentedControl');
     expect(actionsBlock).toContain('ura-sidebar-toolrow');
-    expect(src).toContain('ura-sidebar-filter-btn');
+    expect(src).not.toContain('ura-sidebar-filter-btn');
     expect(src).not.toContain('needsReviewFilter');
   });
 
