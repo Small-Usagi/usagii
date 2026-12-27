@@ -1,5 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import {
   ACP_CERTIFIABLE_HARNESS_IDS,
@@ -9,9 +7,17 @@ import {
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
-import { type AcpAnswer, acpHandshake } from './handshake';
+import {
+  type AcpAnswer,
+  acpHandshake,
+  cachedAcpHandshake,
+  rememberAcpAnswers,
+  resolveProbedCapabilities,
+} from './handshake';
 import { compareSemver, type HarnessRegistry } from './registry';
 import { buildSafeChildEnv, terminateProcessTree } from './transport/process-tree';
+
+export { rememberAcpAnswers };
 
 const SEMVER_RE = /\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?/;
 const VERSION_TIMEOUT_MS = 3_000;
@@ -163,48 +169,6 @@ type Handshake = (
   args: readonly string[],
   timeoutMs?: number,
 ) => Promise<AcpAnswer | null>;
-
-/** Whether a program answered, by file and arguments: a check starts the program, so one per file is enough. */
-const answered = new Map<string, boolean>();
-let answersFile: string | undefined;
-
-/** Remembers the answers in `file`, so the next engine start doesn't start every program again. */
-export function rememberAcpAnswers(file: string): void {
-  answersFile = file;
-  try {
-    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    for (const [key, answer] of Object.entries(saved ?? {})) answered.set(key, answer === true);
-  } catch {
-    // Nothing saved yet.
-  }
-}
-
-/** `keepFailure`: don't try this file again after it stayed silent, because waiting for it slows every start. */
-async function answersAcp(
-  binaryPath: string,
-  args: readonly string[],
-  handshake: Handshake,
-  keepFailure: boolean,
-): Promise<boolean> {
-  const file = await stat(binaryPath).catch(() => null);
-  const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
-  const known = answered.get(key);
-  if (known === true || (known === false && keepFailure)) return known;
-  const answer = (await handshake(binaryPath, args, keepFailure ? 5_000 : undefined)) !== null;
-  if (!answer && !keepFailure) return false;
-  // A new build of the same program replaces what was known about the old one.
-  const program = `${JSON.stringify([binaryPath]).slice(0, -1)},`;
-  for (const old of answered.keys()) if (old.startsWith(program)) answered.delete(old);
-  answered.set(key, answer);
-  if (answersFile) {
-    try {
-      writeFileSync(answersFile, JSON.stringify(Object.fromEntries(answered)));
-    } catch {
-      // Only costs time: the next start checks again.
-    }
-  }
-  return answer;
-}
 
 function createDefaultCheckAuth(
   baseEnv: Readonly<Record<string, string | undefined>>,
@@ -364,18 +328,24 @@ export async function probeInstalledHarnesses(
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
       const handshake = handshakeFor(manifest);
+      let acpAnswer: AcpAnswer | null = null;
       const runAcpVersion =
         options.runAcpVersion ??
         options.runVersion ??
-        (async (path: string, args: readonly string[]) =>
-          (await handshake(path, args))?.version ?? null);
+        (async (path: string, args: readonly string[]) => {
+          acpAnswer = await handshake(path, args);
+          return acpAnswer?.version ?? null;
+        });
       // Tests that supply their own versions have no real program to start.
       const checkAcp =
         options.checkAcp ??
         (options.runVersion
           ? async () => true
-          : (path: string, args: readonly string[], isCertifiable: boolean) =>
-              answersAcp(path, args, handshake, !isCertifiable));
+          : async (path: string, args: readonly string[], isCertifiable: boolean) => {
+              const res = await cachedAcpHandshake(path, args, handshake, !isCertifiable);
+              acpAnswer = res.answer;
+              return res.ok;
+            });
       let resolvedPath = registry.installedCopy(manifest.harnessId)?.binaryPath ?? null;
       for (const candidate of resolvedPath ? [] : manifest.executableCandidates.win32) {
         const hit = resolveBinary(candidate, manifest.harnessId);
@@ -386,6 +356,7 @@ export async function probeInstalledHarnesses(
       }
 
       if (!resolvedPath) {
+        registry.setProbedCapabilities(manifest.harnessId, null);
         registry.setCertification(manifest.harnessId, {
           state: 'unavailable',
           blocker: 'binary_not_found',
@@ -417,6 +388,7 @@ export async function probeInstalledHarnesses(
         !manifest.harnessId.startsWith('custom:') &&
         !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable, manifest.defaultEnv))
       ) {
+        registry.setProbedCapabilities(manifest.harnessId, null);
         registry.setCertification(manifest.harnessId, {
           state: 'unavailable',
           blocker: 'uncertified_build',
@@ -431,6 +403,11 @@ export async function probeInstalledHarnesses(
           binaryPath: null,
         };
       }
+
+      registry.setProbedCapabilities(
+        manifest.harnessId,
+        resolveProbedCapabilities(manifest, acpAnswer, parsedVersion),
+      );
 
       if (!parsedVersion && isCertifiable) {
         registry.setCertification(manifest.harnessId, {
