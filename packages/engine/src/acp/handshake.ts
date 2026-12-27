@@ -291,9 +291,7 @@ export async function cachedAcpHandshake(
   const file = await stat(binaryPath).catch(() => null);
   const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
   const known = answered.get(key);
-  // A successful handshake always has an answer; `ok` without one is a legacy boolean entry, so ask again once.
-  const legacy = known?.ok === true && known.answer === null;
-  if (known && !legacy && (known.ok || keepFailure)) return known;
+  if (known && (known.ok || keepFailure)) return known;
   const answer = await handshake(binaryPath, args, keepFailure ? 5_000 : undefined);
   const ok = answer !== null;
   if (!ok && !keepFailure) return { ok: false, answer: null };
