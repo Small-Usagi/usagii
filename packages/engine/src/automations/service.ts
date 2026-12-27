@@ -275,7 +275,9 @@ export class AutomationService {
       finishedAt: null,
     };
     if (projectScope.type === 'pinned' && !project) {
-      return { result: { passed: false, conditions, run: await this.skip(run, 'project_not_found') } };
+      return {
+        result: { passed: false, conditions, run: await this.skip(run, 'project_not_found') },
+      };
     }
     if (!passed) return { result: { passed, conditions, run: await this.skip(run, 'conditions') } };
     const begun = await this.op<BeginRunResult>('beginRun', {

@@ -80,22 +80,27 @@ export function watchTurn(
 
   const unobserve = chat.observeLifecycle({
     onTurnStarted(thread, turn) {
-      if (thread !== threadId || queued) return;
+      if (thread !== threadId || queued || (existing && turnId !== undefined)) return;
       clearTimeout(timer);
       turnId = turn;
       cancel();
     },
-    onTurnFinished(thread, _turn, _status, reason) {
+    onTurnFinished(thread, finishedTurn, _status, reason) {
       // Without `turnId` it is a turn this prompt waits for.
-      if (thread !== threadId || !turnId) return;
+      if (thread !== threadId || !turnId || (existing && finishedTurn !== turnId)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => {
+      const finish = (): void => {
         // In an existing session the next turn is the user's.
         if (!existing && chat.isTurnActive(threadId)) return;
         if (reason === 'completed') resolve({ status: 'succeeded', reason: null, output: null });
         else if (reason === 'requested') resolve(CANCELLED);
         else resolve(failed(reason));
-      }, settleMs);
+      };
+      if (existing) {
+        finish();
+        return;
+      }
+      timer = setTimeout(finish, settleMs);
     },
     onApprovalPending(thread, requestId) {
       if (thread === threadId && turnId && pending.add(requestId).size === 1) onWaiting(true);

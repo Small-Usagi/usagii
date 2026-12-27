@@ -103,7 +103,9 @@ async function completeTarget(
   const target: Doc = {
     ...(before?.target ?? defaultAutomationTarget(trigger, place?.projectId ?? null)),
     ...(chosen && place ? { projectScope: { type: 'pinned', projectId: place.projectId } } : {}),
-    ...(existing ? { workspaceMode: 'workspace' } : {}),
+    ...(existing && (!before || before.target.workspaceMode === 'worktree')
+      ? { workspaceMode: 'workspace' }
+      : {}),
     ...raw,
     ...(raw.sessionTarget === undefined ? {} : { sessionTarget: session }),
     ...(raw.projectScope === undefined ? {} : { projectScope: scope }),
