@@ -12,6 +12,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Entrim.
 - **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
 
+### Better
+
+- **Where you left off, in the chat.** The recap is now a line after the last message, with how long ago it was, the next step and your changed files.
+
 ## 0.1.0-beta.2 - 2026-12-26
 
 ### New

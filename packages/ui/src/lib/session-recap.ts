@@ -8,9 +8,9 @@ export const RECAP_REFOCUS_MS = 10 * 60_000;
 
 export interface SessionRecapStore {
   readonly recap: Accessor<SessionRecap | null>;
-  /** Hides the banner until this session's facts change (`recap.dismiss`). */
+  /** Hides the marker until this session's facts change (`recap.dismiss`). */
   readonly dismiss: () => void;
-  /** Hides the banner for now; opening the session again may show it. */
+  /** Hides the marker for now; opening the session again may show it. */
   readonly hide: () => void;
 }
 
@@ -21,7 +21,7 @@ export interface SessionRecapStore {
  *   Never on a timer. Answers for a session that is no longer open are dropped.
  * - A running turn hides the recap: the person is already back at work.
  * - Failures show nothing; opening a session never waits for the recap.
- * @consumers `AppShell.tsx`, `<WhereYouLeftOffBanner />`
+ * @consumers `AppShell.tsx`, `<WhereYouLeftOffMarker />`
  */
 export function createSessionRecap(options: {
   readonly ipc: Pick<DailyDriverIpc, 'getSessionRecap' | 'dismissSessionRecap'>;
@@ -49,7 +49,7 @@ export function createSessionRecap(options: {
       const reply = await ipc.getSessionRecap(threadId);
       if (mine === generation) setRecap(reply.recap);
     } catch {
-      // No recap is better than an error for a banner nobody asked for.
+      // No recap is better than an error for a marker nobody asked for.
     }
   };
 

@@ -54,7 +54,7 @@ const recapFacts = (extra: Partial<SessionRecap> = {}): SessionRecap => ({
   threadId: THREAD,
   fingerprint: 'b'.repeat(64),
   reason: 'idle',
-  lastTurnAt: 1,
+  lastTurnAt: Date.now() - 2 * 86_400_000,
   lastTurnStatus: 'completed',
   lastActivity: 'Fix the login redirect',
   workingTree: {
@@ -224,7 +224,7 @@ describe('clipboard error chip', () => {
 });
 
 describe('Where You Left Off', () => {
-  test('shows three facts; Resume fills the composer without sending', async () => {
+  test('marks the end of the timeline; Continue fills the composer without sending', async () => {
     const { ipc, counts } = createStatefulChatIpc();
     session = createChatSession(ipc);
     await session.load();
@@ -242,21 +242,28 @@ describe('Where You Left Off', () => {
     ));
     setRecap(recapFacts());
     flush();
-    const banner = view.container.querySelector<HTMLElement>('[data-recap-banner]');
-    expect(banner?.querySelectorAll('li')).toHaveLength(3);
-    expect(banner?.textContent).toContain('Fix the login redirect');
-    expect(banner?.textContent).toContain('feat/login, 2 changed: src/auth.ts, src/session.ts');
-    expect(banner?.textContent).toContain('Add a regression test');
-    setRecap(recapFacts({ nextStep: null }));
+    const marker = view.container.querySelector<HTMLElement>('[data-recap-marker]');
+    expect(marker?.closest('[data-timeline-tail]')).not.toBeNull();
+    expect(marker?.closest('[data-virtualized-timeline]')).toBeNull();
+    expect(marker?.textContent).toContain('2 days ago');
+    expect(marker?.textContent).toContain('feat/login, 2 files changed');
+    expect(marker?.textContent).toContain('Add a regression test');
+    expect(marker?.textContent).not.toContain('Fix the login redirect');
+    // Git did not answer and nothing is pending: only the line and its actions.
+    setRecap(
+      recapFacts({
+        nextStep: null,
+        workingTree: { branch: null, changedFiles: 0, samplePaths: [], available: false },
+      }),
+    );
     flush();
-    expect(banner?.querySelectorAll('li')).toHaveLength(2);
-    expect(banner?.textContent).not.toContain('Next step');
+    expect(marker?.textContent).toBe('Where you left off2 days agoContinue');
     setRecap(recapFacts());
     flush();
     fireEvent.click(view.getByText('Review Diff'));
     fireEvent.click(view.getByLabelText('Dismiss'));
     expect([reviewed, dismissed]).toEqual([1, 1]);
-    fireEvent.click(view.getByText('Resume Next Step'));
+    fireEvent.click(view.getByText('Continue'));
     const box = view.container.querySelector<HTMLElement>(
       '[data-draft-text-part], [role="textbox"]',
     );
@@ -459,7 +466,7 @@ describe('app shell wiring', () => {
     ));
     await waitFor(() => expect(calls).toContain(`recap:${THREAD}`));
     expect(calls).toContain('titles');
-    await view.findByText('Resume Next Step');
+    await view.findByText('Where you left off');
     window.dispatchEvent(new Event('focus'));
     await view.findByText('Attach error: TypeError in auth.ts:42 (+2 files · 310 tok)');
     themeRoot.remove();
