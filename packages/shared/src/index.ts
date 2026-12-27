@@ -101,6 +101,7 @@ export {
   newAgent,
   startAgent,
 } from './app/agents';
+export { type AutomationList, MAX_AUTOMATIONS } from './app/automations';
 export * from './app/background';
 export {
   BACKUP_REASONS,
@@ -287,6 +288,32 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export {
+  AUTOMATION_SCHEDULE_ERRORS,
+  checkSchedule,
+  compileScheduleToCron,
+  nextRunsOf,
+} from './automation-schedule';
+export {
+  AUTOMATION_BLOCKING_TIMEOUT_MS,
+  type AutomationAction,
+  type AutomationConditions,
+  type AutomationOrigin,
+  type AutomationPredicate,
+  type AutomationRule,
+  type AutomationRuleDraft,
+  type AutomationRun,
+  type AutomationRunStatus,
+  type AutomationSchedule,
+  type AutomationTrigger,
+  automationRuleDraftSchema,
+  automationRuleSchema,
+  automationRunSchema,
+  type ConcurrencyPolicy,
+  type ConditionTrace,
+  MAX_AUTOMATION_DEPTH,
+  missedRunPolicyOf,
+} from './automations';
 export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
@@ -555,45 +582,6 @@ export {
   vaultHandleRecordSchema,
   vaultHandleStatusSchema,
 } from './m8-protocol';
-export {
-  type BridgeBindingRecord,
-  type BridgeEventRecord,
-  type BridgePlatform,
-  bridgeBindingRecordSchema,
-  bridgeEventRecordSchema,
-  bridgePlatformSchema,
-  type DstPolicy,
-  dstPolicySchema,
-  M9_MESSAGE_TYPES,
-  type M9Message,
-  m9MessageSchema,
-  type PairedClientMode,
-  type PairedClientPlatform,
-  type PairedClientRecord,
-  pairedClientModeSchema,
-  pairedClientPlatformSchema,
-  pairedClientRecordSchema,
-  type RemoteWorkerLeaseRecord,
-  type RemoteWorkerLeaseStatus,
-  remoteWorkerLeaseRecordSchema,
-  remoteWorkerLeaseStatusSchema,
-  type ScheduleKind,
-  type ScheduleOccurrenceRecord,
-  type ScheduleOccurrenceStatus,
-  type ScheduleRecord,
-  scheduleKindSchema,
-  scheduleOccurrenceRecordSchema,
-  scheduleOccurrenceStatusSchema,
-  scheduleRecordSchema,
-  type WorkflowRecord,
-  type WorkflowRunRecord,
-  type WorkflowRunStatus,
-  type WorkflowStepSpec,
-  workflowRecordSchema,
-  workflowRunRecordSchema,
-  workflowRunStatusSchema,
-  workflowStepSpecSchema,
-} from './m9-protocol';
 export {
   type BackupRecord,
   type BenchmarkReport,

@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
-export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git' | 'automation';
+export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git';
 export type SplitPanelId =
   | 'preview'
   | 'terminal'
@@ -36,7 +36,6 @@ const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
   'explorer',
   'parallel',
   'git',
-  'automation',
 ]);
 const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'preview',

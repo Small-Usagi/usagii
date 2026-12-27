@@ -25,7 +25,6 @@ import {
   type SkillsImportInboundMessage,
 } from './ipc/skills-import-service';
 import { EXTENSIBILITY_INBOUND_TYPES, type ExtensibilityInboundMessage } from './m8/service';
-import { AUTOMATION_INBOUND_TYPES, type AutomationInboundMessage } from './m9/service';
 import { QUALIFICATION_INBOUND_TYPES, type QualificationInboundMessage } from './m10/service';
 import { PARALLEL_INBOUND_TYPES, type ParallelInboundMessage } from './parallel/service';
 import type { BrowserAgentService } from './preview/browser-agent-service';
@@ -88,11 +87,6 @@ export interface EnginePipeParallelPort {
 export interface EnginePipeExtensibilityPort {
   readonly handleCommand: (msg: ExtensibilityInboundMessage) => Promise<Message>;
   readonly abortAll: (reason?: string) => Promise<void>;
-}
-
-/** Injectable M9 paired clients, remote workers, DAG workflows, schedules and bot bridges port accepted by {@link EnginePipeServer}. */
-export interface EnginePipeAutomationPort {
-  readonly handleCommand: (msg: AutomationInboundMessage) => Promise<Message>;
 }
 
 /** Injectable M10 qualification, backup/restore, signed updates, and benchmark port accepted by {@link EnginePipeServer}. */
@@ -174,8 +168,6 @@ export interface EnginePipeServerOptions {
   readonly parallel?: EnginePipeParallelPort;
   /** Optional M8 extensibility broker service. */
   readonly extensibility?: EnginePipeExtensibilityPort;
-  /** Optional M9 automation, remote, schedule and bridge service. */
-  readonly automation?: EnginePipeAutomationPort;
   /** Optional M10 qualification, backup/restore, signed update and benchmark service. */
   readonly qualification?: EnginePipeQualificationPort;
   /** Optional M11 browser tabs persistence service. */
@@ -224,7 +216,6 @@ export class EnginePipeServer {
   private readonly providers?: EnginePipeProviderPort;
   private readonly parallel?: EnginePipeParallelPort;
   private readonly extensibility?: EnginePipeExtensibilityPort;
-  private readonly automation?: EnginePipeAutomationPort;
   private readonly qualification?: EnginePipeQualificationPort;
   private readonly browserTabs?: EnginePipeBrowserTabsPort;
   private readonly browserAgent?: BrowserAgentService;
@@ -259,7 +250,6 @@ export class EnginePipeServer {
     this.providers = options.providers;
     this.parallel = options.parallel;
     this.extensibility = options.extensibility;
-    this.automation = options.automation;
     this.qualification = options.qualification;
     this.browserTabs = options.browserTabs;
     this.browserAgent = options.browserAgent;
@@ -671,32 +661,6 @@ export class EnginePipeServer {
               id: msg.id,
               type: 'error',
               payload: { code: 'worker_failed', message: 'extensibility operation failed' },
-            });
-          }
-          return;
-        }
-        if (AUTOMATION_INBOUND_TYPES.has(msg.type)) {
-          if (this.automation === undefined) {
-            this.send(socket, {
-              v: PROTOCOL_VERSION,
-              id: msg.id,
-              type: 'error',
-              payload: {
-                code: 'automation_unavailable',
-                message: 'Automation service is unavailable.',
-              },
-            });
-            return;
-          }
-          try {
-            const reply = await this.automation.handleCommand(msg as AutomationInboundMessage);
-            this.send(socket, reply);
-          } catch {
-            this.send(socket, {
-              v: PROTOCOL_VERSION,
-              id: msg.id,
-              type: 'error',
-              payload: { code: 'worker_failed', message: 'automation operation failed' },
             });
           }
           return;

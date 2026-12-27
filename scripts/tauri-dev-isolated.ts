@@ -151,6 +151,8 @@ async function main(): Promise<void> {
         USAGII_DEV_INSTANCE: instanceName,
         USAGII_PROFILE_DB: profileDb,
         VITE_PORT: String(port),
+        // Automations of a copied database would run twice; the app offers to resume them.
+        USAGII_DISABLE_AUTOMATIONS: process.env.USAGII_DISABLE_AUTOMATIONS ?? '1',
       },
     },
   );

@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { isTimeZone } from '../automation-schedule';
+import {
+  automationRuleDraftSchema,
+  automationRuleSchema,
+  automationRunSchema,
+  automationScheduleSchema,
+  conditionTraceSchema,
+} from '../automations';
+import {
+  type AppEventMap,
+  type AppMethodMap,
+  type AppSettingMap,
+  appMethod,
+  appSetting,
+} from './contract';
+
+export const MAX_AUTOMATIONS = 128;
+
+const id = z.strictObject({ id: z.uuid() });
+
+/** `dev_instance`: `USAGII_DISABLE_AUTOMATIONS=1`, until the user resumes them for this run of the app. */
+const pausedBySchema = z.enum(['user', 'dev_instance']).nullable();
+
+const automationListSchema = z.strictObject({
+  automations: z.array(automationRuleSchema).max(MAX_AUTOMATIONS),
+  pausedBy: pausedBySchema,
+});
+export type AutomationList = z.infer<typeof automationListSchema>;
+
+/** Rules that start work by themselves: methods, events and settings on the app channel. */
+export const AUTOMATIONS_METHODS = {
+  'automations.list': appMethod(z.strictObject({}), automationListSchema),
+  /** Without `id` a new rule. */
+  'automations.upsert': appMethod(
+    z.strictObject({ id: z.uuid().optional(), rule: automationRuleDraftSchema }),
+    z.strictObject({ automation: automationRuleSchema }),
+  ),
+  'automations.delete': appMethod(id, z.strictObject({})),
+  'automations.toggle': appMethod(
+    z.strictObject({ id: z.uuid(), enabled: z.boolean() }),
+    z.strictObject({ automation: automationRuleSchema }),
+  ),
+  'automations.pauseAll': appMethod(
+    z.strictObject({ paused: z.boolean() }),
+    z.strictObject({ pausedBy: pausedBySchema }),
+  ),
+  /** Runs now, also while paused. `dryRun` only checks the conditions. Later changes come as events. */
+  'automations.runNow': appMethod(
+    z.strictObject({ id: z.uuid(), dryRun: z.boolean().optional() }),
+    z.strictObject({
+      passed: z.boolean(),
+      conditions: z.array(conditionTraceSchema).max(16),
+      run: automationRunSchema.nullable(),
+    }),
+  ),
+  /** Newest first. */
+  'automations.listRuns': appMethod(
+    z.strictObject({ id: z.uuid(), limit: z.int().min(1).max(100).optional() }),
+    z.strictObject({ runs: z.array(automationRunSchema).max(100) }),
+  ),
+  'automations.previewSchedule': appMethod(
+    z.strictObject({
+      schedule: automationScheduleSchema,
+      timezone: z.string().max(64).refine(isTimeZone),
+      count: z.int().min(1).max(10).optional(),
+    }),
+    z.strictObject({
+      nextRuns: z.array(z.int()).max(10),
+      /** What to fix, for the user or the agent that wrote it. */
+      problem: z.string().max(256).nullable(),
+    }),
+  ),
+} as const satisfies AppMethodMap;
+
+export const AUTOMATIONS_EVENTS = {
+  /** A rule was saved, removed, switched or planned again. */
+  'automations.changed': automationListSchema,
+  'automations.run': z.strictObject({ run: automationRunSchema }),
+} as const satisfies AppEventMap;
+
+export const AUTOMATIONS_SETTINGS = {
+  automations: appSetting(z.strictObject({ paused: z.boolean() }), { paused: false }),
+} as const satisfies AppSettingMap;

@@ -1,7 +1,7 @@
 /**
  * Shell drawer, main/right pane, and bottom utility tray registry builder.
  *
- * Registers every left drawer (`threads`, `archive`, `explorer`, `git`, `automation`),
+ * Registers every left drawer (`threads`, `archive`, `explorer`, `git`),
  * every docked pane (`chat`, `browser`, `preview`, `terminal`, `side-chat`, `subagent-chat`,
  * `git`, `git-history`, `file-explorer`, `context-inspector`, `compaction-summary`, `new-tab`),
  * and the bottom utility tray (`terminal`) over shared primitive registries.
@@ -34,7 +34,6 @@ import {
   MessageSquare,
   PanelRight,
   SquareTerminal,
-  Workflow,
 } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
 import {
@@ -49,7 +48,6 @@ import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
-  LazyAutomationPanel,
   LazyBrowserPreviewPanel,
   LazyFileExplorerPane,
   LazyGitWorkspace,
@@ -58,7 +56,6 @@ import {
   LazyTerminalHeaderActions,
   LazyTerminalKeyRow,
   LazyTerminalView,
-  loadAutomationPanel,
   loadFileExplorerPane,
 } from './lazyShellViews';
 
@@ -86,7 +83,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     openImport,
     parallelSession,
     composerModels,
-    automationSession,
     contextSession,
     previewIpc,
     previewSession,
@@ -249,20 +245,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
             onOpenFilePreview={openFileInRightSplit}
             onOpenHistory={() => openSplitPane('git-history')}
           />
-        </Loading>
-      ),
-    },
-    {
-      id: 'automation',
-      label: i18n.t('shell.view.automation'),
-      order: 5,
-      icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      onPreload: () => {
-        void loadAutomationPanel();
-      },
-      component: () => (
-        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyAutomationPanel session={automationSession} locale={i18n.locale()} />
         </Loading>
       ),
     },

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 347] = [
+pub const MESSAGE_TYPES: [&str; 328] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -183,25 +183,6 @@ pub const MESSAGE_TYPES: [&str; 347] = [
     "plugin.register",
     "plugin.block.action",
     "plugin.result",
-    "automation.list",
-    "automation.list.result",
-    "paired.client.pair",
-    "paired.client.revoke",
-    "paired.client.result",
-    "paired.client.command",
-    "paired.client.command.result",
-    "remote.worker.lease.create",
-    "remote.worker.reconcile",
-    "remote.worker.result",
-    "workflow.upsert",
-    "workflow.run.start",
-    "workflow.result",
-    "schedule.upsert",
-    "schedule.evaluate",
-    "schedule.result",
-    "bridge.binding.upsert",
-    "bridge.command.dispatch",
-    "bridge.result",
     "qualification.status",
     "qualification.status.result",
     "backup.create",
@@ -568,7 +549,7 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 347);
+        assert_eq!(MESSAGE_TYPES.len(), 328);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",

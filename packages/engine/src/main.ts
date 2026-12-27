@@ -35,7 +35,6 @@ import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
 import { acquireEngineLock, EngineLockError } from './lock';
 import { ExtensibilityService } from './m8/service';
-import { AutomationService } from './m9/service';
 import { QualificationService } from './m10/service';
 import { MCP_RELAY_PIPE_SUFFIX, McpRelayServer, runMcpRelay } from './mcp/relay';
 import { McpService } from './mcp/service';
@@ -366,7 +365,6 @@ async function main(): Promise<void> {
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });
     extensibility = new ExtensibilityService({ worker });
-    const automation = new AutomationService({ worker });
     const qualification = new QualificationService({
       dbPath: path,
       schemaVersion: opened.schemaVersion,
@@ -489,7 +487,6 @@ async function main(): Promise<void> {
       providers,
       parallel,
       extensibility,
-      automation,
       qualification,
       browserTabs,
       browserAgent,
