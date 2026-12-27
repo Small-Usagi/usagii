@@ -15,14 +15,25 @@ import {
   xrayTotals,
 } from './ContextXRay';
 
-/** Used when no turn has reported its model's window yet. */
+/** Last resort when neither a turn nor the selected model's catalog entry gives a window. */
 const DEFAULT_CONTEXT_WINDOW = 200_000;
+
+/** Catalog windows are labels such as "200K", "1M" or "65536"; anything else is unknown. */
+function parseContextWindowLabel(label: string | undefined): number | undefined {
+  const match = /^(\d+(?:\.\d+)?)\s*([km]?)$/i.exec((label ?? '').replace(/,/g, '').trim());
+  if (!match) return undefined;
+  const unit = { k: 1_000, m: 1_000_000 }[match[2]?.toLowerCase() ?? ''] ?? 1;
+  const count = Math.round(Number(match[1]) * unit);
+  return count > 0 ? count : undefined;
+}
 
 export interface ComposerContextMeterProps {
   readonly session: ChatSession;
   readonly contextSession?: ContextSession;
   /** Characters typed in the draft so far, counted into Messages. */
   readonly draftChars: () => number;
+  /** The selected model's catalog window label (e.g. "1M"), used until a turn reports one. */
+  readonly modelContextWindow?: () => string | undefined;
 }
 
 /** Rough tokens for text the engine hasn't counted yet (about four characters a token). */
@@ -42,7 +53,10 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
   const popoverId = `ura-composer-context-xray-${createUniqueId()}`;
   let ring: HTMLElement | undefined;
   const usage = () => latestContextUsage(props.session.activeThread()?.turns ?? []);
-  const contextWindow = () => usage()?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+  const contextWindow = () =>
+    usage()?.contextWindow ??
+    parseContextWindowLabel(props.modelContextWindow?.()) ??
+    DEFAULT_CONTEXT_WINDOW;
   const counts = (): ContextXRayCounts => {
     const recorded = usage();
     const draft = roughTokens(props.draftChars());
