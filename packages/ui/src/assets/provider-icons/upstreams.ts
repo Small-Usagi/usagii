@@ -55,6 +55,16 @@ export const ACP_REGISTRY: IconUpstream = {
   license: 'Apache-2.0',
 };
 
+export const JOUZU: IconUpstream = {
+  kind: 'vendor',
+  name: 'Jouzu',
+  shortName: 'Jouzu',
+  repo: 'https://github.com/shisa-ai/jouzu',
+  commit: 'cbdf9196486acdc1afe210dd4e149504fb86d099',
+  path: 'apps/launcher/src/assets/jouzu.svg',
+  license: 'Apache-2.0',
+};
+
 export const FX_SITE: IconUpstream = {
   kind: 'vendor',
   name: 'fx',

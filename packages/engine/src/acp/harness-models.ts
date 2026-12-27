@@ -8,6 +8,7 @@ import {
 } from '@usagii/shared';
 import { harnessEnv } from '../profiles/harness-accounts';
 import type { ModelFacts, ModelVendor } from '../providers/model-facts';
+import { JOUZU_NO_MODEL } from './dialects';
 import { type AcpSessionOption, acpSessionOption } from './handshake';
 import type { HarnessRegistry } from './registry';
 
@@ -114,10 +115,11 @@ export class HarnessModels {
     const vendor = VENDORS[harnessId];
     const factOf = vendor ? await this.options.facts?.lookUp(vendor) : undefined;
     const known = this.options.registry.builtInModels(harnessId);
-    // "Default" is Usagii's own choice of not choosing.
+    // "Default" is Usagii's own choice of not choosing. A signed-out Jouzu lists only its placeholder.
     const choices = option.choices.filter(
       ({ value }, index, all) =>
         value !== 'default' &&
+        value !== JOUZU_NO_MODEL &&
         modelIdSchema.safeParse(value).success &&
         all.findIndex((other) => other.value === value) === index,
     );

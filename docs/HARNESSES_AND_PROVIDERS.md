@@ -87,6 +87,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **Poolside** (`poolside`, alias `pool`): `pool acp` (1.0.0 or newer; native Windows binary via ACP registry)
 - **VT Code** (`vtcode`): `vtcode acp` with `VT_ACP_ENABLED=1` and `VT_ACP_ZED_ENABLED=1` (0.90.0 or newer; GitHub release via ACP registry)
 - **Stakpak** (`stakpak`): `stakpak acp` (0.3.0 or newer; GitHub release via ACP registry)
+- **Jouzu** (`jouzu`, alias `jz`): `jouzu acp` (0.2.7 or newer; npm package; needs Node.js 22.19; only in chats with full access)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
@@ -114,13 +115,17 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Auggie | `--permission <tool>:ask-user` |
 | DeepSeek Harness | `DSH_PERMISSION_MODE=read-only`; it asks for every wider step |
 | Devin | Mode `ask` changes no files at all, so the two strict levels only answer questions. The two wider levels use `accept-edits`: file edits run without a request, commands ask |
-| Amp, Kiro, Junie, Muse Code, Crow CLI, DeepAgents, VT Code, Stakpak, Poolside | They run tools without asking (Junie, Muse Code: edits inside the project; Stakpak: a built-in list), or their own settings can make them (Poolside). Without full access a turn is refused with `approvals_unsupported` |
+| Amp, Kiro, Junie, Muse Code, Crow CLI, DeepAgents, VT Code, Stakpak, Poolside, Jouzu | They run tools without asking (Junie, Muse Code: edits inside the project; Stakpak: a built-in list), or their own settings can make them (Poolside). Without full access a turn is refused with `approvals_unsupported` |
 
 ### What Was Checked
 
 Orca's launch settings (`stablyai/orca`) and the vendors' source or documentation are the basis for `oh-my-pi`, `grok-build`, `kimi-code`, `qwen-code`, `factory-droid`, `mistral-vibe`, `kilo`, `kiro-cli`, `amp`, `qoder`, `devin`, `auggie`, `deepseek-harness`, `mimo-code`, `perch`, `command-code`, `junie`, `fx`, `muse-code`, `autohand`, `crow-cli`, `glm-acp-agent`, `minimax-code`, `gitlab-duo`, `bob`, `deepagents`, `poolside`, `vtcode` and `stakpak`. No chat has been run with them in Usagii yet.
 
 The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` was run with the real programs and a stand-in API. The same was done for the older harnesses that take a key (table below), except that Muse Code's Meta key only got as far as Meta refusing a wrong one, and Junie got no usable answer from the stand-in. Not proven: a chat with a real key, IBM Bob's and Stakpak's own keys, and Gemini, MiniMax and Ollama in VT Code beyond the first request.
+
+Jouzu 0.3.1 was run on Linux through Usagii's own check, model list and ACP adapter with a stand-in API: a chat that used a tool, a second message after a restart, a chosen model, and the sign-in message while nothing is signed in. Not proven: a real model or sign-in, and Windows.
+
+Jouzu uses its own sign-in and models: run `jouzu`, then `/login`. It refuses a chat that brings MCP servers, so its chats have no subagents, browser tools or MCP servers from Usagii; servers set up in Jouzu itself still work. Keys from **Settings → Providers** don't reach it. `JOUZU_SANDBOX` and `JOUZU_SANDBOX_APPROVAL` are passed on.
 
 Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
 
@@ -156,10 +161,11 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 - **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables, CLI args or a settings file) strictly to that launched process.
 - **API format:** what the address understands. **OpenAI Chat Completions** is the usual one; **OpenAI Responses** is the only one Codex and Muse Code speak; **Anthropic Messages** is Claude's. **Custom** takes the format's name as Pi, Oh My Pi and DeepSeek Harness write it, such as `google-generative-ai`; it works only in those three, its address is used as typed, and its key can't be tested. Usagii never converts between formats. Built-in providers that document both OpenAI formats work in harnesses for either.
 - **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
+- **Gateways:** Shisa AI (the API behind Jouzu), NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy and Entrim each serve many makers' models with one key. CCode's API takes only the keys of its paid plans. Deploy has no model list, so three of its models ship with Usagii and a key is saved without a test. Their addresses come from their documentation; none was tried with a real key.
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |

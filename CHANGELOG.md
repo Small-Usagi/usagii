@@ -5,6 +5,13 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ## Unreleased
 
+### New
+
+- **Jouzu.** Install and chat with Shisa AI's coding agent. It never asks before it acts, so it needs full access.
+- **Nine more providers.** Add a key for Shisa AI, NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy or
+  Entrim.
+- **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
+
 ### Better
 
 - **Where you left off, in the chat.** The recap is now a line after the last message, with how long ago it was, the next step and your changed files.
