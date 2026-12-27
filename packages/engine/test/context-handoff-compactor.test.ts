@@ -131,7 +131,9 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     while (workers.length > 0) await workers.pop()?.close();
     while (dirs.length > 0) {
       const dir = dirs.pop();
-      if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+      // Background compaction may still run git in here, and Windows keeps that folder busy for a moment.
+      if (dir && existsSync(dir))
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 

@@ -2214,7 +2214,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
   const T1 = '11111111-1111-4111-8111-111111111111';
   const TURN = '22222222-2222-4222-8222-222222222222';
 
-  type Script = (action: AhpActionInput) => AhpDispatchResult;
+  type Script = (action: AhpActionInput) => AhpDispatchResult | Promise<AhpDispatchResult>;
 
   function fakeAhp(live: boolean, script: Script = () => ({ status: 'ok' })) {
     const dispatched: AhpActionInput[] = [];
@@ -2235,7 +2235,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
         if (!isLive) return { status: 'not_connected' };
         dispatched.push(action);
         hooks.apply?.();
-        const result = script(action);
+        const result = await script(action);
         if (result.status !== 'ok') hooks.rollback?.();
         return result;
       },
@@ -2362,6 +2362,33 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
       await session.respondToApproval('apr-ui-1', 'reject_once');
       expect(ahp.dispatched.at(-1)).toMatchObject({ type: 'approve_gate', decision: 'deny' });
       expect(fake.counts.respondApproval).toBe(0);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('an approval that settles after another chat was opened does not go back to the first', async () => {
+    const fake = createStatefulChatIpc();
+    let settle: (result: AhpDispatchResult) => void = () => {};
+    const ahp = fakeAhp(true, (action) =>
+      action.type === 'approve_gate'
+        ? new Promise<AhpDispatchResult>((resolve) => {
+            settle = resolve;
+          })
+        : { status: 'not_connected' },
+    );
+    const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    try {
+      await session.refreshHarnesses();
+      session.setRoute('acp');
+      session.setSelectedHarnessId('opencode');
+      draft(session, 'needs approval');
+      await session.sendCurrentDraft();
+      const answering = session.respondToApproval('apr-ui-1', 'allow_once');
+      await session.selectThread(T1);
+      settle({ status: 'ok' });
+      await answering;
+      expect(session.activeThreadId()).toBe(T1);
     } finally {
       session.dispose();
     }
