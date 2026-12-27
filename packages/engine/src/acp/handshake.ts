@@ -21,6 +21,28 @@ export interface AcpAnswer {
   readonly mcpCapabilities?: AcpMcpCapabilities | null;
 }
 
+export interface ProbedMcpCapabilities {
+  readonly mcpTools?: boolean;
+  readonly mcpHttp?: boolean;
+}
+
+/**
+ * Derives runtime `capabilities.mcpTools` / `capabilities.mcpHttp` overrides from an ACP `initialize` reply.
+ */
+export function resolveProbedCapabilities(
+  manifest: Pick<HarnessManifest, 'harnessId'>,
+  answer: AcpAnswer | null,
+  parsedVersion: string | null,
+): ProbedMcpCapabilities | null {
+  const mcpTools = resolveProbedMcpTools(manifest, answer, parsedVersion);
+  const mcpHttp = answer?.mcpCapabilities?.http === true ? true : undefined;
+  if (mcpTools === undefined && mcpHttp === undefined) return null;
+  return {
+    ...(mcpTools !== undefined ? { mcpTools } : {}),
+    ...(mcpHttp !== undefined ? { mcpHttp } : {}),
+  };
+}
+
 /**
  * Derives a runtime `capabilities.mcpTools` override from an ACP `initialize` reply.
  * - Advertising `agentCapabilities.mcpCapabilities` (`http` or `sse`) upgrades static `mcpTools: false` to `true`.

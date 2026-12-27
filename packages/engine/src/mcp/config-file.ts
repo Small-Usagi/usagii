@@ -4,25 +4,61 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LaunchResolution } from '../acp/registry';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
-import { entryFromWsl } from './relay';
+import {
+  entryFromWsl,
+  MCP_RELAY_PIPE_ENV,
+  MCP_RELAY_TOKEN_ENV,
+  relayHttpUrlForPipe,
+} from './relay';
 
 /**
  * @primitive materializeTurnMcpConfigFile
  * @invariants
  * - Only writes a file when `launch.manifest.mcpConfigFlag` is set and `servers` is non-empty;
  *   otherwise returns `launch` and `servers` untouched with a no-op `cleanup`.
- * - Writes an owner-only (`0o600`) JSON file (`{ mcpServers: { [name]: { command, args, env? } } }`)
+ * - Writes an owner-only (`0o600`) JSON file (`{ mcpServers: { [name]: stdio | http } }`)
  *   containing only Usagii's turn-scoped relay/bridge entries (never user secrets), translates the
  *   path to `/mnt/<drive>/...` when `launch.wsl` is set, appends `[flag, path]` to `launch.args`,
  *   and returns `mcpServers: []` for the ACP wire so upgraded harnesses never double-mount relays.
  * - `cleanup()` is idempotent and swallows missing-file errors.
- * @consumers `DurableChatService`, `packages/engine/test/mcp-config-file.test.ts`
+ * @consumers `DurableChatService`, `AcpAdapter` (`formatAcpMcpServer`), `packages/engine/test/mcp-config-file.test.ts`
  */
 export interface MaterializedMcpConfig {
   readonly launch: LaunchResolution;
   readonly mcpServers: readonly AcpMcpServerEntry[];
   readonly filePath: string | null;
   readonly cleanup: () => void;
+}
+
+/** Formats an `AcpMcpServerEntry` into the ACP v1 wire shape (`env`/`headers` as `[{ name, value }]`). */
+export function formatAcpMcpServer(server: AcpMcpServerEntry): Record<string, unknown> {
+  if (server.type === 'http') {
+    return {
+      type: 'http',
+      name: server.name,
+      url: server.url,
+      headers: Object.entries(server.headers ?? {}).map(([name, value]) => ({ name, value })),
+    };
+  }
+  return {
+    ...server,
+    env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
+  };
+}
+
+function upgradeRelayEntryToHttp(entry: AcpMcpServerEntry): AcpMcpServerEntry {
+  if (entry.type === 'http') return entry;
+  const pipeName = entry.env?.[MCP_RELAY_PIPE_ENV];
+  const token = entry.env?.[MCP_RELAY_TOKEN_ENV];
+  if (!pipeName || !token) return entry;
+  const httpUrl = relayHttpUrlForPipe(pipeName);
+  if (!httpUrl) return entry;
+  return {
+    type: 'http',
+    name: entry.name,
+    url: httpUrl,
+    headers: { Authorization: `Bearer ${token}` },
+  };
 }
 
 function toHarnessPath(filePath: string, inWsl: boolean): string {
@@ -51,21 +87,23 @@ export function materializeTurnMcpConfigFile(input: {
   const dir = input.folder ?? join(tmpdir(), 'usagii-mcp-config');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const filePath = join(dir, `mcp-${randomUUID()}.json`);
-  const mcpServers: Record<
-    string,
-    {
-      readonly command: string;
-      readonly args: readonly string[];
-      readonly env?: Readonly<Record<string, string>>;
-    }
-  > = {};
+  const mcpServers: Record<string, Record<string, unknown>> = {};
   for (const server of servers) {
-    const hasEnv = server.env !== undefined && Object.keys(server.env).length > 0;
-    mcpServers[server.name] = {
-      command: server.command,
-      args: [...server.args],
-      ...(hasEnv ? { env: { ...server.env } } : {}),
-    };
+    if (server.type === 'http') {
+      const hasHeaders = server.headers !== undefined && Object.keys(server.headers).length > 0;
+      mcpServers[server.name] = {
+        type: 'http',
+        url: server.url,
+        ...(hasHeaders ? { headers: { ...server.headers } } : {}),
+      };
+    } else {
+      const hasEnv = server.env !== undefined && Object.keys(server.env).length > 0;
+      mcpServers[server.name] = {
+        command: server.command,
+        args: [...server.args],
+        ...(hasEnv ? { env: { ...server.env } } : {}),
+      };
+    }
   }
   writeFileSync(filePath, JSON.stringify({ mcpServers }, null, 2), {
     encoding: 'utf8',
@@ -95,7 +133,11 @@ export function materializeTurnMcpConfigFile(input: {
   };
 }
 
-/** Merges `toolTurns` entries (with WSL translation), materializes the config file when needed, and registers cleanup. */
+/**
+ * Merges `toolTurns` entries (upgrading `--mcp-relay` entries to loopback Streamable HTTP on
+ * non-WSL harnesses that advertised `mcpCapabilities.http: true`, or applying WSL translation),
+ * materializes the config file when needed, and registers cleanup.
+ */
 export function applyTurnMcpConfigFile(input: {
   readonly launch: LaunchResolution;
   readonly servers: readonly AcpMcpServerEntry[] | undefined;
@@ -110,13 +152,17 @@ export function applyTurnMcpConfigFile(input: {
   readonly launch: LaunchResolution;
   readonly mcpServers: readonly AcpMcpServerEntry[] | undefined;
 } {
+  const preferHttp = !input.launch.wsl && input.launch.manifest.capabilities.mcpHttp === true;
   const merged =
     input.toolTurns.length > 0
       ? [
           ...(input.servers ?? []),
           ...input.toolTurns
             .flatMap((turn) => turn.entries)
-            .map((entry) => (input.wslEngine ? entryFromWsl(entry, input.wslEngine) : entry)),
+            .map((entry) => {
+              if (preferHttp) return upgradeRelayEntryToHttp(entry);
+              return input.wslEngine ? entryFromWsl(entry, input.wslEngine) : entry;
+            }),
         ]
       : input.servers;
   const result = materializeTurnMcpConfigFile({

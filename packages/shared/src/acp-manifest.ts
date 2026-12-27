@@ -40,6 +40,8 @@ export const harnessCapabilitiesSchema = z.strictObject({
    * `guided-tools` turns degrade to `frontier-spec` instead of advertising unreachable tools.
    */
   mcpTools: z.boolean().optional(),
+  /** Whether the harness advertised `agentCapabilities.mcpCapabilities.http: true` on `initialize`. */
+  mcpHttp: z.boolean().optional(),
   /**
    * The harness's default MCP tool-call timeout in ms, when known to be short (ACP `mcpServers`
    * cannot set a per-server timeout). Absent = long/unknown (Claude Code resets on progress,

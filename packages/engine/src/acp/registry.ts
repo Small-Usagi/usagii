@@ -67,7 +67,7 @@ export class HarnessRegistry {
   private readonly models = new Map<string, readonly HarnessModel[]>();
   private readonly capabilityOverrides = new Map<
     string,
-    Partial<Pick<HarnessCapabilities, 'mcpTools'>>
+    Partial<Pick<HarnessCapabilities, 'mcpTools' | 'mcpHttp'>>
   >();
   private firstCheck: Promise<unknown> = Promise.resolve();
 
@@ -123,7 +123,7 @@ export class HarnessRegistry {
   /** Applies runtime capability overrides learned from the harness's ACP `initialize` reply. */
   setProbedCapabilities(
     harnessId: string,
-    overrides: Partial<Pick<HarnessCapabilities, 'mcpTools'>> | null,
+    overrides: Partial<Pick<HarnessCapabilities, 'mcpTools' | 'mcpHttp'>> | null,
   ): void {
     if (overrides && Object.keys(overrides).length > 0) {
       this.capabilityOverrides.set(harnessId, overrides);

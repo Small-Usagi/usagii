@@ -12,7 +12,7 @@ import {
   acpHandshake,
   cachedAcpHandshake,
   rememberAcpAnswers,
-  resolveProbedMcpTools,
+  resolveProbedCapabilities,
 } from './handshake';
 import { compareSemver, type HarnessRegistry } from './registry';
 import { buildSafeChildEnv, terminateProcessTree } from './transport/process-tree';
@@ -404,10 +404,9 @@ export async function probeInstalledHarnesses(
         };
       }
 
-      const probedMcpTools = resolveProbedMcpTools(manifest, acpAnswer, parsedVersion);
       registry.setProbedCapabilities(
         manifest.harnessId,
-        probedMcpTools === undefined ? null : { mcpTools: probedMcpTools },
+        resolveProbedCapabilities(manifest, acpAnswer, parsedVersion),
       );
 
       if (!parsedVersion && isCertifiable) {
