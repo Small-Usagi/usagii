@@ -88,11 +88,12 @@ Usagii enforces several strict invariants in CI and tests. Please review them be
 
 ## Pull Request Process
 
-1. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach.
-2. **Write tests.** Add or update unit/integration tests for new behavior and regression tests for bug fixes.
-3. **Check localization.** User-facing UI strings should be added across all four locales (`en`, `ja`, `zh-Hans`, `zh-Hant`) in `packages/ui/src/i18n/`.
-4. **Clean commit messages.** Conventional prefixes (`feat(ui): ...`, `fix(engine): ...`, `docs: ...`, `chore: ...`) are encouraged.
-5. **Do not commit local-only files.** Local workspace state, secrets, and `conductor/` scratch docs are gitignored and must not be committed.
+1. **Branch from `dev` and target `dev`.** Name topic branches `feat/<slug>`, `fix/<slug>`, `bug/<slug>`, `chore/<slug>`, `refactor/<slug>`, `docs/<slug>`, or `test/<slug>` and open the PR against `dev` (CI rejects other branch prefixes; `main` only accepts `dev` -> `main` release promotions).
+2. **Keep PRs focused.** One feature, fix, or refactor per pull request. For large changes or UI redesigns, open an issue first to discuss the approach. See [`ARCHITECTURE.md`](ARCHITECTURE.md#project-structure) and [`AGENTS.md`](AGENTS.md#project-structure) for where new modules and tests belong.
+3. **Write tests.** Add or update unit/integration tests for new behavior and regression tests for bug fixes.
+4. **Check localization.** User-facing UI strings should be added across all four locales (`en`, `ja`, `zh-Hans`, `zh-Hant`) in `packages/ui/src/i18n/`.
+5. **Clean commit messages & release notes.** Conventional prefixes (`feat(ui): ...`, `fix(engine): ...`, `docs: ...`, `chore: ...`) are encouraged. For user-facing changes, add an entry under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md) (format in [`docs/RELEASING.md`](docs/RELEASING.md#release-notes)).
+6. **Do not commit local-only files.** Local workspace state, secrets, and gitignored scratch directories must not be committed.
 
 ---
 

@@ -1,86 +1,216 @@
 # Architecture
 
-Map of the Usagii repository. The authoritative design is the blueprint referenced in the local-only Conductor product doc (`conductor/` is not tracked in git). Update this file when a top-level folder, workspace package or key file is added or moved; `tests/architecture.test.ts` fails when a top-level folder or package is missing here.
+System map and repository layout for **Usagii** — a local-first desktop workspace for AI coding agents built with **Tauri v2 (Rust)**, **Bun (TypeScript engine sidecar)**, and **Solid 2.0 (WebView2 UI)**.
 
-## Top-level folders
+> Update this file whenever a top-level folder or workspace package is added, renamed, or removed — [`tests/architecture.test.ts`](tests/architecture.test.ts) enforces parity in CI.
 
-- `conductor/`: Conductor project context, specs, plans and track records (local-only: gitignored, not tracked or shipped).
-- `docs/`: spike verdicts (`docs/spikes/`) and design-system mocks, approvals log and theme mapping docs (`docs/design/`).
-- `packages/`: Bun workspaces (TypeScript). The workspace glob is `packages/*`.
-- `scripts/`: build and packaging scripts (e.g. compiling the Bun engine into a Tauri sidecar).
-- `src-tauri/`: Tauri v2 Rust host crate. Not a Bun workspace; built with cargo.
-- `tests/`: repo-level tests (the architecture map check).
+---
 
-## Workspace packages
+## System Overview
 
-- `packages/shared/`: versioned IPC protocol and pure theme/contrast schemas shared by the engine and the UI.
-  - `src/protocol.ts`: `PROTOCOL_VERSION`, Zod message schemas, `decodeMessage` / `encodeMessage`.
-  - `src/generative-ui.ts`: compact 6-macro GenUI schemas, `UiCapabilityTier` / `UiRenderMode`, `inferUiCapabilityTier`, RFC 6902 patches, `ui_spec_patch` / `ui_interaction_submit` / `ui_action_result`, and separate `ui://` `McpUiResourceDescriptorSchema`.
-  - `src/errors.ts`: `ProtocolError` (`malformed` | `unsupported_version`).
-  - `src/usage.ts`: `usageRailSettingsSchema` (`{ version: 1, order, hidden }`) and pure usage-meter order/visibility resolvers.
-  - `src/theme-tokens.ts` + `src/contrast.ts`: built-in `--ura-*` token maps, locked safety tokens and pure WCAG 2.1 AA contrast evaluator.
-  - `fixtures/protocol-v1.json`: cross-language compat fixture read by TS and Rust tests.
-- `packages/engine/`: per-user Bun engine (compiled into the Tauri sidecar).
-  - `src/genui/`: backend Single-Model Generative UI engine (`catalog-compiler.ts`, `baml-sap.ts` + generated `baml_client/`, `stream-parser.ts`, `tool-bridge.ts`, `interaction-coordinator.ts`, `mcp-ui-resource.ts`, `index.ts`).
-  - `src/hello.ts`: handshake reply (`hello.ack`).
-  - `src/db/`: serialized SQLite worker + migrations (`open.ts`, `sqlite-worker.ts`, `worker-client.ts`, `event-journal.ts`, `turn-store.ts`, `thread-ops-store.ts`, `usage-rail-store.ts`).
-  - `src/turns/`: durable chat orchestrator (`durable-chat.ts`), display batching (`display.ts`), presets (`presets.ts`), wire/turn-ops/checklist/split contracts.
-  - `src/search/`: pretokenized multilingual (`en`, `zh-Hans`, `zh-Hant`, `ja`) external-content FTS5 search.
-  - `src/blobs/` + `src/attachments/`: profile-local content-addressed disk image blobs (`disk-store.ts`) and grant-checked opaque attachment refs.
-  - `src/ipc/`: NDJSON engine named-pipe server (`pipe-server.ts`) and memory-only binary private key pipe receiver (`private-key.ts`, `private-key-server.ts`).
-  - `src/theme/`: VS Code JSONC theme parser, `colors` token mapper, `tokenColors` scope specificity resolver, extension scanner and profile snapshot store.
-- `packages/ui/`: Solid shell served by Vite on port 1420 (design-system tokens, 4-locale `src/i18n/` catalog, Solid primitives, Chat-default `AppShell.tsx`, `ChatWorkspace.tsx` + `src/components/chat/` + `src/lib/{chat-session,ordered-draft,markdown,passage-anchor,ime}.ts`, `AppearancePanel.tsx`, plus development-only `Diagnostics.tsx`).
-  - `src/components/chat/Timeline.tsx`: virtualized chat feed and prompt navigator.
-  - `src/primitives/controls/SmartScrollArea.tsx`: shared native viewport and edge/cursor-aware scrollbar for chat and workspace surfaces.
-  - `src/primitives/reorder/ReorderList.tsx`: domain-free pointer, keyboard, and button FLIP reorderable list primitive.
-  - `src/registries/usageMeterRegistry.ts`: reactive provider usage-meter source registry (`quota` | `credit`, ships empty).
-  - `src/pages/AppearancePanel.tsx`: editable appearance preferences registered in the AppShell Settings index; the shared schema defines the stored settings.
+Usagii runs as three cooperating local processes with strict trust boundaries:
 
-### Provider configuration, models, multi-harness bindings, and Harnesses
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│  WebView2 UI  (packages/ui — Solid 2.0 + Vite :1420)                    │
+│  Primitives · Registries · Features · Settings · 4-locale i18n          │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │ Tauri IPC (envelope-checked)
+┌───────────────────────────────▼─────────────────────────────────────────┐
+│  Desktop Host  (src-tauri — Rust / Tauri v2)                            │
+│  Window/Tray · Native WebView2 Browser Panes · Win32 Credential Prompt  │
+│  Keychain · Bounded Attachment Picker · Engine Watchdog                 │
+└───────────────┬───────────────────────────────────┬─────────────────────┘
+                │ NDJSON named pipe (Zod-validated) │ One-shot zeroized binary pipe
+┌───────────────▼───────────────────────────────────▼─────────────────────┐
+│  Local Engine Sidecar  (packages/engine — compiled Bun executable)      │
+│  Durable Chat · Lean Switch Handoffs · SQLite WAL + FTS5 · Automations  │
+│  43 CLI Harnesses (ACP / WSL2) · Direct API / Local Models · GenUI      │
+└─────────────────────────────────────────────────────────────────────────┘
+```
 
-- `packages/shared/src/m6-protocol.ts` defines `provider.enable`, `provider.bindings.set`,
-  `provider.model.add`, `provider.model.remove`, and `provider.models.probe` (with their `.result`
-  frames) plus `providerBindingsOf` for multi-harness assignment (`useWiths`).
-- `packages/engine/src/db/migrations/0017-provider-multi-bindings.ts` adds `use_withs_json` to
-  `provider_config` while keeping `use_with` synced with the primary target.
-- `packages/engine/src/providers/service.ts` dispatches these operations to
-  `packages/engine/src/db/provider-store.ts`: `provider.enable` updates only `enabled` and
-  `updated_at`; `provider.bindings.set` updates assigned harnesses on built-in and custom providers;
-  `provider.model.add` and `provider.model.remove` persistently add and delete models on both API
-  and local providers (`seedDefaults()` only seeds models for newly inserted providers so deleted
-  models stay deleted across reloads).
-- `packages/ui/src/lib/engine-ipc.ts` and `provider-session.ts` expose these operations to
-  `pages/ProvidersPanel.tsx` and `pages/CustomEndpoints.tsx` (staged edits with a `StickyActionBar` save bar
-  and 3-action `IndexTabsHost` leave guard, provider duplication, 3-column installed-only harness
-  multi-select, and unified `Models` rows).
-- `packages/ui/src/pages/HarnessesPanel.tsx` folds the CLI roster and model-picker visibility/order
-  into one unified list with shared harness logos (`packages/ui/src/lib/harness-icon-catalog.ts`,
-  `HarnessLogo.tsx`), compact Command/Args/Version/Providers/Probe expanded panels, custom ACP
-  binary creation, and terminal-launched `Connect`/`Install` CLI actions.
-- `packages/engine/src/turns/durable-chat.ts` rejects disabled endpoints and checks
-  `providerBindingsOf(found)` for multi-harness routing; `context/background-compactor.ts` excludes
-  disabled providers from utility fallback.
-- `packages/ui/src/lib/provider-icon-catalog.ts` maps built-in IDs to bundled SVGs, with source and
-  license notices under `packages/ui/src/assets/provider-icons/`. Unknown endpoints use a generic plug.
-  Both icon catalogs derive from `assets/provider-icons/manifest.ts`; `PROVENANCE.md` is generated
-  from it by `bun scripts/gen-icon-provenance.ts`, and `test/provider-icon-manifest.test.ts` catches drift.
+- **Single source of truth for contracts:** `@usagii/shared` (`packages/shared/`) defines the versioned IPC protocol, Zod payload schemas, auth route unions, and theme tokens shared by the engine and UI.
+- **Enforcing security boundary:** The Rust host validates frame envelopes (`src-tauri/src/protocol.rs`) and blocks forbidden WebView message types; the Bun engine strictly validates every payload through `decodeMessage` before any handler runs.
+- **Locked auth boundary:** Consumer subscriptions stay inside official installed vendor CLIs (`OfficialBinaryRoute`). Direct API keys enter via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), cross a zeroized one-shot binary pipe, and are stored in the OS keychain (`DirectApiKeyRoute`). Secrets never enter standard IPC frames, SQLite, or logs.
 
-## src-tauri
+---
 
-- `src/lib.rs`: module list and `run()` (Tauri builder, plugins, managed state, command registration).
-- `src/setup.rs`: the Tauri setup hook; a step that must run first at boot goes at its top.
-- `src/engine_boot.rs`: engine launch, watchdog, link status and the window reveal gate.
-- `src/window_events.rs`, `src/tray.rs`: window events, show/hide and close to tray; tray icon and Quit.
-- `src/commands/`: Tauri commands by area (`engine`, `secrets`, `window`, `system`, `preview`, `tabs`, `tab_nav`, `tab_tools`) and the main-window checks.
-- `src/preview_runtime.rs`, `src/preview_ipc.rs`: state and helpers shared by the preview and tab commands; their DTOs.
-- `src/native_key_prompt.rs`: Win32 masked credential prompt (`CredUIPromptForWindowsCredentialsW`) and zeroized one-shot binary private pipe submission.
-- `src/protocol.rs`: envelope, version and type validation of engine pipe frames.
-- `tauri.conf.json`: app config (devUrl, frontendDist, NSIS bundle).
-- `capabilities/default.json`: permissions for the `main` window only.
+## Project Structure
 
-## Root config
+All packages and modules in this repository follow this layout:
 
-- `package.json`: workspaces and scripts (`lint`, `typecheck`, `test`, `tauri`).
-- `tsconfig.base.json` + `tsconfig.json`: strict base and project references for `tsc -b`.
-- `biome.json`: lint and format for TS, JSON and CSS.
-- `bunfig.toml`: `bun test` coverage threshold (70%).
+```text
+usagii/
+├── .github/
+│   ├── ISSUE_TEMPLATE/                  # Bug report & feature request forms
+│   ├── PULL_REQUEST_TEMPLATE.md         # PR checklist (verify, changelog, boundaries)
+│   └── workflows/                       # CI, draft CI, and signed release pipelines
+├── docs/                                # User guides, design system, spikes & specs
+│   ├── GETTING_STARTED.md               # Prerequisites, isolated dev & build guide
+│   ├── HARNESSES_AND_PROVIDERS.md       # 43 CLI harnesses, auth boundary & cache policies
+│   ├── WORKSPACE_AND_WORKFLOWS.md       # Handoffs, Automations, profiles, hooks & rewind
+│   ├── DESIGN_SYSTEM.md                 # Tokens, radii, motion curves & WCAG AA rules
+│   ├── PRIMITIVES.md                    # Living catalog of primitives, registries & services
+│   ├── COMPONENT_LIBRARY.md             # Component workbench & "Use This, Not That" rules
+│   ├── RELEASING.md                     # Changelog format, signing key & tag workflow
+│   ├── assets/                          # Theme-adaptive SVGs & benchmark charts
+│   ├── design/                          # VS Code theme mapping & design approvals
+│   ├── specs/                           # Feature specifications
+│   └── spikes/                          # Technical spike verdicts (abort, PTY, preview)
+├── packages/                            # Bun workspaces (TypeScript)
+│   ├── shared/                          # @usagii/shared — protocol, Zod schemas & tokens
+│   │   ├── src/
+│   │   │   ├── protocol.ts              # Versioned IPC envelope & decodeMessage/encodeMessage
+│   │   │   ├── generative-ui.ts         # 6-macro GenUI schemas, RFC 6902 patches & ui://
+│   │   │   ├── theme-tokens.ts          # Built-in --ura-* semantic token maps
+│   │   │   ├── contrast.ts              # Pure WCAG 2.1 AA contrast evaluator
+│   │   │   ├── worktree-path.ts         # Worktree-relative path validation
+│   │   │   ├── usage.ts                 # Usage meter order/visibility schemas
+│   │   │   ├── ahp/                     # Agent Hook Protocol shared schemas
+│   │   │   └── app/                     # Shared app & project config schemas
+│   │   ├── fixtures/                    # Cross-language TS/Rust protocol compat fixtures
+│   │   └── test/                        # Schema, fixture & contrast unit tests
+│   ├── engine/                          # @usagii/engine — per-user Bun engine sidecar
+│   │   ├── src/
+│   │   │   ├── acp/                     # Agent Client Protocol transport & framing
+│   │   │   ├── adapters/                # Harness adapters (acp/, openrouter/, fake/)
+│   │   │   ├── ahp/                     # Universal Agent Hook Protocol runner
+│   │   │   ├── automations/             # Triggers, schedules, targets & approval flow
+│   │   │   ├── blobs/                   # Content-addressed disk image & output blobs
+│   │   │   ├── browser/                 # Browser preview coordination & takeover
+│   │   │   ├── cache/                   # 20 provider prompt-cache governance policies
+│   │   │   ├── checkpoints/             # Git worktree checkpoints & /rewind
+│   │   │   ├── context/                 # Summary handoff compiler, delta reads & compactor
+│   │   │   ├── db/                      # Serialized SQLite WAL worker, stores & migrations/
+│   │   │   ├── genui/                   # Single-model Generative UI compiler & stream parser
+│   │   │   ├── git/                     # Diff, log, blame, hunk apply & worktrees
+│   │   │   ├── import/                  # Chat importers for 8 coding tools
+│   │   │   ├── ipc/                     # NDJSON named-pipe server & binary private-key pipe
+│   │   │   ├── mcp/                     # MCP server lifecycle & config bridge
+│   │   │   ├── orchestrator/            # Parallel subagent runner & file-claim locks
+│   │   │   ├── profiles/                # Isolated workspace profiles & sharing rules
+│   │   │   ├── providers/               # Provider config, multi-harness bindings & probing
+│   │   │   ├── pty/                     # ConPTY / terminal session management
+│   │   │   ├── search/                  # Multilingual (EN/JA/ZH) external-content FTS5
+│   │   │   ├── security/                # Env allowlists & path containment guards
+│   │   │   ├── skills/                  # Built-in & workspace SKILL.md discovery
+│   │   │   ├── theme/                   # VS Code JSONC theme parser & scope resolver
+│   │   │   ├── turns/                   # Durable chat orchestrator & display batching
+│   │   │   └── wsl/                     # WSL2 distro harness discovery & execution
+│   │   └── test/                        # Engine unit & *.integration.test.ts suites
+│   └── ui/                              # @usagii/ui — Solid 2.0 shell (Vite :1420)
+│       ├── src/
+│       │   ├── primitives/              # Domain-free layout hosts, controls & motion (0 feature imports)
+│       │   ├── registries/              # Typed slot registries (panes, modals, settings, commands)
+│       │   ├── features/                # Domain modules mounted strictly inside registry slots
+│       │   │   ├── automations/         # Automations drawer, builder & approval cards
+│       │   │   ├── browser/             # Native WebView2 browser pane & annotation overlay
+│       │   │   ├── chat/                # Timeline, thinking/tool blocks & recaps
+│       │   │   ├── composer/            # Input, mentions, attachments, effort & handoff toggle
+│       │   │   ├── diff/                # Git diff viewer & hunk actions
+│       │   │   ├── explorer/            # Project file tree & file preview
+│       │   │   ├── genui/               # Interactive Generative UI renderers
+│       │   │   ├── subagents/           # Parallel subagent timeline & status
+│       │   │   └── terminal/            # Docked & split terminal panes
+│       │   ├── components/              # AppShell, chat chrome & shell wiring
+│       │   ├── pages/                   # Workspace views & grouped settings/ pages
+│       │   ├── lib/                     # Engine IPC client, sessions, markdown & sync-signal
+│       │   ├── i18n/                    # 4-locale catalog (en, ja, zh-Hans, zh-Hant)
+│       │   ├── styles/                  # Design tokens (tokens.css) & layered stylesheets
+│       │   ├── assets/                  # Bundled provider/harness SVGs & provenance manifest
+│       │   └── dev/                     # Development-only ?dev=kit component workbench
+│       └── test/                        # Isolated happy-dom UI & logic tests
+├── src-tauri/                           # Tauri v2 Rust desktop host (built with Cargo)
+│   ├── src/
+│   │   ├── lib.rs                       # Tauri builder, plugins, state & command registration
+│   │   ├── setup.rs                     # Boot sequence & early initialization hooks
+│   │   ├── engine_boot.rs               # Engine sidecar launch, watchdog & window reveal gate
+│   │   ├── protocol.rs                  # Envelope, version & forbidden-type IPC validation
+│   │   ├── native_key_prompt.rs         # Win32 masked credential dialog & zeroized key pipe
+│   │   ├── attachment_picker.rs         # Handle-bound, single-use native image picker
+│   │   ├── preview*.rs                  # Isolated WebView2 browser panes, screencast & cutouts
+│   │   ├── window_events.rs             # Window lifecycle, tray hide & close behavior
+│   │   ├── tray.rs                      # System tray icon & menu
+│   │   ├── updater.rs                   # Signed in-app update verification & installation
+│   │   ├── commands/                    # Tauri invoke commands grouped by area
+│   │   ├── platform/                    # OS-specific helpers
+│   │   └── secrets/                     # OS keychain integration
+│   ├── capabilities/                    # Strict main-window-only Tauri permissions
+│   └── tauri.conf.json                  # App identity, CSP, devUrl & NSIS bundle config
+├── scripts/                             # Build, verification, perf & release scripts
+├── tests/                               # Repo-level architecture & token guardrail tests
+├── AGENTS.md                            # Non-negotiable engineering rules for AI & humans
+├── ARCHITECTURE.md                      # This file
+├── CHANGELOG.md                         # User-facing release notes (rendered in-app & GitHub)
+├── CLAUDE.md                            # Pointer to AGENTS.md for Claude Code
+├── CONTRIBUTING.md                      # Setup, verification & PR workflow
+├── DESIGN.md                            # Entry point to docs/DESIGN_SYSTEM.md
+├── PRODUCT.md                           # Product scope, principles & platform constraints
+├── README.md                            # Project overview, benchmarks & quick start
+├── SECURITY.md                          # Vulnerability reporting & security boundaries
+├── THIRD_PARTY_NOTICES.md               # Third-party license attributions
+└── TRADEMARKS.md                        # Usagii trademark & vendor brand policy
+```
+
+---
+
+## Top-Level Folders
+
+- `docs/`: User guides (`GETTING_STARTED.md`, `HARNESSES_AND_PROVIDERS.md`, `WORKSPACE_AND_WORKFLOWS.md`), design system (`DESIGN_SYSTEM.md`), living contracts (`PRIMITIVES.md`, `COMPONENT_LIBRARY.md`), release process (`RELEASING.md`), feature specs (`docs/specs/`), and technical spike verdicts (`docs/spikes/`).
+- `packages/`: Bun TypeScript workspaces matching the glob `packages/*` (`packages/shared/`, `packages/engine/`, `packages/ui/`).
+- `scripts/`: Verification gates (`check-ui-tokens.ts`, `check-motion-boundaries.ts`, `check-file-sizes.ts`, `check-boundaries.ts`, `verify-changed.ts`), isolated dev runner (`tauri-dev-isolated.ts`), sidecar packaging (`build-engine.ts`), benchmarks (`perf-check.ts`), and version bumping (`version.ts`).
+- `src-tauri/`: Tauri v2 Rust desktop host crate. Not a Bun workspace; built and tested with Cargo.
+- `tests/`: Repository-level guardrail tests, including `tests/architecture.test.ts` (enforces this map) and `tests/check-ui-tokens.test.ts`.
+
+---
+
+## Workspace Packages
+
+### `packages/shared/` (`@usagii/shared`)
+
+Versioned IPC protocol, Zod schemas, and pure helpers shared by `@usagii/engine` and `@usagii/ui` (ES2022/ES2023 target for WebView2 compatibility):
+
+- **Protocol & validation:** `src/protocol.ts` (`PROTOCOL_VERSION`, `decodeMessage`, `encodeMessage`), `src/errors.ts` (`ProtocolError`), `src/worktree-path.ts` (`hasWorktreeRelativeShape`), and cross-language compatibility fixtures in `fixtures/protocol-v1.json` and `fixtures/request-payloads-v1.jsonl`.
+- **Auth & domain schemas:** Disjoint `OfficialBinaryRoute` vs. `DirectApiKeyRoute`, `MOD_API_VERSION = 1`, provider multi-harness bindings (`providerBindingsOf`), `src/generative-ui.ts` (6-macro GenUI schemas, RFC 6902 patches, `ui://` MCP UI resources), and `src/usage.ts` (usage meter layout).
+- **Theme & contrast:** `src/theme-tokens.ts` (`--ura-*` semantic token maps with locked safety tokens) and `src/contrast.ts` (pure WCAG 2.1 AA contrast evaluator).
+
+### `packages/engine/` (`@usagii/engine`)
+
+Per-user local Bun engine compiled into the Tauri sidecar (ES2026 / Bun target):
+
+- **Durable chat & handoffs:** `src/turns/durable-chat.ts` orchestrates turns and streaming; `src/context/` compiles zero-LLM-cost `Summary` snapshots (capped ~16 KB), delta file reads, passing-log collapse, and background compaction; `src/cache/` applies 20 provider prompt-cache policies.
+- **Persistence & search:** `src/db/` runs a serialized SQLite WAL worker with schema migrations (`src/db/migrations/`), event journaling, and per-domain stores; `src/search/` provides pretokenized multilingual (`en`, `ja`, `zh-Hans`, `zh-Hant`) FTS5 search; `src/blobs/` stores content-addressed images and large tool outputs (>16 KiB) on disk.
+- **Harnesses, providers & WSL2:** `src/acp/` and `src/adapters/` run 43 built-in coding CLIs plus custom ACP binaries and direct API/local endpoints; `src/providers/` manages multi-harness bindings and model probing; `src/wsl/` discovers and executes Linux CLIs inside WSL2 distros.
+- **Automations, hooks & subagents:** `src/automations/` evaluates schedule, Git, session, and tool triggers with inline user approval; `src/ahp/` runs universal hooks across every CLI; `src/orchestrator/` runs concurrent subagents with file-claim locks.
+- **Workspace tools:** `src/git/`, `src/checkpoints/` (`/rewind`), `src/pty/`, `src/import/` (8 coding tools), `src/profiles/` (isolated workspaces), `src/genui/` (single-model Generative UI), `src/mcp/`, `src/skills/`, and `src/theme/` (VS Code JSONC theme import).
+
+### `packages/ui/` (`@usagii/ui`)
+
+Solid 2.0 desktop shell served by Vite on port `1420` (ES2022/ES2023 target):
+
+- **Strict 3-layer UI architecture:**
+  1. `src/primitives/` — Domain-free layout hosts (`WorkspaceShell`, `RightSplitHost`, `BottomDrawerHost`, `PaneTabBar`, `ActivityRail`, `SecondaryDrawerHost`, `ModalHost`, `GlassPopover`, `InlineBlockHost`, `SmartScrollArea`, `ReorderList`) and `primitives/motion/` (the sole home of `motion` imports). Zero imports from `features/*` or domain schemas.
+  2. `src/registries/` — Reactive slot registries (`rightPaneRegistry`, `bottomPaneRegistry`, `modalRegistry`, `settingsRegistry`, `slashCommandRegistry`, `mentionRegistry`, `inlineBlockRegistry`, `usageMeterRegistry`, `appHotkeys`).
+  3. `src/features/` — Domain modules mounted strictly inside registry slots; features may import other features only through their `index.ts` (`bun run check:boundaries`).
+- **Pages & localization:** `src/pages/` hosts workspace views and the grouped Settings hub (`App`, `Workspace`, `AI`, `Extensions`, `System`); `src/i18n/` provides 4 locales (`en`, `ja`, `zh-Hans`, `zh-Hant`).
+- **Icon provenance:** `src/assets/provider-icons/manifest.ts` drives both `provider-icon-catalog.ts` and `harness-icon-catalog.ts`, with `PROVENANCE.md` generated by `bun scripts/gen-icon-provenance.ts`.
+
+---
+
+## Desktop Host (`src-tauri/`)
+
+- **Boot & lifecycle:** `src/lib.rs`, `src/setup.rs`, `src/engine_boot.rs` (sidecar launch, watchdog, window reveal gate), `src/window_events.rs`, `src/tray.rs`, and `src/updater.rs`.
+- **IPC & commands:** `src/protocol.rs` (envelope validation) and `src/commands/` (`engine`, `secrets`, `window`, `system`, `preview`, `tabs`, `tab_nav`, `tab_tools`).
+- **Native WebView2 browser panes:** `src/preview*.rs` and `src/webview2_bridge.rs` coordinate isolated browser panes with `<ModalHost />` (off-screen parking + live screencast) and `<GlassPopover />` (`SetWindowRgn` cutouts).
+- **Credential & file safety:** `src/native_key_prompt.rs` (Win32 masked prompt + zeroized binary private-key pipe), `src/secrets/` (Windows Credential Manager), and `src/attachment_picker.rs` (handle-bound, single-use image reader; no general `fs:` capability).
+- **Config:** `tauri.conf.json` (CSP, `devUrl`, `frontendDist`, NSIS installer) and `capabilities/default.json` (permissions scoped to the `main` window only).
+
+---
+
+## Root Config
+
+- `package.json`: Bun workspaces (`packages/*`) and verification, dev, test, and release scripts.
+- `tsconfig.base.json` + `tsconfig.json`: Strict TypeScript project references for incremental `tsc -b`.
+- `biome.json` + `oxlint.config.ts`: Formatting, lint rules, and type-aware linting (`@shadcn/lint`, `eslint-plugin-solid`).
+- `knip.jsonc` + `.knip-suppressions.json`: Dead-code detection (`bun run check:dead-code`).
+- `bunfig.toml` + `bunfig.integration.toml`: Default test suite config (70% coverage threshold) and serial isolated integration test config.

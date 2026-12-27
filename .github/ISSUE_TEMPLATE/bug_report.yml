@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a crash, regression, or unexpected behavior in Usagii.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! For security vulnerabilities, please use [GitHub Security Advisories](https://github.com/Small-Usagi/usagii/security/advisories/new) instead of a public issue.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce this reliably?
+      placeholder: |
+        1. Open Usagii and start a session with...
+        2. Switch harness / run command...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Usagii version
+      description: Check Settings > About (e.g., 0.1.0-beta.3 or commit SHA).
+      placeholder: "0.1.0-beta.3"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Windows version, WSL2 distro (if used), and coding CLI / provider involved.
+      placeholder: "Windows 11 24H2, Claude Code / Codex, WSL2 Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots, or additional context
+      description: Paste any relevant error messages (please redact any personal paths or secrets).
+    validations:
+      required: false

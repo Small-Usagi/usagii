@@ -18,7 +18,9 @@ Welcome to the Usagii documentation hub. These guides cover setup, daily workflo
 
 | Document | Description |
 | :--- | :--- |
-| [**Repository Architecture**](../ARCHITECTURE.md) | Top-level folder map, workspace packages (`@usagii/shared`, `@usagii/engine`, `@usagii/ui`), Rust host (`src-tauri/`), and provider/IPC wiring |
+| [**Repository Architecture**](../ARCHITECTURE.md) | System overview, project structure tree, workspace packages (`@usagii/shared`, `@usagii/engine`, `@usagii/ui`), and Rust host (`src-tauri/`) |
+| [**Agent & Engineering Rules**](../AGENTS.md) | Non-negotiable UI/systems invariants, verification loop, Solid 2.0 rules, and branching/release policy |
+| [**Product Specification**](../PRODUCT.md) | Platform scope, target users, product principles, Settings inventory, and accessibility commitments |
 | [**Core Elements & Primitives Catalog**](PRIMITIVES.md) | Authoritative contracts, invariants, and consumers for shared protocol schemas, UI layout primitives, typed registries, and core engine services |
 | [**Component Library & Drift Audit**](COMPONENT_LIBRARY.md) | Categorized reference of all primitives, controls, layout hosts, registries, chat inline blocks, and GenUI macros, with "Use This, Not That" rules and the live `?dev=kit` workbench |
 | [**Design System**](DESIGN_SYSTEM.md) | Usagi Alabaster & Honey palette, typography, 4px grid, concentric 4-step (+ pill) radius grammar, component specifications, hybrid motion system, and WCAG 2.1 AA contrast guardrails |
