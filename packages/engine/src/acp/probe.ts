@@ -343,7 +343,7 @@ export async function probeInstalledHarnesses(
           ? async () => true
           : async (path: string, args: readonly string[], isCertifiable: boolean) => {
               const res = await cachedAcpHandshake(path, args, handshake, !isCertifiable);
-              acpAnswer = res.answer;
+              acpAnswer = res.answer ?? acpAnswer;
               return res.ok;
             });
       let resolvedPath = registry.installedCopy(manifest.harnessId)?.binaryPath ?? null;
