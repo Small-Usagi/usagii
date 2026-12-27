@@ -9458,7 +9458,9 @@ export class DurableChatService implements ContextChatDelegate {
         }
       }
     }
-    if (route === 'acp') {
+    // A harness that takes no session MCP servers may refuse the whole session over one.
+    const takesMcp = !launch || harnessSupportsMcpTools(launch.manifest);
+    if (route === 'acp' && takesMcp) {
       const mcpState = await this.worker
         .extensibilityOp<{ readonly mcpServers: readonly McpServerRecord[] }>('listAll')
         .catch(() => ({ mcpServers: [] as readonly McpServerRecord[] }));
@@ -9476,9 +9478,9 @@ export class DurableChatService implements ContextChatDelegate {
       wslEngine: launch?.wsl?.engine,
     });
     // Usagii's tools reach a harness as this program, which not every WSL distro can start.
-    const toolsReachable = !distro || Boolean(launch?.wsl?.engine);
+    const toolsReachable = takesMcp && (!distro || Boolean(launch?.wsl?.engine));
     const subagentGate =
-      route === 'acp' && bridgeAvailable
+      route === 'acp' && bridgeAvailable && takesMcp
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
@@ -9933,7 +9935,7 @@ export class DurableChatService implements ContextChatDelegate {
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
-        pipeName: this.subagentBridgePipeName,
+        pipeName: input.subagentGate && this.subagentBridgePipeName,
         distro: input.distro,
         wslEngine,
         base: input.mcpServers ?? [],

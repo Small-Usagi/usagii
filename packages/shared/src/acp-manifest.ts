@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
+import { JOUZU_MANIFEST } from './jouzu-manifest';
 import {
   harnessCliArgsSchema,
   harnessModelSchema,
@@ -36,8 +37,8 @@ export const harnessCapabilitiesSchema = z.strictObject({
   /**
    * Whether the harness loads session `mcpServers` (ACP `session/new` / `session/load` /
    * `session/resume`) and exposes their tools to the model. Absent = `true` (every ACP harness
-   * accepts session MCP servers); set `false` only for a harness known to ignore them, so GenUI
-   * `guided-tools` turns degrade to `frontier-spec` instead of advertising unreachable tools.
+   * accepts session MCP servers); set `false` only for a harness known to ignore or refuse them: it
+   * is sent none, and GenUI `guided-tools` turns degrade to `frontier-spec`.
    */
   mcpTools: z.boolean().optional(),
   /** Whether the harness advertised `agentCapabilities.mcpCapabilities.http: true` on `initialize`. */
@@ -361,6 +362,7 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'poolside',
   'vtcode',
   'stakpak',
+  'jouzu',
 ]);
 
 const GLM_RECIPE: EndpointRecipe = {
@@ -2290,4 +2292,5 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
     },
   }),
+  harnessManifestSchema.parse(JOUZU_MANIFEST),
 ];

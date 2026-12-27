@@ -3,6 +3,15 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### New
+
+- **Jouzu.** Install and chat with Shisa AI's coding agent. It never asks before it acts, so it needs full access.
+- **Nine more providers.** Add a key for Shisa AI, NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy or
+  Entrim.
+- **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
+
 ## 0.1.0-beta.2 - 2026-12-26
 
 ### New

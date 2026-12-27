@@ -86,6 +86,7 @@ const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
     ...privateHome(place),
     PI_CODING_AGENT_DIR: place.join(place.dir, 'omp'),
   }),
+  jouzu: (place) => ({ ...privateHome(place), JOUZU_HOME: place.join(place.dir, 'jouzu') }),
   cline: (place) => ({
     ...privateHome(place),
     CLINE_DIR: place.join(place.dir, 'cline'),

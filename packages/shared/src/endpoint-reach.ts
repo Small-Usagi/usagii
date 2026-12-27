@@ -19,6 +19,11 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'kimi-coding',
   'minimax',
   'alibaba',
+  'bynara',
+  'apmix',
+  'deeprelay',
+  'unorouter',
+  'anyrouter',
   'ollama',
   'lmstudio',
 ]);

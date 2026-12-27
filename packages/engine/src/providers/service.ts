@@ -139,6 +139,7 @@ const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapt
   poolside: 'acp',
   vtcode: 'acp',
   stakpak: 'acp',
+  jouzu: 'acp',
 };
 
 export interface ProviderTestFetchResponse {
