@@ -130,9 +130,17 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
     }
   };
 
+  const todayIso = (): string => {
+    const now = new Date();
+    return formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+  };
+
+  const todayDisabled = (): boolean => props.min !== undefined && todayIso() < props.min;
+
   const selectToday = (): void => {
     const now = new Date();
     const iso = formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+    if (props.min !== undefined && iso < props.min) return;
     setViewYear(now.getFullYear());
     setViewMonth(now.getMonth());
     props.onChange(iso);
@@ -227,7 +235,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
         </div>
 
         <div class="ura-cal-foot">
-          <Button size="xs" variant="ghost" onClick={selectToday}>
+          <Button size="xs" variant="ghost" disabled={todayDisabled()} onClick={selectToday}>
             {t('primitive.date.today')}
           </Button>
           <Button size="xs" variant="ghost" onClick={() => setOpen(false)}>

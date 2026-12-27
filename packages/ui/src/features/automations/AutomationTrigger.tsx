@@ -121,7 +121,13 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                 }))}
                 value={props.form.unit}
                 onChange={(unit) =>
-                  patch({ unit, every: Math.max(lowest(unit), props.form.every) })
+                  patch({
+                    unit,
+                    every: Math.min(
+                      unit === 'minutes' ? 1_440 : 720,
+                      Math.max(lowest(unit), props.form.every),
+                    ),
+                  })
                 }
               />
             </Match>

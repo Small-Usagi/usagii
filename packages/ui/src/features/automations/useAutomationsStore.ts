@@ -191,6 +191,7 @@ export function createAutomationsStore(rpc: AppRpc) {
             : current,
         );
         forget(id);
+        if (openKey() === id) setOpenKey(null);
       }),
     setPaused: (paused: boolean): Promise<string | null> =>
       attempt(async () => {
