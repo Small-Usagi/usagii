@@ -1,15 +1,12 @@
-import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import {
   type AutomationConditions,
   type AutomationRuleDraft,
-  type AutomationRun,
   type AutomationSchedule,
   automationRuleDraftSchema,
   checkSchedule,
   compileScheduleToCron,
   nextRunsOf,
-  type ProjectRecord,
 } from '@usagii/shared';
 import { attachAutomations, quotaRemaining } from '../src/app/automations';
 import { AppRouter } from '../src/app/router';
@@ -17,46 +14,19 @@ import {
   AutomationExecutor,
   type AutomationExecutorDeps,
   type ExecutionInput,
-  type ExecutionResult,
 } from '../src/automations/automation-executor';
 import { type ConditionFacts, evaluateConditions } from '../src/automations/condition-evaluator';
-import type { ScheduleClock } from '../src/automations/schedule-runner';
-import { AutomationService, type AutomationServiceDeps } from '../src/automations/service';
+import type { AutomationService } from '../src/automations/service';
 import { fillCommand, fillPrompt } from '../src/automations/template';
-import { createAutomationStore } from '../src/db/automation-store';
-import { runMigrations } from '../src/db/migrations';
-import { MIGRATIONS } from '../src/db/migrations/index';
-import type { DurableChatLifecycle } from '../src/turns/durable-chat';
+import type { DurableChatLifecycle } from '../src/turns/lifecycle';
+import { draft, NOW, PROJECT, setup } from './helpers/automations';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const NOW = Date.UTC(2026, 0, 20, 12, 0);
 
 const iso = (runs: readonly number[]) => runs.map((run) => new Date(run).toISOString());
 const next = (schedule: AutomationSchedule, count: number, after = NOW, timezone = 'UTC') =>
   iso(nextRunsOf(schedule, timezone, count, after));
-
-function draft(patch: Partial<AutomationRuleDraft> = {}): AutomationRuleDraft {
-  return {
-    name: 'Nightly check',
-    enabled: true,
-    projectId: null,
-    trigger: {
-      kind: 'schedule',
-      timezone: 'UTC',
-      schedule: { type: 'interval', every: 1, unit: 'hours' },
-    },
-    conditions: { matchMode: 'all', predicates: [] },
-    action: {
-      type: 'prompt',
-      prompt: 'Look around.',
-      executionMode: 'new_thread',
-      sandboxPolicy: 'read-only',
-    },
-    concurrencyPolicy: 'skip',
-    ...patch,
-  };
-}
 
 describe('schedules', () => {
   test('compile to five-field cron', () => {
@@ -202,7 +172,7 @@ describe('conditions', () => {
     projectName: 'Usagii',
     branch: 'feat/automations',
     dirty: true,
-    toolName: 'fs_write',
+    toolNames: ['Write file', 'fs_write'],
     files: ['packages/ui/src/a.tsx'],
     quotaRemainingPct: () => 40,
   };
@@ -304,100 +274,6 @@ describe('templates', () => {
     );
   });
 });
-
-function fakeClock(start = NOW) {
-  let now = start;
-  const timers = new Set<{ readonly at: number; readonly run: () => void }>();
-  const clock: ScheduleClock = {
-    now: () => now,
-    after(ms, run) {
-      const timer = { at: now + ms, run };
-      timers.add(timer);
-      return () => timers.delete(timer);
-    },
-    random: () => 0.5,
-  };
-  return {
-    clock,
-    timers,
-    /** The computer was off: time moves, no timer runs. */
-    jump(ms: number) {
-      now += ms;
-    },
-    async advance(ms: number) {
-      const end = now + ms;
-      for (;;) {
-        const due = [...timers].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0];
-        if (!due) break;
-        timers.delete(due);
-        now = Math.max(now, due.at);
-        due.run();
-        await Bun.sleep(0);
-      }
-      now = end;
-      await Bun.sleep(0);
-    },
-  };
-}
-
-const PROJECT: ProjectRecord = {
-  projectId: 'p1',
-  name: 'Usagii',
-  rootPath: 'C:\\work\\usagii',
-  envKind: 'windows',
-  distro: null,
-  defaultBranch: 'main',
-  createdAt: 1,
-  updatedAt: 1,
-};
-
-function setup(patch: Partial<AutomationServiceDeps> = {}) {
-  const time = fakeClock();
-  const db = new Database(':memory:');
-  runMigrations(db, MIGRATIONS);
-  const store = createAutomationStore(db, time.clock.now);
-  const started: (ExecutionInput & { finish(result?: Partial<ExecutionResult>): void })[] = [];
-  const events: AutomationRun[] = [];
-  let paused = false;
-  const deps: AutomationServiceDeps = {
-    worker: {
-      automationOp: async <T>(method: string, input?: unknown) =>
-        (store as unknown as Record<string, (input: unknown) => T>)[method]?.(input) as T,
-    },
-    clock: time.clock,
-    executor: {
-      execute: (input) =>
-        new Promise((resolve) => {
-          const finish = (result: Partial<ExecutionResult> = {}) =>
-            resolve({ status: 'succeeded', reason: null, output: null, ...result });
-          input.signal.addEventListener('abort', () => finish({ status: 'cancelled' }));
-          started.push({ ...input, finish });
-        }),
-    },
-    activeTurns: () => 0,
-    quotaRemainingPct: async () => () => null,
-    project: async () => PROJECT,
-    repository: async () => ({ branch: 'main', headSha: 'abc', files: [] }),
-    threadTitle: async () => 'A chat',
-    paused: {
-      get: async () => paused,
-      set: async (value) => {
-        paused = value;
-      },
-    },
-    devInstance: false,
-    onChanged: () => undefined,
-    onRun: (run) => events.push(run),
-    ...patch,
-  };
-  /** A new process on the same database. */
-  const boot = async () => {
-    const service = new AutomationService(deps);
-    await service.start();
-    return service;
-  };
-  return { time, store, started, events, boot };
-}
 
 const statuses = async (service: AutomationService, id: string) =>
   (await service.listRuns(id, 100)).map(({ status, reason }) =>

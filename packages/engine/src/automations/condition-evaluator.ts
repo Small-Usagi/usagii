@@ -11,7 +11,8 @@ export interface ConditionFacts {
   readonly branch?: string;
   readonly dirty?: boolean;
   readonly harnessId?: string;
-  readonly toolName?: string;
+  /** Every name the tool goes by. */
+  readonly toolNames?: readonly string[];
   readonly files?: readonly string[];
   /** Lowest remaining percentage in the readings already held, or null when there is none. Never asks a vendor. */
   readonly quotaRemainingPct: (accountId?: string) => number | null;
@@ -39,6 +40,13 @@ function known<T>(fact: T | undefined, note: string, test: (value: T) => boolean
   return fact === undefined ? { passed: false, note } : { passed: test(fact) };
 }
 
+/** `matcher` holds names or globs separated by `|`. */
+export function matchesTool(matcher: string, names: readonly string[]): boolean {
+  return matcher
+    .split('|')
+    .some((glob) => names.some((name) => matchesToolGlob(glob.trim(), name)));
+}
+
 function check(predicate: AutomationPredicate, facts: ConditionFacts): Verdict {
   switch (predicate.type) {
     case 'project_name':
@@ -56,9 +64,7 @@ function check(predicate: AutomationPredicate, facts: ConditionFacts): Verdict {
     case 'harness_id':
       return known(facts.harnessId, 'no_harness', (id) => id === predicate.value);
     case 'tool_name':
-      return known(facts.toolName, 'no_tool', (tool) =>
-        predicate.value.split('|').some((glob) => matchesToolGlob(glob.trim(), tool)),
-      );
+      return known(facts.toolNames, 'no_tool', (names) => matchesTool(predicate.value, names));
     case 'modified_files_glob':
       return known(facts.files, 'no_repository', (files) =>
         files.some((file) => matchesPathGlob(predicate.value, file)),

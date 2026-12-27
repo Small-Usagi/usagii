@@ -11,7 +11,8 @@ import {
 import type { AutoVerifyExec } from '../orchestrator/auto-verify';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import type { PsychoscriptVm } from '../script/vm';
-import type { DurableChatLifecycle, DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableChatLifecycle } from '../turns/lifecycle';
 import type { WorkspaceInboundMessage } from '../workspace/service';
 import { classifyPath } from '../wsl/paths';
 import { fillCommand, fillPrompt, type TemplateValues } from './template';
@@ -189,6 +190,8 @@ export class AutomationExecutor {
           ...(action.modelId ? { modelId: action.modelId } : {}),
           permission: PERMISSIONS[action.sandboxPolicy],
           sandboxPolicy: action.sandboxPolicy,
+          // Waits for the turn that is running now.
+          ...(action.executionMode === 'active_thread' ? { queueMode: 'queue' as const } : {}),
         },
       });
       const accepted = expectReply(sent, 'thread.accepted');
@@ -201,7 +204,7 @@ export class AutomationExecutor {
 
   private watchTurn(
     threadId: string,
-    { signal, onWaiting }: ExecutionInput,
+    { signal, onWaiting, activeThreadId }: ExecutionInput,
   ): {
     readonly done: Promise<ExecutionResult>;
     markSent(acceptedTurnId?: string): void;
@@ -217,7 +220,7 @@ export class AutomationExecutor {
     const stopTurn = (): void => {
       if (!signal.aborted || stopping) return;
       if (!turnId) {
-        if (sent) resolve(CANCELLED);
+        if (sent || activeThreadId) resolve(CANCELLED);
         return;
       }
       stopping = true;
@@ -239,7 +242,8 @@ export class AutomationExecutor {
         stopTurn();
       },
       onTurnFinished: (thread, _turn, _status, reason) => {
-        if (thread !== threadId) return;
+        // Without `turnId` it is the turn this prompt waits for.
+        if (thread !== threadId || !turnId) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
           if (chat.isTurnActive(threadId)) return;

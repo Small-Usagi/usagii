@@ -45,7 +45,8 @@ export interface AutomationStore {
   }): boolean;
   beginRun(input: {
     readonly run: AutomationRun;
-    readonly policy: ConcurrencyPolicy;
+    /** `always`: several may run at once, for guards of parallel tool calls. */
+    readonly policy: ConcurrencyPolicy | 'always';
   }): BeginRunResult;
   putRun(input: AutomationRun): null;
   listRuns(input: { readonly automationId: string; readonly limit: number }): AutomationRun[];
@@ -228,7 +229,7 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
         }
         putRun({ ...run, status: 'running' });
         markStarted.run(run.automationId, run.startedAt);
-        return { decision: 'start', cancel: running };
+        return { decision: 'start', cancel: policy === 'cancel_previous' ? running : [] };
       })(),
 
     putRun,

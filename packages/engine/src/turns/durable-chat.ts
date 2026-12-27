@@ -295,6 +295,13 @@ import {
   createContextUsageRecorder,
 } from './context-events';
 import { DisplayController } from './display';
+import {
+  askGates,
+  checkToolCall,
+  type DurableChatLifecycle,
+  type GatedToolCall,
+  type ToolCallVerdict,
+} from './lifecycle';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
@@ -443,27 +450,6 @@ export class DurableChatError extends Error {
  * Best-effort lifecycle mirror (AHP arbitrator). Called synchronously; exceptions are swallowed
  * and never affect turn execution.
  */
-export interface DurableChatLifecycle {
-  onTurnStarted?(threadId: string, turnId: string): void;
-  /**
-   * Called after the canonical `finishTurn` (status and reason) is written, so the durable log
-   * always records why a turn ended before any mirror reports it.
-   */
-  onTurnFinished?(
-    threadId: string,
-    turnId: string,
-    status: 'completed' | 'stopped',
-    reason: 'completed' | 'requested' | 'interrupted' | 'adapter_failed',
-  ): void;
-  /** `title` is what the harness asks to do. */
-  onApprovalPending?(threadId: string, requestId: string, title: string): void;
-  onApprovalSettled?(threadId: string, requestId: string, decision: ApprovalDecision): void;
-  /** The agent asked the user something and waits for the answer. */
-  onQuestionPending?(threadId: string, question: string): void;
-  /** The project's checks failed after this turn and no automatic retry follows. */
-  onChecksFailed?(threadId: string, turnId: string): void;
-}
-
 export interface DurableChatOptions {
   readonly worker: SqliteWorkerClient;
   /**
@@ -1986,6 +1972,8 @@ export class DurableChatService implements ContextChatDelegate {
       },
       onCompactionState: (threadId, state, manual, summaryMd) => {
         this.emitCompactionState(threadId, state, manual, summaryMd);
+        if (state === 'running' && !summaryMd)
+          this.notifyLifecycle((l) => l.onCompacting?.(threadId));
       },
       getWorktreeRoot: async (tid) => {
         const binding = await this.worker
@@ -2855,9 +2843,7 @@ export class DurableChatService implements ContextChatDelegate {
    * rewritten) and the prompt to send (rewritten text plus host-attributed context blocks).
    * A blocking or failing-required hook rejects the send with `prompt_blocked` (fail closed).
    */
-  private async applyPromptHooks(
-    prompt: string,
-  ): Promise<{ readonly persisted: string; readonly effective: string }> {
+  private async applyPromptHooks(prompt: string, threadId: string) {
     let outcome: Awaited<ReturnType<ExtensionHost['onBeforePrompt']>>;
     try {
       outcome = await this.extensionHost.onBeforePrompt({ text: prompt });
@@ -2866,6 +2852,8 @@ export class DurableChatService implements ContextChatDelegate {
       throw err;
     }
     if (outcome.blocked) throw new DurableChatError('prompt_blocked');
+    const refused = await askGates(this.lifecycleObservers, { at: 'before_prompt', threadId });
+    if (refused) throw new DurableChatError('prompt_blocked', refused);
     if (outcome.context.length === 0) return { persisted: outcome.text, effective: outcome.text };
     const blocks = outcome.context.map(
       (b) => `[Extension context: ${b.label} (${b.sourcePluginId ?? 'extension'})]\n${b.text}`,
@@ -2873,43 +2861,8 @@ export class DurableChatService implements ContextChatDelegate {
     return { persisted: outcome.text, effective: `${outcome.text}\n\n${blocks.join('\n\n')}` };
   }
 
-  /**
-   * Runs extension `tool.call` hooks for a tool about to execute. Returns the (possibly rewritten)
-   * arguments, or a block decision. A failing required hook blocks (fail closed).
-   */
-  private async applyToolCallHooks(input: {
-    readonly callId: string;
-    readonly name: string;
-    readonly arguments: Record<string, unknown>;
-  }): Promise<
-    | {
-        readonly blocked: false;
-        readonly arguments: Record<string, unknown>;
-        /** True when at least one hook replaced the arguments. */
-        readonly rewritten: boolean;
-      }
-    | { readonly blocked: true; readonly reason: string; readonly answer?: string }
-  > {
-    try {
-      const outcome = await this.extensionHost.onBeforeToolCall(input);
-      if (outcome.blocked) {
-        return {
-          blocked: true,
-          reason: outcome.reason ?? 'blocked by extension',
-          ...(outcome.answer !== undefined ? { answer: outcome.answer } : {}),
-        };
-      }
-      return {
-        blocked: false,
-        arguments: outcome.payload.arguments,
-        rewritten: outcome.applied.length > 0,
-      };
-    } catch (err) {
-      if (err instanceof ExtensionHookError) {
-        return { blocked: true, reason: `required extension "${err.pluginId}" failed` };
-      }
-      throw err;
-    }
+  private applyToolCallHooks(threadId: string, call: GatedToolCall): Promise<ToolCallVerdict> {
+    return checkToolCall(this.extensionHost, this.lifecycleObservers, threadId, call);
   }
 
   /** Exposes the per-thread mid-stream `'steer'` / `'queue'` buffer. */
@@ -5280,6 +5233,7 @@ export class DurableChatService implements ContextChatDelegate {
             title: msg.payload.title,
             body: msg.payload.title,
           });
+          this.notifyLifecycle((l) => l.onThreadCreated?.(res.threadId));
         }
         return {
           v: PROTOCOL_VERSION,
@@ -5385,7 +5339,8 @@ export class DurableChatService implements ContextChatDelegate {
         if (queueMode && this.isTurnActive(threadId)) {
           // Steer notes are injected straight into the running turn, so hooks run now. Queued
           // follow-ups run hooks when they are dispatched as a fresh `thread.send`.
-          if (queueMode === 'steer') preHooked = await this.applyPromptHooks(msg.payload.prompt);
+          if (queueMode === 'steer')
+            preHooked = await this.applyPromptHooks(msg.payload.prompt, threadId);
         }
         if (admittedTurn?.stopRequested) {
           // Stopped while this send was resolving: a stop clears everything buffered behind it.
@@ -5404,7 +5359,7 @@ export class DurableChatService implements ContextChatDelegate {
             queueMode === 'steer' && admittedTurn && active !== admittedTurn ? 'queue' : queueMode;
           const bufferedPrompt =
             bufferedMode === 'steer'
-              ? (preHooked ?? (await this.applyPromptHooks(msg.payload.prompt))).effective
+              ? (preHooked ?? (await this.applyPromptHooks(msg.payload.prompt, threadId))).effective
               : msg.payload.prompt;
           const buffered = this.enqueueMidStreamTurn({
             id: msg.id,
@@ -5448,7 +5403,7 @@ export class DurableChatService implements ContextChatDelegate {
           // The admitted rewrite is what the journal recorded, so that is what launches. The hooks
           // still run again for their current authorization decision: one that now blocks or fails
           // closed refuses the retry (the turn stays open and retained), never a stale allow.
-          const current = await this.applyPromptHooks(msg.payload.prompt);
+          const current = await this.applyPromptHooks(msg.payload.prompt, threadId);
           // Extension context was never part of the journaled text: send the current hooks'
           // context (or none) after the admitted text, never the context captured at admission.
           const currentContext = current.effective.slice(current.persisted.length);
@@ -5457,7 +5412,7 @@ export class DurableChatService implements ContextChatDelegate {
             effective: `${retainedForReplay.hooked.persisted}${currentContext}`,
           };
         } else {
-          hooked = await this.applyPromptHooks(msg.payload.prompt);
+          hooked = await this.applyPromptHooks(msg.payload.prompt, threadId);
         }
         const prompt = hooked.persisted;
         const prepared = await this.prepareTurnLaunch({
@@ -5708,7 +5663,7 @@ export class DurableChatService implements ContextChatDelegate {
         }
         const retryHarnessId = meta.route === 'acp' ? meta.harnessId : null;
         // Policy may have changed since the original send: hooks re-run on retry too.
-        const retryHooked = await this.applyPromptHooks(meta.prompt);
+        const retryHooked = await this.applyPromptHooks(meta.prompt, threadId);
         const retryControls: TurnControls = chosen
           ? {
               modelId: chosen.modelId ?? null,
@@ -7394,7 +7349,7 @@ export class DurableChatService implements ContextChatDelegate {
     if (!this.browserAgent || !browser?.tools.has(input.tool)) {
       return refuse('browser_tool_disabled', `${input.tool} is not available for this turn.`);
     }
-    const hooked = await this.applyToolCallHooks({
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId: `mcp-${randomUUID()}`,
       name: input.tool,
       arguments: input.arguments,
@@ -7653,7 +7608,7 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
     const callId = `mcp-${randomUUID()}`;
-    const hooked = await this.applyToolCallHooks({
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId,
       name: input.tool,
       arguments: input.arguments,
@@ -9982,7 +9937,7 @@ export class DurableChatService implements ContextChatDelegate {
           policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
             .decision === 'deny' ||
           (
-            await this.applyToolCallHooks({
+            await this.applyToolCallHooks(input.threadId, {
               callId: `mcp-${randomUUID()}`,
               name: toolKey,
               arguments: args,
@@ -10088,7 +10043,7 @@ export class DurableChatService implements ContextChatDelegate {
       const interceptToolCall: NonNullable<AcpAdapterOptions['interceptToolCall']> = async (
         call,
       ) => {
-        const { blocked } = await this.applyToolCallHooks(call);
+        const { blocked } = await this.applyToolCallHooks(input.threadId, call);
         return { blocked };
       };
       // Runs once the receiving session is known. The journaled prompt keeps the full attachments.
@@ -10285,7 +10240,8 @@ export class DurableChatService implements ContextChatDelegate {
       turnAbort.abort();
       active.verifyAbort.abort();
     }
-    this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId));
+    const harnessId = input.launch?.manifest.harnessId;
+    this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId, harnessId));
 
     let flushSeq = 0;
     const queueFlush = (): Promise<void> => {
@@ -10777,7 +10733,7 @@ export class DurableChatService implements ContextChatDelegate {
                     } catch {
                       // Malformed arguments are left for the bridge to reject.
                     }
-                    const hooked = await this.applyToolCallHooks({
+                    const hooked = await this.applyToolCallHooks(input.threadId, {
                       callId,
                       name: toolName,
                       arguments: parsedArgs,
@@ -10869,6 +10825,8 @@ export class DurableChatService implements ContextChatDelegate {
           if (this.pendingAgentTitles.has(input.threadId)) {
             void this.forwardTitleToAgent(input.threadId, adapter);
           }
+          if (ev.kind === 'tool_call' || ev.kind === 'tool_call_update')
+            this.notifyLifecycle((l) => l.onToolActivity?.(input.threadId, ev));
           if (ev.kind === 'text' && ev.text.length > 0) {
             thinkSplitter.push(ev.text);
           } else if (ev.kind === 'thought' && ev.text.length > 0) {
@@ -11324,6 +11282,9 @@ export class DurableChatService implements ContextChatDelegate {
             .catch(() => undefined);
         }
 
+        if (endStatus === 'completed') {
+          await askGates(this.lifecycleObservers, { at: 'turn_stop', threadId: input.threadId });
+        }
         active.finished = true;
         const settleTeardown =
           adapterTeardown && verifierTeardown

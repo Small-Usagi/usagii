@@ -1,5 +1,5 @@
 import type { AccountUsage, NotificationEventId, NotificationSettings } from '@usagii/shared';
-import type { DurableChatLifecycle } from '../turns/durable-chat';
+import type { DurableChatLifecycle } from '../turns/lifecycle';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import type { HostBridge } from './host';
 import type { AppRouter } from './router';

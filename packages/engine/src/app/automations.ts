@@ -10,9 +10,12 @@ import { readEnvWithLegacy } from '../adapters/env-access';
 import { AutomationExecutor } from '../automations/automation-executor';
 import { systemClock } from '../automations/schedule-runner';
 import { AutomationService, type RepositoryState } from '../automations/service';
+import { AutomationTriggers } from '../automations/triggers';
+import type { WorktreeBinding } from '../db/acp-store';
 import { createProcessRunnerExec } from '../orchestrator/auto-verify';
 import { createPsychoscriptVm, type PsychoscriptVm } from '../script/vm';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { projectFolder } from './project-overrides';
 import type { AppRouter } from './router';
 
 /** The least any limit has left, or null when nothing is read. An account without limits can't run out. */
@@ -122,22 +125,67 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
       },
     },
     devInstance: readEnvWithLegacy('USAGII_DISABLE_AUTOMATIONS') === '1',
-    onChanged: (list) => router.emit('automations.changed', list),
+    onChanged: (list) => {
+      router.emit('automations.changed', list);
+      rulesChanged();
+    },
     onRun: (run) => router.emit('automations.run', { run }),
+    onSettled: (project) => triggers.runEnded(project),
   });
+  const projects = () => worker.projectOp<ProjectRecord[]>('listProjects', undefined);
+  const triggers = new AutomationTriggers({
+    service,
+    chat,
+    subagents: ctx.subagents,
+    projects,
+    folderOf: ({ rootPath, distro }) => projectFolder(rootPath, distro),
+    projectOfThread: async (threadId) => {
+      const binding = await worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId });
+      if (!binding) return null;
+      const folder = projectFolder(binding.rootPath, binding.distro);
+      const owner = await ctx.projectOverrides.owner(folder);
+      const project = (await projects()).find(
+        ({ rootPath, distro }) => rootPath === owner || projectFolder(rootPath, distro) === owner,
+      );
+      const { rootPath, envKind, distro } = binding;
+      return project ? { ...project, rootPath, envKind, distro } : null;
+    },
+    updated: async () => (await router.call('updates.info', {})).updatedFrom !== undefined,
+  });
+  let disposed = false;
+  const rulesChanged = (): void => {
+    if (disposed) return;
+    void triggers.rulesChanged().catch(() => undefined);
+  };
   const stopFocus = ctx.host.onNotice('window.focus', ({ focused }) => {
-    if (focused === true) service.wake();
+    if (focused !== true) return;
+    service.wake();
+    void triggers.focused().catch(() => undefined);
   });
-  const started = service.start().catch((error: unknown) => {
-    console.error(
-      `usagii-engine: automations did not start: ${error instanceof Error ? error.message : String(error)}`,
-    );
+  const stopGit = workspace.observeGit((repoPath, distro) => {
+    void triggers.gitCommand(projectFolder(repoPath, distro)).catch(() => undefined);
   });
+  triggers.attach();
+  const started = service.start();
+  void started
+    .then(async () => {
+      if (disposed) return;
+      rulesChanged();
+      await triggers.started();
+    })
+    .catch((error: unknown) => {
+      console.error(
+        `usagii-engine: automations did not start: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
   attachAutomations(router, service, started);
   return {
     async dispose() {
+      disposed = true;
       stopFocus();
-      await started;
+      stopGit();
+      triggers.dispose();
+      await started.catch(() => undefined);
       await service.dispose();
     },
   };
