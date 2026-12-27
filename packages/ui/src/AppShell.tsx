@@ -49,7 +49,6 @@ import {
   TERMINAL_HEIGHT_MAX_PX,
   TERMINAL_HEIGHT_MIN_PX,
 } from './lib/workspace-layout';
-import { MAIN_PANE_UNSUPPORTED_KINDS, SPAWN_MENU_HIDDEN_KINDS } from './lib/workspace-panes';
 import {
   BottomDrawerHost,
   ChromeIconButton,
@@ -238,17 +237,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       onToggleSidebar={() => layout.setLeftOpen(!shellLayout.sidebarOpen())}
                       terminalOpen={bottomDrawer.open()}
                       onToggleTerminal={shellLayout.handleToggleTerminalButton}
-                      gitChangesVisible={shellLayout.gitChangesVisible()}
-                      onShowGitChanges={shellLayout.showGitChangesPane}
+                      inspectorOpen={shellLayout.inspectorOpen()}
+                      onToggleInspector={shellLayout.toggleInspector}
                       rightPanesVisible={shellLayout.visibleRightPanes().length > 0}
                       onToggleSidePanes={shellLayout.toggleSidePanes}
                       shortcutLabelFor={sessions.shortcutLabelFor}
                       devServerStore={sessions.devServerStore}
                       chatSession={sessions.chatSession}
                       workspaceSession={sessions.workspaceSession}
-                      subagents={sessions.sessionSubagents()}
                       onOpenGit={() => shellLayout.openSplitPane('git')}
-                      onFocusSubagent={() => shellLayout.openDrawer('threads')}
                       subagentRuns={sessions.activeSubagentRuns()}
                       subagentProfiles={sessions.subagentSettings.settings().profiles}
                       activeSubagentSideChatId={shellLayout.activeSubagentSideChatId()}
@@ -353,13 +350,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         addLabel={i18n.t('shell.split.newTabChip')}
                         detachTabLabel={i18n.t('shell.split.detachTab')}
                         detachPaneLabel={i18n.t('shell.split.detachPane')}
-                        resolveSpawnEntries={(_pane, _tab, defaults) =>
-                          defaults.filter(
-                            (entry) =>
-                              !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind) &&
-                              !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.kind),
-                          )
-                        }
+                        resolveSpawnEntries={() => [
+                          { kind: 'new-tab', label: i18n.t('shell.split.newTabChip') },
+                        ]}
                         onSelectTab={shellLayout.handleSelectMainTab}
                         onCloseTab={shellLayout.handleCloseMainTab}
                         onSpawnTab={shellLayout.handleSpawnMainTab}
@@ -481,23 +474,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           event,
                         )
                       }
-                      resolveSpawnEntries={(_pane, activeTab, defaults) => {
-                        const visibleDefaults = defaults.filter(
-                          (entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind),
-                        );
-                        if (activeTab?.kind === 'preview') {
-                          return visibleDefaults.map((entry) =>
-                            entry.kind === 'preview'
-                              ? {
-                                  ...entry,
-                                  label: i18n.t('shell.split.browserTab'),
-                                  disabled: false,
-                                }
-                              : entry,
-                          );
-                        }
-                        return visibleDefaults;
-                      }}
+                      resolveSpawnEntries={() => [
+                        { kind: 'new-tab', label: i18n.t('shell.split.newTabChip') },
+                      ]}
                       renderPaneLeading={(pane, activeTab) => {
                         const paneSession = sessions.previewSessionForPane(pane.id);
                         if (
@@ -514,6 +493,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                               labels={previewTabStripLabels()}
                               embedded
                               hideNewTabButton
+                              onLastTabClosed={() =>
+                                shellLayout.handleCloseRightTab(pane.id, activeTab.id)
+                              }
                             />
                           </Loading>
                         );

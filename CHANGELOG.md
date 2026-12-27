@@ -3,6 +3,34 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## 0.1.0-beta.3 - 2026-12-27
+
+### New
+
+- **See long-running commands.** Commands an agent runs for more than 10 seconds show in the chat's title bar, with their latest output and a Stop button.
+- **Jouzu.** Install and chat with Shisa AI's coding agent. It never asks before it acts, so it needs full access.
+- **Nine more providers.** Add a key for Shisa AI, NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy or
+  Entrim.
+- **Sessions by date.** Explorer Settings has a By date view that lists sessions from every project under Today, Yesterday and earlier.
+- **A new tab page.** Search for a view or type an address to open it in the browser.
+- **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
+
+### Better
+
+- **Approvals stay in reach.** A request you have scrolled past waits on top of the composer until you answer it.
+- **Fewer repeated approvals.** Starting a subagent, a question from the agent and reading a file ask at most once.
+- **Errors where you type.** A message that could not be sent says why on the composer, with a button to dismiss it.
+- **Chat settings together.** Chat width and chat text size moved from Appearance to General.
+- **Where you left off, in the chat.** The recap is now a line after the last message, with how long ago it was, the next step and your changed files.
+- **Tidier sessions list.** Search is a button in the header, Sort by moved to Explorer Settings, and drafts have an italic title and a pencil.
+- **Tabs that fill the bar.** Tabs share the width evenly and shorten long titles.
+- **MCP servers in more harnesses.** Harnesses that only read MCP servers from a config file can use yours too.
+
+### Fixed
+
+- **Context ring.** Before the first reply it uses the size of the model you picked.
+- **Approvals and switching chats.** Answering a request and opening another chat no longer brings you back to the first one.
+
 ## 0.1.0-beta.2 - 2026-12-26
 
 ### New

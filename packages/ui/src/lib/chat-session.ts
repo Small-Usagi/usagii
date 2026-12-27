@@ -212,6 +212,9 @@ export function createChatSession(
     setPermission: composer.setPermission,
     setAppPermission: composer.setAppPermission,
     setLocalFavorite: composer.setLocalFavorite,
+    dismissError: () => {
+      state.setErrorCode(null);
+    },
     refreshApprovals: actions.refreshApprovals,
     setSwitchReplayOverride: state.setSwitchReplayOverride,
     load: threads.load,

@@ -144,7 +144,8 @@ describe('M10 Qualification: backup/restore, signed updates, CJK/stream benchmar
       allowCleanTarget: true,
     });
     expect(missing.blocker).toBe('backup_not_found');
-  });
+    // Backs up and restores whole databases, which took over 20 s on a busy Windows CI disk.
+  }, 60_000);
 
   test('runs reproducible FTS5/CJK/6-stream benchmarks and routes M10 over EnginePipeServer', async () => {
     expect(segmentCjkForFts('plain')).toBe('plain');

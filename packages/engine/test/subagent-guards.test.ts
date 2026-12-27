@@ -7,18 +7,14 @@ import {
 } from '@usagii/shared';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
-import {
-  createSubagentStore,
-  normalizeClaimPath,
-  SubagentClaimPathError,
-  SubagentFileClaimConflictError,
-} from '../src/db/subagent-store';
+import { createSubagentStore } from '../src/db/subagent-store';
 import { StepTracker } from '../src/orchestrator/step-tracker';
 import {
   SubagentOrchestrator,
   SubagentOrchestratorError,
   sanitizeSubagentToolPolicies,
 } from '../src/orchestrator/subagent-orchestrator';
+import { WorkerLeaseManager } from '../src/workers/lease-manager';
 
 function makeDb() {
   const db = new Database(':memory:', { strict: true });
@@ -41,7 +37,7 @@ const BASE = {
 } as const;
 
 describe('Write-worker guard', () => {
-  test('a write worker without claims or a store is refused before it starts', async () => {
+  test('a write worker without claims or leases is refused before it starts', async () => {
     const db = makeDb();
     try {
       let ran = false;
@@ -49,9 +45,9 @@ describe('Write-worker guard', () => {
         ran = true;
         return 'x';
       };
-      const noStore = new SubagentOrchestrator({});
+      const noLeases = new SubagentOrchestrator({});
       await expect(
-        noStore.executeRun({
+        noLeases.executeRun({
           ...BASE,
           profile: profile('implement'),
           claimFilePaths: ['a.ts'],
@@ -62,6 +58,7 @@ describe('Write-worker guard', () => {
 
       const orchestrator = new SubagentOrchestrator({
         store: createSubagentStore(db),
+        leases: new WorkerLeaseManager(db),
       });
       await expect(
         orchestrator.executeRun({
@@ -112,7 +109,8 @@ describe('Abort keeps claims until the worker settles', () => {
     const db = makeDb();
     try {
       const store = createSubagentStore(db);
-      const orchestrator = new SubagentOrchestrator({ store });
+      const leases = new WorkerLeaseManager(db);
+      const orchestrator = new SubagentOrchestrator({ store, leases });
       const started = Promise.withResolvers<void>();
       const stop = Promise.withResolvers<void>();
       const run = orchestrator.executeRun({
@@ -129,18 +127,11 @@ describe('Abort keeps claims until the worker settles', () => {
       });
       await started.promise;
       expect(await orchestrator.abortRun('run-slow-stop')).toBe(true);
-      expect(store.listFileClaims('thread-g').map((c) => c.filePath)).toEqual(['src/a.ts']);
-      expect(() =>
-        store.acquireFileClaims({
-          runId: 'other',
-          parentThreadId: 'thread-g',
-          filePaths: ['src/a.ts'],
-        }),
-      ).toThrow(SubagentFileClaimConflictError);
+      expect(leases.listForWorker('run-slow-stop')).toHaveLength(1);
 
       stop.resolve();
       expect((await run).state.status).toBe('cancelled');
-      expect(store.listFileClaims('thread-g')).toEqual([]);
+      expect(leases.listForWorker('run-slow-stop')).toEqual([]);
     } finally {
       db.close();
     }
@@ -210,85 +201,8 @@ describe('Terminal flush is never lost', () => {
   });
 });
 
-describe('Claim paths', () => {
-  test('one file maps to one key', () => {
-    expect(normalizeClaimPath('SRC\\a.ts')).toBe('src/a.ts');
-    expect(normalizeClaimPath('./src//b/../a.ts')).toBe('src/a.ts');
-    expect(normalizeClaimPath(' src/dir/ ')).toBe('src/dir');
-  });
-
-  test('absolute or escaping paths are rejected', () => {
-    for (const bad of [
-      '../secret',
-      'src/../../x',
-      '/etc/passwd',
-      'C:\\repo\\a.ts',
-      '\\\\server\\share',
-      '',
-      '.',
-    ]) {
-      expect(() => normalizeClaimPath(bad)).toThrow(SubagentClaimPathError);
-    }
-  });
-
-  test('case and dot variants of the same file conflict', () => {
-    const db = makeDb();
-    try {
-      const store = createSubagentStore(db);
-      store.acquireFileClaims({ runId: 'r1', parentThreadId: 't', filePaths: ['src/a.ts'] });
-      for (const variant of ['SRC/A.ts', 'src/../src/a.ts', './src//a.ts']) {
-        expect(() =>
-          store.acquireFileClaims({ runId: 'r2', parentThreadId: 't', filePaths: [variant] }),
-        ).toThrow(SubagentFileClaimConflictError);
-      }
-    } finally {
-      db.close();
-    }
-  });
-
-  test('directory-prefix and child file claims conflict across runs', () => {
-    const db = makeDb();
-    try {
-      const store = createSubagentStore(db);
-      store.acquireFileClaims({ runId: 'r1', parentThreadId: 't', filePaths: ['src/foo'] });
-      expect(() =>
-        store.acquireFileClaims({
-          runId: 'r2',
-          parentThreadId: 't',
-          filePaths: ['src/foo/bar.ts'],
-        }),
-      ).toThrow(SubagentFileClaimConflictError);
-      // Sibling prefix (`src/foobar.ts`) must not conflict with `src/foo`.
-      expect(() =>
-        store.acquireFileClaims({ runId: 'r2', parentThreadId: 't', filePaths: ['src/foobar.ts'] }),
-      ).not.toThrow();
-
-      // Reverse direction: existing file claim blocks parent directory claim.
-      expect(() =>
-        store.acquireFileClaims({ runId: 'r3', parentThreadId: 't', filePaths: ['src'] }),
-      ).toThrow(SubagentFileClaimConflictError);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-describe('Claim and run lifecycle', () => {
-  test('a new orchestrator sweeps claims orphaned by a crash (opt-out available)', () => {
-    const db = makeDb();
-    try {
-      const store = createSubagentStore(db);
-      store.acquireFileClaims({ runId: 'dead', parentThreadId: 't', filePaths: ['a.ts'] });
-      expect(new SubagentOrchestrator({ store, releaseOrphanedClaims: false })).toBeDefined();
-      expect(store.listFileClaims('t')).toHaveLength(1);
-      expect(new SubagentOrchestrator({ store })).toBeDefined();
-      expect(store.listFileClaims('t')).toEqual([]);
-    } finally {
-      db.close();
-    }
-  });
-
-  test('thread deletion and retention remove runs and claims', async () => {
+describe('Run lifecycle', () => {
+  test('thread deletion and retention remove runs', async () => {
     const db = makeDb();
     let now = 1_000;
     try {
@@ -300,7 +214,6 @@ describe('Claim and run lifecycle', () => {
         profile: profile('explore'),
         worker: async () => 'a',
       });
-      store.acquireFileClaims({ runId: 'live', parentThreadId: 'thread-g', filePaths: ['b.ts'] });
 
       now = 100_000;
       expect(store.pruneFinishedRuns(50_000)).toBe(1);
@@ -312,7 +225,7 @@ describe('Claim and run lifecycle', () => {
         profile: profile('explore'),
         worker: async () => 'b',
       });
-      expect(store.deleteThreadData('thread-g')).toEqual({ runs: 1, claims: 1 });
+      expect(store.deleteThreadData('thread-g')).toEqual({ runs: 1 });
       expect(store.listRunsByThread('thread-g')).toEqual([]);
     } finally {
       db.close();

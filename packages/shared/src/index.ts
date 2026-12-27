@@ -101,6 +101,7 @@ export {
   newAgent,
   startAgent,
 } from './app/agents';
+export * from './app/background';
 export {
   BACKUP_REASONS,
   BACKUP_SETTINGS_DEFAULTS,
@@ -770,7 +771,6 @@ export {
   type SubagentAdvanceStepInput,
   type SubagentColorId,
   type SubagentExecutionMode,
-  type SubagentFileClaim,
   type SubagentIconId,
   type SubagentModelRef,
   type SubagentModelTier,
@@ -786,7 +786,6 @@ export {
   subagentAdvanceStepInputSchema,
   subagentColorSchema,
   subagentExecutionModeSchema,
-  subagentFileClaimSchema,
   subagentIconSchema,
   subagentModelRefSchema,
   subagentModelTierSchema,

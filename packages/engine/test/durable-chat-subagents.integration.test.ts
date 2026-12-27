@@ -42,6 +42,7 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { createWorkerLeaseClient } from '../src/workers/lease-client';
 import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
 import { waitIdle, waitFor as waitUntil } from './helpers/timing';
 
@@ -149,7 +150,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     const orchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
-      releaseOrphanedClaims: false,
+      leases: createWorkerLeaseClient(worker),
       batchIntervalMs: 5,
       ...(options?.hookExecutor ? { hookExecutor: options.hookExecutor } : {}),
     });
@@ -523,9 +524,26 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       expect(res).toMatchObject({ ok: false, status: 'refused', errorCode: 'subagents_disabled' });
     });
 
-    test('a write role on an idle ask thread surfaces its approval in approval.list and runs once allowed', async () => {
+    /** A write child that asks for one edit before it finishes. */
+    const editingChild = async function* (input: {
+      readonly approvals: ApprovalPolicyEngine;
+    }): AsyncGenerator<AdapterEvent> {
+      const answer = await input.approvals.requestApproval({
+        threadId: 'child',
+        turnId: 'child-turn',
+        sessionId: 'child-sess',
+        toolCallId: 'edit-1',
+        toolKey: 'fs/write_text_file',
+        title: 'Write worktree file: a.ts',
+        toolKind: 'edit',
+        permissionCall: { toolName: 'fs/write_text_file', argument: 'a.ts' },
+      });
+      yield { kind: 'text', text: answer.decision, tokenIndex: 0 };
+    };
+
+    test('typing /spawn: for a write role starts it without a card; its first edit still asks', async () => {
       const { chat, threadId, updates, launchParent, waitForPending, pendingApprovals } =
-        await setup();
+        await setup({ childScript: editingChild });
       // Establish the thread's harness + `ask` permission, then let the thread go idle.
       const parent = await launchParent('ask');
       await parent.finishParent();
@@ -538,8 +556,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       );
       expect(res.status).toBe('started');
 
-      // No parent turn is running, yet the spawn gate is listed and answerable on the thread.
-      const gate = await waitForPending((item) => item.toolCallId.startsWith('subspawn-'));
+      // No parent turn is running, yet the edit is listed and answerable on the thread. It is the first request.
+      const gate = await waitForPending(() => true);
+      expect(gate.toolCallId).toBe(`subagent:${res.runId}:edit-1`);
       const resolved = payloadOf(
         await chat.handleCommand(
           cmd('approval.respond', { threadId, requestId: gate.requestId, decision: 'allow_once' }),
@@ -560,11 +579,13 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       let childIndex = 0;
       const { chat, threadId, updates, launchParent, waitForPending, pendingApprovals } =
         await setup({
-          childScript: async function* () {
+          childScript: async function* (input) {
             const idx = childIndex++;
             if (idx === 0) {
               yield { kind: 'text', text: 'exploring', tokenIndex: 0 };
               await firstHold;
+            } else {
+              yield* editingChild(input);
             }
             yield { kind: 'text', text: `done-${idx}`, tokenIndex: idx };
           },
@@ -594,8 +615,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       );
       expect(second.status).toBe('started');
 
-      // The write dispatch must still prompt rather than reusing the active `full` engine.
-      const gate = await waitForPending((item) => item.toolCallId.startsWith('subspawn-'));
+      // The write dispatch's edit must still prompt rather than reusing the active `full` engine.
+      const gate = await waitForPending((item) => item.toolCallId.endsWith(':edit-1'));
       const resolved = payloadOf(
         await chat.handleCommand(
           cmd('approval.respond', { threadId, requestId: gate.requestId, decision: 'allow_once' }),

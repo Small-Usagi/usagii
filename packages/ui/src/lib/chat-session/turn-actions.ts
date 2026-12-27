@@ -101,7 +101,9 @@ export function createTurnActions(deps: {
               },
               {
                 apply: () => setPendingApprovals(before.filter((p) => p.requestId !== requestId)),
-                rollback: () => setPendingApprovals(before),
+                rollback: () => {
+                  if (activeThreadId() === threadId) setPendingApprovals(before);
+                },
               },
             ),
             setErrorCode,
@@ -111,9 +113,9 @@ export function createTurnActions(deps: {
         await ipc.respondApproval({ threadId, requestId, decision });
       }
       const pending = await ipc.listApprovals(threadId).catch(() => []);
-      if (!life.disposed) {
-        setPendingApprovals(pending);
-      }
+      // Another chat was opened meanwhile: leave its approvals alone and don't go back to this one.
+      if (life.disposed || activeThreadId() !== threadId) return;
+      setPendingApprovals(pending);
       await hydrateThread(threadId);
     } catch (err) {
       captureError(err);

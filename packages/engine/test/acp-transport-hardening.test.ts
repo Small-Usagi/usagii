@@ -161,6 +161,16 @@ describe('1. per-dialect auth and quota classification', () => {
     expect(dialectForHarness('oh-my-pi').isAuthRequired(noKey)).toBe(true);
     expect(dialectForHarness('auggie').isAuthRequired(noKey)).toBe(true);
     expect(dialectForHarness('kimi-code').isAuthRequired(noKey)).toBe(false);
+    // Jouzu says it in the message, and opens a session on a placeholder model while nothing is signed in.
+    const jouzu = dialectForHarness('jouzu');
+    expect(jouzu.isAuthRequired(rpc(-32603, 'Internal error: No API key found for openai.'))).toBe(
+      true,
+    );
+    expect(jouzu.isAuthRequired(rpc(-32603, 'Internal error: Overloaded'))).toBe(false);
+    const onModel = (currentValue: string) => [{ id: 'model', currentValue }];
+    expect(jouzu.isSignedOut?.(onModel('unknown/unknown'))).toBe(true);
+    expect(jouzu.isSignedOut?.(onModel('shisa/shisa-v3'))).toBe(false);
+    expect(jouzu.isSignedOut?.(undefined)).toBe(false);
     const vibe = dialectForHarness('mistral-vibe');
     expect(vibe.isAuthRequired(rpc(-32000, 'Missing Mistral key'))).toBe(true);
     expect(vibe.classifyFailure(rpc(-31001, 'Slow down')).kind).toBe('rate_limit');

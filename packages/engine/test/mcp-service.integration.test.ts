@@ -83,7 +83,7 @@ async function settled(id: string): Promise<McpServer> {
 
 /** Talks to one server the way a harness does: by starting the entry it was given. */
 function harness(entry: AcpMcpServerEntry | undefined) {
-  if (!entry) throw new Error('no entry');
+  if (!entry || entry.type === 'http') throw new Error('expected stdio entry');
   const child = spawn(entry.command, entry.args, {
     env: { ...process.env, ...entry.env },
     stdio: ['pipe', 'pipe', 'inherit'],

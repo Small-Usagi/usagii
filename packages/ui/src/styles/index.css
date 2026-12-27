@@ -21,6 +21,7 @@
 @import "./effort-default.css";
 @import "./activity-indicators.css";
 @import "./sidebar.css";
+@import "./sidebar-search.css";
 @import "./tool-activity.css";
 @import "./context-menus.css";
 @import "./project-inspector.css";
@@ -29,6 +30,7 @@
 @import "./progress-stack.css";
 @import "./context-xray.css";
 @import "./layout-hosts.css";
+@import "./pane-launcher.css";
 @import "./settings-layout.css";
 @import "./settings-sections.css";
 @import "./selection-cards.css";

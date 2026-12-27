@@ -1,11 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
-import {
-  SettingsChangeView,
-  settingsChangeTag,
-  settingsChangeTitle,
-} from '../../components/chat/SettingsChangeView';
+import { ApprovalRow } from '../../components/chat/ApprovalRow';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
 import { Button, CommitGraph, type CommitGraphItem } from '../../primitives';
@@ -93,7 +89,7 @@ export interface ReasoningPillPayload {
 
 export type ApprovalGateDecision = 'allow_once' | 'allow_tool_in_thread' | 'reject_once';
 
-/** Open requests that belong to no visible tool card; an answered one leaves no trace: the call is a normal tool row. */
+/** Open requests whose tool card isn't on screen, docked on the composer; an answered one leaves no trace: the call is a normal tool row. */
 export interface ApprovalGatePayload {
   readonly items: readonly PendingApprovalItem[];
   readonly onRespond: (requestId: string, decision: ApprovalGateDecision) => void;
@@ -232,76 +228,22 @@ export function ApprovalGateBlock(
   const t = usePrimitiveTranslate();
 
   return (
-    <div class="flex flex-col gap-3 max-w-message-max w-full">
+    <section
+      class="ura-approval-dock smart-scroll"
+      aria-label={t('chat.timeline.approvalHeading')}
+      aria-live="polite"
+    >
       <For each={props.payload.items}>
-        {(item) => {
-          const isShell = () => item.toolKind === 'execute';
-          const codeText = () => item.title.replace(/^Run\s+/i, '');
-          const metaTag = () =>
-            [isShell() ? 'bash' : item.toolKind, item.toolKey].filter(Boolean).join(' · ');
-          return (
-            <div data-pending-approval={item.requestId} class="ura-approval-sheet">
-              <div class="ura-approval-sheet-head">
-                <span class="ura-approval-sheet-title">
-                  {item.change ? settingsChangeTitle(t, item.change) : item.title}
-                </span>
-                <Show when={item.change ? settingsChangeTag(t, item.change) : metaTag()}>
-                  {(tag) => <span class="ura-approval-sheet-tag">{tag()}</span>}
-                </Show>
-              </div>
-              <Show
-                when={item.change}
-                fallback={
-                  <pre class="ura-approval-code">
-                    <Show when={isShell()}>
-                      <span class="ura-approval-code-prompt" aria-hidden="true">
-                        ${' '}
-                      </span>
-                    </Show>
-                    {codeText()}
-                  </pre>
-                }
-              >
-                {(change) => <SettingsChangeView change={change()} />}
-              </Show>
-              <div class="ura-approval-sheet-footer">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    props.payload.onRespond(item.requestId, 'reject_once');
-                  }}
-                >
-                  <span>{t('chat.timeline.approvalReject')}</span>
-                </Button>
-                <div class="inline-flex flex-wrap items-center gap-2">
-                  <Show when={!item.change && !props.payload.asksEveryTime}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        props.payload.onRespond(item.requestId, 'allow_tool_in_thread');
-                      }}
-                    >
-                      <span>{t('chat.timeline.approvalAllowThread')}</span>
-                    </Button>
-                  </Show>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      props.payload.onRespond(item.requestId, 'allow_once');
-                    }}
-                  >
-                    <span>{t('chat.timeline.approvalAllowOnce')}</span>
-                  </Button>
-                </div>
-              </div>
-            </div>
-          );
-        }}
+        {(item) => (
+          <ApprovalRow
+            docked
+            item={item}
+            asksEveryTime={props.payload.asksEveryTime}
+            onRespond={props.payload.onRespond}
+          />
+        )}
       </For>
-    </div>
+    </section>
   );
 }
 

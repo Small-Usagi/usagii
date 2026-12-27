@@ -6,6 +6,7 @@ import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, X } from '..
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
 import { POPOVER_ITEM_BASE_CLASS } from '../shared';
+import { createTabStripScrollEdges, handleTabStripWheel } from './tabStripScroll';
 
 /** Tab item rendered inside {@link PaneTabBar}. */
 export interface PaneTabItem {
@@ -67,23 +68,12 @@ const ACTION_ICON_BTN_CLASS =
 /**
  * @primitive PaneTabBar
  * @invariants
- * - Shared closable tab strip for both `<RightSplitHost />` and `<BottomDrawerHost />`, with optional `leadingContent` slot to unify host chrome inline.
- * - Zero-Shift Corner-Pinned Full-Height Tab Strip inside `16px` (`--ura-radius-app`) outer pane shells:
- *   single outer stroke lives exclusively on `<PaneContainer />` / `[data-bottom-drawer-host="true"]`; the `36px`
- *   `.ura-pane-tab-list` docks flush (`padding: 0 12px 0 0`, `gap: 2px`, `align-items: flex-end`); all tabs are
- *   full-height (`36px`), vertically centered, with `1px solid transparent` side borders (`border-top/bottom: 0`,
- *   `overflow: visible`, `Δx = 0px`, `Δy = 0px`) and `<MiddleTruncate />` labels. `:first-child` docks flush into
- *   the top-left corner (`border-left: 0`, `15px` top-left / `10px` top-right, right-foot `10px × 10px` radial-gradient
- *   scoop only when active); subsequent tabs use `10px` concentric top corners (`16px - 6px`) and both `10px × 10px`
- *   outward bottom scoops when active, filling `--ura-tab-active-bg` (default `--ura-bg-canvas`, `--ura-bg-surface`
- *   in bottom drawer).
- * - The positioned tablist uses FLIP motion for tab insertion, removal, and reorder. Tabs are keyed by `id`, so a host
- *   rebuilding tab item objects (select, resize, relabel) keeps every tab node and never replays the enter animation.
- * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.
- * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` driven by `spawnEntries`.
- * - Pointer entry on a tab, an enabled spawn menu row, or the single-entry `+` calls that item's `onPreload`.
- * - Pane-level actions (`Split right`, `Detach Pane to Window`, `Re-attach to Main Window`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; `Split right` is disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`), and detached windows expose an explicit Re-attach action.
- * - Tab context menus (right-click on a tab) expose explicit `Detach Tab to Window` (when `canDetach` is true) and `Close`; dragging a tab fires `onTabPointerDown` for pointer-event `WorkspaceDragController` without accidental drag tear-off.
+ * - Shared closable tab strip for `<RightSplitHost />` and `<BottomDrawerHost />`, with optional `leadingContent` slot.
+ * - Zero-Shift Corner-Pinned Full-Height Tab Strip (`36px` height, `1px solid transparent` resting side borders, `<MiddleTruncate />` labels, concentric top corners and outward bottom scoops on active tabs). Fill only: no tab, bar or foot-curve hairline.
+ * - The tab list hugs its tabs inside a `flex-1` track so the `+` button follows immediately to the right of the rightmost tab until reaching the trailing controls; on overflow, the strip scrolls horizontally (wheel + scroll) with CSS `mask-image` edge fades (`data-scroll-left` / `data-scroll-right`).
+ * - FLIP motion keys tabs by `id`; closable tabs overlay a focusable close button on the icon slot and support middle-click dismissal.
+ * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` menu. Pointer entry on a tab, an enabled menu row, or the single-entry `+` calls `onPreload`.
+ * - Pane-level actions (`Split right`, `Detach`, `Re-attach`, `Close Pane`) live in the trailing `More` menu; right-click opens tab options.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
 export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
@@ -93,6 +83,11 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
     exitTo: 'translateY(100%)',
     fade: false,
   });
+  const [tabListEl, setTabListEl] = createSignal<HTMLDivElement | undefined>(undefined);
+  const { edges: scrollEdges, refresh: refreshScrollEdges } = createTabStripScrollEdges(
+    tabListEl,
+    () => props.tabs.map((tab) => tab.id).join('\n'),
+  );
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [tabMenuState, setTabMenuState] = createSignal<{
@@ -136,111 +131,115 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
         props.headerClass,
       )}
     >
-      <Show
-        when={props.leadingContent}
-        fallback={
-          <Show
-            when={showTabList()}
-            fallback={
-              <span
-                data-tauri-drag-region={props.tauriDragRegion ? true : undefined}
-                class="flex-1 min-w-0 text-caption font-heading text-fg-primary truncate"
-              />
-            }
-          >
-            <div
-              ref={flipRef}
-              role="tablist"
-              aria-label={props.ariaLabel}
-              class="ura-pane-tab-list relative flex-1 min-w-0 h-full flex items-end gap-1 overflow-x-auto scrollbar-none"
-            >
-              <For each={props.tabs} keyed={(item) => item.id}>
-                {(tab) => {
-                  const isActive = () => tab().id === props.activeTabId;
-                  const closable = () => tab().closable !== false;
-                  return (
-                    <div
-                      data-flip-item
-                      data-pane-tab={tab().id}
-                      data-active={isActive() ? 'true' : 'false'}
-                      class={cn(
-                        'ura-strip-tab flex min-w-control-height max-w-sidebar shrink-0 items-center',
-                        isActive() ? 'text-fg-primary' : 'text-fg-secondary hover:text-fg-primary',
-                      )}
-                      onAuxClick={(event) => {
-                        if (event.button !== 1 || !closable()) return;
-                        event.preventDefault();
-                        props.onCloseTab(tab().id);
-                      }}
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive() ? 'true' : 'false'}
-                        onPointerEnter={() => tab().onPreload?.()}
-                        onPointerDown={(event) => {
-                          if (event.button !== 0) return;
-                          props.onTabPointerDown?.(tab().id, event);
-                        }}
-                        onContextMenu={(event) => {
-                          if (!canShowDetachTab() && !closable()) return;
+      <div
+        data-tauri-drag-region={props.tauriDragRegion ? true : undefined}
+        class="ura-pane-tab-track flex-1 min-w-0 h-full flex items-center gap-1"
+      >
+        <Show
+          when={props.leadingContent}
+          fallback={
+            <Show when={showTabList()}>
+              <div
+                ref={(el) => {
+                  setTabListEl(el);
+                  flipRef(el);
+                }}
+                role="tablist"
+                aria-label={props.ariaLabel}
+                data-scroll-left={scrollEdges().left ? 'true' : undefined}
+                data-scroll-right={scrollEdges().right ? 'true' : undefined}
+                onScroll={refreshScrollEdges}
+                onWheel={(event) => handleTabStripWheel(event, event.currentTarget)}
+                class="ura-pane-tab-list relative shrink min-w-0 h-full flex items-end gap-1 overflow-x-auto scrollbar-none"
+              >
+                <For each={props.tabs} keyed={(item) => item.id}>
+                  {(tab) => {
+                    const isActive = () => tab().id === props.activeTabId;
+                    const closable = () => tab().closable !== false;
+                    return (
+                      <div
+                        data-flip-item
+                        data-pane-tab={tab().id}
+                        data-active={isActive() ? 'true' : 'false'}
+                        class={cn(
+                          'ura-strip-tab flex min-w-control-height max-w-sidebar shrink-0 items-center',
+                          isActive()
+                            ? 'text-fg-primary'
+                            : 'text-fg-secondary hover:text-fg-primary',
+                        )}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1 || !closable()) return;
                           event.preventDefault();
-                          setMenuOpen(false);
-                          setMoreOpen(false);
-                          setTabMenuState({ tabId: tab().id, anchorEl: event.currentTarget });
+                          props.onCloseTab(tab().id);
                         }}
-                        onClick={() => props.onSelectTab(tab().id)}
-                        class="ura-tab-select flex h-full min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent text-caption font-label leading-none text-inherit cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                       >
-                        <Show when={closable() || tab().icon}>
-                          <span aria-hidden="true" class="ura-tab-icon-slot">
-                            <Show when={tab().icon}>{(renderIcon) => renderIcon()()}</Show>
-                          </span>
-                        </Show>
-                        <MiddleTruncate
-                          text={tab().label}
-                          title={tab().label}
-                          class="min-w-0 flex-1"
-                        />
-                      </button>
-                      <Show when={closable()}>
                         <button
                           type="button"
-                          aria-label={
-                            props.tabs.length === 1
-                              ? (props.closeTabLabel ?? 'Close')
-                              : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
-                          }
-                          title={
-                            props.tabs.length === 1
-                              ? (props.closeTabLabel ?? 'Close')
-                              : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
-                          }
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onCloseTab(tab().id);
+                          role="tab"
+                          aria-selected={isActive() ? 'true' : 'false'}
+                          onPointerEnter={() => tab().onPreload?.()}
+                          onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            props.onTabPointerDown?.(tab().id, event);
                           }}
-                          data-press-mode="glyph"
-                          data-icon-size="12"
-                          class="ura-tab-close ura-icon-btn ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
+                          onContextMenu={(event) => {
+                            if (!canShowDetachTab() && !closable()) return;
+                            event.preventDefault();
+                            setMenuOpen(false);
+                            setMoreOpen(false);
+                            setTabMenuState({ tabId: tab().id, anchorEl: event.currentTarget });
+                          }}
+                          onClick={() => props.onSelectTab(tab().id)}
+                          class="ura-tab-select flex h-full min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent text-caption font-label leading-none text-inherit cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                         >
-                          <X class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />
+                          <Show when={closable() || tab().icon}>
+                            <span aria-hidden="true" class="ura-tab-icon-slot">
+                              <Show when={tab().icon}>{(renderIcon) => renderIcon()()}</Show>
+                            </span>
+                          </Show>
+                          <MiddleTruncate
+                            text={tab().label}
+                            title={tab().label}
+                            class="min-w-0 flex-1"
+                          />
                         </button>
-                      </Show>
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-          </Show>
-        }
-      >
-        {(slot) => <div class="flex-1 min-w-0 h-full flex items-stretch">{slot()}</div>}
-      </Show>
+                        <Show when={closable()}>
+                          <button
+                            type="button"
+                            aria-label={
+                              props.tabs.length === 1
+                                ? (props.closeTabLabel ?? 'Close')
+                                : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
+                            }
+                            title={
+                              props.tabs.length === 1
+                                ? (props.closeTabLabel ?? 'Close')
+                                : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              props.onCloseTab(tab().id);
+                            }}
+                            data-press-mode="glyph"
+                            data-icon-size="12"
+                            class="ura-tab-close ura-icon-btn ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
+                          >
+                            <X class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />
+                          </button>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          }
+        >
+          {(slot) => <div class="min-w-0 shrink h-full flex items-stretch">{slot()}</div>}
+        </Show>
 
-      <div class="flex items-center gap-1 shrink-0">
         <Show when={props.spawnEntries.length > 0}>
-          <div class="relative inline-flex items-center">
+          <div class="relative inline-flex items-center shrink-0">
             <button
               ref={(el) => {
                 addBtnEl = el;
@@ -256,7 +255,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               }
               title={props.addLabel ?? 'New tab'}
               onPointerEnter={() => {
-                // The single-entry `+` spawns directly, so it warms that entry like a menu row.
                 const only = props.spawnEntries.length === 1 ? props.spawnEntries[0] : undefined;
                 if (only && !only.disabled) only.onPreload?.();
               }}
@@ -311,7 +309,9 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
             </Show>
           </div>
         </Show>
+      </div>
 
+      <div class="flex items-center gap-1 shrink-0">
         {props.trailing}
 
         <Show when={canShowReattach()}>

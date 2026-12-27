@@ -32,6 +32,7 @@ export type WorkerRequest =
   | { op: 'contextOp'; method: string; input: unknown }
   | { op: 'installedToolsOp'; method: string; input: unknown }
   | { op: 'subagentOp'; method: string; input: unknown }
+  | { op: 'leaseOp'; method: string; input: unknown }
   | { op: 'usageRailOp'; method: string; input: unknown }
   | { op: 'hotkeySettingsOp'; method: string; input: unknown }
   | { op: 'projectSettingsOp'; method: string; input: unknown }
@@ -60,6 +61,7 @@ type WorkerSuccessReply =
   | { ok: true; op: 'contextOp'; result: unknown }
   | { ok: true; op: 'installedToolsOp'; result: unknown }
   | { ok: true; op: 'subagentOp'; result: unknown }
+  | { ok: true; op: 'leaseOp'; result: unknown }
   | { ok: true; op: 'usageRailOp'; result: unknown }
   | { ok: true; op: 'hotkeySettingsOp'; result: unknown }
   | { ok: true; op: 'projectSettingsOp'; result: unknown }
@@ -73,10 +75,8 @@ export type WorkerReply =
   | {
       ok: false;
       op: WorkerRequest['op'];
-      code: DbErrorCode | AppearanceStoreErrorCode | 'file_claim_conflict' | 'invalid_claim_path';
+      code: DbErrorCode | AppearanceStoreErrorCode;
       message: string;
-      filePath?: string;
-      conflictingRunId?: string;
     };
 
 /** Result of opening a profile database in the worker. */
@@ -100,13 +100,13 @@ function isReplyFor<Op extends WorkerRequest['op']>(
  * - Exactly one SQLite handle per profile lives in `sqlite-worker.ts`; engine services never open a
  *   second write handle, they call a typed `*Op` method here instead.
  * - Requests are queued FIFO with one in flight; a failed reply rejects that request only (with
- *   `DbError`, an `AppearanceStoreError`, or a coded `SubagentFileClaimConflictError` /
- *   `SubagentClaimPathError`) and never poisons later requests.
+ *   `DbError` or an `AppearanceStoreError`) and never poisons later requests.
  * - After `close()` every request rejects with `worker_failed`; `close()` is idempotent.
  * @consumers `main.ts`, `DurableChatService`, `WorkspaceService`, `ProviderRegistryService`,
  * `ParallelFusionService`, `ContextService`, `BackgroundCompactor`, `ExtensibilityService`,
  * `AutomationService`, `BrowserTabsService`, `OptionalToolsService`, `createWorkerCacheBackend`,
- * `createWorkerSubagentStore` (`subagentOp`), `createWorkerUsageRailStore` (`usageRailOp`)
+ * `createWorkerSubagentStore` (`subagentOp`), `createWorkerLeaseClient` (`leaseOp`),
+ * `createWorkerUsageRailStore` (`usageRailOp`)
  */
 export class SqliteWorkerClient {
   private readonly worker = new Worker(
@@ -222,21 +222,29 @@ export class SqliteWorkerClient {
   }
 
   /**
-   * Runs a checked subagent profile/run/claim/settings persistence operation through the serialized worker.
+   * Runs a checked subagent profile/run/settings persistence operation through the serialized worker.
    * @primitive SqliteWorkerClient.subagentOp
    * @invariants `method` is one of the `SubagentStore` methods dispatched by `sqlite-worker.ts`
    * (`upsertProfile`, `getProfile`, `listProfiles`, `deleteProfile`, `saveRun`, `getRun`,
-   * `listRunsByThread`, `acquireFileClaims`, `releaseFileClaims`, `listFileClaims`,
-   * `releaseAllFileClaims`, `deleteThreadData`, `pruneFinishedRuns`, `getSettings`, `saveSettings`);
-   * any other method rejects with `DbError('malformed')`. Claim failures reject with an
-   * error whose `code` is `file_claim_conflict` (carrying `filePath` / `conflictingRunId`) or
-   * `invalid_claim_path`.
+   * `listRunsByThread`, `deleteThreadData`, `pruneFinishedRuns`, `getSettings`, `saveSettings`);
+   * any other method rejects with `DbError('malformed')`.
    * Results are untyped at the boundary; `createWorkerSubagentStore` is the only typed wrapper.
    * @consumers `createWorkerSubagentStore` (`packages/engine/src/db/subagent-store.ts`), used by
    * `main.ts` / `DurableChatService` -> `SubagentOrchestrator`; `packages/engine/test/subagent-worker-store.test.ts`
    */
   async subagentOp<T>(method: string, input?: unknown): Promise<T> {
     return (await this.request({ op: 'subagentOp', method, input })).result as T;
+  }
+
+  /**
+   * Runs a worker lease operation through the serialized worker.
+   * @primitive SqliteWorkerClient.leaseOp
+   * @invariants `method` is one of `createLeaseOps`; any other rejects with `DbError('malformed')`.
+   * `createWorkerLeaseClient` is the only typed wrapper.
+   * @consumers `createWorkerLeaseClient` (`packages/engine/src/workers/lease-client.ts`)
+   */
+  async leaseOp<T>(method: string, input?: unknown): Promise<T> {
+    return (await this.request({ op: 'leaseOp', method, input })).result as T;
   }
 
   /**
@@ -326,17 +334,6 @@ export class SqliteWorkerClient {
             throw Object.assign(new Error(reply.message), {
               name: 'AppearanceStoreError',
               code: reply.code,
-            });
-          }
-          if (reply.code === 'file_claim_conflict' || reply.code === 'invalid_claim_path') {
-            throw Object.assign(new Error(reply.message), {
-              name:
-                reply.code === 'file_claim_conflict'
-                  ? 'SubagentFileClaimConflictError'
-                  : 'SubagentClaimPathError',
-              code: reply.code,
-              filePath: reply.filePath,
-              conflictingRunId: reply.conflictingRunId,
             });
           }
           throw new DbError(reply.code, reply.message);

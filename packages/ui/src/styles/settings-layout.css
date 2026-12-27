@@ -250,29 +250,6 @@
   color: var(--ura-fg-muted);
 }
 
-.ura-middle-truncate {
-  position: relative;
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.ura-middle-truncate-text {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.ura-middle-truncate-measure {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
 .ura-vtab-index-icon {
   display: inline-flex;
   flex: none;

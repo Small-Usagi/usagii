@@ -24,15 +24,10 @@ const UNSAFE_PATTERNS: readonly { readonly name: string; readonly pattern: RegEx
   { name: 'entity declaration', pattern: /<!ENTITY/i },
 ];
 
-/** Built-in providers with no MIT-licensed vendor mark (none in LobeHub or Orca); they use the default Plug glyph. */
-const UNCOVERED_PROVIDER_IDS = new Set(['tokenharbor', 'openkodo', 'experiential-labs']);
-
 describe('provider icon catalog', () => {
   test('covers every built-in provider from the shared catalog', () => {
-    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId).filter(
-      (id) => !UNCOVERED_PROVIDER_IDS.has(id),
-    );
-    expect(Object.keys(PROVIDER_ICON_CATALOG).sort()).toEqual([...ids].sort());
+    const ids = BUILTIN_PROVIDERS.map((p) => p.providerId);
+    expect(Object.keys(PROVIDER_ICON_CATALOG).sort()).toEqual(ids.sort());
   });
 
   test('maps Google, Vertex and subscription built-ins to their vendor marks, other ids by name', () => {
@@ -65,9 +60,11 @@ describe('provider icon catalog', () => {
       'moonshot',
       'kimi-coding',
       'alibaba',
+      'shisa',
     ]);
+    expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
-      if (mapped.has(providerId) || UNCOVERED_PROVIDER_IDS.has(providerId)) continue;
+      if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);
     }
   });

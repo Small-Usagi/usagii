@@ -51,6 +51,10 @@ export interface ThreadRowProps {
   readonly branch: string | null;
   /** True when the session runs in its own git worktree (shows the worktree icon before the branch). */
   readonly worktree: boolean;
+  /** The session's project name, shown as a small line above the title (the By date view). */
+  readonly project?: string;
+  /** False leaves the row out of drag and drop (the By date view, which has no folders). */
+  readonly draggable?: boolean;
   /**
    * The project the session belongs to (null: none). Set on the row as `data-sb-home`, so a drag
    * can only drop it inside its own project.
@@ -129,11 +133,12 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
     // contain interactive content, so the row is a plain <li>, not role="option".
     <li
       data-flip-item
-      data-sb-drag="thread"
+      data-sb-drag={props.draggable === false ? undefined : 'thread'}
       data-sb-id={props.item.threadId}
       data-sb-home={props.homeProjectId === undefined ? undefined : (props.homeProjectId ?? '')}
       data-sb-label={props.title}
       data-two-line={props.branch ? 'true' : undefined}
+      data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
       data-done={props.done ? 'true' : undefined}
@@ -162,6 +167,9 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             class="ura-thread-row-main"
           >
             <span class="ura-thread-row-text">
+              <Show when={props.project}>
+                {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+              </Show>
               <span
                 class={cn('ura-thread-row-title font-label', {
                   'text-fg-primary': props.selected,
@@ -191,6 +199,12 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                     <span class="truncate">{branch()}</span>
                   </span>
                 )}
+              </Show>
+              {/* By date rows keep a third line, so every row there is the same height. */}
+              <Show when={props.project && !props.branch}>
+                <span class="ura-thread-row-meta" aria-hidden="true">
+                  {' '}
+                </span>
               </Show>
             </span>
           </button>

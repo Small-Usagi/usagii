@@ -64,6 +64,7 @@ import { type PaneKind, type RightPaneKind, slashCommandRegistry } from '../../r
 import type { ThreadSidebarSubagents } from '../chat/ThreadSidebar';
 import type { CompactionSummaryTarget } from '../chat/timeline/ContextDividers';
 import type { PreviewTabSessionInstance, ShellSessions } from './createShellSessions';
+import { type ReplaceNewTabOptions, replaceNewTab, spawnRightTab } from './shellNewTab';
 
 export type DrawerPanel = LeftPanelId;
 
@@ -604,14 +605,13 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       setPrimaryActiveTabId(primaryRootTabId());
     });
   };
-  const gitChangesVisible = (): boolean =>
-    visibleRightPanes().some((pane) => {
-      const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];
-      return active?.kind === 'git';
-    });
-  const showGitChangesPane = (): void => {
-    setRightPanesCollapsed(false);
-    layout.openSplit('git');
+  const inspectorOpen = (): boolean => layout.inspectorOpen() && visibleRightPanes().length === 0;
+  const toggleInspector = (): void => {
+    const opening = !inspectorOpen();
+    layout.setInspectorOpen(opening);
+    if (opening && visibleRightPanes().length > 0) {
+      setRightPanesCollapsed(true);
+    }
   };
 
   // Session setters flush synchronously, so they run in the apply phase, never in a tracked callback.
@@ -816,66 +816,44 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     cleanupPreviewIfNoPaneHasPreview();
   };
 
-  /** Spawns (or reuses) a tab of `kind` in `paneId` and returns that tab's id. Read it from here, not from `rightPanes()`: the memo has not recomputed yet. */
-  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): string | undefined => {
-    setRightPanesCollapsed(false);
-    const targetPane = rightPanes().find((p) => p.id === paneId);
-    const onlyTab = targetPane?.tabs.length === 1 ? targetPane.tabs[0] : undefined;
-    const paneSession = previewSessionForPane(paneId);
-    const hasEmptyPreviewOnly = onlyTab?.kind === 'preview' && paneSession.tabs().length === 0;
-    const hasNewTabOnly = onlyTab?.kind === 'new-tab';
-
-    if (kind === 'preview') {
-      const existingPreview = targetPane?.tabs.find((t) => t.kind === 'preview');
-      if (existingPreview) {
-        void paneSession.openTab();
-        handleSelectRightTab(paneId, existingPreview.id);
-        return existingPreview.id;
-      }
-      if (hasNewTabOnly && onlyTab) {
-        if (isPrimaryPane(paneId)) {
-          layout.openSplit('preview');
-          setPrimaryExtraTabs([]);
-          setPrimaryActiveTabId(primaryRootTabId());
-          return primaryRootTabId();
-        }
-        setExtraRightPane((prev) =>
-          prev && prev.id === paneId
-            ? { ...prev, tabs: [{ ...onlyTab, kind: 'preview' }], activeTabId: onlyTab.id }
-            : prev,
-        );
-        return onlyTab.id;
-      }
-    } else if (onlyTab && (hasNewTabOnly || hasEmptyPreviewOnly)) {
-      if (isPrimaryPane(paneId)) {
-        layout.openSplit(kind as SplitPanelId);
-        setPrimaryExtraTabs([]);
-        setPrimaryActiveTabId(primaryRootTabId());
-        cleanupPreviewIfNoPaneHasPreview();
-        return primaryRootTabId();
-      }
-      setExtraRightPane((prev) =>
-        prev && prev.id === paneId
-          ? { ...prev, tabs: [{ ...onlyTab, kind }], activeTabId: onlyTab.id }
-          : prev,
-      );
-      cleanupPreviewIfNoPaneHasPreview();
-      return onlyTab.id;
-    }
-    nextPaneTabSeq += 1;
-    const newTab: RightPaneTabState = { id: `split-tab-${nextPaneTabSeq}`, kind };
-    if (isPrimaryPane(paneId)) {
-      setPrimaryExtraTabs((prev) => [...prev, newTab]);
-      setPrimaryActiveTabId(newTab.id);
-      return newTab.id;
-    }
-    setExtraRightPane((prev) =>
-      prev && prev.id === paneId
-        ? { ...prev, tabs: [...prev.tabs, newTab], activeTabId: newTab.id }
-        : prev,
-    );
-    return newTab.id;
+  const newTabDeps = {
+    rightPanes,
+    isPrimaryPane,
+    primaryRootTabId,
+    mainTabs,
+    openSplit: layout.openSplit,
+    setMainTabs,
+    setMainActiveTabId,
+    setPrimaryExtraTabs,
+    setPrimaryActiveTabId,
+    setExtraRightPane,
+    setActivePaneId,
+    setRightPanesCollapsed,
+    closeMainTab: (tabId: string) => handleCloseMainTab('main', tabId),
+    closeRightTab: handleCloseRightTab,
+    selectRightTab: handleSelectRightTab,
+    getBrowserTabCount: (pid: string) => previewSessionForPane(pid).tabs().length,
+    cleanupPreviewIfNoPaneHasPreview,
+    nextTabId: () => {
+      nextPaneTabSeq += 1;
+      return `split-tab-${nextPaneTabSeq}`;
+    },
+    openBrowserTab: (pid: string, targetUrl?: string) => {
+      const s = previewSessionForPane(pid);
+      void (targetUrl ? s.openTab(targetUrl) : s.openTab());
+    },
   };
+
+  /** Spawns (or reuses) a tab of `kind` in `paneId` and returns that tab's id. Read it from here, not from `rightPanes()`: the memo has not recomputed yet. */
+  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): string | undefined =>
+    spawnRightTab(newTabDeps, paneId, kind);
+
+  const handleReplaceNewTab = (
+    paneId: string,
+    tabId: string,
+    kind: RightPaneKind,
+    options?: ReplaceNewTabOptions,
+  ): void => replaceNewTab(newTabDeps, paneId, tabId, kind, options);
 
   const handleSplitRightPane = (fromPaneId?: string): void => {
     if (rightPanes().length >= MAX_RIGHT_PANES) return;
@@ -1573,8 +1551,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     toggleSidePanes,
     openSplitPane,
     openFileInRightSplit,
-    gitChangesVisible,
-    showGitChangesPane,
+    inspectorOpen,
+    toggleInspector,
     shortcutPreviewSession,
     browserShortcuts,
     openDrawer,
@@ -1582,6 +1560,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     closeRightPane,
     handleCloseRightTab,
     handleSpawnRightTab,
+    handleReplaceNewTab,
     handleSplitRightPane,
     splitRightFromPalette,
     activeSubagentSideChatId,

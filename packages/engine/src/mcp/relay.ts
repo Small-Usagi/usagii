@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import { secureListeningPipe } from '../ipc/pipe-dacl';
+import { createMcpRelayHttpServer, type McpRelayHttpServer } from './relay-http';
 
 declare const USAGII_STANDALONE: boolean;
 
@@ -22,12 +23,24 @@ export interface McpRelaySession {
   end(): void;
 }
 
-/** The entry a harness starts: this engine as a small program that only passes lines on. */
+/**
+ * The entry a harness starts: either a loopback Streamable HTTP endpoint (when `httpUrl` is
+ * supplied for an HTTP-capable harness) or this engine as a small stdio relay process.
+ */
 export function mcpRelayEntry(input: {
   readonly name: string;
   readonly pipeName: string;
   readonly token: string;
+  readonly httpUrl?: string;
 }): AcpMcpServerEntry {
+  if (input.httpUrl) {
+    return {
+      type: 'http',
+      name: input.name,
+      url: input.httpUrl,
+      headers: { Authorization: `Bearer ${input.token}` },
+    };
+  }
   const standalone = typeof USAGII_STANDALONE !== 'undefined' && USAGII_STANDALONE;
   return {
     name: input.name,
@@ -42,6 +55,7 @@ export function mcpRelayEntry(input: {
  * `engine`: this engine's program as Linux sees it.
  */
 export function entryFromWsl(entry: AcpMcpServerEntry, engine: string): AcpMcpServerEntry {
+  if (entry.type === 'http') return entry;
   const names = Object.keys(entry.env ?? {});
   return {
     ...entry,
@@ -50,57 +64,113 @@ export function entryFromWsl(entry: AcpMcpServerEntry, engine: string): AcpMcpSe
   };
 }
 
+const httpUrlsByPipe = new Map<string, string>();
+
+/** Returns the active loopback Streamable HTTP URL for a listening `McpRelayServer` pipe, if any. */
+export function relayHttpUrlForPipe(pipeName: string): string | undefined {
+  return httpUrlsByPipe.get(pipeName);
+}
+
 /**
  * @primitive McpRelayServer
  * @invariants
- * - Its own owner-only named pipe. A connection sends its token on the first line and gets exactly the one session
- *   behind it; an unknown token is closed without an answer.
- * - `open` hands out a token for one turn; closing the returned handle ends its connections.
- * @consumers `McpService`, `packages/engine/test/mcp-service.test.ts`
+ * - Its own owner-only named pipe, plus an optional loopback-only (`127.0.0.1:0`) Streamable HTTP
+ *   endpoint (`httpUrl`) sharing the exact same per-turn token sessions.
+ * - A pipe connection sends its token on the first line; an HTTP request sends `Authorization: Bearer <token>`.
+ *   An unknown token is rejected without an answer.
+ * - `open` hands out a token for one turn; closing the returned handle ends its pipe sockets and HTTP session.
+ * @consumers `McpService`, `ComputerUseService`, `SettingsTools`, `packages/engine/test/mcp-service.test.ts`, `packages/engine/test/mcp-relay-http.test.ts`
  */
 export class McpRelayServer {
   private readonly sessions = new Map<
     string,
-    { readonly start: () => McpRelaySession; readonly sockets: Set<net.Socket> }
+    {
+      readonly start: () => McpRelaySession;
+      readonly sockets: Set<net.Socket>;
+      httpSession?: McpRelaySession;
+    }
   >();
   private readonly server = net.createServer((socket) => this.serve(socket));
+  private httpServer: McpRelayHttpServer | undefined;
   private listening: Promise<void> | undefined;
 
   constructor(readonly pipeName: string) {}
 
+  /** Loopback Streamable HTTP URL (`http://127.0.0.1:<port>/mcp`) once `listen()` has started it. */
+  get httpUrl(): string | undefined {
+    return this.httpServer?.url;
+  }
+
   listen(): Promise<void> {
-    this.listening ??= new Promise<void>((done, fail) => {
-      this.server.once('error', fail);
-      this.server.listen(this.pipeName, () => {
-        try {
-          secureListeningPipe(this.pipeName);
-          done();
-        } catch (error) {
-          this.server.close();
-          fail(error as Error);
-        }
+    this.listening ??= (async () => {
+      await new Promise<void>((done, fail) => {
+        this.server.once('error', fail);
+        this.server.listen(this.pipeName, () => {
+          try {
+            secureListeningPipe(this.pipeName);
+            done();
+          } catch (error) {
+            this.server.close();
+            fail(error as Error);
+          }
+        });
       });
-    });
+      try {
+        this.httpServer = await createMcpRelayHttpServer({
+          getSession: (token) => {
+            const entry = this.sessions.get(token);
+            if (!entry) return undefined;
+            entry.httpSession ??= entry.start();
+            return entry.httpSession;
+          },
+          endSession: (token) => {
+            const entry = this.sessions.get(token);
+            if (!entry?.httpSession) return;
+            entry.httpSession.end();
+            entry.httpSession = undefined;
+          },
+        });
+        httpUrlsByPipe.set(this.pipeName, this.httpServer.url);
+      } catch {
+        // Loopback HTTP is an optimization; keep the named-pipe relay working even if bind fails.
+      }
+    })();
     return this.listening;
   }
 
   open(start: () => McpRelaySession): { readonly token: string; readonly close: () => void } {
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const sockets = new Set<net.Socket>();
-    this.sessions.set(token, { start, sockets });
+    const record: {
+      readonly start: () => McpRelaySession;
+      readonly sockets: Set<net.Socket>;
+      httpSession?: McpRelaySession;
+    } = { start, sockets };
+    this.sessions.set(token, record);
     return {
       token,
       close: () => {
         this.sessions.delete(token);
         for (const socket of sockets) socket.destroy();
+        record.httpSession?.end();
+        record.httpSession = undefined;
       },
     };
   }
 
   async close(): Promise<void> {
-    for (const { sockets } of this.sessions.values())
-      for (const socket of sockets) socket.destroy();
+    httpUrlsByPipe.delete(this.pipeName);
+    for (const entry of this.sessions.values()) {
+      for (const socket of entry.sockets) socket.destroy();
+      entry.httpSession?.end();
+      entry.httpSession = undefined;
+    }
     this.sessions.clear();
+    if (this.httpServer) {
+      const http = this.httpServer;
+      this.httpServer = undefined;
+      await http.close();
+    }
     if (this.listening) await new Promise<void>((done) => this.server.close(() => done()));
   }
 

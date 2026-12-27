@@ -439,16 +439,6 @@ export const subagentRunStateSchema = z.strictObject({
 
 export type SubagentRunState = z.infer<typeof subagentRunStateSchema>;
 
-export const subagentFileClaimSchema = z.strictObject({
-  claimId: z.string().min(1).max(128),
-  runId: z.string().min(1).max(128),
-  parentThreadId: z.string().min(1).max(128),
-  filePath: z.string().min(1).max(512),
-  acquiredAt: z.number().int().nonnegative(),
-});
-
-export type SubagentFileClaim = z.infer<typeof subagentFileClaimSchema>;
-
 export const subagentAdvanceStepInputSchema = z.strictObject({
   stepIndex: z.int().min(1).max(5).optional(),
   summary: z.string().max(400).optional(),

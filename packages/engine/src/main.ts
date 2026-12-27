@@ -62,6 +62,7 @@ import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
 import { DurableChatService } from './turns/durable-chat';
 import { builtinAgent } from './turns/presets';
+import { createWorkerLeaseClient } from './workers/lease-client';
 import { WorkspaceService } from './workspace/service';
 
 /** Exit code returned when another engine already holds the per-user lock (R3). */
@@ -81,7 +82,6 @@ async function main(): Promise<void> {
     await runMcpSpawnBridge();
     return;
   }
-
   if (args.mcpRelay) {
     await runMcpRelay();
     return;
@@ -230,7 +230,7 @@ async function main(): Promise<void> {
     const planAccess = new PlanAccessService({ registry });
     subagentOrchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
-      releaseOrphanedClaims: false,
+      leases: createWorkerLeaseClient(worker),
     });
     await subagentOrchestrator.startupMaintenance().catch((error: unknown) => {
       console.error(

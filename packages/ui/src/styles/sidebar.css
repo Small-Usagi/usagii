@@ -9,54 +9,6 @@
   color: var(--ura-fg-secondary);
 }
 
-.ura-sidebar-search {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-block-size: var(--ura-space-9);
-  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-3);
-  border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-elevated);
-  transition:
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-sidebar-search:focus-within {
-  border-color: var(--ura-border-strong);
-}
-
-/* 26px: a comfortable hit area that still fits inside the 36px search field. */
-.ura-sidebar-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: calc(var(--ura-space-6) + 2px);
-  block-size: calc(var(--ura-space-6) + 2px);
-  padding: 0;
-  border: var(--ura-hairline) solid transparent;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
-  color: var(--ura-fg-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-sidebar-filter-btn:hover,
-.ura-sidebar-filter-btn[aria-expanded="true"] {
-  background: var(--ura-element-fill-hover);
-  color: var(--ura-fg-primary);
-}
-
-.ura-sidebar-filter-btn[data-active="true"] {
-  color: var(--ura-accent-fg);
-}
-
 .ura-sidebar-group {
   position: relative;
   display: flex;
@@ -64,7 +16,7 @@
   gap: 2px;
 }
 
-/* New session full width under the search field (8px aside gap), then 12px to the tool row.
+/* New session full width under the header (8px aside gap), then 12px to the tool row.
    No divider: the gap separates the actions from the list. */
 .ura-sidebar-actions {
   display: flex;
@@ -140,8 +92,13 @@
   background: var(--ura-bg-elevated);
 }
 
-/* The key hint (Ctrl N / ⌘ N) rides the button's right edge. */
-.ura-sidebar-new-btn > :last-child:has(> .ura-sidebar-kbd) {
+/* The key hint (Ctrl N / ⌘ N) rides the button's right edge: the content row spans the button. */
+.ura-sidebar-new-btn .ura-btn-content {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+
+.ura-sidebar-new-btn .ura-btn-content > :last-child:has(> .ura-sidebar-kbd) {
   margin-inline-start: auto;
 }
 
@@ -682,6 +639,27 @@ aside[data-dragging] * {
   min-block-size: 42px;
 }
 
+/* By date: the project name above the session name, so the row reads project, name, branch. */
+.ura-thread-row[data-three-line="true"] {
+  min-block-size: 56px;
+}
+
+.ura-thread-row-project {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
+}
+
+/* By date: a quiet heading over each day's sessions. */
+.ura-sidebar-date-heading {
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2) 2px;
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
+}
+
 .ura-thread-row-meta {
   display: flex;
   align-items: center;
@@ -789,12 +767,13 @@ aside[data-dragging] * {
   flex: 1;
 }
 
-.ura-thread-draft-label {
+.ura-thread-draft-mark {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   margin-inline-start: var(--ura-space-1_5);
-  font-size: 10.5px;
   color: var(--ura-fg-muted);
-  white-space: nowrap;
 }
 
 .ura-thread-subagent-mark {

@@ -24,7 +24,6 @@ import { bindComposerMentionProviders } from '../../features/composer/bind-menti
 import type { InstructionTagSources } from '../../features/composer/instruction-tags';
 import { useDevServerStore } from '../../features/devserver/useDevServerStore';
 import { registerGenUiInlineBlocks } from '../../features/genui';
-import type { InspectorSubagentItem } from '../../features/inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import { registerJitInstallBlock } from '../../features/tools/JitInstallCard';
@@ -1232,30 +1231,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     );
   };
 
-  const sessionSubagents = (): readonly InspectorSubagentItem[] => {
-    const items: InspectorSubagentItem[] = [];
-    for (const run of parallelSession.runs()) {
-      for (const candidate of run.candidates) {
-        const mappedStatus: InspectorSubagentItem['status'] =
-          candidate.status === 'completed'
-            ? 'completed'
-            : candidate.status === 'failed'
-              ? 'failed'
-              : candidate.status === 'running'
-                ? 'running'
-                : 'waiting';
-        items.push({
-          id: candidate.candidateId,
-          name: candidate.label,
-          role: candidate.branchName,
-          model: candidate.routeId,
-          status: mappedStatus,
-        });
-      }
-    }
-    return items;
-  };
-
   // Notifications: the engine decides, this tells it which chats are on screen, plays the sound and shows the
   // notices that belong inside the app.
   const reportViewing = (threadIds: readonly string[], locale: ReturnType<typeof i18n.locale>) => {
@@ -1436,8 +1411,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     accountUsage,
     railUsageMeters,
     subagentSession,
-    subagentDispatchIpc,
-    watchDispatchApprovals,
     repoRoles,
     chatPlace,
     instructionTags,
@@ -1476,7 +1449,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     activeSubagentRuns,
     handleAbortSubagent,
     handleRetrySubagent,
-    sessionSubagents,
     shortcutLabelFor,
   };
 }

@@ -851,6 +851,54 @@ describe('AcpAdapter: elicitation capability, standard and harness-native questi
       expect(cards[2].macro.props.q).toBe('Proceed?\n\nDelete 3 files');
   });
 
+  test('jouzu: an extension question becomes a card, also with full access; dismiss => cancelled', async () => {
+    const ask = (rawInput: unknown, options: unknown, title: string) => ({
+      method: 'session/request_permission',
+      params: {
+        sessionId: 'sess-q',
+        toolCall: { toolCallId: 'extension-7', title, kind: 'other', status: 'pending', rawInput },
+        options,
+      },
+    });
+    const select = ask(
+      { options: ['Cancel', 'Allow Notes'] },
+      [
+        { optionId: 'option-0', name: 'Cancel', kind: 'reject_once' },
+        { optionId: 'option-1', name: 'Allow Notes', kind: 'allow_once' },
+      ],
+      'Let Jouzu control Notes?',
+    );
+    const confirm = ask(
+      { message: 'This drops the held work.' },
+      [
+        { optionId: 'allow', name: 'Clear', kind: 'allow_once' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+      ],
+      'This drops the held work.',
+    );
+    const seen: AcpElicitationRequest[] = [];
+    const cards: ElicitationCard[] = [];
+    const answers: unknown[] = [{ choiceId: 'option-0' }, 'dismiss', { choiceId: 'reject' }];
+    const state = await runAdapter({
+      harnessId: 'jouzu',
+      requests: [select, select, confirm],
+      onElicitation: answeringElicitation(seen, (card) => {
+        cards.push(card);
+        return answers.shift();
+      }),
+    });
+    expect(cards.map((card) => (card.kind === 'choice' ? card.macro.props.q : null))).toEqual([
+      'Let Jouzu control Notes?',
+      'Let Jouzu control Notes?',
+      'This drops the held work.',
+    ]);
+    expect(state.replies.map(resultOf)).toEqual([
+      { outcome: { outcome: 'selected', optionId: 'option-0' } },
+      { outcome: { outcome: 'cancelled' } },
+      { outcome: { outcome: 'selected', optionId: 'reject' } },
+    ]);
+  });
+
   test('negative: real tool permissions and non-gated harnesses keep the approval path / unknown method', async () => {
     const choiceIds = {
       sessionId: 'sess-q',
@@ -882,7 +930,7 @@ describe('AcpAdapter: elicitation capability, standard and harness-native questi
       questions: [{ id: 'q1', prompt: 'Lang?', options: [{ id: 'ts', label: 'TS' }] }],
     };
     const grokAsk = { questions: [{ question: 'Q?', options: [{ label: 'A' }] }] };
-    for (const harnessId of ['pi', 'qwen-code', 'cursor-agent', 'grok-build']) {
+    for (const harnessId of ['pi', 'jouzu', 'qwen-code', 'cursor-agent', 'grok-build']) {
       const seen: AcpElicitationRequest[] = [];
       const state = await runAdapter({
         harnessId,
@@ -1371,12 +1419,18 @@ describe('GenUI tier routing for ACP turns', () => {
     expect(textOnly.bridgeTools).toEqual([]);
   });
 
-  test('manifest hints: data only (mcpTools default true, timeout threshold 600000)', () => {
+  test('manifest hints: data only (mcpTools default true, mcpConfigFlag counts, timeout threshold 600000)', () => {
     expect(harnessSupportsMcpTools(manifestOf('claude-code'))).toBe(true);
-    expect(harnessSupportsMcpTools(manifestOf('pi'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('pi'))).toBe(true);
+    expect(harnessSupportsMcpTools(manifestOf('auggie'))).toBe(true);
+    expect(harnessSupportsMcpTools(manifestOf('devin'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('perch'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('jouzu'))).toBe(false);
     expect(harnessAllowsBlockingMcpTools(manifestOf('claude-code'))).toBe(true);
     expect(harnessAllowsBlockingMcpTools(manifestOf('gemini-cli'))).toBe(true);
-    for (const id of ['codex', 'goose', 'hermes', 'grok-build', 'pi']) {
+    expect(harnessAllowsBlockingMcpTools(manifestOf('pi'))).toBe(true);
+    expect(harnessAllowsBlockingMcpTools(manifestOf('auggie'))).toBe(true);
+    for (const id of ['codex', 'goose', 'hermes', 'grok-build', 'devin', 'perch', 'jouzu']) {
       expect(harnessAllowsBlockingMcpTools(manifestOf(id))).toBe(false);
     }
   });
@@ -1474,6 +1528,8 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     };
     registry.setCertification('claude-code', cert, 'C:\\Tools\\claude.exe');
     registry.setCertification('codex', cert, 'C:\\Tools\\codex.exe');
+    registry.setCertification('jouzu', cert, 'C:\\Tools\\jouzu.cmd');
+    registry.setCertification('pi', cert, 'C:\\Tools\\pi-acp.cmd');
     let script: TurnScript = async function* () {
       yield { kind: 'text', text: 'ok', tokenIndex: 0 };
     };
@@ -1544,11 +1600,12 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
       chat,
       frames,
       launches,
+      registry,
       threadId,
       setScript: (next: TurnScript) => {
         script = next;
       },
-      send: async (modelId: string, harnessId = 'claude-code') => {
+      send: async (modelId: string, harnessId = 'claude-code', permission?: 'full') => {
         const res = await chat.handleCommand(
           cmd('thread.send', {
             threadId,
@@ -1557,6 +1614,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
             route: 'acp',
             harnessId,
             modelId,
+            ...(permission ? { permission } : {}),
           }),
         );
         if (res.type !== 'thread.accepted' || !res.payload.turnId) {
@@ -1822,5 +1880,24 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
         ...SIDECHAT_BRIDGE_TOOL_NAMES,
       ].join(','),
     );
+  });
+
+  test('a harness without session MCP servers is sent none, even with subagents on', async () => {
+    const t = await setup({ envOverride: true });
+    // Jouzu never asks before a tool runs.
+    const refused = await t.send('deepseek/deepseek-v3', 'jouzu').catch(String);
+    expect(refused).toContain('approvals_unsupported');
+    const sentTo = async (harnessId: string): Promise<number> => {
+      await t.send('deepseek/deepseek-v3', harnessId, 'full');
+      await t.idle();
+      return t.launches.at(-1)?.mcpServers?.length ?? 0;
+    };
+    expect(await sentTo('jouzu')).toBe(0);
+    // An old pi-acp ignores them, a current one takes them.
+    t.registry.setProbedCapabilities('pi', { mcpTools: false });
+    expect(await sentTo('pi')).toBe(0);
+    t.registry.setProbedCapabilities('pi', null);
+    expect(await sentTo('pi')).toBeGreaterThan(0);
+    expect(t.launches).toHaveLength(3);
   });
 });

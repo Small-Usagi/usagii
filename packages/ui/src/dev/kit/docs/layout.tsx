@@ -17,7 +17,7 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'Zero-shift corner-pinned 36px tab strip shared by RightSplitHost and BottomDrawerHost, with 10×10 radial-gradient outward scoops and hover icon-to-close swap.',
+      'Zero-shift corner-pinned 36px tab strip shared by RightSplitHost and BottomDrawerHost. Fill only: no lines on tabs, under the bar or on the 10×10 outward foot curves; the active tab takes the body fill below it. Hover swaps the icon for close.',
     importStatement:
       "import { PaneTabBar, type PaneTabItem, type PaneSpawnEntry } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/tabs/PaneTabBar.tsx',

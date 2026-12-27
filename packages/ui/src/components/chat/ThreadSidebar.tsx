@@ -41,7 +41,6 @@ import {
   CircleCheck,
   Clock,
   ClockFading,
-  FilterHorizontal,
   Folder,
   FolderPlus,
   Folders,
@@ -52,8 +51,6 @@ import {
   Pin,
   Plus,
   Pulse,
-  Search,
-  X,
 } from '../../primitives/icon';
 import { ModalShell } from '../../primitives/modal';
 import {
@@ -69,8 +66,10 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
+import { SidebarSearch } from './SidebarSearch';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
+import { DateGroupedList } from './sidebar/DateGroupedList';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
@@ -106,6 +105,7 @@ import {
   savedTopLevelIndex,
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
+import { sortThreadList, type ThreadSortMode } from './sidebar/sidebar-sort';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
 
 /** Where the sessions pane gets the subagents it nests under their session. */
@@ -206,9 +206,6 @@ const newGroupId = (): string =>
 const newFolderId = (): string =>
   `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** How the session lists are ordered. */
-export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
-
 const SORT_STORAGE_KEY = 'usagii.threadSort';
 
 const SORT_OPTIONS: readonly {
@@ -252,7 +249,8 @@ const SORT_OPTIONS: readonly {
 ];
 
 /** How the pane lays projects out: every project under its group, or one project at a time. */
-export type SidebarDisplayMode = 'grouped' | 'segmented';
+export type SidebarDisplayMode = 'grouped' | 'segmented' | 'date';
+const MODE_ORDER: readonly SidebarDisplayMode[] = ['grouped', 'segmented', 'date'];
 
 const DISPLAY_MODE_KEY = 'usagii.sidebarDisplayMode';
 /** The project the segmented mode shows; an empty string is the Workspace (sessions in no project). */
@@ -305,8 +303,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [pinnedOpen, setPinnedOpen] = createSignal(true);
   const pinnedId = createUniqueId();
   const groupId = createUniqueId();
-  const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
-  let filterAnchorEl: HTMLButtonElement | undefined;
+  const [searchOpen, setSearchOpen] = createSignal(false);
+  const searchShown = (): boolean => searchOpen() || props.session.searchQuery().length > 0;
   const [sortMode, setSortModeSignal] = createSignal<ThreadSortMode>(readStoredSort());
   const setSortMode = (mode: ThreadSortMode): void => {
     setSortModeSignal(mode);
@@ -378,7 +376,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       : 0;
   const subagentsRegionPrefix = createUniqueId();
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(
-    readStoredString(DISPLAY_MODE_KEY) === 'segmented' ? 'segmented' : 'grouped',
+    MODE_ORDER.find((mode) => mode === readStoredString(DISPLAY_MODE_KEY)) ?? 'grouped',
   );
   // The list slides out and the next view slides in when the display mode or the shown project
   // changes. dir is +1 when the next view sits to the right (segmented after grouped, a later
@@ -414,9 +412,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const setDisplayMode = (mode: SidebarDisplayMode): void => {
     if (mode === displayMode()) return;
     writeStoredString(DISPLAY_MODE_KEY, mode);
-    swapView(mode === 'segmented' ? 1 : -1, () => setDisplayModeSignal(mode));
+    const dir = MODE_ORDER.indexOf(mode) > MODE_ORDER.indexOf(displayMode()) ? 1 : -1;
+    swapView(dir, () => setDisplayModeSignal(mode));
   };
   const segmented = (): boolean => displayMode() === 'segmented';
+  const byDate = (): boolean => displayMode() === 'date';
+  /** The project a session is filed under, for the By date view's line above the title. */
+  const projectName = (projectId: string | null | undefined): string =>
+    projectsList().find((project) => project.projectId === projectId)?.name ??
+    t('chat.threads.chatGroup');
   const [displayMenuOpen, setDisplayMenuOpen] = createSignal(false);
   let displayAnchorEl: HTMLButtonElement | undefined;
   const [storedSegment, setStoredSegment] = createSignal<string | null>(
@@ -863,27 +867,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return targets;
   };
 
-  const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] => {
-    const copy = [...list];
-    switch (sortMode()) {
-      case 'newest':
-        copy.sort((a, b) => b.updatedAt - a.updatedAt);
-        break;
-      case 'oldest':
-        copy.sort((a, b) => a.updatedAt - b.updatedAt);
-        break;
-      case 'created':
-        copy.sort((a, b) => (b.createdSeq ?? 0) - (a.createdSeq ?? 0));
-        break;
-      case 'az':
-        copy.sort((a, b) => displayTitle(a).localeCompare(displayTitle(b)));
-        break;
-      case 'za':
-        copy.sort((a, b) => displayTitle(b).localeCompare(displayTitle(a)));
-        break;
-    }
-    return copy;
-  };
+  const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] =>
+    sortThreadList(list, sortMode(), displayTitle);
 
   // Search hits leave out a session deleted a moment ago too, so it can't be jumped into mid-undo.
   const visibleSearchHits = (): ReturnType<typeof props.session.searchHits> => {
@@ -900,19 +885,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const threadReviewStatus = (item: ThreadListItem): ThreadReviewStatus => {
     if (item.reviewStatus) return item.reviewStatus;
     if (item.activeTurnId !== null) return 'running';
-    if (
-      props.session.activeThreadId() === item.threadId &&
-      props.session.pendingApprovals().length > 0
-    ) {
-      return 'needs_input';
-    }
-    if (
-      props.session.activeThreadId() === item.threadId &&
-      props.session.activeThread()?.turns.some((turn) => turn.needsReview)
-    ) {
-      return 'needs_review';
-    }
-    return 'idle';
+    if (props.session.activeThreadId() !== item.threadId) return 'idle';
+    if (props.session.pendingApprovals().length > 0) return 'needs_input';
+    const needsReview = props.session.activeThread()?.turns.some((turn) => turn.needsReview);
+    return needsReview ? 'needs_review' : 'idle';
   };
 
   const isDone = (item: ThreadListItem): boolean => Boolean(doneThreads()[item.threadId]);
@@ -955,23 +931,48 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   // Unsent new sessions sit above the sessions, in the active list only. A removed project's drafts
   // are not listed: they can't start there, and come back with the project.
   const allDrafts = createMemo(() =>
-    showActive() ? (props.session.newSessionDrafts?.() ?? []) : [],
+    (showActive() ? (props.session.newSessionDrafts?.() ?? []) : []).filter(
+      (draft) => draft.projectId === null || projectIds().has(draft.projectId),
+    ),
   );
 
   const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
     allDrafts().filter((draft) => draft.projectId === projectId);
 
-  const renderDrafts = (projectId: string | null): JSX.Element => (
-    <For each={draftsOf(projectId)} keyed={(draft) => draft.id}>
+  const renderDrafts = (
+    scope: string | null | ((draft: NewSessionDraft) => boolean),
+  ): JSX.Element => (
+    <For
+      each={typeof scope === 'function' ? allDrafts().filter(scope) : draftsOf(scope)}
+      keyed={(draft) => draft.id}
+    >
       {(draft) => (
         <DraftRow
           title={draft().title}
+          project={byDate() ? projectName(draft().projectId) : undefined}
           selected={props.session.openDraftId?.() === draft().id}
           onSelect={() => openDraft(draft().id, draft().projectId)}
         />
       )}
     </For>
   );
+
+  // By date: sessions outside any group are dated at the top, each group's below in its own block.
+  const groupedProjectIds = createMemo(
+    () => new Set(fittedLayout().groups.flatMap((g) => g.projectIds)),
+  );
+  const dateList = (inScope: (projectId: string | undefined) => boolean): JSX.Element => {
+    const keep = (draft: NewSessionDraft): boolean => inScope(draft.projectId ?? undefined);
+    return (
+      <DateGroupedList
+        threads={viewThreads().filter((item) => inScope(threadProjects()[item.threadId]))}
+        oldestFirst={sortMode() === 'oldest'}
+        drafts={() => renderDrafts(keep)}
+        hasDrafts={allDrafts().some(keep)}
+        renderRow={renderThreadRow}
+      />
+    );
+  };
 
   const threadFolder = (item: ThreadListItem, projectId: string): string | null =>
     folderOfThread(folderState(), item.threadId, projectId);
@@ -1070,6 +1071,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}
+      project={byDate() ? projectName(threadProjects()[item.threadId]) : undefined}
+      draggable={!byDate()}
       homeProjectId={homeProjectOf(item.threadId)}
       moveTargets={threadMoveTargets(item)}
       onMove={(projectId, folderId) =>
@@ -1168,7 +1171,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     </Show>
   );
 
-  const renderGroup = (groupId: string, index: () => number) => (
+  const renderGroup = (groupId: string, index: () => number, body?: () => JSX.Element) => (
     <Show
       when={
         (showActive() ||
@@ -1181,6 +1184,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           groupId={groupId}
           name={group().name}
           index={index()}
+          draggable={!byDate()}
           projectCount={group().projectIds.length}
           open={!closedGroups().has(groupId)}
           onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
@@ -1198,9 +1202,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onCloseMenu={() => setOpenMenuGroupId(null)}
           onDelete={() => updateLayout((current) => removeGroup(current, groupId))}
         >
-          <For each={group().projectIds}>
-            {(projectId, projectIndex) => renderProject(projectId, groupId, projectIndex)}
-          </For>
+          {body ? (
+            body()
+          ) : (
+            <For each={group().projectIds}>
+              {(projectId, projectIndex) => renderProject(projectId, groupId, projectIndex)}
+            </For>
+          )}
         </SidebarGroupBlock>
       )}
     </Show>
@@ -1212,13 +1220,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       aria-label={t('chat.threads.heading')}
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
-      {/* The pane's title, then Display mode (and collapse, when docked) at the right. */}
+      {/* The title (or the open search), then Search, Explorer Settings and collapse at the right. */}
       <div class="ura-sidebar-header shrink-0 flex items-center justify-end gap-1">
-        <Show when={!archiveMode()}>
+        <Show when={!archiveMode() && !searchShown()}>
           <h2 class="ura-sidebar-title m-0 flex-1 min-w-0 truncate">{t('chat.threads.heading')}</h2>
         </Show>
         <Show when={archiveMode()}>
-          <div class="ura-sidebar-pane-title flex-1 min-w-0 flex items-center gap-1">
+          <div
+            class={`ura-sidebar-pane-title min-w-0 flex items-center gap-1${searchShown() ? '' : ' flex-1'}`}
+          >
             <Show when={props.onToggleArchive}>
               {(onBack) => (
                 <ChromeIconButton
@@ -1232,18 +1242,36 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 />
               )}
             </Show>
-            <h2 class="m-0 truncate text-caption font-label text-fg-primary">
-              {t('chat.threads.archivedPane')}
-            </h2>
+            <Show when={!searchShown()}>
+              <h2 class="m-0 truncate text-caption font-label text-fg-primary">
+                {t('chat.threads.archivedPane')}
+              </h2>
+            </Show>
           </div>
         </Show>
+        <SidebarSearch
+          open={searchShown()}
+          onOpenChange={(open) => {
+            setSearchOpen(open);
+            if (!open) void props.session.search('');
+          }}
+          query={props.session.searchQuery()}
+          onSearch={(text) => {
+            // Once edited here, the field stays open when the query is cleared.
+            setSearchOpen(true);
+            void props.session.search(text);
+          }}
+          label={t('chat.threads.searchLabel')}
+          placeholder={t('chat.threads.searchPlaceholder')}
+          clearLabel={t('primitive.clear')}
+        />
         <ChromeIconButton
           ref={(el) => {
             displayAnchorEl = el;
           }}
           variant="toolbar"
-          ariaLabel={t('chat.threads.displayMode')}
-          title={t('chat.threads.displayMode')}
+          ariaLabel={t('chat.threads.explorerSettings')}
+          title={t('chat.threads.explorerSettings')}
           ariaHasPopup="menu"
           ariaExpanded={displayMenuOpen()}
           onClick={() => setDisplayMenuOpen((prev) => !prev)}
@@ -1252,7 +1280,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         <ContextMenu
           open={displayMenuOpen()}
           onClose={() => setDisplayMenuOpen(false)}
-          ariaLabel={t('chat.threads.displayMode')}
+          ariaLabel={t('chat.threads.explorerSettings')}
           placement="down"
           align="end"
           anchorEl={() => displayAnchorEl}
@@ -1272,8 +1300,30 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             >
               {t('chat.threads.displayMode.segmented')}
             </ContextMenuItem>
+            <ContextMenuItem
+              checked={byDate()}
+              icon={<Clock class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={() => setDisplayMode('date')}
+            >
+              {t('chat.threads.displayMode.date')}
+            </ContextMenuItem>
           </ContextMenuGroup>
-          {/* What the list shows, apart from how it is grouped. */}
+          <ContextMenuSeparator />
+          <ContextMenuGroup heading={t('chat.threads.sortBy')}>
+            <For each={SORT_OPTIONS}>
+              {(option) => (
+                <ContextMenuItem
+                  checked={sortMode() === option.mode}
+                  icon={option.icon()}
+                  hint={option.hint}
+                  onSelect={() => setSortMode(option.mode)}
+                >
+                  {t(option.labelKey)}
+                </ContextMenuItem>
+              )}
+            </For>
+          </ContextMenuGroup>
+          {/* What the list shows, apart from how it is grouped and sorted. */}
           <ContextMenuSeparator />
           <ContextMenuItem
             kind="checkbox"
@@ -1295,71 +1345,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             />
           )}
         </Show>
-      </div>
-
-      <div class="ura-sidebar-search shrink-0">
-        <Search class="stroke-icon w-4 h-4 text-fg-muted shrink-0" aria-hidden="true" />
-        <input
-          id="chat-thread-search"
-          type="search"
-          aria-label={t('chat.threads.searchLabel')}
-          placeholder={t('chat.threads.searchPlaceholder')}
-          value={props.session.searchQuery()}
-          onInput={(ev) => {
-            void props.session.search(ev.currentTarget.value);
-          }}
-          class={`${UNIVERSAL_BARE_INPUT_CLASS} text-body`}
-        />
-        <Show when={props.session.searchQuery().length > 0}>
-          <button
-            type="button"
-            aria-label={t('primitive.clear')}
-            data-icon-size="14"
-            onClick={() => {
-              void props.session.search('');
-            }}
-            class="ura-sidebar-filter-btn ura-icon-pressable"
-          >
-            <X class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-          </button>
-        </Show>
-        <button
-          ref={filterAnchorEl}
-          type="button"
-          aria-label={t('chat.threads.filterLabel')}
-          aria-haspopup="menu"
-          aria-expanded={filterMenuOpen() ? 'true' : 'false'}
-          title={t('chat.threads.filterLabel')}
-          data-icon-size="14"
-          data-active={sortMode() !== 'newest' ? 'true' : undefined}
-          onClick={() => setFilterMenuOpen((prev) => !prev)}
-          class="ura-sidebar-filter-btn ura-icon-pressable"
-        >
-          <FilterHorizontal class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-        </button>
-        <ContextMenu
-          open={filterMenuOpen()}
-          onClose={() => setFilterMenuOpen(false)}
-          ariaLabel={t('chat.threads.filterLabel')}
-          placement="down"
-          align="end"
-          anchorEl={() => filterAnchorEl}
-        >
-          <ContextMenuGroup heading={t('chat.threads.sortBy')}>
-            <For each={SORT_OPTIONS}>
-              {(option) => (
-                <ContextMenuItem
-                  checked={sortMode() === option.mode}
-                  icon={option.icon()}
-                  hint={option.hint}
-                  onSelect={() => setSortMode(option.mode)}
-                >
-                  {t(option.labelKey)}
-                </ContextMenuItem>
-              )}
-            </For>
-          </ContextMenuGroup>
-        </ContextMenu>
       </div>
 
       <Show when={!archiveMode()}>
@@ -1420,7 +1405,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 variant="toolbar"
                 ariaLabel={t('chat.threads.newGroup')}
                 title={t('chat.threads.newGroup')}
-                disabled={showDone() || segmented()}
+                disabled={showDone() || segmented() || byDate()}
                 onClick={handleNewGroup}
                 icon={() => <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
               />
@@ -1486,6 +1471,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
                   <Show
                     when={
+                      !byDate() &&
                       (!segmented() || segmentProjectId() === '') &&
                       (showActive() || workspaceThreads().length > 0)
                     }
@@ -1577,23 +1563,37 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     </div>
                   </Show>
 
+                  <Show when={byDate()}>
+                    {dateList((projectId) => !groupedProjectIds().has(projectId ?? ''))}
+                    <For each={fittedLayout().order.filter((entry) => entry.kind === 'group')}>
+                      {(entry, index) =>
+                        renderGroup(entry.id, index, () =>
+                          dateList((id) =>
+                            Boolean(groupById(entry.id)?.projectIds.includes(id ?? '')),
+                          ),
+                        )
+                      }
+                    </For>
+                  </Show>
                   <Show
                     when={segmented()}
                     fallback={
-                      <div
-                        class="ura-sidebar-tree"
-                        ref={topFlipRef}
-                        data-sb-root
-                        data-sb-count={String(topLevelKeys().length)}
-                      >
-                        <For each={topLevelKeys()}>
-                          {(key, index) =>
-                            key.startsWith('group:')
-                              ? renderGroup(key.slice('group:'.length), index)
-                              : renderProject(key.slice('project:'.length), null, index)
-                          }
-                        </For>
-                      </div>
+                      <Show when={!byDate()}>
+                        <div
+                          class="ura-sidebar-tree"
+                          ref={topFlipRef}
+                          data-sb-root
+                          data-sb-count={String(topLevelKeys().length)}
+                        >
+                          <For each={topLevelKeys()}>
+                            {(key, index) =>
+                              key.startsWith('group:')
+                                ? renderGroup(key.slice('group:'.length), index)
+                                : renderProject(key.slice('project:'.length), null, index)
+                            }
+                          </For>
+                        </div>
+                      </Show>
                     }
                   >
                     <Show when={segmentProjectId() !== '' && segmentProjectId()} keyed>

@@ -77,7 +77,6 @@ import {
   FavouriteIcon,
   File01Icon,
   File02Icon,
-  FilterHorizontalIcon,
   FilterIcon,
   FitToScreenIcon,
   FlashIcon,
@@ -418,8 +417,6 @@ export const Trash2 = makeIcon(Delete02Icon);
 export const FolderRemove = makeIcon(FolderRemoveIcon);
 /** @primitive ClockFading @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Sort by: Time created). */
 export const ClockFading = makeIcon(ClockFadingIcon);
-/** @primitive FilterHorizontal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Session sort button). */
-export const FilterHorizontal = makeIcon(FilterHorizontalIcon);
 /** @primitive ListSetting @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Display mode button). */
 export const ListSetting = makeIcon(ListSettingIcon);
 /** @primitive ProjectFolder @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectFolderBlock` (a folder of sessions inside a project). */

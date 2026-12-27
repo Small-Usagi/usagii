@@ -11,7 +11,7 @@ import { z } from 'zod';
  *   sent to the engine for inspection and is never persisted.
  * @consumers `packages/shared/src/turn-protocol.ts`, engine `auto-titler.ts`,
  *   `clipboard-error-detector.ts`, `session-recap.ts`, UI
- *   `<ClipboardErrorChip />`, `<WhereYouLeftOffBanner />`
+ *   `<ClipboardErrorChip />`, `<WhereYouLeftOffMarker />`
  */
 
 export const ThreadTitleSourceSchema = z.enum([

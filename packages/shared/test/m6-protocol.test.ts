@@ -8,14 +8,16 @@ import {
   HARNESS_ONLY_PROVIDER_IDS,
   harnessManifestSchema,
   makeModelRouteId,
+  matchesProviderSearch,
   normalizedUsageSchema,
+  PROVIDERS_WITHOUT_MODEL_LIST,
   ProtocolError,
   providerBindingsOf,
   providerRecordSchema,
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 34 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 43 built-in providers, with Bedrock and Vertex unavailable', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -49,6 +51,15 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'moonshot',
       'kimi-coding',
       'alibaba',
+      'shisa',
+      'bynara',
+      'ccode',
+      'apmix',
+      'deeprelay',
+      'unorouter',
+      'anyrouter',
+      'deploy',
+      'entrim',
       'bedrock',
       'vertex',
     ]);
@@ -58,6 +69,16 @@ describe('M6 provider registry & harness roster protocol v1', () => {
     expect(bedrock?.unavailableReason).toBe('auth_outside_policy');
     expect(vertex?.available).toBe(false);
     expect(vertex?.unavailableReason).toBe('auth_outside_policy');
+  });
+
+  test('every provider without a model list ships its models', () => {
+    for (const id of PROVIDERS_WITHOUT_MODEL_LIST) {
+      const models = BUILTIN_PROVIDER_MODELS.filter((model) => model.providerId === id);
+      expect(models.length, id).toBeGreaterThan(0);
+    }
+    expect(matchesProviderSearch({ providerId: 'shisa', displayName: 'Shisa AI' }, 'jouzu')).toBe(
+      true,
+    );
   });
 
   test('disambiguates identical model IDs served via different providers by routeId', () => {

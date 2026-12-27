@@ -91,7 +91,7 @@ describe('project.remove', () => {
     db.close();
   });
 
-  test('deleteThread clears subagent runs and file claims atomically', async () => {
+  test('deleteThread clears subagent runs atomically', async () => {
     const { db, turns, ops, now } = setup();
     const { createSubagentStore } = await import('../src/db/subagent-store');
     const subagents = createSubagentStore(db, now);
@@ -108,17 +108,10 @@ describe('project.remove', () => {
       startedAt: now(),
       finishedAt: now(),
     });
-    subagents.acquireFileClaims({
-      runId: 'run-1',
-      parentThreadId: t.threadId,
-      filePaths: ['src/a.ts'],
-    });
     expect(subagents.listRunsByThread(t.threadId)).toHaveLength(1);
-    expect(subagents.listFileClaims(t.threadId)).toHaveLength(1);
 
     ops.deleteThread({ principalId: OWNER, threadId: t.threadId, commandId: 'c-2' });
     expect(subagents.listRunsByThread(t.threadId)).toHaveLength(0);
-    expect(subagents.listFileClaims(t.threadId)).toHaveLength(0);
     db.close();
   });
 

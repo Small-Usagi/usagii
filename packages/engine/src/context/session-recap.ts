@@ -132,7 +132,7 @@ function oneLine(text: string, max: number): string {
  * - Pure: composed only from journal facts (the last turn's plan or checklist included) and Git status. No model call.
  * - `null` while a turn is open, before the first turn, when neither trigger applies (idle for
  *   12 h, or uncommitted changes), and once this exact state was dismissed.
- * @consumers `DurableChatService` (`recap.get`), `<WhereYouLeftOffBanner />`
+ * @consumers `DurableChatService` (`recap.get`), `<WhereYouLeftOffMarker />`
  */
 export function buildSessionRecap(input: {
   readonly profileId: string;
