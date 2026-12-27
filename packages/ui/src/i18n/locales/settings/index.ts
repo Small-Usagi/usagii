@@ -1,6 +1,7 @@
-﻿/** Text of the Settings features, one file per feature with all four languages side by side. */
+/** Text of the Settings features, one file per feature with all four languages side by side. */
 import { agentsText } from './agents';
 import { appearanceText } from './appearance';
+import { automationsText } from './automations';
 import { backupText } from './backup';
 import { browserText } from './browser';
 import { commandsText } from './commands';
@@ -28,6 +29,7 @@ import { usageText } from './usage';
 export const SETTINGS_TEXT_EN = {
   ...agentsText.en,
   ...appearanceText.en,
+  ...automationsText.en,
   ...backupText.en,
   ...browserText.en,
   ...commandsText.en,
@@ -56,6 +58,7 @@ export const SETTINGS_TEXT_EN = {
 export const SETTINGS_TEXT_JA = {
   ...agentsText.ja,
   ...appearanceText.ja,
+  ...automationsText.ja,
   ...backupText.ja,
   ...browserText.ja,
   ...commandsText.ja,
@@ -84,6 +87,7 @@ export const SETTINGS_TEXT_JA = {
 export const SETTINGS_TEXT_ZH_HANS = {
   ...agentsText['zh-Hans'],
   ...appearanceText['zh-Hans'],
+  ...automationsText['zh-Hans'],
   ...backupText['zh-Hans'],
   ...browserText['zh-Hans'],
   ...commandsText['zh-Hans'],
@@ -112,6 +116,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
 export const SETTINGS_TEXT_ZH_HANT = {
   ...agentsText['zh-Hant'],
   ...appearanceText['zh-Hant'],
+  ...automationsText['zh-Hant'],
   ...backupText['zh-Hant'],
   ...browserText['zh-Hant'],
   ...commandsText['zh-Hant'],

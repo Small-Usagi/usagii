@@ -177,6 +177,11 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                 })}
               >
                 <span class="truncate">{props.title}</span>
+                <Show when={props.item.automated}>
+                  <span class="ura-thread-row-auto" title={t('automation.badgeTitle')}>
+                    {t('automation.badge')}
+                  </span>
+                </Show>
               </span>
               <Show when={props.branch}>
                 {(branch) => (

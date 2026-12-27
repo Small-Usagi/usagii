@@ -139,11 +139,13 @@ import {
   PanelLeftIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
+  PauseIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
   PenTool01Icon,
   PinIcon,
+  PlayIcon,
   Plug01Icon,
   PowerIcon,
   Pulse01Icon,
@@ -488,5 +490,9 @@ export const McpServer = makeIcon(McpServerIcon);
 export const BookOpen = makeIcon(BookOpen01Icon);
 /** @primitive Zsh @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Commands). */
 export const Zsh = makeIcon(ZshIcon);
+/** @primitive Pause @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AutomationsDrawer` (pause all). */
+export const Pause = makeIcon(PauseIcon);
+/** @primitive Play @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AutomationsDrawer` (run now). */
+export const Play = makeIcon(PlayIcon);
 /** @primitive InstallingUpdates @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Updates & backups). */
 export const InstallingUpdates = makeIcon(InstallingUpdates02Icon);

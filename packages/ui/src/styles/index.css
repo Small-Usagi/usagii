@@ -44,6 +44,7 @@
 @import "./composer-triggers.css";
 @import "./subagent-settings.css";
 @import "./form-widgets.css";
+@import "./schedule-fields.css";
 @import "./genui-cards.css";
 @import "./attachments.css";
 @import "./file-explorer.css";
@@ -52,3 +53,5 @@
 @import "./genui-canvas.css";
 @import "./workspace-overlays.css";
 @import "./markdown-editor.css";
+@import "./automations.css";
+@import "./automation-proposals.css";

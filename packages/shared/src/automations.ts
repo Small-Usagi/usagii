@@ -90,7 +90,8 @@ export const AUTOMATION_HOOKS = [
   'hook.turn_stop',
   'hook.pre_compact',
 ] as const;
-const BLOCKABLE_HOOKS: ReadonlySet<string> = new Set([
+/** The hooks whose step can wait for a command or script. */
+export const BLOCKABLE_HOOKS: ReadonlySet<string> = new Set([
   'hook.before_prompt',
   'hook.before_tool',
   'hook.turn_stop',

@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { ChevronDown, ChevronLeft, ChevronRight } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
+import { usePrimitiveTranslate } from '../shared';
 import { Button } from './Button';
 
 /** Props for {@link DatePicker}. */
@@ -13,6 +14,10 @@ export interface DatePickerProps {
   readonly onChange: (isoDate: string) => void;
   /** Optional placeholder shown when `value` is empty. */
   readonly placeholder?: string;
+  /** Text for the chosen date in place of `YYYY-MM-DD`. */
+  readonly displayValue?: string;
+  /** The first `YYYY-MM-DD` that can be chosen. */
+  readonly min?: string;
   /** Disables opening the calendar popover. */
   readonly disabled?: boolean;
   /** Accessible label for the trigger button and calendar dialog. */
@@ -21,22 +26,19 @@ export interface DatePickerProps {
   readonly class?: string;
 }
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
+/** The language the app is shown in. */
+const language = (): string | undefined => document.documentElement.lang || undefined;
+const monthText = (year: number, month: number): string =>
+  new Intl.DateTimeFormat(language(), { month: 'long', year: 'numeric' }).format(
+    new Date(year, month, 1),
+  );
+/** Sunday first, two letters where the language has that many. */
+const dayLabels = (): string[] => {
+  const format = new Intl.DateTimeFormat(language(), { weekday: 'short' });
+  return Array.from({ length: 7 }, (_, day) =>
+    format.format(new Date(2024, 0, 7 + day)).slice(0, 2),
+  );
+};
 
 /** Parses a `YYYY-MM-DD` string into year/monthIndex(0-11)/day, or `null` when invalid. */
 export function parseIsoDate(raw: string): { year: number; month: number; day: number } | null {
@@ -69,10 +71,12 @@ interface CalendarCell {
  * @invariants
  * - Renders a `12px` (`rounded-control`) trigger button opening a monthly calendar inside `<GlassPopover />`,
  *   automatically inheriting WebView2 `SetWindowRgn` cutout coordination and Escape/outside-click dismissal.
+ * - Month and day names follow the app's language. Dates before `min` can't be chosen.
  * - Uses `cn()` from `packages/ui/src/lib/cn.ts` exclusively (zero `classList`, zero feature imports).
- * @consumers `GenUiForm`, Settings schedules, future date-filtered panels
+ * @consumers `GenUiForm`, `AutomationTrigger`, future date-filtered panels
  */
 export function DatePicker(props: DatePickerProps): JSX.Element {
+  const t = usePrimitiveTranslate();
   let triggerRef: HTMLButtonElement | undefined;
   const [open, setOpen] = createSignal(false);
 
@@ -154,7 +158,9 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
       >
         <span class="ura-picker-trigger-left">
           <span class={cn('font-ui tabular-nums text-caption', !props.value && 'text-fg-muted')}>
-            {props.value || (props.placeholder ?? 'YYYY-MM-DD')}
+            {(props.value && props.displayValue) ||
+              props.value ||
+              (props.placeholder ?? 'YYYY-MM-DD')}
           </span>
         </span>
         <ChevronDown
@@ -179,19 +185,17 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
             size="xs"
             variant="ghost"
             iconOnly
-            aria-label="Previous month"
+            aria-label={t('primitive.date.previousMonth')}
             onClick={() => stepMonth(-1)}
           >
             <ChevronLeft class="w-3.5 h-3.5 stroke-icon" aria-hidden="true" />
           </Button>
-          <span class="ura-cal-month">
-            {MONTH_NAMES[viewMonth()]} {viewYear()}
-          </span>
+          <span class="ura-cal-month">{monthText(viewYear(), viewMonth())}</span>
           <Button
             size="xs"
             variant="ghost"
             iconOnly
-            aria-label="Next month"
+            aria-label={t('primitive.date.nextMonth')}
             onClick={() => stepMonth(1)}
           >
             <ChevronRight class="w-3.5 h-3.5 stroke-icon" aria-hidden="true" />
@@ -199,7 +203,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
         </div>
 
         <div class="ura-cal-grid">
-          <For each={DAY_LABELS}>{(dow) => <div class="ura-cal-dow">{dow}</div>}</For>
+          <For each={dayLabels()}>{(dow) => <div class="ura-cal-dow">{dow}</div>}</For>
           <For each={cells()}>
             {(cell) => (
               <Show when={cell.day !== null && cell.iso} fallback={<div />}>
@@ -207,6 +211,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                   <button
                     type="button"
                     class="ura-cal-day"
+                    disabled={props.min !== undefined && iso() < props.min}
                     data-selected={iso() === props.value ? 'true' : undefined}
                     onClick={() => {
                       props.onChange(iso());
@@ -223,10 +228,10 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
 
         <div class="ura-cal-foot">
           <Button size="xs" variant="ghost" onClick={selectToday}>
-            Today
+            {t('primitive.date.today')}
           </Button>
           <Button size="xs" variant="ghost" onClick={() => setOpen(false)}>
-            Done
+            {t('primitive.date.done')}
           </Button>
         </div>
       </GlassPopover>

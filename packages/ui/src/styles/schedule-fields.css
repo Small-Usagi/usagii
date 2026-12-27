@@ -1,0 +1,144 @@
+/* <TimeField />, <ToggleGrid />, <RadioRowList quiet> and the days <DatePicker min> rules out. */
+.ura-cal-day:disabled,
+.ura-cal-day:disabled:hover {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+.ura-time-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  /* No height: the content box of a fieldset ignores it. The parts add up to 36px. */
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px var(--ura-space-2_5);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-time-field:hover:not(:disabled) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-time-field:focus-within {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-time-icon {
+  width: 14px;
+  height: 14px;
+  margin-inline-end: var(--ura-space-1_5);
+  color: var(--ura-fg-muted);
+}
+
+.ura-time-part {
+  box-sizing: border-box;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--ura-label-weight);
+  text-align: center;
+}
+
+.ura-time-part:focus {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-radio-row-list[data-quiet="true"] {
+  gap: 0;
+}
+
+.ura-radio-row-list[data-quiet="true"] > .ura-radio-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border-color: transparent;
+  background: transparent;
+}
+
+.ura-radio-row-list[data-quiet="true"] > .ura-radio-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-radio-row-list[data-quiet="true"] .ura-radio-row-input {
+  order: -1;
+}
+
+.ura-radio-row-list[data-quiet="true"] .ura-radio-row-label {
+  font-weight: 400;
+}
+
+.ura-radio-row-list[data-quiet="true"] > .ura-radio-row-highlight {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.ura-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ura-toggle-columns, 7), minmax(0, 36px));
+  gap: var(--ura-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-toggle-grid-item {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-toggle-grid[data-tone="quiet"] .ura-toggle-grid-item {
+  height: 30px;
+  background: transparent;
+}
+
+.ura-toggle-grid .ura-toggle-grid-item:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-toggle-grid-item:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-toggle-grid-item {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

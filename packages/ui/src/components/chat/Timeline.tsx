@@ -14,6 +14,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { AutomationProposals } from '../../features/automations/AutomationProposalCard';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
   type AutoVerifyReceiptPayload,
@@ -28,12 +29,11 @@ import {
   type GenUiQuotedReference,
   GenUiQuotePopover,
   type GenUiQuoteRequest,
-  MockPreviewReceiptPill,
 } from '../../features/genui';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
 import { createCopyFeedback } from '../../lib/copy-feedback';
 import type { InlineShellSession } from '../../lib/inline-shell-session';
-import { type MockPreviewReceipt, resolveMockPreviewUrl } from '../../lib/mock-preview-controller';
+import type { MockPreviewReceipt } from '../../lib/mock-preview-controller';
 import {
   createPassageAnchor,
   getPassageText,
@@ -88,6 +88,7 @@ import {
 } from './timeline/ContextDividers';
 import { gitCommandWorktree } from './timeline/git-command-worktree';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
+import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
 import { turnModelName } from './timeline/turn-model-name';
@@ -952,34 +953,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     </For>
                                   </div>
                                 </Show>
-                                {(() => {
-                                  const receipts = () =>
-                                    props.mockPreviewReceiptsForTurn?.(currentTurn.turnId) ?? [];
-                                  return (
-                                    <Show when={receipts().length > 0}>
-                                      <div class="mt-2.5 flex flex-wrap gap-2">
-                                        <For each={receipts()} keyed={(r) => r.filePath}>
-                                          {(receipt) => (
-                                            <MockPreviewReceiptPill
-                                              title={receipt().title}
-                                              filePath={receipt().filePath}
-                                              url={receipt().url}
-                                              onOpen={(url, title) =>
-                                                props.onOpenMockPreview?.(
-                                                  resolveMockPreviewUrl(
-                                                    url,
-                                                    props.mockPreviewBaseUrl ?? null,
-                                                  ),
-                                                  title,
-                                                )
-                                              }
-                                            />
-                                          )}
-                                        </For>
-                                      </div>
-                                    </Show>
-                                  );
-                                })()}
+                                <MockPreviewReceipts
+                                  receipts={
+                                    props.mockPreviewReceiptsForTurn?.(currentTurn.turnId) ?? []
+                                  }
+                                  baseUrl={props.mockPreviewBaseUrl ?? null}
+                                  onOpen={props.onOpenMockPreview}
+                                />
+                                <AutomationProposals
+                                  threadId={props.session.activeThreadId()}
+                                  turnId={currentTurn.turnId}
+                                />
 
                                 <Show
                                   when={

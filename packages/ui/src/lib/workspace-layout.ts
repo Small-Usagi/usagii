@@ -1,19 +1,7 @@
 import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
-export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git';
-export type SplitPanelId =
-  | 'preview'
-  | 'terminal'
-  | 'git'
-  | 'git-history'
-  | 'parallel'
-  | 'side-chat'
-  | 'file-explorer'
-  | 'context-inspector'
-  | 'compaction-summary'
-  | 'subagent-chat'
-  | 'new-tab';
+export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git' | 'automation';
 
 export const LEFT_WIDTH_MIN_PX = 220;
 export const LEFT_WIDTH_MAX_PX = 420;
@@ -36,8 +24,9 @@ const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
   'explorer',
   'parallel',
   'git',
+  'automation',
 ]);
-const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
+const SPLIT_PANELS = [
   'preview',
   'terminal',
   'git',
@@ -48,8 +37,11 @@ const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'context-inspector',
   'compaction-summary',
   'subagent-chat',
+  'automation-builder',
   'new-tab',
-]);
+] as const;
+export type SplitPanelId = (typeof SPLIT_PANELS)[number];
+const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set(SPLIT_PANELS);
 
 /** Split panel ids written by older builds, mapped to their replacement ('parallel-chat' is now 'side-chat'). */
 const LEGACY_SPLIT_PANEL_IDS: Readonly<Record<string, SplitPanelId>> = {
