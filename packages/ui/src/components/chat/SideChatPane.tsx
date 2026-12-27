@@ -35,7 +35,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { Button, ChatBubble, IconButton, InlineAlert, SmartScrollArea } from '../../primitives';
+import { Button, ChatBubble, IconButton, SmartScrollArea } from '../../primitives';
 import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import {
   Check,
@@ -56,6 +56,7 @@ import {
 } from '../../primitives/icon';
 import { LiveStatusPill } from '../../primitives/motion';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
+import { ChatErrorAlert } from './ChatErrorAlert';
 import type { ComposerModelSource } from './Composer';
 import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
@@ -166,7 +167,7 @@ export interface SideChatPaneProps {
  * - Main-chat `<ThinkingBlock />` + `<MarkdownReplyBody />` + footer per turn, and one `<SideChatComposer />`
  *   carrying `<ComposerAttachMenu />`, sandboxed permission selector (`<IconPillMenu />`), interactive
  *   `<ComposerContextRing />` context popover, and sandboxed `<SideChatModelCapsule />` per store.
- * - Composes strictly from primitives (`<SmartScrollArea />`, `<IconButton />`, `<Button />`, `<InlineAlert />`,
+ * - Composes strictly from primitives (`<SmartScrollArea />`, `<IconButton />`, `<Button />`, `<ChatErrorAlert />`,
  *   `<MarkdownReplyBody />`, `<ThinkingBlock />`, `<SideChatComposer />`, `<SideChatModelCapsule />`,
  *   `<ComposerAttachMenu />`, `<IconPillMenu />`, `<ComposerContextRing />`, `<ComposerPopover />`,
  *   and `<Icon />`).
@@ -595,33 +596,6 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
       pct: contextStats().pct,
     });
 
-  const errorText = (): string | null => {
-    const code = props.store.errorCode();
-    if (code === null) return null;
-    switch (code) {
-      case 'key_required':
-        return t('chat.error.keyRequired');
-      case 'not_found':
-        return t('chat.error.notFound');
-      case 'harness_unavailable':
-        return t('chat.error.harnessUnavailable');
-      case 'plan_disabled':
-        return t('chat.error.planDisabled');
-      case 'approvals_unsupported':
-        return t('chat.error.approvalsUnsupported');
-      case 'prompt_blocked':
-        return t('chat.error.promptBlocked');
-      case 'thread_busy':
-        return t('chat.error.threadBusy');
-      case 'prompt_too_long':
-        return t('chat.error.tooLong');
-      case 'send_stopped':
-        return t('chat.error.sendStopped');
-      default:
-        return t('chat.error.generic', { code });
-    }
-  };
-
   const placeholder = (): string => t('sideChat.quotePlaceholder');
 
   const watchKey = (): string => {
@@ -677,14 +651,6 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           />
         </span>
       </header>
-
-      <Show when={errorText()}>
-        {(message) => (
-          <div class="ura-sidechat-alert">
-            <InlineAlert message={message()} />
-          </div>
-        )}
-      </Show>
 
       <SmartScrollArea
         class="flex-1 min-h-0"
@@ -816,6 +782,12 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           void props.store.stop();
         }}
         note={t('sideChat.quoteNote')}
+        docked={
+          <ChatErrorAlert
+            code={props.store.errorCode()}
+            onDismiss={() => props.store.dismissError()}
+          />
+        }
         dropLabel={draggingFiles() ? t('chat.composer.dropFiles') : undefined}
         attachments={
           attachments().length > 0 ? (

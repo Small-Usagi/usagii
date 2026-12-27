@@ -11,7 +11,6 @@ export {
 } from './ProjectChangesAccordion';
 export { ProjectDetailsCard, type ProjectDetailsCardProps } from './ProjectDetailsCard';
 export {
-  type InspectorSubagentItem,
   SubagentsListCard,
   type SubagentsListCardProps,
 } from './SubagentsListCard';

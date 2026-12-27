@@ -69,10 +69,10 @@ const ACTION_ICON_BTN_CLASS =
  * @primitive PaneTabBar
  * @invariants
  * - Shared closable tab strip for `<RightSplitHost />` and `<BottomDrawerHost />`, with optional `leadingContent` slot.
- * - Zero-Shift Corner-Pinned Full-Height Tab Strip (`36px` height, `1px solid transparent` resting side borders, `<MiddleTruncate />` labels, concentric top corners and outward bottom scoops on active tabs).
+ * - Zero-Shift Corner-Pinned Full-Height Tab Strip (`36px` height, `1px solid transparent` resting side borders, `<MiddleTruncate />` labels, concentric top corners and outward bottom scoops on active tabs). Fill only: no tab, bar or foot-curve hairline.
  * - The tab list hugs its tabs inside a `flex-1` track so the `+` button follows immediately to the right of the rightmost tab until reaching the trailing controls; on overflow, the strip scrolls horizontally (wheel + scroll) with CSS `mask-image` edge fades (`data-scroll-left` / `data-scroll-right`).
  * - FLIP motion keys tabs by `id`; closable tabs overlay a focusable close button on the icon slot and support middle-click dismissal.
- * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` menu.
+ * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` menu. Pointer entry on a tab, an enabled menu row, or the single-entry `+` calls `onPreload`.
  * - Pane-level actions (`Split right`, `Detach`, `Re-attach`, `Close Pane`) live in the trailing `More` menu; right-click opens tab options.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
@@ -86,7 +86,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
   const [tabListEl, setTabListEl] = createSignal<HTMLDivElement | undefined>(undefined);
   const { edges: scrollEdges, refresh: refreshScrollEdges } = createTabStripScrollEdges(
     tabListEl,
-    () => props.tabs.length,
+    () => props.tabs.map((tab) => tab.id).join('\n'),
   );
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
@@ -131,7 +131,10 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
         props.headerClass,
       )}
     >
-      <div class="ura-pane-tab-track flex-1 min-w-0 h-full flex items-center gap-1">
+      <div
+        data-tauri-drag-region={props.tauriDragRegion ? true : undefined}
+        class="ura-pane-tab-track flex-1 min-w-0 h-full flex items-center gap-1"
+      >
         <Show
           when={props.leadingContent}
           fallback={

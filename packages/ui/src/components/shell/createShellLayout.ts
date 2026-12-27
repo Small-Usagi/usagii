@@ -64,7 +64,7 @@ import { type PaneKind, type RightPaneKind, slashCommandRegistry } from '../../r
 import type { ThreadSidebarSubagents } from '../chat/ThreadSidebar';
 import type { CompactionSummaryTarget } from '../chat/timeline/ContextDividers';
 import type { PreviewTabSessionInstance, ShellSessions } from './createShellSessions';
-import { replaceNewTab, spawnRightTab } from './shellNewTab';
+import { type ReplaceNewTabOptions, replaceNewTab, spawnRightTab } from './shellNewTab';
 
 export type DrawerPanel = LeftPanelId;
 
@@ -820,6 +820,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     rightPanes,
     isPrimaryPane,
     primaryRootTabId,
+    mainTabs,
     openSplit: layout.openSplit,
     setMainTabs,
     setMainActiveTabId,
@@ -828,6 +829,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     setExtraRightPane,
     setActivePaneId,
     setRightPanesCollapsed,
+    closeMainTab: (tabId: string) => handleCloseMainTab('main', tabId),
     closeRightTab: handleCloseRightTab,
     selectRightTab: handleSelectRightTab,
     getBrowserTabCount: (pid: string) => previewSessionForPane(pid).tabs().length,
@@ -850,8 +852,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     paneId: string,
     tabId: string,
     kind: RightPaneKind,
-    url?: string,
-  ): void => replaceNewTab(newTabDeps, paneId, tabId, kind, url);
+    options?: ReplaceNewTabOptions,
+  ): void => replaceNewTab(newTabDeps, paneId, tabId, kind, options);
 
   const handleSplitRightPane = (fromPaneId?: string): void => {
     if (rightPanes().length >= MAX_RIGHT_PANES) return;

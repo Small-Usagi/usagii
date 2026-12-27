@@ -16,7 +16,6 @@ import {
 } from 'solid-js';
 import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
-  type ApprovalGatePayload,
   type AutoVerifyReceiptPayload,
   ensureDefaultChatInlineBlocks,
   type GitGraphBlockPayload,
@@ -87,11 +86,13 @@ import {
   harnessSwitchBetween,
   ProfileSwitchDivider,
 } from './timeline/ContextDividers';
+import { gitCommandWorktree } from './timeline/git-command-worktree';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
 import { turnModelName } from './timeline/turn-model-name';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
+import { buildVirtualRowStyle, buildVirtualTrackStyle } from './timeline/virtual-styles';
 
 export interface TimelineProps {
   readonly session: ChatSession;
@@ -124,6 +125,8 @@ export interface TimelineProps {
   readonly inlineShell?: InlineShellSession;
   /** Opens or focuses the terminal (code fence "Open in Terminal"). */
   readonly onOpenTerminal?: () => void;
+  /** Shown after the last turn and scrolls with it; brings its own space above. */
+  readonly tail?: JSX.Element;
 }
 
 const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
@@ -131,36 +134,6 @@ const VIRTUAL_VIEWPORT_FALLBACK_HEIGHT = 900;
 const VIRTUAL_ESTIMATED_TURN_HEIGHT = 220;
 const VIRTUAL_OVERSCAN = 6;
 const VIRTUAL_ROW_GAP = 24;
-
-const EXPLICIT_GIT_WORKTREE =
-  /^git[ \t]+-C[ \t]+(?:"([^"]+)"|'([^']+)'|([^ \t"']+))[ \t]+(?:merge|rebase|commit|push|checkout|switch|branch|cherry-pick)(?:[ \t]|$)/;
-
-function gitCommandWorktree(command: string): string | undefined {
-  // Tool activity has no cwd. Accept only one simple Git command with a literal absolute -C.
-  if (/[&|;<>`$%!*?^()[\]\r\n]/.test(command)) return undefined;
-  const match = EXPLICIT_GIT_WORKTREE.exec(command.trim());
-  const path = match?.[1] ?? match?.[2] ?? match?.[3];
-  if (!path || !/^(?:[A-Za-z]:\/|\/)/.test(path) || path.includes('\\')) return undefined;
-  return path.replace(/\/+$/, '') || '/';
-}
-
-function buildVirtualTrackStyle(totalSize: number): JSX.CSSProperties {
-  return {
-    position: 'relative',
-    width: '100%',
-    height: `${totalSize}px`,
-  };
-}
-
-function buildVirtualRowStyle(start: number): JSX.CSSProperties {
-  return {
-    position: 'absolute',
-    top: '0',
-    left: '0',
-    width: '100%',
-    transform: `translateY(${start}px)`,
-  };
-}
 
 /**
  * Virtualizer scroll-element rect observer that skips forced layout reads during drawer/split slides
@@ -349,21 +322,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
     },
   });
 
-  // A tool turn can only host its pending approvals inline while its row is mounted in the
-  // virtualizer window. Offscreen tool turns must fall back to the always-mounted gate.
-  const mountedToolTurnIds = createMemo(() => {
-    const toolIds = toolTurnIds();
-    const mounted = new Set<string>();
-    for (const virtualRow of virtualizer.getVirtualItems()) {
-      const turnId = rendered.turns[virtualRow.index]?.turnId;
-      if (turnId && toolIds.has(turnId)) mounted.add(turnId);
-    }
-    return mounted;
-  });
-  const unattachedApprovals = createMemo(() =>
-    props.session.pendingApprovals().filter((item) => !mountedToolTurnIds().has(item.turnId)),
-  );
-
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'
@@ -430,6 +388,15 @@ export function Timeline(props: TimelineProps): JSX.Element {
     };
     rafId = requestAnimationFrame(step);
   };
+
+  // The tail opens after the turns are laid out: keep the end in view for a reader who was there.
+  const tailResizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (wasAtTail && shouldFollowStreaming()) scrollToTail();
+        })
+      : null;
+  onCleanup(() => tailResizeObserver?.disconnect());
 
   let lastThreadId: string | null = null;
   createEffect(
@@ -601,21 +568,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
         afterViewport={<PassageToolbar session={props.session} viewport={() => scrollEl} />}
       >
         <div class="ura-chat-column ura-chat-log">
-          <Show when={unattachedApprovals().length > 0}>
-            <InlineBlockHost<ApprovalGatePayload>
-              id="pending-approvals"
-              kind="approval-gate"
-              registry={activeRegistry()}
-              payload={{
-                items: unattachedApprovals(),
-                asksEveryTime: props.session.permission() === 'always',
-                onRespond: (requestId, decision) => {
-                  void props.session.respondToApproval(requestId, decision);
-                },
-              }}
-            />
-          </Show>
-
           <Show
             when={rendered.turns.length > 0}
             fallback={
@@ -778,7 +730,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               <div class="ura-chat-assistant">
                                 {(() => {
                                   const turnPendingApprovals = () =>
-                                    mountedToolTurnIds().has(currentTurn.turnId)
+                                    toolTurnIds().has(currentTurn.turnId)
                                       ? props.session
                                           .pendingApprovals()
                                           .filter((item) => item.turnId === currentTurn.turnId)
@@ -1398,6 +1350,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
                   );
                 }}
               </For>
+            </div>
+            {/* The negative margin takes back the log's gap, so an empty tail leaves no space. */}
+            <div
+              ref={(el) => tailResizeObserver?.observe(el)}
+              data-timeline-tail="true"
+              class="-mt-[calc(var(--ura-space-6)*var(--ura-density-scale,1))]"
+            >
+              {props.tail}
             </div>
             {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}

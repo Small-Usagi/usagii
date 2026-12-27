@@ -1,11 +1,24 @@
 import type { McpServerRecord, TransitionKind } from '@usagii/shared';
 
-export interface AcpMcpServerEntry {
+export interface AcpStdioMcpServerEntry {
+  readonly type?: 'stdio';
   readonly name: string;
   readonly command: string;
   readonly args: readonly string[];
   readonly env?: Readonly<Record<string, string>>;
 }
+
+export interface AcpHttpMcpServerEntry {
+  readonly type: 'http';
+  readonly name: string;
+  readonly url: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly command?: undefined;
+  readonly args?: undefined;
+  readonly env?: undefined;
+}
+
+export type AcpMcpServerEntry = AcpStdioMcpServerEntry | AcpHttpMcpServerEntry;
 
 export interface CodeModeStubDescriptor {
   readonly name: 'code_mode_runtime';

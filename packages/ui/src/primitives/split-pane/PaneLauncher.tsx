@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Search, X } from '../icon';
+import { usePrimitiveTranslate } from '../shared';
 
 /** Action entry rendered inside {@link PaneLauncher}. */
 export interface PaneLauncherItem {
@@ -23,11 +24,6 @@ export interface PaneLauncherQueryAction {
 /** Props for {@link PaneLauncher}. */
 export interface PaneLauncherProps {
   readonly title?: string;
-  readonly subtitle?: string;
-  readonly searchPlaceholder?: string;
-  readonly searchAriaLabel?: string;
-  readonly clearSearchLabel?: string;
-  readonly emptyLabel?: string;
   readonly items: readonly PaneLauncherItem[];
   readonly resolveQueryAction?: (query: string) => PaneLauncherQueryAction | null;
 }
@@ -39,12 +35,14 @@ export interface PaneLauncherProps {
  * - Impeccable Operate layout: optical-center pill omnibox (`rounded-pill`, `--ura-bg-elevated`, hairline `--ura-border-subtle`),
  *   borderless quick-launch squircle dock (`48×48px`, `rounded-control`, `--ura-element-fill-rest`), and a single quiet
  *   live description line beneath the dock showing the hovered or keyboard-selected destination.
- * - Full keyboard flow: typing filters items by label, description, and keywords; `ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`
- *   moves selection; `Enter` launches the active item or query action; `Escape` clears the search query.
+ * - Full keyboard flow: typing filters items by label, description, and keywords; `ArrowUp`/`ArrowDown` move the selection, and so do
+ *   `ArrowLeft`/`ArrowRight` while the query is empty (otherwise they move the text caret); `Enter` launches the active item or
+ *   query action; `Escape` clears the search query. Keys that belong to an IME composition are ignored.
  * - Overflow-safe centering (`min-h-full` with `my-auto`) so short panes scroll cleanly from the top without clipping.
  * @consumers `RightPaneRegistry` `'new-tab'` view (`AppShell.tsx`), Main `'new-tab'` view, future empty pane or plugin workspace slots
  */
 export function PaneLauncher(props: PaneLauncherProps): JSX.Element {
+  const t = usePrimitiveTranslate();
   const [query, setQuery] = createSignal('');
   const [selectedIndex, setSelectedIndex] = createSignal(-1);
   const [hoveredId, setHoveredId] = createSignal<string | null>(null);
@@ -90,16 +88,18 @@ export function PaneLauncher(props: PaneLauncherProps): JSX.Element {
   });
 
   const handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
     const items = filteredItems();
     const action = queryAction();
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    const caretKeysFree = query().length === 0;
+    if (event.key === 'ArrowDown' || (event.key === 'ArrowRight' && caretKeysFree)) {
       if (items.length === 0) return;
       event.preventDefault();
       const curr = activeIndex();
       setSelectedIndex(curr < 0 ? 0 : (curr + 1) % items.length);
       return;
     }
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    if (event.key === 'ArrowUp' || (event.key === 'ArrowLeft' && caretKeysFree)) {
       if (items.length === 0) return;
       event.preventDefault();
       const curr = activeIndex();
@@ -150,8 +150,12 @@ export function PaneLauncher(props: PaneLauncherProps): JSX.Element {
             }}
             type="search"
             data-pane-launcher-search="true"
-            aria-label={props.searchAriaLabel ?? props.searchPlaceholder ?? 'Search views'}
-            placeholder={props.searchPlaceholder ?? 'Search views or enter a URL…'}
+            aria-label={t('shell.split.launcher.search')}
+            placeholder={t(
+              props.resolveQueryAction
+                ? 'shell.split.launcher.searchOrUrl'
+                : 'shell.split.launcher.search',
+            )}
             value={query()}
             autocomplete="off"
             onInput={(event) => {
@@ -166,7 +170,7 @@ export function PaneLauncher(props: PaneLauncherProps): JSX.Element {
           <Show when={query().length > 0}>
             <button
               type="button"
-              aria-label={props.clearSearchLabel ?? 'Clear search'}
+              aria-label={t('shell.split.launcher.clearSearch')}
               onClick={() => {
                 setQuery('');
                 setSelectedIndex(-1);
@@ -210,7 +214,7 @@ export function PaneLauncher(props: PaneLauncherProps): JSX.Element {
           fallback={
             <Show when={!queryAction()}>
               <p class="ura-pane-launcher-empty m-0 text-caption text-fg-muted text-center">
-                {props.emptyLabel ?? 'No matching views'}
+                {t('shell.split.launcher.empty')}
               </p>
             </Show>
           }

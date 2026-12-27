@@ -700,6 +700,42 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
     await adapter.dispose();
   });
 
+  test('a file read allowed once in the harness is read here without a second question, exactly once', async () => {
+    const root = tempDir('usagii-one-read-');
+    const path = join(root, 'a.txt');
+    writeFileSync(path, 'hi');
+    const approvals = new ApprovalPolicyEngine({ defaultMode: 'always' });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-one-read',
+      approvals,
+    });
+    const callback = callbackOf(adapter);
+    let cards = 0;
+    const answered = async (method: string, params: unknown) => {
+      const reply = callback(method, params, new AbortController().signal);
+      await settle();
+      for (const card of approvals.listPending()) {
+        cards += 1;
+        approvals.resolveRequest(card.requestId, 'allow_once');
+      }
+      return reply;
+    };
+    await answered('session/request_permission', {
+      sessionId: 's',
+      toolCall: { toolCallId: 'r', title: 'Read a.txt', kind: 'read', locations: [{ path }] },
+      options: [{ optionId: 'allow', kind: 'allow_once' }],
+    });
+    expect(cards).toBe(1);
+    await answered('fs/read_text_file', { sessionId: 's', path });
+    expect(cards).toBe(1);
+    await answered('fs/read_text_file', { sessionId: 's', path });
+    expect(cards).toBe(2);
+    await adapter.dispose();
+  });
+
   test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
     const root = tempDir('usagii-r4-adapter-');
     const order: string[] = [];

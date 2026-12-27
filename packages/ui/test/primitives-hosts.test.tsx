@@ -654,6 +654,22 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     );
     const sideTerm = rightHost?.querySelector('[data-terminal-view="true"]');
     expect(sideTerm?.querySelector('[data-pane-aside="true"]')).toBeNull();
+    // Changes is single-instance: picking it from a second New Tab page selects the open one.
+    const tabCount = () => rightHost?.querySelectorAll('[data-pane-tab]').length;
+    const openChanges = () => {
+      fireEvent.click(
+        rightHost?.querySelector('[data-pane-add-trigger="true"]') as HTMLButtonElement,
+      );
+      const items = rightHost?.querySelectorAll('[data-pane-launcher-item="git"]');
+      fireEvent.click(items?.[items.length - 1] as HTMLButtonElement);
+    };
+    openChanges();
+    const withChanges = tabCount();
+    openChanges();
+    expect(tabCount()).toBe(withChanges);
+    fireEvent.click(
+      rightHost?.querySelector('[data-active="true"] .ura-tab-close') as HTMLButtonElement,
+    );
     // Switch back to Browser tab so the remaining assertions operate on Preview
     const browserTabChip = rightHost?.querySelector<HTMLButtonElement>('[role="tab"]');
     if (browserTabChip) fireEvent.click(browserTabChip);
@@ -983,7 +999,6 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     const { container, getByRole, getByText } = render(() => (
       <PaneLauncher
         title="Choose a view"
-        subtitle="Pick one view"
         items={[
           {
             id: 'git',
@@ -1026,6 +1041,11 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(urlAction?.textContent).toContain('http://localhost:4173');
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(picked).toEqual(['git', 'git', 'url:localhost:4173']);
+
+    // While there is text, Left/Right belong to the caret; Enter that commits an IME composition launches nothing.
+    expect(fireEvent.keyDown(search, { key: 'ArrowLeft' })).toBe(true);
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    expect(picked.length).toBe(3);
   });
 
   test('updating a pane tab title does not unmount or remount the active preview component', () => {

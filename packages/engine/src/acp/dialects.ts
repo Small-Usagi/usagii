@@ -27,6 +27,8 @@ export interface AcpDialect {
   readonly maxLineBytes: number;
   isAuthRequired(error: AcpAgentError): boolean;
   detectSignInPrompt?(line: string): boolean;
+  /** For an agent that opens a session without a sign-in and then ends each turn with no answer; reads its options. */
+  isSignedOut?(configOptions: unknown): boolean;
   classifyPromptFailure(error: AcpAgentError): 'rate_limit' | 'provider_failure' | 'unknown';
   /** Like `classifyPromptFailure`, plus retry hints and whether quota is exhausted for good. */
   classifyFailure(error: AcpAgentError): AcpFailureClassification;
@@ -237,9 +239,26 @@ const NO_KEY_SIGNALS: Partial<DialectErrorSignals> = {
   auth: extendSignals(BASE_AUTH_SIGNALS, { dataFields: { details: [/^No API key found for /] } }),
 };
 
+/** The model Jouzu names when nothing is signed in: Pi's placeholder. */
+export const JOUZU_NO_MODEL = 'unknown/unknown';
+
+const JOUZU_ACP_DIALECT: AcpDialect = {
+  ...dialectWith('jouzu', {
+    // Jouzu puts Pi's words in the message: "Internal error: No API key found for …" (0.3.1).
+    auth: extendSignals(BASE_AUTH_SIGNALS, { messages: [{ pattern: /\bNo API key found for / }] }),
+  }),
+  isSignedOut: (options) =>
+    Array.isArray(options) &&
+    options.some(
+      (option: { id?: unknown; currentValue?: unknown } | null) =>
+        option?.id === 'model' && option.currentValue === JOUZU_NO_MODEL,
+    ),
+};
+
 /** Agents whose sign-in or limit errors the neutral signals miss; from vendor source or `stablyai/orca`. */
 const EXTRA_DIALECTS: ReadonlyMap<string, AcpDialect> = new Map(
   [
+    JOUZU_ACP_DIALECT,
     dialectWith('oh-my-pi', NO_KEY_SIGNALS),
     dialectWith('auggie', NO_KEY_SIGNALS),
     // `vibe/acp/exceptions.py`: both codes have one meaning each.

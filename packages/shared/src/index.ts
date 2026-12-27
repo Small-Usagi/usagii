@@ -101,6 +101,7 @@ export {
   newAgent,
   startAgent,
 } from './app/agents';
+export * from './app/background';
 export {
   BACKUP_REASONS,
   BACKUP_SETTINGS_DEFAULTS,

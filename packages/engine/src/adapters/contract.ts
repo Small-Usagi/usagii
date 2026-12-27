@@ -46,12 +46,24 @@ export interface TurnPolicy {
   /** Optional one-shot full-fidelity handoff replay prefix injected on first turn after switch. */
   readonly handoffPrefix?: string;
   /** Optional gated MCP server definitions passed on session creation. */
-  readonly mcpServers?: ReadonlyArray<{
-    readonly name: string;
-    readonly command: string;
-    readonly args: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
-  }>;
+  readonly mcpServers?: ReadonlyArray<
+    | {
+        readonly type?: 'stdio';
+        readonly name: string;
+        readonly command: string;
+        readonly args: readonly string[];
+        readonly env?: Readonly<Record<string, string>>;
+      }
+    | {
+        readonly type: 'http';
+        readonly name: string;
+        readonly url: string;
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly command?: undefined;
+        readonly args?: undefined;
+        readonly env?: undefined;
+      }
+  >;
   readonly isCrossProviderSwitch?: boolean;
   /** Optional frozen Tier 2 semantic UI tool schemas injected for guided-tools turns. */
   readonly genUiTools?: readonly SemanticUiTool[];

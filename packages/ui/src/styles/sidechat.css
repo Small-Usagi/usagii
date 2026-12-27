@@ -41,10 +41,6 @@
   flex: none;
 }
 
-.ura-sidechat-alert {
-  padding: var(--ura-space-2) var(--ura-space-4) 0;
-}
-
 .ura-sidechat-feed {
   display: flex;
   flex-direction: column;
@@ -139,6 +135,10 @@
 
 .ura-sidechat-composer-shell {
   width: 100%;
+  max-width: none;
+}
+
+.ura-sidechat-composer .ura-chat-composer-dock {
   max-width: none;
 }
 

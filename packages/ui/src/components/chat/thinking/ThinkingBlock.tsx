@@ -11,7 +11,6 @@ import {
   Switch,
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
-import { cn } from '../../../lib/cn';
 import { Button } from '../../../primitives/controls/Button';
 import {
   BrainIcon,
@@ -32,8 +31,8 @@ import {
   StreamingText,
 } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { ApprovalRow } from '../ApprovalRow';
 import { useChatDetail } from '../chat-detail';
-import { SettingsChangeView, settingsChangeTitle } from '../SettingsChangeView';
 import { CommandDetail, ToolCard } from './ToolCard';
 import {
   groupActivityRuns,
@@ -417,49 +416,11 @@ function ToolCallsCard(props: {
         <section class="ura-tool-approvals" aria-label={t('chat.timeline.approvalHeading')}>
           <For each={pendingApprovals()}>
             {(item) => (
-              <div data-pending-approval={item.requestId} class="ura-tool-approval-row">
-                <div class="ura-tool-approval-info">
-                  <ShieldAlert class="size-4 shrink-0 text-safety-warning-fg" aria-hidden="true" />
-                  <span
-                    class={cn(
-                      'ura-tool-approval-title smart-scroll',
-                      item.toolKind === 'execute' && 'font-code',
-                    )}
-                  >
-                    {item.change ? settingsChangeTitle(t, item.change) : item.title}
-                  </span>
-                </div>
-                <Show when={item.change}>
-                  {(change) => <SettingsChangeView change={change()} />}
-                </Show>
-                <div class="ura-tool-approval-actions">
-                  <Button
-                    variant="destructive"
-                    size="xs"
-                    onClick={() => props.onRespondApproval?.(item.requestId, 'reject_once')}
-                  >
-                    {t('chat.timeline.approvalReject')}
-                  </Button>
-                  <Show when={!item.change && !props.asksEveryTime}>
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      onClick={() =>
-                        props.onRespondApproval?.(item.requestId, 'allow_tool_in_thread')
-                      }
-                    >
-                      {t('chat.timeline.approvalAllowThread')}
-                    </Button>
-                  </Show>
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    onClick={() => props.onRespondApproval?.(item.requestId, 'allow_once')}
-                  >
-                    {t('chat.timeline.approvalAllowOnce')}
-                  </Button>
-                </div>
-              </div>
+              <ApprovalRow
+                item={item}
+                asksEveryTime={props.asksEveryTime}
+                onRespond={props.onRespondApproval}
+              />
             )}
           </For>
         </section>

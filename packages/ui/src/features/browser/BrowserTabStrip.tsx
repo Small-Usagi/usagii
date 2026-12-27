@@ -41,7 +41,7 @@ export function BrowserTabStrip(props: {
   const tabIds = createMemo(() => props.session.tabs().map((tab) => tab.tabId));
   const { edges: scrollEdges, refresh: refreshScrollEdges } = createTabStripScrollEdges(
     tabListEl,
-    () => tabIds().length,
+    () => tabIds().join('\n'),
   );
   const tabButtons = new Map<string, HTMLButtonElement>();
 

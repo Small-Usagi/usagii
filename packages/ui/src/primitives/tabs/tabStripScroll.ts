@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSignal, untrack } from 'solid-js';
 
 /** Horizontal overflow edge flags for a scrollable tab strip. */
 export interface TabStripScrollEdges {
@@ -20,11 +20,12 @@ export function handleTabStripWheel(event: WheelEvent, el: HTMLElement): void {
 
 /**
  * Tracks whether a horizontally scrollable tab strip can scroll left or right,
- * driving `data-scroll-left` / `data-scroll-right` fade masks via CSS `mask-image`.
+ * driving `data-scroll-left` / `data-scroll-right` fade masks via CSS `mask-image`. Observes the tabs too: a
+ * renamed tab changes the scroll width without resizing the strip. `itemsKey` changes when the set of tabs does.
  */
 export function createTabStripScrollEdges(
   element: () => HTMLElement | undefined,
-  itemCount: () => number,
+  itemsKey: () => string,
 ): {
   readonly edges: () => TabStripScrollEdges;
   readonly refresh: () => void;
@@ -32,7 +33,7 @@ export function createTabStripScrollEdges(
   const [edges, setEdges] = createSignal<TabStripScrollEdges>({ left: false, right: false });
 
   const refresh = (): void => {
-    const el = element();
+    const el = untrack(element);
     if (!el) {
       setEdges((prev) => (prev.left || prev.right ? { left: false, right: false } : prev));
       return;
@@ -44,12 +45,13 @@ export function createTabStripScrollEdges(
   };
 
   createEffect(
-    () => [element(), itemCount()] as const,
+    () => [element(), itemsKey()] as const,
     ([el]) => {
       refresh();
       if (!el || typeof ResizeObserver === 'undefined') return;
       const ro = new ResizeObserver(() => refresh());
       ro.observe(el);
+      for (const child of el.children) ro.observe(child);
       return () => ro.disconnect();
     },
   );

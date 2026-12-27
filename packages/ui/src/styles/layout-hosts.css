@@ -11,6 +11,10 @@
 }
 
 /*
+ * Fill-only tab strips: no hairline is drawn on a tab, under the bar or along the foot curves. The bar
+ * sits on its own surface tone and the active tab takes the fill of the body below it
+ * (--ura-tab-active-bg), so only fills meet and nothing has to line up with another line.
+ *
  * Concentric bottom-flush pane/browser tabs inside rounded-app (24px) cards:
  * R_inner = 24px - 1px border = 23px; top/left inset g = 4px (--ura-space-1);
  * exact concentric top radius r = R_inner - g = 19px on a 32px tab (36px bar - 4px inset).
@@ -21,10 +25,11 @@
 
 .ura-pane-tab-bar.ura-divider-b {
   border-bottom: 0;
-  box-shadow: inset 0 calc(-1 * var(--ura-hairline)) 0 0 var(--ura-border-subtle);
+  box-shadow: none;
 }
 
-[data-bottom-drawer-host="true"] {
+[data-bottom-drawer-host="true"],
+.ura-browser-tab-strip {
   --ura-tab-active-bg: var(--ura-bg-surface);
 }
 
@@ -203,13 +208,6 @@
   position: relative;
   z-index: 1;
   background: var(--ura-tab-active-bg, var(--ura-bg-canvas));
-  border-color: var(--ura-border-subtle);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent);
-}
-
-.ura-pane-tab-bar .ura-strip-tab:first-child[data-active="true"],
-.ura-browser-tab-strip .ura-strip-tab:first-child[data-active="true"] {
-  border-right-color: var(--ura-border-subtle);
 }
 
 /* 10px × 10px inverted-fillet bottom scoops via radial-gradient with 1.3px Skia anti-aliasing ramp */
@@ -304,7 +302,6 @@
 .ura-pane-tab-bar .ura-strip-tab[data-active="false"]:hover,
 .ura-browser-tab-strip .ura-strip-tab[data-active="false"]:hover {
   background: var(--ura-element-fill-hover);
-  box-shadow: inset 0 calc(-1 * var(--ura-hairline)) 0 0 var(--ura-border-subtle);
 }
 
 /* Stacked vertical tab rows (VerticalTabList): list-row radius, smaller icon box, same close grammar. */

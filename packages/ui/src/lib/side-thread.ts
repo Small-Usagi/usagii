@@ -17,27 +17,10 @@ import {
   sessionContextHeader,
 } from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
+import type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
-/** Session reference whose transcript should be expanded into the prompt before `thread.send`. */
-export interface SideThreadAttachedSession {
-  readonly threadId: string;
-  readonly refId: string;
-  readonly label: string;
-}
-
-/** The send-side fields a side pane passes to `thread.send`. */
-export interface SideThreadSendSelection {
-  readonly presetId?: string;
-  readonly route?: 'fake' | 'openrouter' | 'acp';
-  readonly harnessId?: string | null;
-  readonly modelId?: string;
-  readonly providerId?: string;
-  readonly effort?: ReasoningEffort;
-  readonly permission?: PermissionLevel;
-  readonly parts?: readonly MessagePartDescriptor[];
-  readonly attachedSessions?: readonly SideThreadAttachedSession[];
-}
+export type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
 
 /** Per-pane sandboxed model, effort, and permission selection (never mutates Main's `ChatSession`). */
 export interface SideModelSelection {
@@ -187,6 +170,7 @@ export interface SideThreadStore {
   readonly busy: Accessor<boolean>;
   /** Engine refusal code (`thread_busy`, `not_found`, …) or null. */
   readonly errorCode: Accessor<string | null>;
+  dismissError(): void;
   /**
    * True after an intentional discard/promote close while the host pane may still be retained for
    * its exit animation; suppresses the mount effect's automatic `open()` until resumed or reopened.
@@ -792,6 +776,9 @@ export function createSideThreadStore(
     pendingApprovals,
     busy: () => sending() || openTurnRunning(),
     errorCode,
+    dismissError: () => {
+      setErrorCode(null);
+    },
     autoOpenSuspended,
     resumeAutoOpen,
     open,

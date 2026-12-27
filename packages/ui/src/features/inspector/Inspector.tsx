@@ -4,10 +4,8 @@ import { Show } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { InspectorContent, type InspectorSubagentItem } from './InspectorContent';
+import { InspectorContent } from './InspectorContent';
 import { useInspectorNarrow } from './inspector-narrow';
-
-export type { InspectorSubagentItem } from './InspectorContent';
 
 export interface InspectorProps {
   readonly session: ChatSession;
@@ -16,8 +14,6 @@ export interface InspectorProps {
   readonly onOpenGit?: () => void;
   /** The new-session draft's branch plan, shown on the Project card (see `InspectorContent`). */
   readonly draftNote?: string | null;
-  readonly subagents?: readonly InspectorSubagentItem[];
-  readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -46,8 +42,6 @@ export function Inspector(props: InspectorProps): JSX.Element {
               workspaceSession={props.workspaceSession}
               onOpenGit={props.onOpenGit}
               draftNote={props.draftNote}
-              subagents={props.subagents}
-              onFocusSubagent={props.onFocusSubagent}
               subagentRuns={props.subagentRuns}
               subagentProfiles={props.subagentProfiles}
               activeSubagentSideChatId={props.activeSubagentSideChatId}

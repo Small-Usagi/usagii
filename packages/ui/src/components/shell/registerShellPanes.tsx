@@ -10,6 +10,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show } from 'solid-js';
+import { ChatBackgroundTasks } from '../../features/background';
 import { InspectorContent } from '../../features/inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
@@ -40,6 +41,7 @@ import {
   createBottomPaneRegistry,
   createDrawerRegistry,
   createPaneRegistry,
+  type RightPaneKind,
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
 import { ThreadSidebar } from '../chat/ThreadSidebar';
@@ -116,7 +118,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     activeSubagentRuns,
     handleAbortSubagent,
     handleRetrySubagent,
-    sessionSubagents,
     shortcutLabelFor,
   } = sessions;
 
@@ -290,6 +291,9 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        headerTrailing={
+          <ChatBackgroundTasks threadId={chatSession.activeThread()?.threadId ?? null} />
+        }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
         inspectorOpen={
@@ -317,8 +321,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         onOpenFile={openFileInRightSplit}
         inlineShell={inlineShell}
         onOpenTerminal={openTerminalAndEnsureSession}
-        subagents={sessionSubagents()}
-        onFocusSubagent={() => openDrawer('threads')}
         subagentRuns={activeSubagentRuns()}
         subagentProfiles={subagentSettings.settings().profiles}
         activeSubagentSideChatId={activeSubagentSideChatId()}
@@ -615,8 +617,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
             workspaceSession={workspaceSession}
             onOpenGit={() => openSplitPane('git')}
             onOpenHistory={() => openSplitPane('git-history')}
-            subagents={sessionSubagents()}
-            onFocusSubagent={() => openDrawer('threads')}
             subagentRuns={activeSubagentRuns()}
             subagentProfiles={subagentSettings.settings().profiles}
             activeSubagentSideChatId={activeSubagentSideChatId()}
@@ -648,6 +648,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       allowMultiple: true,
       component: (paneProps) => {
         const isMain = () => paneProps.paneId === 'main';
+        const open = (kind: RightPaneKind, url?: string): void =>
+          handleReplaceNewTab(paneProps.paneId, paneProps.tabId, kind, {
+            url,
+            singleInstance: shellPaneRegistry.get(kind)?.allowMultiple === false,
+          });
         const items = () => {
           const all = [
             {
@@ -656,7 +661,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               description: i18n.t('shell.split.launcher.browserDesc'),
               keywords: ['browser', 'web', 'url', 'localhost', 'http', 'preview'],
               icon: () => <Globe class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
-              onSelect: () => handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'preview'),
+              onSelect: () => open('preview'),
             },
             {
               id: 'terminal',
@@ -666,7 +671,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               icon: () => (
                 <SquareTerminal class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />
               ),
-              onSelect: () => handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'terminal'),
+              onSelect: () => open('terminal'),
             },
             {
               id: 'side-chat',
@@ -674,7 +679,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               description: i18n.t('shell.split.launcher.sideChatDesc'),
               keywords: ['ask', 'thread', 'assistant', 'question', 'chat'],
               icon: () => <MessageSquare class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
-              onSelect: () => handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'side-chat'),
+              onSelect: () => open('side-chat'),
             },
             {
               id: 'git',
@@ -682,7 +687,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               description: i18n.t('shell.split.launcher.gitDesc'),
               keywords: ['git', 'diff', 'stage', 'status', 'changes'],
               icon: () => <GitBranch class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
-              onSelect: () => handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'git'),
+              onSelect: () => open('git'),
             },
             {
               id: 'git-history',
@@ -690,7 +695,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               description: i18n.t('shell.split.launcher.gitHistoryDesc'),
               keywords: ['git', 'log', 'commits', 'blame', 'history'],
               icon: () => <History class="stroke-icon w-5 h-5 shrink-0" aria-hidden="true" />,
-              onSelect: () => handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'git-history'),
+              onSelect: () => open('git-history'),
             },
           ];
           return isMain()
@@ -700,7 +705,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         return (
           <PaneLauncher
             title={i18n.t('shell.split.newTabTitle')}
-            subtitle={i18n.t('shell.split.newTabSubtitle')}
             items={items()}
             resolveQueryAction={
               isMain()
@@ -712,8 +716,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                       label: i18n.t('shell.view.browser'),
                       detail: url,
                       icon: () => <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-                      onSelect: () =>
-                        handleReplaceNewTab(paneProps.paneId, paneProps.tabId, 'preview', url),
+                      onSelect: () => open('preview', url),
                     };
                   }
             }

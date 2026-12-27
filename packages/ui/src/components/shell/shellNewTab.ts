@@ -8,6 +8,7 @@ export interface ReplaceNewTabDeps {
   readonly rightPanes: Accessor<readonly RightPaneColumnState[]>;
   readonly isPrimaryPane: (paneId: string) => boolean;
   readonly primaryRootTabId: Accessor<string>;
+  readonly mainTabs: Accessor<readonly PaneTabState[]>;
   readonly openSplit: (panel: SplitPanelId) => void;
   readonly setMainTabs: Setter<readonly PaneTabState[]>;
   readonly setMainActiveTabId: Setter<string>;
@@ -15,38 +16,57 @@ export interface ReplaceNewTabDeps {
   readonly setPrimaryActiveTabId: Setter<string>;
   readonly setExtraRightPane: Setter<RightPaneColumnState | null>;
   readonly setActivePaneId: Setter<string>;
+  readonly closeMainTab: (tabId: string) => void;
   readonly closeRightTab: (paneId: string, tabId: string) => void;
   readonly selectRightTab: (paneId: string, tabId: string) => void;
   readonly openBrowserTab: (paneId: string, url?: string) => void;
 }
 
+/** How {@link replaceNewTab} opens the chosen view. */
+export interface ReplaceNewTabOptions {
+  /** Page to open, for `'preview'` in a right pane. */
+  readonly url?: string;
+  /** The registry entry has `allowMultiple: false`: a pane holds this view at most once. */
+  readonly singleInstance?: boolean;
+}
+
 /**
- * Replaces a specific `'new-tab'` tab in place with `kind` (and optional `url` for `'preview'`).
- * If the target right pane already owns a `'preview'` tab and the user chooses Browser, it closes
- * the `'new-tab'` tab and opens a new browser tab inside that existing `'preview'` tab instead.
+ * Replaces a specific `'new-tab'` tab in place with `kind`.
+ * If the pane already holds that view and may hold only one (Browser, or a single-instance kind such as Git), it
+ * closes the `'new-tab'` tab and selects the existing tab instead; Browser also opens a browser tab inside it.
  */
 export function replaceNewTab(
   deps: ReplaceNewTabDeps,
   paneId: string,
   tabId: string,
   kind: RightPaneKind,
-  url?: string,
+  options: ReplaceNewTabOptions = {},
 ): void {
+  const { url, singleInstance } = options;
+  const reuse = kind === 'preview' || singleInstance === true;
+  const findExisting = (tabs: readonly PaneTabState[] | undefined): PaneTabState | undefined =>
+    reuse ? tabs?.find((t) => t.kind === kind && t.id !== tabId) : undefined;
   if (paneId === 'main') {
+    const existing = findExisting(deps.mainTabs());
+    if (existing) {
+      deps.closeMainTab(tabId);
+      deps.setMainActiveTabId(existing.id);
+      deps.setActivePaneId('main');
+      return;
+    }
     deps.setMainTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, kind } : t)));
     deps.setMainActiveTabId(tabId);
     deps.setActivePaneId('main');
     return;
   }
   const targetPane = deps.rightPanes().find((p) => p.id === paneId);
-  if (kind === 'preview') {
-    const existingPreview = targetPane?.tabs.find((t) => t.kind === 'preview' && t.id !== tabId);
-    if (existingPreview) {
-      deps.closeRightTab(paneId, tabId);
-      deps.openBrowserTab(paneId, url);
-      deps.selectRightTab(paneId, existingPreview.id);
-      return;
-    }
+  const existing = findExisting(targetPane?.tabs);
+  if (existing) {
+    deps.closeRightTab(paneId, tabId);
+    if (kind === 'preview') deps.openBrowserTab(paneId, url);
+    deps.selectRightTab(paneId, existing.id);
+    deps.setActivePaneId(paneId);
+    return;
   }
   if (deps.isPrimaryPane(paneId)) {
     if (tabId === deps.primaryRootTabId()) {

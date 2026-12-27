@@ -50,8 +50,7 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     approxMb: 220,
   },
   pi: {
-    registryId: 'pi-acp',
-    packages: ['pi-acp', '@earendil-works/pi-coding-agent'],
+    packages: ['@spacering/pi-acp', '@earendil-works/pi-coding-agent'],
     bin: 'pi-acp',
     approxMb: 130,
   },
@@ -148,4 +147,5 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   poolside: { registryId: 'poolside', bin: 'pool', approxMb: 100 },
   vtcode: { registryId: 'vtcode', bin: 'vtcode', approxMb: 60 },
   stakpak: { registryId: 'stakpak', bin: 'stakpak', approxMb: 70 },
+  jouzu: { packages: ['jouzu'], bin: 'jouzu', approxMb: 310 },
 };

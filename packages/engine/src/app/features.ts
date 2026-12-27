@@ -15,6 +15,7 @@ import type { DurableChatService } from '../turns/durable-chat';
 import type { WorkspaceService } from '../workspace/service';
 import { registerAgentsFeature } from './agents';
 import { registerAppearanceFeature } from './appearance';
+import { registerBackgroundFeature } from './background';
 import { registerBackupFeature } from './backup';
 import { registerCommandsFeature } from './commands';
 import { registerCompactionFeature } from './compaction';
@@ -77,6 +78,7 @@ export interface AppFeatureHandle {
 const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefined)[] = [
   registerAgentsFeature,
   registerAppearanceFeature,
+  registerBackgroundFeature,
   registerBackupFeature,
   registerCommandsFeature,
   registerCompactionFeature,

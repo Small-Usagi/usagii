@@ -20,10 +20,15 @@ function baseName(file: string): string {
   return file.replace(/\.svg$/i, '');
 }
 
+function baseOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
 function upstreamFileLabel(upstream: IconUpstream, file: string): string {
   if (upstream.kind === 'orca') return 'orca agent-icon-glyphs';
   if (upstream.kind === 'acp-registry') return `${baseName(file)}/icon.svg`;
-  return upstream.kind === 'vendor' ? upstream.path : `icons/${file}`;
+  // The whole path is in the list above the table.
+  return upstream.kind === 'vendor' ? baseOf(upstream.path) : `icons/${file}`;
 }
 
 function joinWithAnd(items: readonly string[]): string {
