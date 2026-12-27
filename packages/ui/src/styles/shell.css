@@ -177,3 +177,10 @@
   width: max(0px, calc(var(--ura-inspector-width) - var(--ura-right-pane-reveal)));
   overflow: visible;
 }
+
+.ura-secondary-drawer-detail {
+  width: min(
+    calc(var(--ura-secondary-drawer-detail-width-px, 540) * 1px),
+    max(320px, calc(100vw - var(--ura-sidebar-width, 264px) - 360px))
+  );
+}

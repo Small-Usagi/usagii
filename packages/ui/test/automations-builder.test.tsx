@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
 import { type AutomationRuleDraft, TRIGGER_SESSION } from '@usagii/shared';
+import { createSignal, flush } from 'solid-js';
 import { AutomationBuilder } from '../src/features/automations/AutomationBuilder';
 import { AutomationProposals } from '../src/features/automations/AutomationProposalCard';
 import {
@@ -11,6 +12,8 @@ import {
 import { newForm, withProject, withTrigger } from '../src/features/automations/form';
 import { draftOf, formOf, previewRuns, problemsOf } from '../src/features/automations/form-rule';
 import { AppCallError } from '../src/lib/app-rpc';
+import { SecondaryDrawerHost } from '../src/primitives';
+import { createDrawerRegistry } from '../src/registries';
 import {
   automationsBench,
   draft,
@@ -515,5 +518,57 @@ describe('AutomationProposalCard', () => {
     fireEvent.click(card().getByRole('button', { name: 'Approve and turn on' }));
     await settle();
     expect(card().getByRole('alert').textContent).toContain('changed after the agent looked at it');
+  });
+});
+
+describe('Automations sidebar extension', () => {
+  test('clicking the selected rule in AutomationsDrawer collapses the extending builder', async () => {
+    const view = rule();
+    const bench = automationsBench({ rules: [view] });
+    const page = render(() => bench.provide(() => <AutomationsDrawer />));
+    await settle();
+    const row = page.getByRole('button', { name: new RegExp(`^${view.name}`) });
+    fireEvent.click(row);
+    await settle();
+    expect(bench.store.editor()?.id).toBe(view.id);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(row);
+    await settle();
+    expect(bench.store.editor()).toBeNull();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('SecondaryDrawerHost mounts and toggles its extending detail wing', () => {
+    const registry = createDrawerRegistry([
+      {
+        id: 'automation',
+        label: 'Automations',
+        order: 1,
+        icon: () => <span />,
+        component: () => <div>List</div>,
+      },
+    ]);
+    const [open, setOpen] = createSignal(true);
+    const [detailOpen, setDetailOpen] = createSignal(false);
+    const { container } = render(() => (
+      <SecondaryDrawerHost
+        open={open()}
+        activeDrawerId="automation"
+        registry={registry}
+        detail={<div data-testid="wing">Builder wing</div>}
+        detailOpen={detailOpen()}
+        detailAriaLabel="Automations"
+        onClose={() => setOpen(false)}
+      />
+    ));
+    expect(container.querySelector('[data-secondary-drawer-detail]')).toBeNull();
+    setDetailOpen(true);
+    flush();
+    const wing = container.querySelector('[data-secondary-drawer-detail="true"]');
+    expect(wing).not.toBeNull();
+    expect(wing?.getAttribute('aria-hidden')).toBeNull();
+    setDetailOpen(false);
+    flush();
+    expect(wing?.getAttribute('aria-hidden')).toBe('true');
   });
 });

@@ -261,7 +261,7 @@ export function AutomationsHeaderActions(): JSX.Element {
  */
 export function AutomationsDrawer(): JSX.Element {
   const t = usePrimitiveTranslate();
-  const { store, currentProject, showBuilder } = useAutomations();
+  const { store, currentProject, showBuilder, closeBuilder } = useAutomations();
   const report = useReport();
   const [openId, setOpenId] = createSignal<string | null>(null);
   const paused = createMemo(() => store.pausedBy());
@@ -276,8 +276,14 @@ export function AutomationsDrawer(): JSX.Element {
     if (!store.runsOf(id)) void store.loadRuns(id);
   };
   const select = (view: AutomationView): void => {
-    if (openId() === view.id && store.editor()?.id === view.id) setOpenId(null);
-    else openRuns(view.id);
+    const editor = store.editor();
+    if (editor?.id === view.id && editor.proposalId === null) {
+      setOpenId(null);
+      store.closeEditor();
+      closeBuilder();
+      return;
+    }
+    openRuns(view.id);
     store.openRule(view);
     showBuilder();
   };

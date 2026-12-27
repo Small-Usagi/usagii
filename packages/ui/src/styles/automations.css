@@ -193,13 +193,13 @@
   white-space: pre-wrap;
 }
 
-/* Builder */
+/* Builder (extending detail wing beside the Automations drawer) */
 .ura-auto-builder
   :is(.ura-auto-stack, .ura-auto-field, .ura-auto-group)
   > div
   > .ura-segmented-track {
-  display: grid;
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .ura-auto-builder :is(.ura-auto-field, .ura-auto-pair) label,
@@ -227,30 +227,58 @@
   font-family: var(--ura-font-ui);
 }
 
+.ura-auto-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2_5) var(--ura-space-3) var(--ura-space-2_5) var(--ura-space-4);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-auto-title {
+  flex: 1;
+  min-width: 0;
+}
+
 .ura-auto-sections {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
-.ura-auto-title {
-  padding: var(--ura-space-3) var(--ura-space-4);
+.ura-auto-measure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  max-width: 560px;
+  margin-inline: auto;
+  padding: var(--ura-space-4);
 }
 
 .ura-auto-section {
   display: flex;
   flex-direction: column;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-auto-card {
+  display: flex;
+  flex-direction: column;
   gap: var(--ura-space-3);
-  padding: var(--ura-space-4);
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding: var(--ura-space-3_5);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
 }
 
 .ura-auto-heading,
 .ura-auto-group-title {
   margin: 0;
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-type-body);
-  font-weight: var(--ura-heading-weight, 600);
+  padding-inline: 2px;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
 }
 
 .ura-auto-stack {

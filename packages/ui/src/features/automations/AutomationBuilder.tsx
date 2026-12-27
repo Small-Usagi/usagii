@@ -3,13 +3,14 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import {
   EmptyState,
   HoldToConfirmButton,
+  IconButton,
   InlineAlert,
   PillButton,
   Textarea,
   TitleInput,
   usePrimitiveTranslate,
 } from '../../primitives';
-import { Workflow } from '../../primitives/icon';
+import { Workflow, X } from '../../primitives/icon';
 import { AutomationAdvanced } from './AutomationAdvanced';
 import { AutomationTargetFields } from './AutomationTargetFields';
 import { AutomationTrigger } from './AutomationTrigger';
@@ -134,6 +135,11 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     return dirty() ? t('automation.unsaved') : '';
   };
 
+  const dismiss = (): void => {
+    store.closeEditor();
+    closeBuilder();
+  };
+
   return (
     <form
       class="ura-auto-builder"
@@ -142,7 +148,7 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
         void save();
       }}
     >
-      <div class="ura-auto-sections scrollbar-ura">
+      <header class="ura-auto-header">
         <div class="ura-auto-title">
           <TitleInput
             label={t('automation.name')}
@@ -151,50 +157,66 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
             onInput={(name) => edit((current) => ({ ...current, name: name.slice(0, 128) }))}
           />
         </div>
-        <section class="ura-auto-section">
-          <h3 class="ura-auto-heading">{t('automation.section.when')}</h3>
-          <AutomationTrigger form={form()} problems={shown()} onEdit={edit} />
-        </section>
-        <section class="ura-auto-section">
-          <h3 class="ura-auto-heading">{t('automation.section.where')}</h3>
-          <AutomationTargetFields form={form()} problems={shown()} onEdit={edit} />
-        </section>
-        <section class="ura-auto-section">
-          <h3 class="ura-auto-heading">{t(`automation.text.${form().action}`)}</h3>
-          <Show
-            when={form().action !== 'workflow'}
-            fallback={<p class="ura-auto-hint">{t('automation.workflowKept')}</p>}
-          >
-            <TextSection
+        <IconButton
+          size="sm"
+          ariaLabel={t('primitive.close')}
+          title={t('primitive.close')}
+          icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
+          onClick={dismiss}
+        />
+      </header>
+      <div class="ura-auto-sections scrollbar-ura">
+        <div class="ura-auto-measure">
+          <section class="ura-auto-section">
+            <h3 class="ura-auto-heading">{t('automation.section.when')}</h3>
+            <div class="ura-auto-card">
+              <AutomationTrigger form={form()} problems={shown()} onEdit={edit} />
+            </div>
+          </section>
+          <section class="ura-auto-section">
+            <h3 class="ura-auto-heading">{t('automation.section.where')}</h3>
+            <div class="ura-auto-card">
+              <AutomationTargetFields form={form()} problems={shown()} onEdit={edit} />
+            </div>
+          </section>
+          <section class="ura-auto-section">
+            <h3 class="ura-auto-heading">{t(`automation.text.${form().action}`)}</h3>
+            <div class="ura-auto-card">
+              <Show
+                when={form().action !== 'workflow'}
+                fallback={<p class="ura-auto-hint">{t('automation.workflowKept')}</p>}
+              >
+                <TextSection
+                  form={form()}
+                  error={((key) => key && t(key))(shown().text)}
+                  onEdit={edit}
+                />
+              </Show>
+            </div>
+          </section>
+          <section class="ura-auto-section">
+            <AutomationAdvanced
               form={form()}
-              error={((key) => key && t(key))(shown().text)}
+              problems={shown()}
+              testId={dirty() ? null : props.editor.id}
               onEdit={edit}
             />
-          </Show>
-        </section>
-        <section class="ura-auto-section">
-          <AutomationAdvanced
-            form={form()}
-            problems={shown()}
-            testId={dirty() ? null : props.editor.id}
-            onEdit={edit}
-          />
-        </section>
-        <Show when={props.editor.id !== null && props.editor.proposalId === null}>
-          <section class="ura-auto-section">
-            <HoldToConfirmButton
-              label={t('automation.delete')}
-              onConfirm={async () => {
-                const code = await store.remove(props.editor.id ?? '');
-                setFailed(code);
-                if (code) return false;
-                store.closeEditor();
-                closeBuilder();
-                return true;
-              }}
-            />
           </section>
-        </Show>
+          <Show when={props.editor.id !== null && props.editor.proposalId === null}>
+            <section class="ura-auto-section">
+              <HoldToConfirmButton
+                label={t('automation.delete')}
+                onConfirm={async () => {
+                  const code = await store.remove(props.editor.id ?? '');
+                  setFailed(code);
+                  if (code) return false;
+                  dismiss();
+                  return true;
+                }}
+              />
+            </section>
+          </Show>
+        </div>
       </div>
       <Show when={failed()}>
         {(code) => (
