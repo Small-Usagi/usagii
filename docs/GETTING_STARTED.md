@@ -53,6 +53,7 @@ Use `tauri:dev:isolated` when testing a branch or worktree alongside an already-
 | **Single-instance & WebView2** | Default `app.usagii.desktop` | Scoped `app.usagii.desktop.dev.<name>` (separate `localStorage` & preview profile) |
 | **Engine pipe & mutex** | Shared per-user `\\.\pipe\usagii-<SID>` | Scoped `\\.\pipe\usagii-<SID>-dev-<name>` (never attaches to or stops your main engine) |
 | **Session SQLite DB** | `%LOCALAPPDATA%\Usagii\profiles\default\profile.db` | `%LOCALAPPDATA%\Usagii\dev-instances\<name>\profile.db` (or `--profile-db <path>`) |
+| **Automations** | Run | Paused until you resume them (`USAGII_DISABLE_AUTOMATIONS=1`; set it to `0` to let them run) |
 | **Window title** | `Usagii` | `Usagii [dev:<name>]` |
 
 ```powershell

@@ -6,10 +6,10 @@ export const m0044ThreadReplyPreview: Migration = {
   name: 'thread-reply-preview',
   up(db) {
     db.run(
-      'CREATE INDEX idx_event_log_reply_text_newest ON event_log(thread_id, seq DESC) WHERE kind = \'text.range\'',
+      "CREATE INDEX idx_event_log_reply_text_newest ON event_log(thread_id, seq DESC) WHERE kind = 'text.range'",
     );
     db.run(
-      'CREATE INDEX idx_event_log_reply_pieces ON event_log(thread_id, turn_id, seq) WHERE kind = \'text.range\'',
+      "CREATE INDEX idx_event_log_reply_pieces ON event_log(thread_id, turn_id, seq) WHERE kind = 'text.range'",
     );
   },
   down(db) {

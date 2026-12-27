@@ -171,25 +171,6 @@
     "plugin.register",
     "plugin.block.action",
     "plugin.result",
-    "automation.list",
-    "automation.list.result",
-    "paired.client.pair",
-    "paired.client.revoke",
-    "paired.client.result",
-    "paired.client.command",
-    "paired.client.command.result",
-    "remote.worker.lease.create",
-    "remote.worker.reconcile",
-    "remote.worker.result",
-    "workflow.upsert",
-    "workflow.run.start",
-    "workflow.result",
-    "schedule.upsert",
-    "schedule.evaluate",
-    "schedule.result",
-    "bridge.binding.upsert",
-    "bridge.command.dispatch",
-    "bridge.result",
     "qualification.status",
     "qualification.status.result",
     "backup.create",
@@ -1151,24 +1132,6 @@
     {
       "name": "vault-request-unknown-key-rejected",
       "raw": "{\"v\":1,\"id\":\"m8-004\",\"type\":\"vault.request.create\",\"payload\":{\"handleId\":\"vh-1\",\"label\":\"Canary\",\"purpose\":\"Test\",\"consumerId\":\"mcp-1\",\"consumerKind\":\"mcp_server\",\"envVarName\":\"URA_CANARY_ENV\",\"targetEnv\":\"windows\",\"ttlMs\":30000,\"apiKey\":\"nope\"}}",
-      "expect": "malformed",
-      "expectEnvelope": "ok"
-    },
-    {
-      "name": "automation-list-valid",
-      "raw": "{\"v\":1,\"id\":\"m9-001\",\"type\":\"automation.list\",\"payload\":{}}",
-      "expect": "ok",
-      "expectEnvelope": "ok"
-    },
-    {
-      "name": "paired-client-pair-valid",
-      "raw": "{\"v\":1,\"id\":\"m9-002\",\"type\":\"paired.client.pair\",\"payload\":{\"clientId\":\"dev-1\",\"deviceName\":\"Pixel 9\",\"platform\":\"mobile\",\"mode\":\"read_only_mirror\",\"pairingCode\":\"PAIR-9942\",\"confirmLocal\":true,\"relayKeyFingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"allowedScopes\":[\"thread.read\"]}}",
-      "expect": "ok",
-      "expectEnvelope": "ok"
-    },
-    {
-      "name": "remote-worker-lease-forwarded-auth-rejected",
-      "raw": "{\"v\":1,\"id\":\"m9-003\",\"type\":\"remote.worker.lease.create\",\"payload\":{\"leaseId\":\"l-1\",\"workerId\":\"w-1\",\"jobId\":\"j-1\",\"epoch\":1,\"baseOid\":\"0123456789abcdef\",\"patchDigest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"artifactManifestDigest\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"localAuthForwarded\":true,\"ttlMs\":60000}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     },

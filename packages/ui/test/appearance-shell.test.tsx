@@ -597,11 +597,6 @@ describe('AppShell views', () => {
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
-    fireEvent.click(view.getByRole('button', { name: 'Automation' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Automation' }))).toBe(true);
-    expect(view.getByLabelText('Paired Clients, Remote Workers, Workflows & Bridges')).toBeTruthy();
-
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
@@ -632,11 +627,6 @@ describe('AppShell views', () => {
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
-
-    fireEvent.click(view.getByRole('button', { name: 'Automation' }));
-    await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Automation' }))).toBe(true);
-    expect(view.getByLabelText('Paired Clients, Remote Workers, Workflows & Bridges')).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();

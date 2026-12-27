@@ -30,7 +30,6 @@ import { AppSettingsContext } from './lib/app-settings';
 import type { DesktopSettingsPort } from './lib/desktop-settings';
 import type { DetachedPaneIpcPort } from './lib/detached-pane';
 import type {
-  AutomationSessionIpc,
   ChatSessionIpc,
   ContextSessionIpc,
   OptionalToolsSessionIpc,
@@ -78,7 +77,6 @@ export interface AppShellProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
   readonly optionalToolsIpc?: OptionalToolsSessionIpc;
@@ -105,7 +103,6 @@ export interface AppShellProps {
 }
 
 export {
-  createNoopAutomationIpc,
   createNoopChatIpc,
   createNoopContextIpc,
   createNoopExtensibilityIpc,

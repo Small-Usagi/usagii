@@ -3,7 +3,6 @@ import type { AppearanceSessionIpc } from './appearance-session';
 import { type ChatSessionIpc, createChatIpc } from './engine-ipc/chat';
 import { createDailyDriverIpc, type DailyDriverIpc } from './engine-ipc/daily-driver';
 import {
-  type AutomationSessionIpc,
   createPlatformIpc,
   type ExtensibilitySessionIpc,
   type ParallelSessionIpc,
@@ -52,7 +51,6 @@ import { createWorkspaceIpc, type WorkspaceSessionIpc } from './engine-ipc/works
 export {
   AppearanceIpcError,
   type AttachedInfo,
-  type AutomationSessionIpc,
   type ChatSessionIpc,
   type ContextSessionIpc,
   createPushFrameBus,
@@ -93,7 +91,6 @@ export interface EngineIpc
     ProviderSessionIpc,
     ParallelSessionIpc,
     ExtensibilitySessionIpc,
-    AutomationSessionIpc,
     QualificationSessionIpc,
     SkillsImportSessionIpc,
     ContextSessionIpc,

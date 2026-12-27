@@ -80,9 +80,7 @@ describe('replyPreview', () => {
 
   test('matches code-fence characters and lengths', () => {
     expect(plainReplyText('Before\n~~~ts\nconst a = 1;\n~~~\nAfter')).toBe('Before After');
-    expect(plainReplyText('Before\n````text\n```\nstill code\n````\nAfter')).toBe(
-      'Before After',
-    );
+    expect(plainReplyText('Before\n````text\n```\nstill code\n````\nAfter')).toBe('Before After');
     expect(plainReplyText('Before\n> ```ts\n> const a = 1;\n> ```\nAfter')).toBe('Before After');
     expect(plainReplyText('Before\n```ts\nunfinished code')).toBe('Before');
   });

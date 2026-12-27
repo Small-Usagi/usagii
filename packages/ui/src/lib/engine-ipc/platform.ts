@@ -37,31 +37,6 @@ export interface ExtensibilitySessionIpc {
   ): Promise<PayloadOf<'plugin.result'>>;
 }
 
-export interface AutomationSessionIpc {
-  listAutomation(): Promise<PayloadOf<'automation.list.result'>>;
-  pairClient(input: PayloadOf<'paired.client.pair'>): Promise<PayloadOf<'paired.client.result'>>;
-  revokeClient(clientId: string): Promise<PayloadOf<'paired.client.result'>>;
-  sendPairedCommand(
-    input: PayloadOf<'paired.client.command'>,
-  ): Promise<PayloadOf<'paired.client.command.result'>>;
-  createWorkerLease(
-    input: PayloadOf<'remote.worker.lease.create'>,
-  ): Promise<PayloadOf<'remote.worker.result'>>;
-  reconcileWorkerLease(
-    input: PayloadOf<'remote.worker.reconcile'>,
-  ): Promise<PayloadOf<'remote.worker.result'>>;
-  upsertWorkflow(input: PayloadOf<'workflow.upsert'>): Promise<PayloadOf<'workflow.result'>>;
-  startWorkflowRun(input: PayloadOf<'workflow.run.start'>): Promise<PayloadOf<'workflow.result'>>;
-  upsertSchedule(input: PayloadOf<'schedule.upsert'>): Promise<PayloadOf<'schedule.result'>>;
-  evaluateSchedules(input: PayloadOf<'schedule.evaluate'>): Promise<PayloadOf<'schedule.result'>>;
-  upsertBridgeBinding(
-    input: PayloadOf<'bridge.binding.upsert'>,
-  ): Promise<PayloadOf<'bridge.result'>>;
-  dispatchBridgeCommand(
-    input: PayloadOf<'bridge.command.dispatch'>,
-  ): Promise<PayloadOf<'bridge.result'>>;
-}
-
 export interface QualificationSessionIpc {
   getQualificationStatus(): Promise<PayloadOf<'qualification.status.result'>>;
   createBackup(input: PayloadOf<'backup.create'>): Promise<PayloadOf<'backup.create.result'>>;
@@ -71,7 +46,6 @@ export interface QualificationSessionIpc {
 
 export type PlatformBundleIpc = ParallelSessionIpc &
   ExtensibilitySessionIpc &
-  AutomationSessionIpc &
   QualificationSessionIpc;
 
 export function createPlatformIpc(transport: EngineTransport): PlatformBundleIpc {
@@ -164,68 +138,6 @@ export function createPlatformIpc(transport: EngineTransport): PlatformBundleIpc
       input: PayloadOf<'plugin.block.action'>,
     ): Promise<PayloadOf<'plugin.result'>> {
       return request('plugin.block.action', input, 'plugin.result');
-    },
-
-    listAutomation(): Promise<PayloadOf<'automation.list.result'>> {
-      return request('automation.list', {}, 'automation.list.result');
-    },
-
-    pairClient(input: PayloadOf<'paired.client.pair'>): Promise<PayloadOf<'paired.client.result'>> {
-      return request('paired.client.pair', input, 'paired.client.result');
-    },
-
-    revokeClient(clientId: string): Promise<PayloadOf<'paired.client.result'>> {
-      return request('paired.client.revoke', { clientId }, 'paired.client.result');
-    },
-
-    sendPairedCommand(
-      input: PayloadOf<'paired.client.command'>,
-    ): Promise<PayloadOf<'paired.client.command.result'>> {
-      return request('paired.client.command', input, 'paired.client.command.result');
-    },
-
-    createWorkerLease(
-      input: PayloadOf<'remote.worker.lease.create'>,
-    ): Promise<PayloadOf<'remote.worker.result'>> {
-      return request('remote.worker.lease.create', input, 'remote.worker.result');
-    },
-
-    reconcileWorkerLease(
-      input: PayloadOf<'remote.worker.reconcile'>,
-    ): Promise<PayloadOf<'remote.worker.result'>> {
-      return request('remote.worker.reconcile', input, 'remote.worker.result');
-    },
-
-    upsertWorkflow(input: PayloadOf<'workflow.upsert'>): Promise<PayloadOf<'workflow.result'>> {
-      return request('workflow.upsert', input, 'workflow.result');
-    },
-
-    startWorkflowRun(
-      input: PayloadOf<'workflow.run.start'>,
-    ): Promise<PayloadOf<'workflow.result'>> {
-      return request('workflow.run.start', input, 'workflow.result');
-    },
-
-    upsertSchedule(input: PayloadOf<'schedule.upsert'>): Promise<PayloadOf<'schedule.result'>> {
-      return request('schedule.upsert', input, 'schedule.result');
-    },
-
-    evaluateSchedules(
-      input: PayloadOf<'schedule.evaluate'>,
-    ): Promise<PayloadOf<'schedule.result'>> {
-      return request('schedule.evaluate', input, 'schedule.result');
-    },
-
-    upsertBridgeBinding(
-      input: PayloadOf<'bridge.binding.upsert'>,
-    ): Promise<PayloadOf<'bridge.result'>> {
-      return request('bridge.binding.upsert', input, 'bridge.result');
-    },
-
-    dispatchBridgeCommand(
-      input: PayloadOf<'bridge.command.dispatch'>,
-    ): Promise<PayloadOf<'bridge.result'>> {
-      return request('bridge.command.dispatch', input, 'bridge.result');
     },
 
     getQualificationStatus(): Promise<PayloadOf<'qualification.status.result'>> {
