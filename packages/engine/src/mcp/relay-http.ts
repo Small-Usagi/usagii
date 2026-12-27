@@ -72,7 +72,7 @@ function writeJson(res: http.ServerResponse, status: number, body: unknown): voi
 function dispatchRpc(
   session: McpRelaySession,
   message: Record<string, unknown>,
-  req: http.IncomingMessage,
+  res: http.ServerResponse,
 ): Promise<object | null> {
   const hasId = Object.hasOwn(message, 'id') && message.id !== undefined;
   const line = JSON.stringify(message);
@@ -85,13 +85,13 @@ function dispatchRpc(
     const finish = (reply: object | null): void => {
       if (settled) return;
       settled = true;
-      req.off('close', onAbort);
+      res.off('close', onAbort);
       resolve(reply);
     };
     const onAbort = (): void => {
-      if (!req.complete) finish(null);
+      if (!res.writableEnded) finish(null);
     };
-    req.once('close', onAbort);
+    res.once('close', onAbort);
     session.handle(line, (reply) => finish(reply));
   });
 }
@@ -172,7 +172,7 @@ async function handleRequest(
 
   const raw = await readBody(req);
   if (raw === 'too_large') {
-    res.writeHead(413);
+    res.writeHead(413, { connection: 'close' });
     res.end();
     return;
   }
@@ -211,7 +211,7 @@ async function handleRequest(
       return;
     }
     const replies = (
-      await Promise.all(items.map((item) => dispatchRpc(session, item, req)))
+      await Promise.all(items.map((item) => dispatchRpc(session, item, res)))
     ).filter((reply): reply is object => reply !== null);
     if (replies.length === 0) {
       res.writeHead(202);
@@ -231,7 +231,7 @@ async function handleRequest(
     return;
   }
 
-  const reply = await dispatchRpc(session, parsed as Record<string, unknown>, req);
+  const reply = await dispatchRpc(session, parsed as Record<string, unknown>, res);
   if (reply === null) {
     res.writeHead(202);
     res.end();
