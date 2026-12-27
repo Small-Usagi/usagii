@@ -225,6 +225,7 @@ export class WorkspaceService {
   >();
   private readonly pushListeners = new Set<(msg: Message) => void>();
   private pushSeq = 0;
+  private readonly gitListeners = new Set<(repoPath: string, distro?: string) => void>();
   /**
    * Optional best-effort hook invoked after a thread-scoped `revert_hunk` succeeds (D8).
    * Errors thrown by the callback are swallowed so the Git mutation reply is never altered.
@@ -296,6 +297,21 @@ export class WorkspaceService {
         // A failing subscriber never breaks the watcher.
       }
     }
+  }
+
+  /** Told the folder after a Git command from the UI. Returns the unsubscribe function. */
+  observeGit(listener: (repoPath: string, distro?: string) => void): () => void {
+    this.gitListeners.add(listener);
+    return () => this.gitListeners.delete(listener);
+  }
+
+  private async gitMutation(
+    { id, payload }: { id: string; payload: { repoPath: string; distro?: string | undefined } },
+    done: ReturnType<GitService['commit']>,
+  ): Promise<Message> {
+    const result = await done;
+    for (const listener of this.gitListeners) listener(payload.repoPath, payload.distro);
+    return { v: PROTOCOL_VERSION, id, type: 'git.mutation.result', payload: result };
   }
 
   private closeAllWatchers(): void {
@@ -651,15 +667,8 @@ export class WorkspaceService {
         };
       }
 
-      case 'git.commit': {
-        const res = await this.git.commit(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'git.mutation.result',
-          payload: res,
-        };
-      }
+      case 'git.commit':
+        return this.gitMutation(msg, this.git.commit(msg.payload));
 
       case 'git.log': {
         const commits = await this.git.getLog(msg.payload);
@@ -695,25 +704,11 @@ export class WorkspaceService {
         };
       }
 
-      case 'git.branch.action': {
-        const res = await this.git.branchAction(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'git.mutation.result',
-          payload: res,
-        };
-      }
+      case 'git.branch.action':
+        return this.gitMutation(msg, this.git.branchAction(msg.payload));
 
-      case 'git.sync': {
-        const res = await this.git.sync(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'git.mutation.result',
-          payload: res,
-        };
-      }
+      case 'git.sync':
+        return this.gitMutation(msg, this.git.sync(msg.payload));
 
       case 'terminal.open': {
         const projectEnv = await this.projectEnv?.(msg.payload.worktreeRoot);

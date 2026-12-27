@@ -14,7 +14,7 @@ import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
 import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';
-import type { DurableChatLifecycle } from '../src/turns/durable-chat';
+import type { DurableChatLifecycle } from '../src/turns/lifecycle';
 
 function memoryWorker(): AppStoreWorker {
   const db = new Database(':memory:');

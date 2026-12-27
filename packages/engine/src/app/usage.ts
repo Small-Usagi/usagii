@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import type { AccountUsage, ProviderRecord, UsageWindow } from '@usagii/shared';
 import { runCliCommand } from '../acp/probe';
 import { harnessEnv } from '../profiles/harness-accounts';
-import type { DurableChatLifecycle } from '../turns/durable-chat';
+import type { DurableChatLifecycle } from '../turns/lifecycle';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import type { AppRouter } from './router';
 import {

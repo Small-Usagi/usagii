@@ -8,7 +8,8 @@ import {
   type Message,
   PROTOCOL_VERSION,
 } from '@usagii/shared';
-import type { DurableChatLifecycle, DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableChatLifecycle } from '../turns/lifecycle';
 import { type ActionArbitrator, AhpRuntimeRejection, type AhpTurnRuntime } from './arbitrator';
 
 /** The slice of `DurableChatService` the AHP runtime drives. */

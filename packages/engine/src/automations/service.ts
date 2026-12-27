@@ -12,7 +12,7 @@ import {
 import { AppError } from '../app/router';
 import type { AutomationRow, BeginRunResult } from '../db/automation-store';
 import type { AutomationExecutor, ExecutionResult } from './automation-executor';
-import { type ConditionFacts, evaluateConditions } from './condition-evaluator';
+import { type ConditionFacts, evaluateConditions, matchesTool } from './condition-evaluator';
 import { AutomationScheduleRunner, planNext, type ScheduleClock } from './schedule-runner';
 import { type TemplateValues, usesGitValues } from './template';
 
@@ -21,10 +21,12 @@ export interface TriggerContext {
   /** An event or hook name, `schedule` or `manual`. */
   readonly trigger: string;
   readonly threadId?: string;
-  /** Instead of the rule's own project. */
-  readonly projectId?: string;
+  /** Where it happened. */
+  readonly project?: ProjectRecord;
+  /** An automation caused it. */
+  readonly automated?: boolean;
   readonly harnessId?: string;
-  readonly toolName?: string;
+  readonly toolNames?: readonly string[];
   /** Files the trigger is about. Left out: what is uncommitted in the project. */
   readonly files?: readonly string[];
 }
@@ -51,6 +53,8 @@ export interface AutomationServiceDeps {
   readonly devInstance: boolean;
   onChanged(list: AutomationList): void;
   onRun(run: AutomationRun): void;
+  /** After a run in a project, before anything else starts there. */
+  onSettled?(project: ProjectRecord): Promise<void>;
 }
 
 export interface FireResult {
@@ -61,11 +65,15 @@ export interface FireResult {
 
 interface LiveRun {
   readonly abort: AbortController;
-  readonly done: Promise<void>;
+  readonly done: Promise<AutomationRun>;
+  readonly projectId: string | null;
+  threadId?: string;
 }
 
 /** Shutdown doesn't wait longer than this for runs to stop. */
 const STOP_WAIT_MS = 5_000;
+
+const NOTHING: FireResult = { passed: false, conditions: [], run: null };
 
 const GIT_PREDICATES: ReadonlySet<string> = new Set([
   'git_branch',
@@ -77,7 +85,9 @@ const GIT_PREDICATES: ReadonlySet<string> = new Set([
  * @primitive AutomationService
  * @invariants
  * - The only writer of rules and runs. Rules are held in memory after `start`, and every change is announced.
- * - A thread an automation started (`AutomationOrigin`, depth `MAX_AUTOMATION_DEPTH`) never sets off another rule.
+ * - What an automation caused (`automated`, or a thread with an `AutomationOrigin`), and Git changes in a project
+ *   where one is working, only meets guards: `blocking` commands, which start no chat.
+ * - A guard always runs, next to others of its rule if need be, and refuses when it fails or takes too long.
  * - Conditions are checked before anything starts; a rule they stop leaves a `skipped` run with the reason why.
  * - Paused, nothing starts by itself; `manual` runs still do. Pausing or switching a rule off also drops its queued
  *   run, but lets a running one finish. Deleting a rule stops it.
@@ -193,19 +203,51 @@ export class AutomationService {
     return this.op('listRuns', { automationId, limit });
   }
 
+  /** Rules a trigger sets off. Cheap, because it is asked for every tool call. */
+  matching(trigger: string, toolNames?: readonly string[]): AutomationRule[] {
+    if (this.stopped || this.pausedBy() !== null) return [];
+    return this.rows.flatMap(({ rule }) => {
+      const on = rule.trigger;
+      if (!rule.enabled || on.kind === 'schedule') return [];
+      if (on.kind === 'event') return on.event === trigger ? [rule] : [];
+      if (on.hook !== trigger) return [];
+      return !on.toolMatcher || !toolNames || matchesTool(on.toolMatcher, toolNames) ? [rule] : [];
+    });
+  }
+
+  /** Whether an automation works in this thread right now. */
+  ownsThread(threadId: string): boolean {
+    return [...this.live.values()].some((run) => run.threadId === threadId);
+  }
+
+  /** Runs a blocking rule to its end. The text says why it refuses; null lets the step go on. */
+  async guard(id: string, context: TriggerContext): Promise<string | null> {
+    const { run } = await this.fire(id, context);
+    const live = run?.status === 'running' ? this.live.get(run.id) : undefined;
+    const ended = await live?.done;
+    if (ended?.status !== 'failed') return null;
+    const { name } = this.row(id).rule;
+    return `The automation "${name}" refused this (${ended.reason ?? 'failed'}). ${ended.output ?? ''}`.trim();
+  }
+
   /** Checks a rule's conditions and, unless `dryRun`, starts it. Returns as soon as it runs. */
   async fire(id: string, context: TriggerContext, dryRun = false): Promise<FireResult> {
     const { rule } = this.row(id);
+    const guards = 'blocking' in rule.action && rule.action.blocking === true;
+    const elsewhere =
+      rule.trigger.kind !== 'schedule' &&
+      rule.projectId !== null &&
+      context.trigger !== 'manual' &&
+      context.project?.projectId !== rule.projectId;
+    if (elsewhere || (!guards && this.causedByAutomation(context))) return NOTHING;
     if (context.trigger !== 'manual' && (this.pausedBy() !== null || this.stopped)) {
-      return { passed: false, conditions: [], run: null };
+      return NOTHING;
     }
-    if (context.threadId) {
+    if (context.threadId && !guards) {
       const origin = await this.op<AutomationOrigin | null>('getOrigin', {
         threadId: context.threadId,
       });
-      if (origin && origin.depth >= MAX_AUTOMATION_DEPTH) {
-        return { passed: false, conditions: [], run: null };
-      }
+      if (origin && origin.depth >= MAX_AUTOMATION_DEPTH) return NOTHING;
     }
     const { facts, values, project } = await this.look(rule, context);
     const { passed, trace: conditions } = evaluateConditions(rule.conditions, facts);
@@ -234,7 +276,7 @@ export class AutomationService {
 
     const begun = await this.op<BeginRunResult>('beginRun', {
       run,
-      policy: current.rule.concurrencyPolicy,
+      policy: guards ? 'always' : current.rule.concurrencyPolicy,
     });
     if (!this.rows.some((item) => item.rule.id === id)) {
       return { passed: false, conditions: [], run: null };
@@ -272,6 +314,15 @@ export class AutomationService {
     });
   }
 
+  private causedByAutomation({ automated, trigger, project }: TriggerContext): boolean {
+    if (automated) return true;
+    return (
+      trigger.startsWith('git.') &&
+      project !== undefined &&
+      [...this.live.values()].some(({ projectId }) => projectId === project.projectId)
+    );
+  }
+
   private launch(
     rule: AutomationRule,
     begun: AutomationRun,
@@ -294,12 +345,15 @@ export class AutomationService {
       this.deps.onRun(next);
     };
     const abort = new AbortController();
+    const live: Omit<LiveRun, 'done'> = { abort, projectId: project?.projectId ?? null };
     this.deps.onRun(run);
-    const finish = async (result: ExecutionResult): Promise<void> => {
+    const finish = async (result: ExecutionResult): Promise<AutomationRun> => {
       update({ ...result, finishedAt: this.deps.clock.now() });
       await writes;
+      if (project && !this.stopped) await this.deps.onSettled?.(project).catch(() => undefined);
       this.live.delete(run.id);
       if (!this.stopped) await this.startQueued(rule.id);
+      return run;
     };
     const done = this.deps.executor
       .execute({
@@ -310,7 +364,10 @@ export class AutomationService {
         ...(context.threadId ? { activeThreadId: context.threadId } : {}),
         values,
         signal: abort.signal,
-        onThread: (threadId) => update({ threadId }),
+        onThread: (threadId) => {
+          live.threadId = threadId;
+          update({ threadId });
+        },
         onWaiting: (waiting) => update({ status: waiting ? 'waiting' : 'running' }),
       })
       .then(finish)
@@ -319,8 +376,9 @@ export class AutomationService {
         console.error(
           `automations: ${rule.id} did not finish: ${error instanceof Error ? error.message : String(error)}`,
         );
+        return run;
       });
-    this.live.set(run.id, { abort, done });
+    this.live.set(run.id, Object.assign(live, { done }));
   }
 
   private async startQueued(automationId: string): Promise<void> {
@@ -399,8 +457,7 @@ export class AutomationService {
       action.type === 'script' ||
       usesGitValues(text) ||
       predicates.some(({ type }) => GIT_PREDICATES.has(type));
-    const projectId = context.projectId ?? rule.projectId;
-    const project = projectId ? await deps.project(projectId) : null;
+    const project = context.project ?? (rule.projectId ? await deps.project(rule.projectId) : null);
     const [repository, quota, title] = await Promise.all([
       wantsGit && project ? deps.repository(project).catch(() => null) : null,
       predicates.some(({ type }) => type === 'min_quota_remaining_pct')
@@ -428,7 +485,7 @@ export class AutomationService {
         ...(repository ? { dirty: repository.files.length > 0 } : {}),
         ...(files ? { files } : {}),
         ...(harnessId ? { harnessId } : {}),
-        ...(context.toolName ? { toolName: context.toolName } : {}),
+        ...(context.toolNames ? { toolNames: context.toolNames } : {}),
       },
       values: {
         'trigger.type': context.trigger,

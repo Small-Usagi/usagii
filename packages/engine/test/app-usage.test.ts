@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AccountUsage, Message } from '@usagii/shared';
 import { AppRouter } from '../src/app/router';
 import { attachUsage, parseClaudeUsage, parseResetTime, type UsageSource } from '../src/app/usage';
-import type { DurableChatLifecycle } from '../src/turns/durable-chat';
+import type { DurableChatLifecycle } from '../src/turns/lifecycle';
 
 const NOW = Date.UTC(2026, 11, 23, 17, 0);
 const ANSWER = `You are currently using your subscription to power your Claude Code usage

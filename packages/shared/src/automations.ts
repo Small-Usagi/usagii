@@ -170,7 +170,10 @@ export type ConcurrencyPolicy = z.infer<typeof concurrencyPolicySchema>;
 const ruleFields = {
   name: text(128),
   enabled: z.boolean(),
-  /** Where the action runs. A trigger that comes with a project uses that one instead. */
+  /**
+   * A schedule runs there. An event or hook only counts in that project; null means any, and the action runs where
+   * it happened.
+   */
   projectId: text(128).nullable(),
   trigger: automationTriggerSchema,
   conditions: automationConditionsSchema,
