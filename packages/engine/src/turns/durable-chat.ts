@@ -209,7 +209,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
-import { entryFromWsl } from '../mcp/relay';
+import { applyTurnMcpConfigFile } from '../mcp/config-file';
 import type { McpAsk, McpService, McpTurn, McpTurnInput, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { toolPolicyLookup } from '../orchestrator/agent-hook-runner';
@@ -9995,23 +9995,12 @@ export class DurableChatService implements ContextChatDelegate {
             })
           ).blocked,
       };
-      if (this.mcp && turnServers.length > 0) {
+      if (this.mcp && turnServers.length > 0)
         toolTurns.push(this.mcp.openTurn(turnServers, toolTurn));
-      }
-      if (this.computerUse && input.project?.computer) {
+      if (this.computerUse && input.project?.computer)
         toolTurns.push(this.computerUse.openTurn({ ...toolTurn, threadId: input.threadId }));
-      }
-      if (this.settingsTools && input.project?.appSettings) {
+      if (this.settingsTools && input.project?.appSettings)
         toolTurns.push(this.settingsTools.openTurn(toolTurn));
-      }
-      if (toolTurns.length > 0) {
-        effectiveMcpServers = [
-          ...(effectiveMcpServers ?? []),
-          ...toolTurns
-            .flatMap((turn) => turn.entries)
-            .map((entry) => (wslEngine ? entryFromWsl(entry, wslEngine) : entry)),
-        ];
-      }
       const onElicitation: NonNullable<AcpAdapterOptions['onElicitation']> = (request, signal) =>
         this.handleTurnElicitation(
           {
@@ -10041,6 +10030,15 @@ export class DurableChatService implements ContextChatDelegate {
         endpointEnv = pointed.env;
         launch = pointed.launch;
       }
+      const mcpConfig = applyTurnMcpConfigFile({
+        launch,
+        servers: effectiveMcpServers,
+        toolTurns,
+        wslEngine,
+        ...(this.endpointFolder ? { folder: this.endpointFolder } : {}),
+      });
+      launch = mcpConfig.launch;
+      effectiveMcpServers = mcpConfig.mcpServers;
       const onFileTouch = (filePath: string): void => {
         void this.astLedger.recordFileTouch({
           threadId: input.threadId,

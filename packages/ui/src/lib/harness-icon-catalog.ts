@@ -119,7 +119,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'copilot login',
   },
   pi: {
-    install: 'npm install -g pi-acp @earendil-works/pi-coding-agent',
+    install: 'npm install -g @spacering/pi-acp @earendil-works/pi-coding-agent',
     connect: 'pi',
   },
   'oh-my-pi': {

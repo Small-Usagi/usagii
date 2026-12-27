@@ -30,6 +30,8 @@ import {
   WorktreeBrokerError,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import type { AcpMcpServerEntry } from '../../context/mcp-gate';
+import { formatAcpMcpServer } from '../../mcp/config-file';
 import { forwardToWsl } from '../../process/cli-env';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
@@ -247,12 +249,7 @@ export interface AcpAdapterOptions {
     request: AcpElicitationRequest,
     signal: AbortSignal,
   ) => Promise<AcpElicitationResponse | null>;
-  readonly mcpServers?: ReadonlyArray<{
-    readonly name: string;
-    readonly command: string;
-    readonly args: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
-  }>;
+  readonly mcpServers?: readonly AcpMcpServerEntry[];
   /** Vendor extras for the session (`_meta` of `session/new`, `load` and `resume`). */
   readonly sessionMeta?: Readonly<Record<string, unknown>>;
   readonly onResumeFallback?: () => Promise<string | null>;
@@ -1303,11 +1300,8 @@ export class AcpAdapter implements AdapterContract {
     this.sessionTitleSupported = supportsSessionTitle(initRes);
     this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
-    // ACP wants env as a list of names and values, always present; strict harnesses refuse the session otherwise.
-    const mcpServers = (this.options.mcpServers ?? []).map((server) => ({
-      ...server,
-      env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
-    }));
+    // ACP wants env/headers as a list of names and values, always present; strict harnesses refuse the session otherwise.
+    const mcpServers = (this.options.mcpServers ?? []).map(formatAcpMcpServer);
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt

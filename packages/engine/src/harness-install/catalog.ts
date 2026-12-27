@@ -50,8 +50,7 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
     approxMb: 220,
   },
   pi: {
-    registryId: 'pi-acp',
-    packages: ['pi-acp', '@earendil-works/pi-coding-agent'],
+    packages: ['@spacering/pi-acp', '@earendil-works/pi-coding-agent'],
     bin: 'pi-acp',
     approxMb: 130,
   },

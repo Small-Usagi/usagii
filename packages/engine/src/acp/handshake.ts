@@ -1,11 +1,71 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import type { HarnessManifest } from '@usagii/shared';
 import { windowsCmdExe } from '../process/windows-cmd';
+import { compareSemver } from './registry';
 import { attachProcessTreeGuard, terminateProcessTree } from './transport/process-tree';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
+export interface AcpMcpCapabilities {
+  readonly http?: boolean;
+  readonly sse?: boolean;
+}
+
 export interface AcpAnswer {
   /** `agentInfo.version`, when it says. */
   readonly version: string | null;
+  /** `agentInfo.name`, when it says. */
+  readonly agentName?: string | null;
+  /** `agentCapabilities.mcpCapabilities`, when advertised. */
+  readonly mcpCapabilities?: AcpMcpCapabilities | null;
+}
+
+export interface ProbedMcpCapabilities {
+  readonly mcpTools?: boolean;
+  readonly mcpHttp?: boolean;
+}
+
+/**
+ * Derives runtime `capabilities.mcpTools` / `capabilities.mcpHttp` overrides from an ACP `initialize` reply.
+ */
+export function resolveProbedCapabilities(
+  manifest: Pick<HarnessManifest, 'harnessId'>,
+  answer: AcpAnswer | null,
+  parsedVersion: string | null,
+): ProbedMcpCapabilities | null {
+  const mcpTools = resolveProbedMcpTools(manifest, answer, parsedVersion);
+  const mcpHttp = answer?.mcpCapabilities?.http === true ? true : undefined;
+  if (mcpTools === undefined && mcpHttp === undefined) return null;
+  return {
+    ...(mcpTools !== undefined ? { mcpTools } : {}),
+    ...(mcpHttp !== undefined ? { mcpHttp } : {}),
+  };
+}
+
+/**
+ * Derives a runtime `capabilities.mcpTools` override from an ACP `initialize` reply.
+ * - Advertising `agentCapabilities.mcpCapabilities` (`http` or `sse`) upgrades static `mcpTools: false` to `true`.
+ * - Legacy `svkozak/pi-acp` (`pi` < `0.1.0`, no `mcpCapabilities`) is downgraded to `false`.
+ * - `undefined` keeps the manifest's own default.
+ */
+export function resolveProbedMcpTools(
+  manifest: Pick<HarnessManifest, 'harnessId'>,
+  answer: AcpAnswer | null,
+  parsedVersion: string | null,
+): boolean | undefined {
+  if (answer?.mcpCapabilities?.http === true || answer?.mcpCapabilities?.sse === true) {
+    return true;
+  }
+  if (
+    manifest.harnessId === 'pi' &&
+    parsedVersion !== null &&
+    compareSemver(parsedVersion, '0.1.0') < 0 &&
+    (answer?.agentName === undefined || answer?.agentName === null || answer.agentName === 'pi-acp')
+  ) {
+    return false;
+  }
+  return undefined;
 }
 
 interface AcpTarget {
@@ -95,8 +155,24 @@ const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? val
 async function initialize(request: Request): Promise<AcpAnswer | null> {
   const result = await request('initialize', { protocolVersion: 1, clientCapabilities: {} });
   if (typeof field(result, 'protocolVersion') !== 'number') return null;
-  const version = field(field(result, 'agentInfo'), 'version');
-  return { version: typeof version === 'string' ? version : null };
+  const info = field(result, 'agentInfo');
+  const version = field(info, 'version');
+  const name = field(info, 'name');
+  const mcpCaps = field(field(result, 'agentCapabilities'), 'mcpCapabilities');
+  const http = field(mcpCaps, 'http');
+  const sse = field(mcpCaps, 'sse');
+  const mcpCapabilities: AcpMcpCapabilities | null =
+    typeof http === 'boolean' || typeof sse === 'boolean'
+      ? {
+          ...(typeof http === 'boolean' ? { http } : {}),
+          ...(typeof sse === 'boolean' ? { sse } : {}),
+        }
+      : null;
+  return {
+    version: typeof version === 'string' ? version : null,
+    agentName: typeof name === 'string' ? name : null,
+    mcpCapabilities,
+  };
 }
 
 /** Starts the program, lets `talk` send requests one after another, and stops the program again. */
@@ -172,4 +248,64 @@ async function* readMessages(stdout: ReadableStream<Uint8Array>): AsyncGenerator
       yield message;
     }
   }
+}
+
+interface CachedAcpEntry {
+  readonly ok: boolean;
+  readonly answer: AcpAnswer | null;
+}
+
+/** Whether a program answered (and its `initialize` reply), by file and arguments. */
+const answered = new Map<string, CachedAcpEntry>();
+let answersFile: string | undefined;
+
+/** Remembers the answers in `file`, so the next engine start doesn't start every program again. */
+export function rememberAcpAnswers(file: string): void {
+  answersFile = file;
+  try {
+    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    for (const [key, entry] of Object.entries(saved ?? {})) {
+      if (typeof entry === 'boolean') {
+        answered.set(key, { ok: entry, answer: null });
+      } else if (typeof entry === 'object' && entry !== null && 'ok' in entry) {
+        const rec = entry as { ok?: unknown; answer?: AcpAnswer | null };
+        answered.set(key, { ok: rec.ok === true, answer: rec.answer ?? null });
+      }
+    }
+  } catch {
+    // Nothing saved yet.
+  }
+}
+
+/** `keepFailure`: don't try this file again after it stayed silent, because waiting for it slows every start. */
+export async function cachedAcpHandshake(
+  binaryPath: string,
+  args: readonly string[],
+  handshake: (
+    path: string,
+    args: readonly string[],
+    timeoutMs?: number,
+  ) => Promise<AcpAnswer | null>,
+  keepFailure: boolean,
+): Promise<CachedAcpEntry> {
+  const file = await stat(binaryPath).catch(() => null);
+  const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
+  const known = answered.get(key);
+  if (known && (known.ok || keepFailure)) return known;
+  const answer = await handshake(binaryPath, args, keepFailure ? 5_000 : undefined);
+  const ok = answer !== null;
+  if (!ok && !keepFailure) return { ok: false, answer: null };
+  // A new build of the same program replaces what was known about the old one.
+  const program = `${JSON.stringify([binaryPath]).slice(0, -1)},`;
+  for (const old of answered.keys()) if (old.startsWith(program)) answered.delete(old);
+  const entry: CachedAcpEntry = { ok, answer };
+  answered.set(key, entry);
+  if (answersFile) {
+    try {
+      writeFileSync(answersFile, JSON.stringify(Object.fromEntries(answered)));
+    } catch {
+      // Only costs time: the next start checks again.
+    }
+  }
+  return entry;
 }

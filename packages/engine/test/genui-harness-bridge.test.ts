@@ -1419,12 +1419,18 @@ describe('GenUI tier routing for ACP turns', () => {
     expect(textOnly.bridgeTools).toEqual([]);
   });
 
-  test('manifest hints: data only (mcpTools default true, timeout threshold 600000)', () => {
+  test('manifest hints: data only (mcpTools default true, mcpConfigFlag counts, timeout threshold 600000)', () => {
     expect(harnessSupportsMcpTools(manifestOf('claude-code'))).toBe(true);
-    expect(harnessSupportsMcpTools(manifestOf('pi'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('pi'))).toBe(true);
+    expect(harnessSupportsMcpTools(manifestOf('auggie'))).toBe(true);
+    expect(harnessSupportsMcpTools(manifestOf('devin'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('perch'))).toBe(false);
+    expect(harnessSupportsMcpTools(manifestOf('jouzu'))).toBe(false);
     expect(harnessAllowsBlockingMcpTools(manifestOf('claude-code'))).toBe(true);
     expect(harnessAllowsBlockingMcpTools(manifestOf('gemini-cli'))).toBe(true);
-    for (const id of ['codex', 'goose', 'hermes', 'grok-build', 'pi']) {
+    expect(harnessAllowsBlockingMcpTools(manifestOf('pi'))).toBe(true);
+    expect(harnessAllowsBlockingMcpTools(manifestOf('auggie'))).toBe(true);
+    for (const id of ['codex', 'goose', 'hermes', 'grok-build', 'devin', 'perch', 'jouzu']) {
       expect(harnessAllowsBlockingMcpTools(manifestOf(id))).toBe(false);
     }
   });
