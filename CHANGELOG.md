@@ -3,6 +3,12 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Better
+
+- **Where you left off, in the chat.** The recap is now a line after the last message, with how long ago it was, the next step and your changed files.
+
 ## 0.1.0-beta.2 - 2026-12-26
 
 ### New
