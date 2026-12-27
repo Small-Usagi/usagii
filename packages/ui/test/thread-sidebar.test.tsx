@@ -232,7 +232,7 @@ describe('ThreadSidebar redesign', () => {
     expect(newRow?.tagName).toBe('BUTTON');
   });
 
-  test('unsent new sessions are rows at the top of their project, marked Draft', () => {
+  test('unsent new sessions are rows at the top of their project, marked with a pencil', () => {
     const { session, workspace } = makeSessions();
     const [drafts, setDrafts] = createSyncedSignal<readonly NewSessionDraft[]>([]);
     const [open, setOpen] = createSyncedSignal<string | null>(null);
@@ -262,8 +262,14 @@ describe('ThreadSidebar redesign', () => {
     flush();
     // The empty project's "New session in site" row gives way to the draft.
     expect(site()?.querySelector('[data-sidebar-new-row]')).toBeNull();
-    const row = getByRole('button', { name: 'Fix the Draft' });
+    const row = getByRole('button', { name: 'Fix the Draft Session' });
     expect(site()?.contains(row)).toBe(true);
+    // The title is italic, and a pencil with a "Draft Session" hover label takes the old word's place.
+    expect(row.querySelector('.ura-thread-row-title')?.classList.contains('italic')).toBe(true);
+    const mark = row.querySelector('.ura-thread-draft-mark');
+    expect(mark?.getAttribute('title')).toBe('Draft Session');
+    expect(mark?.querySelector('svg')).toBeTruthy();
+    expect(row.textContent).not.toContain('Draft');
     const loose = container.querySelector('[data-sb-loose] .ura-thread-list');
     expect(loose?.firstElementChild?.textContent).toContain('Loose idea');
     expect(container.textContent).not.toContain('Removed project');

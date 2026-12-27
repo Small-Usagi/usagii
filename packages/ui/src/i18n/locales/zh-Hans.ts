@@ -401,7 +401,7 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.removalCancel': '取消',
   'chat.threads.deleteFailed': '无法删除该会话。如果它正在运行，请先停止。',
   'chat.threads.removeProjectFailed': '无法移除该项目。',
-  'chat.threads.draft': '草稿',
+  'chat.threads.draftSession': '草稿会话',
   'chat.threads.projectDraftKept': '该项目中未发送的消息已保留。再次添加同一文件夹即可看到。',
   'chat.threads.viewLabel': '显示会话',
   'chat.threads.viewActive': '活跃',
