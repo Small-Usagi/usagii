@@ -69,7 +69,7 @@ import {
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SidebarSearch } from './SidebarSearch';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
-import { DateGroupedList } from './sidebar/DateGroupedList';
+import { ByDateGroups, DateGroupedList } from './sidebar/DateGroupedList';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
@@ -1184,7 +1184,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           groupId={groupId}
           name={group().name}
           index={index()}
-          draggable={!byDate()}
           projectCount={group().projectIds.length}
           open={!closedGroups().has(groupId)}
           onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
@@ -1565,15 +1564,16 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
                   <Show when={byDate()}>
                     {dateList((projectId) => !groupedProjectIds().has(projectId ?? ''))}
-                    <For each={fittedLayout().order.filter((entry) => entry.kind === 'group')}>
-                      {(entry, index) =>
-                        renderGroup(entry.id, index, () =>
+                    <ByDateGroups
+                      keys={topLevelKeys()}
+                      renderGroup={(groupId, index) =>
+                        renderGroup(groupId, index, () =>
                           dateList((id) =>
-                            Boolean(groupById(entry.id)?.projectIds.includes(id ?? '')),
+                            Boolean(groupById(groupId)?.projectIds.includes(id ?? '')),
                           ),
                         )
                       }
-                    </For>
+                    />
                   </Show>
                   <Show
                     when={segmented()}

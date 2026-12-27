@@ -106,3 +106,23 @@ export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
     </div>
   );
 }
+
+/**
+ * The groups of the By date view, each holding its own date list. They can be dragged like in All
+ * projects: the list is a `data-sb-root` over the full saved top-level order (`keys`, as
+ * `group:<id>` and `project:<id>`), and each group's index is its place in that order.
+ */
+export function ByDateGroups(props: {
+  readonly keys: readonly string[];
+  readonly renderGroup: (groupId: string, index: () => number) => JSX.Element;
+}): JSX.Element {
+  const groupIds = () =>
+    props.keys.filter((key) => key.startsWith('group:')).map((key) => key.slice('group:'.length));
+  return (
+    <div data-sb-root data-sb-count={String(props.keys.length)}>
+      <For each={groupIds()}>
+        {(groupId) => props.renderGroup(groupId, () => props.keys.indexOf(`group:${groupId}`))}
+      </For>
+    </div>
+  );
+}

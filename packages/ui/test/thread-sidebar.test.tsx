@@ -1272,8 +1272,11 @@ describe('ThreadSidebar By date view', () => {
     const view = renderSidebar();
     const group = view.container.querySelector<HTMLElement>('[data-sb-group="g1"]');
     expect(group?.textContent).toContain('Client work');
-    expect(group?.hasAttribute('data-sb-entry')).toBe(false);
-    expect(group?.querySelector('[data-sb-drag="group"]')).toBeNull();
+    // Groups can be dragged here too, by their place in the full saved order (group, then site).
+    expect(group?.hasAttribute('data-sb-entry')).toBe(true);
+    expect(group?.getAttribute('data-sb-index')).toBe('0');
+    expect(group?.querySelector('[data-sb-drag="group"]')).not.toBeNull();
+    expect(group?.closest('[data-sb-root]')?.getAttribute('data-sb-count')).toBe('2');
     // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
     expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
     expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);
