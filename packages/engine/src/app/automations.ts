@@ -7,6 +7,7 @@ import {
   type ProjectRecord,
 } from '@usagii/shared';
 import { readEnvWithLegacy } from '../adapters/env-access';
+import { AutomationAgentService } from '../automations/agent-service';
 import { AutomationExecutor } from '../automations/automation-executor';
 import { systemClock } from '../automations/schedule-runner';
 import { AutomationService, type RepositoryState } from '../automations/service';
@@ -35,6 +36,7 @@ export function attachAutomations(
   router: AppRouter,
   service: AutomationService,
   ready: Promise<void>,
+  agents: Pick<AutomationAgentService, 'listProposals' | 'resolve'>,
 ): void {
   router.handle('automations.list', async () => {
     await ready;
@@ -65,6 +67,14 @@ export function attachAutomations(
   router.handle('automations.listRuns', async ({ id, limit }) => {
     await ready;
     return { runs: await service.listRuns(id, limit ?? 20) };
+  });
+  router.handle('automations.listProposals', async ({ threadId }) => {
+    await ready;
+    return { proposals: await agents.listProposals(threadId) };
+  });
+  router.handle('automations.resolveProposal', async ({ id, decision, rule }) => {
+    await ready;
+    return agents.resolve(id, decision, rule);
   });
   router.handle('automations.previewSchedule', ({ schedule, timezone, count }) => {
     const problem = checkSchedule(schedule, timezone);
@@ -133,23 +143,24 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
     onSettled: (project) => triggers.runEnded(project),
   });
   const projects = () => worker.projectOp<ProjectRecord[]>('listProjects', undefined);
+  const projectOfThread = async (threadId: string): Promise<ProjectRecord | null> => {
+    const binding = await worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId });
+    if (!binding) return null;
+    const folder = projectFolder(binding.rootPath, binding.distro);
+    const owner = await ctx.projectOverrides.owner(folder);
+    const project = (await projects()).find(
+      ({ rootPath, distro }) => rootPath === owner || projectFolder(rootPath, distro) === owner,
+    );
+    const { rootPath, envKind, distro } = binding;
+    return project ? { ...project, rootPath, envKind, distro } : null;
+  };
   const triggers = new AutomationTriggers({
     service,
     chat,
     subagents: ctx.subagents,
     projects,
     folderOf: ({ rootPath, distro }) => projectFolder(rootPath, distro),
-    projectOfThread: async (threadId) => {
-      const binding = await worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId });
-      if (!binding) return null;
-      const folder = projectFolder(binding.rootPath, binding.distro);
-      const owner = await ctx.projectOverrides.owner(folder);
-      const project = (await projects()).find(
-        ({ rootPath, distro }) => rootPath === owner || projectFolder(rootPath, distro) === owner,
-      );
-      const { rootPath, envKind, distro } = binding;
-      return project ? { ...project, rootPath, envKind, distro } : null;
-    },
+    projectOfThread,
     updated: async () => (await router.call('updates.info', {})).updatedFrom !== undefined,
   });
   let disposed = false;
@@ -178,13 +189,24 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
         `usagii-engine: automations did not start: ${error instanceof Error ? error.message : String(error)}`,
       );
     });
-  attachAutomations(router, service, started);
+  const agents = new AutomationAgentService({
+    service,
+    worker,
+    projectOfThread,
+    projects,
+    harnessIds: () => ctx.registry.list().map(({ harnessId }) => harnessId),
+    now: Date.now,
+    onEvents: (events) => router.emit('automations.proposals', { events }),
+  });
+  chat.attachAutomations(agents);
+  attachAutomations(router, service, started, agents);
   return {
     async dispose() {
       disposed = true;
       stopFocus();
       stopGit();
       triggers.dispose();
+      agents.dispose();
       await started.catch(() => undefined);
       await service.dispose();
     },

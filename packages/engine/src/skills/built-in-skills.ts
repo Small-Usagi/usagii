@@ -129,6 +129,63 @@ Ask only for what the user wanted, and never for more access so that your own ta
 
 Not possible from here: API keys, sign-ins, passwords, adding MCP servers or plugins, keyboard shortcuts and providers. Name the Settings page and let the user do it.`,
   },
+  {
+    name: 'uraura-automations',
+    description:
+      'Sets up work Usagii starts by itself: on a schedule, after a Git, chat or app event, or as a hook around prompts and tools. Use when the user wants something to happen every day, automatically, whenever X, or to change or stop such a rule.',
+    instructions: `# Automations
+
+Needs \`automations_propose\`. Without it, this chat was started by an automation or is a subagent: tell the user what you would suggest instead. Never use cron, Task Scheduler or a sleeping script in its place.
+
+1. For a change, get the id from \`automations_list\`.
+2. If the time, the project or what should happen is unclear, ask. Don't guess.
+3. Call \`automations_propose\` with \`operation\`, a short \`reason\` for the user and the \`rule\`. An error says what to fix.
+4. The user sees a card and approves, edits or dismisses it. Say in one sentence what you proposed and when it runs next. Don't ask in text first, don't claim it is active, and don't propose it again after a dismissal.
+
+\`update\` takes \`automationId\` and only the fields that change. \`toggle\` switches the rule on or off. \`delete\` removes it.
+
+## Rule
+
+\`\`\`json
+{
+  "name": "Morning review",
+  "trigger": { "kind": "schedule", "schedule": { "type": "daily", "time": "09:00", "weekdaysOnly": true } },
+  "action": { "type": "prompt", "prompt": "Review yesterday's commits on {{git.branch}}." }
+}
+\`\`\`
+
+Left out, a rule is on, belongs to this chat's project, has no conditions and skips a run while the last one still works. \`projectId: null\` means any project. \`concurrencyPolicy\`: \`skip\`, \`queue_one\` or \`cancel_previous\`.
+
+## Triggers
+
+- \`schedule\`: \`{type: "once", at: "2026-03-01T09:00"}\`, \`{type: "interval", every: 30, unit: "minutes" | "hours"}\` (at least 5 minutes), \`daily\`, \`{type: "weekly", daysOfWeek: [1, 5], time}\` (0 is Sunday), \`{type: "monthly", daysOfMonth: [1, 15], lastDayOfMonth: true, time}\`, \`{type: "cron", expression}\` with 5 fields. For the end of every month use \`daysOfMonth: []\` with \`lastDayOfMonth: true\`, not day 31. Optional next to \`schedule\`: \`timezone\` (default: this computer's) and \`missedRunPolicy\`: \`skip\` or \`run_once\`.
+- \`event\`: \`app.startup\`, \`app.updated\`, \`git.push\`, \`git.pull\`, \`git.merge\`, \`git.fetch\`, \`git.commit\`, \`git.branch_switch\`, \`session.created\`, \`session.completed\`, \`session.failed\`, \`subagent.spawned\`, \`subagent.completed\`.
+- \`hook\`: \`hook.before_prompt\`, \`hook.before_tool\`, \`hook.after_tool\`, \`hook.after_tool_failure\`, \`hook.turn_stop\`, \`hook.pre_compact\`. \`toolMatcher\` limits it to tools, such as \`fs_write|apply_patch|terminal_exec\`.
+
+\`\`\`json
+{
+  "name": "Lint after edits",
+  "trigger": { "kind": "hook", "hook": "hook.after_tool", "toolMatcher": "fs_write|apply_patch" },
+  "conditions": { "matchMode": "all", "predicates": [{ "type": "modified_files_glob", "value": "src/**/*.ts" }] },
+  "action": { "type": "shell", "command": "bun run lint" }
+}
+\`\`\`
+
+## Conditions
+
+\`matchMode\` is \`all\` or \`any\`. Each predicate is \`{type, value}\`: \`project_name\`, \`project_id\`, \`git_branch\` (name or glob), \`git_dirty\` (true or false), \`harness_id\`, \`tool_name\`, \`modified_files_glob\`, \`min_quota_remaining_pct\` (0 to 100). \`only_when_idle\` has no value. \`time_window\` has \`startHHmm\` and \`endHHmm\`.
+
+## Actions
+
+- \`prompt\`: starts an agent. \`executionMode\`: \`new_thread\`, \`worktree\` (its own copy of the project), or \`active_thread\` (the chat it happened in, not for schedules). \`sandboxPolicy\`: \`read-only\` by default, \`workspace\` in a worktree, \`full-access\` only when the user asked for exactly that. \`harnessId\` and \`modelId\` are optional.
+- \`shell\`: \`command\`, optional \`cwd\` below the project. Prefer \`prompt\` unless a fixed command does the job.
+- \`script\`: \`code\`, JavaScript without files or network.
+- \`blocking: true\` on \`shell\` or \`script\` works only with \`hook.before_prompt\`, \`hook.before_tool\` and \`hook.turn_stop\`: the step waits up to 10 seconds, and a failure refuses it (the end of a turn is only delayed). Tools a harness runs without asking can't be stopped.
+
+Prompts and commands can use \`{{project.name}}\`, \`{{project.path}}\`, \`{{git.branch}}\`, \`{{git.headSha}}\`, \`{{session.id}}\`, \`{{session.title}}\`, \`{{trigger.type}}\` and \`{{timestamp}}\`.
+
+The agent of an automation starts without this conversation, so its prompt has to say everything it needs. What an automation does never sets off another one. For \`shell\`, \`script\` and \`full-access\` the card shows a warning, so say why it is needed.`,
+  },
 ];
 
 /** The skill as a `SKILL.md` file. */

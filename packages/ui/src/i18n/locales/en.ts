@@ -1853,6 +1853,7 @@ export const EN_CATALOG = {
   'slash.group.usagii': 'Usagii',
   'slash.group.custom': 'Your commands',
   'slash.group.workflow': 'Workflows',
+  'slash.automate.description': 'Have an agent suggest an automation',
   'slash.compact.description': 'Shorten this chat to free up space',
   'slash.compact.busy': 'Already shortening this chat',
   'slash.compact.nothing': 'There is nothing to shorten yet',

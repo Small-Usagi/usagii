@@ -4,6 +4,7 @@ import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { InlineShellRun, InlineShellTarget } from '@usagii/shared';
 import { z } from 'zod';
 import { buildSafeChildEnv } from '../acp/transport/process-tree';
+import type { ScriptAutomations } from '../automations/agent-service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { ProcessRunner } from '../process/process-runner';
@@ -15,24 +16,15 @@ import {
   type StagedRead,
   sliceLineRange,
 } from '../tools/read-hashes';
+import { automationBindings } from './automation-bindings';
+import { ScriptHostError } from './host-error';
 
 /** Combined stdout + stderr ceiling for one `rg` / `git` host call. */
 export const MAX_HOST_OUTPUT_BYTES = 2 * 1024 * 1024;
 /** Largest file `fs.read` / `fs.readDelta` load and the fallback scanner opens. */
 export const MAX_HOST_FILE_BYTES = 512 * 1024;
 
-/** Structured error thrown by host bindings so Psychoscript scripts can catch & self-correct. */
-export class ScriptHostError extends Error {
-  readonly code: string;
-  readonly suggestions: readonly string[];
-
-  constructor(code: string, message: string, suggestions: readonly string[] = []) {
-    super(message);
-    this.name = 'ScriptHostError';
-    this.code = code;
-    this.suggestions = suggestions;
-  }
-}
+export { ScriptHostError };
 
 /** Driver-agnostic descriptor for one host binding exposed to `PsychoscriptVm`. */
 export interface ScriptHostBindingSpec {
@@ -69,6 +61,8 @@ export interface ScriptHostBindingsContext {
   readonly homeDir?: string;
   /** Enables deduplication in `fs.readDelta`; without it (user macros) it returns the file text. */
   readonly readDelta?: ScriptReadDeltaContext;
+  /** The `automations` namespace; absent = none. */
+  readonly automations?: ScriptAutomations;
 }
 
 export interface ScriptReadDeltaContext {
@@ -990,5 +984,6 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
       read: fsReadBinding,
       readDelta: fsReadDeltaBinding,
     },
+    ...(ctx.automations ? { automations: automationBindings(ctx.automations) } : {}),
   };
 }

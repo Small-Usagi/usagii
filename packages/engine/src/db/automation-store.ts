@@ -1,9 +1,11 @@
 import type { Database } from 'bun:sqlite';
 import {
   type AutomationOrigin,
+  type AutomationProposal,
   type AutomationRule,
   type AutomationRuleDraft,
   type AutomationRun,
+  automationProposalSchema,
   automationRuleSchema,
   automationRunSchema,
   type ConcurrencyPolicy,
@@ -11,6 +13,8 @@ import {
 
 /** Runs kept per rule. */
 const MAX_RUNS = 100;
+/** Proposals kept per chat. */
+const MAX_PROPOSALS = 100;
 const ACTIVE = `('running', 'waiting')`;
 
 export interface AutomationRow {
@@ -54,6 +58,11 @@ export interface AutomationStore {
   takeQueued(input: { readonly automationId: string }): AutomationRun | null;
   /** Runs an earlier process left open can't finish any more. */
   closeInterrupted(input: Record<string, never>): number;
+  /** Writes all of them or none. */
+  saveProposals(input: { readonly proposals: readonly AutomationProposal[] }): null;
+  getProposal(input: { readonly id: string }): AutomationProposal | null;
+  /** Oldest first. */
+  listProposals(input: { readonly threadId: string }): AutomationProposal[];
   putOrigin(input: AutomationOrigin & { readonly threadId: string }): null;
   getOrigin(input: { readonly threadId: string }): AutomationOrigin | null;
 }
@@ -98,6 +107,16 @@ function toRule(row: RuleRow): AutomationRow[] {
     return [];
   }
   return [{ rule: parsed.data, anchorAt: row.anchor_at }];
+}
+
+interface ProposalRow {
+  proposal_json: string;
+}
+
+/** One from a newer version is left out. */
+function toProposal({ proposal_json }: ProposalRow): AutomationProposal[] {
+  const parsed = automationProposalSchema.safeParse(JSON.parse(proposal_json));
+  return parsed.success ? [parsed.data] : [];
 }
 
 const toRun = (row: RunRow): AutomationRun =>
@@ -260,6 +279,42 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
            WHERE status IN ('queued', 'running', 'waiting')`,
         )
         .run(now()).changes,
+
+    saveProposals: ({ proposals }) =>
+      db.transaction((): null => {
+        for (const proposal of proposals) {
+          const { id, threadId, status, createdAt, resolvedAt } = proposal;
+          db.query<never, [string, string, string, string, number, number | null]>(
+            `INSERT INTO automation_proposals (id, thread_id, proposal_json, status, created_at, resolved_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET proposal_json = excluded.proposal_json, status = excluded.status,
+               resolved_at = excluded.resolved_at`,
+          ).run(id, threadId, JSON.stringify(proposal), status, createdAt, resolvedAt);
+          db.query<never, [string, number]>(
+            `DELETE FROM automation_proposals WHERE status != 'pending' AND id IN (
+               SELECT id FROM automation_proposals WHERE thread_id = ?1
+               ORDER BY (status = 'pending') DESC, created_at DESC, rowid DESC LIMIT -1 OFFSET ?2)`,
+          ).run(threadId, MAX_PROPOSALS);
+        }
+        return null;
+      })(),
+
+    getProposal({ id }) {
+      const row = db
+        .query<ProposalRow, [string]>(
+          'SELECT proposal_json FROM automation_proposals WHERE id = ?1',
+        )
+        .get(id);
+      return row ? (toProposal(row)[0] ?? null) : null;
+    },
+
+    listProposals: ({ threadId }) =>
+      db
+        .query<ProposalRow, [string]>(
+          `SELECT proposal_json FROM automation_proposals WHERE thread_id = ?1 ORDER BY created_at, rowid`,
+        )
+        .all(threadId)
+        .flatMap(toProposal),
 
     putOrigin({ threadId, automationId, runId, depth }) {
       db.query<never, [string, string, string, number]>(

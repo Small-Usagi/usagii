@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  automationProposalAgentEventSchema,
+  automationProposalSchema,
+} from '../automation-proposals';
 import { isTimeZone } from '../automation-schedule';
 import {
   automationRuleDraftSchema,
@@ -71,12 +75,34 @@ export const AUTOMATIONS_METHODS = {
       problem: z.string().max(256).nullable(),
     }),
   ),
+  /** What agents of one chat suggested, oldest first. */
+  'automations.listProposals': appMethod(
+    z.strictObject({ threadId: z.string().min(1).max(64) }),
+    z.strictObject({ proposals: z.array(automationProposalSchema).max(100) }),
+  ),
+  /**
+   * The user's answer. `rule` is the proposal as they edited it. `outdated` when the automation changed after the
+   * agent looked at it, `already_resolved` when it was answered before.
+   */
+  'automations.resolveProposal': appMethod(
+    z.strictObject({
+      id: z.uuid(),
+      decision: z.enum(['approve', 'dismiss']),
+      rule: automationRuleDraftSchema.optional(),
+    }),
+    z.strictObject({
+      proposal: automationProposalSchema,
+      automation: automationRuleSchema.nullable(),
+    }),
+  ),
 } as const satisfies AppMethodMap;
 
 export const AUTOMATIONS_EVENTS = {
   /** A rule was saved, removed, switched or planned again. */
   'automations.changed': automationListSchema,
   'automations.run': z.strictObject({ run: automationRunSchema }),
+  /** New and answered proposals, gathered for 16 ms. */
+  'automations.proposals': z.strictObject({ events: z.array(automationProposalAgentEventSchema) }),
 } as const satisfies AppEventMap;
 
 export const AUTOMATIONS_SETTINGS = {

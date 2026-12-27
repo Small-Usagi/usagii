@@ -344,6 +344,7 @@ describe('the skills an agent is told about', () => {
       'review-changes',
       'find-the-cause',
       'change-settings',
+      'uraura-automations',
     ]);
     expect(names(list('codex'))).toEqual([
       'both',
@@ -351,6 +352,7 @@ describe('the skills an agent is told about', () => {
       'review-changes',
       'find-the-cause',
       'change-settings',
+      'uraura-automations',
     ]);
     expect(list('codex')).not.toContain('Secret steps');
     const line =
@@ -365,7 +367,7 @@ describe('the skills an agent is told about', () => {
     for (let i = 0; i < AGENT_SKILLS_MAX; i += 1)
       writeSkill(usagii, `extra-${i}`, own(`extra-${i}`));
     expect(names(list('codex'))).toHaveLength(AGENT_SKILLS_MAX);
-    expect(list('codex')).toContain('Not listed for space: 5 more.');
+    expect(list('codex')).toContain('Not listed for space: 6 more.');
   });
 });
 

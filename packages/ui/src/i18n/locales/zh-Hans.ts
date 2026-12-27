@@ -1795,6 +1795,7 @@ export const ZH_HANS_CATALOG = {
   'slash.group.usagii': 'Usagii',
   'slash.group.custom': '你的命令',
   'slash.group.workflow': '工作流',
+  'slash.automate.description': '让代理提议一项自动化',
   'slash.compact.description': '压缩此聊天以腾出空间',
   'slash.compact.busy': '正在压缩此聊天',
   'slash.compact.nothing': '暂时没有可压缩的内容',

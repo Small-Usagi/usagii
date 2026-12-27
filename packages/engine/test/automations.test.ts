@@ -668,7 +668,10 @@ describe('executor', () => {
 test('the app channel saves, previews and explains', async () => {
   const { boot } = setup();
   const router = new AppRouter();
-  attachAutomations(router, await boot(), Promise.resolve());
+  attachAutomations(router, await boot(), Promise.resolve(), {
+    listProposals: async () => [],
+    resolve: () => Promise.reject(new Error('unused')),
+  });
   const { automation } = await router.call('automations.upsert', { rule: draft() });
   expect((await router.call('automations.list', {})).automations).toEqual([automation]);
   const preview = (schedule: unknown) =>

@@ -6,6 +6,7 @@ export const USAGII_COMMANDS: readonly {
   readonly name: string;
   readonly descriptionKey: CatalogKey;
 }[] = [
+  { name: 'automate', descriptionKey: 'slash.automate.description' },
   { name: 'compact', descriptionKey: 'slash.compact.description' },
   { name: 'rewind', descriptionKey: 'slash.rewind.description' },
   { name: 'sh', descriptionKey: 'slash.sh.description' },

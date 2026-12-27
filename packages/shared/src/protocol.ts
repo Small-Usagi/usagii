@@ -8,6 +8,11 @@ import {
   themeScanEntrySchema,
   themeSnapshotSchema,
 } from './appearance';
+import {
+  AUTOMATION_BRIDGE_MESSAGE_TYPES,
+  automationBridgeMessageSchema,
+  automationProposalAgentEventSchema,
+} from './automation-proposals';
 import { BROWSER_CONTROL_MESSAGE_TYPES, browserControlMessageSchema } from './browser-control';
 import { ContextTokenBreakdownSchema, ContextUsageSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
@@ -191,6 +196,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...scriptMessageSchema.options,
   ...devServerMessageSchema.options,
   ...browserControlMessageSchema.options,
+  ...automationBridgeMessageSchema.options,
   ...appMessageSchema.options,
 ]);
 
@@ -237,6 +243,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SCRIPT_MESSAGE_TYPES,
   ...DEVSERVER_MESSAGE_TYPES,
   ...BROWSER_CONTROL_MESSAGE_TYPES,
+  ...AUTOMATION_BRIDGE_MESSAGE_TYPES,
   ...APP_MESSAGE_TYPES,
 ];
 
@@ -472,6 +479,7 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   DevServerDetectedAgentEventSchema,
   DevServerReadyAgentEventSchema,
   DevServerStoppedAgentEventSchema,
+  automationProposalAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

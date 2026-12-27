@@ -315,6 +315,8 @@
     "dev_server_stopped",
     "browser.bridge.call",
     "browser.bridge.result",
+    "automations.bridge.call",
+    "automations.bridge.result",
     "browser.host.tab",
     "browser.host.ack",
     "browser.control.get",

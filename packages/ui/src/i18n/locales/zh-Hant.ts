@@ -1795,6 +1795,7 @@ export const ZH_HANT_CATALOG = {
   'slash.group.usagii': 'Usagii',
   'slash.group.custom': '你的指令',
   'slash.group.workflow': '工作流程',
+  'slash.automate.description': '讓代理提議一項自動化',
   'slash.compact.description': '壓縮此聊天以騰出空間',
   'slash.compact.busy': '正在壓縮此聊天',
   'slash.compact.nothing': '暫時沒有可壓縮的內容',
