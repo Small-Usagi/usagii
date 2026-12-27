@@ -71,12 +71,13 @@ describe('events', () => {
       [false, ['app.startup']],
       [true, ['app.startup', 'app.updated']],
     ] as const) {
-      const { service, triggers, names } = await start(updated);
-      await service.save(on({ kind: 'event', event: 'app.startup' }));
+      const { service, triggers, names, started } = await start(updated);
+      await service.save(on({ kind: 'event', event: 'app.startup' }, { projectId: 'p1' }));
       await service.save(on({ kind: 'event', event: 'app.updated' }));
       await triggers.started();
       await settled();
       expect(sorted(names())).toEqual([...expected]);
+      expect(started[0]?.project?.projectId).toBe('p1');
     }
   });
 

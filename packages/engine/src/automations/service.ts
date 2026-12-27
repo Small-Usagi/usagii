@@ -238,6 +238,8 @@ export class AutomationService {
       rule.trigger.kind !== 'schedule' &&
       rule.projectId !== null &&
       context.trigger !== 'manual' &&
+      // The app starts in no project, so the rule's own one is meant.
+      !context.trigger.startsWith('app.') &&
       context.project?.projectId !== rule.projectId;
     if (elsewhere || (!guards && this.causedByAutomation(context))) return NOTHING;
     if (context.trigger !== 'manual' && (this.pausedBy() !== null || this.stopped)) {
