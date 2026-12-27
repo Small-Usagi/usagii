@@ -87,7 +87,7 @@
 /* Boxed alerts in dark mode: the full safety fill is loud, so tint the surface and keep the message
    neutral; the icon and the action keep the error colour. */
 [data-mode="dark"] .ura-inline-alert[data-tone="error"]:not(.ura-inline-alert-docked) {
-  background-color: color-mix(in srgb, var(--ura-safety-error-bg) 48%, var(--ura-bg-surface));
+  background-color: color-mix(in srgb, var(--ura-safety-error-solid) 16%, var(--ura-bg-surface));
   color: var(--ura-fg-primary);
 }
 
