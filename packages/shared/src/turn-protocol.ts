@@ -382,14 +382,12 @@ const turnSplit = durableEnvelope(
 /** Supervision status for threads in the sidebar. */
 export const threadReviewStatusSchema = z.enum(['idle', 'running', 'needs_input', 'needs_review']);
 export type ThreadReviewStatus = z.infer<typeof threadReviewStatusSchema>;
-
 /** Compact diff addition/deletion summary attached to a thread row. */
 export const threadDiffStatsSchema = z.strictObject({
   additions: z.int().nonnegative(),
   deletions: z.int().nonnegative(),
 });
 export type ThreadDiffStats = z.infer<typeof threadDiffStatsSchema>;
-
 // ---- Additive Phase 4 reply, blob, and direct-route status frames ----
 export const threadListItemSchema = z.strictObject({
   threadId,
@@ -404,6 +402,8 @@ export const threadListItemSchema = z.strictObject({
   diffStats: threadDiffStatsSchema.optional(),
   /** How many subagent runs this session spawned; omitted when it spawned none. */
   subagentCount: z.int().positive().optional(),
+  /** The start of the last reply, as plain words; omitted before the first reply. */
+  lastReply: z.string().max(320).optional(),
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;
 

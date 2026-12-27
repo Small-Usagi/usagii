@@ -42,6 +42,7 @@ import { m0040AppSettings } from './0040-app-settings';
 import { m0041ThreadTitleSource } from './0041-thread-title-source';
 import { m0042NewSessionDrafts } from './0042-new-session-drafts';
 import { m0043WorkerLeases } from './0043-worker-leases';
+import { m0044ThreadReplyPreview } from './0044-thread-reply-preview';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -88,4 +89,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0041ThreadTitleSource,
   m0042NewSessionDrafts,
   m0043WorkerLeases,
+  m0044ThreadReplyPreview,
 ];
