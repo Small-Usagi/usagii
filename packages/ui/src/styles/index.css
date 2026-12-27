@@ -55,4 +55,9 @@
 @import "./workspace-overlays.css";
 @import "./markdown-editor.css";
 @import "./automations.css";
+@import "./automation-builder.css";
+@import "./automation-when.css";
+@import "./automation-target.css";
+@import "./automation-advanced.css";
+@import "./automation-builder-foot.css";
 @import "./automation-proposals.css";

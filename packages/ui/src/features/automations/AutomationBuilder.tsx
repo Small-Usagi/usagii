@@ -6,107 +6,50 @@ import {
   IconButton,
   InlineAlert,
   PillButton,
-  Textarea,
-  TitleInput,
+  UnstyledButton,
   usePrimitiveTranslate,
 } from '../../primitives';
-import { Workflow, X } from '../../primitives/icon';
+import { TitleInput } from '../../primitives/form';
+import {
+  ArrowRight,
+  Clock,
+  Folder,
+  History,
+  Pin,
+  SlidersHorizontal,
+  SquarePen,
+  Workflow,
+  X,
+} from '../../primitives/icon';
 import { AutomationAdvanced } from './AutomationAdvanced';
+import { AutomationPrompt } from './AutomationPrompt';
 import { AutomationTargetFields } from './AutomationTargetFields';
 import { AutomationTrigger } from './AutomationTrigger';
-import type { AutomationForm } from './form';
+import { type AutomationForm, advancedCount, IN_TRIGGER_PROJECT, NO_PROJECT } from './form';
 import { type FormProblems, problemsOf, triggerOf } from './form-rule';
 import { failureText, triggerText } from './labels';
 import { type AutomationEditor, useAutomations } from './useAutomationsStore';
 
-/** What the engine fills in, in the order people reach for them. */
-const VARIABLES = [
-  'project.name',
-  'project.path',
-  'git.branch',
-  'git.headSha',
-  'session.title',
-  'trigger.type',
-  'timestamp',
-] as const;
-const TEXT_ID = 'automation-text';
-
-function TextSection(props: {
-  readonly form: AutomationForm;
-  readonly error: string | undefined;
-  readonly onEdit: (change: (form: AutomationForm) => AutomationForm) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const action = (): 'prompt' | 'shell' | 'script' =>
-    props.form.action === 'workflow' ? 'prompt' : props.form.action;
-  const text = (): string => {
-    if (action() === 'prompt') return props.form.prompt;
-    return action() === 'shell' ? props.form.command : props.form.code;
-  };
-  const write = (next: string): void =>
-    props.onEdit((form) => {
-      if (action() === 'prompt') return { ...form, prompt: next };
-      return action() === 'shell' ? { ...form, command: next } : { ...form, code: next };
-    });
-  const insert = (name: string): void => {
-    const field = document.querySelector<HTMLTextAreaElement>(`#${TEXT_ID}`);
-    const value = `{{${name}}}`;
-    const before = text();
-    const start = field?.selectionStart ?? before.length;
-    const end = field?.selectionEnd ?? start;
-    write(before.slice(0, start) + value + before.slice(end));
-    const caret = start + value.length;
-    // After the new text is in the field.
-    queueMicrotask(() => {
-      field?.focus();
-      field?.setSelectionRange(caret, caret);
-    });
-  };
-
-  return (
-    <div class="ura-auto-stack">
-      <Textarea
-        id={TEXT_ID}
-        label={t(`automation.text.${action()}`)}
-        hideLabel
-        mono={action() !== 'prompt'}
-        value={text()}
-        placeholder={t(`automation.placeholder.${action()}`)}
-        error={props.error}
-        onInput={write}
-      />
-      <Show when={action() !== 'script'}>
-        <fieldset class="ura-auto-variables" aria-label={t('automation.variables')}>
-          <For each={VARIABLES}>
-            {(name) => (
-              <PillButton size="xs" variant="secondary" onClick={() => insert(name)}>
-                {name}
-              </PillButton>
-            )}
-          </For>
-        </fieldset>
-      </Show>
-      <Show when={action() !== 'prompt'}>
-        <InlineAlert
-          tone="warning"
-          message={t(
-            action() === 'shell' ? 'automation.warning.shell' : 'automation.warning.script',
-          )}
-        />
-      </Show>
-    </div>
-  );
-}
+type TabId = 'when' | 'where' | 'prompt' | 'advanced';
+const TAB_ORDER: readonly TabId[] = ['when', 'where', 'prompt', 'advanced'];
+const TAB_ICONS = {
+  when: Clock,
+  where: Pin,
+  prompt: SquarePen,
+  advanced: SlidersHorizontal,
+} as const;
 
 function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const { store, closeBuilder } = useAutomations();
+  const { store, projects, closeBuilder } = useAutomations();
   const form = (): AutomationForm => props.editor.form;
   const problems = createMemo(() => problemsOf(form()));
   const [saving, setSaving] = createSignal(false);
   // Empty fields only count as wrong once the user tried to save.
   const [tried, setTried] = createSignal(false);
   const [failed, setFailed] = createSignal<string | null>(null);
+  const [tab, setTab] = createSignal<TabId>('when');
+  const [dir, setDir] = createSignal(1);
   const dirty = createMemo(() => store.isDirty(props.editor));
   const shown = createMemo((): FormProblems => {
     if (tried()) return problems();
@@ -114,14 +57,44 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     return session && session !== 'automation.problem.no_session' ? { ...rest, session } : rest;
   });
   const fallbackName = (): string => triggerText(t, triggerOf(form()));
+  const count = createMemo(() => advancedCount(form()));
+  const triggerSummary = createMemo(() => triggerText(t, triggerOf(form())));
+  const projectSummary = createMemo(() => {
+    const scope = form().project;
+    if (scope === IN_TRIGGER_PROJECT) return t('automation.project.same');
+    if (scope === NO_PROJECT) return t('automation.project.none');
+    return (
+      projects().find((project) => project.id === scope)?.name ??
+      form().names.project ??
+      t('automation.unnamed.project')
+    );
+  });
+  const tabLabel = (id: TabId): string => {
+    if (id === 'when') return t('automation.section.when');
+    if (id === 'where') return t('automation.tab.where');
+    if (id === 'prompt') return t(`automation.text.${form().action}`);
+    return t('automation.advancedTab');
+  };
+  const tabRefs: Array<HTMLButtonElement | undefined> = [];
+  let bodyEl: HTMLDivElement | undefined;
 
   const edit = (change: (form: AutomationForm) => AutomationForm): void => {
     setFailed(null);
     store.edit(change);
   };
+  const tabFor = (found: FormProblems): TabId => {
+    if (found.conditions || found.cron) return 'advanced';
+    if (found.text) return 'prompt';
+    if (found.project || found.session || found.agent) return 'where';
+    return 'when';
+  };
   const save = async (): Promise<void> => {
     setTried(true);
-    if (Object.keys(problems()).length > 0) return;
+    const found = problems();
+    if (Object.keys(found).length > 0) {
+      goTab(tabFor(found));
+      return;
+    }
     setSaving(true);
     const code = await store.save(fallbackName());
     setSaving(false);
@@ -132,12 +105,28 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
   const status = (): string => {
     if (props.editor.fresh) return t('automation.saved');
     if (props.editor.proposalId) return t('automation.fromAgent');
-    return dirty() ? t('automation.unsaved') : '';
+    if (props.editor.id === null || dirty()) return t('automation.unsaved');
+    return '';
   };
-
   const dismiss = (): void => {
     store.closeEditor();
     closeBuilder();
+  };
+  const goTab = (next: TabId, focus = false): void => {
+    const at = TAB_ORDER.indexOf(next);
+    const current = TAB_ORDER.indexOf(tab());
+    if (at === current) return;
+    setDir(at > current ? 1 : -1);
+    setTab(next);
+    if (bodyEl) bodyEl.scrollTop = 0;
+    if (focus) tabRefs[at]?.focus();
+  };
+  const onTabKey = (event: KeyboardEvent): void => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const at = TAB_ORDER.indexOf(tab());
+    const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + TAB_ORDER.length) % TAB_ORDER.length;
+    goTab(TAB_ORDER[next] ?? 'when', true);
   };
 
   return (
@@ -149,107 +138,175 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
       }}
     >
       <header class="ura-auto-header">
-        <div class="ura-auto-title">
-          <TitleInput
-            label={t('automation.name')}
-            value={form().name}
-            placeholder={fallbackName()}
-            onInput={(name) => edit((current) => ({ ...current, name: name.slice(0, 128) }))}
+        <div class="ura-auto-title-row">
+          <div class="ura-auto-title">
+            <TitleInput
+              label={t('automation.name')}
+              value={form().name}
+              placeholder={fallbackName()}
+              onInput={(name) => edit((current) => ({ ...current, name: name.slice(0, 128) }))}
+            />
+          </div>
+          <IconButton
+            size="sm"
+            ariaLabel={t('primitive.close')}
+            title={t('primitive.close')}
+            icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
+            onClick={dismiss}
           />
         </div>
-        <IconButton
-          size="sm"
-          ariaLabel={t('primitive.close')}
-          title={t('primitive.close')}
-          icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
-          onClick={dismiss}
-        />
+        <div class="ura-auto-summary">
+          <UnstyledButton
+            variant="auto-sum-chip"
+            title={t('automation.section.when')}
+            onClick={() => goTab('when')}
+          >
+            <Clock class="stroke-icon w-3 h-3" aria-hidden="true" />
+            <span>{triggerSummary()}</span>
+          </UnstyledButton>
+          <span class="ura-auto-sum-sep" aria-hidden="true">
+            <ArrowRight class="stroke-icon w-2.5 h-2.5" />
+          </span>
+          <UnstyledButton
+            variant="auto-sum-chip"
+            title={t('automation.project')}
+            onClick={() => goTab('where')}
+          >
+            <Folder class="stroke-icon w-3 h-3" aria-hidden="true" />
+            <span>{projectSummary()}</span>
+          </UnstyledButton>
+          <Show when={form().action === 'prompt'}>
+            <span class="ura-auto-sum-sep" aria-hidden="true">
+              <ArrowRight class="stroke-icon w-2.5 h-2.5" />
+            </span>
+            <UnstyledButton
+              variant="auto-sum-chip"
+              title={t('automation.session')}
+              onClick={() => goTab('where')}
+            >
+              <History class="stroke-icon w-3 h-3" aria-hidden="true" />
+              <span>{t(`automation.session.${form().session}`)}</span>
+            </UnstyledButton>
+          </Show>
+        </div>
       </header>
-      <div class="ura-auto-sections scrollbar-ura">
-        <div class="ura-auto-measure">
-          <section class="ura-auto-section">
-            <h3 class="ura-auto-heading">{t('automation.section.when')}</h3>
-            <div class="ura-auto-card">
-              <AutomationTrigger form={form()} problems={shown()} onEdit={edit} />
-            </div>
-          </section>
-          <section class="ura-auto-section">
-            <h3 class="ura-auto-heading">{t('automation.section.where')}</h3>
-            <div class="ura-auto-card">
-              <AutomationTargetFields form={form()} problems={shown()} onEdit={edit} />
-            </div>
-          </section>
-          <section class="ura-auto-section">
-            <h3 class="ura-auto-heading">{t(`automation.text.${form().action}`)}</h3>
-            <div class="ura-auto-card">
-              <Show
-                when={form().action !== 'workflow'}
-                fallback={<p class="ura-auto-hint">{t('automation.workflowKept')}</p>}
-              >
-                <TextSection
-                  form={form()}
-                  error={((key) => key && t(key))(shown().text)}
-                  onEdit={edit}
-                />
-              </Show>
-            </div>
-          </section>
-          <section class="ura-auto-section">
+
+      <div class="ura-auto-tabbar">
+        <div
+          class="ura-auto-tabs"
+          role="tablist"
+          aria-label={t('automation.name')}
+          style={{ '--ura-auto-tab-index': String(TAB_ORDER.indexOf(tab())) }}
+        >
+          <span class="ura-auto-tab-indicator" aria-hidden="true" />
+          <For each={TAB_ORDER}>
+            {(id) => {
+              const Icon = TAB_ICONS[id];
+              return (
+                <UnstyledButton
+                  variant="auto-tab"
+                  role="tab"
+                  aria-selected={tab() === id ? 'true' : 'false'}
+                  ref={(el) => {
+                    tabRefs[TAB_ORDER.indexOf(id)] = el;
+                  }}
+                  onClick={() => goTab(id)}
+                  onKeyDown={onTabKey}
+                >
+                  <Icon class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+                  {tabLabel(id)}
+                  <Show when={id === 'advanced' && count() > 0}>
+                    <span class="ura-auto-tab-badge">{count()}</span>
+                  </Show>
+                </UnstyledButton>
+              );
+            }}
+          </For>
+        </div>
+      </div>
+
+      <div class="ura-auto-tabbody" ref={(el) => (bodyEl = el)}>
+        <Show when={tab() === 'when'}>
+          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+            <AutomationTrigger form={form()} problems={shown()} onEdit={edit} />
+          </div>
+        </Show>
+        <Show when={tab() === 'where'}>
+          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+            <AutomationTargetFields form={form()} problems={shown()} onEdit={edit} />
+          </div>
+        </Show>
+        <Show when={tab() === 'prompt'}>
+          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+            <AutomationPrompt
+              form={form()}
+              error={((key) => key && t(key))(shown().text)}
+              onEdit={edit}
+            />
+          </div>
+        </Show>
+        <Show when={tab() === 'advanced'}>
+          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
             <AutomationAdvanced
               form={form()}
               problems={shown()}
               testId={dirty() ? null : props.editor.id}
               onEdit={edit}
             />
-          </section>
-          <Show when={props.editor.id !== null && props.editor.proposalId === null}>
-            <section class="ura-auto-section">
-              <HoldToConfirmButton
-                label={t('automation.delete')}
-                onConfirm={async () => {
-                  const code = await store.remove(props.editor.id ?? '');
-                  setFailed(code);
-                  if (code) return false;
-                  dismiss();
-                  return true;
-                }}
-              />
-            </section>
+          </div>
+        </Show>
+      </div>
+
+      <div class="ura-auto-foot-wrap">
+        <Show when={failed()}>
+          {(code) => (
+            <div class="ura-auto-failed">
+              <InlineAlert message={failureText(t, code())} />
+            </div>
+          )}
+        </Show>
+        <Show when={shown().other}>
+          {(key) => (
+            <div class="ura-auto-failed">
+              <InlineAlert message={t(key())} />
+            </div>
+          )}
+        </Show>
+        <div class="ura-auto-foot">
+          <Show when={status()} fallback={<span class="ura-auto-status" />}>
+            {(text) => (
+              <span
+                class="ura-auto-status"
+                role="status"
+                data-saved={props.editor.fresh ? 'true' : undefined}
+              >
+                <span class="ura-auto-status-dot" aria-hidden="true" />
+                <span class="ura-auto-status-text">{text()}</span>
+              </span>
+            )}
           </Show>
+          <Show when={props.editor.id !== null && props.editor.proposalId === null}>
+            <HoldToConfirmButton
+              label={t('automation.delete')}
+              onConfirm={async () => {
+                const code = await store.remove(props.editor.id ?? '');
+                setFailed(code);
+                if (code) return false;
+                dismiss();
+                return true;
+              }}
+            />
+          </Show>
+          <div class="ura-auto-foot-actions">
+            <PillButton size="md" variant="ghost" onClick={dismiss}>
+              {t(dirty() || props.editor.id === null ? 'automation.discard' : 'primitive.close')}
+            </PillButton>
+            <PillButton size="md" variant="primary" type="submit" loading={saving()}>
+              {t(props.editor.id === null ? 'automation.create' : 'automation.save')}
+            </PillButton>
+          </div>
         </div>
       </div>
-      <Show when={failed()}>
-        {(code) => (
-          <div class="ura-auto-failed">
-            <InlineAlert message={failureText(t, code())} />
-          </div>
-        )}
-      </Show>
-      <Show when={shown().other}>
-        {(key) => (
-          <div class="ura-auto-failed">
-            <InlineAlert message={t(key())} />
-          </div>
-        )}
-      </Show>
-      <footer class="ura-auto-foot">
-        <span class="ura-auto-status" role="status">
-          {status()}
-        </span>
-        <PillButton
-          size="md"
-          variant="ghost"
-          onClick={() => {
-            store.closeEditor();
-            closeBuilder();
-          }}
-        >
-          {t(dirty() || props.editor.id === null ? 'automation.discard' : 'primitive.close')}
-        </PillButton>
-        <PillButton size="md" variant="primary" type="submit" loading={saving()}>
-          {t(props.editor.id === null ? 'automation.create' : 'automation.save')}
-        </PillButton>
-      </footer>
     </form>
   );
 }
@@ -258,8 +315,10 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
  * @feature AutomationBuilder
  * @invariants
  * - Edits one automation, a new one, or an agent's proposal, with the same fields. Only Save changes anything outside.
- * - Shows the name, what starts it, where it works and who does it, and what it does; everything else is in Advanced.
- * - A field reports an error once it is certainly wrong; one that is only still empty waits for Save.
+ * - The header shows the name and a live summary of when, where and the session. Four tabs (When, Where, Prompt,
+ *   Advanced) each hold one part of the rule; the prompt tab is the shared Markdown editor.
+ * - The footer floats over the tab body and always holds the status, Hold to delete (when the rule exists) and
+ *   Discard / Create or Save.
  * @consumers `shellAutomations.tsx` (the `automation-builder` pane)
  */
 export function AutomationBuilder(): JSX.Element {

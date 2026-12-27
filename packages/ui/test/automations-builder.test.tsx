@@ -151,17 +151,25 @@ describe('the automation form', () => {
 });
 
 describe('AutomationBuilder', () => {
-  test('shows the main fields by name and keeps the rest folded away', () => {
+  test('shows the rule as tabs with a live summary and delete in the footer', async () => {
     const { page } = openBuilder();
-    for (const heading of ['When', 'Where and who', 'Prompt']) {
-      expect(page.getByRole('heading', { name: heading })).toBeTruthy();
-    }
+    expect(page.getByRole('tab', { name: 'When' }).getAttribute('aria-selected')).toBe('true');
+    expect(page.getByRole('tab', { name: 'Where' })).toBeTruthy();
+    expect(page.getByRole('tab', { name: 'Prompt' })).toBeTruthy();
+    expect(page.getByRole('tab', { name: /Advanced/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /Weekdays at 09:00/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /usagii/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /Temporary/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
+    expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
+
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     expect(page.getByRole('combobox', { name: /Project/ }).textContent).toContain('usagii');
     expect(page.getByRole('combobox', { name: /^Agent/ }).textContent).toContain('Default agent');
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
-    expect(advanced.getAttribute('aria-expanded')).toBe('false');
-    expect(advanced.textContent).not.toContain('active');
-    expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
+    expect(page.getByRole('textbox', { name: 'Prompt' })).toBeTruthy();
   });
 
   test('counts the advanced options in use', async () => {
@@ -171,29 +179,29 @@ describe('AutomationBuilder', () => {
         concurrencyPolicy: 'queue_one',
       }),
     );
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
-    expect(advanced.textContent).toContain('2 active');
+    const advanced = page.getByRole('tab', { name: /Advanced/ });
+    expect(advanced.textContent).toContain('2');
     fireEvent.click(advanced);
     await settle();
-    expect(advanced.getAttribute('aria-expanded')).toBe('true');
+    expect(advanced.getAttribute('aria-selected')).toBe('true');
     expect(page.getByRole('heading', { name: 'Only run if' })).toBeTruthy();
   });
 
-  test('opens the advanced options for an error in one of them', async () => {
+  test('opens the advanced tab for an error in one of its fields', async () => {
     const { page, save, calls } = openBuilder(
       rule({
         conditions: { matchMode: 'all', predicates: [{ type: 'git_branch', value: 'main' }] },
       }),
     );
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
+    const advanced = page.getByRole('tab', { name: /Advanced/ });
     fireEvent.click(advanced);
     await settle();
     fireEvent.input(page.getByRole('textbox', { name: 'Value' }), { target: { value: '' } });
-    fireEvent.click(advanced);
+    fireEvent.click(page.getByRole('tab', { name: 'When' }));
     await settle();
-    expect(advanced.getAttribute('aria-expanded')).toBe('false');
+    expect(advanced.getAttribute('aria-selected')).toBe('false');
     await save();
-    expect(advanced.getAttribute('aria-expanded')).toBe('true');
+    expect(advanced.getAttribute('aria-selected')).toBe('true');
     expect(page.getByText('Fill in every condition.')).toBeTruthy();
     expect(calls.some((call) => call.method === 'automations.upsert')).toBe(false);
   });
@@ -251,9 +259,11 @@ describe('AutomationBuilder', () => {
 
   test('puts a variable where the caret is', async () => {
     const { page } = openBuilder(rule({ action: { type: 'prompt', prompt: 'Look at now.' } }));
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
     const field = page.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement;
     field.setSelectionRange(8, 8);
-    fireEvent.click(page.getByRole('button', { name: 'git.branch' }));
+    fireEvent.click(page.getByRole('button', { name: '{{git.branch}}' }));
     await settle();
     expect(field.value).toBe('Look at {{git.branch}}now.');
     expect(field.selectionStart).toBe(22);
@@ -261,6 +271,8 @@ describe('AutomationBuilder', () => {
 
   test('chooses agents by name and saves their id', async () => {
     const { page, choose, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     await choose('^Agent', /Code reviewer/);
     expect(page.getByRole('combobox', { name: /^Agent/ }).textContent).toContain('Code reviewer');
     await save();
@@ -280,6 +292,8 @@ describe('AutomationBuilder', () => {
         },
       }),
     );
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     const session = () => page.getByRole('combobox', { name: /session/i });
     expect(session().textContent).toContain('Daily triage');
     await choose('Project', 'portfolio');
@@ -313,6 +327,8 @@ describe('AutomationBuilder', () => {
     );
     await settle();
     expect(page.getByText('Session deleted')).toBeTruthy();
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     expect(page.getByRole('combobox', { name: /session/i }).textContent).toContain(
       'Deleted session: “Issue triage”',
     );
@@ -333,6 +349,7 @@ describe('AutomationBuilder', () => {
     const page = render(() => bench.provide(() => <AutomationBuilder />));
     fireEvent.click(page.getByRole('button', { name: 'Create' }));
     await settle();
+    expect(page.getByRole('tab', { name: 'Prompt' }).getAttribute('aria-selected')).toBe('true');
     expect(page.getByText('Write what the agent should do.')).toBeTruthy();
     fireEvent.input(page.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Hi' } });
     fireEvent.click(page.getByRole('button', { name: 'Create' }));
@@ -347,6 +364,8 @@ describe('AutomationBuilder', () => {
       fail: ({ method }) =>
         method === 'automations.upsert' ? new AppCallError('unreachable') : null,
     });
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
     fireEvent.input(page.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'New' } });
     await save();
     expect(page.getByRole('alert').textContent).toContain('unreachable');
@@ -357,11 +376,11 @@ describe('AutomationBuilder', () => {
 
   test('full access and commands carry a warning', async () => {
     const { page } = openBuilder();
-    fireEvent.click(page.getByRole('button', { name: /Advanced options/ }));
+    fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));
     await settle();
-    fireEvent.click(page.getByRole('button', { name: 'Full' }));
+    fireEvent.click(page.getByRole('radio', { name: /^Full/ }));
     expect(page.getByText(/without asking, also while you are away/)).toBeTruthy();
-    fireEvent.click(page.getByRole('button', { name: 'Command' }));
+    fireEvent.click(page.getByRole('radio', { name: /^Command/ }));
     expect(page.getByText(/This command runs on your computer/)).toBeTruthy();
     expect(page.queryByRole('combobox', { name: /^Agent/ })).toBeNull();
   });
