@@ -23,7 +23,8 @@ export function createLeaseOps(manager: WorkerLeaseManager) {
  * @primitive createWorkerLeaseClient
  * @invariants Sends every lease call to the one `WorkerLeaseManager` in the SQLite worker, in call
  * order. A conflict or a lost lease is a normal answer; only a database failure rejects.
- * @consumers `main.ts`, `DurableChatService` (both hand it to `SubagentOrchestrator`)
+ * @consumers `main.ts` and `DurableChatService` (via `workerLeaseClientIfSupported`), which hand it to
+ * `SubagentOrchestrator`
  */
 export function createWorkerLeaseClient(
   worker: Pick<SqliteWorkerClient, 'leaseOp'>,
@@ -33,4 +34,13 @@ export function createWorkerLeaseClient(
     renewAll: (workerId, grants, ttlMs) => worker.leaseOp('renewAll', { workerId, grants, ttlMs }),
     releaseAllForWorker: (workerId) => worker.leaseOp('releaseAllForWorker', workerId),
   };
+}
+
+/** A lease client, or `undefined` for a worker double without `leaseOp`. */
+export function workerLeaseClientIfSupported(
+  worker: Partial<Pick<SqliteWorkerClient, 'leaseOp'>>,
+): WorkerLeasePort | undefined {
+  return typeof worker.leaseOp === 'function'
+    ? createWorkerLeaseClient(worker as Pick<SqliteWorkerClient, 'leaseOp'>)
+    : undefined;
 }

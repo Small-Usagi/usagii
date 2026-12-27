@@ -287,7 +287,7 @@ import {
   type RecallThreadHistoryResult,
 } from '../tools/recall-history';
 import { SubagentClaimPathError, SubagentFileClaimConflictError } from '../workers/file-claims';
-import { createWorkerLeaseClient } from '../workers/lease-client';
+import { workerLeaseClientIfSupported } from '../workers/lease-client';
 import { classifyPath, toWslUnc } from '../wsl/paths';
 import {
   appendContextHandoffEvent,
@@ -1890,7 +1890,7 @@ export class DurableChatService implements ContextChatDelegate {
           typeof (this.worker as { subagentOp?: unknown }).subagentOp === 'function'
             ? createWorkerSubagentStore(this.worker)
             : undefined,
-        leases: 'leaseOp' in this.worker ? createWorkerLeaseClient(this.worker) : undefined,
+        leases: workerLeaseClientIfSupported(this.worker),
       });
     this.subagentOrchestrator.subscribeUpdates((run) => this.emitSubagentUpdate(run));
     this.usageRailStore =

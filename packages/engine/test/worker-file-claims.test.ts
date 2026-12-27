@@ -140,6 +140,52 @@ describe('claimWorktreeFiles', () => {
     await a.release();
   });
 
+  test.each(['C:\\', '/'])('files can be claimed in a project at the root %s', async (root) => {
+    const a = await claim('A', ['a.ts'], undefined, root);
+    await expect(claim('B', ['a.ts'], undefined, root)).rejects.toBeInstanceOf(
+      SubagentFileClaimConflictError,
+    );
+    await a.release();
+  });
+
+  test.each(['renewAll', 'acquireAll'] as const)(
+    'a release during %s means the files are no longer held',
+    async (slow) => {
+      const gate = Promise.withResolvers<void>();
+      const reached = Promise.withResolvers<void>();
+      let isSlow = false;
+      const hold = async (step: string) => {
+        if (!isSlow || step !== slow) return;
+        reached.resolve();
+        await gate.promise;
+      };
+      const a = await claimWorktreeFiles(
+        {
+          acquireAll: async (inputs) => {
+            const result = leases.acquireAll(inputs);
+            await hold('acquireAll');
+            return result;
+          },
+          renewAll: async (workerId, grants, ttlMs) => {
+            const result = leases.renewAll(workerId, grants, ttlMs);
+            await hold('renewAll');
+            return result;
+          },
+          releaseAllForWorker: (workerId) => leases.releaseAllForWorker(workerId),
+        },
+        { workerId: 'A', worktreeRoot: ROOT, filePaths: ['a.ts'] },
+      );
+      isSlow = true;
+      if (slow === 'acquireAll') now += 60_000;
+      const held = a.stillHeld();
+      await reached.promise;
+      await a.release();
+      gate.resolve();
+      expect(await held).toBe(false);
+      expect(leases.listForWorker('A')).toEqual([]);
+    },
+  );
+
   test('nothing is taken again after release', async () => {
     const a = await claim('A', ['a.ts']);
     await a.release();

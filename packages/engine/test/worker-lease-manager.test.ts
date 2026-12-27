@@ -129,6 +129,32 @@ describe('expiry and fencing', () => {
     expect(leases.renew('nope', 'A', 1)).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  test.each(['expired', 'stolen'] as const)(
+    'renewAll extends nothing when one lease is %s',
+    (reason) => {
+      const short = take({ ...file('b.ts', 'A'), ttlMs: 10_000 });
+      const long = take(file('a.ts', 'A'));
+      now += 10_001;
+      if (reason === 'stolen') take(file('b.ts', 'B'));
+      expect(leases.renewAll('A', [long, short])).toEqual({ ok: false, reason });
+      expect(leases.listForWorker('A')).toMatchObject([
+        { leaseId: long.leaseId, expiresAt: long.expiresAt },
+      ]);
+    },
+  );
+
+  test('renewAll gives every lease the expiry it returns', () => {
+    let clock = now;
+    const ticking = new WorkerLeaseManager(db, { now: () => clock++ });
+    const grants = [take(file('a.ts', 'A'), ticking), take(file('b.ts', 'A'), ticking)];
+    const renewed = ticking.renewAll('A', grants);
+    if (!renewed.ok) throw new Error(renewed.reason);
+    expect(ticking.listForWorker('A').map((lease) => lease.expiresAt)).toEqual([
+      renewed.expiresAt,
+      renewed.expiresAt,
+    ]);
+  });
+
   test('tokens keep growing after every lease is gone and the engine restarted', () => {
     const a = take(file('a.ts', 'A'));
     leases.releaseAllForWorker('A');
@@ -244,6 +270,22 @@ describe('hierarchy', () => {
     });
     now += TTL + 1;
     expect(leases.acquire(worktree('A')).ok).toBe(true);
+  });
+
+  test.each([
+    ['C:\\', 'C:\\Repo\\a.ts'],
+    ['/', '/home/me/a.ts'],
+  ])('the root %s conflicts both ways with a file below it', (root, path) => {
+    const lease = (target: string, workerId: string): AcquireLeaseInput => ({
+      scopeKey: normalizeLeaseScope('file', target),
+      workerId,
+      ownerKind: 'local',
+    });
+    take(lease(root, 'A'));
+    expect(leases.acquire(lease(path, 'B')).ok).toBe(false);
+    leases.releaseAllForWorker('A');
+    take(lease(path, 'B'));
+    expect(leases.acquire(lease(root, 'A')).ok).toBe(false);
   });
 
   test('a folder and the files in it conflict both ways; a name with the same start does not', () => {

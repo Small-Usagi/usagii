@@ -80,6 +80,13 @@ class ConflictRollback extends Error {
   }
 }
 
+/** Rolls back a `renewAll` in which a lease was lost. */
+class RenewRollback extends Error {
+  constructor(readonly reason: LeaseLostReason) {
+    super('lease lost');
+  }
+}
+
 /**
  * @primitive WorkerLeaseManager
  * @invariants
@@ -160,7 +167,16 @@ export class WorkerLeaseManager implements WorkerLeasePort {
     fencingToken: number,
     ttlMs: number = LEASE_TTL_MS,
   ): RenewLeaseResult {
-    const now = this.now();
+    return this.renewAt(this.now(), leaseId, workerId, fencingToken, ttlMs);
+  }
+
+  private renewAt(
+    now: number,
+    leaseId: string,
+    workerId: string,
+    fencingToken: number,
+    ttlMs: number,
+  ): RenewLeaseResult {
     const expiresAt = now + ttlMs;
     const { changes } = this.db
       .query(
@@ -172,22 +188,29 @@ export class WorkerLeaseManager implements WorkerLeasePort {
     return { ok: false, reason: this.lostReason(leaseId, workerId, now) };
   }
 
-  /** Renews leases held together. Succeeds only when all were renewed; `stolen` outranks the rest. */
+  /** Renews leases held together: all of them, or none. `stolen` outranks the other reasons. */
   renewAll(
     workerId: string,
     grants: readonly LeaseGrant[],
     ttlMs: number = LEASE_TTL_MS,
   ): RenewLeaseResult {
-    return this.db
-      .transaction((): RenewLeaseResult => {
-        let lost: RenewLeaseResult | undefined;
-        for (const grant of grants) {
-          const result = this.renew(grant.leaseId, workerId, grant.fencingToken, ttlMs);
-          if (!result.ok && (!lost || result.reason === 'stolen')) lost = result;
-        }
-        return lost ?? { ok: true, expiresAt: this.now() + ttlMs };
-      })
-      .immediate();
+    const now = this.now();
+    try {
+      this.db
+        .transaction(() => {
+          let lost: LeaseLostReason | undefined;
+          for (const { leaseId, fencingToken } of grants) {
+            const result = this.renewAt(now, leaseId, workerId, fencingToken, ttlMs);
+            if (!result.ok && (!lost || result.reason === 'stolen')) lost = result.reason;
+          }
+          if (lost) throw new RenewRollback(lost);
+        })
+        .immediate();
+      return { ok: true, expiresAt: now + ttlMs };
+    } catch (error) {
+      if (error instanceof RenewRollback) return { ok: false, reason: error.reason };
+      throw error;
+    }
   }
 
   /** Whether this worker's token still guards the scope; check it right before a late write. */
@@ -378,8 +401,8 @@ export class WorkerLeaseManager implements WorkerLeasePort {
            OR (scope_key = ?4 AND mode = 'exclusive')
            OR parent_scope_key = ?3
            OR (?3 LIKE 'file:%' AND scope_key LIKE 'file:%' AND (
-             substr(scope_key, 1, length(?3) + 1) = ?3 || '/'
-             OR substr(?3, 1, length(scope_key) + 1) = scope_key || '/'
+             substr(scope_key, 1, length(rtrim(?3, '/')) + 1) = rtrim(?3, '/') || '/'
+             OR substr(?3, 1, length(rtrim(scope_key, '/')) + 1) = rtrim(scope_key, '/') || '/'
            ))
          )
          ORDER BY scope_key = ?3 DESC, fencing_token

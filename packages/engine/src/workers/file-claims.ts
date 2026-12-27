@@ -80,12 +80,13 @@ export async function claimWorktreeFiles(
 ): Promise<FileClaims> {
   const { workerId, ttlMs = LEASE_TTL_MS } = input;
   // Resolves junctions, so every way to open one project leads to the same files.
-  const worktreeRoot = canonicalWorktreeKey(input.worktreeRoot);
+  // A root keeps its slash (`c:/`), since a bare `c:` is no absolute path.
+  const worktreeRoot = canonicalWorktreeKey(input.worktreeRoot).replace(/^[a-z]:$/, '$&/');
   const parentScopeKey = normalizeLeaseScope('worktree', worktreeRoot);
   const pathByScope = new Map(
     input.filePaths.map((raw) => {
       const path = normalizeClaimPath(raw);
-      return [normalizeLeaseScope('file', `${worktreeRoot}/${path}`), path];
+      return [normalizeLeaseScope('file', `${worktreeRoot.replace(/\/$/, '')}/${path}`), path];
     }),
   );
   const requests: AcquireLeaseInput[] = [...pathByScope.keys()].map((scopeKey) => ({
@@ -109,9 +110,11 @@ export async function claimWorktreeFiles(
   const renew = async (): Promise<boolean> => {
     if (isOver) return false;
     const renewed = await leases.renewAll(workerId, held, ttlMs);
+    if (isOver) return false;
     if (renewed.ok) return true;
-    if (renewed.reason !== 'stolen' && !isOver) {
+    if (renewed.reason !== 'stolen') {
       const again = await leases.acquireAll(requests);
+      if (isOver) return false;
       if (again.ok) {
         held = again.grants;
         return true;
