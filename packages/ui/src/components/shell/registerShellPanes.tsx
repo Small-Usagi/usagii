@@ -252,8 +252,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
 
   // The open project draft's branch plan for the Inspector; null when it runs as the folder is now.
   const draftNote = createMemo((): string | null => {
-    if (chatSession.activeThreadId() !== null) return null;
-    if ((chatSession.newSessionProjectId?.() ?? null) === null) return null;
+    if (chatSession.activeThreadId() !== null || !chatSession.newSessionProjectId?.()) return null;
     const branch = draftTarget.branch() ?? workspaceSession.gitStatus()?.branch ?? null;
     if (draftTarget.mode() === 'worktree') {
       return branch
@@ -273,6 +272,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        onDeleteThread={handleDeleteThread}
         headerTrailing={
           <ChatBackgroundTasks threadId={chatSession.activeThread()?.threadId ?? null} />
         }

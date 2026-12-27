@@ -379,11 +379,6 @@
         "pctFromPointer": {}
       }
     },
-    "packages/ui/src/components/shell/registerShellPanes.tsx": {
-      "types": {
-        "ShellPaneRegistries": {}
-      }
-    },
     "packages/ui/src/features/chat/ChatInlineBlocks.tsx": {
       "exports": {
         "INLINE_SCRIPT_BLOCK_KIND": {},

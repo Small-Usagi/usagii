@@ -76,7 +76,7 @@
   "packages/ui/src/assets/provider-icons/manifest.ts": 743,
   "packages/ui/src/components/chat/Composer.tsx": 1751,
   "packages/ui/src/components/chat/SideChatPane.tsx": 1251,
-  "packages/ui/src/components/chat/ThreadSidebar.tsx": 1721,
+  "packages/ui/src/components/chat/ThreadSidebar.tsx": 1718,
   "packages/ui/src/components/chat/Timeline.tsx": 1404,
   "packages/ui/src/components/chat/composer/ComposerInlineEditor.tsx": 637,
   "packages/ui/src/components/chat/composer/ModelPicker.tsx": 1144,

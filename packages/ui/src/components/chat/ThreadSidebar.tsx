@@ -21,6 +21,7 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { NewSessionDraft } from '../../lib/new-session-drafts';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
+import { reloadThreadDoneMap, threadDoneMap, toggleThreadDone } from '../../lib/thread-done';
 import {
   reloadThreadTitleOverrides,
   setThreadTitleOverride,
@@ -322,16 +323,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   // The full tree (every project and group, empty ones too) shows only for active sessions.
   const showActive = (): boolean => !archiveMode() && view() === 'active';
   const showDone = (): boolean => !archiveMode() && view() === 'done';
-  const [doneThreads, setDoneThreads] = createSignal<Record<string, string>>(
-    readStoredMap('usagii.threadDone'),
-  );
+  const doneThreads = threadDoneMap;
   const toggleDone = (threadId: string): void => {
-    setDoneThreads((prev) => {
-      const { [threadId]: wasDone, ...rest } = prev;
-      const updated = wasDone ? rest : { ...prev, [threadId]: '1' };
-      writeStoredMap('usagii.threadDone', updated);
-      return updated;
-    });
+    toggleThreadDone(threadId);
   };
   // Subagent lists: collapsed unless the person opened one (remembered per session).
   const [subagentsOpen, setSubagentsOpen] = createSignal<Record<string, string>>(
@@ -446,7 +440,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   // run inside this component's owned scope (REACTIVE_WRITE_IN_OWNED_SCOPE in dev builds).
   createEffect(
     () => undefined,
-    () => reloadThreadTitleOverrides(),
+    () => {
+      reloadThreadTitleOverrides();
+      reloadThreadDoneMap();
+    },
   );
   const titleOverrides = threadTitleOverrides;
   const [storedProjects, setStoredProjects] = createSignal<Record<string, string>>(
