@@ -52,7 +52,7 @@ const TONE_CONTAINER_CLASSES: Record<InlineAlertTone, string> = {
  * - The safety icons come from `primitives/shared-icons.tsx`, and nothing here imports `primitives/shared.tsx`, so
  *   `<PrimitiveErrorNote />` can render `<InlineAlert />` without a shared <-> InlineAlert import cycle; zero
  *   `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `<PrimitiveErrorNote />` (`primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatErrorAlert` (the main and side chat's last error, `docked`), `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell), `Timeline` turn error card and `SideChatPane` turn error
+ * @consumers `<PrimitiveErrorNote />` (`primitives/shared.tsx`, including `<Button />` error notes), `AppearancePanel` load-error retry row, `ChatErrorAlert` (the main and side chat's last error), `AssignedHarnessesGrid` / `ModelPicker` no-harness warnings, `Composer` no-harness notice (`docked`, above the composer shell), `Timeline` turn error card and `SideChatPane` turn error
  */
 export function InlineAlert(props: InlineAlertProps): JSX.Element {
   const tone = (): InlineAlertTone => props.tone ?? 'error';
