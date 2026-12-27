@@ -4,6 +4,7 @@ import {
   type AutomationRule,
   type AutomationRuleDraft,
   type AutomationRun,
+  automationDraftOf,
   type ConditionTrace,
   MAX_AUTOMATION_DEPTH,
   MAX_AUTOMATIONS,
@@ -68,6 +69,7 @@ interface LiveRun {
   readonly abort: AbortController;
   readonly done: Promise<AutomationRun>;
   readonly projectId: string | null;
+  readonly origin: AutomationOrigin;
   threadId?: string;
 }
 
@@ -165,10 +167,7 @@ export class AutomationService {
   }
 
   toggle(id: string, enabled: boolean): Promise<AutomationRule> {
-    const { rule } = this.row(id);
-    const { name, projectId, trigger, conditions, action, concurrencyPolicy } = rule;
-    const draft = { name, projectId, trigger, conditions, action, concurrencyPolicy, enabled };
-    return this.save(draft, id);
+    return this.save({ ...automationDraftOf(this.row(id).rule), enabled }, id);
   }
 
   async remove(id: string): Promise<void> {
@@ -212,7 +211,11 @@ export class AutomationService {
 
   /** Whether an automation works in this thread right now. */
   ownsThread(threadId: string): boolean {
-    return [...this.live.values()].some((run) => run.threadId === threadId);
+    return this.originIn(threadId) !== null;
+  }
+
+  originIn(threadId: string): AutomationOrigin | null {
+    return [...this.live.values()].find((run) => run.threadId === threadId)?.origin ?? null;
   }
 
   /** Runs a blocking rule to its end. The text says why it refuses; null lets the step go on. */
@@ -350,7 +353,8 @@ export class AutomationService {
       this.deps.onRun(next);
     };
     const abort = new AbortController();
-    const live: Omit<LiveRun, 'done'> = { abort, projectId: project?.projectId ?? null };
+    const origin = { automationId: rule.id, runId: run.id, depth: MAX_AUTOMATION_DEPTH };
+    const live: Omit<LiveRun, 'done'> = { abort, origin, projectId: project?.projectId ?? null };
     this.deps.onRun(run);
     const finish = async (result: ExecutionResult): Promise<AutomationRun> => {
       update({ ...result, finishedAt: this.deps.clock.now() });
@@ -364,7 +368,7 @@ export class AutomationService {
       .execute({
         name: rule.name,
         action: rule.action,
-        origin: { automationId: rule.id, runId: run.id, depth: MAX_AUTOMATION_DEPTH },
+        origin,
         project,
         ...(context.threadId ? { activeThreadId: context.threadId } : {}),
         values,

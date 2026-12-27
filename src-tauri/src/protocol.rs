@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 328] = [
+pub const MESSAGE_TYPES: [&str; 330] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -327,6 +327,8 @@ pub const MESSAGE_TYPES: [&str; 328] = [
     "dev_server_stopped",
     "browser.bridge.call",
     "browser.bridge.result",
+    "automations.bridge.call",
+    "automations.bridge.result",
     "browser.host.tab",
     "browser.host.ack",
     "browser.control.get",
@@ -430,11 +432,12 @@ pub fn parse_envelope(raw: &str) -> Result<Envelope, ProtocolError> {
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell. `browser.host.tab` carries a per-tab broker
 /// nonce and is sent only by the shell itself (`Supervisor::request_host_frame`).
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 5] = [
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 6] = [
     "subagent.spawn",
     "genui.bridge.call",
     "sidechat.bridge.call",
     "browser.bridge.call",
+    "automations.bridge.call",
     "browser.host.tab",
 ];
 
@@ -549,12 +552,13 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 328);
+        assert_eq!(MESSAGE_TYPES.len(), 330);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",
             "sidechat.bridge.call",
             "browser.bridge.call",
+            "automations.bridge.call",
             "browser.host.tab",
         ] {
             assert!(is_webview_forbidden_request(kind), "{kind}");

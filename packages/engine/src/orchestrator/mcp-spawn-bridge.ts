@@ -3,6 +3,8 @@ import net from 'node:net';
 import { resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
+  AUTOMATION_BRIDGE_TOOL_NAMES,
+  type AutomationBridgeToolName,
   BROWSER_BRIDGE_TOOL_NAMES,
   type BrowserBridgeToolName,
   decodeMessage,
@@ -18,7 +20,15 @@ import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import { buildGenUiMcpTools } from '../genui/semantic-tool-schemas';
 import { ENGINE_VERSION } from '../hello';
 import type { BrowserToolReply } from '../preview/browser-agent-service';
+import {
+  type AutomationBridgeReply,
+  type AutomationBridgeRequest,
+  type AutomationBridgeTransport,
+  buildAutomationMcpTools,
+  isAutomationBridgeTool,
+} from './automation-bridge';
 import { buildBrowserMcpTools } from './browser-tool-schemas';
+import { buildSideChatMcpTools } from './sidechat-tool-schemas';
 
 declare const USAGII_STANDALONE: boolean;
 
@@ -38,6 +48,7 @@ export type BridgeToolName =
   | 'spawn_subagent'
   | GenUiBridgeToolName
   | SideChatBridgeToolName
+  | AutomationBridgeToolName
   | BrowserBridgeToolName;
 /** The GenUI tools the bridge can serve, in catalog order. */
 export const GENUI_BRIDGE_MCP_TOOL_NAMES: readonly GenUiBridgeToolName[] = GENUI_BRIDGE_TOOL_NAMES;
@@ -48,6 +59,7 @@ const CANONICAL_BRIDGE_TOOLS: readonly BridgeToolName[] = [
   'spawn_subagent',
   ...GENUI_BRIDGE_TOOL_NAMES,
   ...SIDECHAT_BRIDGE_TOOL_NAMES,
+  ...AUTOMATION_BRIDGE_TOOL_NAMES,
   ...BROWSER_BRIDGE_TOOL_NAMES,
 ];
 const GENUI_TOOL_SET: ReadonlySet<string> = new Set(GENUI_BRIDGE_TOOL_NAMES);
@@ -525,6 +537,31 @@ export async function callEngineBrowserPipe(input: {
   });
 }
 
+/** Sends one authenticated `automations.bridge.call` over the engine pipe. */
+function callEngineAutomationPipe(input: {
+  readonly pipeName: string;
+  readonly token: string;
+  readonly request: AutomationBridgeRequest;
+}): Promise<AutomationBridgeReply> {
+  const { tool, arguments: args } = input.request;
+  return requestEnginePipe<AutomationBridgeReply>({
+    pipeName: input.pipeName,
+    message: {
+      v: PROTOCOL_VERSION,
+      id: `ab-${randomUUID().slice(0, 24)}`,
+      type: 'automations.bridge.call',
+      payload: { token: input.token, tool, arguments: { ...args } },
+    },
+    timeoutMs: 30_000,
+    timeoutMessage: `${tool} timed out`,
+    closedMessage: 'engine pipe closed before automations.bridge.result',
+    accept: (msg) => {
+      if (msg.type === 'automations.bridge.result') return msg.payload;
+      return msg.type === 'error' ? { ok: false, text: msg.payload.message } : undefined;
+    },
+  });
+}
+
 interface JsonRpcRequest {
   readonly jsonrpc?: unknown;
   readonly id?: string | number | null;
@@ -570,85 +607,6 @@ function parseSpawnArgs(raw: unknown): SpawnBridgeRequest | null {
     ...(stepLabels ? { stepLabels } : {}),
     ...(claimFilePaths ? { claimFilePaths } : {}),
   };
-}
-
-const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
-  open_side_chat: Object.freeze({
-    name: 'open_side_chat' as const,
-    description:
-      'Opens a new Side chat tab beside Main Chat on its own engine thread, so Main keeps running. Optionally pin a quote (a passage the side chat is about) on top, and pass a first prompt to start it immediately.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        title: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 120,
-          description: 'Optional title for the side chat thread.',
-        },
-        quote: {
-          type: 'string',
-          minLength: 1,
-          maxLength: SIDECHAT_QUOTE_MAX_BYTES,
-          description:
-            'Optional passage to pin on top of the side chat; the first prompt carries it as a quote.',
-        },
-        prompt: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 16384,
-          description: 'Optional first prompt to send in the side chat.',
-        },
-      },
-    },
-  }),
-  send_side_chat: Object.freeze({
-    name: 'send_side_chat' as const,
-    description:
-      'Sends a follow-up prompt to an existing side chat threadId (queuing if busy) and focuses its tab.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['threadId', 'prompt'],
-      properties: {
-        threadId: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 64,
-          description: 'UUID of the existing side chat thread.',
-        },
-        prompt: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 16384,
-          description: 'Message to send to the side chat thread.',
-        },
-      },
-    },
-  }),
-  open_subagent_pane: Object.freeze({
-    name: 'open_subagent_pane' as const,
-    description:
-      'Opens or focuses the Subagent Side Chat pane in the right split, optionally targeting a specific subagent runId.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        runId: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 128,
-          description: 'Optional subagent runId to focus in the subagent pane.',
-        },
-      },
-    },
-  }),
-} as const;
-
-/** Returns frozen MCP tool descriptors for the requested side-chat/pane tools. */
-export function buildSideChatMcpTools(names: readonly SideChatBridgeToolName[]) {
-  return names.map((name) => SIDECHAT_MCP_TOOL_DESCRIPTORS[name]);
 }
 
 function parseSideChatArgs(
@@ -741,6 +699,7 @@ export interface McpSpawnBridgeHandlerOptions {
   readonly genUiTransport?: GenUiBridgeTransport;
   /** Transport for the side-chat / subagent-pane tools. */
   readonly sideChatTransport?: SideChatBridgeTransport;
+  readonly automationTransport?: AutomationBridgeTransport;
   /** Transport for the browser tools. */
   readonly browserTransport?: BrowserBridgeTransport;
   /** Out-of-band line writer for `notifications/progress` (serialized by `runMcpSpawnBridge`). */
@@ -832,6 +791,7 @@ export function createMcpSpawnBridgeHandler(
     ...(enabledSet.has('spawn_subagent') ? [spawnTool] : []),
     ...buildGenUiMcpTools(enabled.filter(isGenUiBridgeTool)),
     ...buildSideChatMcpTools(enabled.filter(isSideChatBridgeTool)),
+    ...buildAutomationMcpTools(enabled.filter(isAutomationBridgeTool)),
     ...buildBrowserMcpTools(enabled.filter(isBrowserBridgeTool)),
   ];
   const unknownToolMessage =
@@ -1012,6 +972,15 @@ export function createMcpSpawnBridgeHandler(
             return toolTextResult(id, true, message);
           }
         }
+        if (isAutomationBridgeTool(name)) {
+          const args = (params?.arguments ?? {}) as Record<string, unknown>;
+          try {
+            const reply = await options?.automationTransport?.({ tool: name, arguments: args });
+            return toolTextResult(id, !reply?.ok, reply?.text ?? `${name} is unavailable.`);
+          } catch (err) {
+            return toolTextResult(id, true, err instanceof Error ? err.message : `${name} failed`);
+          }
+        }
         const parsed = parseSpawnArgs(params?.arguments);
         if (!parsed) {
           return toolTextResult(id, true, 'Invalid arguments for spawn_subagent.');
@@ -1125,6 +1094,11 @@ export async function runMcpSpawnBridge(options?: {
           return (request) => callEngineSideChatPipe({ pipeName, token, request });
         })()
       : undefined);
+  const automationTransport: AutomationBridgeTransport | undefined = tools.some(
+    isAutomationBridgeTool,
+  )
+    ? (request) => callEngineAutomationPipe({ ...resolvePipeAuth(), request })
+    : undefined;
   const browserTransport: BrowserBridgeTransport | undefined =
     options?.browserTransport ??
     (tools.some(isBrowserBridgeTool)
@@ -1159,6 +1133,7 @@ export async function runMcpSpawnBridge(options?: {
       tools,
       ...(genUiTransport ? { genUiTransport } : {}),
       ...(sideChatTransport ? { sideChatTransport } : {}),
+      ...(automationTransport ? { automationTransport } : {}),
       ...(browserTransport ? { browserTransport } : {}),
       notify: writeLine,
       signal: lifetime.signal,

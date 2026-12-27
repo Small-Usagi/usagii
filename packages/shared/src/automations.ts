@@ -285,3 +285,9 @@ export function missedRunPolicyOf(
   const { type } = trigger.schedule;
   return type === 'interval' || type === 'cron' ? 'skip' : 'run_once';
 }
+
+/** The part of a rule that people and agents write. */
+export function automationDraftOf(rule: AutomationRule): AutomationRuleDraft {
+  const { name, enabled, projectId, trigger, conditions, action, concurrencyPolicy } = rule;
+  return { name, enabled, projectId, trigger, conditions, action, concurrencyPolicy };
+}

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import {
+  AUTOMATION_BRIDGE_TOOL_NAMES,
+  type AutomationBridgeToolName,
   BUILTIN_HARNESS_MANIFESTS,
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   type HarnessManifest,
@@ -1641,6 +1643,51 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     if (!entry) throw new Error('missing usagii-subagents bridge entry');
     return entry;
   };
+
+  test('the automation tools a chat may use, and only those, reach the engine', async () => {
+    const t = await setup();
+    let allowed: readonly AutomationBridgeToolName[] = AUTOMATION_BRIDGE_TOOL_NAMES;
+    const calls: unknown[] = [];
+    t.chat.attachAutomations({
+      tools: async () => allowed,
+      callTool: async (caller, tool, args) => {
+        calls.push({ caller, tool, args });
+        return { ok: true, text: 'waiting' };
+      },
+      inherit: async () => undefined,
+    });
+    let propose: McpLine | undefined;
+    t.setScript(async function* ({ mcpServers }) {
+      const entry = bridgeOf(mcpServers);
+      // A client that calls a tool it was not offered.
+      const env = { ...entry.env, [SUBAGENT_BRIDGE_TOOLS_ENV]: 'automations_propose' };
+      const client = startMcpClient({ ...entry, env } as AcpMcpServerEntry);
+      propose = await client.request(1, 'tools/call', {
+        name: 'automations_propose',
+        arguments: { operation: 'create' },
+      });
+      await client.end();
+      yield { kind: 'text', text: 'done', tokenIndex: 0 };
+    });
+    const offered = () =>
+      bridgeOf(t.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]?.split(',') ?? [];
+
+    const turnId = await t.send('deepseek/deepseek-v3');
+    await t.idle();
+    expect(offered()).toEqual(expect.arrayContaining([...AUTOMATION_BRIDGE_TOOL_NAMES]));
+    expect(propose?.result).toMatchObject({ isError: false, content: [{ text: 'waiting' }] });
+    expect(calls).toMatchObject([
+      { caller: { turnId }, tool: 'automations_propose', args: { operation: 'create' } },
+    ]);
+
+    allowed = ['automations_list'];
+    await t.send('deepseek/deepseek-v3');
+    await t.idle();
+    expect(offered()).toContain('automations_list');
+    expect(offered()).not.toContain('automations_propose');
+    expect(propose?.result).toMatchObject({ isError: true });
+    expect(calls).toHaveLength(1);
+  }, 20_000);
 
   test('ask_user_choice / request_user_form round trip; render_diagram returns immediately', async () => {
     const t = await setup();

@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
+  type AutomationBridgeToolName,
   type AutoVerifyResultPayload,
   acceptsProvider,
   BROWSER_BRIDGE_TOOL_NAMES,
@@ -106,6 +107,7 @@ import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
 import type { ProjectOverridesService } from '../app/project-overrides';
 import type { SettingsTools } from '../app/settings-tools';
+import type { AutomationAgentPort } from '../automations/agent-service';
 import type { DiskBlobStore } from '../blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../cache/local-cache';
 import {
@@ -154,7 +156,6 @@ import { DbError } from '../db/errors';
 import {
   type AsyncHotkeySettingsStore,
   createWorkerHotkeySettingsStore,
-  type HotkeySettingsState,
 } from '../db/hotkey-settings-store';
 import { m0030TurnCheckpoints } from '../db/migrations/0030-turn-checkpoints';
 import { m0031CheckpointRewindProgress } from '../db/migrations/0031-checkpoint-rewind-progress';
@@ -166,11 +167,7 @@ import {
 import { createWorkerSubagentStore } from '../db/subagent-store';
 import type { ThreadOpsStore, ThreadProgressFacts } from '../db/thread-ops-store';
 import type { Receipt } from '../db/turn-store';
-import {
-  type AsyncUsageRailStore,
-  createWorkerUsageRailStore,
-  type UsageRailSettingsState,
-} from '../db/usage-rail-store';
+import { type AsyncUsageRailStore, createWorkerUsageRailStore } from '../db/usage-rail-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
@@ -224,6 +221,7 @@ import {
   RepoAgentImportError,
   scanRepoAgents,
 } from '../orchestrator/repo-agents';
+import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
 import {
   buildTurnMcpServersWithSubagentBridge,
@@ -302,6 +300,7 @@ import {
   type GatedToolCall,
   type ToolCallVerdict,
 } from './lifecycle';
+import { createMemoryHotkeySettingsStore, createMemoryUsageRailStore } from './memory-stores';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
@@ -1345,6 +1344,7 @@ export type DurableInboundMessage = Extract<
       | 'genui.bridge.call'
       | 'sidechat.bridge.call'
       | 'browser.bridge.call'
+      | 'automations.bridge.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1411,6 +1411,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'genui.bridge.call',
   'sidechat.bridge.call',
   'browser.bridge.call',
+  'automations.bridge.call',
   'mock_preview.server.get',
 ]);
 
@@ -1419,34 +1420,6 @@ function evictOldest(map: Map<string, unknown>, max: number): void {
   if (map.size <= max) return;
   const oldest = map.keys().next().value;
   if (oldest !== undefined) map.delete(oldest);
-}
-
-/** In-memory usage rail store for services constructed without a SQLite-backed worker (test doubles). */
-function createMemoryUsageRailStore(): AsyncUsageRailStore {
-  let state: UsageRailSettingsState | null = null;
-  return {
-    async getSettings() {
-      return state ?? { settings: { version: 1, order: [], hidden: [] }, isDefault: true };
-    },
-    async saveSettings(settings) {
-      state = { settings, isDefault: false };
-      return settings;
-    },
-  };
-}
-
-/** In-memory hotkey overrides store for services constructed without a SQLite-backed worker (test doubles). */
-function createMemoryHotkeySettingsStore(): AsyncHotkeySettingsStore {
-  let state: HotkeySettingsState | null = null;
-  return {
-    async getSettings() {
-      return state ?? { settings: { version: 1, overrides: {} }, isDefault: true };
-    },
-    async saveSettings(settings) {
-      state = { settings, isDefault: false };
-      return settings;
-    },
-  };
 }
 
 /**
@@ -1778,6 +1751,7 @@ export class DurableChatService implements ContextChatDelegate {
       readonly blockedRoles: readonly string[];
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
+      readonly automationTools?: readonly AutomationBridgeToolName[];
       readonly browser?: {
         readonly tools: ReadonlySet<BrowserBridgeToolName>;
         readonly signal: AbortSignal;
@@ -1795,6 +1769,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly defaultWorktreeRoot: string | undefined;
   /** Inline shell runs pending for the next prompt; attached in `main.ts` after construction. */
   private inlineShellPrompts: InlineShellPromptSource | undefined;
+  private automations: AutomationAgentPort | undefined;
   private readonly lastStaticPrefixes = new Map<string, string>();
   private readonly resolveContextRules: DurableChatOptions['resolveContextRules'];
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
@@ -2105,6 +2080,10 @@ export class DurableChatService implements ContextChatDelegate {
   /** Lets `thread.send` put a thread's pending inline shell runs into the next user turn. */
   attachInlineShellPrompts(source: InlineShellPromptSource): void {
     this.inlineShellPrompts = source;
+  }
+
+  attachAutomations(automations: AutomationAgentPort): void {
+    this.automations = automations;
   }
 
   /**
@@ -6994,6 +6973,11 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'automations.bridge.call': {
+        const payload = await this.handleAutomationBridgeCall(msg.payload);
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'automations.bridge.result', payload };
+      }
+
       case 'subagent.dispatch': {
         const result = await this.handleSubagentDispatch(msg.payload);
         return {
@@ -7370,6 +7354,25 @@ export class DurableChatService implements ContextChatDelegate {
     );
   }
 
+  private async handleAutomationBridgeCall(input: {
+    readonly token: string;
+    readonly tool: AutomationBridgeToolName;
+    readonly arguments: Record<string, unknown>;
+  }): Promise<{ ok: boolean; text: string }> {
+    const session = this.subagentBridgeSessions.get(input.token);
+    if (!this.automations || !session?.automationTools?.includes(input.tool)) {
+      return { ok: false, text: `${input.tool} is not available for this turn.` };
+    }
+    const { threadId, turnId } = session;
+    const hooked = await this.applyToolCallHooks(threadId, {
+      callId: `mcp-${randomUUID()}`,
+      name: input.tool,
+      arguments: input.arguments,
+    });
+    if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
+    return this.automations.callTool({ threadId, turnId }, input.tool, hooked.arguments);
+  }
+
   /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */
   private async availableBrowserTools(): Promise<readonly BrowserBridgeToolName[]> {
     const agent = this.browserAgent;
@@ -7444,6 +7447,7 @@ export class DurableChatService implements ContextChatDelegate {
           summary: 'send_side_chat requires both threadId and prompt.',
         };
       }
+      await this.automations?.inherit(session.threadId, input.threadId);
       const sendReply = await this.dispatch({
         v: PROTOCOL_VERSION,
         id: `scs-${randomUUID()}`,
@@ -7505,6 +7509,7 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
     const newThreadId = created.payload.threadId;
+    await this.automations?.inherit(session.threadId, newThreadId);
     if (session.worktreeRoot) {
       await this.worker
         .acpOp<WorktreeBinding>('setThreadWorktree', {
@@ -9220,6 +9225,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    readonly automationTools?: readonly AutomationBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9433,6 +9439,9 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
+    const automationTools = subagentGate
+      ? await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])
+      : undefined;
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
@@ -9466,7 +9475,7 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools } : {}),
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools, automationTools } : {}),
     };
   }
 
@@ -9755,6 +9764,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    readonly automationTools?: readonly AutomationBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9881,6 +9891,7 @@ export class DurableChatService implements ContextChatDelegate {
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
+        automationTools: input.automationTools ?? [],
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
@@ -9917,6 +9928,7 @@ export class DurableChatService implements ContextChatDelegate {
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
           ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
+          automationTools: input.automationTools ?? [],
           ...(browserTools.length > 0
             ? { browser: { tools: new Set(browserTools), signal: turnAbort.signal } }
             : {}),
@@ -11362,18 +11374,4 @@ export class DurableChatService implements ContextChatDelegate {
       }
     })();
   }
-}
-
-/**
- * Formats a pinned Side chat quote as the `> `-quoted block a first prompt starts with. Mirrors
- * `formatAnchoredPassageQuote` in `packages/ui/src/lib/passage-anchor.ts`, so the Side chat pane strips
- * the block from the first turn and shows only the prompt under the quote card.
- */
-function formatSideChatQuoteBlock(quote: string): string {
-  const lines = quote
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => `> ${line}`)
-    .join('\n');
-  return `${lines}\n\n`;
 }

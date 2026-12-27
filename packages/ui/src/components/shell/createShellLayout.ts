@@ -9,6 +9,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { bindAutomateSlashCommand } from '../../lib/automate-slash-command';
 import { createBrowserShortcuts } from '../../lib/browser-shortcuts';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import type { CompactionInProgress, HydratedCompaction } from '../../lib/chat-session';
@@ -19,8 +20,8 @@ import {
   type DetachedTabPayload,
   serializeTabsForDetach,
 } from '../../lib/detached-pane';
-import { createOrderedDraft } from '../../lib/ordered-draft';
 import { connectKeyRelay } from '../../lib/preview-ipc';
+import { createPromptSender } from '../../lib/prompt-sender';
 import { bindShSlashCommand } from '../../lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from '../../lib/side-chat-lifecycle';
 import { resolveSubagentSideChatPlacement } from '../../lib/subagent-side-chat';
@@ -518,6 +519,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       },
     }),
   );
+  const sendPrompt = createPromptSender(chatSession);
   onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,
@@ -527,16 +529,14 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
         const first = chatSession.currentDraft().parts[0];
         return first?.kind === 'text' && /^\s*[/\uff0f]/.test(first.text);
       },
-      sendPrompt: (prompt) => {
-        const replace = () => createOrderedDraft(prompt);
-        const key = chatSession.currentDraftKey?.();
-        if (key !== undefined && chatSession.updateDraftForKey) {
-          chatSession.updateDraftForKey(key, replace);
-        } else {
-          chatSession.updateDraftForThread?.(chatSession.activeThreadId(), replace);
-        }
-        return chatSession.sendCurrentDraft();
-      },
+      sendPrompt,
+      t: (key) => i18n.t(key),
+    }),
+  );
+  onCleanup(
+    bindAutomateSlashCommand({
+      registry: slashCommandRegistry,
+      sendPrompt,
       t: (key) => i18n.t(key),
     }),
   );

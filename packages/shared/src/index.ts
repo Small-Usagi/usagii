@@ -288,32 +288,14 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './automation-proposals';
 export {
   AUTOMATION_SCHEDULE_ERRORS,
   checkSchedule,
   compileScheduleToCron,
   nextRunsOf,
 } from './automation-schedule';
-export {
-  AUTOMATION_BLOCKING_TIMEOUT_MS,
-  type AutomationAction,
-  type AutomationConditions,
-  type AutomationOrigin,
-  type AutomationPredicate,
-  type AutomationRule,
-  type AutomationRuleDraft,
-  type AutomationRun,
-  type AutomationRunStatus,
-  type AutomationSchedule,
-  type AutomationTrigger,
-  automationRuleDraftSchema,
-  automationRuleSchema,
-  automationRunSchema,
-  type ConcurrencyPolicy,
-  type ConditionTrace,
-  MAX_AUTOMATION_DEPTH,
-  missedRunPolicyOf,
-} from './automations';
+export * from './automations';
 export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';

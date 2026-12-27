@@ -1883,6 +1883,7 @@ export const JA_CATALOG = {
   'slash.group.usagii': 'Usagii',
   'slash.group.custom': 'あなたのコマンド',
   'slash.group.workflow': 'ワークフロー',
+  'slash.automate.description': 'エージェントに自動化を提案してもらう',
   'slash.compact.description': 'このチャットを短くまとめて空きを増やす',
   'slash.compact.busy': 'すでに短くまとめています',
   'slash.compact.nothing': 'まだまとめる内容がありません',
