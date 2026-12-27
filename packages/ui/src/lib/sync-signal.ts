@@ -35,7 +35,7 @@ let syncFlushSuppressed = 0;
 
 /**
  * Runs `fn` with {@link syncFlush} downgraded to a queued write. Use it for controller setters called from a
- * disposal cleanup: a forced flush there would run other components' pending effects inside the disposal
+ * disposal cleanup or a component body: a forced flush there would run other components' pending effects inside that
  * scope, where their own state writes are forbidden. Controller reads stay consistent (synced signals read
  * their `current` value); the queued writes settle on the next flush.
  */

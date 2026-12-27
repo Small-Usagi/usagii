@@ -22,6 +22,8 @@ export interface RadioRowListProps {
   readonly onChange: (id: string) => void;
   /** Disables every row, e.g. while the session is busy. Reasons stay visible. */
   readonly disabled?: boolean;
+  /** Rows without a box, radio first, for a long list inside a form that has other fields. */
+  readonly quiet?: boolean;
   readonly class?: string;
 }
 
@@ -74,8 +76,9 @@ function nextEnabledIndex(options: readonly RadioRowOption[], from: number, step
  *   choose it, as native radio groups do. The default native arrow step is prevented so only one move happens.
  * - Focus-visible is a solid outline on the row; the chosen row gets a 1px accent inset edge. Reduced motion removes
  *   transitions; forced colours turn the chosen edge and the focus outline into `Highlight` borders and outlines.
+ * - `quiet` drops the boxes and puts the radio first; everything else stays the same.
  * - Zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers CustomEndpoints detail (busy-disabled) and editor (Assigned Harnesses); future single-choice settings lists
+ * @consumers `AutomationTrigger` (`quiet`), CustomEndpoints detail (busy-disabled) and editor (Assigned Harnesses); future single-choice settings lists
  */
 function currentTranslateY(el: HTMLElement): number {
   if (typeof getComputedStyle === 'undefined' || typeof DOMMatrixReadOnly === 'undefined') return 0;
@@ -195,6 +198,7 @@ export function RadioRowList(props: RadioRowListProps): JSX.Element {
       role="radiogroup"
       aria-label={props.label}
       aria-disabled={isGroupDisabled() ? 'true' : undefined}
+      data-quiet={props.quiet ? 'true' : undefined}
       class={cn('ura-radio-row-list', props.class)}
     >
       <span

@@ -129,5 +129,7 @@ export {
 export { SubpageBackButton, type SubpageBackButtonProps } from './SubpageBackButton';
 export { TagChipInput, type TagChipInputProps } from './TagChipInput';
 export { Textarea, type TextareaProps } from './Textarea';
+export { TimeField } from './TimeField';
+export { ToggleGrid } from './ToggleGrid';
 export { UnstyledButton, type UnstyledButtonProps } from './UnstyledButton';
 export { UnstyledInput, type UnstyledInputProps } from './UnstyledInput';

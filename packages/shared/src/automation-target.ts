@@ -89,10 +89,10 @@ interface TriggerName {
 }
 
 /** Schedules and the app itself happen in no project. */
-const happensInProject = ({ kind, event }: TriggerName): boolean =>
+export const happensInProject = ({ kind, event }: TriggerName): boolean =>
   kind !== 'schedule' && !event?.startsWith('app.');
 
-const happensInSession = ({ kind, event = '' }: TriggerName): boolean =>
+export const happensInSession = ({ kind, event = '' }: TriggerName): boolean =>
   kind === 'hook' || /^(?:session|subagent)\./.test(event);
 
 /** What a rule gets when nothing is chosen. `projectId` is the project the user or agent is in. */
