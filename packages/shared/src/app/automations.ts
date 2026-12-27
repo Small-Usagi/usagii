@@ -6,9 +6,9 @@ import {
 import { isTimeZone } from '../automation-schedule';
 import {
   automationRuleDraftSchema,
-  automationRuleSchema,
-  automationRunSchema,
+  automationRunViewSchema,
   automationScheduleSchema,
+  automationViewSchema,
   conditionTraceSchema,
 } from '../automations';
 import {
@@ -27,7 +27,7 @@ const id = z.strictObject({ id: z.uuid() });
 const pausedBySchema = z.enum(['user', 'dev_instance']).nullable();
 
 const automationListSchema = z.strictObject({
-  automations: z.array(automationRuleSchema).max(MAX_AUTOMATIONS),
+  automations: z.array(automationViewSchema).max(MAX_AUTOMATIONS),
   pausedBy: pausedBySchema,
 });
 export type AutomationList = z.infer<typeof automationListSchema>;
@@ -38,12 +38,12 @@ export const AUTOMATIONS_METHODS = {
   /** Without `id` a new rule. */
   'automations.upsert': appMethod(
     z.strictObject({ id: z.uuid().optional(), rule: automationRuleDraftSchema }),
-    z.strictObject({ automation: automationRuleSchema }),
+    z.strictObject({ automation: automationViewSchema }),
   ),
   'automations.delete': appMethod(id, z.strictObject({})),
   'automations.toggle': appMethod(
     z.strictObject({ id: z.uuid(), enabled: z.boolean() }),
-    z.strictObject({ automation: automationRuleSchema }),
+    z.strictObject({ automation: automationViewSchema }),
   ),
   'automations.pauseAll': appMethod(
     z.strictObject({ paused: z.boolean() }),
@@ -55,13 +55,18 @@ export const AUTOMATIONS_METHODS = {
     z.strictObject({
       passed: z.boolean(),
       conditions: z.array(conditionTraceSchema).max(16),
-      run: automationRunSchema.nullable(),
+      run: automationRunViewSchema.nullable(),
     }),
   ),
   /** Newest first. */
   'automations.listRuns': appMethod(
     z.strictObject({ id: z.uuid(), limit: z.int().min(1).max(100).optional() }),
-    z.strictObject({ runs: z.array(automationRunSchema).max(100) }),
+    z.strictObject({ runs: z.array(automationRunViewSchema).max(100) }),
+  ),
+  /** Keeps the temporary session of a run: it joins the others and is no longer removed. */
+  'automations.promoteRun': appMethod(
+    z.strictObject({ runId: z.uuid() }),
+    z.strictObject({ run: automationRunViewSchema }),
   ),
   'automations.previewSchedule': appMethod(
     z.strictObject({
@@ -92,7 +97,7 @@ export const AUTOMATIONS_METHODS = {
     }),
     z.strictObject({
       proposal: automationProposalSchema,
-      automation: automationRuleSchema.nullable(),
+      automation: automationViewSchema.nullable(),
     }),
   ),
 } as const satisfies AppMethodMap;
@@ -100,7 +105,7 @@ export const AUTOMATIONS_METHODS = {
 export const AUTOMATIONS_EVENTS = {
   /** A rule was saved, removed, switched or planned again. */
   'automations.changed': automationListSchema,
-  'automations.run': z.strictObject({ run: automationRunSchema }),
+  'automations.run': z.strictObject({ run: automationRunViewSchema }),
   /** New and answered proposals, gathered for 16 ms. */
   'automations.proposals': z.strictObject({ events: z.array(automationProposalAgentEventSchema) }),
 } as const satisfies AppEventMap;

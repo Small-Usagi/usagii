@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  type AgentEvent,
   type AutomationConditions,
   type AutomationRuleDraft,
   type AutomationSchedule,
+  type AutomationTarget,
   automationRuleDraftSchema,
   checkSchedule,
   compileScheduleToCron,
+  newAgent,
   nextRunsOf,
 } from '@usagii/shared';
 import { attachAutomations, quotaRemaining } from '../src/app/automations';
@@ -19,7 +22,7 @@ import { type ConditionFacts, evaluateConditions } from '../src/automations/cond
 import type { AutomationService } from '../src/automations/service';
 import { fillCommand, fillPrompt } from '../src/automations/template';
 import type { DurableChatLifecycle } from '../src/turns/lifecycle';
-import { draft, NOW, PROJECT, setup } from './helpers/automations';
+import { draft, NOW, PROJECT, setup, target } from './helpers/automations';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -144,23 +147,11 @@ describe('rules', () => {
     ]);
   });
 
-  test('a schedule needs a real time zone and has no active thread', () => {
+  test('a schedule needs a real time zone', () => {
     const { trigger } = draft();
     expect(problems(draft({ trigger: { ...trigger, timezone: 'Moon/Base' } as never }))).toContain(
       'trigger.timezone',
     );
-    expect(
-      problems(
-        draft({
-          action: {
-            type: 'prompt',
-            prompt: 'x',
-            executionMode: 'active_thread',
-            sandboxPolicy: 'read-only',
-          },
-        }),
-      ),
-    ).toEqual(['action.executionMode']);
   });
 });
 
@@ -431,7 +422,6 @@ describe('runs', () => {
     const service = await boot();
     const { id } = await service.save(
       draft({
-        projectId: 'p1',
         conditions: { matchMode: 'all', predicates: [{ type: 'git_branch', value: 'release/*' }] },
       }),
     );
@@ -492,6 +482,7 @@ describe('runs', () => {
         threadId: null,
         reason: null,
         output: null,
+        target: null,
         startedAt: i,
         finishedAt: i,
       });
@@ -505,10 +496,12 @@ describe('executor', () => {
   const threadId = '11111111-1111-4111-8111-111111111111';
   const turnId = '22222222-2222-4222-8222-222222222222';
 
-  function make(patch: Partial<AutomationExecutorDeps> = {}) {
+  function make(patch: Partial<AutomationExecutorDeps> = {}, unchanged = true) {
     const sent: { type: string; payload: Record<string, unknown> }[] = [];
     const log: string[] = [];
     let observer: DurableChatLifecycle = {};
+    let queue: (event: AgentEvent) => void = () => undefined;
+    const places: (string | null | undefined)[] = [];
     const reply = (type: string, payload: unknown) => ({ v: 1, id: 'r', type, payload }) as never;
     const deps: AutomationExecutorDeps = {
       chat: {
@@ -527,16 +520,27 @@ describe('executor', () => {
           return () => log.push('unobserved');
         },
         isTurnActive: () => false,
+        cancelQueuedTurn: (_thread, id) => {
+          log.push('unqueued');
+          return id !== '';
+        },
+        subscribeQueueEvents(next) {
+          queue = next;
+          return () => undefined;
+        },
       },
-      workspace: {
-        handleCommand: async () =>
-          reply('project.worktree.created', { worktreePath: 'C:\\work\\copy', branch: 'usagii/x' }),
+      worktrees: {
+        create: async () => ({ path: 'C:\\work\\copy', branch: 'usagii/x', headOid: 'a' }),
+        removeUnchanged: async () => {
+          log.push('tidied');
+          return unchanged;
+        },
       },
+      targets: setup().targets,
       exec: async () => ({ exitCode: 0, output: 'fine', timedOut: false }),
       vm: () => {
         throw new Error('no VM');
       },
-      defaultHarnessId: () => 'codex',
       projectEnv: async () => ({ MINE: '1' }),
       saveOrigin: async () => {
         log.push('origin');
@@ -545,7 +549,11 @@ describe('executor', () => {
       ...patch,
     };
     const abort = new AbortController();
-    const input = (action: AutomationRuleDraft['action']): ExecutionInput => ({
+    const input = (
+      action: AutomationRuleDraft['action'],
+      where: Partial<AutomationTarget> = {},
+    ): ExecutionInput => ({
+      target: target(where),
       name: 'Nightly check',
       action,
       origin: { automationId: crypto.randomUUID(), runId: crypto.randomUUID(), depth: 1 },
@@ -553,6 +561,7 @@ describe('executor', () => {
       values: { 'git.branch': 'main' },
       signal: abort.signal,
       onThread: () => log.push('thread'),
+      onTarget: ({ worktreePath }) => places.push(worktreePath),
       onWaiting: (waiting) => log.push(`waiting:${waiting}`),
     });
     return {
@@ -562,18 +571,15 @@ describe('executor', () => {
       sent,
       log,
       observer: () => observer,
+      queue: (event: object) => queue(event as AgentEvent),
+      places,
     };
   }
 
   test('a prompt marks its worktree chat first, then runs with the rule’s permission', async () => {
-    const { executor, input, sent, log, observer } = make();
+    const { executor, input, sent, log, observer, places } = make();
     const done = executor.execute(
-      input({
-        type: 'prompt',
-        prompt: 'Check {{git.branch}}',
-        executionMode: 'worktree',
-        sandboxPolicy: 'read-only',
-      }),
+      input({ type: 'prompt', prompt: 'Check {{git.branch}}' }, { workspaceMode: 'worktree' }),
     );
     await Bun.sleep(1);
     observer().onApprovalPending?.(threadId, 'a', 'Write');
@@ -589,12 +595,111 @@ describe('executor', () => {
       'waiting:true',
       'waiting:false',
       'unobserved',
+      'tidied',
+      'thread.worktree.set',
     ]);
-    expect(sent.at(-2)?.payload.rootPath).toBe('C:\\work\\copy');
-    expect(sent.at(-1)?.payload).toMatchObject({
+    expect(sent[0]?.payload).toEqual({ title: 'Nightly check', kind: 'side' });
+    // Nothing changed, so the copy is gone and the session goes on in the project.
+    expect([sent[1], sent[3]].map((message) => message?.payload.rootPath)).toEqual([
+      'C:\\work\\copy',
+      PROJECT.rootPath,
+    ]);
+    expect(places).toEqual(['C:\\work\\copy', null]);
+    expect(sent[2]?.payload).toMatchObject({
       prompt: 'Check main',
+      presetId: 'builder',
       harnessId: 'codex',
-      permission: 'read_only',
+      permission: 'risky',
+    });
+    expect(sent[2]?.payload).not.toHaveProperty('queueMode');
+  });
+
+  test('a worktree with changes stays, and so does the one of a session the user sees', async () => {
+    for (const [type, unchanged] of [
+      ['ephemeral', false],
+      ['new_session', true],
+    ] as const) {
+      const { executor, input, places, log, observer } = make({}, unchanged);
+      const done = executor.execute(
+        input(draft().action, { sessionTarget: { type }, workspaceMode: 'worktree' }),
+      );
+      await Bun.sleep(1);
+      observer().onTurnFinished?.(threadId, turnId, 'completed', 'completed');
+      expect((await done).status).toBe('succeeded');
+      expect(places).toEqual(['C:\\work\\copy']);
+      expect(log.includes('tidied')).toBe(type === 'ephemeral');
+    }
+  });
+
+  describe('a busy session', () => {
+    const mine = 'the user’s turn';
+    const items = (...ids: unknown[]) => ids.map((id) => ({ id }));
+    const update = (reason: string, ...ids: unknown[]) => ({
+      kind: 'turn_queued_updated',
+      threadId,
+      reason,
+      items: items(...ids),
+    });
+
+    async function wait() {
+      const made = make({
+        targets: {
+          plan: async () => ({
+            agent: newAgent('momo', 'Momo'),
+            choice: { harnessId: 'codex', providerId: 'p', modelId: 'm', effort: 'low' },
+            session: { type: 'existing_session', threadId },
+          }),
+        },
+      });
+      const run = made.executor.execute(made.input(draft().action, { workspaceMode: 'workspace' }));
+      let ended: unknown;
+      void run.then((result) => {
+        ended = result;
+      });
+      await Bun.sleep(1);
+      const [send] = made.sent;
+      const id = (send as unknown as { id: string }).id;
+      made.queue(update('enqueued', 'earlier', id));
+      return { ...made, run, send, id, ended: () => ended };
+    }
+
+    test('gets the prompt behind what waits already; only its own turn counts', async () => {
+      const { run, send, id, ended, queue, observer, log } = await wait();
+      expect(send?.type).toBe('thread.send');
+      expect(send?.payload).toMatchObject({
+        queueMode: 'queue',
+        presetId: 'momo',
+        providerId: 'p',
+        modelId: 'm',
+        effort: 'low',
+        permission: 'risky',
+      });
+      observer().onTurnFinished?.(threadId, mine, 'completed', 'completed');
+      queue(update('dispatched', id));
+      observer().onTurnStarted?.(threadId, 'earlier turn');
+      observer().onApprovalPending?.(threadId, 'a', 'Write');
+      observer().onTurnFinished?.(threadId, 'earlier turn', 'stopped', 'adapter_failed');
+      await Bun.sleep(2);
+      expect(ended()).toBeUndefined();
+      expect(log).not.toContain('waiting:true');
+      queue(update('dispatched'));
+      observer().onTurnStarted?.(threadId, turnId);
+      observer().onTurnFinished?.(threadId, turnId, 'completed', 'completed');
+      expect((await run).status).toBe('succeeded');
+    });
+
+    test('cancelling takes the prompt off the queue and leaves the running turn alone', async () => {
+      const { run, abort, log } = await wait();
+      abort.abort();
+      expect((await run).status).toBe('cancelled');
+      expect(log).toContain('unqueued');
+      expect(log).not.toContain('turn.stop');
+    });
+
+    test('taken off the queue by the user is cancelled', async () => {
+      const { run, queue } = await wait();
+      queue(update('cancelled', 'earlier'));
+      expect((await run).status).toBe('cancelled');
     });
   });
 
@@ -615,13 +720,18 @@ describe('executor', () => {
           return () => undefined;
         },
         isTurnActive: () => true,
+        cancelQueuedTurn: () => false,
+        subscribeQueueEvents: () => () => undefined,
         handleCommand: async (message) => {
           if (message.type === 'turn.stop') throw new Error('refused');
           return { v: 1, id: 'r', type: 'thread.accepted', payload: { threadId, turnId } } as never;
         },
       },
     });
-    const done = executor.execute({ ...input(draft().action), project: null });
+    const done = executor.execute({
+      ...input(draft().action, { projectScope: { type: 'global' } }),
+      project: null,
+    });
     await Bun.sleep(1);
     abort.abort();
     expect((await done).status).toBe('cancelled');
@@ -656,22 +766,28 @@ describe('executor', () => {
   });
 
   test('what can’t run says so', async () => {
-    const { executor, input } = make({ defaultHarnessId: () => undefined });
+    const { targets } = setup({}, { defaultHarnessId: () => undefined });
+    const { executor, input } = make({ targets });
     const reason = async (action: AutomationRuleDraft['action']) =>
       (await executor.execute(input(action))).reason;
     expect(await reason({ type: 'workflow', workflowId: 'w' })).toBe('workflow_unavailable');
     expect(await reason({ type: 'script', code: '1' })).toBe('script_unavailable');
     expect(await reason(draft().action)).toBe('no_harness');
+    expect(await executor.execute({ ...input(draft().action), project: null })).toMatchObject({
+      status: 'skipped',
+      reason: 'project_not_found',
+    });
   });
 });
 
 test('the app channel saves, previews and explains', async () => {
-  const { boot } = setup();
+  const { boot, targets } = setup();
   const router = new AppRouter();
-  attachAutomations(router, await boot(), Promise.resolve(), {
+  const agents = {
     listProposals: async () => [],
     resolve: () => Promise.reject(new Error('unused')),
-  });
+  };
+  attachAutomations(router, await boot(), Promise.resolve(), agents, targets);
   const { automation } = await router.call('automations.upsert', { rule: draft() });
   expect((await router.call('automations.list', {})).automations).toEqual([automation]);
   const preview = (schedule: unknown) =>

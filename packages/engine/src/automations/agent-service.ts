@@ -21,14 +21,21 @@ import {
 import type { z } from 'zod';
 import { AppError } from '../app/router';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
+import {
+  completeRule,
+  type Doc,
+  describeTarget,
+  localZone,
+  ProposalError,
+  TARGET_CHOICES,
+} from './rule-draft';
 import type { AutomationService } from './service';
+import type { AutomationTargets } from './targets';
 
 const EVENT_BATCH_MS = 16;
 /** Cards one chat can have open. */
 const MAX_PENDING = 10;
 const MAX_ISSUES = 5;
-
-type Doc = Record<string, unknown>;
 
 /** Who asks. */
 export interface AutomationCaller {
@@ -52,18 +59,20 @@ export interface AutomationAgentDeps {
   readonly worker: { automationOp<T>(method: string, input?: unknown): Promise<T> };
   readonly projectOfThread: (threadId: string) => Promise<ProjectRecord | null>;
   readonly projects: () => Promise<readonly ProjectRecord[]>;
+  readonly targets: Pick<
+    AutomationTargets,
+    'agents' | 'resolve' | 'session' | 'sessionsCalled' | 'snapshot'
+  >;
   readonly harnessIds: () => readonly string[];
   readonly now: () => number;
   onEvents(events: AutomationProposalAgentEvent[]): void;
 }
 
-/** Says what to fix, in words an agent can act on. */
-export class ProposalError extends Error {}
-
 const CHOICES: readonly (readonly [RegExp, string])[] = [
   [/^trigger\.kind$/, 'schedule, event, hook'],
   [/^trigger\.schedule\.type$/, 'once, interval, daily, weekly, monthly, cron'],
   [/^action\.type$/, 'prompt, shell, script'],
+  ...TARGET_CHOICES,
   [
     /^conditions\.predicates\.\d+\.type$/,
     'project_name, project_id, git_branch, git_dirty, harness_id, tool_name, modified_files_glob, min_quota_remaining_pct, only_when_idle, time_window',
@@ -81,39 +90,11 @@ function problems(error: z.ZodError): string {
     .join('; ');
 }
 
-const asDoc = (value: unknown): Doc =>
-  value !== null && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
-
-const localZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** Fills in what an agent may leave out. The schema judges the result. */
-function complete(rule: Doc, before: AutomationRuleDraft | null, projectId: string | null): Doc {
-  const trigger = asDoc(rule.trigger);
-  const action = asDoc(rule.action);
-  if (trigger.kind === 'schedule') trigger.timezone ??= localZone();
-  const kept = before && (action.type ?? before.action.type) === before.action.type;
-  const merged: Doc = { ...(kept ? before.action : {}), ...action };
-  if (merged.type === 'prompt') {
-    merged.executionMode ??= 'new_thread';
-    merged.sandboxPolicy ??= merged.executionMode === 'worktree' ? 'workspace' : 'read-only';
-  }
-  return {
-    enabled: true,
-    projectId,
-    conditions: { matchMode: 'all', predicates: [] },
-    concurrencyPolicy: 'skip',
-    ...before,
-    ...rule,
-    ...(rule.trigger === undefined && before ? {} : { trigger }),
-    ...(rule.action === undefined && before ? {} : { action: merged }),
-  };
-}
-
 export function warningsOf(rule: AutomationRuleDraft | null): AutomationWarning[] {
   if (!rule) return [];
-  const { action } = rule;
+  const { action, target } = rule;
   if (action.type === 'shell' || action.type === 'script') return [action.type];
-  return action.type === 'prompt' && action.sandboxPolicy === 'full-access' ? ['full_access'] : [];
+  return action.type === 'prompt' && target.workspaceMode === 'full-access' ? ['full_access'] : [];
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -207,8 +188,13 @@ export class AutomationAgentService {
     if (origin) await this.deps.worker.automationOp('putOrigin', { threadId: to, ...origin });
   }
 
-  listProposals(threadId: string): Promise<AutomationProposal[]> {
-    return this.deps.worker.automationOp('listProposals', { threadId });
+  async listProposals(threadId: string): Promise<AutomationProposal[]> {
+    const saved = await this.deps.worker.automationOp<AutomationProposal[]>('listProposals', {
+      threadId,
+    });
+    return Promise.all(
+      saved.map(async (proposal) => ({ ...proposal, resolved: await this.namesOf(proposal) })),
+    );
   }
 
   /** The user's answer. `rule` is what they made of the proposal in the builder. */
@@ -228,16 +214,34 @@ export class AutomationAgentService {
   }
 
   private async list(): Promise<unknown[]> {
+    const { automations } = this.deps.service.list();
+    const names = await this.deps.targets.resolve(automations.map(({ target }) => target));
     return Promise.all(
-      this.deps.service.list().automations.map(async ({ id, name, enabled, trigger, action }) => ({
-        id,
-        name,
-        enabled,
-        triggerSummary: describeTrigger(trigger),
-        actionType: action.type,
-        lastRunStatus: (await this.deps.service.listRuns(id, 1))[0]?.status ?? null,
-      })),
+      automations.map(async (rule, i) => {
+        const { id, name, enabled, trigger, action } = rule;
+        const resolved = names[i];
+        return {
+          id,
+          name,
+          enabled,
+          triggerSummary: describeTrigger(trigger),
+          targetSummary: resolved ? describeTarget(rule, resolved) : '',
+          assignedAgentName: action.type === 'prompt' ? (resolved?.agentName ?? null) : null,
+          actionType: action.type,
+          lastRunStatus: (await this.deps.service.listRuns(id, 1))[0]?.status ?? null,
+        };
+      }),
     );
+  }
+
+  /** The names a proposal shows; those it was made with when it is about nothing any more. */
+  private async namesOf({
+    rule,
+    before,
+    resolved,
+  }: AutomationProposal): Promise<AutomationProposal['resolved']> {
+    const shown = rule ?? before;
+    return (shown && (await this.deps.targets.resolve([shown.target]))[0]) ?? resolved;
   }
 
   private previewSchedule(raw: unknown, count: unknown = 3): { nextRuns: string[] } {
@@ -289,12 +293,13 @@ export class AutomationAgentService {
     }
     await this.deps.worker.automationOp('saveProposals', { proposals });
     for (const proposal of proposals) this.announce(proposal);
-    const replies = proposals.map(({ id, rule, before, nextRuns }) => {
+    const replies = proposals.map(({ id, rule, before, resolved, nextRuns }) => {
       const shown = rule ?? before;
       return {
         status: 'awaiting_user_approval',
         proposalId: id,
         triggerSummary: shown ? describeTrigger(shown.trigger) : '',
+        targetSummary: shown ? describeTarget(shown, resolved) : '',
         nextRuns: isoTimes(nextRuns),
       };
     });
@@ -313,14 +318,20 @@ export class AutomationAgentService {
     let rule: AutomationRuleDraft | null = null;
     if (operation === 'toggle' && before) rule = { ...before, enabled: !before.enabled };
     if (operation === 'create' || operation === 'update') {
-      const here = before ? null : await this.deps.projectOfThread(caller.threadId);
-      const whole = complete(input.data.rule ?? {}, before, here?.projectId ?? null);
+      const { targets, projects, projectOfThread } = this.deps;
+      const whole = await completeRule(input.data.rule ?? {}, {
+        threadId: caller.threadId,
+        before,
+        targets,
+        projects,
+        projectOfThread,
+      });
       const parsed = automationRuleDraftSchema.safeParse(whole);
       if (!parsed.success) throw new ProposalError(problems(parsed.error));
-      rule = parsed.data;
+      rule = await targets.snapshot(parsed.data);
       if (Bun.deepEquals(rule, before))
         throw new ProposalError('The automation is like that already.');
-      await this.checkNames(rule);
+      this.checkNames(rule);
     }
     const now = this.deps.now();
     const nextRuns =
@@ -330,6 +341,9 @@ export class AutomationAgentService {
     if (rule?.enabled && rule.trigger.kind === 'schedule' && nextRuns.length === 0) {
       throw new ProposalError('trigger.schedule: this time has already passed');
     }
+    const shown = rule ?? before;
+    const [resolved] = shown ? await this.deps.targets.resolve([shown.target]) : [];
+    if (!resolved) throw new ProposalError('automationId: Needed for this operation.');
     return {
       id: crypto.randomUUID(),
       threadId: caller.threadId,
@@ -339,6 +353,7 @@ export class AutomationAgentService {
       reason: maskSecretsWithPlaceholders(reason).text.slice(0, 600),
       rule,
       before,
+      resolved,
       nextRuns,
       warnings: warningsOf(rule),
       status: 'pending',
@@ -348,25 +363,13 @@ export class AutomationAgentService {
   }
 
   /** Names an agent can get wrong although their shape is right. */
-  private async checkNames({ projectId, action }: AutomationRuleDraft): Promise<void> {
+  private checkNames({ target: { model }, action }: AutomationRuleDraft): void {
     if (action.type === 'workflow') {
       throw new ProposalError('action.type: workflows can’t run yet. Use prompt, shell or script.');
     }
-    if (projectId !== null) {
-      const known = await this.deps.projects();
-      if (!known.some((project) => project.projectId === projectId)) {
-        throw new ProposalError(
-          'projectId: there is no such project. Leave it out for this one, or use null for any.',
-        );
-      }
-    }
-    if (action.type === 'prompt' && action.harnessId) {
-      const known = this.deps.harnessIds();
-      if (!known.includes(action.harnessId)) {
-        throw new ProposalError(
-          `action.harnessId: use one of ${known.join(', ')}, or leave it out for the default`,
-        );
-      }
+    const known = this.deps.harnessIds();
+    if (model && !known.includes(model.harnessId)) {
+      throw new ProposalError(`target.model.harnessId: use one of ${known.join(', ')}`);
     }
   }
 
@@ -402,7 +405,13 @@ export class AutomationAgentService {
         : proposal.nextRuns;
     const settled: AutomationProposal = {
       ...proposal,
-      ...(approved ? { rule, ...(edited ? { warnings: warningsOf(rule), nextRuns } : {}) } : {}),
+      ...(approved
+        ? {
+            rule,
+            resolved: await this.namesOf({ ...proposal, rule }),
+            ...(edited ? { warnings: warningsOf(rule), nextRuns } : {}),
+          }
+        : {}),
       status: approved ? 'approved' : 'dismissed',
       resolvedAt: now,
     };

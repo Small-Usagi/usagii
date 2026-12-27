@@ -23,6 +23,14 @@ export interface AutomationRow {
   readonly anchorAt: number;
 }
 
+/** A session as automations see it. `temporary` ones are hidden from the list. */
+export interface SessionInfo {
+  readonly threadId: string;
+  readonly title: string;
+  readonly updatedAt: number;
+  readonly state: 'temporary' | 'session' | 'deleted';
+}
+
 export type BeginRunResult =
   | { readonly decision: 'start'; readonly cancel: readonly string[] }
   /** `replaced` waited in the queue until this run took its place. */
@@ -63,6 +71,15 @@ export interface AutomationStore {
   getProposal(input: { readonly id: string }): AutomationProposal | null;
   /** Oldest first. */
   listProposals(input: { readonly threadId: string }): AutomationProposal[];
+  /** Unknown ids are left out. */
+  sessions(input: {
+    readonly principalId: string;
+    readonly threadIds: readonly string[];
+  }): SessionInfo[];
+  /** Up to five that aren't deleted or temporary, newest first. Capitals don't matter. */
+  sessionsCalled(input: { readonly principalId: string; readonly title: string }): SessionInfo[];
+  /** Makes the temporary session of a run an ordinary one. Null without a run or session. */
+  promoteRun(input: { readonly principalId: string; readonly runId: string }): AutomationRun | null;
   putOrigin(input: AutomationOrigin & { readonly threadId: string }): null;
   getOrigin(input: { readonly threadId: string }): AutomationOrigin | null;
 }
@@ -87,6 +104,7 @@ interface RunRow {
   thread_id: string | null;
   reason: string | null;
   output: string | null;
+  target_json: string | null;
   started_at: number;
   finished_at: number | null;
 }
@@ -119,6 +137,21 @@ function toProposal({ proposal_json }: ProposalRow): AutomationProposal[] {
   return parsed.success ? [parsed.data] : [];
 }
 
+interface SessionRow {
+  thread_id: string;
+  title: string;
+  updated_at: number;
+  state: SessionInfo['state'];
+}
+const SESSION = `SELECT thread_id, title, updated_at, CASE WHEN deleted_at IS NOT NULL THEN 'deleted'
+  WHEN kind = 'side' THEN 'temporary' ELSE 'session' END AS state FROM thread`;
+const toSession = ({ thread_id, title, updated_at, state }: SessionRow): SessionInfo => ({
+  threadId: thread_id,
+  title,
+  updatedAt: updated_at,
+  state,
+});
+
 const toRun = (row: RunRow): AutomationRun =>
   automationRunSchema.parse({
     id: row.id,
@@ -129,6 +162,7 @@ const toRun = (row: RunRow): AutomationRun =>
     threadId: row.thread_id,
     reason: row.reason,
     output: row.output,
+    target: row.target_json === null ? null : JSON.parse(row.target_json),
     startedAt: row.started_at,
     finishedAt: row.finished_at,
   });
@@ -146,10 +180,10 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
   const one = db.query<RuleRow, [string]>('SELECT * FROM automations WHERE id = ?1');
   const insertRun = db.query<never, (string | number | null)[]>(
     `INSERT INTO automation_runs (id, automation_id, trigger_name, status, conditions_json, thread_id, reason,
-       output, started_at, finished_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+       output, started_at, finished_at, target_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
      ON CONFLICT(id) DO UPDATE SET status = excluded.status, conditions_json = excluded.conditions_json,
        thread_id = excluded.thread_id, reason = excluded.reason, output = excluded.output,
-       finished_at = excluded.finished_at`,
+       finished_at = excluded.finished_at, target_json = excluded.target_json`,
   );
   const active = db.query<{ id: string }, [string]>(
     `SELECT id FROM automation_runs WHERE automation_id = ?1 AND status IN ${ACTIVE}`,
@@ -172,6 +206,7 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
       run.output,
       run.startedAt,
       run.finishedAt,
+      run.target ? JSON.stringify(run.target) : null,
     );
     db.query<never, [string, number]>(
       `DELETE FROM automation_runs WHERE finished_at IS NOT NULL AND id IN (
@@ -315,6 +350,37 @@ export function createAutomationStore(db: Database, now: () => number = Date.now
         )
         .all(threadId)
         .flatMap(toProposal),
+
+    sessions: ({ principalId, threadIds }) =>
+      db
+        .query<SessionRow, [string, string]>(
+          `${SESSION} WHERE owner_id = ?1 AND thread_id IN (SELECT value FROM json_each(?2))`,
+        )
+        .all(principalId, JSON.stringify(threadIds))
+        .map(toSession),
+
+    sessionsCalled: ({ principalId, title }) =>
+      db
+        .query<SessionRow, [string, string]>(
+          `${SESSION} WHERE owner_id = ?1 AND kind = 'session' AND deleted_at IS NULL
+             AND title = ?2 COLLATE NOCASE ORDER BY updated_at DESC LIMIT 5`,
+        )
+        .all(principalId, title)
+        .map(toSession),
+
+    promoteRun({ principalId, runId }) {
+      const row = db
+        .query<RunRow, [string]>('SELECT * FROM automation_runs WHERE id = ?1')
+        .get(runId);
+      if (!row?.thread_id) return null;
+      const { changes } = db
+        .query<never, [string, string]>(
+          `UPDATE thread SET kind = 'session', parent_thread_id = NULL
+           WHERE thread_id = ?1 AND owner_id = ?2 AND deleted_at IS NULL`,
+        )
+        .run(row.thread_id, principalId);
+      return changes > 0 ? toRun(row) : null;
+    },
 
     putOrigin({ threadId, automationId, runId, depth }) {
       db.query<never, [string, string, string, number]>(

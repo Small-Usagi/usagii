@@ -400,10 +400,11 @@ export const threadListItemSchema = z.strictObject({
   activeTurnId: nullableTurnId,
   reviewStatus: threadReviewStatusSchema.optional(),
   diffStats: threadDiffStatsSchema.optional(),
-  /** How many subagent runs this session spawned; omitted when it spawned none. */
+  /** Subagent runs this session spawned, and that an automation started it; omitted otherwise. */
   subagentCount: z.int().positive().optional(),
   /** The start of the last reply, as plain words; omitted before the first reply. */
   lastReply: z.string().max(320).optional(),
+  automated: z.literal(true).optional(),
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;
 

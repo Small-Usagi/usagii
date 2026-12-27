@@ -2058,9 +2058,8 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Marks any open turns left behind by a prior crash as stopped/needsReview, then deletes side
-   * threads a quit or crash left behind (untouched for `SIDE_THREAD_SWEEP_AGE_MS`, so an engine
-   * restart under a live window never takes a side chat in use).
+   * Marks any open turns left behind by a prior crash as stopped/needsReview, then deletes old side
+   * threads (`SIDE_THREAD_SWEEP_AGE_MS`: a restart under a live window never takes one in use).
    */
   async recover(): Promise<number> {
     const recovered = await this.worker.turn<number>('recoverOpenTurns', this.principalId);
@@ -2068,6 +2067,7 @@ export class DurableChatService implements ContextChatDelegate {
       await this.worker.threadOp<number>('sweepSideThreads', {
         principalId: this.principalId,
         olderThan: Date.now() - SIDE_THREAD_SWEEP_AGE_MS,
+        automated: Date.now() - 7 * SIDE_THREAD_SWEEP_AGE_MS,
       });
     } catch (error) {
       // Cleanup only: a failed sweep leaves hidden side threads for the next start.

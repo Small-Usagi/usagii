@@ -17,7 +17,7 @@ import { bridgeToolAsksItself } from '../src/orchestrator/spawn-approval';
 import { automationBindings } from '../src/script/automation-bindings';
 import { ScriptHostError } from '../src/script/host-error';
 import { BUILT_IN_SKILLS } from '../src/skills/built-in-skills';
-import { draft, NOW, PROJECT, setup } from './helpers/automations';
+import { draft, NOW, PROJECT, pinned, setup, target } from './helpers/automations';
 
 const CHAT: AutomationCaller = { threadId: 'chat', turnId: 'turn' };
 const RULE = {
@@ -39,10 +39,8 @@ async function start() {
   const events: AutomationProposalAgentEvent[][] = [];
   const agents = new AutomationAgentService({
     service,
-    worker: {
-      automationOp: async <T>(method: string, input?: unknown) =>
-        (base.store as unknown as Record<string, (input: unknown) => T>)[method]?.(input) as T,
-    },
+    worker: base.worker,
+    targets: base.targets,
     projectOfThread: async () => PROJECT,
     projects: async () => [PROJECT],
     harnessIds: () => ['codex', 'claude-code'],
@@ -54,8 +52,8 @@ async function start() {
     const { ok, text } = await agents.callTool(caller, 'automations_propose', input as never);
     return ok ? { ok, reply: JSON.parse(text) } : { ok, reply: text };
   };
-  const only = async () => {
-    const all = await agents.listProposals('chat');
+  const only = async (threadId = 'chat') => {
+    const all = await agents.listProposals(threadId);
     const last = all.at(-1);
     if (!last) throw new Error('no proposal');
     return last;
@@ -72,6 +70,7 @@ describe('proposing', () => {
         status: 'awaiting_user_approval',
         proposalId: (await only()).id,
         triggerSummary: 'daily at 09:00 (UTC)',
+        targetSummary: 'Usagii, temporary session, agent Build, read-only',
         nextRuns: ['2026-01-21', '2026-01-22', '2026-01-23'].map((day) => `${day}T09:00:00.000Z`),
       },
     });
@@ -92,22 +91,60 @@ describe('proposing', () => {
     expect((await only()).rule).toEqual(
       draft({
         name: 'Morning review',
-        projectId: 'p1',
         trigger: RULE.trigger as never,
-        action: {
-          type: 'prompt',
-          prompt: 'Look at yesterday.',
-          executionMode: 'new_thread',
-          sandboxPolicy: 'read-only',
+        action: { type: 'prompt', prompt: 'Look at yesterday.' },
+      }),
+    );
+    await propose(create({ ...RULE, trigger: { kind: 'event', event: 'git.push' } }));
+    expect((await only()).rule?.target).toEqual(
+      target({ projectScope: { type: 'trigger_project' } }),
+    );
+  });
+
+  test('projects, sessions and agents can be named, and the reply says what was understood', async () => {
+    const { propose, only, session } = await start();
+    const threadId = await session('Release prep');
+    const { reply } = await propose(
+      create({
+        ...RULE,
+        target: {
+          sessionTarget: { type: 'existing_session', threadId: 'release PREP' },
+          agentAssignment: { type: 'settings_agent', agentId: 'momo' },
+          model: { harnessId: 'codex' },
         },
       }),
     );
-    const action = { type: 'prompt', prompt: 'Fix it.', executionMode: 'worktree' };
-    await propose(create({ ...RULE, action, projectId: null }));
-    expect((await only()).rule).toMatchObject({
-      projectId: null,
-      action: { sandboxPolicy: 'workspace' },
+    expect((await only()).rule?.target).toEqual({
+      projectScope: pinned(),
+      sessionTarget: {
+        type: 'existing_session',
+        threadId,
+        sessionTitleSnapshot: 'Release prep',
+      },
+      agentAssignment: { type: 'settings_agent', agentId: 'momo', nameSnapshot: 'Momo' },
+      workspaceMode: 'workspace',
+      model: { harnessId: 'codex', providerId: null, modelId: null, effort: 'default' },
     });
+    expect(reply.targetSummary).toBe(
+      'Usagii, session "Release prep", agent Momo, model codex, workspace',
+    );
+    expect(await only()).toMatchObject({
+      resolved: { projectName: 'Usagii', sessionTitle: 'Release prep', agentName: 'Momo' },
+    });
+  });
+
+  test('“this session” is the chat it is proposed in; a title that fits two is refused with ids', async () => {
+    const { propose, only, session } = await start();
+    const chat = await session('Twins');
+    const other = await session('Twins');
+    const here = (threadId: string) =>
+      create({ ...RULE, target: { sessionTarget: { type: 'existing_session', threadId } } });
+    await propose(here('this_session'), { ...CHAT, threadId: chat });
+    expect((await only(chat)).rule?.target.sessionTarget).toMatchObject({ threadId: chat });
+    const { reply } = await propose(here('twins'));
+    expect(reply).toContain('several sessions');
+    expect(reply).toContain(chat);
+    expect(reply).toContain(other);
   });
 
   test.each<[object, string]>([
@@ -152,11 +189,40 @@ describe('proposing', () => {
     ],
     [create({ ...SHELL, action: { ...SHELL.action, blocking: true } }), 'Only hook.before_prompt'],
     [create({ ...RULE, action: { type: 'workflow', workflowId: 'w' } }), 'workflows can’t run yet'],
-    [create({ ...RULE, projectId: 'nope' }), 'there is no such project'],
     [
-      create({ ...RULE, action: { ...RULE.action, harnessId: 'gpt' } }),
-      'use one of codex, claude-code',
+      create({ ...RULE, target: { projectScope: { type: 'pinned', projectId: 'nope' } } }),
+      'no such project. Use one of "Usagii"',
     ],
+    [
+      create({ ...RULE, target: { projectScope: { type: 'trigger_project' } } }),
+      'This trigger happens in no project.',
+    ],
+    [
+      create({
+        ...RULE,
+        target: { sessionTarget: { type: 'existing_session', threadId: 'trigger_session' } },
+      }),
+      'This trigger has no session.',
+    ],
+    [
+      create({
+        ...RULE,
+        target: { sessionTarget: { type: 'existing_session', threadId: 'Gone' } },
+      }),
+      'there is no such session',
+    ],
+    [
+      create({
+        ...RULE,
+        target: { agentAssignment: { type: 'settings_agent', agentId: 'Nobody' } },
+      }),
+      'Use one of "Build", "Ask", "Momo"',
+    ],
+    [
+      create({ ...RULE, target: { workspaceMode: 'sandbox' } }),
+      'target.workspaceMode: use one of read-only, worktree, workspace, full-access',
+    ],
+    [create({ ...RULE, target: { model: { harnessId: 'gpt' } } }), 'use one of codex, claude-code'],
     [
       { operation: 'toggle', reason: 'x', automationId: crypto.randomUUID() },
       'Use automations_list.',
@@ -335,6 +401,8 @@ describe('both ways in', () => {
         name: 'Nightly check',
         enabled: true,
         triggerSummary: 'every 1 hours (UTC)',
+        targetSummary: 'Usagii, temporary session, agent Build, read-only',
+        assignedAgentName: 'Build',
         actionType: 'prompt',
         lastRunStatus: 'running',
       },
@@ -411,12 +479,15 @@ describe('the skill', () => {
     BUILT_IN_SKILLS.find(({ name }) => name === 'uraura-automations')?.instructions ?? '';
 
   test('its examples are accepted as they are', async () => {
-    const { propose } = await start();
+    const { propose, session } = await start();
+    const threadId = await session('Here');
     const examples = [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, json]) =>
       JSON.parse(json ?? ''),
     );
-    expect(examples).toHaveLength(2);
-    for (const rule of examples) expect(await propose(create(rule))).toMatchObject({ ok: true });
+    expect(examples).toHaveLength(3);
+    for (const rule of examples) {
+      expect(await propose(create(rule), { ...CHAT, threadId })).toMatchObject({ ok: true });
+    }
   });
 
   test('names every event and hook', () => {

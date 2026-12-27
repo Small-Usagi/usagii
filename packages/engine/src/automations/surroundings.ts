@@ -1,7 +1,28 @@
 import type { AutomationRule, ProjectRecord } from '@usagii/shared';
 import type { ConditionFacts } from './condition-evaluator';
-import type { RepositoryState } from './service';
+import type { AutomationServiceDeps } from './service';
 import { type TemplateValues, usesGitValues } from './template';
+
+/** What set a rule off. */
+export interface TriggerContext {
+  /** An event or hook name, `schedule` or `manual`. */
+  readonly trigger: string;
+  readonly threadId?: string;
+  /** Where it happened. */
+  readonly project?: ProjectRecord;
+  /** An automation caused it. */
+  readonly automated?: boolean;
+  readonly harnessId?: string;
+  readonly toolNames?: readonly string[];
+  /** Files the trigger is about. Left out: what is uncommitted in the project. */
+  readonly files?: readonly string[];
+}
+
+export interface RepositoryState {
+  readonly branch: string | null;
+  readonly headSha: string | null;
+  readonly files: readonly string[];
+}
 
 const GIT_PREDICATES: ReadonlySet<string> = new Set([
   'git_branch',
@@ -9,34 +30,19 @@ const GIT_PREDICATES: ReadonlySet<string> = new Set([
   'modified_files_glob',
 ]);
 
-export interface LookDeps {
-  readonly clock: { now(): number };
-  readonly activeTurns: () => number;
-  readonly quotaRemainingPct: () => Promise<ConditionFacts['quotaRemainingPct']>;
-  readonly project: (projectId: string) => Promise<ProjectRecord | null>;
-  readonly repository: (project: ProjectRecord) => Promise<RepositoryState | null>;
-  readonly threadTitle: (threadId: string) => Promise<string | undefined>;
-}
-
-export interface LookContext {
-  readonly trigger: string;
-  readonly threadId?: string | undefined;
-  readonly project?: ProjectRecord | undefined;
-  readonly harnessId?: string | undefined;
-  readonly toolNames?: readonly string[] | undefined;
-  readonly files?: readonly string[] | undefined;
-}
-
-/** Gathers only the local facts and template values a rule actually asks about. */
-export async function gatherAutomationContext(
-  deps: LookDeps,
-  rule: AutomationRule,
-  context: LookContext,
-): Promise<{
+export interface Surroundings {
   readonly facts: ConditionFacts;
   readonly values: TemplateValues;
+  /** Where the action works. Conditions and values also know the place of a `global` rule. */
   readonly project: ProjectRecord | null;
-}> {
+}
+
+/** What a rule's conditions, variables and action need to know now. Gathers only what the rule asks about. */
+export async function lookAround(
+  deps: AutomationServiceDeps,
+  rule: AutomationRule,
+  context: TriggerContext,
+): Promise<Surroundings> {
   const { predicates } = rule.conditions;
   const { action } = rule;
   const text =
@@ -45,9 +51,12 @@ export async function gatherAutomationContext(
     action.type === 'script' ||
     usesGitValues(text) ||
     predicates.some(({ type }) => GIT_PREDICATES.has(type));
-  const project = context.project ?? (rule.projectId ? await deps.project(rule.projectId) : null);
+  const { projectScope: scope, model } = rule.target;
+  // A trigger in the pinned project may come from a worktree of it.
+  const pinned = scope.type === 'pinned' && context.project?.projectId !== scope.projectId;
+  const place = pinned ? await deps.project(scope.projectId) : (context.project ?? null);
   const [repository, quota, title] = await Promise.all([
-    wantsGit && project ? deps.repository(project).catch(() => null) : null,
+    wantsGit && place ? deps.repository(place).catch(() => null) : null,
     predicates.some(({ type }) => type === 'min_quota_remaining_pct')
       ? deps.quotaRemainingPct()
       : () => null,
@@ -55,10 +64,10 @@ export async function gatherAutomationContext(
   ]);
   const now = deps.clock.now();
   const files = context.files ?? repository?.files;
-  const harnessId = context.harnessId ?? (action.type === 'prompt' ? action.harnessId : undefined);
+  const harnessId = context.harnessId ?? (action.type === 'prompt' ? model?.harnessId : undefined);
   const branch = repository?.branch;
   return {
-    project,
+    project: scope.type === 'global' ? null : place,
     facts: {
       now,
       timezone:
@@ -67,7 +76,7 @@ export async function gatherAutomationContext(
           : Intl.DateTimeFormat().resolvedOptions().timeZone,
       activeTurns: deps.activeTurns(),
       quotaRemainingPct: quota,
-      ...(project ? { projectId: project.projectId, projectName: project.name } : {}),
+      ...(place ? { projectId: place.projectId, projectName: place.name } : {}),
       ...(branch ? { branch } : {}),
       ...(repository ? { dirty: repository.files.length > 0 } : {}),
       ...(files ? { files } : {}),
@@ -77,7 +86,7 @@ export async function gatherAutomationContext(
     values: {
       'trigger.type': context.trigger,
       timestamp: new Date(now).toISOString(),
-      ...(project ? { 'project.name': project.name, 'project.path': project.rootPath } : {}),
+      ...(place ? { 'project.name': place.name, 'project.path': place.rootPath } : {}),
       ...(branch ? { 'git.branch': branch } : {}),
       ...(repository?.headSha ? { 'git.headSha': repository.headSha } : {}),
       ...(context.threadId ? { 'session.id': context.threadId } : {}),

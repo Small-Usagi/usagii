@@ -12,31 +12,17 @@ import {
 } from '@usagii/shared';
 import { AppError } from '../app/router';
 import type { AutomationRow, BeginRunResult } from '../db/automation-store';
-import type { AutomationExecutor, ExecutionResult } from './automation-executor';
+import type { AutomationExecutor } from './automation-executor';
 import { type ConditionFacts, evaluateConditions, matchesTool } from './condition-evaluator';
-import { gatherAutomationContext } from './context-facts';
+import type { ExecutionResult } from './outcome';
 import { AutomationScheduleRunner, planNext, type ScheduleClock } from './schedule-runner';
+import { lookAround, type RepositoryState, type TriggerContext } from './surroundings';
 import type { TemplateValues } from './template';
 
-/** What set a rule off. */
-export interface TriggerContext {
-  /** An event or hook name, `schedule` or `manual`. */
-  readonly trigger: string;
-  readonly threadId?: string;
-  /** Where it happened. */
-  readonly project?: ProjectRecord;
-  /** An automation caused it. */
-  readonly automated?: boolean;
-  readonly harnessId?: string;
-  readonly toolNames?: readonly string[];
-  /** Files the trigger is about. Left out: what is uncommitted in the project. */
-  readonly files?: readonly string[];
-}
-
-export interface RepositoryState {
-  readonly branch: string | null;
-  readonly headSha: string | null;
-  readonly files: readonly string[];
+/** The rules as they are saved. The app channel adds names. */
+export interface AutomationRules {
+  readonly automations: AutomationRule[];
+  readonly pausedBy: AutomationList['pausedBy'];
 }
 
 export interface AutomationServiceDeps {
@@ -47,13 +33,15 @@ export interface AutomationServiceDeps {
   /** Lowest remaining percentage among readings already held. Must not ask a vendor. */
   readonly quotaRemainingPct: () => Promise<ConditionFacts['quotaRemainingPct']>;
   readonly project: (projectId: string) => Promise<ProjectRecord | null>;
+  /** Writes the names behind ids into a rule that is about to be saved. */
+  readonly snapshot: (rule: AutomationRuleDraft) => Promise<AutomationRuleDraft>;
   readonly repository: (project: ProjectRecord) => Promise<RepositoryState | null>;
   readonly threadTitle: (threadId: string) => Promise<string | undefined>;
   /** The user's own switch, kept between starts. */
   readonly paused: { get(): Promise<boolean>; set(paused: boolean): Promise<void> };
   /** A second copy of the app: starts paused, so a rule doesn't run twice. */
   readonly devInstance: boolean;
-  onChanged(list: AutomationList): void;
+  onChanged(rules: AutomationRules): void;
   onRun(run: AutomationRun): void;
   /** After a run in a project, before anything else starts there. */
   onSettled?(project: ProjectRecord): Promise<void>;
@@ -136,7 +124,7 @@ export class AutomationService {
     cancel();
   }
 
-  list(): AutomationList {
+  list(): AutomationRules {
     return { automations: this.rows.map(({ rule }) => rule), pausedBy: this.pausedBy() };
   }
 
@@ -145,7 +133,8 @@ export class AutomationService {
     void this.runner.check();
   }
 
-  async save(rule: AutomationRuleDraft, id?: string): Promise<AutomationRule> {
+  async save(draft: AutomationRuleDraft, id?: string): Promise<AutomationRule> {
+    const rule = await this.deps.snapshot(draft);
     const old = id ? this.row(id) : undefined;
     if (!old && this.rows.length >= MAX_AUTOMATIONS) throw new AppError('too_many_automations');
     const now = this.deps.clock.now();
@@ -247,13 +236,14 @@ export class AutomationService {
   ): Promise<{ readonly result: FireResult; readonly done?: Promise<AutomationRun> }> {
     const { rule } = this.row(id);
     const guards = 'blocking' in rule.action && rule.action.blocking === true;
+    const { projectScope } = rule.target;
     const elsewhere =
       rule.trigger.kind !== 'schedule' &&
-      rule.projectId !== null &&
+      projectScope.type === 'pinned' &&
       context.trigger !== 'manual' &&
       // The app starts in no project, so the rule's own one is meant.
       !context.trigger.startsWith('app.') &&
-      context.project?.projectId !== rule.projectId;
+      context.project?.projectId !== projectScope.projectId;
     if (elsewhere || (!guards && this.causedByAutomation(context))) return { result: NOTHING };
     if (context.trigger !== 'manual' && (this.pausedBy() !== null || this.stopped)) {
       return { result: NOTHING };
@@ -264,7 +254,7 @@ export class AutomationService {
       });
       if (origin && origin.depth >= MAX_AUTOMATION_DEPTH) return { result: NOTHING };
     }
-    const { facts, values, project } = await this.look(rule, context);
+    const { facts, values, project } = await lookAround(this.deps, rule, context);
     const { passed, trace: conditions } = evaluateConditions(rule.conditions, facts);
     if (dryRun) return { result: { passed, conditions, run: null } };
     const current = this.rows.find((item) => item.rule.id === id);
@@ -280,9 +270,13 @@ export class AutomationService {
       threadId: null,
       reason: null,
       output: null,
+      target: null,
       startedAt: this.deps.clock.now(),
       finishedAt: null,
     };
+    if (projectScope.type === 'pinned' && !project) {
+      return { result: { passed: false, conditions, run: await this.skip(run, 'project_not_found') } };
+    }
     if (!passed) return { result: { passed, conditions, run: await this.skip(run, 'conditions') } };
     const begun = await this.op<BeginRunResult>('beginRun', {
       run,
@@ -368,6 +362,7 @@ export class AutomationService {
       .execute({
         name: rule.name,
         action: rule.action,
+        target: rule.target,
         origin,
         project,
         ...(context.threadId ? { activeThreadId: context.threadId } : {}),
@@ -377,6 +372,7 @@ export class AutomationService {
           live.threadId = threadId;
           update({ threadId });
         },
+        onTarget: (target) => update({ target }),
         onWaiting: (waiting) => update({ status: waiting ? 'waiting' : 'running' }),
       })
       .then(finish)
@@ -412,7 +408,7 @@ export class AutomationService {
         await this.skip(run, this.stopped ? 'interrupted' : 'paused');
         return;
       }
-      const { values, project } = await this.look(current.rule, context);
+      const { values, project } = await lookAround(this.deps, current.rule, context);
       const after = this.rows.find((item) => item.rule.id === automationId);
       if (!after) return;
       if (this.stopped || this.pausedBy() !== null || !after.rule.enabled) {
@@ -453,11 +449,6 @@ export class AutomationService {
     await this.op('putRun', skipped);
     this.deps.onRun(skipped);
     return skipped;
-  }
-
-  /** Gathers only what the rule asks about. */
-  private look(rule: AutomationRule, context: TriggerContext) {
-    return gatherAutomationContext(this.deps, rule, context);
   }
 
   private pausedBy(): AutomationList['pausedBy'] {

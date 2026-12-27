@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AutomationAction } from '@usagii/shared';
+import { type AutomationAction, defaultAutomationTarget } from '@usagii/shared';
 import { AutomationExecutor, type ExecutionInput } from '../src/automations/automation-executor';
 import type { TemplateValues } from '../src/automations/template';
+import { createRunWorktrees } from '../src/automations/worktrees';
+import { WorktreeManager } from '../src/git/worktree-manager';
 import { createProcessRunnerExec } from '../src/orchestrator/auto-verify';
 import { createPsychoscriptVm } from '../src/script/vm';
 
@@ -24,17 +27,20 @@ function run(action: AutomationAction, values: TemplateValues = {}) {
       handleCommand: unused,
       observeLifecycle: () => () => undefined,
       isTurnActive: () => false,
+      cancelQueuedTurn: () => false,
+      subscribeQueueEvents: () => () => undefined,
     },
-    workspace: { handleCommand: unused },
+    worktrees: { create: unused, removeUnchanged: unused },
+    targets: { plan: unused },
     exec: createProcessRunnerExec(undefined, { ...process.env, MY_API_KEY: 'engine-secret-value' }),
     vm: createPsychoscriptVm,
-    defaultHarnessId: () => undefined,
     projectEnv: async () => ({}),
     saveOrigin: unused,
   });
   const input: ExecutionInput = {
     name: 'Check',
     action,
+    target: defaultAutomationTarget({ kind: 'schedule' }, 'p1'),
     origin: { automationId: crypto.randomUUID(), runId: crypto.randomUUID(), depth: 1 },
     project: {
       projectId: 'p1',
@@ -49,6 +55,7 @@ function run(action: AutomationAction, values: TemplateValues = {}) {
     values,
     signal: new AbortController().signal,
     onThread: () => undefined,
+    onTarget: () => undefined,
     onWaiting: () => undefined,
   };
   return executor.execute(input);
@@ -85,6 +92,54 @@ windows(
   },
   20_000,
 );
+
+test('git: an unused worktree goes with its branch, one with work in it stays', async () => {
+  const repo = join(root, 'repo');
+  const git = (cwd: string, ...args: string[]) => {
+    const done = Bun.spawnSync(
+      ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd },
+    );
+    if (done.exitCode !== 0) throw new Error(done.stderr.toString());
+    return done.stdout.toString().trim();
+  };
+  await Bun.write(join(repo, 'a.txt'), 'a');
+  git(repo, 'init', '-q');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-qm', 'first');
+  const headOid = git(repo, 'rev-parse', 'HEAD');
+  const project = {
+    projectId: 'p1',
+    name: 'Repo',
+    rootPath: repo,
+    envKind: 'windows',
+    distro: null,
+    defaultBranch: 'main',
+    createdAt: 1,
+    updatedAt: 1,
+  } as const;
+  const worktrees = createRunWorktrees({ handleCommand: unused }, new WorktreeManager());
+  const add = (name: string) => {
+    const path = join(root, name);
+    git(repo, 'worktree', 'add', '-qb', `usagii/${name}`, path);
+    return { path, branch: `usagii/${name}`, headOid };
+  };
+
+  const unchanged = add('unchanged');
+  expect(await worktrees.removeUnchanged(project, unchanged)).toBe(true);
+  expect(existsSync(unchanged.path)).toBe(false);
+
+  const edited = add('edited');
+  await Bun.write(join(edited.path, 'new.txt'), 'n');
+  expect(await worktrees.removeUnchanged(project, edited)).toBe(false);
+  const committed = add('committed');
+  git(committed.path, 'commit', '--allow-empty', '-qm', 'second');
+  expect(await worktrees.removeUnchanged(project, committed)).toBe(false);
+  expect(existsSync(join(edited.path, 'new.txt'))).toBe(true);
+  expect(
+    git(repo, 'branch', '--list', 'usagii/*', '--format=%(refname:short)').split('\n'),
+  ).toEqual(['usagii/committed', 'usagii/edited']);
+}, 30_000);
 
 test('a script sees its input and nothing else', async () => {
   const branch = await run(

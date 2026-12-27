@@ -1,35 +1,70 @@
 import { Database } from 'bun:sqlite';
-import type { AutomationRuleDraft, AutomationRun, ProjectRecord } from '@usagii/shared';
-import type { ExecutionInput, ExecutionResult } from '../../src/automations/automation-executor';
+import {
+  type AutomationRuleDraft,
+  type AutomationRun,
+  type AutomationTarget,
+  BUILTIN_AGENTS,
+  defaultAutomationTarget,
+  newAgent,
+  type ProjectRecord,
+} from '@usagii/shared';
+import type { ExecutionInput } from '../../src/automations/automation-executor';
+import type { ExecutionResult } from '../../src/automations/outcome';
 import type { ScheduleClock } from '../../src/automations/schedule-runner';
 import { AutomationService, type AutomationServiceDeps } from '../../src/automations/service';
+import { AutomationTargets, type AutomationTargetsDeps } from '../../src/automations/targets';
 import { createAutomationStore } from '../../src/db/automation-store';
 import { runMigrations } from '../../src/db/migrations';
 import { MIGRATIONS } from '../../src/db/migrations/index';
+import { createThreadOpsStore } from '../../src/db/thread-ops-store';
+import { createTurnStore } from '../../src/db/turn-store';
 
 export const NOW = Date.UTC(2026, 0, 20, 12, 0);
+
+/** What a rule in `PROJECT` gets by default, with some parts changed. */
+export function target(
+  patch: Partial<AutomationTarget> = {},
+  trigger: AutomationRuleDraft['trigger'] = SCHEDULE,
+): AutomationTarget {
+  const usual = defaultAutomationTarget(trigger, 'p1');
+  const { projectScope } = usual;
+  return {
+    ...usual,
+    ...(projectScope.type === 'pinned' ? { projectScope: pinned() } : {}),
+    ...patch,
+  };
+}
+export const pinned = (projectId = 'p1') =>
+  ({
+    type: 'pinned',
+    projectId,
+    ...(projectId === 'p1' ? { projectNameSnapshot: 'Usagii' } : {}),
+  }) as const;
+
+const SCHEDULE: AutomationRuleDraft['trigger'] = {
+  kind: 'schedule',
+  timezone: 'UTC',
+  schedule: { type: 'interval', every: 1, unit: 'hours' },
+};
 
 export function draft(patch: Partial<AutomationRuleDraft> = {}): AutomationRuleDraft {
   return {
     name: 'Nightly check',
     enabled: true,
-    projectId: null,
-    trigger: {
-      kind: 'schedule',
-      timezone: 'UTC',
-      schedule: { type: 'interval', every: 1, unit: 'hours' },
-    },
+    target: target({}, patch.trigger),
+    trigger: SCHEDULE,
     conditions: { matchMode: 'all', predicates: [] },
-    action: {
-      type: 'prompt',
-      prompt: 'Look around.',
-      executionMode: 'new_thread',
-      sandboxPolicy: 'read-only',
-    },
+    action: { type: 'prompt', prompt: 'Look around.' },
     concurrencyPolicy: 'skip',
     ...patch,
   };
 }
+
+export const OWNER = 'owner';
+export const MOMO = {
+  ...newAgent('momo', 'Momo'),
+  model: { harnessId: 'claude-code', providerId: null, modelId: 'opus', effort: 'high' },
+} as const;
 
 function fakeClock(start = NOW) {
   let now = start;
@@ -78,7 +113,10 @@ export const PROJECT: ProjectRecord = {
 };
 
 /** The real service and store, with a clock that only moves when told and runs that end when told. */
-export function setup(patch: Partial<AutomationServiceDeps> = {}) {
+export function setup(
+  patch: Partial<AutomationServiceDeps> = {},
+  places: Partial<AutomationTargetsDeps> = {},
+) {
   const time = fakeClock();
   const db = new Database(':memory:');
   runMigrations(db, MIGRATIONS);
@@ -86,11 +124,35 @@ export function setup(patch: Partial<AutomationServiceDeps> = {}) {
   const started: (ExecutionInput & { finish(result?: Partial<ExecutionResult>): void })[] = [];
   const events: AutomationRun[] = [];
   let paused = false;
+  const worker = {
+    automationOp: async <T>(method: string, input?: unknown) =>
+      (store as unknown as Record<string, (input: unknown) => T>)[method]?.(input) as T,
+  };
+  const targets = new AutomationTargets({
+    worker,
+    principalId: OWNER,
+    projects: async () => [PROJECT],
+    agents: async () => ({ defaultId: 'builder', agents: [...BUILTIN_AGENTS, MOMO] }),
+    projectAgents: async () => null,
+    lastSettings: async () => null,
+    defaultHarnessId: () => 'codex',
+    ...places,
+  });
+  const turns = createTurnStore(db, time.clock.now);
+  const threads = createThreadOpsStore(db, time.clock.now);
+  /** A session in the database; returns its id. */
+  const session = async (title: string, side = false) =>
+    (
+      await turns.createThread({
+        principalId: OWNER,
+        title,
+        commandId: crypto.randomUUID(),
+        ...(side ? { side: { parentThreadId: null } } : {}),
+      })
+    ).threadId;
   const deps: AutomationServiceDeps = {
-    worker: {
-      automationOp: async <T>(method: string, input?: unknown) =>
-        (store as unknown as Record<string, (input: unknown) => T>)[method]?.(input) as T,
-    },
+    worker,
+    snapshot: (rule) => targets.snapshot(rule),
     clock: time.clock,
     executor: {
       execute: (input) =>
@@ -123,5 +185,5 @@ export function setup(patch: Partial<AutomationServiceDeps> = {}) {
     await service.start();
     return service;
   };
-  return { time, store, started, events, boot };
+  return { time, db, store, worker, targets, threads, session, started, events, boot };
 }
