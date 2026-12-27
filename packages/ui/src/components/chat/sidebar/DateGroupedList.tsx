@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
-import { type DateBucket, groupByDate } from './sidebar-dates';
+import { type DateBucket, groupByDate, msUntilNextDay } from './sidebar-dates';
 
 export interface DateGroupedListProps {
   /** The sessions to show, already filtered and sorted the way the pane's Sort by asks. */
@@ -23,9 +23,30 @@ export interface DateGroupedListProps {
  */
 export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const groups = createMemo(() =>
-    groupByDate(props.threads, (props.now ?? Date.now)(), props.oldestFirst),
+  const now = createMemo(() => props.now ?? Date.now);
+  // Counts up when the day may have changed: at midnight, and on return to a window that slept through it.
+  const [dayCheck, setDayCheck] = createSignal(0);
+  createEffect(
+    () => ({ check: dayCheck(), clock: now() }),
+    ({ clock }) => {
+      const recheck = (): void => {
+        setDayCheck((count) => count + 1);
+      };
+      const onVisibilityChange = (): void => {
+        if (document.visibilityState === 'visible') recheck();
+      };
+      const timer = setTimeout(recheck, msUntilNextDay(clock()));
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      };
+    },
   );
+  const groups = createMemo(() => {
+    dayCheck();
+    return groupByDate(props.threads, now()(), props.oldestFirst);
+  });
   const label = (bucket: DateBucket): string => {
     switch (bucket.kind) {
       case 'today':

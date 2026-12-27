@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LaunchResolution } from '../acp/registry';
@@ -20,7 +20,8 @@ import {
  *   containing only Usagii's turn-scoped relay/bridge entries (never user secrets), translates the
  *   path to `/mnt/<drive>/...` when `launch.wsl` is set, appends `[flag, path]` to `launch.args`,
  *   and returns `mcpServers: []` for the ACP wire so upgraded harnesses never double-mount relays.
- * - `cleanup()` is idempotent and swallows missing-file errors.
+ * - `cleanup()` is idempotent and swallows missing-file errors. Files a crash left behind are removed by the
+ *   first write a day or more later.
  * @consumers `DurableChatService`, `AcpAdapter` (`formatAcpMcpServer`), `packages/engine/test/mcp-config-file.test.ts`
  */
 export interface MaterializedMcpConfig {
@@ -68,6 +69,21 @@ function toHarnessPath(filePath: string, inWsl: boolean): string {
     : slashes;
 }
 
+const LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Removes config files whose turn never cleaned up (the engine crashed); a running turn's file is newer. */
+function removeLeftovers(dir: string): void {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!/^mcp-[0-9a-f-]{36}\.json$/.test(name)) continue;
+      const path = join(dir, name);
+      if (Date.now() - statSync(path).mtimeMs > LEFTOVER_AGE_MS) rmSync(path, { force: true });
+    }
+  } catch {
+    // Best effort: the next turn tries again.
+  }
+}
+
 export function materializeTurnMcpConfigFile(input: {
   readonly launch: LaunchResolution;
   readonly servers: readonly AcpMcpServerEntry[] | undefined;
@@ -86,6 +102,7 @@ export function materializeTurnMcpConfigFile(input: {
 
   const dir = input.folder ?? join(tmpdir(), 'usagii-mcp-config');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  removeLeftovers(dir);
   const filePath = join(dir, `mcp-${randomUUID()}.json`);
   const mcpServers: Record<string, Record<string, unknown>> = {};
   for (const server of servers) {

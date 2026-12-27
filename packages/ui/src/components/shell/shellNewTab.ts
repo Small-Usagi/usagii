@@ -68,6 +68,8 @@ export function replaceNewTab(
     deps.setActivePaneId(paneId);
     return;
   }
+  // Before the pane shows Browser: a Browser pane without tabs opens the homepage by itself.
+  if (kind === 'preview' && url) deps.openBrowserTab(paneId, url);
   if (deps.isPrimaryPane(paneId)) {
     if (tabId === deps.primaryRootTabId()) {
       deps.openSplit(kind as SplitPanelId);
@@ -87,9 +89,6 @@ export function replaceNewTab(
     );
   }
   deps.setActivePaneId(paneId);
-  if (kind === 'preview' && url) {
-    deps.openBrowserTab(paneId, url);
-  }
 }
 
 /** Layout hooks required to spawn or reuse a tab inside a right split pane. */

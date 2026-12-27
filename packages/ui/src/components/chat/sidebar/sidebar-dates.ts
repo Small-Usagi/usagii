@@ -23,6 +23,13 @@ export function calendarDaysAgo(then: number, now: number): number {
   return Math.max(0, Math.round((startOfDay(now) - startOfDay(then)) / DAY_MS));
 }
 
+/** Milliseconds from `now` to the next local midnight, when every session's date group can change. */
+export function msUntilNextDay(now: number): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime() - now;
+}
+
 export function dateBucket(then: number, now: number): DateBucket {
   const days = calendarDaysAgo(then, now);
   if (days === 0) return { kind: 'today' };

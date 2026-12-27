@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BUILTIN_HARNESS_MANIFESTS, harnessSupportsMcpTools } from '@usagii/shared';
@@ -56,6 +56,24 @@ describe('materializeTurnMcpConfigFile', () => {
     expect(result.filePath).toBeNull();
     expect(result.launch).toBe(launch);
     expect(result.mcpServers).toEqual([]);
+  });
+
+  test('removes files a crash left behind, but not a recent one or other settings', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'usagii-mcp-cfg-test-'));
+    try {
+      const old = join(folder, 'mcp-00000000-0000-0000-0000-000000000001.json');
+      const recent = join(folder, 'mcp-00000000-0000-0000-0000-000000000002.json');
+      const other = join(folder, 'endpoint.json');
+      for (const path of [old, recent, other]) writeFileSync(path, '{}');
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      utimesSync(old, twoDaysAgo, twoDaysAgo);
+      utimesSync(other, twoDaysAgo, twoDaysAgo);
+      const servers = [{ name: 'a', command: 'engine', args: [] }];
+      materializeTurnMcpConfigFile({ launch: fakeLaunch('auggie'), servers, folder }).cleanup();
+      expect([old, recent, other].map((path) => existsSync(path))).toEqual([false, true, true]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   test('writes turn-scoped JSON config for auggie, appends --mcp-config, clears wire servers, and cleans up', () => {

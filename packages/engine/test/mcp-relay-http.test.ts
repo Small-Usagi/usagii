@@ -122,6 +122,48 @@ describe('createMcpRelayHttpServer', () => {
       await server.close();
     }
   });
+
+  test('a call that waits starts an SSE response before the reply, and stays JSON without SSE support', async () => {
+    const waiting: Array<() => void> = [];
+    const server = await createMcpRelayHttpServer({
+      getSession: () => ({
+        handle(line, send) {
+          const { id } = JSON.parse(line) as { id: number };
+          waiting.push(() => send({ jsonrpc: '2.0', id, result: { ok: true } }));
+        },
+        end() {},
+      }),
+      endSession: () => {},
+      streamAfterMs: 10,
+      keepAliveMs: 10,
+    });
+    const call = (accept: string) =>
+      fetch(server.url, {
+        method: 'POST',
+        headers: { authorization: 'Bearer t', accept },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call' }),
+      });
+    try {
+      // The response starts while the call still waits, so this resolves before the reply is sent.
+      const streamed = await call('application/json, text/event-stream');
+      expect(streamed.headers.get('content-type')).toContain('text/event-stream');
+      await Bun.sleep(40);
+      waiting.shift()?.();
+      const body = await streamed.text();
+      expect(body.match(/: waiting/g)?.length).toBeGreaterThan(1);
+      expect(body).toEndWith(
+        'event: message\ndata: {"jsonrpc":"2.0","id":7,"result":{"ok":true}}\n\n',
+      );
+
+      const plain = call('application/json');
+      while (waiting.length === 0) await Bun.sleep(5);
+      await Bun.sleep(30);
+      waiting.shift()?.();
+      expect(await (await plain).json()).toEqual({ jsonrpc: '2.0', id: 7, result: { ok: true } });
+    } finally {
+      await server.close();
+    }
+  });
 });
 
 describe('McpRelayServer loopback HTTP integration & ACP wire formatting', () => {
