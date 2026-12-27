@@ -16,6 +16,7 @@ import {
 } from '@usagii/shared';
 import { isOpaqueRef } from '../attachments/source';
 import { literalTerm, pretokenize } from '../search/tokenize';
+import { LAST_REPLY_SQL, lastReplyField } from '../threads/reply-preview';
 import { DbError } from './errors';
 import { isCanonicalCursor } from './event-journal';
 import { hasEventMetadataColumns } from './event-metadata';
@@ -502,16 +503,12 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       const activeFilter = filter ? parseFilterValue(filter) : this.getFilter();
       const offset = cursor !== null && isCanonicalCursor(cursor) ? Number(cursor) : 0;
       const safeLimit = Math.max(1, Math.min(limit, 128));
-
-      let filterClause = '1 = 1';
-      if (activeFilter === 'active') {
-        filterClause = 'tf.archived_at IS NULL';
-      } else if (activeFilter === 'archived') {
-        filterClause = 'tf.archived_at IS NOT NULL';
-      } else if (activeFilter === 'pinned') {
-        filterClause = 'tf.pinned_rank IS NOT NULL AND tf.archived_at IS NULL';
-      }
-
+      const filterClause = {
+        active: 'tf.archived_at IS NULL',
+        archived: 'tf.archived_at IS NOT NULL',
+        pinned: 'tf.pinned_rank IS NOT NULL AND tf.archived_at IS NULL',
+        all: '1 = 1',
+      }[activeFilter];
       const rows = db
         .query<
           {
@@ -523,13 +520,15 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             created_seq: number;
             active_turn_id: string | null;
             subagent_count: number;
+            last_reply: string | null;
           },
           [string, number, number]
         >(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
                   t.rowid AS created_seq,
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
-                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count
+                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count,
+                  ${LAST_REPLY_SQL} AS last_reply
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
            WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND t.kind = 'session' AND ${filterClause}
@@ -550,6 +549,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           createdSeq: r.created_seq,
           activeTurnId: r.active_turn_id,
           ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
+          ...lastReplyField(r.last_reply),
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };

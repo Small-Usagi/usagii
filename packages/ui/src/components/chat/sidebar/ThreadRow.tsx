@@ -200,10 +200,15 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   </span>
                 )}
               </Show>
-              {/* By date rows keep a third line, so every row there is the same height. */}
+              {/* By date rows always have a third line: with no branch, the last reply's start. */}
               <Show when={props.project && !props.branch}>
-                <span class="ura-thread-row-meta" aria-hidden="true">
-                  {' '}
+                <span
+                  class="ura-thread-row-meta ura-thread-row-preview"
+                  data-empty={props.item.lastReply ? undefined : 'true'}
+                >
+                  <span class="truncate">
+                    {props.item.lastReply ?? t('chat.threads.noReplyYet')}
+                  </span>
                 </span>
               </Show>
             </span>

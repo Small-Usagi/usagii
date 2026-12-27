@@ -1,0 +1,53 @@
+/**
+ * The start of a session's last reply, as one short line for the sessions list.
+ *
+ * `LAST_REPLY_SQL` is a correlated subquery for `thread.list`: the text of the first 40 `text.range`
+ * rows (streamed pieces, in order) of the newest turn that has reply text (`t` is the listed
+ * thread). `replyPreview` turns that into plain words: Markdown marks and code blocks are dropped,
+ * white space is folded, and the result is cut to `REPLY_PREVIEW_CHARS` characters.
+ */
+
+/** Longest preview, in characters (the row cuts it further to fit). */
+export const REPLY_PREVIEW_CHARS = 140;
+
+export const LAST_REPLY_SQL = `(SELECT group_concat(json_extract(r.payload_json, '$.text'), '')
+   FROM (SELECT e.payload_json FROM event_log e
+     WHERE e.thread_id = t.thread_id AND e.kind = 'text.range' AND e.turn_id = (
+       SELECT l.turn_id FROM event_log l
+        WHERE l.thread_id = t.thread_id AND l.kind = 'text.range'
+        ORDER BY l.seq DESC LIMIT 1)
+     ORDER BY e.seq ASC LIMIT 40) r)`;
+
+/** Markdown to plain words: no code blocks, links keep their words, marks and headings go. */
+export function plainReplyText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>\n]+>/g, ' ')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/(^|\s)[*_](\S)/g, '$1$2')
+    .replace(/(\S)[*_](?=\s|$|[.,;:!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The preview from the reply's text, or null when it holds no words. */
+export function replyPreview(text: string | null): string | null {
+  if (!text) return null;
+  const plain = plainReplyText(text);
+  if (!plain) return null;
+  const chars = Array.from(plain);
+  if (chars.length <= REPLY_PREVIEW_CHARS) return plain;
+  return `${chars
+    .slice(0, REPLY_PREVIEW_CHARS - 1)
+    .join('')
+    .trimEnd()}…`;
+}
+
+/** `{ lastReply }` for a `thread.list` item, or nothing when the reply has no words. */
+export function lastReplyField(text: string | null): { lastReply?: string } {
+  const lastReply = replyPreview(text);
+  return lastReply ? { lastReply } : {};
+}

@@ -46,10 +46,10 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
           >
             <span class="truncate">{props.title}</span>
           </span>
-          {/* By date rows keep a third line, so every row there is the same height. */}
+          {/* By date rows always have a third line: a draft says it isn't sent yet. */}
           <Show when={props.project}>
-            <span class="ura-thread-row-meta" aria-hidden="true">
-              {' '}
+            <span class="ura-thread-row-meta ura-thread-row-preview" data-empty="true">
+              <span class="truncate">{t('chat.threads.draftNotSent')}</span>
             </span>
           </Show>
         </span>{' '}

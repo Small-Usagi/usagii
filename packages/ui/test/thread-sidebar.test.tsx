@@ -52,7 +52,11 @@ function makeSessions(archived: readonly string[] = [], savedFilter = 'active') 
       thread('t-wt', 'Worktree session'),
       thread('t-main', 'Main folder session'),
       thread('t-loose', 'Loose session'),
-    ].map((item) => ({ ...item, archived: archived.includes(item.threadId) })),
+    ].map((item) => ({
+      ...item,
+      archived: archived.includes(item.threadId),
+      ...(item.threadId === 't-loose' ? { lastReply: 'The fix is in parser.ts now.' } : {}),
+    })),
   );
   const [active, setActive] = createSyncedSignal<string | null>(null);
   const session = {
@@ -1242,11 +1246,13 @@ describe('ThreadSidebar By date view', () => {
     expect(row.querySelector('.ura-thread-row-project')?.textContent).toBe('app');
     expect(row.getAttribute('data-three-line')).toBe('true');
     expect(row.hasAttribute('data-sb-drag')).toBe(false);
-    // A session in no project shows the Workspace's name, and keeps three lines with no branch.
+    // A session in no project shows the Workspace's name, and with no branch its last reply.
     const loose = rowOf(view.container, 'Loose session');
     expect(loose.querySelector('.ura-thread-row-project')?.textContent).toBe('Chat');
     expect(loose.getAttribute('data-three-line')).toBe('true');
-    expect(loose.querySelectorAll('.ura-thread-row-meta').length).toBe(1);
+    const preview = loose.querySelector('.ura-thread-row-preview');
+    expect(preview?.textContent).toBe('The fix is in parser.ts now.');
+    expect(preview?.hasAttribute('data-empty')).toBe(false);
   });
 
   test('groups keep their All projects block, with their own date headings inside', () => {

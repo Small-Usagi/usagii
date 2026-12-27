@@ -670,6 +670,11 @@ aside[data-dragging] * {
   color: var(--ura-fg-muted);
 }
 
+/* By date: the last reply's start under the title; italic when there is none yet. */
+.ura-thread-row-preview[data-empty="true"] {
+  font-style: italic;
+}
+
 .ura-thread-row-trail {
   display: inline-flex;
   align-items: center;
