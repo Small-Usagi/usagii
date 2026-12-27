@@ -43,6 +43,8 @@ import {
 import { ProfileSessionContext } from '../../lib/profile-session';
 import { type SubagentPromptPort, sendSubagentPrompt } from '../../lib/subagent-prompt';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
+import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import type { CommitGraphItem } from '../../primitives/display';
 import {
@@ -52,9 +54,7 @@ import {
   Copy,
   Ellipsis,
   History,
-  Info,
   RefreshCw,
-  Settings,
   Split,
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
@@ -104,7 +104,6 @@ export interface TimelineProps {
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
   /** The summary the side panel shows, to mark its Summary button. */
   readonly activeCompactionSummary?: CompactionSummaryTarget | null;
-  readonly onOpenSettings?: () => void;
   readonly inlineBlocks?: InlineBlockRegistry;
   readonly followStreaming?: boolean;
   readonly collapseLongUserMessages?: boolean;
@@ -530,10 +529,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
       refs: c.refs,
     })),
   );
-
-  const handleCopyError = (turnId: string, message: string): void => {
-    copyFeedback.copy(`error:${turnId}`, message);
-  };
 
   const handleCopy = (turn: HydratedTurn, text: string): void => {
     copyFeedback.copy(`reply:${turn.turnId}`, text);
@@ -973,99 +968,25 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                       !replyText().trim())
                                   }
                                 >
-                                  {(() => {
-                                    const errorText = () =>
+                                  <InlineAlert
+                                    message={
                                       currentTurn.errorMessage ??
-                                      'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.';
-                                    const isCopied = () =>
-                                      copyFeedback.copiedKey() === `error:${currentTurn.turnId}`;
-                                    return (
-                                      <div class="ura-chat-turn-error" role="alert">
-                                        <div class="ura-chat-turn-error-header">
-                                          <div class="ura-chat-turn-error-title-group">
-                                            <span
-                                              class="ura-chat-turn-error-icon"
-                                              aria-hidden="true"
-                                            >
-                                              <Info class="w-4 h-4 stroke-icon" />
-                                            </span>
-                                            <span class="ura-chat-turn-error-title">
-                                              {currentTurn.status === 'stopped'
-                                                ? t('chat.timeline.error.stopped')
-                                                : t('chat.timeline.error.request')}
-                                            </span>
-                                          </div>
-                                          <button
-                                            type="button"
-                                            class="ura-chat-turn-error-copy"
-                                            aria-label={t('chat.timeline.error.copy')}
-                                            onClick={() => {
-                                              handleCopyError(currentTurn.turnId, errorText());
-                                            }}
-                                          >
-                                            <Show
-                                              when={isCopied()}
-                                              fallback={
-                                                <Copy
-                                                  class="w-3 h-3 stroke-icon shrink-0"
-                                                  aria-hidden="true"
-                                                />
-                                              }
-                                            >
-                                              <Check
-                                                class="w-3 h-3 stroke-icon shrink-0"
-                                                aria-hidden="true"
-                                              />
-                                            </Show>
-                                            <span>
-                                              {isCopied()
-                                                ? t('chat.timeline.copied')
-                                                : t('genui.copy')}
-                                            </span>
-                                          </button>
-                                        </div>
-                                        <p class="ura-chat-turn-error-message">{errorText()}</p>
-                                        <Show
-                                          when={
-                                            currentTurn.status === 'stopped' || props.onOpenSettings
-                                          }
+                                      'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.'
+                                    }
+                                    action={
+                                      currentTurn.status === 'stopped' ? (
+                                        <PillButton
+                                          size="xs"
+                                          variant="ghost"
+                                          onClick={() => {
+                                            void props.session.retryTurn(currentTurn.turnId);
+                                          }}
                                         >
-                                          <div class="ura-chat-turn-error-actions">
-                                            <Show when={props.onOpenSettings}>
-                                              {(openSettings) => (
-                                                <button
-                                                  type="button"
-                                                  class="ura-chat-turn-error-action"
-                                                  onClick={() => openSettings()()}
-                                                >
-                                                  <Settings
-                                                    class="ura-chat-action-icon shrink-0"
-                                                    aria-hidden="true"
-                                                  />
-                                                  <span>{t('chat.timeline.error.settings')}</span>
-                                                </button>
-                                              )}
-                                            </Show>
-                                            <Show when={currentTurn.status === 'stopped'}>
-                                              <button
-                                                type="button"
-                                                class="ura-chat-turn-error-retry"
-                                                onClick={() => {
-                                                  void props.session.retryTurn(currentTurn.turnId);
-                                                }}
-                                              >
-                                                <RefreshCw
-                                                  class="ura-chat-action-icon shrink-0"
-                                                  aria-hidden="true"
-                                                />
-                                                <span>{t('chat.timeline.retry')}</span>
-                                              </button>
-                                            </Show>
-                                          </div>
-                                        </Show>
-                                      </div>
-                                    );
-                                  })()}
+                                          {t('chat.timeline.error.retry')}
+                                        </PillButton>
+                                      ) : undefined
+                                    }
+                                  />
                                 </Show>
 
                                 <footer class="ura-chat-footer">

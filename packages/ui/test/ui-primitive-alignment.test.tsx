@@ -371,7 +371,12 @@ describe('UI Primitive & Registry Alignment', () => {
         />
       </PrimitiveI18nProvider>
     ));
-    expect(errView.getByRole('alert').textContent).toContain('API key expired or invalid');
+    const alert = errView.getByRole('alert');
+    expect(alert.classList.contains('ura-inline-alert')).toBe(true);
+    expect(alert.textContent).toContain('API key expired or invalid');
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(within(alert).queryByRole('button', { name: 'Copy error message' })).toBeNull();
+    expect(within(alert).queryByRole('button', { name: 'Settings' })).toBeNull();
   });
 
   test('RightSplitHost mounts InspectorContent and FileExplorerPane at MAX_RIGHT_PANES and shares PaneTabBar with BottomDrawerHost', async () => {
