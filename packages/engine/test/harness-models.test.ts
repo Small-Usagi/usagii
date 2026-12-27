@@ -203,3 +203,16 @@ test('adds what each model can do, matched by id or by name', async () => {
   expect((await again.lookUp('anthropic'))('opus', 'Opus 5.6')?.contextWindow).toBe('1M');
   expect(requests).toHaveLength(2);
 });
+
+test('a signed-out Jouzu lists no models, and is asked again at the next check', async () => {
+  const { models, asked, changed } = setup(newRoot(), () => ({
+    current: 'unknown/unknown',
+    choices: [{ value: 'unknown/unknown', name: 'unknown' }],
+  }));
+  for (let check = 0; check < 2; check += 1) {
+    models.refresh();
+    await models.settled();
+  }
+  expect(asked).toHaveLength(2);
+  expect(changed).toEqual([]);
+});

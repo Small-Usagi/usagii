@@ -20,6 +20,8 @@
  * - pi-acp (`pi`) `session/request_permission`: extension `select` (options all `choice-<n>`) or
  *   `confirm` (`yes`/`no` on a `pi-ui-*` call with `rawInput.method: 'confirm'`) -> `selected`
  *   optionId / `cancelled`.
+ * - Jouzu (`jouzu`) `session/request_permission` on an `extension-*` call: `select` (options all `option-<n>`) or
+ *   `confirm` (`allow`/`reject`) -> the same. Its tools never ask, so nothing else arrives this way.
  * @consumers `AcpAdapter.handleClientCallback`, `packages/engine/test/genui-harness-bridge.test.ts`
  */
 /** Structural elicitation response (`AcpElicitationResponse` / `ElicitationResponseShape`). */
@@ -328,12 +330,20 @@ export function formatQwenReply(request: QwenQuestionRequest, answers: NativeAns
   return { outcome: { outcome: 'selected', optionId: request.submitOptionId }, answers: out };
 }
 
-// ---------------------------------------------------------------- pi-acp (`pi`)
+// ---------------------------------------------------------------- extensions of Pi and Jouzu
 
 const PI_CHOICE_OPTION_ID = /^choice-\d+$/;
 const PI_UI_TOOL_CALL_ID = /^pi-ui-/;
+const JOUZU_CHOICE_OPTION_ID = /^option-\d+$/;
+const JOUZU_UI_TOOL_CALL_ID = /^extension-/;
 
-export interface PiQuestionRequest {
+type PermissionCall = Readonly<Record<string, unknown>>;
+
+/** `expected` is sorted. */
+const sameIds = (ids: readonly string[], expected: readonly string[]): boolean =>
+  ids.length === expected.length && [...ids].sort().every((id, i) => id === expected[i]);
+
+export interface ExtensionQuestionRequest {
   readonly message: string;
   readonly question: NativeQuestion;
 }
@@ -342,32 +352,48 @@ export interface PiQuestionRequest {
  * pi-acp (svkozak/pi-acp `src/acp/session.ts`) extension UI over `session/request_permission`:
  * `select` => options all `choice-<n>` on a `pi-ui-*` tool call whose `rawInput.method` is
  * `select`; `confirm` => exactly `yes`/`no` on a `pi-ui-*` tool call whose `rawInput.method` is
- * `confirm`. Anything else (real tool permissions, mixed ids, a non-`pi-ui-` call) => null.
- * Question text = tool-call title plus `rawInput.message`.
+ * `confirm`. Anything else (real tool permissions, mixed ids, a non-`pi-ui-` call) is no question.
  */
-export function parsePiQuestion(
+function isPiQuestion(call: PermissionCall, ids: readonly string[]): boolean {
+  if (typeof call.toolCallId !== 'string' || !PI_UI_TOOL_CALL_ID.test(call.toolCallId))
+    return false;
+  const method = isRecord(call.rawInput) ? call.rawInput.method : undefined;
+  if (method === 'select') return ids.every((id) => PI_CHOICE_OPTION_ID.test(id));
+  return method === 'confirm' && sameIds(ids, ['no', 'yes']);
+}
+
+/**
+ * Jouzu (`packages/cli/src/acp-session.ts`, 0.3.1) sends its extensions' dialogs, such as the consent for desktop
+ * control, on an `extension-*` call of kind `other`. As an ordinary permission a chat with full access would answer
+ * them by itself, with the first option that allows something.
+ */
+function isJouzuQuestion(call: PermissionCall, ids: readonly string[]): boolean {
+  if (typeof call.toolCallId !== 'string' || !JOUZU_UI_TOOL_CALL_ID.test(call.toolCallId)) {
+    return false;
+  }
+  if (call.kind !== 'other') return false;
+  return ids.every((id) => JOUZU_CHOICE_OPTION_ID.test(id)) || sameIds(ids, ['allow', 'reject']);
+}
+
+const EXTENSION_QUESTIONS: ReadonlyMap<string, typeof isPiQuestion> = new Map([
+  ['pi', isPiQuestion],
+  ['jouzu', isJouzuQuestion],
+]);
+
+/**
+ * A question of an extension in Pi or Jouzu, or null for any other harness and for a real tool permission. Question
+ * text = tool-call title plus `rawInput.message`.
+ */
+export function parseExtensionQuestion(
+  harnessId: string,
   toolCall: unknown,
   options: readonly PermissionOptionLike[],
   title: string,
-): PiQuestionRequest | null {
-  if (options.length === 0) return null;
-  const call = isRecord(toolCall) ? toolCall : {};
-  const rawInput = isRecord(call.rawInput) ? call.rawInput : {};
-  const isPiUiCall =
-    typeof call.toolCallId === 'string' && PI_UI_TOOL_CALL_ID.test(call.toolCallId);
-  const isSelect =
-    isPiUiCall &&
-    rawInput.method === 'select' &&
-    options.every((o) => PI_CHOICE_OPTION_ID.test(o.optionId));
-  const ids = options.map((o) => o.optionId).sort();
-  const isConfirm =
-    isPiUiCall &&
-    rawInput.method === 'confirm' &&
-    ids.length === 2 &&
-    ids[0] === 'no' &&
-    ids[1] === 'yes';
-  if (!isSelect && !isConfirm) return null;
-  const detail = str(rawInput.message);
+): ExtensionQuestionRequest | null {
+  const call: PermissionCall = isRecord(toolCall) ? toolCall : {};
+  const ids = options.map((o) => o.optionId);
+  if (ids.length === 0 || !EXTENSION_QUESTIONS.get(harnessId)?.(call, ids)) return null;
+  const detail = isRecord(call.rawInput) ? str(call.rawInput.message) : undefined;
   const message = detail && detail !== title ? `${title}\n\n${detail}` : title;
   return {
     message,
@@ -380,7 +406,10 @@ export function parsePiQuestion(
   };
 }
 
-export function formatPiReply(request: PiQuestionRequest, answers: NativeAnswers): unknown {
+export function formatExtensionReply(
+  request: ExtensionQuestionRequest,
+  answers: NativeAnswers,
+): unknown {
   const picked = answers.kind === 'answered' ? answers.answers[0]?.values[0] : undefined;
   return picked !== undefined && request.question.options.some((o) => o.value === picked)
     ? { outcome: { outcome: 'selected', optionId: picked } }

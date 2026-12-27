@@ -176,4 +176,20 @@ describe('dynamic probed mcpTools capability resolution', () => {
       ),
     ).toBe(true);
   });
+
+  test('jouzu defaults to mcpTools: false and upgrades dynamically when initialize advertises mcpCapabilities', () => {
+    const registry = new HarnessRegistry();
+    expect(harnessSupportsMcpTools(registryManifest(registry, 'jouzu'))).toBe(false);
+
+    const probed = resolveProbedMcpTools(
+      manifestOf('jouzu'),
+      { version: '0.4.0', agentName: 'jouzu', mcpCapabilities: { http: true } },
+      '0.4.0',
+    );
+    expect(probed).toBe(true);
+    registry.setProbedCapabilities('jouzu', { mcpTools: probed, mcpHttp: true });
+    const upgraded = registryManifest(registry, 'jouzu');
+    expect(harnessSupportsMcpTools(upgraded)).toBe(true);
+    expect(upgraded.capabilities.mcpHttp).toBe(true);
+  });
 });

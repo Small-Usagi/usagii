@@ -13,7 +13,7 @@ import { Composer, type ComposerModelSource } from '../components/chat/Composer'
 import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
-import { WhereYouLeftOffBanner } from '../features/chat/WhereYouLeftOffBanner';
+import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
@@ -395,20 +395,22 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewBaseUrl={props.mockPreviewBaseUrl}
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
+            tail={
+              <Show when={props.recap}>
+                {(store) => (
+                  <WhereYouLeftOffMarker
+                    recap={store().recap()}
+                    onResume={(prompt) => {
+                      fillComposer(prompt);
+                      store().hide();
+                    }}
+                    onReviewDiff={props.onOpenGit}
+                    onDismiss={() => store().dismiss()}
+                  />
+                )}
+              </Show>
+            }
           />
-        </Show>
-        <Show when={props.recap}>
-          {(store) => (
-            <WhereYouLeftOffBanner
-              recap={store().recap()}
-              onResume={(prompt) => {
-                fillComposer(prompt);
-                store().hide();
-              }}
-              onReviewDiff={props.onOpenGit}
-              onDismiss={() => store().dismiss()}
-            />
-          )}
         </Show>
         <div class="relative" data-chat-composer-slot="true">
           <Composer

@@ -8,6 +8,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### New
 
 - **See long-running commands.** Commands an agent runs for more than 10 seconds show in the chat's title bar, with their latest output and a Stop button.
+- **Jouzu.** Install and chat with Shisa AI's coding agent. It never asks before it acts, so it needs full access.
+- **Nine more providers.** Add a key for Shisa AI, NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy or
+  Entrim.
+- **Every provider has its logo.** Token Harbor, OpenKodo and Experiential Labs no longer show a plug.
 
 ### Better
 
@@ -15,6 +19,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Fewer repeated approvals.** Starting a subagent, a question from the agent and reading a file ask at most once.
 - **Errors where you type.** A message that could not be sent says why on the composer, with a button to dismiss it.
 - **Chat settings together.** Chat width and chat text size moved from Appearance to General.
+- **Where you left off, in the chat.** The recap is now a line after the last message, with how long ago it was, the next step and your changed files.
 
 ## 0.1.0-beta.2 - 2026-12-26
 

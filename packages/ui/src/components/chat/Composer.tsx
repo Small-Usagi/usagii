@@ -1643,6 +1643,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             </div>
             <ComposerContextMeter
               session={props.session}
+              modelContextWindow={() => currentModel()?.contextWindow}
               {...(props.contextSession ? { contextSession: props.contextSession } : {})}
               draftChars={() =>
                 draft().parts.reduce(

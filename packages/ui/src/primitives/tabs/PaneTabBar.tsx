@@ -76,7 +76,7 @@ const ACTION_ICON_BTN_CLASS =
  *   the top-left corner (`border-left: 0`, `15px` top-left / `10px` top-right, right-foot `10px × 10px` radial-gradient
  *   scoop only when active); subsequent tabs use `10px` concentric top corners (`16px - 6px`) and both `10px × 10px`
  *   outward bottom scoops when active, filling `--ura-tab-active-bg` (default `--ura-bg-canvas`, `--ura-bg-surface`
- *   in bottom drawer).
+ *   in drawer and browser strip). Fill only: no tab, bar or foot-curve hairline, so no two lines must join.
  * - The positioned tablist uses FLIP motion for tab insertion, removal, and reorder. Tabs are keyed by `id`, so a host
  *   rebuilding tab item objects (select, resize, relabel) keeps every tab node and never replays the enter animation.
  * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.

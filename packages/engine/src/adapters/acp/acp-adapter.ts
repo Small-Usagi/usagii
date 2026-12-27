@@ -58,16 +58,16 @@ import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './c
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
+  formatExtensionReply,
   formatGrokReply,
-  formatPiReply,
   formatQwenReply,
   GROK_ASK_USER_QUESTION_METHODS,
   GROK_MCP_ELICIT_METHOD,
   type NativeAnswers,
   type NativeQuestion,
   parseCursorAskQuestion,
+  parseExtensionQuestion,
   parseGrokAskUserQuestion,
-  parsePiQuestion,
   parseQwenUserQuestion,
   questionsToElicitation,
   readNativeAnswers,
@@ -1084,6 +1084,7 @@ export class AcpAdapter implements AdapterContract {
     const effort = this.options.launch.manifest.sessionConfig?.effort;
     // What the agent last said it offers; every change answers with the whole list.
     let offered = this.openedConfig;
+    if (this.options.dialect.isSignedOut?.(offered)) throw new AcpAuthRequiredError();
     for (const entry of this.options.launch.sessionConfig ?? []) {
       if (this.stopRequested) return;
       const value =
@@ -1546,8 +1547,8 @@ export class AcpAdapter implements AdapterContract {
       const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
-      // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; pi-acp
-      // `choice-<n>` select / `pi-ui-*` confirm), so real tool permissions keep the approval path.
+      // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; an extension's
+      // question in Pi or Jouzu), so real tool permissions keep the approval path.
       const permissionOptions = parsed.data.options ?? [];
       if (
         (this.options.onElicitation || this.options.denyNativeQuestions) &&
@@ -1562,14 +1563,13 @@ export class AcpAdapter implements AdapterContract {
           return formatQwenReply(qwen, answers);
         }
       }
-      if ((this.options.onElicitation || this.options.denyNativeQuestions) && harnessId === 'pi') {
-        const pi = parsePiQuestion(parsed.data.toolCall, permissionOptions, title);
-        if (pi) {
-          if (this.options.denyNativeQuestions) {
-            return { outcome: { outcome: 'cancelled' } };
-          }
-          const answers = await this.askNativeQuestions(pi.message, [pi.question], params, signal);
-          return formatPiReply(pi, answers);
+      if (this.options.onElicitation || this.options.denyNativeQuestions) {
+        const { toolCall } = parsed.data;
+        const ui = parseExtensionQuestion(harnessId, toolCall, permissionOptions, title);
+        if (ui) {
+          if (this.options.denyNativeQuestions) return { outcome: { outcome: 'cancelled' } };
+          const answers = await this.askNativeQuestions(ui.message, [ui.question], params, signal);
+          return formatExtensionReply(ui, answers);
         }
       }
       if (this.options.interceptToolCall) {
