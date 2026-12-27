@@ -249,7 +249,12 @@ describe('Where You Left Off', () => {
     expect(marker?.textContent).toContain('feat/login, 2 files changed');
     expect(marker?.textContent).toContain('Add a regression test');
     expect(marker?.textContent).not.toContain('Fix the login redirect');
-    // Git did not answer and nothing is pending: only the line and its actions.
+    // Only changed files, with no open step: still something to pick up.
+    setRecap(recapFacts({ nextStep: null }));
+    flush();
+    expect(marker?.hidden).toBe(false);
+    expect(marker?.textContent).toContain('feat/login, 2 files changed');
+    // Nothing pending and nothing changed: there is nothing to pick up, so no marker.
     setRecap(
       recapFacts({
         nextStep: null,
@@ -257,7 +262,16 @@ describe('Where You Left Off', () => {
       }),
     );
     flush();
-    expect(marker?.textContent).toBe('Where you left off2 days agoContinue');
+    expect(marker?.hidden).toBe(true);
+    // The next step alone shows it again.
+    setRecap(
+      recapFacts({
+        workingTree: { ...recapFacts().workingTree, changedFiles: 0, samplePaths: [] },
+      }),
+    );
+    flush();
+    expect(marker?.hidden).toBe(false);
+    expect(marker?.textContent).not.toContain('files changed');
     setRecap(recapFacts());
     flush();
     fireEvent.click(view.getByText('Review Diff'));

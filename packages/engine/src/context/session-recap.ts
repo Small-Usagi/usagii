@@ -130,8 +130,9 @@ function oneLine(text: string, max: number): string {
  * @primitive SessionRecap (`buildSessionRecap`)
  * @invariants
  * - Pure: composed only from journal facts (the last turn's plan or checklist included) and Git status. No model call.
- * - `null` while a turn is open, before the first turn, when neither trigger applies (idle for
- *   12 h, or uncommitted changes), and once this exact state was dismissed.
+ * - `null` while a turn is open, before the first turn, when there is nothing to pick up (no next
+ *   step and nothing changed on disk), when neither trigger applies (idle for 12 h, or uncommitted
+ *   changes), and once this exact state was dismissed.
  * @consumers `DurableChatService` (`recap.get`), `<WhereYouLeftOffMarker />`
  */
 export function buildSessionRecap(input: {
@@ -146,6 +147,9 @@ export function buildSessionRecap(input: {
   if (!last || last.status === 'open') return null;
   const idle = input.now - last.at >= RECAP_IDLE_MS;
   const changed = status?.changedPaths.length ?? 0;
+  const nextStep = facts.nextStep ? oneLine(facts.nextStep, 280) || null : null;
+  // Nothing to pick up: no open step and nothing changed on disk.
+  if (!nextStep && changed === 0) return null;
   if (!idle && changed === 0) return null;
   const fingerprint = sha256(
     JSON.stringify([input.profileId, input.threadId, last.turnId, status?.hash ?? null]),
@@ -169,6 +173,6 @@ export function buildSessionRecap(input: {
       changedFiles: changed,
       samplePaths: (status?.changedPaths ?? []).slice(0, 3).map((path) => path.slice(0, 1024)),
     },
-    nextStep: facts.nextStep ? oneLine(facts.nextStep, 280) || null : null,
+    nextStep,
   };
 }
