@@ -553,15 +553,16 @@ describe('AppShell views', () => {
     expect(view.getByRole('button', { name: 'Chat', pressed: true })).toBeTruthy();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Close Sidebar' }))).toBe(true);
-    expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
+    // The sessions pane's search sits in its header as a Search button.
+    const sessionSearch = () =>
+      view.container.querySelector<HTMLElement>('button[aria-label="Search sessions"]');
+    expect(sessionSearch()).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     fireEvent.click(view.getByRole('button', { name: 'Close Sidebar' }));
     // The closed drawer stays warm (keep-alive) but is parked: aria-hidden, never reachable.
-    expect(
-      view.queryByPlaceholderText('Search sessions and turns')?.closest('[aria-hidden="true"]'),
-    ).toBeTruthy();
+    expect(sessionSearch()?.closest('[aria-hidden="true"]')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Open Sidebar' }));
-    expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
+    expect(sessionSearch()?.closest('[aria-hidden="true"]')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
