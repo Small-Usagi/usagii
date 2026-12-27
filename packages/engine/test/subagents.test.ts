@@ -21,7 +21,7 @@ import { HarnessRegistry } from '../src/acp/registry';
 import { TokenCounter } from '../src/context/tokenizer';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
-import { createSubagentStore, SubagentFileClaimConflictError } from '../src/db/subagent-store';
+import { createSubagentStore } from '../src/db/subagent-store';
 import {
   AgentHookRunner,
   type HookCommandExecutor,
@@ -55,6 +55,8 @@ import {
   stripGenUiBlocksFromSubagentOutput,
 } from '../src/orchestrator/subagent-orchestrator';
 import { isGenUiOrUserPromptTool, isSubagentSpawningTool } from '../src/orchestrator/tool-aliases';
+import { SubagentFileClaimConflictError } from '../src/workers/file-claims';
+import { WorkerLeaseManager } from '../src/workers/lease-manager';
 
 function makeDb() {
   const db = new Database(':memory:', { strict: true });
@@ -234,12 +236,14 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
     }
   });
 
-  test('enforces the maxConcurrency cap (1 = sequential, raised live) and SQLite subagent_file_claims conflict blocking', async () => {
+  test('enforces the maxConcurrency cap (1 = sequential, raised live) and file lease conflict blocking', async () => {
     const db = makeDb();
     try {
       const store = createSubagentStore(db);
+      const leases = new WorkerLeaseManager(db);
       const orchestrator = new SubagentOrchestrator({
         store,
+        leases,
         maxConcurrency: 1,
       });
 
@@ -265,7 +269,7 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       });
 
       await startedA.promise;
-      expect(store.listFileClaims('thread-claims').length).toBe(1);
+      expect(leases.listForWorker('run-write-a').length).toBe(1);
 
       // With maxConcurrency=1, a 2nd concurrent run is rejected with max_parallel_exceeded
       await expect(
@@ -303,18 +307,20 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       const settledA = await runA;
       expect(settledA.state.status).toBe('completed');
       // Claims released cleanly after completion
-      expect(store.listFileClaims('thread-claims')).toEqual([]);
+      expect(leases.listForWorker('run-write-a')).toEqual([]);
     } finally {
       db.close();
     }
   });
 
-  test('abortRun cancels active worker, releases SQLite file claims, and settles in <250ms', async () => {
+  test('abortRun cancels active worker, releases its file leases, and settles in <250ms', async () => {
     const db = makeDb();
     try {
       const store = createSubagentStore(db);
+      const leases = new WorkerLeaseManager(db);
       const orchestrator = new SubagentOrchestrator({
         store,
+        leases,
         maxConcurrency: 2,
       });
 
@@ -348,7 +354,7 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       });
 
       await started.promise;
-      expect(store.listFileClaims('thread-abort').length).toBe(1);
+      expect(leases.listForWorker('run-abort-1').length).toBe(1);
 
       const t0 = performance.now();
       const aborted = await orchestrator.abortRun('run-abort-1');
@@ -359,7 +365,7 @@ describe('StepTracker & SubagentOrchestrator (SQLite v23, Hub-and-Spoke, Claims,
       expect(teardownCalled).toBe(true);
       expect(elapsedMs).toBeLessThan(SUBAGENT_ABORT_DEADLINE_MS);
       expect(result.state.status).toBe('cancelled');
-      expect(store.listFileClaims('thread-abort')).toEqual([]);
+      expect(leases.listForWorker('run-abort-1')).toEqual([]);
       expect(store.getRun('run-abort-1')?.status).toBe('cancelled');
     } finally {
       db.close();
@@ -745,7 +751,7 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
           return typeof value === 'function' ? value.bind(target) : value;
         },
       });
-      const orchestrator = new SubagentOrchestrator({ store, releaseOrphanedClaims: false });
+      const orchestrator = new SubagentOrchestrator({ store });
       const review = getDefaultProfile('review');
       const on = { ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS, profiles: [review] };
       const off = { ...on, profiles: [{ ...review, enabled: false }] };

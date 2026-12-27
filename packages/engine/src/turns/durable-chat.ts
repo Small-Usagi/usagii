@@ -163,11 +163,7 @@ import {
   createMemoryProjectSettingsStore,
   createWorkerProjectSettingsStore,
 } from '../db/project-settings-store';
-import {
-  createWorkerSubagentStore,
-  SubagentClaimPathError,
-  SubagentFileClaimConflictError,
-} from '../db/subagent-store';
+import { createWorkerSubagentStore } from '../db/subagent-store';
 import type { ThreadOpsStore, ThreadProgressFacts } from '../db/thread-ops-store';
 import type { Receipt } from '../db/turn-store';
 import {
@@ -290,6 +286,8 @@ import {
   RecallHistoryRegistry,
   type RecallThreadHistoryResult,
 } from '../tools/recall-history';
+import { SubagentClaimPathError, SubagentFileClaimConflictError } from '../workers/file-claims';
+import { workerLeaseClientIfSupported } from '../workers/lease-client';
 import { classifyPath, toWslUnc } from '../wsl/paths';
 import {
   appendContextHandoffEvent,
@@ -1892,7 +1890,7 @@ export class DurableChatService implements ContextChatDelegate {
           typeof (this.worker as { subagentOp?: unknown }).subagentOp === 'function'
             ? createWorkerSubagentStore(this.worker)
             : undefined,
-        releaseOrphanedClaims: false,
+        leases: workerLeaseClientIfSupported(this.worker),
       });
     this.subagentOrchestrator.subscribeUpdates((run) => this.emitSubagentUpdate(run));
     this.usageRailStore =
@@ -8806,6 +8804,13 @@ export class DurableChatService implements ContextChatDelegate {
             }
             if (!ctx.worktreePath || !baseOid) return text;
             const branchName = worktreeBranches.get(ctx.worktreePath) ?? '(unknown branch)';
+            if (!(await ctx.claimsHeld())) {
+              keptWorktrees.add(ctx.worktreePath);
+              throw new Error(
+                `Not applied: its hold on its files could not be confirmed. Edits kept on branch ${branchName} at ${ctx.worktreePath}.`,
+              );
+            }
+            ctx.signal.throwIfAborted();
             const merged = await mergeSubagentWorktree({
               repoPath: bridge.worktreeRoot,
               worktreePath: ctx.worktreePath,
@@ -8858,21 +8863,8 @@ export class DurableChatService implements ContextChatDelegate {
       if (err instanceof SubagentOrchestratorError) {
         return { ok: false, status: 'refused', errorCode: err.code, summary: err.message };
       }
-      if (err instanceof SubagentFileClaimConflictError) {
-        return {
-          ok: false,
-          status: 'refused',
-          errorCode: 'file_claim_conflict',
-          summary: err.message,
-        };
-      }
-      if (err instanceof SubagentClaimPathError) {
-        return {
-          ok: false,
-          status: 'refused',
-          errorCode: 'invalid_claim_path',
-          summary: err.message,
-        };
+      if (err instanceof SubagentFileClaimConflictError || err instanceof SubagentClaimPathError) {
+        return { ok: false, status: 'refused', errorCode: err.code, summary: err.message };
       }
       if (err instanceof ParallelWorktreeError) {
         return { ok: false, status: 'refused', errorCode: err.code, summary: err.message };
