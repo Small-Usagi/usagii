@@ -13,8 +13,9 @@ import { AppError } from '../app/router';
 import type { AutomationRow, BeginRunResult } from '../db/automation-store';
 import type { AutomationExecutor, ExecutionResult } from './automation-executor';
 import { type ConditionFacts, evaluateConditions, matchesTool } from './condition-evaluator';
+import { gatherAutomationContext } from './context-facts';
 import { AutomationScheduleRunner, planNext, type ScheduleClock } from './schedule-runner';
-import { type TemplateValues, usesGitValues } from './template';
+import type { TemplateValues } from './template';
 
 /** What set a rule off. */
 export interface TriggerContext {
@@ -74,12 +75,6 @@ interface LiveRun {
 const STOP_WAIT_MS = 5_000;
 
 const NOTHING: FireResult = { passed: false, conditions: [], run: null };
-
-const GIT_PREDICATES: ReadonlySet<string> = new Set([
-  'git_branch',
-  'git_dirty',
-  'modified_files_glob',
-]);
 
 /**
  * @primitive AutomationService
@@ -222,16 +217,31 @@ export class AutomationService {
 
   /** Runs a blocking rule to its end. The text says why it refuses; null lets the step go on. */
   async guard(id: string, context: TriggerContext): Promise<string | null> {
-    const { run } = await this.fire(id, context);
-    const live = run?.status === 'running' ? this.live.get(run.id) : undefined;
-    const ended = await live?.done;
+    const existing = this.rows.find(({ rule }) => rule.id === id);
+    if (!existing) return null;
+    const { name } = existing.rule;
+    let started: { result: FireResult; done?: Promise<AutomationRun> };
+    try {
+      started = await this.fireWithHandle(id, context, false);
+    } catch (error: unknown) {
+      if (error instanceof AppError && error.code === 'not_found') return null;
+      throw error;
+    }
+    const ended = await started.done;
     if (ended?.status !== 'failed') return null;
-    const { name } = this.row(id).rule;
     return `The automation "${name}" refused this (${ended.reason ?? 'failed'}). ${ended.output ?? ''}`.trim();
   }
 
   /** Checks a rule's conditions and, unless `dryRun`, starts it. Returns as soon as it runs. */
   async fire(id: string, context: TriggerContext, dryRun = false): Promise<FireResult> {
+    return (await this.fireWithHandle(id, context, dryRun)).result;
+  }
+
+  private async fireWithHandle(
+    id: string,
+    context: TriggerContext,
+    dryRun: boolean,
+  ): Promise<{ readonly result: FireResult; readonly done?: Promise<AutomationRun> }> {
     const { rule } = this.row(id);
     const guards = 'blocking' in rule.action && rule.action.blocking === true;
     const elsewhere =
@@ -241,27 +251,23 @@ export class AutomationService {
       // The app starts in no project, so the rule's own one is meant.
       !context.trigger.startsWith('app.') &&
       context.project?.projectId !== rule.projectId;
-    if (elsewhere || (!guards && this.causedByAutomation(context))) return NOTHING;
+    if (elsewhere || (!guards && this.causedByAutomation(context))) return { result: NOTHING };
     if (context.trigger !== 'manual' && (this.pausedBy() !== null || this.stopped)) {
-      return NOTHING;
+      return { result: NOTHING };
     }
     if (context.threadId && !guards) {
       const origin = await this.op<AutomationOrigin | null>('getOrigin', {
         threadId: context.threadId,
       });
-      if (origin && origin.depth >= MAX_AUTOMATION_DEPTH) return NOTHING;
+      if (origin && origin.depth >= MAX_AUTOMATION_DEPTH) return { result: NOTHING };
     }
     const { facts, values, project } = await this.look(rule, context);
     const { passed, trace: conditions } = evaluateConditions(rule.conditions, facts);
-    if (dryRun) return { passed, conditions, run: null };
-
+    if (dryRun) return { result: { passed, conditions, run: null } };
     const current = this.rows.find((item) => item.rule.id === id);
-    if (!current) return { passed: false, conditions: [], run: null };
-    if (context.trigger !== 'manual' && (this.stopped || this.pausedBy() !== null)) {
-      return { passed: false, conditions: [], run: null };
+    if (!current || (context.trigger !== 'manual' && (this.stopped || this.pausedBy() !== null))) {
+      return { result: NOTHING };
     }
-
-    const now = this.deps.clock.now();
     const run: AutomationRun = {
       id: crypto.randomUUID(),
       automationId: id,
@@ -271,20 +277,17 @@ export class AutomationService {
       threadId: null,
       reason: null,
       output: null,
-      startedAt: now,
+      startedAt: this.deps.clock.now(),
       finishedAt: null,
     };
-    if (!passed) return { passed, conditions, run: await this.skip(run, 'conditions') };
-
+    if (!passed) return { result: { passed, conditions, run: await this.skip(run, 'conditions') } };
     const begun = await this.op<BeginRunResult>('beginRun', {
       run,
       policy: guards ? 'always' : current.rule.concurrencyPolicy,
     });
-    if (!this.rows.some((item) => item.rule.id === id)) {
-      return { passed: false, conditions: [], run: null };
-    }
+    if (!this.rows.some((item) => item.rule.id === id)) return { result: NOTHING };
     if (begun.decision === 'skip') {
-      return { passed, conditions, run: await this.skip(run, 'still_running') };
+      return { result: { passed, conditions, run: await this.skip(run, 'still_running') } };
     }
     if (begun.decision === 'queued') {
       for (const old of begun.replaced) {
@@ -294,16 +297,16 @@ export class AutomationService {
       this.queued.set(run.id, context);
       const waiting: AutomationRun = { ...run, status: 'queued' };
       this.deps.onRun(waiting);
-      return { passed, conditions, run: waiting };
+      return { result: { passed, conditions, run: waiting } };
     }
     for (const old of begun.cancel) this.live.get(old)?.abort.abort();
     await this.changed();
     if (this.stopped || !this.rows.some((item) => item.rule.id === id)) {
       await this.skip(run, this.stopped ? 'interrupted' : 'deleted');
-      return { passed: false, conditions: [], run: null };
+      return { result: NOTHING };
     }
-    this.launch(current.rule, run, context, project, values);
-    return { passed, conditions, run };
+    const done = this.launch(current.rule, run, context, project, values);
+    return { result: { passed, conditions, run }, done };
   }
 
   fireQuietly(id: string, context: TriggerContext): void {
@@ -331,7 +334,7 @@ export class AutomationService {
     context: TriggerContext,
     project: ProjectRecord | null,
     values: TemplateValues,
-  ): void {
+  ): Promise<AutomationRun> {
     let run = begun;
     let writes: Promise<unknown> = Promise.resolve();
     const update = (patch: Partial<AutomationRun>): void => {
@@ -373,20 +376,27 @@ export class AutomationService {
         onWaiting: (waiting) => update({ status: waiting ? 'waiting' : 'running' }),
       })
       .then(finish)
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         this.live.delete(run.id);
-        console.error(
-          `automations: ${rule.id} did not finish: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return run;
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`automations: ${rule.id} did not finish: ${reason}`);
+        const failedRun: AutomationRun = {
+          ...run,
+          status: 'failed',
+          reason,
+          finishedAt: this.deps.clock.now(),
+        };
+        await this.op('putRun', failedRun).catch(() => undefined);
+        this.deps.onRun(failedRun);
+        return failedRun;
       });
     this.live.set(run.id, Object.assign(live, { done }));
+    return done;
   }
 
   private async startQueued(automationId: string): Promise<void> {
     if (this.stopped || this.pausedBy() !== null) return;
-    const before = this.rows.find((item) => item.rule.id === automationId);
-    if (!before?.rule.enabled) return;
+    if (!this.rows.find((item) => item.rule.id === automationId)?.rule.enabled) return;
     const run = await this.op<AutomationRun | null>('takeQueued', { automationId });
     if (!run) return;
     const context = this.queued.get(run.id) ?? { trigger: run.trigger };
@@ -406,7 +416,7 @@ export class AutomationService {
         return;
       }
       await this.changed();
-      this.launch(after.rule, run, context, project, values);
+      void this.launch(after.rule, run, context, project, values);
     } catch (error: unknown) {
       const failedRun: AutomationRun = {
         ...run,
@@ -442,63 +452,8 @@ export class AutomationService {
   }
 
   /** Gathers only what the rule asks about. */
-  private async look(
-    rule: AutomationRule,
-    context: TriggerContext,
-  ): Promise<{
-    readonly facts: ConditionFacts;
-    readonly values: TemplateValues;
-    readonly project: ProjectRecord | null;
-  }> {
-    const { deps } = this;
-    const { predicates } = rule.conditions;
-    const { action } = rule;
-    const text =
-      action.type === 'prompt' ? action.prompt : action.type === 'shell' ? action.command : '';
-    const wantsGit =
-      action.type === 'script' ||
-      usesGitValues(text) ||
-      predicates.some(({ type }) => GIT_PREDICATES.has(type));
-    const project = context.project ?? (rule.projectId ? await deps.project(rule.projectId) : null);
-    const [repository, quota, title] = await Promise.all([
-      wantsGit && project ? deps.repository(project).catch(() => null) : null,
-      predicates.some(({ type }) => type === 'min_quota_remaining_pct')
-        ? deps.quotaRemainingPct()
-        : () => null,
-      context.threadId ? deps.threadTitle(context.threadId).catch(() => undefined) : undefined,
-    ]);
-    const now = deps.clock.now();
-    const files = context.files ?? repository?.files;
-    const harnessId =
-      context.harnessId ?? (action.type === 'prompt' ? action.harnessId : undefined);
-    const branch = repository?.branch;
-    return {
-      project,
-      facts: {
-        now,
-        timezone:
-          rule.trigger.kind === 'schedule'
-            ? rule.trigger.timezone
-            : Intl.DateTimeFormat().resolvedOptions().timeZone,
-        activeTurns: deps.activeTurns(),
-        quotaRemainingPct: quota,
-        ...(project ? { projectId: project.projectId, projectName: project.name } : {}),
-        ...(branch ? { branch } : {}),
-        ...(repository ? { dirty: repository.files.length > 0 } : {}),
-        ...(files ? { files } : {}),
-        ...(harnessId ? { harnessId } : {}),
-        ...(context.toolNames ? { toolNames: context.toolNames } : {}),
-      },
-      values: {
-        'trigger.type': context.trigger,
-        timestamp: new Date(now).toISOString(),
-        ...(project ? { 'project.name': project.name, 'project.path': project.rootPath } : {}),
-        ...(branch ? { 'git.branch': branch } : {}),
-        ...(repository?.headSha ? { 'git.headSha': repository.headSha } : {}),
-        ...(context.threadId ? { 'session.id': context.threadId } : {}),
-        ...(title ? { 'session.title': title } : {}),
-      },
-    };
+  private look(rule: AutomationRule, context: TriggerContext) {
+    return gatherAutomationContext(this.deps, rule, context);
   }
 
   private pausedBy(): AutomationList['pausedBy'] {

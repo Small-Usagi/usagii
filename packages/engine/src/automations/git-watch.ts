@@ -62,7 +62,8 @@ const sizeOf = async (path: string): Promise<number> =>
 async function newMessages(path: string, from: number, to: number): Promise<string[]> {
   if (to <= from) return [];
   const start = Math.max(from, to - MAX_READ_BYTES);
-  const file = await open(path, 'r');
+  const file = await open(path, 'r').catch(() => null);
+  if (!file) return [];
   try {
     const { buffer, bytesRead } = await file.read(Buffer.alloc(to - start), 0, to - start, start);
     return buffer
@@ -129,12 +130,24 @@ export class GitWatch {
       this.checkouts.delete(root);
     }
     for (const root of roots) {
-      if (this.watchers.has(root) || classifyPath(root).kind !== 'windows') continue;
-      // Claimed before the first await, so two calls never open two watchers.
-      this.watchers.set(root, () => undefined);
+      if (this.watchers.has(root)) continue;
+      let isWindows = false;
+      try {
+        isWindows = classifyPath(root).kind === 'windows';
+      } catch {
+        continue;
+      }
+      if (!isWindows) continue;
+      // Unique claim sentinel before the first await so concurrent watch/close never leak a watcher.
+      const claim = (): void => undefined;
+      this.watchers.set(root, claim);
       await this.look(root);
       const folders = await foldersOf(root).catch(() => null);
-      if (!folders || !this.watchers.has(root)) continue;
+      if (this.watchers.get(root) !== claim) continue;
+      if (!folders) {
+        this.watchers.delete(root);
+        continue;
+      }
       this.watchers.set(root, this.open(root, folders));
     }
   }

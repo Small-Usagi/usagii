@@ -71,7 +71,7 @@ export class AutomationTriggers {
   private readonly created = new Set<string>();
   private readonly tools = new Map<string, ToolActivity>();
   private readonly subagentRuns = new Map<string, 'running' | 'done'>();
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** WSL distros something ran in, so looking at them starts nothing. */
   private readonly awake = new Set<string>();
   private stops: (() => void)[] = [];
@@ -118,8 +118,10 @@ export class AutomationTriggers {
     if (!GIT_EVENTS.some((event) => this.wants(event))) return;
     for (const project of await this.deps.projects()) {
       const root = this.deps.folderOf(project);
-      const place = classifyPath(root);
-      if (place.kind !== 'wsl' || this.awake.has(place.distro)) await this.lookAt(root);
+      const place = safeClassify(root);
+      if (place && (place.kind !== 'wsl' || this.awake.has(place.distro))) {
+        await this.lookAt(root, project);
+      }
     }
   }
 
@@ -137,7 +139,8 @@ export class AutomationTriggers {
 
   dispose(): void {
     for (const stop of this.stops) stop();
-    for (const timer of this.timers) clearTimeout(timer);
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
     this.git.close();
   }
 
@@ -172,11 +175,13 @@ export class AutomationTriggers {
     if (!threadId) return { trigger, ...more };
     // Read before the first await: the turn may be over by then.
     const turn = this.turns.get(threadId);
+    const automated =
+      trigger === 'hook.before_prompt' ? this.deps.service.ownsThread(threadId) : turn?.automated;
     const project = await this.deps.projectOfThread(threadId).catch(() => null);
     return {
       trigger,
       threadId,
-      ...(turn?.automated ? { automated: true } : {}),
+      ...(automated ? { automated: true } : {}),
       ...(turn?.harnessId ? { harnessId: turn.harnessId } : {}),
       ...(project ? { project } : {}),
       ...more,
@@ -200,6 +205,11 @@ export class AutomationTriggers {
   }
 
   private turnStarted(threadId: string, harnessId: string | undefined): void {
+    const pending = this.timers.get(threadId);
+    if (pending) {
+      clearTimeout(pending);
+      this.timers.delete(threadId);
+    }
     const automated = this.deps.service.ownsThread(threadId);
     remember(this.turns, threadId, { automated, harnessId });
     if (this.created.delete(threadId)) this.emit('session.created', threadId);
@@ -214,8 +224,8 @@ export class AutomationTriggers {
       .then(async (project) => {
         if (!project) return;
         const root = this.deps.folderOf(project);
-        const place = classifyPath(root);
-        if (place.kind === 'wsl') this.awake.add(place.distro);
+        const place = safeClassify(root);
+        if (place?.kind === 'wsl') this.awake.add(place.distro);
         await this.lookAt(root, project, own ? threadId : undefined);
       })
       .catch(() => undefined);
@@ -225,14 +235,19 @@ export class AutomationTriggers {
     threadId: string,
     reason: 'completed' | 'requested' | 'interrupted' | 'adapter_failed',
   ): void {
+    const existing = this.timers.get(threadId);
+    if (existing) {
+      clearTimeout(existing);
+      this.timers.delete(threadId);
+    }
     this.lookInThread(threadId, true);
     if (reason === 'requested') return;
     const timer = setTimeout(() => {
-      this.timers.delete(timer);
+      if (this.timers.get(threadId) === timer) this.timers.delete(threadId);
       if (this.deps.chat.isTurnActive(threadId)) return;
       this.emit(reason === 'completed' ? 'session.completed' : 'session.failed', threadId);
     }, this.deps.settleMs ?? SETTLE_MS);
-    this.timers.add(timer);
+    this.timers.set(threadId, timer);
   }
 
   private toolActivity(threadId: string, activity: ToolActivity): void {
@@ -273,8 +288,12 @@ export class AutomationTriggers {
   private async lookAt(root: string, at?: ProjectRecord, threadId?: string): Promise<void> {
     const events = await this.git.look(root);
     if (events.length === 0) return;
+    const normRoot = normalizeFolder(root);
     const project =
-      at ?? (await this.deps.projects()).find((known) => this.deps.folderOf(known) === root);
+      at ??
+      (await this.deps.projects()).find(
+        (known) => normalizeFolder(this.deps.folderOf(known)) === normRoot,
+      );
     for (const event of events) this.emit(event, threadId, project ? { project } : {});
   }
 }
@@ -296,4 +315,19 @@ function remember(store: Set<string> | Map<string, unknown>, key: string, value?
   if (store instanceof Map) store.set(key, value);
   else store.add(key);
   if (store.size > MAX_REMEMBERED) store.delete(store.keys().next().value ?? key);
+}
+
+function safeClassify(path: string): ReturnType<typeof classifyPath> | null {
+  try {
+    return classifyPath(path);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeFolder(path: string): string {
+  const normalized = path.replaceAll('/', '\\').replace(/\\+$/, '');
+  return /^[a-zA-Z]:/.test(normalized) || normalized.startsWith('\\\\')
+    ? normalized.toLowerCase()
+    : path.replace(/\/+$/, '');
 }

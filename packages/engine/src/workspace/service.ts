@@ -306,11 +306,11 @@ export class WorkspaceService {
   }
 
   private async gitMutation(
-    { id, payload }: { id: string; payload: { repoPath: string; distro?: string | undefined } },
+    { id, payload: p }: { id: string; payload: { repoPath: string; distro?: string } },
     done: ReturnType<GitService['commit']>,
   ): Promise<Message> {
     const result = await done;
-    for (const listener of this.gitListeners) listener(payload.repoPath, payload.distro);
+    for (const f of this.gitListeners) void Promise.try(f, p.repoPath, p.distro).catch(() => {});
     return { v: PROTOCOL_VERSION, id, type: 'git.mutation.result', payload: result };
   }
 

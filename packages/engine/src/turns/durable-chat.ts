@@ -2843,10 +2843,7 @@ export class DurableChatService implements ContextChatDelegate {
    * rewritten) and the prompt to send (rewritten text plus host-attributed context blocks).
    * A blocking or failing-required hook rejects the send with `prompt_blocked` (fail closed).
    */
-  private async applyPromptHooks(
-    prompt: string,
-    threadId: string,
-  ): Promise<{ readonly persisted: string; readonly effective: string }> {
+  private async applyPromptHooks(prompt: string, threadId: string) {
     let outcome: Awaited<ReturnType<ExtensionHost['onBeforePrompt']>>;
     try {
       outcome = await this.extensionHost.onBeforePrompt({ text: prompt });
@@ -2854,8 +2851,9 @@ export class DurableChatService implements ContextChatDelegate {
       if (err instanceof ExtensionHookError) throw new DurableChatError('prompt_blocked');
       throw err;
     }
+    if (outcome.blocked) throw new DurableChatError('prompt_blocked');
     const refused = await askGates(this.lifecycleObservers, { at: 'before_prompt', threadId });
-    if (outcome.blocked || refused) throw new DurableChatError('prompt_blocked');
+    if (refused) throw new DurableChatError('prompt_blocked', refused);
     if (outcome.context.length === 0) return { persisted: outcome.text, effective: outcome.text };
     const blocks = outcome.context.map(
       (b) => `[Extension context: ${b.label} (${b.sourcePluginId ?? 'extension'})]\n${b.text}`,

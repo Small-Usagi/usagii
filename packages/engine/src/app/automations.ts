@@ -142,14 +142,19 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
     projectOfThread: async (threadId) => {
       const binding = await worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId });
       if (!binding) return null;
-      const owner = await ctx.projectOverrides.owner(binding.rootPath);
-      const project = (await projects()).find(({ rootPath }) => rootPath === owner);
+      const folder = projectFolder(binding.rootPath, binding.distro);
+      const owner = await ctx.projectOverrides.owner(folder);
+      const project = (await projects()).find(
+        ({ rootPath, distro }) => rootPath === owner || projectFolder(rootPath, distro) === owner,
+      );
       const { rootPath, envKind, distro } = binding;
       return project ? { ...project, rootPath, envKind, distro } : null;
     },
     updated: async () => (await router.call('updates.info', {})).updatedFrom !== undefined,
   });
+  let disposed = false;
   const rulesChanged = (): void => {
+    if (disposed) return;
     void triggers.rulesChanged().catch(() => undefined);
   };
   const stopFocus = ctx.host.onNotice('window.focus', ({ focused }) => {
@@ -164,6 +169,7 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
   const started = service.start();
   void started
     .then(async () => {
+      if (disposed) return;
       rulesChanged();
       await triggers.started();
     })
@@ -175,6 +181,7 @@ export function registerAutomationsFeature(ctx: AppFeatureContext): AppFeatureHa
   attachAutomations(router, service, started);
   return {
     async dispose() {
+      disposed = true;
       stopFocus();
       stopGit();
       triggers.dispose();
