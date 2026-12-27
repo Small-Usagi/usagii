@@ -190,10 +190,12 @@ describe('ThreadSidebar redesign', () => {
     expect(main.querySelector('.ura-thread-row-meta')?.textContent).toContain('dev');
     expect(main.querySelector('[aria-label="Worktree"]')).toBeNull();
 
-    // A session with no project has no branch: it stays on one line.
+    // A session with no branch shows the start of its last reply on its second line instead.
     const loose = rowOf(container, 'Loose session');
-    expect(loose.getAttribute('data-two-line')).toBeNull();
-    expect(loose.querySelector('.ura-thread-row-meta')).toBeNull();
+    expect(loose.getAttribute('data-two-line')).toBe('true');
+    expect(loose.querySelector('.ura-thread-row-preview')?.textContent).toBe(
+      'The fix is in parser.ts now.',
+    );
   });
 
   test('a full-width New session button, then a tool row with Active / Done and New project / New group', () => {

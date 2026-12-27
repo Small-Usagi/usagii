@@ -47,7 +47,7 @@ function formatShortRelativeTime(ts: number): string {
 export interface ThreadRowProps {
   readonly item: ThreadListItem;
   readonly title: string;
-  /** The branch the session works on; the second line of the row. Null keeps the row on one line. */
+  /** The branch the session works on, under its name; null shows the last reply's start there. */
   readonly branch: string | null;
   /** True when the session runs in its own git worktree (shows the worktree icon before the branch). */
   readonly worktree: boolean;
@@ -137,7 +137,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-sb-id={props.item.threadId}
       data-sb-home={props.homeProjectId === undefined ? undefined : (props.homeProjectId ?? '')}
       data-sb-label={props.title}
-      data-two-line={props.branch ? 'true' : undefined}
+      data-two-line="true"
       data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
@@ -200,8 +200,8 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   </span>
                 )}
               </Show>
-              {/* By date rows always have a third line: with no branch, the last reply's start. */}
-              <Show when={props.project && !props.branch}>
+              {/* Every row has a line under its name: the branch, or else the last reply's start. */}
+              <Show when={!props.branch}>
                 <span
                   class="ura-thread-row-meta ura-thread-row-preview"
                   data-empty={props.item.lastReply ? undefined : 'true'}

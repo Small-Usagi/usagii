@@ -670,7 +670,7 @@ aside[data-dragging] * {
   color: var(--ura-fg-muted);
 }
 
-/* By date: the last reply's start under the title; italic when there is none yet. */
+/* With no branch, the last reply's start sits under the name; italic when there is none yet. */
 .ura-thread-row-preview[data-empty="true"] {
   font-style: italic;
 }

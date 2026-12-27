@@ -98,7 +98,7 @@
   "packages/ui/src/dev/kit/docs/inspector.tsx": 966,
   "packages/ui/src/dev/kit/docs/motionAndBlocks.tsx": 787,
   "packages/ui/src/dev/kit/docs/overlays.tsx": 886,
-  "packages/ui/src/dev/kit/docs/sessions.tsx": 698,
+  "packages/ui/src/dev/kit/docs/sessions.tsx": 699,
   "packages/ui/src/dev/kit/docs/usage.tsx": 666,
   "packages/ui/src/features/explorer/FileExplorerPane.tsx": 1367,
   "packages/ui/src/features/explorer/directory-cache.ts": 587,
