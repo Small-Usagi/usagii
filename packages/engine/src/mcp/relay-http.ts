@@ -4,6 +4,9 @@ import type { McpRelaySession } from './relay';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const MCP_PATH = '/mcp';
+/** A reply that takes longer than this is streamed, so the client sees the response start. */
+const STREAM_AFTER_MS = 5_000;
+const KEEP_ALIVE_MS = 15_000;
 
 /**
  * @primitive createMcpRelayHttpServer
@@ -13,6 +16,8 @@ const MCP_PATH = '/mcp';
  * - Speaks Streamable HTTP JSON-RPC (`POST /mcp` for requests, notifications, and batches; `DELETE /mcp`
  *   to end a session; `405` for unsupported methods; `413` above 32 MiB) directly over the caller's
  *   `McpRelaySession`s, avoiding per-server stdio child processes on HTTP-capable ACP harnesses.
+ * - A call that waits (for an approval, say) switches to an SSE response with keep-alive comments when the
+ *   client accepts `text/event-stream`, so clients that limit the wait for a response don't give up on it.
  * - Closing the server or revoking a token terminates in-flight requests cleanly without leaking sockets.
  * @consumers `McpRelayServer`, `packages/engine/test/mcp-relay-http.test.ts`
  */
@@ -26,6 +31,9 @@ export interface McpRelayHttpHost {
   getSession(token: string): McpRelaySession | undefined;
   /** Ends any active HTTP session for `token` without revoking the token itself (called on `DELETE /mcp`). */
   endSession(token: string): void;
+  /** When a waiting call starts to stream, and how often it says it is alive. For tests. */
+  readonly streamAfterMs?: number;
+  readonly keepAliveMs?: number;
 }
 
 function bearerToken(header: string | undefined): string | null {
@@ -94,6 +102,50 @@ function dispatchRpc(
     res.once('close', onAbort);
     session.handle(line, (reply) => finish(reply));
   });
+}
+
+/** Sends the reply as JSON, or as one SSE message once the wait for it gets long. */
+async function replyWhenReady(
+  host: McpRelayHttpHost,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pending: Promise<object | null>,
+): Promise<void> {
+  let streaming = false;
+  let keepAlive: ReturnType<typeof setInterval> | undefined;
+  const start = req.headers.accept?.includes('text/event-stream')
+    ? setTimeout(() => {
+        if (res.writableEnded || res.destroyed) return;
+        streaming = true;
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        res.write(': waiting\n\n');
+        keepAlive = setInterval(
+          () => res.write(': waiting\n\n'),
+          host.keepAliveMs ?? KEEP_ALIVE_MS,
+        );
+      }, host.streamAfterMs ?? STREAM_AFTER_MS)
+    : undefined;
+  try {
+    const reply = await pending;
+    if (streaming) {
+      if (!res.writableEnded) {
+        res.end(reply === null ? '' : `event: message\ndata: ${JSON.stringify(reply)}\n\n`);
+      }
+      return;
+    }
+    if (reply === null) {
+      res.writeHead(202);
+      res.end();
+      return;
+    }
+    writeJson(res, 200, reply);
+  } finally {
+    clearTimeout(start);
+    clearInterval(keepAlive);
+  }
 }
 
 export async function createMcpRelayHttpServer(
@@ -231,11 +283,10 @@ async function handleRequest(
     return;
   }
 
-  const reply = await dispatchRpc(session, parsed as Record<string, unknown>, res);
-  if (reply === null) {
-    res.writeHead(202);
-    res.end();
-    return;
-  }
-  writeJson(res, 200, reply);
+  await replyWhenReady(
+    host,
+    req,
+    res,
+    dispatchRpc(session, parsed as Record<string, unknown>, res),
+  );
 }

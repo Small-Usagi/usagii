@@ -53,7 +53,11 @@ export function plainReplyText(markdown: string): string {
     }
     if (fence) {
       const openingText = fence[1];
-      if (openingText) {
+      const openingInfo = fence[2] ?? '';
+      if (
+        openingText &&
+        !(openingText[0] === '`' && openingInfo.includes('`'))
+      ) {
         fenceChar = openingText[0] as '`' | '~';
         fenceLength = openingText.length;
       }

@@ -42,6 +42,7 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { createWorkerLeaseClient } from '../src/workers/lease-client';
 import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
 import { waitIdle, waitFor as waitUntil } from './helpers/timing';
 
@@ -149,7 +150,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     const orchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
-      releaseOrphanedClaims: false,
+      leases: createWorkerLeaseClient(worker),
       batchIntervalMs: 5,
       ...(options?.hookExecutor ? { hookExecutor: options.hookExecutor } : {}),
     });

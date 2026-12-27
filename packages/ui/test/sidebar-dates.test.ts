@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { ThreadListItem } from '@usagii/shared';
-import { dateBucket, groupByDate } from '../src/components/chat/sidebar/sidebar-dates';
+import {
+  dateBucket,
+  groupByDate,
+  msUntilNextDay,
+} from '../src/components/chat/sidebar/sidebar-dates';
 
 const now = new Date(2026, 11, 27, 9, 30).getTime();
 const daysBack = (days: number, hour = 12): number =>
@@ -30,6 +34,10 @@ describe('sidebar date groups', () => {
     expect(dateBucket(daysBack(364), now)).toEqual({ kind: 'months', count: 11 });
     expect(dateBucket(daysBack(365), now)).toEqual({ kind: 'years', count: 1 });
     expect(dateBucket(daysBack(400), now)).toEqual({ kind: 'years', count: 1 });
+  });
+
+  test('the next day starts at local midnight', () => {
+    expect(now + msUntilNextDay(now)).toBe(new Date(2026, 11, 28).getTime());
   });
 
   test('keeps the sort order inside a group and runs groups newest first, or oldest first', () => {

@@ -1277,6 +1277,8 @@ describe('ThreadSidebar By date view', () => {
     // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
     expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
     expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);
+    // Projects can't be dragged in this view, so it offers no new group to drag them into.
+    expect(view.getByRole('button', { name: 'New group' }).hasAttribute('disabled')).toBe(true);
     const loose = rowOf(view.container, 'Loose session');
     expect(group?.contains(loose)).toBe(false);
     expect(

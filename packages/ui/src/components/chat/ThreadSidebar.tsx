@@ -1405,7 +1405,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 variant="toolbar"
                 ariaLabel={t('chat.threads.newGroup')}
                 title={t('chat.threads.newGroup')}
-                disabled={showDone() || segmented()}
+                disabled={showDone() || segmented() || byDate()}
                 onClick={handleNewGroup}
                 icon={() => <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
               />

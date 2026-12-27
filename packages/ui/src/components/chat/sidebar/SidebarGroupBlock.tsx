@@ -174,7 +174,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           <div class="ura-sidebar-folder-list" ref={flipRef}>
             {props.children}
           </div>
-          <Show when={props.projectCount === 0}>
+          <Show when={props.projectCount === 0 && props.draggable !== false}>
             <p class="ura-sidebar-folder-empty">
               <DashedOutline />
               {t('chat.threads.groupEmpty')}

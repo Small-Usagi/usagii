@@ -48,7 +48,6 @@ describe('Subagent settings SQLite persistence & live orchestrator sync (R11, AC
     workers.push(worker);
     const orchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
-      releaseOrphanedClaims: false,
     });
     await orchestrator.startupMaintenance();
     const chat = new DurableChatService({
@@ -204,7 +203,6 @@ describe('Per-role settings and user dispatch', () => {
     });
     const orchestrator = new SubagentOrchestrator({
       store: createSubagentStore(db),
-      releaseOrphanedClaims: false,
     });
     const acpOp = mock(async () => null);
     const chat = new DurableChatService({

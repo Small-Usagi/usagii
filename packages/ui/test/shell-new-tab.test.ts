@@ -61,6 +61,12 @@ describe('replaceNewTab', () => {
     expect(log).toEqual(['close:b', 'browser:http://localhost:1', 'select:a']);
   });
 
+  test('opens the URL before the pane turns into Browser, so no homepage tab joins it', () => {
+    const { deps, log } = setup([{ id: 'a', kind: 'new-tab' }]);
+    replaceNewTab(deps, 'primary', 'a', 'preview', { url: 'http://localhost:1' });
+    expect(log).toEqual(['browser:http://localhost:1', 'split:preview']);
+  });
+
   test('replaces in place, and lets multi-instance views repeat', () => {
     const { deps, log, extras } = setup([
       { id: 'a', kind: 'terminal' },

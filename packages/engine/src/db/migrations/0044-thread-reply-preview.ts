@@ -1,8 +1,8 @@
 import type { Migration } from '../migrations';
 
-/** Migration v43: indexes for finding and reading one session's newest reply text. */
-export const m0043ThreadReplyPreview: Migration = {
-  version: 43,
+/** Migration v44: indexes for finding and reading one session's newest reply text. */
+export const m0044ThreadReplyPreview: Migration = {
+  version: 44,
   name: 'thread-reply-preview',
   up(db) {
     db.run(

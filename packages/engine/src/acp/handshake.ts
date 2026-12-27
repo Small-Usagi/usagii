@@ -266,7 +266,9 @@ export function rememberAcpAnswers(file: string): void {
     const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
     for (const [key, entry] of Object.entries(saved ?? {})) {
       if (typeof entry === 'boolean') {
-        answered.set(key, { ok: entry, answer: null });
+        // Files up to 0.1.0-beta.2 kept no answer. Ask a program that answered again, or its MCP
+        // capabilities stay unknown until it is updated.
+        if (!entry) answered.set(key, { ok: false, answer: null });
       } else if (typeof entry === 'object' && entry !== null && 'ok' in entry) {
         const rec = entry as { ok?: unknown; answer?: AcpAnswer | null };
         answered.set(key, { ok: rec.ok === true, answer: rec.answer ?? null });
