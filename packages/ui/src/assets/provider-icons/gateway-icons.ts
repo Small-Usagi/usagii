@@ -158,7 +158,14 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   mark('hyper', 'Charm Hyper', '#ff60ff', MODELS_DEV, 'Charm'),
   mark('nvidia', 'NVIDIA', '#76b900', LOBE_DEC_28),
   mark('agnes', 'Agnes AI', '#e6e6e6', LOBE_DEC_28),
-  mark('agentrouter', 'AgentRouter', '#e6e6e6', MODELS_DEV_DEC_28),
+  mark('agentrouter', 'AgentRouter (agentrouter.org)', '#e6e6e6', MODELS_DEV_DEC_28, 'AgentRouter'),
+  mark(
+    'agent-router-net',
+    'Agent Router (agent-router.net)',
+    '#3b82f6',
+    site('Agent Router', 'https://agent-router.net/', 'the mark in the page header', '2026-12-28'),
+    'Agent Router',
+  ),
   sharedMark(
     'alibaba-cn',
     'Alibaba Qwen (China)',

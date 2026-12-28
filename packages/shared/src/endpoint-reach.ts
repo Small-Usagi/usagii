@@ -41,6 +41,7 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'wafer',
   'hyper',
   'agnes',
+  'agent-router-net',
   'alibaba-cn',
   'alibaba-hk',
   'coralbricks',

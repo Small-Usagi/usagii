@@ -97,6 +97,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'wafer',
     'hyper',
     'agnes',
+    'agent-router-net',
     'alibaba-cn',
     'alibaba-hk',
     'coralbricks',

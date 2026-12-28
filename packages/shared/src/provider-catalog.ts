@@ -35,6 +35,7 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'wafer',
   'hyper',
   'nvidia',
+  'agent-router-net',
   'neuralwatt',
   'ollama-cloud',
   'huggingface',
@@ -285,9 +286,16 @@ export const GATEWAY_PROVIDERS = [
   {
     // It accepts only coding tools that it has approved, such as OpenCode. Its own docs could not be read.
     providerId: 'agentrouter',
-    displayName: 'AgentRouter',
+    displayName: 'AgentRouter (agentrouter.org)',
     baseUrl: 'https://agentrouter.org/v1',
     modelsEndpoint: '/v1/models',
+  },
+  {
+    // Another service than the one above, so both names carry their address.
+    providerId: 'agent-router-net',
+    displayName: 'Agent Router (agent-router.net)',
+    baseUrl: 'https://agent-router.net/aggregate/openai/v1',
+    modelsEndpoint: '/aggregate/openai/v1/models',
   },
   {
     // `alibaba` is Singapore. A key works in its own region only. Frankfurt and Tokyo have no shared address, only one per workspace.
