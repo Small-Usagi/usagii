@@ -17,20 +17,16 @@ const IDX_A = 'a'.repeat(64);
 const IDX_B = 'b'.repeat(64);
 
 function createStatefulWorkspaceIpc() {
+  const noop = createNoopWorkspaceIpc();
   const projects: ProjectRecord[] = [];
   let staged = false;
   let forceStaleOnce = false;
   let commitCount = 0;
-  let terminalOpen = false;
-  let terminalData = 'C:\\repo> ';
   const calls = {
     importProject: 0,
     applyHunk: 0,
     commit: 0,
     blame: 0,
-    terminalOpen: 0,
-    terminalWrite: 0,
-    terminalClose: 0,
     detailDiff: [] as string[],
   };
 
@@ -188,37 +184,11 @@ function createStatefulWorkspaceIpc() {
         ],
       };
     },
-    async openTerminal(input) {
-      calls.terminalOpen += 1;
-      terminalOpen = true;
-      return { terminalId: 'pty-ui-1', envKind: 'windows', cols: input.cols, rows: input.rows };
-    },
-    async writeTerminal(terminalId, data) {
-      calls.terminalWrite += 1;
-      terminalData += `\r\necho:${data.trim()}`;
-      return { terminalId, ok: true };
-    },
-    async resizeTerminal(terminalId) {
-      return { terminalId, ok: true };
-    },
-    async readTerminal(terminalId, afterByte) {
-      const buf = new TextEncoder().encode(terminalData);
-      const slice =
-        afterByte >= buf.length ? '' : new TextDecoder().decode(buf.subarray(afterByte));
-      return {
-        terminalId,
-        startByte: afterByte,
-        nextByte: buf.length,
-        data: slice,
-        exited: !terminalOpen,
-        exitCode: terminalOpen ? null : 0,
-      };
-    },
-    async closeTerminal(terminalId) {
-      calls.terminalClose += 1;
-      terminalOpen = false;
-      return { terminalId, ok: true };
-    },
+    openTerminal: noop.openTerminal,
+    writeTerminal: noop.writeTerminal,
+    resizeTerminal: noop.resizeTerminal,
+    readTerminal: noop.readTerminal,
+    closeTerminal: noop.closeTerminal,
   };
 
   return {
@@ -509,7 +479,7 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     expect((await noop.closeTerminal('pty-noop')).ok).toBe(false);
   });
 
-  test('drives Git view: import, explorer, unified/split diff, stale hunk recovery, commit, blame/history, and terminal', async () => {
+  test('drives Git view: import, explorer, unified/split diff, stale hunk recovery, stash, commit, and blame/history', async () => {
     const ws = createStatefulWorkspaceIpc();
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -626,11 +596,15 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     await flush();
     expect(document.querySelector('[data-diff-split="true"]')).not.toBeNull();
     expect(splitToggle.getAttribute('aria-pressed')).toBe('true');
-    // Diff view options no longer live in the More options menu.
-    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    // One project: nothing to switch, so no More options button. Stash lives in the sync menu.
+    expect(within(gitDrawer).queryByRole('button', { name: 'More options' })).toBeNull();
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Push, pull, fetch & stash' }));
     await flush();
-    expect(view.queryByRole('menuitemradio', { name: 'Split' })).toBeNull();
-    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    const syncMenu = view.getByRole('menu', { name: 'Git sync' });
+    expect(within(syncMenu).getByRole('menuitem', { name: 'Pop latest stash' })).toBeTruthy();
+    expect(within(syncMenu).queryByRole('menuitem', { name: 'Terminal' })).toBeNull();
+    expect(within(syncMenu).queryByRole('menuitem', { name: 'History & Blame' })).toBeNull();
+    fireEvent.click(within(syncMenu).getByRole('menuitem', { name: 'Stash changes' }));
     await flush();
 
     ws.triggerStaleOnce();
@@ -657,31 +631,5 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     fireEvent.click(view.getByRole('button', { name: 'Commit (Ctrl+Enter)' }));
     await waitFor(() => expect(ws.calls.commit).toBe(1));
     await flush();
-
-    // Terminal panel: open from More options menu, start shell, send command, inspect output, close shell.
-    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
-    await flush();
-    fireEvent.click(view.getByRole('menuitem', { name: 'Terminal' }));
-    await flush();
-    // The terminal view is a lazy import: wait for it instead of reading it one tick after the toggle click.
-    fireEvent.click(await view.findByRole('button', { name: 'Open shell' }, { timeout: 5000 }));
-    await waitFor(() => expect(ws.calls.terminalOpen).toBe(1));
-    await flush();
-
-    const termInput = (await view.findByLabelText(
-      'Terminal input',
-      {},
-      { timeout: 5000 },
-    )) as HTMLInputElement;
-    fireEvent.input(termInput, { target: { value: 'git status' } });
-    fireEvent.click(view.getByRole('button', { name: 'Run' }));
-    await waitFor(() => expect(ws.calls.terminalWrite).toBe(1));
-    await flush();
-    expect(document.querySelector('[data-terminal-output="true"]')?.textContent).toContain(
-      'echo:git status',
-    );
-
-    fireEvent.click(view.getByRole('button', { name: 'Close shell' }));
-    await waitFor(() => expect(ws.calls.terminalClose).toBe(1));
   });
 });
