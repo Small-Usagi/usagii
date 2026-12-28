@@ -14,7 +14,6 @@
 @import "./chat-transcript.css";
 @import "./prompt-navigator.css";
 @import "./chat-bubble.css";
-@import "./composer-typing.css";
 @import "./composer-dock.css";
 @import "./composer-controls.css";
 @import "./composer-narrow.css";
@@ -44,6 +43,7 @@
 @import "./sidechat.css";
 @import "./usage-meter.css";
 @import "./composer-triggers.css";
+@import "./hold-button.css";
 @import "./subagent-settings.css";
 @import "./form-widgets.css";
 @import "./schedule-fields.css";

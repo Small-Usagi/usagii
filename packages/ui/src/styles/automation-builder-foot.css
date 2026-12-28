@@ -24,13 +24,10 @@
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
-  padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) var(--ura-space-3_5);
-  border: var(--ura-hairline) solid
-    color-mix(in srgb, var(--ura-accent-solid) 26%, var(--ura-border-subtle));
+  padding: var(--ura-space-1_5) var(--ura-space-2);
   border-radius: var(--ura-radius-pill);
-  background: color-mix(in srgb, var(--ura-bg-elevated) 88%, transparent);
+  background: var(--ura-bg-elevated);
   box-shadow: var(--ura-glass-floating-shadow);
-  backdrop-filter: blur(24px) saturate(125%);
 }
 
 .ura-auto-status {
@@ -43,22 +40,30 @@
   font-size: var(--ura-type-caption);
 }
 
+.ura-auto-status:first-child {
+  padding-inline-start: var(--ura-space-2);
+}
+
+.ura-auto-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-mode="hc"] .ura-auto-foot {
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+}
+
 .ura-auto-status-dot {
   width: 6px;
   height: 6px;
   flex-shrink: 0;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-accent-solid);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
 }
 
 .ura-auto-status[data-saved="true"] .ura-auto-status-dot {
   background: var(--ura-status-success-fg);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-status-success-fg) 16%, transparent);
-}
-
-.ura-auto-foot .ura-hold-btn {
-  flex-shrink: 0;
 }
 
 .ura-auto-foot-actions {
@@ -95,10 +100,6 @@
   }
 
   .ura-auto-sum-sep {
-    display: none;
-  }
-
-  .ura-auto-status-text {
     display: none;
   }
 }

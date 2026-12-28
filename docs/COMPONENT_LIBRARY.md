@@ -51,7 +51,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 | **Success** | `--ura-status-success-{bg,fg,border}` | `#E8F5EE` / `#146C43` / `#1E8A56` | `#11251B` / `#4ADE80` / `#299D69` | Diff additions, healthy quota, pass badges |
 | **Info** | `--ura-status-info-{bg,fg,border}` | `#EAF2FB` / `#1B5EA6` / `#2D7CD1` | `#111E2F` / `#60A5FA` / `#3B82CE` | Informational banners, progress bars |
 | **Locked Safety (Warning)** | `--ura-safety-warning-{bg,fg,border}` | `#FCF0D9D9` / `#6E4300` / `#B06A0A` | `#2B1F08D9` / `#FBBF24` / `#C9951F` | Locked WCAG-AA; custom themes cannot weaken |
-| **Locked Safety (Error)** | `--ura-safety-error-{bg,fg,border,solid,on-solid}` | `#FBE9E6D9` / `#8C1D1D` / `#C93B3B` / `#C93B3B` / `#FFFFFF` | `#2E1513D9` / `#F87171` / `#D45454` / `#F87171` / `#141312` | Destructive actions, error alerts |
+| **Locked Safety (Error)** | `--ura-safety-error-{bg,fg,border,solid,on-solid}` | `#FBE9E6D9` / `#8C1D1D` / `#C93B3B` / `#C93B3B` / `#FFFFFF` | `#391E20D9` / `#F87171` / `#D45454` / `#F87171` / `#141312` | Destructive actions, error alerts |
 | **Locked Safety (Elevated)** | `--ura-safety-elevated-{bg,fg,border}` | `#F3E8FDD9` / `#59208A` / `#7B35B8` | `#28153BD9` / `#D6ADFF` / `#A86EE6` | Elevated permission / privilege gates |
 | **Locked Focus Ring** | `--ura-safety-focus-ring` | `#9E6600` | `#F5C451` | `2px` width, `2px` offset (`--ura-focus-ring-*`) |
 | **Role Tints (8)** | `--ura-role-{honey,sky,emerald,violet,coral,amber,rose,slate}-{bg,fg,dot}` | Pastel bg + AA fg + dot | Deep tinted bg + bright fg + dot | Subagent/role tags, category chips (not yet themeable — see [Drift #11](#11-consistency--drift-audit)) |
@@ -184,7 +184,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `PillButton` | `primitives/controls/PillButton.tsx` | Extends `ButtonProps` with `radius="pill"` locked | Explicit pill button wrapper. |
 | `ChromeIconButton` | `primitives/controls/ChromeIconButton.tsx` | `variant: 'rail'\|'nav'\|'toolbar'` (req), `size?` (`toolbar→sm 28px`, `rail/nav→md 32px`, `lg 38px`), `pressed?`, `quietPressed?`, `shortcut?` | Window/rail/toolbar chrome icon button with quiet pressed state. |
 | `DashedAddButton` | `primitives/controls/DashedAddButton.tsx` | `label`, `empty?`, `emptyTitle?`, `emptyDescription?`, `icon?`, `bare?`, `onClick` | Dashed slot button for adding items (e.g., subagents, providers, rules). |
-| `HoldToConfirmButton` | `primitives/controls/HoldToConfirmButton.tsx` | `variant?: 'destructive'\|'secondary'` (`'destructive'`), `durationMs?` (`1150`), `holdingLabel?`, `confirmedLabel?`, `onConfirm` | Tactile press-and-hold fill confirmation for dangerous actions. |
+| `HoldToConfirmButton` | `primitives/controls/HoldToConfirmButton.tsx` | `variant?: 'destructive'\|'secondary'` (`'destructive'`), `iconOnly?: 'circle'\|'square'`, `durationMs?` (`1150`), `holdingLabel?`, `confirmedLabel?`, `onConfirm` | Tactile press-and-hold fill confirmation for dangerous actions. |
 | `SplitMenuButton` | `primitives/controls/SplitMenuButton.tsx` | `label`, `icon`, `onClick`, `menuLabel`, `items: SplitMenuItem[]`, `onSelect`, `defaultTag?` | Primary action button fused with a chevron dropdown menu. |
 | `ActionRow` | `primitives/controls/ActionRow.tsx` | Row label, description, trailing action | Clickable `8px`-radius action row. |
 | `UnstyledButton` | `primitives/controls/UnstyledButton.tsx` | `UnstyledButton.recipes.ts` | Accessible reset button + shared recipe helpers. |

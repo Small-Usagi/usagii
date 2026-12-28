@@ -94,9 +94,48 @@
 
 .ura-auto-rule-top {
   display: flex;
-  align-items: flex-start;
-  gap: var(--ura-space-1);
+  align-items: center;
+  gap: var(--ura-space-2_5);
   padding: var(--ura-space-2);
+}
+
+/* What starts it; on hover or focus, the button that runs it. */
+.ura-auto-tile {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--ura-space-8);
+  height: var(--ura-space-8);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-auto-tile > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-auto-tile > :last-child,
+.ura-auto-rule-top:hover .ura-auto-tile > :first-child,
+.ura-auto-tile:focus-within > :first-child {
+  opacity: 0;
+}
+
+.ura-auto-rule-top:hover .ura-auto-tile > :last-child,
+.ura-auto-tile:focus-within > :last-child {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ura-auto-tile > :first-child {
+    opacity: 0;
+  }
+
+  .ura-auto-tile > :last-child {
+    opacity: 1;
+  }
 }
 
 .ura-summary-row {
@@ -105,7 +144,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 2px;
+  padding: 0;
   border: 0;
   border-radius: var(--ura-radius-row);
   background: transparent;
@@ -135,31 +174,37 @@
 }
 
 .ura-auto-line {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-1);
-  min-width: 0;
+  overflow: hidden;
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ura-auto-line.ura-auto-warning {
-  color: var(--ura-safety-warning-fg);
+.ura-auto-failed-run {
+  color: var(--ura-safety-error-fg);
 }
 
 .ura-auto-runs {
   gap: var(--ura-space-2);
-  padding: 0 var(--ura-space-2_5) var(--ura-space-2_5);
+  padding: 0 var(--ura-space-2) var(--ura-space-2_5);
 }
 
 .ura-auto-run {
   display: flex;
-  gap: var(--ura-space-2);
+  gap: var(--ura-space-2_5);
   font-size: var(--ura-type-caption);
 }
 
+.ura-auto-runs > .ura-auto-muted {
+  padding-inline-start: calc(var(--ura-space-8) + var(--ura-space-2_5));
+}
+
+/* Centred under the row's icon, so the text starts where the name does. */
 .ura-auto-run > :first-child {
+  flex-shrink: 0;
   align-self: flex-start;
+  margin-inline: 9px;
   margin-top: 2px;
 }
 

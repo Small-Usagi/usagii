@@ -18,6 +18,7 @@ import {
   Pin,
   SlidersHorizontal,
   SquarePen,
+  Trash2,
   Workflow,
   X,
 } from '../../primitives/icon';
@@ -276,16 +277,10 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
           )}
         </Show>
         <div class="ura-auto-foot">
-          <Show when={status()} fallback={<span class="ura-auto-status" />}>
-            {(text) => (
-              <span class="ura-auto-status" role="status" data-saved={saved() ? 'true' : undefined}>
-                <span class="ura-auto-status-dot" aria-hidden="true" />
-                <span class="ura-auto-status-text">{text()}</span>
-              </span>
-            )}
-          </Show>
           <Show when={props.editor.id !== null && props.editor.proposalId === null}>
             <HoldToConfirmButton
+              iconOnly="circle"
+              icon={<Trash2 class="stroke-icon w-4 h-4" aria-hidden="true" />}
               label={t('automation.delete')}
               onConfirm={async () => {
                 const code = await store.remove(props.editor.id ?? '');
@@ -296,11 +291,23 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
               }}
             />
           </Show>
+          <span class="ura-auto-status" role="status" data-saved={saved() ? 'true' : undefined}>
+            <span class="ura-auto-status-dot" aria-hidden="true" />
+            <span class="ura-auto-status-text" title={status()}>
+              {status()}
+            </span>
+          </span>
           <div class="ura-auto-foot-actions">
             <PillButton size="md" variant="ghost" onClick={dismiss}>
               {t(dirty() || props.editor.id === null ? 'automation.discard' : 'primitive.close')}
             </PillButton>
-            <PillButton size="md" variant="primary" type="submit" loading={saving()}>
+            <PillButton
+              size="md"
+              variant="primary"
+              type="submit"
+              disabled={saved()}
+              loading={saving()}
+            >
               {t(props.editor.id === null ? 'automation.create' : 'automation.save')}
             </PillButton>
           </div>
@@ -316,8 +323,8 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
  * - Edits one automation, a new one, or an agent's proposal, with the same fields. Only Save changes anything outside.
  * - The header shows the name and a live summary of when, where and the session. Four tabs (When, Where, Prompt,
  *   Advanced) each hold one part of the rule; the prompt tab is the shared Markdown editor.
- * - The footer floats over the tab body and always holds the status, Hold to delete (when the rule exists) and
- *   Discard / Create or Save.
+ * - The footer floats over the tab body: Hold to delete at the far left (when the rule exists), the status, then
+ *   Discard or Close beside Create or Save. Save is off while nothing changed.
  * @consumers `shellAutomations.tsx` (the `automation-builder` pane)
  */
 export function AutomationBuilder(): JSX.Element {

@@ -324,7 +324,7 @@
   --ura-safety-warning-bg: #2b1f08d9;
   --ura-safety-warning-fg: #fbbf24;
   --ura-safety-warning-border: #c9951f;
-  --ura-safety-error-bg: #2e1513d9;
+  --ura-safety-error-bg: #391e20d9;
   --ura-safety-error-fg: #f87171;
   --ura-safety-error-border: #d45454;
   --ura-safety-error-solid: #f87171;
@@ -727,7 +727,7 @@
   --ura-surface-frosted-blur: 0px;
   --ura-safety-frosted-blur: 0px;
   --ura-safety-warning-bg: #2e2008;
-  --ura-safety-error-bg: #331414;
+  --ura-safety-error-bg: #331c1e;
   --ura-safety-elevated-bg: #28153b;
 }
 
@@ -799,7 +799,7 @@
     --ura-surface-frosted-blur: 0px;
     --ura-safety-frosted-blur: 0px;
     --ura-safety-warning-bg: #2e2008;
-    --ura-safety-error-bg: #331414;
+    --ura-safety-error-bg: #331c1e;
     --ura-safety-elevated-bg: #28153b;
   }
 

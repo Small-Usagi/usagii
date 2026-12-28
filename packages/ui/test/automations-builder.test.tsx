@@ -162,8 +162,13 @@ describe('AutomationBuilder', () => {
     expect(page.getByRole('button', { name: /usagii/ })).toBeTruthy();
     expect(page.getByRole('button', { name: /Temporary/ })).toBeTruthy();
     expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
-    expect(page.getByText('Saved.')).toBeTruthy();
+    expect(page.getByText('Saved')).toBeTruthy();
     expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
+    const save = page.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.input(page.getByRole('textbox', { name: 'Name' }), { target: { value: 'Changed' } });
+    await settle();
+    expect(save.disabled).toBe(false);
 
     fireEvent.click(page.getByRole('tab', { name: 'Where' }));
     await settle();
@@ -436,7 +441,7 @@ describe('AutomationBuilder', () => {
     fireEvent.click(page.getByRole('button', { name: 'Create' }));
     await settle();
     expect(bench.store.list().map((view) => view.name)).toEqual(['Every day at 09:00']);
-    expect(page.getByText('Saved.')).toBeTruthy();
+    expect(page.getByText('Saved')).toBeTruthy();
     expect(page.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
@@ -648,6 +653,18 @@ describe('Automations sidebar extension', () => {
     await settle();
     expect(bench.store.editor()).toBeNull();
     expect(row.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('a row says when, what starts it and where, and never its own name twice', async () => {
+    const named = rule();
+    const starts = 'Weekdays at 09:00';
+    const bench = automationsBench({ rules: [named, { ...named, id: 'plain', name: starts }] });
+    const page = render(() => bench.provide(() => <AutomationsDrawer />));
+    await settle();
+    const lines = [...page.container.querySelectorAll('.ura-auto-line')].map((e) => e.textContent);
+    expect(lines[0]).toContain(starts);
+    expect(lines[1]).not.toContain(starts);
+    expect(lines[1]).toContain('usagii');
   });
 
   test('with the wing out, the canvas reserves the width of everything left of the chat', () => {

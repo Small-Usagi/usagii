@@ -271,8 +271,8 @@ export const automationsText = {
 
     'automation.create': 'Create',
     'automation.save': 'Save',
-    'automation.saved': 'Saved.',
-    'automation.unsaved': 'Not saved yet.',
+    'automation.saved': 'Saved',
+    'automation.unsaved': 'Not saved yet',
     'automation.fromAgent': 'Suggested by an agent. Saving approves it.',
     'automation.discard': 'Discard',
     'automation.delete': 'Hold to delete',
@@ -623,8 +623,8 @@ export const automationsText = {
 
     'automation.create': '作成',
     'automation.save': '保存',
-    'automation.saved': '保存しました。',
-    'automation.unsaved': 'まだ保存されていません。',
+    'automation.saved': '保存しました',
+    'automation.unsaved': 'まだ保存されていません',
     'automation.fromAgent': 'エージェントの提案です。保存すると承認されます。',
     'automation.discard': '破棄',
     'automation.delete': '長押しで削除',
@@ -956,8 +956,8 @@ export const automationsText = {
 
     'automation.create': '创建',
     'automation.save': '保存',
-    'automation.saved': '已保存。',
-    'automation.unsaved': '尚未保存。',
+    'automation.saved': '已保存',
+    'automation.unsaved': '尚未保存',
     'automation.fromAgent': '由智能体建议。保存即表示批准。',
     'automation.discard': '放弃',
     'automation.delete': '按住以删除',
@@ -1283,8 +1283,8 @@ export const automationsText = {
 
     'automation.create': '建立',
     'automation.save': '儲存',
-    'automation.saved': '已儲存。',
-    'automation.unsaved': '尚未儲存。',
+    'automation.saved': '已儲存',
+    'automation.unsaved': '尚未儲存',
     'automation.fromAgent': '由代理建議。儲存即表示核准。',
     'automation.discard': '捨棄',
     'automation.delete': '按住以刪除',
