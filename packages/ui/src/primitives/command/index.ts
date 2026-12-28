@@ -14,5 +14,5 @@ export {
   CommandRoot,
   type CommandRootProps,
 } from './Command';
-export { CommandPopover, type CommandPopoverProps } from './CommandPopover';
+export { CommandPopover } from './CommandPopover';
 export { type CommandFilterFn, defaultCommandFilter, fuzzyScore } from './fuzzy';
