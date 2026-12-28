@@ -87,7 +87,7 @@ import { InlineAlert } from '../../primitives/controls';
 import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
-import { Ellipsis } from '../../primitives/icon';
+import { EllipsisCircle } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { appHotkeys } from '../../registries/appHotkeys';
@@ -1667,7 +1667,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             <div class="ura-chat-composer-overflow">
               <IconPillMenu
                 groups={overflowGroups}
-                icon={<Ellipsis aria-hidden="true" />}
+                icon={<EllipsisCircle aria-hidden="true" />}
                 label={`${permissionMenu.sectionLabel} · ${presetMenu.sectionLabel}`}
                 placement="up"
                 align="start"
