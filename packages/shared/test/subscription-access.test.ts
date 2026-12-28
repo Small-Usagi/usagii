@@ -64,7 +64,12 @@ describe('subscription harness allowlist', () => {
   });
 
   test('cloud providers run only in OpenCode, which signs in to them itself', () => {
-    const ids = { azure: 'azure', databricks: 'databricks', bedrock: 'amazon-bedrock' };
+    const ids = {
+      'cloudflare-ai-gateway': 'cloudflare-ai-gateway',
+      azure: 'azure',
+      databricks: 'databricks',
+      bedrock: 'amazon-bedrock',
+    };
     for (const [providerId, integration] of Object.entries({ ...ids, vertex: 'google-vertex' })) {
       expect(allowedHarnessesForSubscription(providerId)).toEqual(['opencode']);
       expect(ownHarnessForSubscription(providerId)).toBeNull();

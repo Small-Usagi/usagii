@@ -174,7 +174,20 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
   - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer, Charm Hyper and the Tencent plans: they have no address that checks one.
-- **Azure, Databricks, Amazon Bedrock and Google Vertex AI** run only in OpenCode, which connects to them and keeps their credentials. **Sign in** on their page opens `opencode auth login` in the terminal for that provider, and the models are the ones OpenCode lists. Usagii only asks OpenCode whether the provider has a saved connection.
+- **Vendor clouds and model hosts:** NVIDIA, Agnes AI, AgentRouter, CoralBricks, DigitalOcean, LongCat, Modal, Neuralwatt, Ollama Cloud, Hugging Face, Runware and DeepInfra take a key too. What differs:
+  - **AgentRouter** accepts only coding tools that it has approved, such as OpenCode; others can be refused. Its docs could not be read, so the models that ship with Usagii come from models.dev.
+  - **Modal** is its shared models (US West). The key is a proxy token: the token id, a period and the token secret (`wk-….ws-…`). An endpoint you deployed yourself is a custom endpoint.
+  - **Hugging Face** needs a token with the "Make calls to Inference Providers" permission.
+  - **Runware** ships with the models that take tools over Chat Completions. OpenAI's models are left out: Runware takes tools for some of them only over the Responses API.
+  - **Ollama Cloud** is the hosted service; **Ollama** stays the one on your computer.
+- **Services with an address per country.** A key works only in the country it was made in.
+  - **Alibaba Qwen:** Singapore (the entry without a country), China, US and Hong Kong. Frankfurt and Tokyo have only an address with your workspace id in it, so add those as a custom endpoint.
+  - **Alibaba Coding Plan:** international and China. Alibaba allows it only in coding tools.
+  - **StepFun** and **StepFun Step Plan:** international and China each.
+  - **Baidu Qianfan:** international and China.
+- Agnes AI, AgentRouter, Runware, Baidu Qianfan outside China, and the Alibaba and StepFun plans have no documented model list, so they ship with their models and a key is saved without a test. NVIDIA, Neuralwatt, Ollama Cloud, Hugging Face and DeepInfra list their models without a key, so theirs is not tested either.
+- **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI** run only in OpenCode, which connects to them and keeps their credentials. **Sign in** on their page opens `opencode auth login` in the terminal for that provider, and the models are the ones OpenCode lists. Usagii only asks OpenCode whether the provider has a saved connection.
+  - **Cloudflare AI Gateway:** an API token. OpenCode also asks for your account id and gateway id.
   - **Azure:** a resource name and key, or the Azure CLI's sign-in. The models are your deployments.
   - **Databricks:** an access token. The workspace address comes from the `DATABRICKS_HOST` variable, which OpenCode doesn't ask for; set it on Windows and restart Usagii.
   - **Amazon Bedrock:** a Bedrock API key or an AWS profile. The region is `us-east-1` unless the `AWS_REGION` variable names another.
@@ -182,7 +195,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, Baidu Qianfan outside China, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |

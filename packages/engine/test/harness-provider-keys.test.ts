@@ -96,8 +96,39 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'subq',
     'wafer',
     'hyper',
+    'agnes',
+    'alibaba-cn',
+    'alibaba-hk',
+    'coralbricks',
+    'digitalocean',
+    'modal',
+    'deepinfra',
+    'baidu',
   ];
-  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim', 'zhipu', 'inferx', 'tencent-coding-plan'];
+  const chatOnly = [
+    'shisa',
+    'ccode',
+    'deploy',
+    'entrim',
+    'zhipu',
+    'inferx',
+    'tencent-coding-plan',
+    'nvidia',
+    'agentrouter',
+    'alibaba-us',
+    'alibaba-coding-plan',
+    'alibaba-coding-plan-cn',
+    'longcat',
+    'neuralwatt',
+    'ollama-cloud',
+    'stepfun',
+    'stepfun-cn',
+    'stepfun-step-plan',
+    'stepfun-step-plan-cn',
+    'huggingface',
+    'runware',
+    'baidu-cn',
+  ];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
   expect(usable('opencode')).toEqual(expect.arrayContaining([...responses, ...chatOnly]));

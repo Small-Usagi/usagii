@@ -7,6 +7,8 @@ License: MIT, copyright (c) 2023 LobeHub. Full text in [LICENSE](./LICENSE).
 
 Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 
+- `agentrouter.svg`, `coralbricks.svg`, `modal.svg`, `neuralwatt.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `ce0c0b67b5b24b4bcc6135172adbc001757dcafa`, MIT License).
+- `nvidia.svg`, `agnes.svg`, `digitalocean.svg`, `longcat.svg`, `stepfun.svg`, `huggingface.svg`, `deepinfra.svg`, `baidu.svg`, `cloudflare-ai-gateway.svg`: adapted from LobeHub lobe-icons (`https://github.com/lobehub/lobe-icons`, `packages/static-svg/icons/<name>.svg`, commit `c71762f85b4eb965f369de91a1063cd5cebbd623`, MIT License).
 - `oh-my-pi.svg`, `aider.svg`: adapted from Stably AI Orca (`https://github.com/stablyai/orca`, `src/renderer/src/components/agent/icons/agent-icon-glyphs.tsx`, MIT License).
 - `anyrouter.svg`: AnyRouter's own mark, reduced to one color, from its website (`https://anyrouter.dev/brand`, logo mark, 2026-12-26). Published without a license; see the trademark notice.
 - `apmix.svg`: APMix's own mark, reduced to one color, from its website (`https://apmix.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
@@ -24,100 +26,115 @@ Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 - `openkodo.svg`: OpenKodo's own mark, reduced to one color, from its website (`https://openkodo.ai/brand`, openkodo-mark-dark.svg, 2026-12-26). Published without a license; see the trademark notice.
 - `orcarouter.svg`: OrcaRouter's own mark, reduced to one color, from its website (`https://www.orcarouter.ai/`, home page mark, 2026-12-28). Published without a license; see the trademark notice.
 - `perch.svg`: Perch AI's own mark, reduced to one color, from its website (`https://www.perchai.app/`, home page mark, 2026-12-25). Published without a license; see the trademark notice.
+- `runware.svg`: Runware's own mark, reduced to one color, from its website (`https://runware.ai/about`, the mark in the page footer, 2026-12-28). Published without a license; see the trademark notice.
 - `tokenharbor.svg`: Token Harbor's own mark, reduced to one color, from its website (`https://tokenharbor.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `zdr-router.svg`: HelloCloud's own mark, reduced to one color, from its website (`https://router.hello.ai/`, the H of the header logo, 2026-12-28). Published without a license; see the trademark notice.
 - `zerogpu.svg`: adapted from Herogpu (`https://github.com/zerogpu/docs`, `assets/favicon.svg`, commit `d64925a2b33346ccd003e3e061c83fcaeb5570f9`, MIT License).
 
 Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Each was checked for `<script>`, event-handler attributes, `href`/`src`/`url()` external references, `<!ENTITY>` declarations, `<style>`, `<image>` and `<foreignObject>`; none were found. `xiaomimimo.svg` is cropped to its first two letters, so it stays readable at small sizes.
 
-| Asset file            | Upstream file            | Catalog provider / harness ids                         |
-| --------------------- | ------------------------ | ------------------------------------------------------ |
-| aider.svg             | orca agent-icon-glyphs   | aider                                                  |
-| amp.svg               | icons/amp.svg            | amp                                                    |
-| anthropic.svg         | icons/anthropic.svg      | anthropic                                              |
-| antigravity.svg       | icons/antigravity.svg    | antigravity                                            |
-| anyrouter.svg         | logo mark                | anyrouter                                              |
-| apmix.svg             | home page mark           | apmix                                                  |
-| auggie.svg            | auggie/icon.svg          | auggie                                                 |
-| autohand.svg          | autohand/icon.svg        | autohand, autohand                                     |
-| azure.svg             | icons/azure.svg          | azure                                                  |
-| bedrock.svg           | icons/bedrock.svg        | bedrock                                                |
-| blackbox.svg          | favicon.svg              | blackbox                                               |
-| bob.svg               | bob/icon.svg             | bob, bob                                               |
-| bynara.svg            | home page mark           | bynara                                                 |
-| ccode.svg             | home page mark           | ccode                                                  |
-| claude.svg            | icons/claude.svg         | claude-subscription                                    |
-| claude-color.svg      | icons/claude-color.svg   | claude-subscription (color)                            |
-| claudecode.svg        | icons/claudecode.svg     | claude-code                                            |
-| cline.svg             | icons/cline.svg          | cline                                                  |
-| codebuddy.svg         | icons/codebuddy.svg      | codebuddy-code                                         |
-| codex.svg             | icons/codex.svg          | codex                                                  |
-| commandcode.svg       | icons/commandcode.svg    | command-code                                           |
-| crow-cli.svg          | crow-cli/icon.svg        | crow-cli                                               |
-| crush.svg             | heartbit.svg             | crush                                                  |
-| cursor.svg            | icons/cursor.svg         | cursor-agent                                           |
-| databricks.svg        | logo.svg                 | databricks                                             |
-| deepagents.svg        | deepagents/icon.svg      | deepagents                                             |
-| deeprelay.svg         | home page mark           | deeprelay                                              |
-| deepseek.svg          | icons/deepseek.svg       | deepseek, deepseek-harness                             |
-| deploy.svg            | home page mark           | deploy                                                 |
-| devin.svg             | icons/devin.svg          | devin                                                  |
-| entrim.svg            | logo.svg                 | entrim                                                 |
-| experiential-labs.svg | home page mark           | experiential-labs                                      |
-| factory-droid.svg     | factory-droid/icon.svg   | factory-droid                                          |
-| fastrouter.svg        | logo.svg                 | fastrouter                                             |
-| fireworks.svg         | icons/fireworks.svg      | fireworks                                              |
-| fx.svg                | icon.svg                 | fx                                                     |
-| gemini.svg            | icons/gemini.svg         | google, gemini-subscription                            |
-| gemini-color.svg      | icons/gemini-color.svg   | google, gemini-subscription (color)                    |
-| geminicli.svg         | icons/geminicli.svg      | gemini-cli                                             |
-| githubcopilot.svg     | icons/githubcopilot.svg  | github-copilot, copilot-cli                            |
-| gitlab-duo.svg        | gitlab-duo/icon.svg      | gitlab, gitlab-duo                                     |
-| glm-acp-agent.svg     | glm-acp-agent/icon.svg   | zai, zai-coding, glm-acp-agent                         |
-| goose.svg             | icons/goose.svg          | goose                                                  |
-| grok.svg              | icons/grok.svg           | grok-subscription, grok-build                          |
-| groq.svg              | icons/groq.svg           | groq                                                   |
-| hermesagent.svg       | icons/hermesagent.svg    | hermes                                                 |
-| hyper.svg             | logo.svg                 | hyper                                                  |
-| inferx.svg            | logo.svg                 | inferx                                                 |
-| jouzu.svg             | jouzu.svg                | shisa, jouzu                                           |
-| junie.svg             | icons/junie.svg          | junie                                                  |
-| kilocode.svg          | icons/kilocode.svg       | kilo                                                   |
-| kimi.svg              | icons/kimi.svg           | moonshot, kimi-coding, kimi-code                       |
-| kiro.svg              | icons/kiro.svg           | kiro-cli                                               |
-| lmstudio.svg          | icons/lmstudio.svg       | lmstudio                                               |
-| minimax-code.svg      | minimax-code/icon.svg    | minimax, minimax-code                                  |
-| mistral.svg           | icons/mistral.svg        | mistral, mistral-vibe                                  |
-| muse-code.svg         | muse-code/icon.svg       | muse, muse-subscription, muse-code                     |
-| nanogpt.svg           | logo.svg                 | nanogpt                                                |
-| oh-my-pi.svg          | orca agent-icon-glyphs   | oh-my-pi                                               |
-| ollama.svg            | icons/ollama.svg         | ollama                                                 |
-| openai.svg            | icons/openai.svg         | openai, chatgpt-subscription                           |
-| opencode.svg          | icons/opencode.svg       | opencode-go, opencode                                  |
-| openkodo.svg          | openkodo-mark-dark.svg   | openkodo                                               |
-| openrouter.svg        | icons/openrouter.svg     | openrouter                                             |
-| orcarouter.svg        | home page mark           | orcarouter                                             |
-| perch.svg             | home page mark           | perch                                                  |
-| perplexity.svg        | icons/perplexity.svg     | perplexity                                             |
-| pi.svg                | icons/pi.svg             | pi                                                     |
-| poolside.svg          | poolside/icon.svg        | poolside, poolside                                     |
-| qoder.svg             | icons/qoder.svg          | qoder                                                  |
-| qwen.svg              | icons/qwen.svg           | alibaba, qwen-code                                     |
-| stakpak.svg           | stakpak/icon.svg         | stakpak, stakpak                                       |
-| subq.svg              | logo.svg                 | subq                                                   |
-| tencent-tokenhub.svg  | logo.svg                 | tencent-tokenhub, tencent-token-plan                   |
-| tencentcloud.svg      | icons/tencentcloud.svg   | tencent-coding-plan                                    |
-| tokenharbor.svg       | home page mark           | tokenharbor                                            |
-| unorouter.svg         | logo.svg                 | unorouter                                              |
-| vercel.svg            | icons/vercel.svg         | vercel, vercel-token-pass                              |
-| vertexai.svg          | icons/vertexai.svg       | vertex                                                 |
-| vtcode.svg            | vtcode/icon.svg          | vtcode                                                 |
-| wafer.svg             | icons/wafer.svg          | wafer                                                  |
-| xai.svg               | icons/xai.svg            | xai                                                    |
-| xiaomimimo.svg        | icons/xiaomimimo.svg     | xiaomi-token-plan-cn, xiaomi-token-plan-sgp, mimo-code |
-| zdr-router.svg        | the H of the header logo | zdr-router                                             |
-| zerogpu.svg           | favicon.svg              | zerogpu                                                |
-| zhipu.svg             | icons/zhipu.svg          | zhipu                                                  |
+| Asset file                | Upstream file                   | Catalog provider / harness ids                                                                      |
+| ------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| agentrouter.svg           | logo.svg                        | agentrouter                                                                                         |
+| agnes.svg                 | icons/agnes.svg                 | agnes                                                                                               |
+| aider.svg                 | orca agent-icon-glyphs          | aider                                                                                               |
+| amp.svg                   | icons/amp.svg                   | amp                                                                                                 |
+| anthropic.svg             | icons/anthropic.svg             | anthropic                                                                                           |
+| antigravity.svg           | icons/antigravity.svg           | antigravity                                                                                         |
+| anyrouter.svg             | logo mark                       | anyrouter                                                                                           |
+| apmix.svg                 | home page mark                  | apmix                                                                                               |
+| auggie.svg                | auggie/icon.svg                 | auggie                                                                                              |
+| autohand.svg              | autohand/icon.svg               | autohand, autohand                                                                                  |
+| azure.svg                 | icons/azure.svg                 | azure                                                                                               |
+| baidu.svg                 | icons/baidu.svg                 | baidu, baidu-cn                                                                                     |
+| bedrock.svg               | icons/bedrock.svg               | bedrock                                                                                             |
+| blackbox.svg              | favicon.svg                     | blackbox                                                                                            |
+| bob.svg                   | bob/icon.svg                    | bob, bob                                                                                            |
+| bynara.svg                | home page mark                  | bynara                                                                                              |
+| ccode.svg                 | home page mark                  | ccode                                                                                               |
+| claude.svg                | icons/claude.svg                | claude-subscription                                                                                 |
+| claude-color.svg          | icons/claude-color.svg          | claude-subscription (color)                                                                         |
+| claudecode.svg            | icons/claudecode.svg            | claude-code                                                                                         |
+| cline.svg                 | icons/cline.svg                 | cline                                                                                               |
+| cloudflare-ai-gateway.svg | icons/cloudflare-ai-gateway.svg | cloudflare-ai-gateway                                                                               |
+| codebuddy.svg             | icons/codebuddy.svg             | codebuddy-code                                                                                      |
+| codex.svg                 | icons/codex.svg                 | codex                                                                                               |
+| commandcode.svg           | icons/commandcode.svg           | command-code                                                                                        |
+| coralbricks.svg           | logo.svg                        | coralbricks                                                                                         |
+| crow-cli.svg              | crow-cli/icon.svg               | crow-cli                                                                                            |
+| crush.svg                 | heartbit.svg                    | crush                                                                                               |
+| cursor.svg                | icons/cursor.svg                | cursor-agent                                                                                        |
+| databricks.svg            | logo.svg                        | databricks                                                                                          |
+| deepagents.svg            | deepagents/icon.svg             | deepagents                                                                                          |
+| deepinfra.svg             | icons/deepinfra.svg             | deepinfra                                                                                           |
+| deeprelay.svg             | home page mark                  | deeprelay                                                                                           |
+| deepseek.svg              | icons/deepseek.svg              | deepseek, deepseek-harness                                                                          |
+| deploy.svg                | home page mark                  | deploy                                                                                              |
+| devin.svg                 | icons/devin.svg                 | devin                                                                                               |
+| digitalocean.svg          | icons/digitalocean.svg          | digitalocean                                                                                        |
+| entrim.svg                | logo.svg                        | entrim                                                                                              |
+| experiential-labs.svg     | home page mark                  | experiential-labs                                                                                   |
+| factory-droid.svg         | factory-droid/icon.svg          | factory-droid                                                                                       |
+| fastrouter.svg            | logo.svg                        | fastrouter                                                                                          |
+| fireworks.svg             | icons/fireworks.svg             | fireworks                                                                                           |
+| fx.svg                    | icon.svg                        | fx                                                                                                  |
+| gemini.svg                | icons/gemini.svg                | google, gemini-subscription                                                                         |
+| gemini-color.svg          | icons/gemini-color.svg          | google, gemini-subscription (color)                                                                 |
+| geminicli.svg             | icons/geminicli.svg             | gemini-cli                                                                                          |
+| githubcopilot.svg         | icons/githubcopilot.svg         | github-copilot, copilot-cli                                                                         |
+| gitlab-duo.svg            | gitlab-duo/icon.svg             | gitlab, gitlab-duo                                                                                  |
+| glm-acp-agent.svg         | glm-acp-agent/icon.svg          | zai, zai-coding, glm-acp-agent                                                                      |
+| goose.svg                 | icons/goose.svg                 | goose                                                                                               |
+| grok.svg                  | icons/grok.svg                  | grok-subscription, grok-build                                                                       |
+| groq.svg                  | icons/groq.svg                  | groq                                                                                                |
+| hermesagent.svg           | icons/hermesagent.svg           | hermes                                                                                              |
+| huggingface.svg           | icons/huggingface.svg           | huggingface                                                                                         |
+| hyper.svg                 | logo.svg                        | hyper                                                                                               |
+| inferx.svg                | logo.svg                        | inferx                                                                                              |
+| jouzu.svg                 | jouzu.svg                       | shisa, jouzu                                                                                        |
+| junie.svg                 | icons/junie.svg                 | junie                                                                                               |
+| kilocode.svg              | icons/kilocode.svg              | kilo                                                                                                |
+| kimi.svg                  | icons/kimi.svg                  | moonshot, kimi-coding, kimi-code                                                                    |
+| kiro.svg                  | icons/kiro.svg                  | kiro-cli                                                                                            |
+| lmstudio.svg              | icons/lmstudio.svg              | lmstudio                                                                                            |
+| longcat.svg               | icons/longcat.svg               | longcat                                                                                             |
+| minimax-code.svg          | minimax-code/icon.svg           | minimax, minimax-code                                                                               |
+| mistral.svg               | icons/mistral.svg               | mistral, mistral-vibe                                                                               |
+| modal.svg                 | logo.svg                        | modal                                                                                               |
+| muse-code.svg             | muse-code/icon.svg              | muse, muse-subscription, muse-code                                                                  |
+| nanogpt.svg               | logo.svg                        | nanogpt                                                                                             |
+| neuralwatt.svg            | logo.svg                        | neuralwatt                                                                                          |
+| nvidia.svg                | icons/nvidia.svg                | nvidia                                                                                              |
+| oh-my-pi.svg              | orca agent-icon-glyphs          | oh-my-pi                                                                                            |
+| ollama.svg                | icons/ollama.svg                | ollama, ollama-cloud                                                                                |
+| openai.svg                | icons/openai.svg                | openai, chatgpt-subscription                                                                        |
+| opencode.svg              | icons/opencode.svg              | opencode-go, opencode                                                                               |
+| openkodo.svg              | openkodo-mark-dark.svg          | openkodo                                                                                            |
+| openrouter.svg            | icons/openrouter.svg            | openrouter                                                                                          |
+| orcarouter.svg            | home page mark                  | orcarouter                                                                                          |
+| perch.svg                 | home page mark                  | perch                                                                                               |
+| perplexity.svg            | icons/perplexity.svg            | perplexity                                                                                          |
+| pi.svg                    | icons/pi.svg                    | pi                                                                                                  |
+| poolside.svg              | poolside/icon.svg               | poolside, poolside                                                                                  |
+| qoder.svg                 | icons/qoder.svg                 | qoder                                                                                               |
+| qwen.svg                  | icons/qwen.svg                  | alibaba, alibaba-cn, alibaba-us, alibaba-hk, alibaba-coding-plan, alibaba-coding-plan-cn, qwen-code |
+| runware.svg               | the mark in the page footer     | runware                                                                                             |
+| stakpak.svg               | stakpak/icon.svg                | stakpak, stakpak                                                                                    |
+| stepfun.svg               | icons/stepfun.svg               | stepfun, stepfun-cn, stepfun-step-plan, stepfun-step-plan-cn                                        |
+| subq.svg                  | logo.svg                        | subq                                                                                                |
+| tencent-tokenhub.svg      | logo.svg                        | tencent-tokenhub, tencent-token-plan                                                                |
+| tencentcloud.svg          | icons/tencentcloud.svg          | tencent-coding-plan                                                                                 |
+| tokenharbor.svg           | home page mark                  | tokenharbor                                                                                         |
+| unorouter.svg             | logo.svg                        | unorouter                                                                                           |
+| vercel.svg                | icons/vercel.svg                | vercel, vercel-token-pass                                                                           |
+| vertexai.svg              | icons/vertexai.svg              | vertex                                                                                              |
+| vtcode.svg                | vtcode/icon.svg                 | vtcode                                                                                              |
+| wafer.svg                 | icons/wafer.svg                 | wafer                                                                                               |
+| xai.svg                   | icons/xai.svg                   | xai                                                                                                 |
+| xiaomimimo.svg            | icons/xiaomimimo.svg            | xiaomi-token-plan-cn, xiaomi-token-plan-sgp, mimo-code                                              |
+| zdr-router.svg            | the H of the header logo        | zdr-router                                                                                          |
+| zerogpu.svg               | favicon.svg                     | zerogpu                                                                                             |
+| zhipu.svg                 | icons/zhipu.svg                 | zhipu                                                                                               |
 
 ## Trademark notice
 
@@ -128,10 +145,12 @@ Labs, Z.AI, MiniMax, Moonshot AI, Alibaba Qwen, Poolside, GitLab, IBM, Stakpak,
 Autohand AI, Shisa AI, NaraRouter, CCode, Nomvel, Deeprelay, UnoRouter,
 AnyRouter, Hive, Entrim, HelloCloud, OrcaRouter, Fireworks AI, Zhipu AI, Vercel,
 InferX, Xiaomi, NanoGPT, Herogpu, Tencent, FastRouter, Perplexity, Subquadratic,
-Wafer, Charm, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous
-Research, CommandCode, Cursor, Block, Aider, Factory, Augment Code, Blackbox AI,
-Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI,
-LangChain, and VT Code). The MIT and Apache-2.0 licenses cover the LobeHub / ACP
-registry / Jouzu / models.dev / Herogpu / Orca icon files and do not grant any
-rights in these marks. They are shown only to identify the provider or coding
-CLI a user configures; no endorsement or affiliation is implied.
+Wafer, Charm, NVIDIA, Agnes AI, AgentRouter, CoralBricks, DigitalOcean, Meituan,
+Modal, Neuralwatt, StepFun, Hugging Face, Runware, DeepInfra, Baidu, Cloudflare,
+Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous Research,
+CommandCode, Cursor, Block, Aider, Factory, Augment Code, Blackbox AI, Perch AI,
+Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI, LangChain, and VT
+Code). The MIT and Apache-2.0 licenses cover the LobeHub / ACP registry / Jouzu
+/ models.dev / Herogpu / Orca icon files and do not grant any rights in these
+marks. They are shown only to identify the provider or coding CLI a user
+configures; no endorsement or affiliation is implied.

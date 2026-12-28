@@ -10,10 +10,14 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Crush.** Install and chat with Charm's coding agent. It uses the providers set up in Crush, or a key you added in
   Usagii.
 - **Nineteen more providers.** Add a key for Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Perplexity, Zhipu AI,
-  Charm Hyper, NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token Plan and Coding
-  Plan, or Xiaomi's Token Plan in China or Singapore.
-- **Azure, Databricks, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to them and asks for your
-  account details in the terminal.
+  Charm Hyper, NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token
+  Plan and Coding Plan, or Xiaomi's Token Plan in China or Singapore.
+- **More clouds and model hosts.** Add a key for NVIDIA, Hugging Face, DeepInfra, DigitalOcean, Modal, Ollama Cloud,
+  Baidu Qianfan, Runware, Neuralwatt, LongCat, CoralBricks, Agnes AI or AgentRouter.
+- **Alibaba and StepFun by country.** Alibaba Qwen also works with keys from China, the US and Hong Kong, and its Coding
+  Plan, StepFun and StepFun's Step Plan each have an international and a China entry.
+- **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
+  them and asks for your account details in the terminal.
 
 ## 0.1.0-beta.3 - 2026-12-27
 

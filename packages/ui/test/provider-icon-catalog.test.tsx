@@ -66,6 +66,16 @@ describe('provider icon catalog', () => {
       'xiaomi-token-plan-sgp',
       'tencent-coding-plan',
       'tencent-token-plan',
+      'alibaba-cn',
+      'alibaba-us',
+      'alibaba-hk',
+      'alibaba-coding-plan',
+      'alibaba-coding-plan-cn',
+      'ollama-cloud',
+      'stepfun-cn',
+      'stepfun-step-plan',
+      'stepfun-step-plan-cn',
+      'baidu-cn',
     ]);
     expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
     expect(PROVIDER_ICON_CATALOG['vercel-token-pass']?.assetPath).toBe('vercel.svg');
@@ -73,6 +83,10 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-sgp']?.assetPath).toBe('xiaomimimo.svg');
     expect(PROVIDER_ICON_CATALOG['tencent-coding-plan']?.assetPath).toBe('tencentcloud.svg');
     expect(PROVIDER_ICON_CATALOG['tencent-token-plan']?.assetPath).toBe('tencent-tokenhub.svg');
+    expect(PROVIDER_ICON_CATALOG['alibaba-coding-plan-cn']?.assetPath).toBe('qwen.svg');
+    expect(PROVIDER_ICON_CATALOG['ollama-cloud']?.assetPath).toBe('ollama.svg');
+    expect(PROVIDER_ICON_CATALOG['stepfun-step-plan']?.assetPath).toBe('stepfun.svg');
+    expect(PROVIDER_ICON_CATALOG['baidu-cn']?.assetPath).toBe('baidu.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);

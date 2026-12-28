@@ -114,6 +114,7 @@ export const SUBSCRIPTION_HARNESS_ENTRIES: Readonly<Record<string, readonly Plan
       },
     ],
     'opencode-go': [own('opencode')],
+    'cloudflare-ai-gateway': throughOpenCode('cloudflare-ai-gateway'),
     azure: throughOpenCode('azure'),
     databricks: throughOpenCode('databricks'),
     bedrock: throughOpenCode('amazon-bedrock'),
