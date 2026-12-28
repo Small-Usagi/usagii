@@ -21,7 +21,7 @@ function mount() {
       if (method === 'computer.openApps') {
         return {
           apps: [
-            { id: 'figma', name: 'Figma' },
+            { id: 'figma', name: 'Figma', path: 'c:\\figma\\figma.exe' },
             { id: 'excel', name: 'Excel' },
           ],
         };
@@ -91,7 +91,7 @@ describe('ComputerPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Add Figma' }));
     await settle();
     expect(page.saves).toContainEqual({
-      apps: [{ id: 'figma', name: 'Figma', policy: 'allow' }],
+      apps: [{ id: 'figma', name: 'Figma', policy: 'allow', path: 'c:\\figma\\figma.exe' }],
     });
     expect(page.view.container.textContent).toContain('Figma');
 
@@ -100,7 +100,7 @@ describe('ComputerPage', () => {
     fireEvent.click(page.view.getByRole('option', { name: 'Never' }));
     await settle();
     expect(page.saves).toContainEqual({
-      apps: [{ id: 'figma', name: 'Figma', policy: 'deny' }],
+      apps: [{ id: 'figma', name: 'Figma', policy: 'deny', path: 'c:\\figma\\figma.exe' }],
     });
 
     fireEvent.click(page.view.getByRole('button', { name: 'Remove the rule for Figma' }));

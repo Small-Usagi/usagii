@@ -59,6 +59,7 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
   const { sessions, shellLayout, settings, rightPaneRegistry } = args;
   const {
     i18n,
+    appRpc,
     appearanceSession,
     chatSession,
     workspaceSession,
@@ -163,6 +164,8 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
                     if (threadId) void contextSession.compactThread(threadId);
                   }
                 : undefined,
+              onStopAll: () =>
+                void appRpc.call('computer.stopEverything', {}).catch(() => undefined),
               threads: chatSession
                 .threads()
                 .slice(0, 12)

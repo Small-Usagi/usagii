@@ -119,6 +119,9 @@ export function matchesAppHotkey(
   return false;
 }
 
+/** A shortcut as shown (`Ctrl+Shift+F`) to its key caps; a trailing `+` is the plus key itself. */
+export const splitKeys = (shown: string): string[] => shown.split(/\+(?!$)/);
+
 /**
  * Safe variant of `useAppHotkeys()` for components that may also be mounted standalone
  * in tests or dev fixtures outside `<HotkeysProvider appHotkeys={...} />`.
