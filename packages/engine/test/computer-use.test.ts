@@ -474,14 +474,16 @@ test('one chat controls at a time, and stopping it ends the action in Windows', 
   const first = turn('a');
   const second = turn('b');
   let interrupted: (error: Error) => void = () => undefined;
-  onAct(
-    () =>
-      new Promise((_, fail) => {
+  const acting = new Promise<void>((started) => {
+    onAct(() => {
+      started();
+      return new Promise((_, fail) => {
         interrupted = fail;
-      }),
-  );
+      });
+    });
+  });
   const typing = first.call('type', { window: '0x1', text: 'long' });
-  await Bun.sleep(5);
+  await acting;
   const busy = await second.call('type', { window: '0x1', text: 'x' });
   expect(busy.text).toContain('Another chat');
   first.close();
