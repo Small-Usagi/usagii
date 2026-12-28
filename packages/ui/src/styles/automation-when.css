@@ -26,32 +26,17 @@
   justify-content: space-between;
 }
 
-.ura-auto-switch-wrap > div {
-  gap: 0;
-}
-
-.ura-auto-switch-wrap > div > div {
-  min-height: 0;
-  justify-content: flex-start;
-  gap: var(--ura-space-2);
-}
-
-.ura-auto-switch-wrap > div > div > span {
-  color: var(--ura-fg-secondary);
-  font-size: var(--ura-type-caption);
-  font-weight: 450;
-}
-
 .ura-auto-month-layout {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
+  justify-content: space-between;
   gap: var(--ura-space-4) var(--ura-space-5);
 }
 
 .ura-auto-month-grid {
-  flex: 1 1 220px;
-  min-width: 0;
+  flex: 1 1 252px;
+  max-width: 280px;
 }
 
 .ura-auto-month-grid .ura-toggle-grid {
@@ -60,29 +45,17 @@
 
 .ura-auto-month-side {
   display: flex;
+  flex: 1 1 150px;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--ura-space-2_5);
-  min-width: 140px;
+  gap: var(--ura-space-2);
+  max-width: 200px;
 }
 
-.ura-auto-month-side .ura-toggle-grid {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-
-.ura-headline-field:has(.ura-auto-days) {
-  flex: 1 1 210px;
-}
-
-.ura-headline-control > .ura-auto-days {
-  flex: 1;
-}
-
-.ura-auto-days .ura-toggle-grid-item {
-  height: 30px;
-  border-radius: var(--ura-radius-pill);
-  font-size: 11.5px;
-  font-weight: 550;
+/* As tall as the time beside it. */
+.ura-auto-week {
+  display: grid;
+  gap: var(--ura-space-1);
 }
 
 /* Next runs */

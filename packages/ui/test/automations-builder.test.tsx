@@ -259,12 +259,31 @@ describe('AutomationBuilder', () => {
     });
   });
 
+  test('neighbouring weekdays join, and quick picks set them', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Weekly' }));
+    const day = (name: string): HTMLElement => page.getByRole('button', { name });
+    fireEvent.click(day('Weekends'));
+    expect(day('Weekends').getAttribute('aria-pressed')).toBe('true');
+    expect(day('Saturday').hasAttribute('data-join-end')).toBe(true);
+    expect(day('Sunday').hasAttribute('data-join-start')).toBe(true);
+    expect(day('Sunday').hasAttribute('data-join-end')).toBe(false);
+    fireEvent.click(day('Sunday'));
+    expect(day('Saturday').hasAttribute('data-join-end')).toBe(false);
+    expect(day('Weekends').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(day('Weekdays'));
+    await save();
+    expect(saved().trigger).toMatchObject({
+      schedule: { type: 'weekly', daysOfWeek: [1, 2, 3, 4, 5] },
+    });
+  });
+
   test('the 31st offers the last day of the month', async () => {
     const { page, save, saved } = openBuilder();
     fireEvent.click(page.getByRole('button', { name: 'Monthly' }));
     fireEvent.click(page.getByRole('button', { name: '31' }));
     expect(page.getByText(/Shorter months are skipped/)).toBeTruthy();
-    fireEvent.click(page.getByRole('switch', { name: 'Last day of the month' }));
+    fireEvent.click(page.getByRole('button', { name: 'Last day of the month' }));
     expect(page.queryByText(/Shorter months are skipped/)).toBeNull();
     await save();
     expect(saved().trigger).toMatchObject({

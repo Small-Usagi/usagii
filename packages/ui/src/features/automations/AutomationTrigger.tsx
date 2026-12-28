@@ -9,7 +9,6 @@ import {
   SegmentedControl,
   SpanBand,
   StackedChoice,
-  Switch,
   TimeField,
   TimeRuler,
   ToggleGrid,
@@ -30,6 +29,10 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => ({
   value: index + 1,
   label: String(index + 1),
 }));
+/** What the last day of the month is in the grid of days. */
+const LAST_DAY = 0;
+const WEEKDAYS = [1, 2, 3, 4, 5];
+const WEEKEND = [0, 6];
 const INTERVALS = [15, 30, 60, 120, 360, 720];
 const today = (): string => new Date().toLocaleDateString('sv-SE');
 
@@ -188,10 +191,10 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
               </div>
             </Match>
             <Match when={props.form.repeat === 'weekly'}>
-              <div class="ura-auto-time-hero">
+              <div class="ura-auto-time-hero is-split">
                 <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
                 <HeadlineField label={t('automation.days')}>
-                  <div class="ura-auto-days">
+                  <div class="ura-auto-week">
                     <ToggleGrid
                       ariaLabel={t('automation.days')}
                       columns={7}
@@ -203,38 +206,61 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                       selected={props.form.daysOfWeek}
                       onToggle={(day) => patch({ daysOfWeek: toggled(props.form.daysOfWeek, day) })}
                     />
+                    <QuickPicks
+                      tone="quiet"
+                      ariaLabel={t('primitive.quickPicks')}
+                      options={[
+                        { value: WEEKDAYS.join(), label: t('automation.when.weekdays') },
+                        { value: WEEKEND.join(), label: t('automation.weekends') },
+                      ]}
+                      value={props.form.daysOfWeek.toSorted((a, b) => a - b).join()}
+                      onPick={(days) =>
+                        patch({ daysOfWeek: [...(days === WEEKEND.join() ? WEEKEND : WEEKDAYS)] })
+                      }
+                    />
                   </div>
                 </HeadlineField>
               </div>
             </Match>
             <Match when={props.form.repeat === 'monthly'}>
               <div class="ura-auto-month-layout">
-                <div class="ura-auto-month-grid ura-auto-days">
+                <div class="ura-auto-month-grid">
                   <ToggleGrid
                     tone="quiet"
                     ariaLabel={t('automation.monthDays')}
                     columns={7}
-                    options={MONTH_DAYS}
-                    selected={props.form.daysOfMonth}
-                    onToggle={(day) => patch({ daysOfMonth: toggled(props.form.daysOfMonth, day) })}
+                    options={[
+                      ...MONTH_DAYS,
+                      {
+                        value: LAST_DAY,
+                        label: t('automation.lastDayShort'),
+                        ariaLabel: t('automation.lastDay'),
+                        span: 4,
+                      },
+                    ]}
+                    selected={
+                      props.form.lastDay
+                        ? [...props.form.daysOfMonth, LAST_DAY]
+                        : props.form.daysOfMonth
+                    }
+                    onToggle={(day) =>
+                      patch(
+                        day === LAST_DAY
+                          ? { lastDay: !props.form.lastDay }
+                          : { daysOfMonth: toggled(props.form.daysOfMonth, day) },
+                      )
+                    }
                   />
                 </div>
                 <div class="ura-auto-month-side">
-                  <div class="ura-auto-time-hero">
-                    <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
-                  </div>
-                  <div class="ura-auto-switch-wrap">
-                    <Switch
-                      label={t('automation.lastDay')}
-                      checked={props.form.lastDay}
-                      onChange={(lastDay) => patch({ lastDay })}
-                    />
-                  </div>
+                  <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
+                  <Show
+                    when={!props.form.lastDay && props.form.daysOfMonth.some((day) => day > 28)}
+                  >
+                    <p class="ura-auto-hint">{t('automation.lastDayHint')}</p>
+                  </Show>
                 </div>
               </div>
-              <Show when={!props.form.lastDay && props.form.daysOfMonth.some((day) => day > 28)}>
-                <p class="ura-auto-hint">{t('automation.lastDayHint')}</p>
-              </Show>
             </Match>
           </Choose>
         </div>

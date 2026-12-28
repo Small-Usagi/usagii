@@ -15,6 +15,8 @@ export interface QuickPicksProps<T extends string | number> {
   readonly value?: T;
   /** Equal columns; without it the picks take their own width and wrap. */
   readonly columns?: number;
+  /** `quiet` tints the lit pick instead of filling it, for picks right below the field they set. */
+  readonly tone?: 'filled' | 'quiet';
   readonly onPick: (value: T) => void;
 }
 
@@ -26,7 +28,7 @@ export interface QuickPicksProps<T extends string | number> {
  * - In `columns` the lit fill springs from pick to pick.
  * - Two rows in `columns` are as tall as a 56px headline field.
  * - Zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers `DatePicker` (today, tomorrow, in a week), `AutomationTrigger` (common intervals)
+ * @consumers `DatePicker` (today, tomorrow, in a week), `AutomationTrigger` (common intervals; weekdays and weekends)
  */
 export function QuickPicks<T extends string | number>(props: QuickPicksProps<T>): JSX.Element {
   const litIndex = (): number => props.options.findIndex((option) => option.value === props.value);
@@ -39,6 +41,7 @@ export function QuickPicks<T extends string | number>(props: QuickPicksProps<T>)
       class="ura-quick-picks"
       aria-label={props.ariaLabel}
       data-columns={props.columns}
+      data-tone={props.tone}
       style={{
         '--ura-quick-columns': String(columns()),
         '--ura-quick-column': String(fill() % columns()),

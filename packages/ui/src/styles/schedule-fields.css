@@ -1,8 +1,8 @@
-/* <ToggleGrid />. */
+/* <ToggleGrid />. The resting fill and the lit one are layers, so a run can grow into its neighbours. */
 .ura-toggle-grid {
   display: grid;
   grid-template-columns: repeat(var(--ura-toggle-columns, 7), minmax(0, 36px));
-  gap: var(--ura-space-1);
+  row-gap: 2px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -10,43 +10,99 @@
 }
 
 .ura-toggle-grid-item {
-  height: 32px;
+  position: relative;
+  isolation: isolate;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-primary);
+  background: transparent;
+  color: var(--ura-fg-secondary);
   font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
+  font-size: 11.5px;
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-toggle-grid[data-tone="quiet"] .ura-toggle-grid-item {
-  height: 30px;
+  height: 26px;
+}
+
+.ura-toggle-grid-item::before,
+.ura-toggle-grid-item::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    inset var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    border-radius var(--ura-motion-base) var(--ura-ease-expo-out),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+.ura-toggle-grid[data-tone="quiet"] .ura-toggle-grid-item:not([data-wide])::before {
   background: transparent;
 }
 
-.ura-toggle-grid .ura-toggle-grid-item:hover {
+.ura-toggle-grid .ura-toggle-grid-item:hover::before {
   background: var(--ura-element-fill-hover);
 }
 
-.ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
+.ura-toggle-grid-item::after {
   background: var(--ura-accent-solid);
+  opacity: 0;
+  scale: 0.6;
+}
+
+.ura-toggle-grid-item:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
   color: var(--ura-accent-on-solid);
+}
+
+.ura-toggle-grid-item[aria-pressed="true"]::after {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The overlap hides the seam that rounding leaves between two fills. */
+.ura-toggle-grid-item[data-join-start]::after {
+  left: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.ura-toggle-grid-item[data-join-end]::after {
+  right: -1px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
 }
 
 .ura-toggle-grid-item:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
+  outline-offset: -1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-toggle-grid-item {
+  .ura-toggle-grid-item,
+  .ura-toggle-grid-item::before,
+  .ura-toggle-grid-item::after {
     transition: none;
   }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item,
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item::before,
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item::after {
+  transition: none;
 }
 
 @media (forced-colors: active) {
@@ -258,6 +314,16 @@
 .ura-quick-pick[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--ura-accent-solid);
   color: var(--ura-accent-on-solid);
+}
+
+.ura-quick-picks[data-tone="quiet"] .ura-quick-pick {
+  height: 24px;
+  font-size: 11.5px;
+}
+
+.ura-quick-picks[data-tone="quiet"] .ura-quick-pick[aria-pressed="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
 }
 
 /* The moving fill lights it. */
