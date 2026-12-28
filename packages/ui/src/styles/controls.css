@@ -637,34 +637,6 @@
   transition: none;
 }
 
-.ura-webview2-surface-cutout {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.ura-webview2-surface-cutout[data-cutout-clipped="true"] {
-  inset: auto;
-  transition:
-    transform var(--ura-motion-spring-duration) var(--ura-ease-spring-soft),
-    opacity var(--ura-motion-base) var(--ura-ease-spring-soft);
-  animation: uraWebviewCutoutBloom var(--ura-motion-spring-duration) var(--ura-ease-spring-soft)
-    backwards;
-}
-
-@keyframes uraWebviewCutoutBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 .ura-webview2-surface-canvas {
   position: absolute;
   inset: 0;
@@ -673,10 +645,6 @@
   z-index: 0;
   background-color: var(--ura-bg-canvas);
   pointer-events: none;
-}
-
-.ura-webview2-surface-canvas[data-inset="true"] {
-  inset: auto;
 }
 
 .ura-popover-portal-layer {

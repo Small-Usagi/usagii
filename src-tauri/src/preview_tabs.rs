@@ -811,13 +811,9 @@ pub(crate) fn apply_preview_corner_clip(
     use tauri::Manager;
 
     let label = webview.label();
-    let cutouts =
-        if let Some(bridge) = app.try_state::<crate::webview2_bridge::WebView2BridgeState>() {
-            bridge.set_target_corner_radii(label, corner_radii);
-            bridge.active_cutouts(label)
-        } else {
-            Vec::new()
-        };
+    if let Some(bridge) = app.try_state::<crate::webview2_bridge::WebView2BridgeState>() {
+        bridge.set_target_corner_radii(label, corner_radii);
+    }
     let scale = app
         .get_window("main")
         .and_then(|win| win.scale_factor().ok())
@@ -833,7 +829,6 @@ pub(crate) fn apply_preview_corner_clip(
         webview,
         fallback_bounds,
         corner_radii,
-        &cutouts,
     );
 }
 
