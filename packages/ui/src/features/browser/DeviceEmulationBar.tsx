@@ -1,24 +1,50 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal } from 'solid-js';
+import {
+  BROWSER_DEVICE_PRESET_GROUPS,
+  DEFAULT_BAR_DEVICES,
+  type DeviceDescriptor,
+  FOLDABLE_DEVICES,
+  RESPONSIVE_DEVICE,
+} from '@usagii/shared';
+import { createMemo, createSignal, Show, useContext } from 'solid-js';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
+import { AppSettingsContext } from '../../lib/app-settings';
 import {
   type DeviceControl,
   PREVIEW_SIZE_MAX,
   PREVIEW_SIZE_MIN,
   RESPONSIVE_PREVIEW_ID,
-  UI_DEVICE_PRESET_GROUPS,
 } from '../../lib/preview-session';
+import { ExpandingChoiceBar } from '../../primitives';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
-import { Select } from '../../primitives/controls/Select';
 import { UnstyledInput } from '../../primitives/controls/UnstyledInput';
-import { Hand, Monitor, Moon, RotateCwSquare, Sun } from '../../primitives/icon';
+import {
+  BookOpen,
+  Hand,
+  Laptop,
+  Monitor,
+  Moon,
+  RotateCwSquare,
+  Smartphone,
+  Sun,
+  Tablet,
+} from '../../primitives/icon';
 import { UNIVERSAL_PILL_FIELD_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
 
 type Scheme = 'system' | 'light' | 'dark';
 type Dimension = 'width' | 'height';
 
-/** Viewport controls for the browser pane. Built-in Select & SegmentedControl own dropdown & scheme styling. */
+const GROUP_ICONS = [Smartphone, Tablet, Laptop] as const;
+
+/** The outer screen's preset stands for a foldable in the bar, also while the device is unfolded. */
+const barPreset = (presetId: string): string =>
+  FOLDABLE_DEVICES.find(({ unfolded }) => unfolded === presetId)?.folded ?? presetId;
+
+/**
+ * Device, size, touch and color scheme of a browser tab. Nothing in it opens a popover: the native page
+ * below would have to hide for one. Starred devices are the app's `browser` setting.
+ */
 export function DeviceEmulationBar(props: {
   readonly id: string;
   readonly control: DeviceControl;
@@ -33,23 +59,36 @@ export function DeviceEmulationBar(props: {
   const t = usePrimitiveTranslate(() => props.locale);
   const device = () => props.control.device();
   const responsive = () => device().presetId === RESPONSIVE_PREVIEW_ID;
-  const presetLabel = () => t(device().labelKey as CatalogKey);
+  const settings = useContext(AppSettingsContext)?.setting('browser');
+  const foldable = () =>
+    FOLDABLE_DEVICES.find(({ folded }) => folded === barPreset(device().presetId));
+  const unfolded = () => device().presetId === foldable()?.unfolded;
+  const option = (preset: DeviceDescriptor) => {
+    const label = t(preset.labelKey as CatalogKey);
+    return {
+      value: preset.presetId,
+      label,
+      shortLabel: label.replace(/^(iPhone|iPad) /, ''),
+      detail: `${preset.viewportWidth} × ${preset.viewportHeight}`,
+    };
+  };
+  const groups = createMemo(() =>
+    BROWSER_DEVICE_PRESET_GROUPS.map((group, index) => ({
+      id: group.labelKey,
+      label: t(group.labelKey as CatalogKey),
+      icon: () => {
+        const Glyph = GROUP_ICONS[index] ?? Monitor;
+        return <Glyph aria-hidden="true" class="size-4 stroke-icon" />;
+      },
+      options: group.presets
+        .filter(({ presetId }) => barPreset(presetId) === presetId)
+        .map((preset) => option(preset)),
+    })),
+  );
   const dimension = (axis: Dimension) => {
     if (responsive() && props.paneSize) return props.paneSize[axis];
     return axis === 'width' ? device().viewportWidth : device().viewportHeight;
   };
-  const presetOptions = () =>
-    UI_DEVICE_PRESET_GROUPS.flatMap((group) =>
-      group.presets.map((item) => ({
-        value: item.presetId,
-        label: t(item.labelKey as CatalogKey),
-        group: t(group.labelKey),
-        detail:
-          item.presetId === RESPONSIVE_PREVIEW_ID
-            ? t('preview.device.fitPane')
-            : `${item.viewportWidth} × ${item.viewportHeight}`,
-      })),
-    );
 
   function SizeInput(input: { readonly axis: Dimension }): JSX.Element {
     const value = () => dimension(input.axis);
@@ -105,78 +144,97 @@ export function DeviceEmulationBar(props: {
 
   return (
     <div id={props.id} class="ura-emulation-bar ura-divider-b" data-device-emulation-bar="true">
-      <div class="ura-emulation-preset">
-        <Select
-          compact
-          hideLabel
-          label={t('preview.device.label')}
-          value={device().presetId}
-          displayValue={presetLabel()}
-          menuMinWidth={248}
-          options={presetOptions()}
-          disabled={props.disabled}
-          locale={props.locale}
-          onChange={(presetId) => props.control.selectDevice(presetId)}
-        />
-      </div>
-      <div class={`ura-emulation-size ${UNIVERSAL_PILL_FIELD_CLASS} border-border-subtle`}>
-        <SizeInput axis="width" />
-        <span aria-hidden="true" class="text-caption text-fg-muted">
-          ×
-        </span>
-        <SizeInput axis="height" />
-      </div>
-      <PillButton
-        compact
-        iconOnly
-        variant="secondary"
-        ariaLabel={t('preview.device.rotate')}
-        title={t('preview.device.rotate')}
-        disabled={props.disabled || responsive()}
-        onClick={() => props.control.rotateDevice()}
-      >
-        <RotateCwSquare aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
-      </PillButton>
-      <PillButton
-        compact
-        iconOnly
-        variant="secondary"
-        ariaLabel={t('preview.device.touch')}
-        title={t('preview.device.touch')}
-        ariaPressed={device().hasTouch}
+      <ExpandingChoiceBar
+        ariaLabel={t('preview.device.label')}
+        lead={{
+          value: RESPONSIVE_DEVICE.presetId,
+          label: t('preview.device.fit'),
+          detail: t('preview.device.fitPane'),
+        }}
+        groups={groups()}
+        value={barPreset(device().presetId)}
+        pinned={settings?.value().barDevices ?? DEFAULT_BAR_DEVICES}
+        allLabel={t('preview.device.all')}
+        pinLabel={(name) => t('preview.device.keep', { name })}
         disabled={props.disabled}
-        onClick={() => props.control.toggleTouch()}
+        pinsDisabled={!settings?.ready()}
+        onChange={(presetId) => props.control.selectDevice(presetId)}
+        onPinnedChange={(pinned) => void settings?.save({ barDevices: [...pinned] })}
       >
-        <Hand aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
-      </PillButton>
-      <span
-        class="ura-emulation-scale shrink-0 font-ui tabular-nums text-caption text-fg-muted"
-        title={t('preview.device.scale')}
-      >
-        <span class="sr-only">{t('preview.device.scale')} </span>
-        {new Intl.NumberFormat(props.locale, { style: 'percent' }).format(props.fitScale)}
-      </span>
-      <div class="ura-emulation-scheme text-caption">
-        <SegmentedControl<Scheme>
+        <div class={`ura-emulation-size ${UNIVERSAL_PILL_FIELD_CLASS} border-border-subtle`}>
+          <SizeInput axis="width" />
+          <span aria-hidden="true" class="text-caption text-fg-muted">
+            ×
+          </span>
+          <SizeInput axis="height" />
+        </div>
+        <PillButton
           compact
-          ariaLabel={t('preview.browser.theme')}
-          options={schemeOptions.map((option) => ({
-            value: option.value,
-            label: (
-              <>
-                <option.icon
-                  aria-hidden="true"
-                  class="ura-emulation-scheme-icon size-3 stroke-icon"
-                />
-                <span class="ura-emulation-scheme-label">{t(option.label)}</span>
-              </>
-            ),
-          }))}
-          value={props.scheme}
-          disabled={props.disabled || props.schemeDisabled}
-          onChange={props.onSchemeChange}
-        />
-      </div>
+          iconOnly
+          variant="secondary"
+          ariaLabel={t('preview.device.rotate')}
+          title={t('preview.device.rotate')}
+          disabled={props.disabled || responsive()}
+          onClick={() => props.control.rotateDevice()}
+        >
+          <RotateCwSquare aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
+        </PillButton>
+        <PillButton
+          compact
+          iconOnly
+          variant="secondary"
+          ariaLabel={t('preview.device.touch')}
+          title={t('preview.device.touch')}
+          ariaPressed={device().hasTouch}
+          disabled={props.disabled}
+          onClick={() => props.control.toggleTouch()}
+        >
+          <Hand aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
+        </PillButton>
+        <Show when={foldable()}>
+          {(pair) => (
+            <PillButton
+              compact
+              iconOnly
+              variant="secondary"
+              ariaLabel={t('preview.device.unfold')}
+              title={t('preview.device.unfold')}
+              ariaPressed={unfolded()}
+              disabled={props.disabled}
+              onClick={() =>
+                props.control.selectDevice(unfolded() ? pair().folded : pair().unfolded)
+              }
+            >
+              <BookOpen aria-hidden="true" class="size-3 shrink-0 stroke-icon" />
+            </PillButton>
+          )}
+        </Show>
+        <span
+          class="ura-emulation-scale shrink-0 font-ui tabular-nums text-caption text-fg-muted"
+          title={t('preview.device.scale')}
+        >
+          <span class="sr-only">{t('preview.device.scale')} </span>
+          {new Intl.NumberFormat(props.locale, { style: 'percent' }).format(props.fitScale)}
+        </span>
+        <div class="ura-emulation-scheme text-caption">
+          <SegmentedControl<Scheme>
+            compact
+            ariaLabel={t('preview.browser.theme')}
+            options={schemeOptions.map((option) => ({
+              value: option.value,
+              label: (
+                <span title={t(option.label)} class="inline-flex">
+                  <option.icon aria-hidden="true" class="size-3 stroke-icon" />
+                  <span class="sr-only">{t(option.label)}</span>
+                </span>
+              ),
+            }))}
+            value={props.scheme}
+            disabled={props.disabled || props.schemeDisabled}
+            onChange={props.onSchemeChange}
+          />
+        </div>
+      </ExpandingChoiceBar>
     </div>
   );
 }
