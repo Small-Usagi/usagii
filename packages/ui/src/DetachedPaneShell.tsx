@@ -54,7 +54,7 @@ const DEFAULT_DETACHED_LABELS: DetachedPaneShellLabels = {
  * Minimal secondary OS window shell hosting a single `<PaneContainer />` with `role: 'detached'`.
  *
  * Invariants:
- * - `DETACHED_PANE_POLICY`: `canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`.
+ * - `DETACHED_PANE_POLICY`: `canDetach: false`, `collapseWhenEmpty: true`.
  * - Users can spawn new tabs via `+`, reorder tabs inside `<PaneTabBar />` via `WorkspaceDragController`
  *   + `createFlipList`, close tabs (`Ctrl+W`), and click "Re-attach to Main Window" (ack-before-close).
  * - Closing the last tab closes the detached OS window cleanly without re-attaching.

@@ -54,7 +54,6 @@ import {
 import {
   BottomDrawerHost,
   GlassToastHost,
-  MAX_RIGHT_PANES,
   ModalHost,
   PaneContainer,
   PRIMARY_PANE_POLICY,
@@ -241,7 +240,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         onToggleTerminal={shellLayout.handleToggleTerminalButton}
                         inspectorOpen={shellLayout.inspectorOpen()}
                         onToggleInspector={shellLayout.toggleInspector}
-                        rightPanesVisible={shellLayout.visibleRightPanes().length > 0}
+                        rightPanesVisible={shellLayout.allRightPanesVisible()}
                         onToggleSidePanes={shellLayout.toggleSidePanes}
                         shortcutLabelFor={sessions.shortcutLabelFor}
                         devServerStore={sessions.devServerStore}
@@ -319,14 +318,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         <PaneContainer
                           pane={shellLayout.mainPaneState()}
                           registry={panes.shellPaneRegistry}
-                          policy={{
-                            ...PRIMARY_PANE_POLICY,
-                            canSplit: shellLayout.visibleRightPanes().length < MAX_RIGHT_PANES,
-                          }}
+                          policy={PRIMARY_PANE_POLICY}
+                          tabActions={shellLayout.paneTabActions}
                           focused={shellLayout.activePaneId() === 'main'}
                           ariaLabel={i18n.t('shell.view.chat')}
                           closeTabLabel={i18n.t('primitive.close')}
-                          moreLabel={i18n.t('shell.split.more')}
                           addLabel={i18n.t('shell.split.newTabChip')}
                           detachTabLabel={i18n.t('shell.split.detachTab')}
                           detachPaneLabel={i18n.t('shell.split.detachPane')}
@@ -336,7 +332,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           onSelectTab={shellLayout.handleSelectMainTab}
                           onCloseTab={shellLayout.handleCloseMainTab}
                           onSpawnTab={shellLayout.handleSpawnMainTab}
-                          onSplitRight={shellLayout.handleSplitMainRight}
                           onDetachTab={
                             shellLayout.detachEnabled() ? shellLayout.handleDetachTab : undefined
                           }
@@ -365,6 +360,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                               : TERMINAL_HEIGHT_MAX_PX;
                           })()}
                           registry={panes.shellBottomPaneRegistry}
+                          tabActions={shellLayout.paneTabActions}
                           focused={shellLayout.activePaneId() === 'bottom'}
                           contentInert={shellLayout.resizing()}
                           ariaLabel={i18n.t('git.terminal.toggle')}
@@ -402,6 +398,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       <RightSplitHost
                         panes={shellLayout.browserLabeledPanes()}
                         registry={panes.shellRightPaneRegistry}
+                        foldedPaneIds={shellLayout.foldedPaneIds()}
+                        tabActions={shellLayout.paneTabActions}
                         activePaneId={shellLayout.activePaneId()}
                         contentInert={shellLayout.resizing()}
                         overlay={shellLayout.narrowWindow()}
@@ -417,9 +415,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                             : undefined
                         }
                         closeTabLabel={i18n.t('primitive.close')}
-                        moreLabel={i18n.t('shell.split.more')}
                         addLabel={i18n.t('shell.split.newTabChip')}
-                        closePaneLabel={i18n.t('shell.split.closePane')}
                         primarySplitter={{
                           ariaLabel: i18n.t('shell.layout.resizeSplit'),
                           value: shellLayout.chatShare(),
@@ -436,9 +432,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           shellLayout.handleSelectRightTab(paneId, tabId);
                         }}
                         onCloseTab={shellLayout.handleCloseRightTab}
-                        onClosePane={shellLayout.closeRightPane}
                         onSpawnTab={shellLayout.handleSpawnRightTab}
-                        onSplitRight={(fromPaneId) => shellLayout.handleSplitRightPane(fromPaneId)}
                         detachTabLabel={i18n.t('shell.split.detachTab')}
                         detachPaneLabel={i18n.t('shell.split.detachPane')}
                         onDetachTab={
@@ -473,6 +467,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                                 labels={previewTabStripLabels()}
                                 embedded
                                 hideNewTabButton
+                                tabMenu={shellLayout.browserTabMenu(pane.id)}
                                 onLastTabClosed={() =>
                                   shellLayout.handleCloseRightTab(pane.id, activeTab.id)
                                 }
@@ -484,8 +479,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         onResetPaneSize={shellLayout.resetExtraRightPaneSize}
                         onDragStateChange={shellLayout.setResizing}
                         renderPaneTrailing={(pane) => {
-                          const isPrimary = shellLayout.isPrimaryPane(pane.id);
-                          const canExpand = isPrimary && !shellLayout.narrowWindow();
+                          const canExpand =
+                            pane.id === shellLayout.visibleRightPanes()[0]?.id &&
+                            !shellLayout.narrowWindow();
 
                           return (
                             <>

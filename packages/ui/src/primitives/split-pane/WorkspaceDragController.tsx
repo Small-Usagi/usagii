@@ -3,7 +3,7 @@ import { createSignal, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
 import { beginWebViewDragFreeze, endWebViewDragFreeze } from '../webview-surface/drag-freeze';
-import type { PaneSlotRole } from './PaneContainer';
+import type { PaneSlotRole } from './pane-slot-policy';
 import { MAX_RIGHT_PANES } from './RightSplitHost';
 
 /** Drag payload initiated from a `<PaneTabBar />` tab or a left sidebar session row. */

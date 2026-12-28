@@ -498,7 +498,6 @@ describe('UI Primitive & Registry Alignment', () => {
               )
             }
             onSpawnTab={() => {}}
-            onSplitRight={() => {}}
           />
           <BottomDrawerHost
             open={bottomOpen()}
@@ -541,16 +540,6 @@ describe('UI Primitive & Registry Alignment', () => {
       ).toContain('usagii');
       expect(view.container.querySelector('[data-explorer-markdown-preview="true"]')).toBeTruthy();
     });
-
-    fireEvent.click(
-      view.container.querySelector(
-        '[data-right-pane-id="pane-1"] [data-pane-more-trigger="true"]',
-      ) as HTMLButtonElement,
-    );
-    expect(
-      (view.container.querySelector('[data-split-right-trigger="true"]') as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
 
     expect(view.getByTestId('bottom-terminal')).toBeTruthy();
     // Ctrl+` belongs to the layout.toggleTerminal manifest entry (AppShellHotkeys); the drawer

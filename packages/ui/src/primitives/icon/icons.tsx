@@ -112,7 +112,6 @@ import {
   LaptopProgrammingIcon,
   Layers01Icon,
   LayoutTwoColumnIcon,
-  LayoutTwoRowIcon,
   Leaf01Icon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
@@ -376,7 +375,6 @@ export const RefreshCw = makeIcon(RefreshCwIcon);
 export const RotateCcw = makeIcon(Undo02Icon);
 export const RotateCw = makeIcon(RefreshIcon);
 export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
-export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
 /** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */

@@ -805,7 +805,6 @@
       "exports": {
         "Maximize": {},
         "Minimize": {},
-        "Rows2": {},
         "Target": {}
       }
     },
@@ -1059,10 +1058,8 @@
         "SplitterProps": {},
         "WorkspaceDragController": {},
         "WorkspaceDragOverlayProps": {},
-        "WorkspaceDragPayload": {},
         "WorkspaceDragState": {},
         "WorkspaceDropRect": {},
-        "WorkspaceDropTarget": {},
         "WorkspaceDropZone": {}
       }
     },
