@@ -21,7 +21,10 @@ export function createMovingFill(
     const item = host.querySelector<HTMLElement>(selector);
     const isShown = item !== null && item.offsetWidth > 0;
     light.style.opacity = isShown ? '1' : '0';
-    if (!isShown) return;
+    if (!isShown) {
+      isPlaced = false;
+      return;
+    }
     if (!glide || !isPlaced) light.style.transition = 'none';
     light.style.width = `${item.offsetWidth}px`;
     light.style.height = `${item.offsetHeight}px`;

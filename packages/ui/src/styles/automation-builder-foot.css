@@ -107,8 +107,13 @@
 @media (prefers-reduced-motion: reduce) {
   .ura-auto-tab-indicator,
   .ura-auto-sum-chip,
-  .ura-auto-tab {
+  .ura-auto-tab,
+  .ura-auto-tab > svg {
     transition: none;
+  }
+
+  .ura-auto-sum-chip:active {
+    transform: none;
   }
 
   .ura-auto-panel {

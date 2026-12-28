@@ -34,7 +34,7 @@ export function QuickPicks<T extends string | number>(props: QuickPicksProps<T>)
   const litIndex = (): number => props.options.findIndex((option) => option.value === props.value);
   /** The lit fill leaves from where it last was. */
   const fill = createMemo<number>((last) => (litIndex() < 0 ? (last ?? 0) : litIndex()));
-  const columns = (): number => props.columns ?? 1;
+  const columns = (): number => Math.max(1, Math.floor(props.columns ?? 1));
 
   return (
     <fieldset

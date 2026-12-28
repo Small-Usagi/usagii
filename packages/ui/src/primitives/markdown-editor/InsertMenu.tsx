@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, For } from 'solid-js';
+import { createEffect, createSignal, For } from 'solid-js';
 import { Plus } from '../icon';
 import { ContextMenu, ContextMenuItem } from '../overlay/ContextMenu';
 import { usePrimitiveTranslate } from '../shared';
@@ -32,6 +32,13 @@ export function InsertMenu(props: InsertMenuProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
+  createEffect(
+    () => props.disabled,
+    (disabled) => {
+      if (disabled) setOpen(false);
+    },
+  );
+  const isOpen = (): boolean => open() && !props.disabled;
   return (
     <>
       <button
@@ -41,7 +48,7 @@ export function InsertMenu(props: InsertMenuProps): JSX.Element {
         }}
         class="ura-md-insert"
         aria-haspopup="menu"
-        aria-expanded={open() ? 'true' : 'false'}
+        aria-expanded={isOpen() ? 'true' : 'false'}
         disabled={props.disabled}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setOpen((value) => !value)}
@@ -50,7 +57,7 @@ export function InsertMenu(props: InsertMenuProps): JSX.Element {
         {t('mdEditor.insert')}
       </button>
       <ContextMenu
-        open={open()}
+        open={isOpen()}
         onClose={() => setOpen(false)}
         ariaLabel={t('mdEditor.insert')}
         placement="up"

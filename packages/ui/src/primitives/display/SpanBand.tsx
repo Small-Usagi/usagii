@@ -22,7 +22,8 @@ export interface SpanBandProps {
  */
 export function SpanBand(props: SpanBandProps): JSX.Element {
   const from = (): number => props.from ?? 0;
-  const share = (places: number): string => `${(places / props.labels.length) * 100}%`;
+  const share = (places: number): string =>
+    props.labels.length === 0 ? '0%' : `${(places / props.labels.length) * 100}%`;
   return (
     <div
       class="ura-span-band"

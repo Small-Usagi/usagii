@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import {
   EmptyState,
   HoldToConfirmButton,
@@ -76,6 +76,7 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     if (id === 'prompt') return t(`automation.text.${form().action}`);
     return t('automation.advancedTab');
   };
+  const tabBaseId = `auto-builder-${createUniqueId()}`;
   const tabRefs: Array<HTMLButtonElement | undefined> = [];
   let bodyEl: HTMLDivElement | undefined;
 
@@ -87,9 +88,14 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     if (found.conditions || found.cron) return 'advanced';
     if (found.text) return 'prompt';
     if (found.project || found.session || found.agent) return 'where';
-    return 'when';
+    if (found.schedule) return 'when';
+    return tab();
   };
+  const saved = (): boolean =>
+    props.editor.fresh ||
+    (props.editor.id !== null && props.editor.proposalId === null && !dirty());
   const save = async (): Promise<void> => {
+    if (saving() || saved()) return;
     setTried(true);
     const found = problems();
     if (Object.keys(found).length > 0) {
@@ -103,9 +109,6 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     if (code) return;
     setTried(false);
   };
-  const saved = (): boolean =>
-    props.editor.fresh ||
-    (props.editor.id !== null && props.editor.proposalId === null && !dirty());
   const status = (): string => {
     if (props.editor.fresh) return t('automation.saved');
     if (props.editor.proposalId) return t('automation.fromAgent');
@@ -126,10 +129,14 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     if (focus) tabRefs[at]?.focus();
   };
   const onTabKey = (event: KeyboardEvent): void => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
     const at = TAB_ORDER.indexOf(tab());
-    const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + TAB_ORDER.length) % TAB_ORDER.length;
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = (at + 1) % TAB_ORDER.length;
+    else if (event.key === 'ArrowLeft') next = (at - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TAB_ORDER.length - 1;
+    if (next === null) return;
+    event.preventDefault();
     goTab(TAB_ORDER[next] ?? 'when', true);
   };
 
@@ -210,7 +217,10 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
                 <UnstyledButton
                   variant="auto-tab"
                   role="tab"
+                  id={`${tabBaseId}-tab-${id}`}
+                  aria-controls={`${tabBaseId}-panel-${id}`}
                   aria-selected={tab() === id ? 'true' : 'false'}
+                  tabindex={tab() === id ? 0 : -1}
                   ref={(el) => {
                     tabRefs[TAB_ORDER.indexOf(id)] = el;
                   }}
@@ -229,19 +239,37 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
         </div>
       </div>
 
-      <div class="ura-auto-tabbody" ref={(el) => (bodyEl = el)}>
+      <div class="ura-auto-tabbody scrollbar-ura" ref={(el) => (bodyEl = el)}>
         <Show when={tab() === 'when'}>
-          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+          <div
+            class="ura-auto-panel"
+            role="tabpanel"
+            id={`${tabBaseId}-panel-when`}
+            aria-labelledby={`${tabBaseId}-tab-when`}
+            style={{ '--ura-auto-panel-dir': String(dir()) }}
+          >
             <AutomationTrigger form={form()} problems={shown()} onEdit={edit} />
           </div>
         </Show>
         <Show when={tab() === 'where'}>
-          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+          <div
+            class="ura-auto-panel"
+            role="tabpanel"
+            id={`${tabBaseId}-panel-where`}
+            aria-labelledby={`${tabBaseId}-tab-where`}
+            style={{ '--ura-auto-panel-dir': String(dir()) }}
+          >
             <AutomationTargetFields form={form()} problems={shown()} onEdit={edit} />
           </div>
         </Show>
         <Show when={tab() === 'prompt'}>
-          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+          <div
+            class="ura-auto-panel"
+            role="tabpanel"
+            id={`${tabBaseId}-panel-prompt`}
+            aria-labelledby={`${tabBaseId}-tab-prompt`}
+            style={{ '--ura-auto-panel-dir': String(dir()) }}
+          >
             <AutomationPrompt
               form={form()}
               error={((key) => key && t(key))(shown().text)}
@@ -250,7 +278,13 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
           </div>
         </Show>
         <Show when={tab() === 'advanced'}>
-          <div class="ura-auto-panel" style={{ '--ura-auto-panel-dir': String(dir()) }}>
+          <div
+            class="ura-auto-panel"
+            role="tabpanel"
+            id={`${tabBaseId}-panel-advanced`}
+            aria-labelledby={`${tabBaseId}-tab-advanced`}
+            style={{ '--ura-auto-panel-dir': String(dir()) }}
+          >
             <AutomationAdvanced
               form={form()}
               problems={shown()}
@@ -325,14 +359,30 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
  *   Advanced) each hold one part of the rule; the prompt tab is the shared Markdown editor.
  * - The footer floats over the tab body: Hold to delete at the far left (when the rule exists), the status, then
  *   Discard or Close beside Create or Save. Save is off while nothing changed.
- * @consumers `shellAutomations.tsx` (the `automation-builder` pane)
+ * @consumers `shellAutomations.tsx` (`SecondaryDrawerHost` detail wing)
  */
 export function AutomationBuilder(): JSX.Element {
   const t = usePrimitiveTranslate();
   const { store } = useAutomations();
-  const key = createMemo(() => {
+  let lastRawKey: string | null = null;
+  let sessionCount = 0;
+  const key = createMemo<string | null>((prev) => {
     const editor = store.editor();
-    return editor && (editor.proposalId ?? editor.id ?? 'new');
+    if (!editor) {
+      lastRawKey = null;
+      return null;
+    }
+    const raw = editor.proposalId ?? editor.id ?? 'new';
+    if (prev && editor.fresh && lastRawKey !== raw) {
+      lastRawKey = raw;
+      return prev;
+    }
+    if (raw !== lastRawKey) {
+      lastRawKey = raw;
+      sessionCount += 1;
+      return `${raw}:${sessionCount}`;
+    }
+    return prev ?? `${raw}:${sessionCount}`;
   });
   // A pane that is open again after a restart has no list yet.
   createEffect(

@@ -179,7 +179,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-date-open {
+  .ura-date-open,
+  .ura-cal-day {
     transition: none;
   }
 }
