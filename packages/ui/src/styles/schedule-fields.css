@@ -82,3 +82,253 @@
     outline: 2px solid Highlight;
   }
 }
+
+/* <HeadlineField />, <StackedChoice />, <SpanBand /> and <QuickPicks />. */
+.ura-headline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-headline-label {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ura-headline-control {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2_5);
+  min-height: 56px;
+}
+
+/* Puts the words, not their hover fill, on the label's edge. */
+.ura-headline-control > .ura-stacked-choice:first-child {
+  margin-inline-start: calc(-1 * var(--ura-space-2));
+}
+
+.ura-stacked-choice {
+  display: grid;
+  justify-items: start;
+}
+
+.ura-stacked-choice-item {
+  position: relative;
+  height: 24px;
+  padding: 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 15px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-stacked-choice-item:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-stacked-choice-item:has(:checked) {
+  color: var(--ura-fg-primary);
+}
+
+.ura-stacked-choice-word {
+  display: grid;
+  font-weight: 500;
+  transform: scale(0.9);
+  transform-origin: 0 50%;
+  transition: transform var(--ura-spring-wheel-duration) var(--ura-spring-wheel);
+}
+
+:checked + .ura-stacked-choice-word {
+  font-weight: 600;
+  transform: none;
+}
+
+/* Unseen, and always bold: it keeps the width the same whichever word is chosen. */
+.ura-stacked-choice-word::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+  content: attr(data-word) / "";
+}
+
+.ura-stacked-choice-item:has(:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-stacked-choice-item:has(:disabled) {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+.ura-span-band {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(23px, 1fr);
+  place-items: center;
+  height: 26px;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ura-span-band::before {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-subtle);
+  clip-path: inset(0 var(--ura-span-end) 0 var(--ura-span-start) round 13px);
+  transition: clip-path var(--ura-spring-wheel-duration) var(--ura-spring-wheel);
+  content: "";
+}
+
+.ura-span-band > span {
+  position: relative;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-span-band > span[data-lit] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-quick-picks[data-columns] {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--ura-quick-columns), minmax(66px, 1fr));
+}
+
+.ura-quick-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(
+    (100% - (var(--ura-quick-columns) - 1) * var(--ura-space-1)) /
+    var(--ura-quick-columns)
+  );
+  height: 26px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transform: translate(
+    calc(var(--ura-quick-column) * (100% + var(--ura-space-1))),
+    calc(var(--ura-quick-row) * (100% + var(--ura-space-1)))
+  );
+  transition:
+    transform var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+  pointer-events: none;
+}
+
+.ura-quick-fill[data-off] {
+  opacity: 0;
+}
+
+.ura-quick-pick {
+  position: relative;
+  height: 28px;
+  padding: 0 var(--ura-space-2_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-quick-pick:active:not(:disabled) {
+  scale: 0.94;
+}
+
+.ura-quick-picks[data-columns] .ura-quick-pick {
+  height: 26px;
+  padding: 0 var(--ura-space-1_5);
+}
+
+.ura-quick-pick:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-quick-pick[aria-pressed="true"],
+.ura-quick-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+/* The moving fill lights it. */
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"],
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: transparent;
+}
+
+/* Its text turns dark as the fill arrives, not before. */
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"] {
+  transition-delay: 0s, 80ms, 0s;
+}
+
+.ura-quick-pick:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-quick-pick:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-stacked-choice-item,
+  .ura-stacked-choice-word,
+  .ura-quick-pick,
+  .ura-quick-fill,
+  .ura-span-band::before {
+    transition: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is(.ura-stacked-choice-word, .ura-quick-pick, .ura-quick-fill),
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-span-band::before {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-stacked-choice-item:has(:checked),
+  .ura-quick-pick[aria-pressed="true"],
+  .ura-span-band > span[data-lit] {
+    outline: 2px solid Highlight;
+  }
+}

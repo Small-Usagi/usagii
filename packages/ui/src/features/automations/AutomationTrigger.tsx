@@ -1,14 +1,17 @@
 import type { JSX } from '@solidjs/web';
 import { AUTOMATION_EVENTS, AUTOMATION_HOOKS } from '@usagii/shared';
 import { Switch as Choose, createMemo, For, Match, Show } from 'solid-js';
-import { cn } from '../../lib/cn';
 import {
   DatePicker,
+  HeadlineField,
   Input,
   NumberStepper,
   PillButton,
+  QuickPicks,
   RadioRowList,
   SegmentedControl,
+  SpanBand,
+  StackedChoice,
   Switch,
   TimeField,
   TimeRuler,
@@ -18,7 +21,7 @@ import {
 import { Bot, Clock, Zap } from '../../primitives/icon';
 import { type AutomationForm, matchesTools, toggled, withTrigger } from './form';
 import { type FormProblems, previewRuns } from './form-rule';
-import { dayText, WEEK, weekdayText } from './labels';
+import { dayText, intervalText, WEEK, weekdayText } from './labels';
 import { useAutomations } from './useAutomationsStore';
 
 const KINDS = ['schedule', 'event', 'hook'] as const;
@@ -29,6 +32,7 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => ({
   value: index + 1,
   label: String(index + 1),
 }));
+const INTERVALS = [15, 30, 60, 120, 360, 720];
 const today = (): string => new Date().toLocaleDateString('sv-SE');
 
 export interface FieldsProps {
@@ -103,12 +107,8 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
             </Match>
             <Match when={props.form.repeat === 'once'}>
               <div class="ura-auto-time-hero is-split">
-                <div class="ura-auto-time-block">
-                  <span class="ura-auto-time-label">{t('automation.time')}</span>
-                  {time()}
-                </div>
-                <div class="ura-auto-time-block">
-                  <span class="ura-auto-time-label">{t('automation.date')}</span>
+                <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
+                <HeadlineField label={t('automation.date')}>
                   <DatePicker
                     size="lg"
                     value={props.form.date}
@@ -117,13 +117,12 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                     ariaLabel={t('automation.date')}
                     onChange={(date) => patch({ date })}
                   />
-                </div>
+                </HeadlineField>
               </div>
             </Match>
             <Match when={props.form.repeat === 'interval'}>
-              <div class="ura-auto-interval">
-                <div class="ura-auto-time-block">
-                  <span class="ura-auto-time-label">{t('automation.every')}</span>
+              <div class="ura-auto-time-hero is-split">
+                <HeadlineField label={t('automation.every')}>
                   <NumberStepper
                     size="lg"
                     ariaLabel={t('automation.every')}
@@ -132,66 +131,68 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                     max={props.form.unit === 'minutes' ? 1_440 : 720}
                     step={lowest(props.form.unit)}
                     onChange={(every) => patch({ every })}
+                    aside={
+                      <StackedChoice
+                        ariaLabel={t('automation.unit')}
+                        options={(['minutes', 'hours'] as const).map((value) => ({
+                          value,
+                          label: t(`automation.unit.${value}`),
+                        }))}
+                        value={props.form.unit}
+                        onChange={(unit) =>
+                          patch({
+                            unit,
+                            every: Math.min(
+                              unit === 'minutes' ? 1_440 : 720,
+                              Math.max(lowest(unit), props.form.every),
+                            ),
+                          })
+                        }
+                      />
+                    }
                   />
-                </div>
-                <SegmentedControl
-                  ariaLabel={t('automation.unit')}
-                  compact
-                  options={(['minutes', 'hours'] as const).map((value) => ({
-                    value,
-                    label: t(`automation.unit.${value}`),
-                  }))}
-                  value={props.form.unit}
-                  onChange={(unit) =>
-                    patch({
-                      unit,
-                      every: Math.min(
-                        unit === 'minutes' ? 1_440 : 720,
-                        Math.max(lowest(unit), props.form.every),
-                      ),
-                    })
-                  }
-                />
+                </HeadlineField>
+                <HeadlineField label={t('primitive.quickPicks')}>
+                  <QuickPicks
+                    ariaLabel={t('primitive.quickPicks')}
+                    columns={3}
+                    options={INTERVALS.map((value) => ({ value, label: intervalText(value) }))}
+                    value={props.form.every * (props.form.unit === 'hours' ? 60 : 1)}
+                    onPick={(minutes) =>
+                      patch(
+                        minutes < 60
+                          ? { every: minutes, unit: 'minutes' }
+                          : { every: minutes / 60, unit: 'hours' },
+                      )
+                    }
+                  />
+                </HeadlineField>
               </div>
             </Match>
             <Match when={props.form.repeat === 'daily'}>
-              <div class="ura-auto-time-hero">
-                <div class="ura-auto-time-block">
-                  <span class="ura-auto-time-label">{t('automation.time')}</span>
-                  {time()}
-                </div>
-                <div class="ura-auto-time-side">
-                  <div class="ura-auto-switch-wrap">
-                    <Switch
-                      label={t('automation.weekdaysOnly')}
-                      checked={props.form.weekdaysOnly}
-                      onChange={(weekdaysOnly) => patch({ weekdaysOnly })}
-                    />
-                  </div>
-                  <div class="ura-auto-week-ribbon" aria-hidden="true">
-                    <For each={WEEK}>
-                      {(day) => (
-                        <span
-                          class={cn('ura-auto-week-dot', {
-                            'is-on': !props.form.weekdaysOnly || (day >= 1 && day <= 5),
-                          })}
-                        >
-                          {weekdayText(day).slice(0, 1)}
-                        </span>
-                      )}
-                    </For>
-                  </div>
-                </div>
+              <div class="ura-auto-time-hero is-split">
+                <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
+                <HeadlineField label={t('automation.days')}>
+                  <StackedChoice
+                    ariaLabel={t('automation.days')}
+                    options={[
+                      { value: 'everyDay', label: t('automation.when.everyDay') },
+                      { value: 'weekdays', label: t('automation.when.weekdays') },
+                    ]}
+                    value={props.form.weekdaysOnly ? 'weekdays' : 'everyDay'}
+                    onChange={(days) => patch({ weekdaysOnly: days === 'weekdays' })}
+                  />
+                  <SpanBand
+                    labels={WEEK.map((day) => weekdayText(day, 'narrow'))}
+                    count={props.form.weekdaysOnly ? 5 : 7}
+                  />
+                </HeadlineField>
               </div>
             </Match>
             <Match when={props.form.repeat === 'weekly'}>
               <div class="ura-auto-time-hero">
-                <div class="ura-auto-time-block">
-                  <span class="ura-auto-time-label">{t('automation.time')}</span>
-                  {time()}
-                </div>
-                <div class="ura-auto-time-side is-start">
-                  <span class="ura-auto-time-label">{t('automation.days')}</span>
+                <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
+                <HeadlineField label={t('automation.days')}>
                   <div class="ura-auto-days">
                     <ToggleGrid
                       ariaLabel={t('automation.days')}
@@ -205,7 +206,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                       onToggle={(day) => patch({ daysOfWeek: toggled(props.form.daysOfWeek, day) })}
                     />
                   </div>
-                </div>
+                </HeadlineField>
               </div>
             </Match>
             <Match when={props.form.repeat === 'monthly'}>
@@ -222,10 +223,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                 </div>
                 <div class="ura-auto-month-side">
                   <div class="ura-auto-time-hero">
-                    <div class="ura-auto-time-block">
-                      <span class="ura-auto-time-label">{t('automation.time')}</span>
-                      {time()}
-                    </div>
+                    <HeadlineField label={t('automation.time')}>{time()}</HeadlineField>
                   </div>
                   <div class="ura-auto-switch-wrap">
                     <Switch

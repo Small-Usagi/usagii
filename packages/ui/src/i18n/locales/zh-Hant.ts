@@ -157,6 +157,7 @@ export const ZH_HANT_CATALOG = {
   'primitive.search': '搜尋',
   'primitive.noMatches': '沒有相符項目',
   'primitive.now': '現在',
+  'primitive.quickPicks': '快速選擇',
   'primitive.timeLater': '延後 {count} 分鐘',
   'primitive.timeEarlier': '提前 {count} 分鐘',
 

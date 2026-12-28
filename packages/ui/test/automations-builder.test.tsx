@@ -262,6 +262,29 @@ describe('AutomationBuilder', () => {
     expect(page.getByText('Choose a day.')).toBeTruthy();
   });
 
+  test('daily runs every day or on weekdays, and the band shows which', async () => {
+    const { page, save, saved } = openBuilder();
+    const lit = () => page.container.querySelectorAll('.ura-span-band [data-lit]').length;
+    expect(lit()).toBe(5);
+    fireEvent.click(page.getByRole('radio', { name: 'Every day' }));
+    expect(lit()).toBe(7);
+    await save();
+    expect(JSON.stringify(saved().trigger)).not.toContain('weekdaysOnly');
+  });
+
+  test('a quick pick sets the interval and its unit', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Interval' }));
+    fireEvent.click(page.getByRole('button', { name: '2 hours' }));
+    expect((page.getByRole('radio', { name: 'Hours' }) as HTMLInputElement).checked).toBe(true);
+    await save();
+    expect(saved().trigger).toMatchObject({
+      schedule: { type: 'interval', every: 2, unit: 'hours' },
+    });
+    fireEvent.click(page.getByRole('radio', { name: 'Minutes' }));
+    expect(page.queryByRole('button', { name: '2 hours', pressed: true })).toBeNull();
+  });
+
   test('puts a variable where the caret is', async () => {
     const { page } = openBuilder(rule({ action: { type: 'prompt', prompt: 'Look at now.' } }));
     fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));

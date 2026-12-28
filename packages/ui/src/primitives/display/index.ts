@@ -32,6 +32,7 @@ export {
   type StackedProgressSegment,
 } from './ProgressBar';
 export { SectionCard, type SectionCardProps } from './SectionCard';
+export { SpanBand } from './SpanBand';
 export {
   type SwatchPalette,
   ThemeSwatchPreview,

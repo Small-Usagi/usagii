@@ -71,12 +71,6 @@
   outline-offset: 1px;
 }
 
-.ura-cal-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1);
-}
-
 .ura-cal-day:disabled,
 .ura-cal-day:disabled:hover {
   background: transparent;
@@ -92,35 +86,6 @@
 .ura-cal-nav svg {
   width: 14px;
   height: 14px;
-}
-
-.ura-cal-shortcut {
-  height: 28px;
-  padding: 0 var(--ura-space-2_5);
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  cursor: pointer;
-  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-cal-shortcut:hover:not(:disabled) {
-  background: var(--ura-element-fill-hover);
-  color: var(--ura-fg-primary);
-}
-
-.ura-cal-shortcut:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-cal-shortcut:disabled {
-  color: var(--ura-fg-disabled);
-  cursor: default;
 }
 
 .ura-date-field {

@@ -30,35 +30,6 @@
   justify-content: space-between;
 }
 
-.ura-auto-time-block {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ura-auto-time-label {
-  color: var(--ura-fg-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.ura-auto-time-side {
-  margin-inline-start: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-auto-time-side.is-start {
-  align-items: flex-start;
-  flex: 1;
-  min-width: 210px;
-}
-
 .ura-auto-switch-wrap > div {
   gap: 0;
 }
@@ -73,41 +44,6 @@
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
   font-weight: 450;
-}
-
-.ura-auto-week-ribbon {
-  display: flex;
-  gap: var(--ura-space-1);
-}
-
-.ura-auto-week-dot {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--ura-radius-pill);
-  color: var(--ura-fg-muted);
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.ura-auto-week-dot.is-on {
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-}
-
-.ura-auto-interval {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ura-space-3) var(--ura-space-5);
-}
-
-.ura-auto-interval .ura-segmented-track {
-  /* Centers it on the 56px number. */
-  margin-bottom: 12px;
-  width: auto;
-  min-width: 190px;
 }
 
 .ura-auto-month-layout {
@@ -136,6 +72,14 @@
 
 .ura-auto-month-side .ura-toggle-grid {
   grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ura-headline-field:has(.ura-auto-days) {
+  flex: 1 1 210px;
+}
+
+.ura-headline-control > .ura-auto-days {
+  flex: 1;
 }
 
 .ura-auto-days .ura-toggle-grid-item {

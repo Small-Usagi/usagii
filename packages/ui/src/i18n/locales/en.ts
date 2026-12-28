@@ -161,6 +161,7 @@ export const EN_CATALOG = {
   'primitive.search': 'Search',
   'primitive.noMatches': 'No matches',
   'primitive.now': 'Now',
+  'primitive.quickPicks': 'Quick picks',
   'primitive.timeLater': '{count} min later',
   'primitive.timeEarlier': '{count} min earlier',
 

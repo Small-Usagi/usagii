@@ -227,13 +227,28 @@ const MAX_MARKS = 400;
 const widthOf = (text: string): number =>
   Array.from(text).reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) > 0x2e80 ? 11 : 6), 4);
 
+/** How far from now the ruler has to show, in ms. */
+export function reachOf(times: readonly Date[], now: Date): number {
+  const last = times.at(-1);
+  return last ? Math.max(MINUTE, last.getTime() - now.getTime()) : EMPTY_SPAN / 1.1;
+}
+
+/** A place between two distances, `progress` 0 to 1. Even steps look like an even zoom, from minutes to years. */
+export function zoomBetween(from: number, to: number, progress: number): number {
+  const start = Math.log(Math.max(MINUTE, from));
+  return progress >= 1 ? to : Math.exp(start + (Math.log(Math.max(MINUTE, to)) - start) * progress);
+}
+
 /**
  * Places the marks, pins and labels of a ruler `width` pixels wide that starts now and reaches just past the last
- * time. Pins' labels go first; one that would touch another is left out.
+ * time, or past `reach` while it zooms. Pins' labels go first; one that would touch another is left out.
  */
-export function layOutRuler(times: readonly Date[], now: Date, width: number): RulerLayout {
-  const last = times.at(-1);
-  const reach = last ? Math.max(MINUTE, last.getTime() - now.getTime()) : EMPTY_SPAN / 1.1;
+export function layOutRuler(
+  times: readonly Date[],
+  now: Date,
+  width: number,
+  reach = reachOf(times, now),
+): RulerLayout {
   const span = reach * 1.1;
   const scale = SCALES.find((entry) => reach <= entry.reach) ?? (SCALES.at(-1) as Scale);
   const place = (at: Date): number => (at.getTime() - now.getTime()) / span;

@@ -86,6 +86,7 @@ export {
   FileDropHint,
   type FileDropTargetOptions,
 } from './file-drop';
+export { HeadlineField } from './HeadlineField';
 export {
   HoldToConfirmButton,
   type HoldToConfirmButtonProps,
@@ -109,6 +110,7 @@ export {
   type PaginationProps,
 } from './Pagination';
 export { PillButton, type PillButtonProps, type PillButtonVariant } from './PillButton';
+export { QuickPicks } from './QuickPicks';
 export {
   RadioRowList,
   type RadioRowListProps,
@@ -126,6 +128,7 @@ export {
   type SplitMenuButtonProps,
   type SplitMenuItem,
 } from './SplitMenuButton';
+export { StackedChoice } from './StackedChoice';
 export { SubpageBackButton, type SubpageBackButtonProps } from './SubpageBackButton';
 export { TagChipInput, type TagChipInputProps } from './TagChipInput';
 export { Textarea, type TextareaProps } from './Textarea';

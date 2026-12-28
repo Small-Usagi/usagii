@@ -2,7 +2,7 @@ import './setup-dom';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
 import { TimeRuler } from '../src/primitives';
-import { layOutRuler, wallClock } from '../src/primitives/display/time-ruler-scale';
+import { layOutRuler, wallClock, zoomBetween } from '../src/primitives/display/time-ruler-scale';
 
 const { lang } = document.documentElement;
 beforeAll(() => {
@@ -55,6 +55,13 @@ describe('TimeRuler', () => {
         expect(center - (centers[index] ?? 0)).toBeGreaterThan(20);
       });
     }
+  });
+
+  test('a zoom takes even steps in scale and ends on the exact time', () => {
+    const steps = [0, 0.5, 1].map((progress) => zoomBetween(HOUR, 100 * HOUR, progress) / HOUR);
+    expect(steps[0]).toBeCloseTo(1);
+    expect(steps[1]).toBeCloseTo(10);
+    expect(steps[2]).toBe(100);
   });
 
   test('reads the clock of the given zone', () => {

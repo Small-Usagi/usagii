@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from '../icon';
 import { NumberWheel } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../shared';
+import { QuickPicks } from './QuickPicks';
 import { StepArrows } from './StepArrows';
 
 /** Props for {@link DatePicker}. */
@@ -343,20 +344,15 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
           </For>
         </div>
 
-        <div class="ura-cal-foot">
-          <For each={shortcuts()}>
-            {(entry) => (
-              <button
-                type="button"
-                class="ura-cal-shortcut"
-                disabled={isTooEarly(entry.iso)}
-                onClick={() => pick(entry.iso)}
-              >
-                {entry.label}
-              </button>
-            )}
-          </For>
-        </div>
+        <QuickPicks
+          ariaLabel={t('primitive.quickPicks')}
+          options={shortcuts().map(({ label, iso }) => ({
+            value: iso,
+            label,
+            disabled: isTooEarly(iso),
+          }))}
+          onPick={pick}
+        />
       </GlassPopover>
     </>
   );

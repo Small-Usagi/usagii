@@ -157,6 +157,7 @@ export const ZH_HANS_CATALOG = {
   'primitive.search': '搜索',
   'primitive.noMatches': '没有匹配项',
   'primitive.now': '现在',
+  'primitive.quickPicks': '快速选择',
   'primitive.timeLater': '推后 {count} 分钟',
   'primitive.timeEarlier': '提前 {count} 分钟',
 

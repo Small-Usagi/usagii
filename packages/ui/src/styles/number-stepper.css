@@ -164,30 +164,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A bare headline between its buttons. The negative margin puts the minus on the label's edge. */
+/* A bare headline. The negative margin puts the digits, not their hover fill, on the label's edge. */
 .ura-stepper-wrap[data-size="lg"] .ura-stepper-track {
   height: auto;
-  margin-inline-start: -9px;
+  margin-inline-start: -6px;
   padding: 0;
-  gap: 6px;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.ura-stepper-wrap[data-size="lg"] .ura-stepper-btn {
-  width: 34px;
-  height: 34px;
-}
-
-.ura-stepper-wrap[data-size="lg"] .ura-stepper-icon {
-  width: 16px;
-  height: 16px;
-}
-
 .ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap {
-  min-width: 0;
+  /* Room for two digits, so 5 and 10 leave the arrows in place. */
+  min-width: calc(42px * 1.42);
   height: 56px;
+  justify-content: flex-start;
   padding: 0 4px;
   border-radius: var(--ura-radius-control);
   transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);

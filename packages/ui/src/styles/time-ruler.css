@@ -67,7 +67,6 @@
   margin-inline-start: -1.5px;
   border-radius: 3px;
   background: var(--ura-fg-secondary);
-  transition: left var(--ura-spring-wheel-duration) var(--ura-spring-wheel);
 }
 
 .ura-ruler-pin[data-first] {
@@ -90,6 +89,12 @@
   position: absolute;
   transform: translateX(-50%);
   white-space: nowrap;
+  transition: opacity 260ms var(--ura-ease-expo-out);
+}
+
+.ura-ruler-labels[data-faded] > .ura-ruler-label:not(.is-now) {
+  opacity: 0;
+  transition: none;
 }
 
 .ura-ruler-label.is-now {
@@ -109,16 +114,6 @@
 .ura-ruler-label[data-kind="later"] {
   color: var(--ura-fg-secondary);
   font-weight: 500;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ura-ruler-pin {
-    transition: none;
-  }
-}
-
-:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-ruler-pin {
-  transition: none;
 }
 
 @media (forced-colors: active) {

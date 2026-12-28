@@ -8,6 +8,7 @@ export interface StepArrowsProps {
   readonly upLabel: string;
   readonly downLabel: string;
   readonly disabled?: boolean;
+  readonly upDisabled?: boolean;
   readonly downDisabled?: boolean;
   /** Moves one step and reports whether another one is possible. */
   readonly onStep: (sign: -1 | 1) => boolean;
@@ -19,7 +20,7 @@ export interface StepArrowsProps {
  * - An up and a down arrow, round and without an outline: stacked in `lg`, down before up in a row in `md`.
  * - Holding one repeats (`createHoldRepeat`) until `onStep` returns `false`.
  * - Zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers `TimeField`, `DatePicker`
+ * @consumers `TimeField`, `DatePicker`, `NumberStepper` (`lg`)
  */
 export function StepArrows(props: StepArrowsProps): JSX.Element {
   const up = createHoldRepeat(() => props.onStep(1));
@@ -30,7 +31,7 @@ export function StepArrows(props: StepArrowsProps): JSX.Element {
         type="button"
         class="ura-step-arrow"
         aria-label={props.upLabel}
-        disabled={props.disabled}
+        disabled={props.disabled || props.upDisabled}
         {...up}
       >
         <ChevronDown class="stroke-icon rotate-180" aria-hidden="true" />

@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { Minus, Plus, RotateCcw } from '../icon';
 import { NumberWheel } from '../motion';
 import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 import { createHoldRepeat } from './hold-repeat';
+import { StepArrows } from './StepArrows';
 
 /** Props for {@link NumberStepper}. */
 export interface NumberStepperProps {
@@ -15,8 +16,10 @@ export interface NumberStepperProps {
   readonly max: number;
   readonly step?: number;
   readonly unit?: string;
-  /** `md` is a pill, `lg` a bare 42px headline between its buttons. */
+  /** `md` is a pill, `lg` a bare 42px headline with stacked arrows after it. */
   readonly size?: 'md' | 'lg';
+  /** `lg` only: stands between the number and its arrows, such as a `StackedChoice` of units. */
+  readonly aside?: JSX.Element;
   readonly defaultValue?: number;
   readonly resetLabel?: string;
   readonly decrementLabel?: string;
@@ -41,9 +44,10 @@ function decimalPlaces(value: number | undefined): number {
  * @primitive NumberStepper
  * @invariants
  * - Pill-shaped `- [input] +` stepper (`rounded-pill`, `36px` height, `tabular-nums` editable numeric
- *   input); `size="lg"` drops the pill for a 42px number. The optional `unit` sits right after the number;
+ *   input); `size="lg"` drops the pill for a 42px number
+ *   with `StepArrows`, like `TimeField` and `DatePicker`. The optional `unit` sits right after the number;
  *   clicking it focuses the input.
- * - Holding a button repeats. Steps and resets turn the number on a `NumberWheel`; typed and outside changes swap it.
+ * - Holding a button repeats. Every change turns the number on a `NumberWheel`, except one that was typed.
  * - Typed text counts when the field is left, on Enter, or when a button steps on from it.
  * - With `defaultValue`, a circular reset button leads the pill. It is hidden (its space kept) while the
  *   value is the default, so the pill never moves. In grid rows it stays at the trailing edge.
@@ -55,7 +59,8 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   const errorId = createPrimitiveId('stepper-error');
   /** What someone is typing, until it is taken over or dropped. */
   const [typed, setTyped] = createSignal<string | null>(null);
-  const [turned, setTurned] = createSignal<{ value: number; direction: -1 | 1 } | null>(null);
+  /** The number someone typed: it is on screen already, so the wheel must not turn to it. */
+  let entered: number | null = null;
   let inputEl: HTMLInputElement | undefined;
 
   const step = (): number => (props.step !== undefined && props.step > 0 ? props.step : 1);
@@ -72,17 +77,23 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   const isDefault = (): boolean =>
     props.defaultValue !== undefined && props.value === props.defaultValue;
   const shownText = (): string => typed() ?? String(props.value);
-  const direction = (): -1 | 0 | 1 => {
-    const last = turned();
-    return last?.value === props.value ? last.direction : 0;
-  };
+  const turn = createMemo<{ value: number; direction: -1 | 0 | 1 }>((last) => {
+    const { value } = props;
+    if (last?.value === value) return last;
+    const isTyped = entered === value;
+    entered = null;
+    return {
+      value,
+      direction: last === undefined || isTyped ? 0 : value > last.value ? 1 : -1,
+    };
+  });
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
 
-  const commit = (next: number, turn = true): number => {
+  const commit = (next: number, isTyped = false): number => {
     const clamped = Math.min(props.max, Math.max(props.min, roundToStep(next)));
     setTyped(null);
     if (clamped !== props.value) {
-      setTurned(turn ? { value: clamped, direction: clamped > props.value ? 1 : -1 } : null);
+      entered = isTyped ? clamped : null;
       props.onChange(clamped);
     }
     return clamped;
@@ -95,7 +106,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
     return text === '' || !Number.isFinite(parsed) ? props.value : parsed;
   };
   const commitTyped = (): void => {
-    if (typed() !== null && !isBlocked()) commit(typedNumber(), false);
+    if (typed() !== null && !isBlocked()) commit(typedNumber(), true);
   };
   /** Moves one step and reports whether another one is possible. */
   const stepBy = (sign: -1 | 1): boolean => {
@@ -121,6 +132,10 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
       inputEl?.blur();
     }
   };
+
+  const isHeadline = (): boolean => props.size === 'lg';
+  const decrementLabel = (): string => props.decrementLabel ?? `Decrease ${props.ariaLabel}`;
+  const incrementLabel = (): string => props.incrementLabel ?? `Increase ${props.ariaLabel}`;
 
   return (
     <div class="flex flex-col gap-2 font-ui">
@@ -150,16 +165,18 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
           </button>
         </Show>
         <div class="ura-stepper-track" data-error={hasError() ? 'true' : undefined}>
-          <button
-            type="button"
-            class="ura-stepper-btn"
-            aria-label={props.decrementLabel ?? `Decrease ${props.ariaLabel}`}
-            data-ripple={canDecrement() ? 'true' : undefined}
-            disabled={!canDecrement()}
-            {...decrement}
-          >
-            <Minus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
-          </button>
+          <Show when={!isHeadline()}>
+            <button
+              type="button"
+              class="ura-stepper-btn"
+              aria-label={decrementLabel()}
+              data-ripple={canDecrement() ? 'true' : undefined}
+              disabled={!canDecrement()}
+              {...decrement}
+            >
+              <Minus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
+            </button>
+          </Show>
           <label class="ura-stepper-value-wrap">
             <span
               class="ura-stepper-number font-ui"
@@ -195,22 +212,37 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
                 onBlur={commitTyped}
                 onKeyDown={handleInputKeyDown}
               />
-              <NumberWheel value={props.value} direction={direction()} />
+              <NumberWheel value={props.value} direction={turn().direction} />
             </span>
             <Show when={props.unit}>
               {(unit) => <span class="ura-stepper-unit">{unit()}</span>}
             </Show>
           </label>
-          <button
-            type="button"
-            class="ura-stepper-btn"
-            aria-label={props.incrementLabel ?? `Increase ${props.ariaLabel}`}
-            data-ripple={canIncrement() ? 'true' : undefined}
-            disabled={!canIncrement()}
-            {...increment}
+          <Show
+            when={isHeadline()}
+            fallback={
+              <button
+                type="button"
+                class="ura-stepper-btn"
+                aria-label={incrementLabel()}
+                data-ripple={canIncrement() ? 'true' : undefined}
+                disabled={!canIncrement()}
+                {...increment}
+              >
+                <Plus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
+              </button>
+            }
           >
-            <Plus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
-          </button>
+            {props.aside}
+            <StepArrows
+              size="lg"
+              upLabel={incrementLabel()}
+              downLabel={decrementLabel()}
+              upDisabled={!canIncrement()}
+              downDisabled={!canDecrement()}
+              onStep={stepBy}
+            />
+          </Show>
         </div>
       </fieldset>
       <Show when={props.loading}>
