@@ -5,6 +5,7 @@ import type {
   SendQueueMode,
   ThreadFilter,
 } from '@usagii/shared';
+import { type BrowserOverlayIpc, createBrowserOverlayIpc } from './browser-overlay';
 import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
 import {
   AppearanceIpcError,
@@ -14,7 +15,7 @@ import {
   type PayloadOf,
 } from './transport';
 
-export interface ChatSessionIpc {
+export interface ChatSessionIpc extends BrowserOverlayIpc {
   /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
   createThread(
     title: string,
@@ -562,22 +563,6 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
         listener(msg.payload);
       });
     },
-
-    setBrowserAnnotation(
-      input: PayloadOf<'browser.annotation.set'>,
-    ): Promise<PayloadOf<'browser.annotation.state'>> {
-      return request('browser.annotation.set', input, 'browser.annotation.state');
-    },
-
-    subscribeBrowserAnnotations(listener): () => void {
-      return subscribeReplaySafe(
-        pushBus,
-        ['browser.annotation.state', 'browser.annotation.created'],
-        (msg) => {
-          if (msg.type === 'browser.annotation.state') listener.onState(msg.payload);
-          else if (msg.type === 'browser.annotation.created') listener.onCreated(msg.payload);
-        },
-      );
-    },
+    ...createBrowserOverlayIpc(transport, pushBus),
   };
 }

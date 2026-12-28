@@ -6,6 +6,11 @@ import { BrowserTabStrip } from '../features/browser/BrowserTabStrip';
 import { BrowserToolbar } from '../features/browser/BrowserToolbar';
 import { DeviceEmulationBar } from '../features/browser/DeviceEmulationBar';
 import { FindBar } from '../features/browser/FindBar';
+import {
+  buildBrowserControlLabels,
+  buildBrowserOverflowLabels,
+  createParkedOverlayFrame,
+} from '../features/browser/use-parked-overlay-frame';
 import { previewErrorKey } from '../i18n/preview-error';
 import type { CatalogKey, SupportedLocale } from '../i18n/types';
 import type { BrowserAnnotator } from '../lib/browser-annotator';
@@ -60,6 +65,8 @@ export interface BrowserPreviewChrome {
   readonly control?: BrowserControl;
   /** The page annotation tool; without it no annotate button is shown. */
   readonly annotator?: BrowserAnnotator;
+  /** Optional Tier 1 menu & parked-tab single-frame refresh IPC. */
+  readonly overlayIpc?: import('../lib/engine-ipc/browser-overlay').BrowserOverlayIpc;
   readonly hideTabStrip?: boolean;
   readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
@@ -224,33 +231,15 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     suggestions: b('suggestions'),
     removeSuggestion: (title: string) => b('removeSuggestion', { title }),
   }));
-  const overflowLabels = createMemo(() => ({
-    menu: b('menu'),
-    devtools: b('devtools'),
-    zoomIn: b('zoomIn'),
-    zoomOut: b('zoomOut'),
-    zoomReset: b('zoomReset'),
-    hardReload: b('hardReload'),
-    clearData: b('clearData'),
-    clearDataNote: b('clearDataNote'),
-    find: b('find'),
-    theme: b('theme'),
-    themeLight: b('themeLight'),
-    themeDark: b('themeDark'),
-    themeSystem: b('themeSystem'),
-    device: t(key('preview.device.label')),
-    deviceRotate: t(key('preview.device.rotate')),
-    openExternal: b('openExternal'),
-  }));
-  const controlLabels = createMemo(() => ({
-    group: b('control.group'),
-    agent: b('control.agent'),
-    human: b('control.human'),
-    credential: b('control.credential'),
-    takeOver: b('control.takeOver'),
-    handBack: b('control.handBack'),
-    stop: b('control.stop'),
-  }));
+  const overflowLabels = createMemo(() =>
+    buildBrowserOverflowLabels(b, t(key('preview.device.label')), t(key('preview.device.rotate'))),
+  );
+  const parkedOverlayFrame = createParkedOverlayFrame({
+    ipc: () => props.chrome?.overlayIpc,
+    tabId: () => props.chrome?.session.activeTabId() ?? null,
+    parked: surfaceSwapped,
+  });
+  const controlLabels = createMemo(() => buildBrowserControlLabels(b));
   const controlLease = createMemo(() =>
     props.chrome?.control?.leaseFor(props.chrome.session.activeTabId()),
   );
@@ -744,6 +733,11 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                     session={chrome().session}
                     labels={overflowLabels()}
                     narrow={narrow()}
+                    surfaceId={surfaceId}
+                    overlayIpc={chrome().overlayIpc}
+                    onBeforeOpen={() => {
+                      if (annotating()) chrome().annotator?.toggle(chrome().session.activeTabId());
+                    }}
                     onOpenFind={() => chrome().onOpenFind()}
                   />
                 </div>
@@ -879,11 +873,19 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           }}
           onSwapActiveChange={setSurfaceSwapped}
           onIntersectionChange={(state) => setSurfaceIntersecting(state.active)}
+<<<<<<< HEAD
           class="flex-1 min-h-0 bg-bg-canvas"
           classList={{
             'p-0': hasChrome(),
             'p-3 rounded-panel border border-solid border-edge-container': !hasChrome(),
           }}
+=======
+          refreshedFrame={parkedOverlayFrame()}
+          class={cn(
+            'flex-1 min-h-0 bg-bg-canvas',
+            hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-border-subtle',
+          )}
+>>>>>>> origin/dev
         >
           <Show when={props.chrome?.session.snapshotUrl()}>
             {(underlayUrl) => (

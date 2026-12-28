@@ -4,12 +4,7 @@ import { render } from '@solidjs/web';
 import type { PreviewTabEvent, PreviewTabSnapshot } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
-import {
-  computeInnerBackdropStyle,
-  createClonedBackdropBitmap,
-  WebView2Surface,
-  WebViewPopoverBackdrop,
-} from '../src/primitives/webview-surface';
+import { WebView2Surface } from '../src/primitives/webview-surface';
 
 let disposers: Array<() => void> = [];
 
@@ -36,59 +31,6 @@ function makeTab(id: string, url: string): PreviewTabSnapshot {
 }
 
 describe('dualview browser integration', () => {
-  test('computeInnerBackdropStyle aligns paneRect inside popoverUnscaledRect with default blur', () => {
-    const style = computeInnerBackdropStyle(
-      { x: 400, y: 100, width: 800, height: 600 },
-      { x: 520, y: 160, width: 240, height: 180 },
-    );
-    expect(style).toEqual({
-      left: '-120px',
-      top: '-60px',
-      width: '800px',
-      height: '600px',
-      filter: 'blur(24px) saturate(160%)',
-    });
-  });
-
-  test('createClonedBackdropBitmap returns null safely for empty or null inputs', async () => {
-    expect(await createClonedBackdropBitmap(null)).toBeNull();
-    expect(await createClonedBackdropBitmap(undefined)).toBeNull();
-    expect(
-      await createClonedBackdropBitmap({ width: 0, height: 10, close() {} } as ImageBitmap),
-    ).toBeNull();
-  });
-
-  test('WebViewPopoverBackdrop mounts and disposes cleanly under Solid 2.0 dev mode', () => {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const seen: Array<HTMLCanvasElement | null> = [];
-
-    const dispose = render(
-      () => (
-        <WebViewPopoverBackdrop
-          paneRect={{ x: 100, y: 50, width: 600, height: 400 }}
-          popoverUnscaledRect={{ x: 140, y: 80, width: 200, height: 150 }}
-          onCanvasReady={(canvas) => seen.push(canvas)}
-        />
-      ),
-      container,
-    );
-    flush();
-
-    const backdrop = container.querySelector('[data-webview-popover-backdrop="true"]');
-    const canvas = container.querySelector('canvas');
-    expect(backdrop).not.toBeNull();
-    expect(canvas).not.toBeNull();
-    expect(canvas?.style.left).toBe('-40px');
-    expect(canvas?.style.top).toBe('-30px');
-    expect(seen.length).toBe(1);
-    expect(seen[0]).toBe(canvas);
-
-    dispose();
-    flush();
-    expect(seen[seen.length - 1]).toBeNull();
-  });
-
   test('WebView2Surface exposes data-webview2-mode and ignores NaN rects', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

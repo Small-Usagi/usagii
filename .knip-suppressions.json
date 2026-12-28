@@ -1102,16 +1102,13 @@
         "createCanvasFramePresenter": {}
       },
       "types": {
-        "BackdropRect": {},
         "BrowserControlPillLabels": {},
         "BrowserControlPillProps": {},
         "CanvasFramePresenter": {},
         "EdgeAlignedPhysicalBounds": {},
-        "InnerBackdropStyle": {},
         "WebView2SurfaceFrameTone": {},
         "WebView2SurfaceMode": {},
-        "WebView2SurfaceProps": {},
-        "WebViewPopoverBackdropProps": {}
+        "WebView2SurfaceProps": {}
       }
     },
     "packages/ui/src/primitives/worker/index.ts": {

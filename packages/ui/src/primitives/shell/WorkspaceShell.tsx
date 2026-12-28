@@ -19,6 +19,7 @@ export interface WorkspaceShellProps {
   readonly topBar?: JSX.Element;
   readonly main: JSX.Element;
   readonly rightSplit?: JSX.Element;
+  readonly mainOverlays?: JSX.Element;
   readonly overlays?: JSX.Element;
   readonly canvasClass?: string;
   readonly stageRef?: (el: HTMLDivElement) => void;
@@ -422,11 +423,12 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
               data-main-compact={focused() ? 'true' : undefined}
               // No `ura-main-compact` here: the canvas owns the compact width; main just fills it (inside its 1px border).
               class={cn(
-                'flex-1 min-w-0 min-h-0 flex flex-col bg-bg-canvas overflow-hidden',
+                'relative flex-1 min-w-0 min-h-0 flex flex-col bg-bg-canvas overflow-hidden',
                 props.mainClass,
               )}
             >
               {props.main}
+              <Show when={props.mainOverlays}>{(slot) => slot()}</Show>
             </main>
           </div>
 
