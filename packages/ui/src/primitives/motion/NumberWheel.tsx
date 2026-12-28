@@ -5,9 +5,11 @@ import { motionTimeScale, SPRING_PRESETS } from './springs';
 
 /** Props for {@link NumberWheel}. */
 export interface NumberWheelProps {
-  readonly value: number;
+  /** A number, or a word such as a month. */
+  readonly value: number | string;
   /** 1 turns up to the new value, -1 down, 0 swaps without a turn. */
   readonly direction: -1 | 0 | 1;
+  /** Writes a number as text. */
   readonly format?: (value: number) => string;
 }
 
@@ -21,16 +23,16 @@ const FACES = 4;
 const RUN_UP_BOOST = 2;
 
 interface Drum {
-  readonly turn: (value: number, direction: -1 | 0 | 1) => void;
+  readonly turn: (text: string, direction: -1 | 0 | 1) => void;
   readonly stop: () => void;
 }
 
-function createDrum(host: HTMLElement, format: (value: number) => string): Drum {
+function createDrum(host: HTMLElement): Drum {
   const faces = Array.from({ length: FACES }, () =>
     host.appendChild(document.createElement('span')),
   );
-  /** The number at each place on the drum. Places count on and are never reused during a turn. */
-  const values = new Map<number, number>();
+  /** The text at each place on the drum. Places count on and are never reused during a turn. */
+  const values = new Map<number, string>();
   let position = 0;
   let speed = 0;
   let target = 0;
@@ -43,11 +45,10 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
     for (let place = first; place < first + FACES; place += 1) {
       const face = faces[((place % FACES) + FACES) % FACES];
       if (!face) continue;
-      const value = values.get(place);
       const offset = place - position;
       const angle = offset * TURN_DEG;
       const opacity = 1 - Math.abs(offset) ** 1.6;
-      face.textContent = value === undefined || opacity <= 0 ? '' : format(value);
+      face.textContent = opacity <= 0 ? '' : (values.get(place) ?? '');
       const rad = (angle * Math.PI) / 180;
       face.style.opacity = String(Math.max(0, opacity));
       face.style.transform = `translate3d(0, calc(var(--ura-wheel-radius) * ${Math.sin(rad)}), calc(var(--ura-wheel-radius) * ${Math.cos(rad) - 1})) rotateX(${-angle}deg)`;
@@ -89,10 +90,10 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
   };
 
   return {
-    turn(value, direction) {
-      if (values.get(target) === value) return;
+    turn(text, direction) {
+      if (values.get(target) === text) return;
       if (values.size === 0 || direction === 0 || isInstantMotion()) {
-        values.set(target, value);
+        values.set(target, text);
         rest();
         return;
       }
@@ -102,7 +103,7 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
       for (const place of values.keys()) {
         if ((place - target) * direction > 0) values.delete(place);
       }
-      values.set(target, value);
+      values.set(target, text);
       if (frame) return;
       last = performance.now();
       frame = requestAnimationFrame(tick);
@@ -114,22 +115,26 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
 /**
  * @primitive NumberWheel
  * @invariants
- * - A number on a drum that turns to each new value on the `wheel` spring. A new value during a turn moves the
+ * - A number or a short word on a drum that turns to each new value on the `wheel` spring. A new value during a turn moves the
  *   target; position and speed carry on.
  * - Purely visual (`aria-hidden`): it fills its positioned parent, and the control beside it holds the real value.
  * - Reduced or instant motion swaps the number at once. No frames run while it rests.
  * - Zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers `TimeField`, `NumberStepper`
+ * @consumers `TimeField`, `NumberStepper`, `DatePicker`
  */
 export function NumberWheel(props: NumberWheelProps): JSX.Element {
   let host: HTMLSpanElement | undefined;
   let drum: Drum | undefined;
+  const text = (): string =>
+    typeof props.value === 'number' && props.format
+      ? props.format(props.value)
+      : String(props.value);
   createEffect(
-    () => [props.value, props.direction, props.format ?? String] as const,
-    ([value, direction, format]) => {
+    () => [text(), props.direction] as const,
+    ([next, direction]) => {
       if (!host) return;
-      drum ??= createDrum(host, format);
-      drum.turn(value, direction);
+      drum ??= createDrum(host);
+      drum.turn(next, direction);
     },
   );
   onCleanup(() => drum?.stop());

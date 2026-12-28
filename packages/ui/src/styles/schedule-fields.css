@@ -1,11 +1,4 @@
-/* <ToggleGrid />, <RadioRowList quiet> and the days <DatePicker min> rules out. */
-.ura-cal-day:disabled,
-.ura-cal-day:disabled:hover {
-  background: transparent;
-  color: var(--ura-fg-disabled);
-  cursor: default;
-}
-
+/* <ToggleGrid /> and <RadioRowList quiet>. */
 .ura-radio-row-list[data-quiet="true"] {
   gap: 0;
 }

@@ -22,7 +22,7 @@ export interface HoldRepeat {
  *   release, when `step` returns `false`, and when the owner is disposed.
  * - A click without a press (keyboard, assistive technology) runs `step` once.
  * - Call it in a component body, once for each button.
- * @consumers `TimeField`, `NumberStepper`
+ * @consumers `StepArrows`, `NumberStepper`
  */
 export function createHoldRepeat(step: () => boolean): HoldRepeat {
   let timer: ReturnType<typeof setTimeout> | undefined;

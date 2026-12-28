@@ -105,14 +105,15 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
               </div>
             </Match>
             <Match when={props.form.repeat === 'once'}>
-              <div class="ura-auto-time-hero">
+              <div class="ura-auto-time-hero is-split">
                 <div class="ura-auto-time-block">
                   <span class="ura-auto-time-label">{t('automation.time')}</span>
                   {time()}
                 </div>
-                <div class="ura-auto-time-side">
+                <div class="ura-auto-time-block">
                   <span class="ura-auto-time-label">{t('automation.date')}</span>
                   <DatePicker
+                    size="lg"
                     value={props.form.date}
                     displayValue={dayText(new Date(`${props.form.date}T12:00`))}
                     min={today()}

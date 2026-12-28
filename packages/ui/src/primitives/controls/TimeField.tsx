@@ -1,9 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal } from 'solid-js';
-import { ChevronDown } from '../icon';
 import { NumberWheel } from '../motion';
 import { usePrimitiveTranslate } from '../shared';
-import { createHoldRepeat } from './hold-repeat';
+import { StepArrows } from './StepArrows';
 
 /** Props for {@link TimeField}. */
 export interface TimeFieldProps {
@@ -74,9 +73,6 @@ export function TimeField(props: TimeFieldProps): JSX.Element {
     return true;
   };
 
-  const later = createHoldRepeat(() => move(stepMinutes()));
-  const earlier = createHoldRepeat(() => move(-stepMinutes()));
-
   const field = (part: 0 | 1, max: number, keyMinutes: number): JSX.Element => (
     <span class="ura-time-part" data-typing={typedIn(part) === undefined ? undefined : 'true'}>
       <input
@@ -126,26 +122,13 @@ export function TimeField(props: TimeFieldProps): JSX.Element {
         :
       </span>
       {field(1, 59, 5)}
-      <span class="ura-time-steps">
-        <button
-          type="button"
-          class="ura-time-step"
-          aria-label={t('primitive.timeLater', { count: stepMinutes() })}
-          disabled={props.disabled}
-          {...later}
-        >
-          <ChevronDown class="stroke-icon rotate-180" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          class="ura-time-step"
-          aria-label={t('primitive.timeEarlier', { count: stepMinutes() })}
-          disabled={props.disabled}
-          {...earlier}
-        >
-          <ChevronDown class="stroke-icon" aria-hidden="true" />
-        </button>
-      </span>
+      <StepArrows
+        size={props.size ?? 'md'}
+        upLabel={t('primitive.timeLater', { count: stepMinutes() })}
+        downLabel={t('primitive.timeEarlier', { count: stepMinutes() })}
+        disabled={props.disabled}
+        onStep={(sign) => move(sign * stepMinutes())}
+      />
     </fieldset>
   );
 }

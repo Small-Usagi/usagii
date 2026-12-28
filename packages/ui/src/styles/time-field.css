@@ -1,4 +1,4 @@
-/* <NumberWheel /> and <TimeField />. */
+/* <NumberWheel />, <StepArrows /> and <TimeField />. */
 .ura-wheel {
   --ura-wheel-radius: 0.81em;
   position: absolute;
@@ -87,7 +87,7 @@
   user-select: none;
 }
 
-.ura-time-step {
+.ura-step-arrow {
   display: grid;
   flex-shrink: 0;
   place-items: center;
@@ -104,27 +104,27 @@
     transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
-.ura-time-step:hover:not(:disabled) {
+.ura-step-arrow:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
 
-.ura-time-step:active:not(:disabled) {
+.ura-step-arrow:active:not(:disabled) {
   background: var(--ura-element-fill-selected);
   transform: scale(0.9);
 }
 
-.ura-time-step:focus-visible {
+.ura-step-arrow:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: -2px;
 }
 
-.ura-time-step:disabled {
+.ura-step-arrow:disabled {
   color: var(--ura-fg-disabled);
   cursor: default;
 }
 
-.ura-time-steps {
+.ura-step-arrows {
   display: flex;
 }
 
@@ -151,17 +151,17 @@
   transform: translateY(-0.07em);
 }
 
-.ura-time-field[data-size="lg"] .ura-time-steps {
+.ura-step-arrows[data-size="lg"] {
   flex-direction: column;
   margin-inline-start: var(--ura-space-3);
 }
 
-.ura-time-field[data-size="lg"] .ura-time-step {
+.ura-step-arrows[data-size="lg"] .ura-step-arrow {
   width: 28px;
   height: 28px;
 }
 
-.ura-time-field[data-size="lg"] .ura-time-step svg {
+.ura-step-arrows[data-size="lg"] .ura-step-arrow svg {
   width: 16px;
   height: 16px;
 }
@@ -195,29 +195,29 @@
   transform: translateY(-0.05em);
 }
 
-.ura-time-field[data-size="md"] .ura-time-steps {
+.ura-step-arrows[data-size="md"] {
   flex-direction: row-reverse;
   gap: 2px;
   margin-inline-start: 6px;
 }
 
-.ura-time-field[data-size="md"] .ura-time-step {
+.ura-step-arrows[data-size="md"] .ura-step-arrow {
   width: 24px;
   height: 24px;
 }
 
-.ura-time-field[data-size="md"] .ura-time-step svg {
+.ura-step-arrows[data-size="md"] .ura-step-arrow svg {
   width: 13px;
   height: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ura-time-part,
-  .ura-time-step {
+  .ura-step-arrow {
     transition: none;
   }
 
-  .ura-time-step:active:not(:disabled) {
+  .ura-step-arrow:active:not(:disabled) {
     transform: none;
   }
 }

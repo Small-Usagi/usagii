@@ -26,6 +26,10 @@
   gap: var(--ura-space-4) var(--ura-space-5);
 }
 
+.ura-auto-time-hero.is-split {
+  justify-content: space-between;
+}
+
 .ura-auto-time-block {
   display: flex;
   flex-direction: column;
