@@ -873,19 +873,11 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           }}
           onSwapActiveChange={setSurfaceSwapped}
           onIntersectionChange={(state) => setSurfaceIntersecting(state.active)}
-<<<<<<< HEAD
-          class="flex-1 min-h-0 bg-bg-canvas"
-          classList={{
-            'p-0': hasChrome(),
-            'p-3 rounded-panel border border-solid border-edge-container': !hasChrome(),
-          }}
-=======
           refreshedFrame={parkedOverlayFrame()}
           class={cn(
             'flex-1 min-h-0 bg-bg-canvas',
-            hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-border-subtle',
+            hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-edge-container',
           )}
->>>>>>> origin/dev
         >
           <Show when={props.chrome?.session.snapshotUrl()}>
             {(underlayUrl) => (
