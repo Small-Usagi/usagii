@@ -325,23 +325,20 @@
 
 .ura-genui-arch-layer[data-tone="info"] {
   background: color-mix(in srgb, #3b82f6 12%, var(--ura-bg-canvas));
-  border-color: var(--ura-edge-container);
 }
-
 .ura-genui-arch-layer[data-tone="accent"],
 .ura-genui-arch-layer[data-tone="warning"] {
   background: color-mix(in srgb, var(--ura-accent-fg) 12%, var(--ura-bg-canvas));
-  border-color: var(--ura-edge-container);
 }
-
+.ura-genui-arch-layer[data-tone="warning"] {
+  border-color: var(--ura-safety-warning-border);
+}
 .ura-genui-arch-layer[data-tone="success"] {
   background: color-mix(in srgb, #22c55e 12%, var(--ura-bg-canvas));
-  border-color: var(--ura-edge-container);
 }
-
 .ura-genui-arch-layer[data-tone="error"] {
   background: color-mix(in srgb, var(--ura-status-danger-fg) 12%, var(--ura-bg-canvas));
-  border-color: var(--ura-edge-container);
+  border-color: var(--ura-safety-error-border);
 }
 
 .ura-genui-arch-layer-title {

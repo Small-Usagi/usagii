@@ -377,14 +377,14 @@ describe('SideChatPane without a quote', () => {
       await waitFor(() => expect(container.textContent).toContain('auth.ts'));
 
       // Open the interactive Context View popover and verify it lists the attachment.
-      fireEvent.click(getByRole('button', { name: 'Side chat context' }));
-      const dialog = document.body.querySelector('.ura-sidechat-ctx-popover');
-      // Its anchor is the button on the page, not a copy of the toolbar that was thrown away.
       const contextButton = getByRole('button', { name: 'Side chat context' });
+      fireEvent.click(contextButton);
+      // Its anchor is the button on the page, not a copy of the toolbar that was thrown away.
       const focused = spyOn(contextButton, 'focus');
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(focused).toHaveBeenCalled();
       fireEvent.click(contextButton);
+      const dialog = document.body.querySelector('.ura-sidechat-ctx-popover');
       expect(dialog?.textContent).toContain('auth.ts');
 
       // Send a message with the attached file and verify permission + parts are forwarded.

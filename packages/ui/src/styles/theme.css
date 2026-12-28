@@ -81,6 +81,11 @@ body,
   --ura-bg-card: color-mix(in srgb, var(--ura-fg-primary) 4%, var(--ura-bg-canvas));
 }
 
+[data-mode="hc"] {
+  --ura-switch-off: color-mix(in srgb, var(--ura-fg-primary) 35%, transparent);
+  --ura-switch-off-hover: color-mix(in srgb, var(--ura-fg-primary) 45%, transparent);
+}
+
 [data-mode="hc"],
 :root[data-increased-contrast="true"],
 :root[data-increased-contrast="true"] [data-mode] {
@@ -89,9 +94,13 @@ body,
 
 @media (forced-colors: active) {
   :root,
-  [data-mode] {
+  [data-mode],
+  :root[data-increased-contrast="true"],
+  :root[data-increased-contrast="true"] [data-mode] {
     --ura-bg-card: Canvas;
     --ura-edge-container: CanvasText;
+    --ura-switch-off: ButtonFace;
+    --ura-switch-off-hover: ButtonFace;
   }
 }
 

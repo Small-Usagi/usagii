@@ -139,7 +139,7 @@ function findNextEnabledIndex<T extends string>(
 /**
  * @primitive Select
  * @invariants
- * - `12px` (`rounded-control`) recessed dropdown field (`36px` default / `28px` compact) with a shared rotating chevron and a frosted translucent floating listbox (`rounded-floating`, `8px` list rows, `.smart-scroll`).
+ * - `12px` (`rounded-control`) filled dropdown field (`36px` default / `28px` compact) with a shared rotating chevron and a frosted translucent floating listbox (`rounded-floating`, `8px` list rows, `.smart-scroll`).
  * - `corners="token" | "concentric"` (default `"token"`): concentric options follow the listbox corner, `14 - 6 - 1 = 7px`, instead of the 8px row token.
  * - Uses the retained origin bloom of `<PopoverPortal bloom />` and registers with `OverlayBoundsRegistry` through exit so `<WebView2Surface />` swaps atomically without layout shifts or clipping.
  * - Supports optional `compact` sizing, `displayValue`, and grouped/detailed option items (`group`, `detail`) while preserving full ARIA combobox semantics.

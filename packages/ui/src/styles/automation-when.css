@@ -62,7 +62,7 @@
 .ura-auto-stage .ura-auto-runs {
   display: block;
   padding: var(--ura-space-3_5) var(--ura-space-4);
-  border-top: var(--ura-hairline) solid var(--ura-edge-container);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
 .ura-auto-when {
