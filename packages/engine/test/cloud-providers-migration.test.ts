@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { runMigrations } from '../src/db/migrations';
-import { MIGRATIONS } from '../src/db/migrations/index';
 import { m0047CloudProviders } from '../src/db/migrations/0047-cloud-providers';
+import { MIGRATIONS } from '../src/db/migrations/index';
 
 const rows = (db: Database) =>
   db

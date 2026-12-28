@@ -88,10 +88,11 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **VT Code** (`vtcode`): `vtcode acp` with `VT_ACP_ENABLED=1` and `VT_ACP_ZED_ENABLED=1` (0.90.0 or newer; GitHub release via ACP registry)
 - **Stakpak** (`stakpak`): `stakpak acp` (0.3.0 or newer; GitHub release via ACP registry)
 - **Jouzu** (`jouzu`, alias `jz`): `jouzu acp` (0.2.7 or newer; npm package; needs Node.js 22.19; only in chats with full access)
+- **Crush** (`crush`): `crush acp --normal` (1.2.0 or newer; npm package `@charmland/crush`)
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
-> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/acp-manifest.ts`) plus `custom:<id>` harnesses can become available. Two built-ins are not in that set and cannot be launched: `aider` (no ACP of its own; the bridges other apps use never ask before editing) and `blackbox` (its documented Windows installer no longer exists, and its npm package was last updated in January 2026). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
+> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/certifiable-harnesses.ts`) plus `custom:<id>` harnesses can become available. Two built-ins are not in that set and cannot be launched: `aider` (no ACP of its own; the bridges other apps use never ask before editing) and `blackbox` (its documented Windows installer no longer exists, and its npm package was last updated in January 2026). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
 
 ### Asking Before Tools Run
 
@@ -110,6 +111,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | Perch AI, CommandCode, Autohand Code, GLM Agent | Session mode `default`, sent as `session/set_mode` |
 | MiniMax Code | Session option `permissionMode` set to `default` |
 | GitLab Duo, IBM Bob | They ask by default over ACP |
+| Crush | `--normal` and session mode `normal`. Tools the user allowed in Crush's own settings (`permissions.allowed_tools`) still run without a request |
 | oh-my-pi | `--approval-mode always-ask` |
 | Grok Build, Qoder | `--permission-mode default` |
 | Auggie | `--permission <tool>:ask-user` |
@@ -126,6 +128,10 @@ The way a provider's key reaches the ten harnesses from `autohand` to `stakpak` 
 Jouzu 0.3.1 was run on Linux through Usagii's own check, model list and ACP adapter with a stand-in API: a chat that used a tool, a second message after a restart, a chosen model, and the sign-in message while nothing is signed in. Not proven: a real model or sign-in, and Windows.
 
 Jouzu uses its own sign-in and models: run `jouzu`, then `/login`. It refuses a chat that brings MCP servers, so its chats have no subagents, browser tools or MCP servers from Usagii; servers set up in Jouzu itself still work. Keys from **Settings → Providers** don't reach it. `JOUZU_SANDBOX` and `JOUZU_SANDBOX_APPROVAL` are passed on.
+
+Crush 1.2.1 was run on Linux with the settings Usagii launches it with and a stand-in API, in all three API formats: a chat that used a tool after a yes, one that didn't after a no, a chosen model, and the sign-in message while nothing is set up. It listed Azure and Bedrock models from its own settings. Not proven: a chat in Usagii's window, a real key or sign-in, Vertex past its missing Google sign-in, and Windows.
+
+Crush also runs on what is set up in Crush itself: run `crush` and pick a provider. Its models then show in the model picker, **Azure**, **Amazon Bedrock** (Claude models) and **Google Vertex AI** included; for those, `AZURE_OPENAI_API_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `AWS_PROFILE`, `AWS_REGION`, `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION` are passed on, but no variable with a key. It has no Databricks entry of its own. `CRUSH_DISABLE_METRICS` and `DO_NOT_TRACK` are passed on too.
 
 Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
 
@@ -162,12 +168,12 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 - **API format:** what the address understands. **OpenAI Chat Completions** is the usual one; **OpenAI Responses** is the only one Codex and Muse Code speak; **Anthropic Messages** is Claude's. **Custom** takes the format's name as Pi, Oh My Pi and DeepSeek Harness write it, such as `google-generative-ai`; it works only in those three, its address is used as typed, and its key can't be tested. Usagii never converts between formats. Built-in providers that document both OpenAI formats work in harnesses for either.
 - **Which key works where (`acceptsProvider`):** Most harnesses take every provider that speaks an API style. Some take only the providers they name, and the keys in `HARNESS_ONLY_PROVIDER_IDS` work nowhere but in their vendor's own harness. **Use this key in** on a provider's page lists exactly the installed harnesses that can use it.
 - **Gateways:** Shisa AI (the API behind Jouzu), NaraRouter, CCode, APMix, Deeprelay, UnoRouter, AnyRouter, Deploy and Entrim each serve many makers' models with one key. CCode's API takes only the keys of its paid plans. Deploy has no model list, so three of its models ship with Usagii and a key is saved without a test. Their addresses come from their documentation; none was tried with a real key.
-- **More gateways and plans:** ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, InferX, NanoGPT, Herogpu (called ZeroGPU until late 2026), Tencent TokenHub, FastRouter, Perplexity, SubQ and Wafer work the same way, and so does Zhipu AI, the mainland China service of the company behind Z.ai. A few things differ:
+- **More gateways and plans:** ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, InferX, NanoGPT, Herogpu (called ZeroGPU until late 2026), Tencent TokenHub, FastRouter, Perplexity, SubQ, Wafer and Charm Hyper work the same way, and so does Zhipu AI, the mainland China service of the company behind Z.ai. A few things differ:
   - **Vercel Token Pass** uses the AI Gateway's address and keys and offers only the models the pass covers. Vercel bills the gateway's credits once the pass is used up, unless the key is restricted to the pass.
   - **Xiaomi Token Plan** has an entry each for China and Singapore, because a key works only on its own region's address.
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
-  - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer and the Tencent plans: they have no address that checks one.
+  - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer, Charm Hyper and the Tencent plans: they have no address that checks one.
 - **Azure, Databricks, Amazon Bedrock and Google Vertex AI** run only in OpenCode, which connects to them and keeps their credentials. **Sign in** on their page opens `opencode auth login` in the terminal for that provider, and the models are the ones OpenCode lists. Usagii only asks OpenCode whether the provider has a saved connection.
   - **Azure:** a resource name and key, or the Azure CLI's sign-in. The models are your deployments.
   - **Databricks:** an access token. The workspace address comes from the `DATABRICKS_HOST` variable, which OpenCode doesn't ask for; set it on Windows and restart Usagii.
@@ -176,7 +182,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |

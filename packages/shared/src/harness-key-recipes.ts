@@ -61,6 +61,20 @@ const openCodeFork = (configVariable: string): CustomEndpointMapping => {
   });
 };
 
+/** Settings and data of its own, so neither the user's Crush sign-ins nor their small model are used. */
+const crush = (type: string, url: string): EndpointRecipe => ({
+  env: {
+    [KEY]: '{apiKey}',
+    CRUSH_GLOBAL_CONFIG: '{folder}',
+    CRUSH_GLOBAL_DATA: '{folder}/data',
+  },
+  file: {
+    name: 'crush.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","type":"${type}","base_url":${url},"api_key":"$${KEY}","models":[{"id":{model},"name":{model},"context_window":128000,"default_max_tokens":8192}]}},"models":{"large":{"provider":"usagii","model":{model}},"small":{"provider":"usagii","model":{model}}}}`,
+  },
+  modelOption: { configId: 'model', value: 'usagii/{model}' },
+});
+
 const cline = (provider: string): EndpointRecipe => ({
   env: {
     CLINE_API_KEY: '{apiKey}',
@@ -266,6 +280,12 @@ export const HARNESS_KEY_RECIPES = {
     openai: vibe('openai', '{apiUrl}'),
     'openai-responses': vibe('openai-responses', '{apiUrl}'),
     anthropic: vibe('anthropic', '{baseUrl}'),
+  }),
+  crush: byStyle({
+    openai: crush('completions', '{apiUrl}'),
+    'openai-responses': crush('responses', '{apiUrl}'),
+    // It adds `/v1` itself (1.2.1), unlike its documentation.
+    anthropic: crush('messages', '{baseUrl}'),
   }),
   kilo: openCodeFork('KILO_CONFIG'),
   cline: byStyle({ openai: cline('openai-compatible'), anthropic: cline('anthropic') }),

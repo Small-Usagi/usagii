@@ -1,5 +1,4 @@
 export {
-  ACP_CERTIFIABLE_HARNESS_IDS,
   type ApprovalDecision,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
@@ -300,6 +299,7 @@ export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
+export * from './certifiable-harnesses';
 export * from './composer';
 export {
   type UiaActionKind,

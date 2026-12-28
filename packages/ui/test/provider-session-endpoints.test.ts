@@ -285,6 +285,7 @@ describe('provider session: custom endpoints', () => {
         'mimo-code',
         'crow-cli',
         'poolside',
+        'crush',
       ],
     );
     expect(session.bindingTargets({ providerId: '', apiStyle: 'custom' }).map((t) => t.id)).toEqual(
@@ -310,6 +311,7 @@ describe('provider session: custom endpoints', () => {
       'deepseek-harness',
       'mimo-code',
       'deepagents',
+      'crush',
     ]);
     expect(
       session.bindingTargets({ providerId: 'gitlab', apiStyle: 'openai' }).map((t) => t.id),

@@ -130,6 +130,10 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g jouzu',
     connect: 'jouzu',
   },
+  crush: {
+    install: 'npm install -g @charmland/crush',
+    connect: 'crush',
+  },
   'cursor-agent': {
     connect: 'cursor-agent login',
   },

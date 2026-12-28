@@ -39,6 +39,7 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'perplexity',
   'subq',
   'wafer',
+  'hyper',
   'ollama',
   'lmstudio',
 ]);

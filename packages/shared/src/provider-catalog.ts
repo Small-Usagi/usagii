@@ -58,6 +58,7 @@ export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>
   perplexity: ['pplx', 'sonar', 'orchestrator'],
   subq: ['subquadratic', 'sub q'],
   wafer: ['wafer.ai'],
+  hyper: ['charm', 'crush', 'charmbracelet'],
   azure: ['microsoft', 'azure openai', 'foundry'],
   databricks: ['mosaic', 'dbrx'],
   bedrock: ['aws', 'amazon'],
@@ -91,6 +92,7 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'nanogpt',
   'fastrouter',
   'wafer',
+  'hyper',
 ]);
 
 const keyProvider = <T extends object>(provider: T) => ({
@@ -304,6 +306,12 @@ export const GATEWAY_PROVIDERS = [
     providerId: 'wafer',
     displayName: 'Wafer',
     baseUrl: 'https://pass.wafer.ai/v1',
+    modelsEndpoint: '/v1/models',
+  },
+  {
+    providerId: 'hyper',
+    displayName: 'Charm Hyper',
+    baseUrl: 'https://hyper.charm.land/v1',
     modelsEndpoint: '/v1/models',
   },
 ].map((provider) => keyProvider({ ...provider, accountAlias: `${provider.displayName} API` }));

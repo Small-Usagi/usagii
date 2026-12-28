@@ -65,6 +65,18 @@ export const JOUZU: IconUpstream = {
   license: 'Apache-2.0',
 };
 
+/** Its repository's license (FSL-1.1-MIT) covers the code; the mark is used only to name the product. */
+export const CRUSH: IconUpstream = {
+  kind: 'vendor',
+  name: 'Crush',
+  shortName: 'Crush',
+  repo: 'https://github.com/charmbracelet/crush',
+  commit: null,
+  fetchedAt: '2026-12-28',
+  path: 'internal/oauth/callback/heartbit.svg',
+  license: null,
+};
+
 export const FX_SITE: IconUpstream = {
   kind: 'vendor',
   name: 'fx',

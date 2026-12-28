@@ -7,8 +7,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### New
 
-- **Eighteen more providers.** Add a key for Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Perplexity, Zhipu AI,
-  NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token Plan and Coding
+- **Crush.** Install and chat with Charm's coding agent. It uses the providers set up in Crush, or a key you added in
+  Usagii.
+- **Nineteen more providers.** Add a key for Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Perplexity, Zhipu AI,
+  Charm Hyper, NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token Plan and Coding
   Plan, or Xiaomi's Token Plan in China or Singapore.
 - **Azure, Databricks, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to them and asks for your
   account details in the terminal.

@@ -132,6 +132,8 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   mark('perplexity', 'Perplexity', '#22b8cd', LOBE_ICONS),
   mark('subq', 'SubQ', '#e6e6e6', MODELS_DEV, 'Subquadratic'),
   mark('wafer', 'Wafer', '#e6e6e6', LOBE_ICONS),
+  // The H of the word mark; the whole word can't be read at this size.
+  mark('hyper', 'Charm Hyper', '#ff60ff', MODELS_DEV, 'Charm'),
   // The first two `CLOUD_PROVIDERS`; Bedrock and Vertex come next in the manifest.
   mark('azure', 'Azure', '#0078d4', LOBE_ICONS, 'Microsoft'),
   mark('databricks', 'Databricks', '#ff3621', MODELS_DEV),

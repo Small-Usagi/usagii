@@ -14,7 +14,8 @@ Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 - `blackbox.svg`: Blackbox AI's own mark, reduced to one color, from its website (`https://docs.blackbox.ai/`, favicon.svg, 2026-12-25). Published without a license; see the trademark notice.
 - `bynara.svg`: NaraRouter's own mark, reduced to one color, from its website (`https://router.bynara.id/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `ccode.svg`: CCode's own mark, reduced to one color, from its website (`https://ccode.si/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
-- `unorouter.svg`, `entrim.svg`, `inferx.svg`, `nanogpt.svg`, `tencent-tokenhub.svg`, `fastrouter.svg`, `subq.svg`, `databricks.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `33d60d7edc22ef911372bd635676007921c02a4b`, MIT License).
+- `crush.svg`: Crush's own mark, reduced to one color, from its website (`https://github.com/charmbracelet/crush`, internal/oauth/callback/heartbit.svg, 2026-12-28). Published without a license; see the trademark notice.
+- `unorouter.svg`, `entrim.svg`, `inferx.svg`, `nanogpt.svg`, `tencent-tokenhub.svg`, `fastrouter.svg`, `subq.svg`, `hyper.svg`, `databricks.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `33d60d7edc22ef911372bd635676007921c02a4b`, MIT License).
 - `deeprelay.svg`: Deeprelay's own mark, reduced to one color, from its website (`https://deeprelay.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `deploy.svg`: Deploy's own mark, reduced to one color, from its website (`https://deploy.com/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `experiential-labs.svg`: Experiential Labs's own mark, reduced to one color, from its website (`https://www.experientiallabs.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
@@ -53,6 +54,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | codex.svg             | icons/codex.svg          | codex                                                  |
 | commandcode.svg       | icons/commandcode.svg    | command-code                                           |
 | crow-cli.svg          | crow-cli/icon.svg        | crow-cli                                               |
+| crush.svg             | heartbit.svg             | crush                                                  |
 | cursor.svg            | icons/cursor.svg         | cursor-agent                                           |
 | databricks.svg        | logo.svg                 | databricks                                             |
 | deepagents.svg        | deepagents/icon.svg      | deepagents                                             |
@@ -76,6 +78,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | grok.svg              | icons/grok.svg           | grok-subscription, grok-build                          |
 | groq.svg              | icons/groq.svg           | groq                                                   |
 | hermesagent.svg       | icons/hermesagent.svg    | hermes                                                 |
+| hyper.svg             | logo.svg                 | hyper                                                  |
 | inferx.svg            | logo.svg                 | inferx                                                 |
 | jouzu.svg             | jouzu.svg                | shisa, jouzu                                           |
 | junie.svg             | icons/junie.svg          | junie                                                  |
@@ -125,7 +128,7 @@ Labs, Z.AI, MiniMax, Moonshot AI, Alibaba Qwen, Poolside, GitLab, IBM, Stakpak,
 Autohand AI, Shisa AI, NaraRouter, CCode, Nomvel, Deeprelay, UnoRouter,
 AnyRouter, Hive, Entrim, HelloCloud, OrcaRouter, Fireworks AI, Zhipu AI, Vercel,
 InferX, Xiaomi, NanoGPT, Herogpu, Tencent, FastRouter, Perplexity, Subquadratic,
-Wafer, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous
+Wafer, Charm, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous
 Research, CommandCode, Cursor, Block, Aider, Factory, Augment Code, Blackbox AI,
 Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI,
 LangChain, and VT Code). The MIT and Apache-2.0 licenses cover the LobeHub / ACP

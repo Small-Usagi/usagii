@@ -148,4 +148,6 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   vtcode: { registryId: 'vtcode', bin: 'vtcode', approxMb: 60 },
   stakpak: { registryId: 'stakpak', bin: 'stakpak', approxMb: 70 },
   jouzu: { packages: ['jouzu'], bin: 'jouzu', approxMb: 310 },
+  // Its npm package fetches the program from Charm's GitHub release and checks it.
+  crush: { packages: ['@charmland/crush'], bin: 'crush', approxMb: 140 },
 };
