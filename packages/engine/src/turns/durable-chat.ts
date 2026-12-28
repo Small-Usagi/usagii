@@ -303,6 +303,7 @@ import {
 import { createMemoryHotkeySettingsStore, createMemoryUsageRailStore } from './memory-stores';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
+import { enrichLiveThreadList } from './thread-status';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
@@ -1787,8 +1788,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly lifecycle: DurableChatLifecycle | undefined;
   private readonly lifecycleObservers = new Set<DurableChatLifecycle>();
   private readonly genUiCoordinator = new GenUiInteractionCoordinator({
-    onPending: (threadId, question) =>
-      this.notifyLifecycle((l) => l.onQuestionPending?.(threadId, question)),
+    onPending: (tid, q, bid) => this.notifyLifecycle((l) => l.onQuestionPending?.(tid, q, bid)),
+    onSettled: (tid, bid) => this.notifyLifecycle((l) => l.onQuestionSettled?.(tid, bid)),
   });
   private readonly genUiListeners = new Set<(msg: Message) => void>();
   private readonly turnGenUiMeta = new Map<
@@ -6002,18 +6003,15 @@ export class DurableChatService implements ContextChatDelegate {
       case 'thread.list': {
         const list = await this.worker.threadOp<ReturnType<ThreadOpsStore['listThreads']>>(
           'listThreads',
-          {
-            principalId: this.principalId,
-            cursor: msg.payload.cursor,
-            limit: msg.payload.limit,
-          },
+          { principalId: this.principalId, cursor: msg.payload.cursor, limit: msg.payload.limit },
         );
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'thread.list.result',
-          payload: list,
-        };
+        const payload = enrichLiveThreadList(
+          list,
+          this.activeTurns,
+          this.dispatchApprovals,
+          this.genUiCoordinator,
+        );
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'thread.list.result', payload };
       }
 
       case 'thread.filter.set': {

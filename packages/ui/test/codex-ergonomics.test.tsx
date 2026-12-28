@@ -114,7 +114,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     expect(view.getByRole('button', { name: 'Bun test' }).hasAttribute('disabled')).toBe(false);
   });
 
-  test('ThreadSidebar shows supervision status dots and omits raw +N -M diff badges', () => {
+  test('ThreadSidebar clears the viewed session status and omits raw +N -M diff badges', () => {
     const threads: ThreadListItem[] = [
       {
         threadId: '11111111-1111-4111-8111-111111111111',
@@ -146,8 +146,9 @@ describe('Codex-inspired ergonomics & execution UI', () => {
 
     expect(view.queryByText('+14')).toBeNull();
     expect(view.queryByText('-3')).toBeNull();
-    expect(view.container.querySelector('[data-status="needs_review"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-status="idle"]')).toBeTruthy();
+    // The first session is the open one, so its outcome counts as seen.
+    expect(view.container.querySelector('[data-status="needs_review"]')).toBeNull();
+    expect(view.container.querySelectorAll('li[data-status="idle"]')).toHaveLength(2);
     expect(view.queryByRole('button', { name: 'Needs Review (1)' })).toBeNull();
     expect(view.getByText('Active Review Thread')).toBeTruthy();
     expect(view.getByText('Idle Thread')).toBeTruthy();

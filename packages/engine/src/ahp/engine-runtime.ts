@@ -173,5 +173,9 @@ export function arbitratorLifecycle(get: () => ActionArbitrator | undefined): Du
     onApprovalPending: (threadId, requestId) => get()?.observeGateOpened(threadId, requestId),
     onApprovalSettled: (threadId, requestId, decision) =>
       get()?.observeGateSettled(threadId, requestId, decision !== 'reject_once'),
+    onQuestionPending: (threadId, _question, blockId) =>
+      get()?.observeGateOpened(threadId, `question:${blockId ?? 'pending'}`),
+    onQuestionSettled: (threadId, blockId) =>
+      get()?.observeGateSettled(threadId, `question:${blockId}`, true),
   };
 }
