@@ -546,6 +546,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         }}
                       />
                     }
+                    mainOverlays={<GlassToastHost />}
                     overlays={
                       <>
                         <ModalHost
@@ -554,7 +555,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           closeLabel={i18n.t('primitive.close')}
                           onClose={modals.handleCloseModal}
                         />
-                        <GlassToastHost />
                         <GlobalGlassTooltip />
                         <WorkspaceDragOverlay state={workspaceDrag.state()} />
                       </>

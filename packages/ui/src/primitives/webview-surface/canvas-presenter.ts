@@ -98,3 +98,36 @@ export function createCanvasFramePresenter(canvas: HTMLCanvasElement): CanvasFra
     },
   };
 }
+
+/** Parses a computed `#hex` or `rgb(...)` CSS color string into `{ r, g, b }`. */
+export function parseCssColorToRgb(raw: string): CanvasBgRgb | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      const r = Number.parseInt(hex.charAt(0) + hex.charAt(0), 16);
+      const g = Number.parseInt(hex.charAt(1) + hex.charAt(1), 16);
+      const b = Number.parseInt(hex.charAt(2) + hex.charAt(2), 16);
+      if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b };
+      return null;
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = Number.parseInt(hex.slice(0, 2), 16);
+      const g = Number.parseInt(hex.slice(2, 4), 16);
+      const b = Number.parseInt(hex.slice(4, 6), 16);
+      if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b };
+      return null;
+    }
+    return null;
+  }
+  const rgbMatch =
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)/.exec(trimmed);
+  if (rgbMatch) {
+    const r = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[1]))));
+    const g = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[2]))));
+    const b = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[3]))));
+    if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b };
+  }
+  return null;
+}

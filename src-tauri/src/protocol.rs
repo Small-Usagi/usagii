@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 330] = [
+pub const MESSAGE_TYPES: [&str; 339] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -340,6 +340,15 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "browser.annotation.set",
     "browser.annotation.state",
     "browser.annotation.created",
+    "browser.menu.open",
+    "browser.menu.close",
+    "browser.menu.ack",
+    "browser.menu.event",
+    "browser.page.probe",
+    "browser.page.state",
+    "browser.overlay.park",
+    "browser.overlay.ack",
+    "browser.overlay.frame",
     "app.call",
     "app.result",
     "app.event",
