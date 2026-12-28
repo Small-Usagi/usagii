@@ -2,18 +2,6 @@ import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
 export type LeftPanelId = 'threads' | 'archive' | 'explorer' | 'parallel' | 'git' | 'automation';
-export type SplitPanelId =
-  | 'preview'
-  | 'terminal'
-  | 'git'
-  | 'git-history'
-  | 'parallel'
-  | 'side-chat'
-  | 'file-explorer'
-  | 'context-inspector'
-  | 'compaction-summary'
-  | 'subagent-chat'
-  | 'new-tab';
 
 export const LEFT_WIDTH_MIN_PX = 220;
 export const LEFT_WIDTH_MAX_PX = 420;
@@ -38,7 +26,7 @@ const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
   'git',
   'automation',
 ]);
-const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
+const SPLIT_PANELS = [
   'preview',
   'terminal',
   'git',
@@ -50,7 +38,9 @@ const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'compaction-summary',
   'subagent-chat',
   'new-tab',
-]);
+] as const;
+export type SplitPanelId = (typeof SPLIT_PANELS)[number];
+const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set(SPLIT_PANELS);
 
 /** Split panel ids written by older builds, mapped to their replacement ('parallel-chat' is now 'side-chat'). */
 const LEGACY_SPLIT_PANEL_IDS: Readonly<Record<string, SplitPanelId>> = {
@@ -331,7 +321,6 @@ export interface WorkspaceLayoutStore {
   setSplitRatio(ratio: number, commit?: boolean): void;
   resetSplitRatio(): void;
   promoteLeftToSplit(panel: 'git' | 'parallel'): void;
-  dockSplitToLeft(panel?: 'git' | 'parallel'): void;
   setInspectorOpen(open: boolean): void;
   toggleInspector(): void;
   setTerminalOpen(open: boolean): void;
@@ -555,15 +544,6 @@ export function createWorkspaceLayout(
       setSplitOpenSignal(true);
       setLeftPanelSignal('threads');
       persist({ splitOpen: true, splitTab: panel, leftPanel: 'threads' });
-    },
-
-    dockSplitToLeft(panel) {
-      const target = panel ?? splitTab();
-      if (target !== 'git' && target !== 'parallel') return;
-      setLeftPanelSignal(target);
-      setLeftOpenSignal(true);
-      setSplitOpenSignal(false);
-      persist({ splitOpen: false, leftPanel: target });
     },
 
     setInspectorOpen(open) {

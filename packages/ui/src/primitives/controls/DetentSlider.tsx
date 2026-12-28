@@ -20,12 +20,11 @@ export interface DetentSliderProps {
   readonly hideTicks?: boolean;
   readonly tone?: 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /**
-   * Names the state where no option is picked yet (e.g. "Default"). While set, the thumb and fill
-   * hide, the track dims, and the next click, drag or arrow key picks an option.
+   * Names the state where no option is picked (e.g. "Default"). While set, the track shows only its
+   * stops, a faint thumb previews the stop under a hovering pointer, and the next click, drag or
+   * arrow key picks an option.
    */
   readonly unsetLabel?: string;
-  /** Text inside the full-width pill shown in the track while unset (defaults to `unsetLabel`). */
-  readonly unsetHint?: string;
   readonly onChange: (index: number) => void;
 }
 
@@ -120,7 +119,7 @@ const THUMB_STYLE = flatPillThumbStyle(
  * - Accessible `role="slider"` with keyboard (`Arrow*`, `Home`, `End`) and immediate magnetic tug while dragging.
  * - Pressing anywhere on the track jumps the thumb to the nearest stop and keeps dragging from there.
  * - Magnetic tug changes thumb width and horizontal offset without changing height.
- * - While `unsetLabel` is set, a full-width pill (`unsetHint`) stands in for the thumb and fill.
+ * - While `unsetLabel` is set the thumb and fill hide; hovering previews a stop without picking it.
  * - The thumb and fill spring to committed values from their current visual state; reduced motion settles instantly.
  * - Generalized for any `options.length >= 1` (one option sits at the far end) with zero domain imports.
  * @consumers Reasoning effort (`Ctrl+T`), temperature/verbosity controls, settings forms
@@ -134,6 +133,10 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const activeOption = () => props.options[index()];
   const [drag, setDrag] = createSignal<DetentMagneticDragState>();
   const [snapping, setSnapping] = createSignal(false);
+  // While unset: the stop a hovering pointer would pick. It outlives the hover, so the thumb fades in place.
+  const [preview, setPreview] = createSignal(0);
+  const [hovering, setHovering] = createSignal(false);
+  const unset = () => props.unsetLabel !== undefined;
 
   let root!: HTMLDivElement;
   let track!: HTMLDivElement;
@@ -166,7 +169,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const commitIndex = (next: number): void => {
     if (props.disabled) return;
     const clamped = clampDetentIndex(next, count());
-    if (clamped !== index() || props.unsetLabel !== undefined) {
+    if (clamped !== index() || unset()) {
       props.onChange(clamped);
     }
   };
@@ -180,7 +183,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
     event.currentTarget.setPointerCapture?.(pointer);
     clearSnapLatch();
     let start = index();
-    if (event.target !== thumb || props.unsetLabel !== undefined) {
+    if (event.target !== thumb || unset()) {
       start = nearestDetentIndex(pointerPct(event.clientX, event.currentTarget), count());
       latchSnapGlide();
       commitIndex(start);
@@ -190,6 +193,10 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const handlePointerMove: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
     const state = drag();
+    if (!state && unset() && !props.disabled && event.pointerType !== 'touch') {
+      setPreview(nearestDetentIndex(pointerPct(event.clientX, event.currentTarget), count()));
+      setHovering(true);
+    }
     if (!state || pointer !== event.pointerId) return;
     const next = computeDetentMagneticDrag(
       state.index,
@@ -213,7 +220,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
   const handleKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
     if (props.disabled) return;
     // From the unpicked state an arrow key lands on the first option.
-    const current = props.unsetLabel !== undefined ? -1 : index();
+    const current = unset() ? -1 : index();
     const next = {
       ArrowUp: current + 1,
       ArrowRight: current + 1,
@@ -241,7 +248,8 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
         aria-valuemax={maxIndex()}
         aria-valuenow={index()}
         aria-valuetext={props.unsetLabel ?? activeOption()?.label ?? String(index())}
-        data-unset={props.unsetLabel !== undefined ? 'true' : undefined}
+        data-unset={unset() ? 'true' : undefined}
+        data-preview={unset() && hovering() ? 'true' : undefined}
         data-level={props.tone ?? 'default'}
         data-aurora={props.sparkles ? 'true' : 'false'}
         data-dragging={drag() ? 'true' : 'false'}
@@ -260,6 +268,7 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHovering(false)}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onLostPointerCapture={handlePointerEnd}
@@ -270,14 +279,11 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
             {(_, i) => (
               <span
                 class="ura-effort-detent"
-                data-passed={i() <= index() && props.unsetLabel === undefined ? 'true' : 'false'}
+                data-passed={i() <= index() && !unset() ? 'true' : 'false'}
                 style={{ '--ura-effort-dot': fraction(i()) }}
               />
             )}
           </For>
-          <Show when={props.unsetLabel !== undefined}>
-            <span class="ura-detent-unset">{props.unsetHint ?? props.unsetLabel}</span>
-          </Show>
         </div>
         <div ref={thumb} class="ura-effort-thumb" style={THUMB_STYLE} aria-hidden="true" />
       </div>
@@ -297,7 +303,10 @@ export function DetentSlider(props: DetentSliderProps): JSX.Element {
 
   const position = () => {
     const state = drag();
-    return fraction(state?.index ?? index()) + (maxIndex() > 0 ? (state?.tug ?? 0) : 0);
+    return (
+      fraction(state?.index ?? (unset() ? preview() : index())) +
+      (maxIndex() > 0 ? (state?.tug ?? 0) : 0)
+    );
   };
   const widthRatio = () => drag()?.widthRatio ?? 1;
 

@@ -28,7 +28,7 @@ export const usageText = {
       'What the local cache kept from being sent. Counted apart from your accounts.',
     'usage.savings.details': 'Details',
     'usage.savings.detailsAria': 'See what was saved in Context & Cache',
-    'usage.error.sync': "Couldn't load your usage settings. Try again.",
+    'usage.error.sync': "Couldn't load your usage settings.",
     'usage.error.write': "Couldn't save your usage settings. Try again.",
   },
   ja: {
@@ -59,7 +59,7 @@ export const usageText = {
     'usage.savings.info': 'ローカルキャッシュが送信せずに済ませた量。アカウントとは別に数えます。',
     'usage.savings.details': '詳細',
     'usage.savings.detailsAria': 'コンテキストとキャッシュで節約した内容を見る',
-    'usage.error.sync': '使用量設定を読み込めませんでした。もう一度試してください。',
+    'usage.error.sync': '使用量設定を読み込めませんでした。',
     'usage.error.write': '使用量設定を保存できませんでした。もう一度試してください。',
   },
   'zh-Hans': {
@@ -88,7 +88,7 @@ export const usageText = {
     'usage.savings.info': '本地缓存避免发送的内容。与你的账号分开统计。',
     'usage.savings.details': '详情',
     'usage.savings.detailsAria': '查看在上下文与缓存中节省的内容',
-    'usage.error.sync': '无法加载用量设置。请再试一次。',
+    'usage.error.sync': '无法加载用量设置。',
     'usage.error.write': '无法保存用量设置。请再试一次。',
   },
   'zh-Hant': {
@@ -117,7 +117,7 @@ export const usageText = {
     'usage.savings.info': '本機快取避免傳送的內容。與你的帳號分開計算。',
     'usage.savings.details': '詳細資料',
     'usage.savings.detailsAria': '查看在內容與快取中節省的項目',
-    'usage.error.sync': '無法載入用量設定。請再試一次。',
+    'usage.error.sync': '無法載入用量設定。',
     'usage.error.write': '無法儲存用量設定。請再試一次。',
   },
 } as const;

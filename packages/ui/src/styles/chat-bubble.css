@@ -4,9 +4,9 @@
   min-width: 0;
   max-width: 100%;
   padding: calc(var(--ura-space-2) * 1.25) var(--ura-space-4);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-cmp-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-chat-corner);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
   color: var(--ura-fg-primary);
   font-size: var(--ura-chat-body-size);
   line-height: 1.6;

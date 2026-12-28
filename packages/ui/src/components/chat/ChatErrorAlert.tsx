@@ -32,9 +32,8 @@ export function ChatErrorAlert(props: {
   return (
     <Show when={props.code}>
       {(code) => (
-        <div class="ura-chat-column ura-chat-composer-dock">
+        <div class="ura-chat-column ura-chat-composer-dock pb-2">
           <InlineAlert
-            variant="docked"
             message={message(code())}
             action={
               <IconButton

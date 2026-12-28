@@ -19,7 +19,6 @@ import {
   ArrowDataTransferVertical,
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronDown,
   ChevronRight,
   Columns2,
@@ -38,7 +37,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
   SquareTerminal,
   Terminal,
   TextWrap,
@@ -49,6 +47,7 @@ import { Collapse } from '../primitives/motion/Collapse';
 import { GlassPopover } from '../primitives/overlay/GlassPopover';
 import { toast } from '../primitives/overlay/GlassToastHost';
 import { usePrimitiveTranslate } from '../primitives/shared';
+import { GitBranchPicker } from './GitBranchPicker';
 
 const INITIAL_FILE_BATCH = 12;
 const INITIAL_HUNK_BATCH = 6;
@@ -170,9 +169,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
   const [syncOpen, setSyncOpen] = createSignal(false);
   const [branchOpen, setBranchOpen] = createSignal(false);
   const [commitOpen, setCommitOpen] = createSignal(false);
-  const [branchQuery, setBranchQuery] = createSignal('');
-  const [creatingBranch, setCreatingBranch] = createSignal(false);
-  const [newBranchName, setNewBranchName] = createSignal('');
   const [recentBranches, setRecentBranches] = createSignal<readonly string[]>([]);
 
   // Anchor refs for GlassPopover
@@ -345,21 +341,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
     setCommitOpen(false);
   };
 
-  const filteredRecentBranches = createMemo(() => {
-    const q = branchQuery().trim().toLowerCase();
-    const cur = currentBranch();
-    const base = recentBranches().length > 0 ? recentBranches() : cur ? [cur] : [];
-    return base.filter((b) => !q || b.toLowerCase().includes(q));
-  });
-
-  const filteredLocalBranches = createMemo(() => {
-    const q = branchQuery().trim().toLowerCase();
-    const recSet = new Set(filteredRecentBranches());
-    const all = props.session.branches();
-    const list = all.length > 0 ? all : [currentBranch()];
-    return list.filter((b) => !recSet.has(b) && (!q || b.toLowerCase().includes(q)));
-  });
-
   const handleBranchCheckout = (branch: string): void => {
     if (branch === currentBranch()) {
       setBranchOpen(false);
@@ -374,12 +355,8 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
     });
   };
 
-  const handleBranchCreate = (): void => {
-    const name = newBranchName().trim();
-    if (!name) return;
+  const handleBranchCreate = (name: string): void => {
     setBranchOpen(false);
-    setCreatingBranch(false);
-    setNewBranchName('');
     void props.session.createBranch(name).then((ok) => {
       if (ok) {
         setRecentBranches((prev) => [name, ...prev.filter((b) => b !== name)].slice(0, 3));
@@ -909,119 +886,26 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                           aria-hidden="true"
                         />
                       </button>
-                      <GlassPopover
+                      <GitBranchPicker
                         open={branchOpen()}
                         onClose={() => setBranchOpen(false)}
                         anchorEl={branchAnchor}
-                        align="start"
-                        role="dialog"
-                        ariaLabel={t('git.branch.switch')}
-                        class="ura-git-branch-popover"
-                      >
-                        <div class="ura-git-pop-search">
-                          <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" />
-                          <input
-                            type="text"
-                            value={branchQuery()}
-                            placeholder={t('git.branch.searchPlaceholder')}
-                            aria-label={t('git.branch.searchLabel')}
-                            onInput={(e) => setBranchQuery(e.currentTarget.value)}
-                          />
-                        </div>
-
-                        <Show when={filteredRecentBranches().length > 0}>
-                          <div class="ura-git-pop-section">{t('git.branch.recent')}</div>
-                          <For each={filteredRecentBranches()}>
-                            {(b) => (
-                              <button
-                                type="button"
-                                class="ura-git-menu-row font-code"
-                                data-current={b === currentBranch() ? 'true' : 'false'}
-                                onClick={() => handleBranchCheckout(b)}
-                              >
-                                <span class="inline-flex items-center gap-2 min-w-0">
-                                  <GitBranch
-                                    class={
-                                      b === currentBranch()
-                                        ? 'stroke-icon w-3 h-3 text-accent-fg shrink-0'
-                                        : 'stroke-icon w-3 h-3 text-fg-muted shrink-0'
-                                    }
-                                  />
-                                  <span class="truncate">{b}</span>
-                                </span>
-                                <Show when={b === currentBranch()}>
-                                  <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
-                                </Show>
-                              </button>
-                            )}
-                          </For>
-                        </Show>
-
-                        <Show when={filteredLocalBranches().length > 0}>
-                          <div class="ura-git-pop-section">{t('git.branch.local')}</div>
-                          <For each={filteredLocalBranches()}>
-                            {(b) => (
-                              <button
-                                type="button"
-                                class="ura-git-menu-row font-code"
-                                data-current={b === currentBranch() ? 'true' : 'false'}
-                                onClick={() => handleBranchCheckout(b)}
-                              >
-                                <span class="inline-flex items-center gap-2 min-w-0">
-                                  <GitBranch class="stroke-icon w-3 h-3 text-fg-muted shrink-0" />
-                                  <span class="truncate">{b}</span>
-                                </span>
-                                <Show when={b === currentBranch()}>
-                                  <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
-                                </Show>
-                              </button>
-                            )}
-                          </For>
-                        </Show>
-
-                        <div class="ura-git-pop-divider" />
-                        <Show
-                          when={creatingBranch()}
-                          fallback={
-                            <button
-                              type="button"
-                              class="ura-git-menu-row text-fg-secondary"
-                              onClick={() => setCreatingBranch(true)}
-                            >
-                              <span class="inline-flex items-center gap-2">
-                                <Plus class="stroke-icon w-3.5 h-3.5" />
-                                <span>{t('git.branch.new')}</span>
-                              </span>
-                            </button>
-                          }
-                        >
-                          <div class="flex items-center gap-1.5 p-1">
-                            <div class="flex-1 min-w-0">
-                              <Input
-                                id="git-new-branch-input"
-                                label={t('git.branch.newNameLabel')}
-                                hideLabel
-                                value={newBranchName()}
-                                placeholder="feat/my-branch"
-                                onInput={setNewBranchName}
-                              />
-                            </div>
-                            <IconButton
-                              ariaLabel={t('git.branch.create')}
-                              size="sm"
-                              variant="primary"
-                              disabled={!newBranchName().trim()}
-                              icon={
-                                <Check
-                                  class="stroke-icon w-3.5 h-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              }
-                              onClick={handleBranchCreate}
-                            />
-                          </div>
-                        </Show>
-                      </GlassPopover>
+                        current={currentBranch()}
+                        recent={
+                          recentBranches().length > 0
+                            ? recentBranches()
+                            : [currentBranch()].filter(Boolean)
+                        }
+                        branches={props.session.branches()}
+                        worktrees={props.session.gitStatus()?.worktrees ?? []}
+                        activePath={props.session.activeWorktreePath()}
+                        onCheckout={handleBranchCheckout}
+                        onOpenWorktree={(path) => {
+                          setBranchOpen(false);
+                          void props.session.selectWorktree(path);
+                        }}
+                        onCreate={handleBranchCreate}
+                      />
                     </div>
                     {/* Sync menu (Push · Pull · Fetch) */}
                     <div class="relative inline-flex" ref={setSyncAnchor}>
@@ -1172,48 +1056,25 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                           </span>
                         </button>
 
-                        <Show
-                          when={
-                            props.session.projects().length > 1 ||
-                            (props.session.gitStatus()?.worktrees.length ?? 0) > 1
-                          }
-                        >
+                        <Show when={props.session.projects().length > 1}>
                           <div class="ura-git-pop-divider" />
-                          <div class="flex flex-col gap-1.5 px-1 py-1">
-                            <Show when={props.session.projects().length > 1}>
-                              <Select<string>
-                                id="git-project-select-changes"
-                                label={t('git.project.selectLabel')}
-                                hideLabel
-                                compact
-                                value={props.session.activeProjectId() ?? ''}
-                                options={props.session.projects().map((p) => ({
-                                  value: p.projectId,
-                                  label: `${p.name} (${p.envKind})`,
-                                }))}
-                                onChange={(pid) => {
-                                  setOverflowOpen(false);
-                                  void props.session.selectProject(pid);
-                                }}
-                              />
-                            </Show>
-                            <Show when={(props.session.gitStatus()?.worktrees.length ?? 0) > 1}>
-                              <Select<string>
-                                id="git-worktree-select-changes"
-                                label={t('git.worktree.label')}
-                                hideLabel
-                                compact
-                                value={props.session.activeWorktreePath() ?? ''}
-                                options={(props.session.gitStatus()?.worktrees ?? []).map((wt) => ({
-                                  value: wt.path,
-                                  label: wt.branch || wt.path,
-                                }))}
-                                onChange={(path) => {
-                                  setOverflowOpen(false);
-                                  void props.session.selectWorktree(path);
-                                }}
-                              />
-                            </Show>
+                          <div class="ura-git-pop-section">{t('git.project.selectLabel')}</div>
+                          <div class="px-1 py-1">
+                            <Select<string>
+                              id="git-project-select-changes"
+                              label={t('git.project.selectLabel')}
+                              hideLabel
+                              compact
+                              value={props.session.activeProjectId() ?? ''}
+                              options={props.session.projects().map((p) => ({
+                                value: p.projectId,
+                                label: `${p.name} (${p.envKind})`,
+                              }))}
+                              onChange={(pid) => {
+                                setOverflowOpen(false);
+                                void props.session.selectProject(pid);
+                              }}
+                            />
                           </div>
                         </Show>
 
@@ -2041,7 +1902,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
 
                 <Show when={props.session.blameFile()}>
                   {(file) => (
-                    <div class="flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-elevated overflow-hidden">
+                    <div class="flex flex-col rounded-panel border border-solid border-edge-container bg-bg-elevated overflow-hidden">
                       <div class="flex items-center justify-between gap-2 px-3 py-2 ura-divider-b bg-bg-surface">
                         <span class="font-heading text-caption text-fg-primary truncate">
                           {t('git.blame.heading', { file: file() })}
@@ -2140,7 +2001,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           <Show when={props.session.terminalId()}>
             <pre
               data-terminal-output="true"
-              class="m-0 rounded-panel border border-solid border-border-subtle bg-bg-elevated p-2 font-code text-code text-fg-primary whitespace-pre-wrap break-words overflow-y-auto scrollbar-ura"
+              class="m-0 rounded-panel border border-solid border-edge-container bg-bg-elevated p-2 font-code text-code text-fg-primary whitespace-pre-wrap break-words overflow-y-auto scrollbar-ura"
             >
               {props.session.terminalOutput()}
             </pre>

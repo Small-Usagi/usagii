@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
 import { classifyPath, toWslUnc } from '../wsl/paths';
+import { sameWorktreePath } from './same-path';
 import {
   defaultGitExec,
   type GitExecFn,
@@ -166,14 +167,6 @@ function linuxView(path: string): string {
   return classified.kind === 'wsl' ? classified.linuxPath : path;
 }
 
-function samePath(a: string, b: string, wsl: boolean): boolean {
-  // WSL paths are Linux coordinates: `\` is a filename character and case matters, so only
-  // trailing `/` are dropped. Native Windows paths fold separators and case.
-  const norm = (p: string) =>
-    wsl ? p.replace(/\/+$/, '') : p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
-  return norm(a) === norm(b);
-}
-
 export class WorktreeManager {
   private readonly execGit: GitExecFn;
   private readonly pathExists: (targetPath: string) => boolean;
@@ -331,7 +324,7 @@ export class WorktreeManager {
       }
     }
     const paths = records.map((r) => r.path);
-    const idx = paths.findIndex((p) => samePath(p, target, route.env === 'wsl'));
+    const idx = paths.findIndex((p) => sameWorktreePath(p, target, route.env === 'wsl'));
     // Index 0 is always the main worktree.
     if (idx <= 0) throw new GitServiceError('invalid_worktree');
     if (input.deleteBranch !== undefined) {

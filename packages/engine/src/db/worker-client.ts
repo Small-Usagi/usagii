@@ -201,7 +201,7 @@ export class SqliteWorkerClient {
     return (await this.request({ op: 'extensibilityOp', method, input })).result as T;
   }
 
-  /** Runs a checked M9 paired client, remote worker lease, workflow, schedule, and bridge operation through the worker. */
+  /** Runs a checked automation rule, run or origin operation through the worker. */
   async automationOp<T>(method: string, input?: unknown): Promise<T> {
     return (await this.request({ op: 'automationOp', method, input })).result as T;
   }

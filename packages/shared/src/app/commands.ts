@@ -22,6 +22,7 @@ export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set([
   'spawn',
   'macro',
   'compact',
+  'automate',
   'clear',
   'init',
   'help',

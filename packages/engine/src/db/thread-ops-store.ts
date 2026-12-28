@@ -16,10 +16,12 @@ import {
 } from '@usagii/shared';
 import { isOpaqueRef } from '../attachments/source';
 import { literalTerm, pretokenize } from '../search/tokenize';
+import { LAST_REPLY_SQL } from '../threads/reply-preview';
 import { DbError } from './errors';
 import { isCanonicalCursor } from './event-journal';
 import { hasEventMetadataColumns } from './event-metadata';
 import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-followups-store';
+import { mapThreadListRow, type ThreadListRow } from './thread-list-mapper';
 
 const FILTER_META_KEY = 'thread_list_filter';
 const SPLIT_CMD_PREFIX = 'split_cmd:';
@@ -162,12 +164,10 @@ export interface ThreadOpsStore {
     parentThreadId: string | null;
   }): void;
   /**
-   * Deletes the owner's side threads (`kind = 'side'`) untouched since `olderThan` (ms) and with no
-   * open turn, through `deleteThread` (one `side-sweep:<threadId>` command each). Side chats are
-   * ephemeral and their ids are never saved, so one left behind by a quit or crash (the UI deletes
-   * its own on close/clear) can't be reopened. Returns how many it deleted.
+   * Deletes the owner's side threads without an open turn, through `deleteThread` (`side-sweep:<threadId>`),
+   * untouched since `olderThan` (ms), or `automated` for those of automations: their runs still show them.
    */
-  sweepSideThreads(input: { principalId: string; olderThan: number }): number;
+  sweepSideThreads(input: { principalId: string; olderThan: number; automated: number }): number;
   /**
    * Deletes a session for its owner: sets `thread.deleted_at` and logs `thread.deleted`. A deleted
    * thread is hidden from every list and search and reads as `not_found` afterwards. Idempotent
@@ -502,34 +502,23 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       const activeFilter = filter ? parseFilterValue(filter) : this.getFilter();
       const offset = cursor !== null && isCanonicalCursor(cursor) ? Number(cursor) : 0;
       const safeLimit = Math.max(1, Math.min(limit, 128));
-
-      let filterClause = '1 = 1';
-      if (activeFilter === 'active') {
-        filterClause = 'tf.archived_at IS NULL';
-      } else if (activeFilter === 'archived') {
-        filterClause = 'tf.archived_at IS NOT NULL';
-      } else if (activeFilter === 'pinned') {
-        filterClause = 'tf.pinned_rank IS NOT NULL AND tf.archived_at IS NULL';
-      }
-
+      const filterClause = {
+        active: 'tf.archived_at IS NULL',
+        archived: 'tf.archived_at IS NOT NULL',
+        pinned: 'tf.pinned_rank IS NOT NULL AND tf.archived_at IS NULL',
+        all: '1 = 1',
+      }[activeFilter];
       const rows = db
-        .query<
-          {
-            thread_id: string;
-            title: string;
-            archived_at: number | null;
-            pinned_rank: number | null;
-            updated_at: number;
-            created_seq: number;
-            active_turn_id: string | null;
-            subagent_count: number;
-          },
-          [string, number, number]
-        >(
+        .query<ThreadListRow, [string, number, number]>(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
-                  t.rowid AS created_seq,
+                  t.rowid AS created_seq, EXISTS (SELECT 1 FROM automation_origin WHERE thread_id = t.thread_id) AS automated,
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
-                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count
+                  (SELECT status FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_status,
+                  (SELECT needs_review FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_needs_review,
+                  CASE WHEN EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open') THEN NULL
+                    ELSE (SELECT created_at FROM event_log WHERE thread_id = t.thread_id AND kind = 'turn.ended' ORDER BY thread_rev DESC LIMIT 1) END AS outcome_at,
+                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count,
+                  ${LAST_REPLY_SQL} AS last_reply
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
            WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND t.kind = 'session' AND ${filterClause}
@@ -541,16 +530,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       const hasMore = rows.length > safeLimit;
       const sliced = rows.slice(0, safeLimit);
       return {
-        items: sliced.map((r) => ({
-          threadId: r.thread_id,
-          title: r.title,
-          archived: r.archived_at !== null,
-          pinned: r.pinned_rank !== null,
-          updatedAt: r.updated_at,
-          createdSeq: r.created_seq,
-          activeTurnId: r.active_turn_id,
-          ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
-        })),
+        items: sliced.map(mapThreadListRow),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };
     },
@@ -651,14 +631,14 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       ]);
     },
 
-    sweepSideThreads({ principalId, olderThan }) {
+    sweepSideThreads({ principalId, olderThan, automated }) {
       const stale = db
-        .query<{ thread_id: string }, [string, number]>(
-          `SELECT t.thread_id FROM thread t
-           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < ?2
+        .query<{ thread_id: string }, [string, number, number]>(
+          `SELECT t.thread_id FROM thread t LEFT JOIN automation_origin o USING (thread_id)
+           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < iif(o.depth, ?3, ?2)
              AND NOT EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open')`,
         )
-        .all(principalId, olderThan);
+        .all(principalId, olderThan, automated);
       for (const { thread_id } of stale) {
         this.deleteThread({
           principalId,

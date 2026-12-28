@@ -168,7 +168,7 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
     section: 'animations',
     status: 'canonical',
     summary:
-      "The effort popover's slider takes the model's own levels (Low to Max, or fewer). With a known default the thumb rests on it and its stop says def. With no known default the track holds an Auto pill until a level is picked, and a reset icon beside the shortcut clears the pick.",
+      "The effort popover's slider takes the model's own levels (Low to Max, or fewer). With a known default the thumb rests on it and its stop says def. With no known default the bar shows only its stops and the Default button in the header is on until a level is picked; pressing it clears the pick.",
     guidelines: {
       doUse: [
         'Pass defaultValue only when the model or profile names a real default level.',
@@ -176,12 +176,12 @@ export const chatSurfaceDocs: readonly ComponentDocEntry[] = [
       ],
       avoid: [
         'Guessing a default (such as Medium) when the backend names none.',
-        'Putting Default at the left end, where it reads as the lowest level.',
+        'Giving Default a stop. It is not a level, and at the left end it would stand where None belongs.',
       ],
     },
     importStatement: "import { EffortPanel } from '../components/chat/composer/EffortPopover';",
     sourcePath: 'packages/ui/src/components/chat/composer/EffortPopover.tsx',
-    keywords: ['effort', 'reasoning', 'slider', 'default', 'auto', 'reset'],
+    keywords: ['effort', 'reasoning', 'slider', 'default'],
     playground: () => {
       const levels = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
       const [known, setKnown] = createSignal<string | undefined>(undefined);

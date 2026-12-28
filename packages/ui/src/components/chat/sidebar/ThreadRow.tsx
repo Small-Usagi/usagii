@@ -1,13 +1,15 @@
 import type { JSX } from '@solidjs/web';
-import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
-import { For, Show } from 'solid-js';
+import type { ThreadAttentionSummary, ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
+import { For, Match, Show, Switch } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { focusField } from '../../../lib/focus-field';
 import { DisclosurePill } from '../../../primitives/controls';
 import {
+  AlertCircle,
   Archive,
   ArchiveRestore,
   Bot,
+  CircleCheck,
   Copy,
   Ellipsis,
   Folder,
@@ -47,7 +49,7 @@ function formatShortRelativeTime(ts: number): string {
 export interface ThreadRowProps {
   readonly item: ThreadListItem;
   readonly title: string;
-  /** The branch the session works on; the second line of the row. Null keeps the row on one line. */
+  /** The branch the session works on, under its name; null shows the last reply's start there. */
   readonly branch: string | null;
   /** True when the session runs in its own git worktree (shows the worktree icon before the branch). */
   readonly worktree: boolean;
@@ -65,6 +67,12 @@ export interface ThreadRowProps {
   /** Moves the session to a project (null: out of any project), and into a folder there if given. */
   readonly onMove?: (projectId: string | null, folderId?: string | null) => void;
   readonly status: ThreadReviewStatus;
+  /** Pending approval or question summary shown in the hover preview popover when status is `needs_input`. */
+  readonly attention?: ThreadAttentionSummary;
+  /** ID of the open attention tooltip popover when it describes this row. */
+  readonly attentionDescribedBy?: string;
+  readonly onAttentionHoverStart?: (anchorEl: HTMLElement) => void;
+  readonly onAttentionHoverEnd?: () => void;
   readonly selected: boolean;
   /** True when this session is open in another visible docked pane (secondary visual indicator). */
   readonly secondaryOpen?: boolean;
@@ -112,11 +120,12 @@ export interface ThreadMoveTarget {
 
 /**
  * Single thread list item: the session name, and under it the branch (with the worktree icon for a
- * worktree session), plus inline rename, running/age indicator and context menu. The row is a drag
+ * worktree session), plus inline rename, status/age indicator and context menu. The row is a drag
  * source for the sessions pane (`data-sb-drag="thread"`).
  */
 export function ThreadRow(props: ThreadRowProps): JSX.Element {
   const t = usePrimitiveTranslate();
+  let rowEl: HTMLLIElement | undefined;
   let menuAnchorEl: HTMLButtonElement | undefined;
   const closeMenu = (): void => props.onCloseMenu();
   const menuItem = (run: () => void) => () => {
@@ -124,20 +133,33 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
     run();
   };
 
-  const isRunning = () => props.item.activeTurnId !== null || props.status === 'running';
+  const needsAttention = () => props.status === 'needs_input';
+  const isRunning = () =>
+    !needsAttention() && (props.item.activeTurnId !== null || props.status === 'running');
+  const isError = () =>
+    !needsAttention() &&
+    !isRunning() &&
+    (props.status === 'error' || props.status === 'needs_review');
+  const isCompleted = () => !needsAttention() && !isRunning() && props.status === 'completed';
   const relativeAge = () => formatShortRelativeTime(props.item.updatedAt);
   const showsSubagents = () => (props.subagentCount ?? 0) > 0 && Boolean(props.onToggleSubagents);
+  const triggerAttentionPreview = (): void => {
+    if (needsAttention() && props.attention && rowEl) props.onAttentionHoverStart?.(rowEl);
+  };
 
   return (
     // A list item holding two sibling buttons (open thread, ••• menu): an ARIA option may not
     // contain interactive content, so the row is a plain <li>, not role="option".
     <li
+      ref={(el) => {
+        rowEl = el;
+      }}
       data-flip-item
       data-sb-drag={props.draggable === false ? undefined : 'thread'}
       data-sb-id={props.item.threadId}
       data-sb-home={props.homeProjectId === undefined ? undefined : (props.homeProjectId ?? '')}
       data-sb-label={props.title}
-      data-two-line={props.branch ? 'true' : undefined}
+      data-two-line="true"
       data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
@@ -147,6 +169,14 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
         'is-selected': props.selected,
         'is-open-secondary': Boolean(props.secondaryOpen && !props.selected),
       })}
+      onPointerEnter={() => triggerAttentionPreview()}
+      onPointerLeave={() => props.onAttentionHoverEnd?.()}
+      onFocusIn={() => triggerAttentionPreview()}
+      onFocusOut={(ev) => {
+        if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) {
+          props.onAttentionHoverEnd?.();
+        }
+      }}
       onContextMenu={(ev) => {
         if (props.renaming) return;
         ev.preventDefault();
@@ -159,6 +189,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           <button
             type="button"
             aria-current={props.selected ? 'true' : undefined}
+            aria-describedby={props.attentionDescribedBy}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               props.onSessionPointerDown?.(props.item.threadId, event);
@@ -177,6 +208,11 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                 })}
               >
                 <span class="truncate">{props.title}</span>
+                <Show when={props.item.automated}>
+                  <span class="ura-thread-row-auto" title={t('automation.badgeTitle')}>
+                    {t('automation.badge')}
+                  </span>
+                </Show>
               </span>
               <Show when={props.branch}>
                 {(branch) => (
@@ -200,10 +236,15 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   </span>
                 )}
               </Show>
-              {/* By date rows keep a third line, so every row there is the same height. */}
-              <Show when={props.project && !props.branch}>
-                <span class="ura-thread-row-meta" aria-hidden="true">
-                  {' '}
+              {/* Every row has a line under its name: the branch, or else the last reply's start. */}
+              <Show when={!props.branch}>
+                <span
+                  class="ura-thread-row-meta ura-thread-row-preview"
+                  data-empty={props.item.lastReply ? undefined : 'true'}
+                >
+                  <span class="ura-thread-row-preview-text">
+                    {props.item.lastReply ?? t('chat.threads.noReplyYet')}
+                  </span>
                 </span>
               </Show>
             </span>
@@ -250,8 +291,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           </DisclosurePill>
         </Show>
         <span class="ura-thread-trail-slot">
-          <Show
-            when={isRunning()}
+          <Switch
             fallback={
               <Show when={relativeAge().length > 0 && !showsSubagents()}>
                 <span class="ura-thread-age" aria-hidden="true">
@@ -260,15 +300,51 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
               </Show>
             }
           >
-            <span
-              class="ura-thread-running-indicator"
-              role="img"
-              aria-label={t('chat.threads.runningBadge')}
-              title={t('chat.threads.runningBadge')}
-            >
-              <span class="ura-thread-running-spinner" aria-hidden="true" />
-            </span>
-          </Show>
+            <Match when={needsAttention()}>
+              <span
+                class="ura-thread-status-indicator"
+                data-status="needs_input"
+                role="img"
+                aria-label={t('chat.threads.status.attention')}
+                title={t('chat.threads.status.attention')}
+              >
+                <span class="ura-thread-attention-pulse" aria-hidden="true" />
+                <AlertCircle class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </span>
+            </Match>
+            <Match when={isRunning()}>
+              <span
+                class="ura-thread-running-indicator"
+                role="img"
+                aria-label={t('chat.threads.runningBadge')}
+                title={t('chat.threads.runningBadge')}
+              >
+                <span class="ura-thread-running-spinner" aria-hidden="true" />
+              </span>
+            </Match>
+            <Match when={isError()}>
+              <span
+                class="ura-thread-status-indicator"
+                data-status="error"
+                role="img"
+                aria-label={t('chat.threads.status.error')}
+                title={t('chat.threads.status.error')}
+              >
+                <AlertCircle class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </span>
+            </Match>
+            <Match when={isCompleted()}>
+              <span
+                class="ura-thread-status-indicator"
+                data-status="completed"
+                role="img"
+                aria-label={t('chat.threads.status.completed')}
+                title={t('chat.threads.status.completed')}
+              >
+                <CircleCheck class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </span>
+            </Match>
+          </Switch>
           <Show when={props.item.archived}>
             <button
               type="button"

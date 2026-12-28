@@ -710,9 +710,9 @@
   display: flex;
   flex-direction: column;
   padding: var(--ura-space-1) var(--ura-space-2);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
 }
 
 /* A list of PropertyRows (`as="li"`) inside a group card: list semantics, row grammar unchanged. */
@@ -920,138 +920,6 @@
   height: 14px;
 }
 
-/* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
-.ura-stepper-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-}
-
-/* Nothing to reset: leave the space, drop the ghost icon. */
-.ura-stepper-wrap > .ura-prop-reset-btn {
-  transition:
-    opacity var(--ura-motion-fast) var(--ura-motion-ease),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-stepper-wrap > .ura-prop-reset-btn:disabled {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ura-stepper-track {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: 36px;
-  padding: 2px;
-  border: 1px solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
-  transition:
-    border-color var(--ura-motion-fast) var(--ura-motion-ease),
-    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-stepper-track:focus-within {
-  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
-  box-shadow: 0 0 0 2px var(--ura-accent-subtle);
-}
-
-.ura-stepper-track[data-error="true"] {
-  border-color: var(--ura-safety-error-border);
-}
-
-.ura-stepper-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: transparent;
-  color: var(--ura-fg-secondary);
-  cursor: pointer;
-  user-select: none;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-stepper-btn:hover:not(:disabled) {
-  background: var(--ura-element-fill-hover);
-  color: var(--ura-fg-primary);
-}
-
-.ura-stepper-btn svg {
-  transform: translate3d(0, 0, 0) scale(1);
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
-}
-
-.ura-stepper-btn:active:not(:disabled) svg {
-  transform: translate3d(0, 0, 0) scale(0.875);
-  transition: transform 80ms var(--ura-ease-snap-in);
-}
-
-.ura-stepper-btn:disabled {
-  color: var(--ura-fg-disabled);
-  cursor: not-allowed;
-}
-
-.ura-stepper-btn:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-stepper-icon {
-  width: 13px;
-  height: 13px;
-}
-
-/* Wide enough for "100 %", so the buttons stay put as digits come and go. */
-.ura-stepper-value-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 56px;
-  height: 28px;
-  overflow: hidden;
-  cursor: text;
-}
-
-.ura-stepper-value {
-  box-sizing: content-box;
-  width: calc(var(--ura-stepper-chars, 3) * 1ch);
-  max-width: 12ch;
-  height: 100%;
-  padding: 0 1px;
-  border: 0;
-  background: transparent;
-  outline: none;
-  text-align: center;
-  font-size: var(--ura-type-body);
-  font-weight: var(--ura-label-weight);
-  font-variant-numeric: tabular-nums;
-  color: var(--ura-fg-primary);
-}
-
-.ura-stepper-value:disabled {
-  color: var(--ura-fg-disabled);
-  cursor: not-allowed;
-}
-
-.ura-stepper-unit {
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  user-select: none;
-  font-variant-numeric: tabular-nums;
-}
-
 .ura-prop-row-description {
   margin-top: 2px;
   font-size: var(--ura-type-caption);
@@ -1100,9 +968,9 @@
 /* Inset groups share the same row contracts, but read as one connection/form surface rather than a settings list. */
 .ura-prop-group[data-inset="true"] {
   padding: var(--ura-space-5);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
 }
 
 .ura-prop-group[data-inset="true"] > .ura-prop-group-head {

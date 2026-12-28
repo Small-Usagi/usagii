@@ -36,7 +36,6 @@ import type { AppCloseHooks } from '../../lib/app-close';
 import { type AppRpc, createAppRpc } from '../../lib/app-rpc';
 import { createAppSettings } from '../../lib/app-settings';
 import { createAppearanceSession } from '../../lib/appearance-session';
-import { createAutomationSession } from '../../lib/automation-session';
 import { createBrowserAnnotator, readAnnotationTheme } from '../../lib/browser-annotator';
 import { createBrowserControl } from '../../lib/browser-control';
 import { defaultBrowserDevice } from '../../lib/browser-default-device';
@@ -48,7 +47,6 @@ import { createContextSession } from '../../lib/context-session';
 import { createDraftTarget } from '../../lib/draft-target';
 import {
   AppearanceIpcError,
-  type AutomationSessionIpc,
   type ChatSessionIpc,
   type ContextSessionIpc,
   type DailyDriverIpc,
@@ -71,7 +69,6 @@ import { createMockPreviewController } from '../../lib/mock-preview-controller';
 import { planAccessIn } from '../../lib/model-catalog';
 import { createRpcDraftStorage } from '../../lib/new-session-drafts';
 import {
-  resolveAutomationIpc,
   resolveBrowserStorage,
   resolveChatIpc,
   resolveContextIpc,
@@ -83,7 +80,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from '../../lib/noop-ipc';
-import { playSound } from '../../lib/notification-sounds';
+import { presentNotification } from '../../lib/notification-sounds';
 import { insertAnnotationAt } from '../../lib/ordered-draft';
 import { createParallelSession } from '../../lib/parallel-session';
 import { createPreviewHistory } from '../../lib/preview-history';
@@ -138,7 +135,6 @@ export interface ShellSessionsProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
   readonly optionalToolsIpc?: OptionalToolsSessionIpc;
@@ -344,7 +340,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     onOpenProviders: () => callbacks.onOpenSettings('providers'),
     onOpenHarnesses: () => callbacks.onOpenSettings('harnesses'),
   };
-  const automationSession = createAutomationSession(resolveAutomationIpc(props));
   const contextSession = createContextSession(resolveContextIpc(props));
   const optionalToolsIpc = resolveOptionalToolsIpc(props);
   createEffect(
@@ -1255,19 +1250,15 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   );
   const notificationSettings = appSettings.setting('notifications');
   onCleanup(
-    appRpc.on('notifications.show', ({ kind, threadId, title, body, toast, sound }) => {
-      const { doneSound, waitingSound, volume } = notificationSettings.value();
-      if (sound) playSound(sound === 'done' ? doneSound : waitingSound, volume);
-      if (!toast) return;
-      const tone =
-        kind === 'problem' || kind === 'checks' ? 'error' : kind === 'done' ? 'success' : 'info';
-      const shown = threadId !== undefined && threadId === chatSession.activeThreadId();
-      if (threadId && !shown) {
-        spawnToast(tone, `${title}: ${body}`, i18n.t('notifications.openChat'), () =>
-          callbacks.onOpenNotifiedChat(threadId),
-        );
-      } else spawnToast(tone, `${title}: ${body}`);
-    }),
+    appRpc.on('notifications.show', (event) =>
+      presentNotification(event, notificationSettings.value(), {
+        activeThreadId: chatSession.activeThreadId(),
+        openLabel: i18n.t('notifications.openChat'),
+        onOpen: callbacks.onOpenNotifiedChat,
+        onRefresh: () => void chatSession.refreshThreads(),
+        spawn: spawnToast,
+      }),
+    ),
   );
   onCleanup(
     appRpc.on('notifications.open', ({ threadId }) => callbacks.onOpenNotifiedChat(threadId)),
@@ -1333,7 +1324,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();
-        void automationSession.load();
         void contextSession.load();
         void hotkeySettings.syncFromEngine();
       });
@@ -1354,7 +1344,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     workspaceSession.dispose();
     parallelSession.dispose();
     providerSession.dispose();
-    automationSession.dispose();
     subagentSession.dispose();
     previewTabSession.dispose();
     secondaryPreviewTabSession.dispose();
@@ -1388,7 +1377,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     parallelSession,
     providerSession,
     composerModels,
-    automationSession,
     contextSession,
     optionalToolsIpc,
     previewIpc,

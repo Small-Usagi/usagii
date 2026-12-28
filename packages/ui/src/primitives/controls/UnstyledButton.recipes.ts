@@ -32,7 +32,12 @@ export type UnstyledButtonVariant =
   | 'tree-row'
   | 'filter-clear'
   | 'side-filter'
-  | 'fold-toggle';
+  | 'fold-toggle'
+  | 'summary-row'
+  | 'disclosure-row'
+  | 'inline-link'
+  | 'auto-sum-chip'
+  | 'auto-tab';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -47,6 +52,16 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'side-filter': 'ura-side-filter',
   // A quiet row that folds more rows open below it (`aria-expanded`), chevron first.
   'fold-toggle': 'ura-fold-toggle',
+  // The text of a list row, in several lines; other controls sit beside it.
+  'summary-row': 'ura-summary-row',
+  // An underlined action inside small text.
+  'inline-link': 'ura-inline-link',
+  // Automations builder: a recipe summary chip under the title.
+  'auto-sum-chip': 'ura-auto-sum-chip',
+  // Automations builder: one tab in the section tab bar.
+  'auto-tab': 'ura-auto-tab',
+  // The full-width head of a box that folds open below it (`aria-expanded`), chevron last.
+  'disclosure-row': 'ura-disclosure-row',
   // A code fence header icon action, the same box as MarkdownStream's Wrap / Copy buttons.
   'code-block-action': 'ura-code-btn',
   // A small pressed/unpressed pill inside a code fence footer (e.g. "In next prompt").

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 347] = [
+pub const MESSAGE_TYPES: [&str; 339] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -183,25 +183,6 @@ pub const MESSAGE_TYPES: [&str; 347] = [
     "plugin.register",
     "plugin.block.action",
     "plugin.result",
-    "automation.list",
-    "automation.list.result",
-    "paired.client.pair",
-    "paired.client.revoke",
-    "paired.client.result",
-    "paired.client.command",
-    "paired.client.command.result",
-    "remote.worker.lease.create",
-    "remote.worker.reconcile",
-    "remote.worker.result",
-    "workflow.upsert",
-    "workflow.run.start",
-    "workflow.result",
-    "schedule.upsert",
-    "schedule.evaluate",
-    "schedule.result",
-    "bridge.binding.upsert",
-    "bridge.command.dispatch",
-    "bridge.result",
     "qualification.status",
     "qualification.status.result",
     "backup.create",
@@ -346,6 +327,8 @@ pub const MESSAGE_TYPES: [&str; 347] = [
     "dev_server_stopped",
     "browser.bridge.call",
     "browser.bridge.result",
+    "automations.bridge.call",
+    "automations.bridge.result",
     "browser.host.tab",
     "browser.host.ack",
     "browser.control.get",
@@ -357,6 +340,15 @@ pub const MESSAGE_TYPES: [&str; 347] = [
     "browser.annotation.set",
     "browser.annotation.state",
     "browser.annotation.created",
+    "browser.menu.open",
+    "browser.menu.close",
+    "browser.menu.ack",
+    "browser.menu.event",
+    "browser.page.probe",
+    "browser.page.state",
+    "browser.overlay.park",
+    "browser.overlay.ack",
+    "browser.overlay.frame",
     "app.call",
     "app.result",
     "app.event",
@@ -449,11 +441,12 @@ pub fn parse_envelope(raw: &str) -> Result<Envelope, ProtocolError> {
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell. `browser.host.tab` carries a per-tab broker
 /// nonce and is sent only by the shell itself (`Supervisor::request_host_frame`).
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 5] = [
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 6] = [
     "subagent.spawn",
     "genui.bridge.call",
     "sidechat.bridge.call",
     "browser.bridge.call",
+    "automations.bridge.call",
     "browser.host.tab",
 ];
 
@@ -568,12 +561,13 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 347);
+        assert_eq!(MESSAGE_TYPES.len(), 339);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",
             "sidechat.bridge.call",
             "browser.bridge.call",
+            "automations.bridge.call",
             "browser.host.tab",
         ] {
             assert!(is_webview_forbidden_request(kind), "{kind}");

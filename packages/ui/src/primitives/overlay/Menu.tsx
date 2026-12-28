@@ -314,9 +314,9 @@ export function Menu(props: MenuProps): JSX.Element {
         aria-controls={isOpen() ? menuId : undefined}
         aria-busy={props.loading ? 'true' : undefined}
         class={cn(
-          'ura-pressable inline-flex items-center justify-center gap-2 rounded-pill border-solid font-label active:bg-element-fill-selected focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:bg-bg-subtle disabled:border-border-subtle disabled:text-fg-muted disabled:cursor-not-allowed cursor-pointer',
+          'ura-pressable inline-flex items-center justify-center gap-2 rounded-pill border-solid font-label active:bg-element-fill-selected focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:bg-bg-subtle disabled:border-edge-container disabled:text-fg-muted disabled:cursor-not-allowed cursor-pointer',
           props.variant !== 'ghost' &&
-            'min-h-control-height px-control-padding-inline py-control-padding-block bg-element-fill-rest border-glass-hairline border-border-strong text-body text-fg-primary hover:bg-element-fill-hover',
+            'min-h-control-height px-control-padding-inline py-control-padding-block bg-element-fill-rest border-glass-hairline border-edge-container text-body text-fg-primary hover:bg-element-fill-hover',
           props.variant === 'ghost' &&
             'w-8 h-8 border-0 bg-transparent text-caption text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary',
           props.triggerClass,

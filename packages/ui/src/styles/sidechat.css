@@ -54,9 +54,9 @@
   flex-direction: column;
   gap: var(--ura-space-1_5);
   padding: var(--ura-space-2_5) var(--ura-space-3);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
 }
 
 .ura-sidechat-quote-head {
@@ -176,9 +176,9 @@
   max-width: 100%;
   height: 24px;
   padding: 0 var(--ura-space-2);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-surface);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
 }
@@ -304,9 +304,9 @@
   flex-direction: column;
   gap: var(--ura-space-1_5);
   padding: var(--ura-space-2_5) var(--ura-space-3);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-sidechat-envelope .ura-chat-markdown p {

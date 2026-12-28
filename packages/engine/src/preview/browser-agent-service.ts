@@ -25,6 +25,8 @@ import {
   type AnnotationRequest,
 } from '../browser/annotation-controller';
 import { BrokerClient, createNamedPipeBrokerTransport } from './broker-client';
+import { flagArg, promptText, requiredArg, shellOf, stringArg } from './browser-arg-helpers';
+import { BrowserOverlayBridge } from './browser-overlay-bridge';
 import { resolveClickablePoint } from './click-resolver';
 import {
   type BrowserActionKind,
@@ -195,7 +197,6 @@ interface ActionContext {
 const NAVIGATION_TIMEOUT_MS = 15_000;
 const MAX_VIEWPORT_ATTEMPTS = 3;
 const MAX_SNAPSHOT_FRAMES = 16;
-const MAX_INPUT_CHARS = 16_384;
 const MAX_BADGES = 150;
 const MAX_SCREENSHOT_HEIGHT = 10_000;
 const KEYS: Readonly<Record<string, readonly [code: string, keyCode: number, text?: string]>> = {
@@ -217,45 +218,6 @@ const KEYS: Readonly<Record<string, readonly [code: string, keyCode: number, tex
 
 const invalid = (message: string): BrowserControlError =>
   new BrowserControlError('INVALID_ARGUMENTS', message);
-
-/** Bounded single-line text that is safe to show in a native prompt. */
-function promptText(value: string, max: number): string {
-  return (
-    value
-      // Bidi and control characters could make the prompt read differently from what it says.
-      .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, max)
-  );
-}
-
-function stringArg(args: Readonly<Record<string, unknown>>, name: string): string | undefined {
-  const value = args[name];
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string' || value.length > MAX_INPUT_CHARS) {
-    throw invalid(`${name} must be a string.`);
-  }
-  return value;
-}
-
-function flagArg(args: Readonly<Record<string, unknown>>, name: string): boolean {
-  const value = args[name];
-  if (value !== undefined && typeof value !== 'boolean')
-    throw invalid(`${name} must be a boolean.`);
-  return value === true;
-}
-
-function requiredArg(args: Readonly<Record<string, unknown>>, name: string): string {
-  const value = stringArg(args, name);
-  if (!value) throw invalid(`${name} is required.`);
-  return value;
-}
-
-/** A tab's pipe name is `<shell process prefix>-<tabId>`. */
-function shellOf({ pipeName, tabId }: { pipeName: string; tabId: string }): string {
-  return pipeName.endsWith(tabId) ? pipeName.slice(0, -tabId.length) : pipeName;
-}
 
 /**
  * @primitive BrowserAgentService
@@ -289,6 +251,7 @@ export class BrowserAgentService {
   readonly leases: BrowserControlLeaseManager;
   readonly credentials: EphemeralCredentialStore;
   readonly annotations: AnnotationController;
+  readonly overlays: BrowserOverlayBridge;
   private readonly canaries = new TabCanaryRegistry();
   private readonly queue = new PreviewQueueCoordinator();
   private readonly tabs = new Map<string, TabState>();
@@ -325,6 +288,17 @@ export class BrowserAgentService {
       onState: (state) => this.push('browser.annotation.state', state),
       onCreated: (tabId, annotation) =>
         this.push('browser.annotation.created', { tabId, annotation }),
+    });
+    this.overlays = new BrowserOverlayBridge({
+      controlMode: (tabId) => this.leases.get(tabId)?.mode ?? 'idle',
+      isDeviceEmulated: (tabId) => Boolean(this.tabs.get(tabId)?.viewport),
+      connect: async (tabId) => {
+        const tab = this.tabs.get(tabId);
+        if (!tab) throw new Error('no such tab');
+        return (await this.pageFor(tab)).host;
+      },
+      onMenuEvent: (event) => this.push('browser.menu.event', event),
+      onOverlayFrame: (frame) => this.push('browser.overlay.frame', frame),
     });
     this.connect =
       options.connect ??
@@ -636,7 +610,9 @@ export class BrowserAgentService {
         callCdp: <R>(method: string, params?: Record<string, unknown>): Promise<R> =>
           gate(() => host.callCdp<R>(method, params)),
       };
-      return fn({ tab, host, world, cdp, gate });
+      const result = await fn({ tab, host, world, cdp, gate });
+      if (kind !== 'observe') this.overlays.notifyMutated(tab.opened.tabId);
+      return result;
     });
   }
 
@@ -1272,6 +1248,7 @@ export class BrowserAgentService {
         tab.sentControl = '';
         tab.refs.invalidate();
         this.annotations.onDisconnected(tab.opened.tabId);
+        this.overlays.onDisconnected(tab.opened.tabId);
       });
       try {
         await released;
@@ -1301,8 +1278,9 @@ export class BrowserAgentService {
       this.leases.takeOver(tabId, 'user_input');
       return;
     }
-    if (method === 'Runtime.bindingCalled' && params.name === this.annotations.bindingName) {
-      this.annotations.onBinding(tabId, params.payload);
+    if (method === 'Runtime.bindingCalled') {
+      const tools = [this.annotations, this.overlays];
+      tools.find((tool) => tool.bindingName === params.name)?.onBinding(tabId, params.payload);
       return;
     }
     if (method === 'Page.loadEventFired') {
@@ -1333,6 +1311,7 @@ export class BrowserAgentService {
       nextUrl !== 'about:blank' &&
       !isAgentNavigationAllowed(nextUrl, tab.loopback);
     this.annotations.onNavigated(tabId);
+    this.overlays.onNavigated(tabId);
   }
 
   private onLeaseChange(lease: BrowserControlLease): void {
@@ -1346,6 +1325,7 @@ export class BrowserAgentService {
     }
     if (tab) {
       this.annotations.onAgentControl(lease.tabId, lease.mode);
+      this.overlays.onAgentControl(lease.tabId, lease.mode);
       if (lease.mode === 'human_takeover') {
         tab.refs.invalidate();
         tab.lastSnapshot = null;
@@ -1383,6 +1363,7 @@ export class BrowserAgentService {
     this.leases.dropTab(tabId);
     this.tabs.delete(tabId);
     this.annotations.onTabClosed(tabId);
+    this.overlays.onTabClosed(tabId);
     this.canaries.clear(tabId);
     this.fallbackRuns.delete(tabId);
     if (this.activeTabId === tabId) this.activeTabId = null;
@@ -1400,7 +1381,9 @@ export class BrowserAgentService {
     T extends
       | 'browser.control.state'
       | `browser.credential.${'request' | 'receipt'}`
-      | `browser.annotation.${'state' | 'created'}`,
+      | `browser.annotation.${'state' | 'created'}`
+      | 'browser.menu.event'
+      | 'browser.overlay.frame',
   >(type: T, payload: Extract<Message, { type: T }>['payload']): void {
     this.pushSeq += 1;
     const message = { v: PROTOCOL_VERSION, id: `bc-${this.pushSeq}`, type, payload } as Message;

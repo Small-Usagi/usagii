@@ -177,3 +177,62 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* <CommandPopover />: search on top, footer at the bottom, only the list between them scrolls. */
+[data-popover-surface="true"].ura-command-popover.rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  display: flex;
+  width: 300px;
+  --ura-r-pad: 0px;
+  padding: 0px;
+  overflow: hidden;
+}
+
+.ura-command-popover .ura-command-root {
+  gap: 0;
+  min-height: 0;
+}
+
+.ura-command-popover .ura-command-input-wrap {
+  flex: none;
+  height: 42px;
+  border: 0;
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.ura-command-popover .ura-command-input-wrap:focus-within {
+  border-color: var(--ura-border-subtle);
+  box-shadow: none;
+}
+
+.ura-command-popover .ura-command-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 320px;
+  padding: var(--ura-space-1_5);
+}
+
+.ura-command-popover .ura-command-group + .ura-command-group {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ura-command-popover .ura-command-item {
+  font-size: 13px;
+}
+
+.ura-command-popover-footer {
+  flex: none;
+  padding: var(--ura-space-1_5);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-command-popover-footer .ura-action-row {
+  min-height: 32px;
+  padding-inline: var(--ura-space-2_5);
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
+}

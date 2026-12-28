@@ -582,7 +582,7 @@
 
 /* Toasts: tone icon, message, and a close button ringed by its countdown. */
 .ura-toast-stack {
-  width: min(360px, calc(100vw - 32px));
+  width: min(360px, calc(100% - 32px)); /* of the main chat column it sits in */
 }
 
 .ura-toast-card {

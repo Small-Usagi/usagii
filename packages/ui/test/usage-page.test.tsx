@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fireEvent, render } from '@solidjs/testing-library';
+import { fireEvent, render, within } from '@solidjs/testing-library';
 import { DEFAULT_USAGE_RAIL_SETTINGS, type UsageRailSettings } from '@usagii/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { UsageRailSettingsStore } from '../src/lib/usage-rail-settings';
@@ -163,5 +163,21 @@ describe('UsagePage', () => {
     fireEvent.click(empty.getByRole('button', { name: 'Open Model providers' }));
     await settle();
     expect(openedProviders).toBe(1);
+  });
+
+  test('a failed load can be tried again, a failed save cannot', async () => {
+    const { store, calls } = makeStore();
+    const failed = mount({ store: { ...store, lastError: () => 'sync_failed' } });
+    await settle();
+    const alert = within(failed.getByRole('alert'));
+    expect(alert.getByText("Couldn't load your usage settings.")).toBeTruthy();
+    fireEvent.click(alert.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(calls).toContain('sync');
+    failed.unmount();
+
+    const unsaved = mount({ store: { ...store, lastError: () => 'write_failed' } });
+    await settle();
+    expect(within(unsaved.getByRole('alert')).queryByRole('button')).toBeNull();
   });
 });

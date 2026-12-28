@@ -8,7 +8,8 @@ import {
   type Message,
   PROTOCOL_VERSION,
 } from '@usagii/shared';
-import type { DurableChatLifecycle, DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableInboundMessage } from '../turns/durable-chat';
+import type { DurableChatLifecycle } from '../turns/lifecycle';
 import { type ActionArbitrator, AhpRuntimeRejection, type AhpTurnRuntime } from './arbitrator';
 
 /** The slice of `DurableChatService` the AHP runtime drives. */
@@ -172,5 +173,9 @@ export function arbitratorLifecycle(get: () => ActionArbitrator | undefined): Du
     onApprovalPending: (threadId, requestId) => get()?.observeGateOpened(threadId, requestId),
     onApprovalSettled: (threadId, requestId, decision) =>
       get()?.observeGateSettled(threadId, requestId, decision !== 'reject_once'),
+    onQuestionPending: (threadId, _question, blockId) =>
+      get()?.observeGateOpened(threadId, `question:${blockId ?? 'pending'}`),
+    onQuestionSettled: (threadId, blockId) =>
+      get()?.observeGateSettled(threadId, `question:${blockId}`, true),
   };
 }

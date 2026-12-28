@@ -175,7 +175,7 @@ describe('side threads (thread.kind = side)', () => {
         .get(fresh.threadId) as { updated_at: number }
     ).updated_at;
 
-    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff })).toBe(1);
+    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff, automated: 0 })).toBe(1);
     const deleted = (threadId: string) =>
       db
         .query<{ deleted_at: number | null }, [string]>(
@@ -188,7 +188,7 @@ describe('side threads (thread.kind = side)', () => {
       expect(deleted(threadId)).toBeNull();
     }
     // A second sweep finds nothing left to do.
-    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff })).toBe(0);
+    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff, automated: 0 })).toBe(0);
     db.close();
   });
 

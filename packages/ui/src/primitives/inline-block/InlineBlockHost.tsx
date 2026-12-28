@@ -32,7 +32,7 @@ export function InlineBlockHost<TPayload = unknown>(
         fallback={
           <div
             data-unknown-inline-block={props.kind}
-            class="rounded-control border border-solid border-border-subtle bg-bg-subtle px-3 py-2 text-caption font-code text-fg-muted"
+            class="rounded-control border border-solid border-edge-container bg-bg-card px-3 py-2 text-caption font-code text-fg-muted"
           >
             Unsupported inline block: {props.kind}
           </div>
@@ -41,7 +41,7 @@ export function InlineBlockHost<TPayload = unknown>(
         {(reg) => {
           const BlockComponent = reg.component;
           return (
-            <ErrorBoundaryCard title={`${reg.label} crashed`}>
+            <ErrorBoundaryCard name={reg.label}>
               <BlockComponent
                 id={props.id}
                 kind={props.kind}

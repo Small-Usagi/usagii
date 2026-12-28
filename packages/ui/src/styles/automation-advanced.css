@@ -1,0 +1,162 @@
+/* Advanced: cards of sections, like the other tabs */
+.ura-auto-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+.ura-auto-adv-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2_5);
+  padding: var(--ura-space-3_5) var(--ura-space-4);
+}
+
+.ura-auto-adv-section.is-next {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-auto-picks.is-next {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-auto-adv-title {
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+}
+
+/* Room for the longest line about a choice, so switching moves nothing below. */
+.ura-auto-adv-note {
+  min-height: 17px;
+}
+
+.ura-auto-adv-note .ura-auto-hint {
+  transition: color var(--ura-motion-base) var(--ura-motion-ease);
+}
+
+.ura-auto-adv-note[data-tone="warning"] .ura-auto-hint {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-auto-cond-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  /* As tall as with the All/Any switch, so nothing moves when a second condition brings it in. */
+  min-height: 40px;
+  padding: var(--ura-space-2) var(--ura-space-4) 0;
+}
+
+.ura-auto-cond-row {
+  display: grid;
+  /* The columns of the `PickRow` below: the value starts under the same edge, and the x ends its column. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: var(--ura-space-2_5);
+  min-height: 44px;
+  padding: var(--ura-space-1) var(--ura-space-4);
+  animation: ura-auto-panel-in var(--ura-motion-spring-duration) var(--ura-ease-expo-out) both;
+}
+
+.ura-auto-cond-row .ura-select-trigger {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* The condition's arrow follows its name instead of touching the value. */
+.ura-auto-cond-row > :first-child .ura-select-trigger {
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--ura-space-1_5);
+}
+
+/* Both times fit beside each other: typing, the wheel and the arrow keys still step them. */
+.ura-auto-cond-row .ura-auto-window {
+  flex-wrap: nowrap;
+}
+
+.ura-auto-cond-row .ura-time-field[data-size="md"] {
+  padding-right: var(--ura-space-2);
+}
+
+.ura-auto-cond-row .ura-step-arrow {
+  display: none;
+}
+
+.ura-auto-cond-end {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+}
+
+/* The x's glyph, not its round hover fill, ends on the card's text edge. */
+.ura-auto-cond-end > :last-child {
+  flex: none;
+  margin-right: calc(var(--ura-space-1_5) * -1);
+  color: var(--ura-fg-muted);
+}
+
+.ura-auto-cond-end > :last-child:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-auto-cond-value {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+}
+
+.ura-auto-cond-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+/* Quiet, and its plus sits on the card's text edge. */
+.ura-auto-cond-actions > :first-child {
+  margin-left: calc(var(--ura-space-3) * -1);
+}
+
+.ura-auto-cond-foot {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: 0 var(--ura-space-4) var(--ura-space-2_5);
+}
+
+@container (max-width: 460px) {
+  .ura-auto-adv-note {
+    min-height: 34px;
+  }
+
+  .ura-auto-cond-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    gap: var(--ura-space-1_5);
+  }
+
+  /* Two times need more of the row. */
+  .ura-auto-cond-row:has(.ura-auto-window) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-auto-cond-row {
+    animation: none;
+  }
+
+  .ura-auto-adv-note .ura-auto-hint {
+    transition: none;
+  }
+}

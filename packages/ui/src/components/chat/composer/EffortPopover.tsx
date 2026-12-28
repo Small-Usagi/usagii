@@ -1,7 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import { IconButton } from '../../../primitives/controls/IconButton';
-import { RotateCcw } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import {
@@ -20,16 +18,13 @@ export interface EffortPopoverProps extends EffortSliderProps {
   id?: string;
   align?: 'start' | 'end';
   placement?: 'up' | 'down';
-  showShortcut?: boolean;
-  /** Resolved effective shortcut label; when explicitly `null`, hides the shortcut pill (unbound). */
-  shortcutLabel?: string | null;
 }
 
 /**
- * The effort popover: the title and the level shown, the shortcut, the slider and its stop labels.
- * With a known default its stop carries a quiet `def` mark and the header has no reset button (that
- * stop is the way back). With no known default, a picked level shows a reset icon beside the
- * shortcut that clears the pick.
+ * The effort popover: the title and the level shown, the slider and its stop labels.
+ * With a known default its stop carries a quiet `def` mark, and that stop is the way back. With no
+ * known default, a Default button in the header is on until a level is picked, and clears the
+ * pick again. Default is not a level, so it is never a stop on the slider.
  */
 export function EffortPopover(props: EffortPopoverProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -51,22 +46,13 @@ export function EffortPopover(props: EffortPopoverProps): JSX.Element {
   );
 }
 
-/** Props for {@link EffortPanel}: the slider's own, plus the shortcut shown in its header. */
-export interface EffortPanelProps extends EffortSliderProps {
-  showShortcut?: boolean;
-  shortcutLabel?: string | null;
-}
-
 /** The popover's body (header, slider and stop labels), also shown on its own on the kit page. */
-export function EffortPanel(props: EffortPanelProps): JSX.Element {
+export function EffortPanel(props: EffortSliderProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const levels = () => sliderLevels(props.levels);
   const defaultLevel = () => knownDefault(props.levels, props.defaultValue);
   const shown = () => shownLevel(props);
   const meta = () => effortMeta(shown() ?? 'default');
-  const canReset = () => defaultLevel() === undefined && shown() !== undefined;
-  const resolvedShortcut = (): string | null =>
-    props.shortcutLabel !== undefined ? props.shortcutLabel : t('chat.composer.effort.shortcut');
   const pick = (id: string): void => props.onChange(id === defaultLevel() ? undefined : id);
   return (
     <>
@@ -79,21 +65,16 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
             )}
           </Show>
         </div>
-        <div class="ura-cmp-effort-actions">
-          <Show when={canReset()}>
-            <IconButton
-              size="xs"
-              class="ura-cmp-effort-reset"
-              ariaLabel={t('chat.composer.effort.useDefault')}
-              dataTooltip={t('chat.composer.effort.useDefault')}
-              icon={<RotateCcw class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => props.onChange(undefined)}
-            />
-          </Show>
-          <Show when={props.showShortcut !== false && resolvedShortcut()}>
-            {(label) => <kbd class="ura-cmp-kbd">{label()}</kbd>}
-          </Show>
-        </div>
+        <Show when={defaultLevel() === undefined}>
+          <button
+            type="button"
+            class="ura-cmp-effort-default"
+            aria-pressed={shown() === undefined ? 'true' : 'false'}
+            onClick={() => props.onChange(undefined)}
+          >
+            {t('chat.composer.effort.level.default')}
+          </button>
+        </Show>
       </div>
       <EffortSlider
         levels={props.levels}
@@ -101,7 +82,7 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
         {...(props.defaultValue !== undefined ? { defaultValue: props.defaultValue } : {})}
         onChange={props.onChange}
       />
-      <div class="ura-effort-ticks">
+      <div class="ura-effort-ticks" data-marked={defaultLevel() ? 'true' : undefined}>
         <For each={levels()}>
           {(id, stop) => (
             <button

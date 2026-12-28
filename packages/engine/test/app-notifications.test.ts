@@ -14,7 +14,7 @@ import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
 import { m0042NewSessionDrafts } from '../src/db/migrations/0042-new-session-drafts';
-import type { DurableChatLifecycle } from '../src/turns/durable-chat';
+import type { DurableChatLifecycle } from '../src/turns/lifecycle';
 
 function memoryWorker(): AppStoreWorker {
   const db = new Database(':memory:');
@@ -241,12 +241,29 @@ describe('attachNotifications', () => {
     expect(s.asked).toContainEqual(['notify.clear', { threadId: CHAT }]);
     expect(s.asked).toContainEqual(['taskbar.flash', { on: false }]);
     s.set({ content: 'message' });
-    s.observer().onQuestionPending?.(CHAT, 'Which color?');
+    s.observer().onQuestionPending?.(CHAT, 'Which color?', 'blk-1');
     await s.settle();
     expect(s.asked.at(-1)).toEqual([
       'notify.show',
       { title: 'Fix login', body: 'Agent asks a question: Which color?', threadId: CHAT },
     ]);
+    s.observer().onQuestionSettled?.(CHAT, 'blk-1');
+    await s.settle();
+    const afterSettle = s.asked.slice(-3);
+    expect(afterSettle).toContainEqual(['notify.clear', { threadId: CHAT }]);
+    expect(afterSettle).toContainEqual(['taskbar.flash', { on: false }]);
+    expect(afterSettle).toContainEqual(['taskbar.badge', { count: 0 }]);
+  });
+
+  test('stopping a turn takes its unanswered request out of the count', async () => {
+    const s = service();
+    s.observer().onApprovalPending?.(CHAT, 'r1', 'rm -rf secret');
+    await s.settle();
+    expect(s.asked).toContainEqual(['taskbar.badge', { count: 1 }]);
+    s.observer().onTurnFinished?.(CHAT, 't1', 'stopped', 'requested');
+    await s.settle();
+    expect(s.asked).toContainEqual(['notify.clear', { threadId: CHAT }]);
+    expect(s.asked).toContainEqual(['taskbar.badge', { count: 0 }]);
   });
 
   test('failed replies and failed checks say so', async () => {

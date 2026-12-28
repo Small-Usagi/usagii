@@ -23,8 +23,8 @@
 }
 
 .ura-thinking[data-expanded="true"] {
-  background: var(--ura-bg-subtle);
-  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-card);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-thinking[data-expanded="false"] .ura-thinking-header:hover {
@@ -327,7 +327,7 @@
   inline-size: fit-content;
   padding: var(--ura-space-1) var(--ura-space-3_5) var(--ura-space-1) var(--ura-space-3);
   border-radius: var(--ura-radius-pill);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);

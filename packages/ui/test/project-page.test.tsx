@@ -56,9 +56,10 @@ function mount(
     readonly projects?: boolean;
     readonly rulesFail?: boolean;
     readonly missing?: readonly string[];
+    readonly own?: Record<string, Record<string, unknown>>;
   } = {},
 ) {
-  const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>({});
+  const [own, setOwn] = createSignal<Record<string, Record<string, unknown>>>(options.own ?? {});
   const settings = {
     setting: (key: string) => ({
       value: (project?: string) => ({
@@ -200,6 +201,19 @@ describe('ProjectPage', () => {
     await settle();
     expect(page.own()[`project@${TWO}`]).toEqual({});
     expect(page.row('reset').textContent).toContain('follows all your app settings');
+  });
+
+  test('the model is one row that names the app model and goes back to it', async () => {
+    const model = { harnessId: 'codex', modelId: 'gpt-5.6', effort: null };
+    const page = mount({ own: { [`project@${TWO}`]: { model } } });
+    await settle();
+    expect(page.row('model').classList.contains('ura-pick-row')).toBe(true);
+    expect(page.row('model').textContent).toContain('App: ');
+    const reset = { name: /^Use the app setting: .*[Mm]odel/ };
+    fireEvent.click(page.view.getByRole('button', reset));
+    await settle();
+    expect(page.own()[`project@${TWO}`]).toEqual({});
+    expect(page.view.queryByRole('button', reset)).toBeNull();
   });
 
   test('switches and context choices are saved for this project only', async () => {

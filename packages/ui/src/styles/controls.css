@@ -112,15 +112,14 @@
 }
 
 .ura-btn[data-variant="secondary"] > .ura-btn-visual {
-  border-color: var(--ura-border-subtle);
-  background-color: transparent;
+  border-color: var(--ura-edge-container);
+  background-color: var(--ura-element-fill-rest);
 }
 
 .ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
     [data-loading="true"]
   ):hover
   > .ura-btn-visual {
-  border-color: var(--ura-border-strong);
   background-color: var(--ura-element-fill-hover);
 }
 
@@ -391,7 +390,7 @@
   min-height: 28px;
   gap: var(--ura-space-1);
   padding: 0 10px;
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   font-size: var(--ura-type-caption);
   line-height: 1;
 }
@@ -637,34 +636,6 @@
   transition: none;
 }
 
-.ura-webview2-surface-cutout {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.ura-webview2-surface-cutout[data-cutout-clipped="true"] {
-  inset: auto;
-  transition:
-    transform var(--ura-motion-spring-duration) var(--ura-ease-spring-soft),
-    opacity var(--ura-motion-base) var(--ura-ease-spring-soft);
-  animation: uraWebviewCutoutBloom var(--ura-motion-spring-duration) var(--ura-ease-spring-soft)
-    backwards;
-}
-
-@keyframes uraWebviewCutoutBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 .ura-webview2-surface-canvas {
   position: absolute;
   inset: 0;
@@ -673,10 +644,6 @@
   z-index: 0;
   background-color: var(--ura-bg-canvas);
   pointer-events: none;
-}
-
-.ura-webview2-surface-canvas[data-inset="true"] {
-  inset: auto;
 }
 
 .ura-popover-portal-layer {

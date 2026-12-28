@@ -1,0 +1,372 @@
+/* <ToggleGrid />. The resting fill and the lit one are layers, so a run can grow into its neighbours. */
+.ura-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ura-toggle-columns, 7), minmax(0, 36px));
+  row-gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-toggle-grid-item {
+  position: relative;
+  isolation: isolate;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-toggle-grid[data-tone="quiet"] .ura-toggle-grid-item {
+  height: 26px;
+}
+
+.ura-toggle-grid-item::before,
+.ura-toggle-grid-item::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    inset var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    border-radius var(--ura-motion-base) var(--ura-ease-expo-out),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover);
+}
+
+.ura-toggle-grid[data-tone="quiet"] .ura-toggle-grid-item:not([data-wide])::before {
+  background: transparent;
+}
+
+.ura-toggle-grid .ura-toggle-grid-item:hover::before {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-toggle-grid-item::after {
+  background: var(--ura-accent-solid);
+  opacity: 0;
+  scale: 0.6;
+}
+
+.ura-toggle-grid-item:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-toggle-grid-item[aria-pressed="true"]::after {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The overlap hides the seam that rounding leaves between two fills. */
+.ura-toggle-grid-item[data-join-start]::after {
+  left: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.ura-toggle-grid-item[data-join-end]::after {
+  right: -1px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.ura-toggle-grid-item:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-toggle-grid-item,
+  .ura-toggle-grid-item::before,
+  .ura-toggle-grid-item::after {
+    transition: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item,
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item::before,
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-toggle-grid-item::after {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-toggle-grid .ura-toggle-grid-item[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* <HeadlineField />, <StackedChoice />, <SpanBand /> and <QuickPicks />. */
+.ura-headline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-headline-label {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ura-headline-control {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2_5);
+  min-height: 56px;
+}
+
+/* Puts the words, not their hover fill, on the label's edge. */
+.ura-headline-control > .ura-stacked-choice:first-child {
+  margin-inline-start: calc(-1 * var(--ura-space-2));
+}
+
+.ura-stacked-choice {
+  display: grid;
+  justify-items: start;
+}
+
+.ura-stacked-choice-item {
+  position: relative;
+  height: 24px;
+  padding: 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 15px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-stacked-choice-item:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-stacked-choice-item:has(:checked) {
+  color: var(--ura-fg-primary);
+}
+
+.ura-stacked-choice-word {
+  display: grid;
+  font-weight: 500;
+  transform: scale(0.9);
+  transform-origin: 0 50%;
+  transition: transform var(--ura-spring-wheel-duration) var(--ura-spring-wheel);
+}
+
+:checked + .ura-stacked-choice-word {
+  font-weight: 600;
+  transform: none;
+}
+
+/* Unseen, and always bold: it keeps the width the same whichever word is chosen. */
+.ura-stacked-choice-word::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+  content: attr(data-word) / "";
+}
+
+.ura-stacked-choice-item:has(:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-stacked-choice-item:has(:disabled) {
+  background: transparent;
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+.ura-span-band {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(23px, 1fr);
+  place-items: center;
+  height: 26px;
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ura-span-band::before {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-subtle);
+  clip-path: inset(0 var(--ura-span-end) 0 var(--ura-span-start) round 13px);
+  transition: clip-path var(--ura-spring-wheel-duration) var(--ura-spring-wheel);
+  content: "";
+}
+
+.ura-span-band > span {
+  position: relative;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-span-band > span[data-lit] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ura-quick-picks[data-columns] {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--ura-quick-columns), minmax(66px, 1fr));
+}
+
+.ura-quick-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(
+    (100% - (var(--ura-quick-columns) - 1) * var(--ura-space-1)) /
+    var(--ura-quick-columns)
+  );
+  height: 26px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transform: translate(
+    calc(var(--ura-quick-column) * (100% + var(--ura-space-1))),
+    calc(var(--ura-quick-row) * (100% + var(--ura-space-1)))
+  );
+  transition:
+    transform var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    scale var(--ura-spring-popover-duration) var(--ura-spring-popover),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+  pointer-events: none;
+}
+
+.ura-quick-fill[data-off] {
+  opacity: 0;
+}
+
+.ura-quick-pick {
+  position: relative;
+  height: 28px;
+  padding: 0 var(--ura-space-2_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-quick-pick:active:not(:disabled) {
+  scale: 0.94;
+}
+
+.ura-quick-picks[data-columns] .ura-quick-pick {
+  height: 26px;
+  padding: 0 var(--ura-space-1_5);
+}
+
+.ura-quick-pick:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-quick-pick[aria-pressed="true"],
+.ura-quick-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+}
+
+.ura-quick-picks[data-tone="quiet"] .ura-quick-pick {
+  height: 24px;
+  font-size: 11.5px;
+}
+
+.ura-quick-picks[data-tone="quiet"] .ura-quick-pick[aria-pressed="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+}
+
+/* The moving fill lights it. */
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"],
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: transparent;
+}
+
+/* Its text turns dark as the fill arrives, not before. */
+.ura-quick-fill ~ .ura-quick-pick[aria-pressed="true"] {
+  transition-delay: 0s, 80ms, 0s;
+}
+
+.ura-quick-pick:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-quick-pick:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-stacked-choice-item,
+  .ura-stacked-choice-word,
+  .ura-quick-pick,
+  .ura-quick-fill,
+  .ura-span-band::before {
+    transition: none;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is(.ura-stacked-choice-word, .ura-quick-pick, .ura-quick-fill),
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-span-band::before {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-stacked-choice-item:has(:checked),
+  .ura-quick-pick[aria-pressed="true"],
+  .ura-span-band > span[data-lit] {
+    outline: 2px solid Highlight;
+  }
+}

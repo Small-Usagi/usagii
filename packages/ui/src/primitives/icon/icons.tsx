@@ -12,6 +12,7 @@ import {
   AiBrain03Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
+  AiSchedulingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
   AlertCircleIcon,
@@ -139,11 +140,13 @@ import {
   PanelLeftIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
+  PauseIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
   PenTool01Icon,
   PinIcon,
+  PlayIcon,
   Plug01Icon,
   PowerIcon,
   Pulse01Icon,
@@ -356,7 +359,7 @@ export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
-/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle), `RightSplitHost` (dock left). */
+/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle). */
 export const PanelLeft = makeIcon(PanelLeftIcon);
 /** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
 export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);
@@ -428,6 +431,7 @@ export const Type = makeIcon(TextFontIcon);
 export const TextWrap = makeIcon(TextWrapIcon);
 export const Video = makeIcon(Video01Icon);
 export const Volume2 = makeIcon(VolumeHighIcon);
+export const AiScheduling = makeIcon(AiSchedulingIcon);
 export const Workflow = makeIcon(WorkflowSquare01Icon);
 export const Wrench = makeIcon(Wrench01Icon);
 export const X = makeIcon(Cancel01Icon);
@@ -488,5 +492,9 @@ export const McpServer = makeIcon(McpServerIcon);
 export const BookOpen = makeIcon(BookOpen01Icon);
 /** @primitive Zsh @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Commands). */
 export const Zsh = makeIcon(ZshIcon);
+/** @primitive Pause @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AutomationsDrawer` (pause all). */
+export const Pause = makeIcon(PauseIcon);
+/** @primitive Play @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AutomationsDrawer` (run now). */
+export const Play = makeIcon(PlayIcon);
 /** @primitive InstallingUpdates @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (Settings: Updates & backups). */
 export const InstallingUpdates = makeIcon(InstallingUpdates02Icon);

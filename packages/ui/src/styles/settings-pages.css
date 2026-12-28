@@ -46,8 +46,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--ura-radius-row);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
   color: var(--ura-fg-secondary);
 }
 
@@ -85,8 +85,8 @@
   width: 24px;
   height: 24px;
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
   color: var(--ura-fg-primary);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
@@ -109,28 +109,7 @@
   max-width: 760px;
 }
 
-/* Allo's options under Interface font: inside the same group, set in a step so they read as that font's options.
-   Rows only draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
-.ura-set-allo-options {
-  /* Row padding + icon tile + row gap: the sub-options line up under the font's label. */
-  --sm-allo-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
-}
-
-.ura-set-allo-options .ura-prop-row {
-  padding-inline-start: var(--sm-allo-indent);
-}
-
-.ura-set-allo-options .ura-prop-row + .ura-prop-row::before {
-  left: var(--sm-allo-indent);
-}
-
-.ura-set-allo-options .ura-prop-row-label {
-  font-weight: 500;
-  color: var(--ura-fg-secondary);
-}
-
-.ura-set-allo-options .ura-prop-row:first-child::before,
-.ura-set-allo-options + .ura-prop-row::before,
+/* Rows only draw a divider against a row sibling, so what follows these blocks draws its own. */
 .ura-set-picker + .ura-prop-row::before,
 .ura-set-saved-block + .ura-prop-row::before {
   content: "";
@@ -141,10 +120,6 @@
   height: 1px;
   background: var(--ura-border-subtle);
   pointer-events: none;
-}
-
-.ura-set-allo-options .ura-prop-row:first-child::before {
-  left: var(--sm-allo-indent);
 }
 
 /* ---------- Keybindings ---------- */
@@ -390,7 +365,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   align-content: stretch;
   row-gap: 0;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   transition:
     background-color var(--ura-motion-base) var(--ura-ease-expo-out),
     border-color var(--ura-motion-base) var(--ura-ease-expo-out),
@@ -531,9 +506,9 @@
   box-sizing: border-box;
   height: var(--ura-action-card-tall-height);
   padding: var(--ura-space-4);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
 }
 
 .ura-set-skeleton-card .ura-set-skeleton-text {
@@ -792,14 +767,14 @@
 }
 
 .ura-set-model-card {
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
   transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
 .ura-set-model-card:is(:hover, [data-open="true"]) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-set-model-card .ura-model-card-row {
@@ -855,9 +830,9 @@
 
 .ura-set-switch-cell {
   padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1581,7 +1556,7 @@
 }
 
 .ura-set-volume {
-  width: 200px;
+  width: 248px;
 }
 
 /* Equal menus keep the play buttons in one line. */
@@ -1971,12 +1946,6 @@
   .ura-set-about-out {
     transition: none;
   }
-}
-
-.ura-set-command-prompt {
-  display: grid;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-3);
 }
 
 .ura-set-plugin-found {

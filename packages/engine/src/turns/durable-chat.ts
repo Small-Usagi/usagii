@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
+  type AutomationBridgeToolName,
   type AutoVerifyResultPayload,
   acceptsProvider,
   BROWSER_BRIDGE_TOOL_NAMES,
@@ -106,6 +107,7 @@ import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
 import type { ProjectOverridesService } from '../app/project-overrides';
 import type { SettingsTools } from '../app/settings-tools';
+import type { AutomationAgentPort } from '../automations/agent-service';
 import type { DiskBlobStore } from '../blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../cache/local-cache';
 import {
@@ -154,7 +156,6 @@ import { DbError } from '../db/errors';
 import {
   type AsyncHotkeySettingsStore,
   createWorkerHotkeySettingsStore,
-  type HotkeySettingsState,
 } from '../db/hotkey-settings-store';
 import { m0030TurnCheckpoints } from '../db/migrations/0030-turn-checkpoints';
 import { m0031CheckpointRewindProgress } from '../db/migrations/0031-checkpoint-rewind-progress';
@@ -166,11 +167,7 @@ import {
 import { createWorkerSubagentStore } from '../db/subagent-store';
 import type { ThreadOpsStore, ThreadProgressFacts } from '../db/thread-ops-store';
 import type { Receipt } from '../db/turn-store';
-import {
-  type AsyncUsageRailStore,
-  createWorkerUsageRailStore,
-  type UsageRailSettingsState,
-} from '../db/usage-rail-store';
+import { type AsyncUsageRailStore, createWorkerUsageRailStore } from '../db/usage-rail-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
@@ -224,6 +221,7 @@ import {
   RepoAgentImportError,
   scanRepoAgents,
 } from '../orchestrator/repo-agents';
+import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
 import {
   buildTurnMcpServersWithSubagentBridge,
@@ -295,8 +293,17 @@ import {
   createContextUsageRecorder,
 } from './context-events';
 import { DisplayController } from './display';
+import {
+  askGates,
+  checkToolCall,
+  type DurableChatLifecycle,
+  type GatedToolCall,
+  type ToolCallVerdict,
+} from './lifecycle';
+import { createMemoryHotkeySettingsStore, createMemoryUsageRailStore } from './memory-stores';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
+import { enrichLiveThreadList } from './thread-status';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
@@ -443,27 +450,6 @@ export class DurableChatError extends Error {
  * Best-effort lifecycle mirror (AHP arbitrator). Called synchronously; exceptions are swallowed
  * and never affect turn execution.
  */
-export interface DurableChatLifecycle {
-  onTurnStarted?(threadId: string, turnId: string): void;
-  /**
-   * Called after the canonical `finishTurn` (status and reason) is written, so the durable log
-   * always records why a turn ended before any mirror reports it.
-   */
-  onTurnFinished?(
-    threadId: string,
-    turnId: string,
-    status: 'completed' | 'stopped',
-    reason: 'completed' | 'requested' | 'interrupted' | 'adapter_failed',
-  ): void;
-  /** `title` is what the harness asks to do. */
-  onApprovalPending?(threadId: string, requestId: string, title: string): void;
-  onApprovalSettled?(threadId: string, requestId: string, decision: ApprovalDecision): void;
-  /** The agent asked the user something and waits for the answer. */
-  onQuestionPending?(threadId: string, question: string): void;
-  /** The project's checks failed after this turn and no automatic retry follows. */
-  onChecksFailed?(threadId: string, turnId: string): void;
-}
-
 export interface DurableChatOptions {
   readonly worker: SqliteWorkerClient;
   /**
@@ -1359,6 +1345,7 @@ export type DurableInboundMessage = Extract<
       | 'genui.bridge.call'
       | 'sidechat.bridge.call'
       | 'browser.bridge.call'
+      | 'automations.bridge.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1425,6 +1412,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'genui.bridge.call',
   'sidechat.bridge.call',
   'browser.bridge.call',
+  'automations.bridge.call',
   'mock_preview.server.get',
 ]);
 
@@ -1433,34 +1421,6 @@ function evictOldest(map: Map<string, unknown>, max: number): void {
   if (map.size <= max) return;
   const oldest = map.keys().next().value;
   if (oldest !== undefined) map.delete(oldest);
-}
-
-/** In-memory usage rail store for services constructed without a SQLite-backed worker (test doubles). */
-function createMemoryUsageRailStore(): AsyncUsageRailStore {
-  let state: UsageRailSettingsState | null = null;
-  return {
-    async getSettings() {
-      return state ?? { settings: { version: 1, order: [], hidden: [] }, isDefault: true };
-    },
-    async saveSettings(settings) {
-      state = { settings, isDefault: false };
-      return settings;
-    },
-  };
-}
-
-/** In-memory hotkey overrides store for services constructed without a SQLite-backed worker (test doubles). */
-function createMemoryHotkeySettingsStore(): AsyncHotkeySettingsStore {
-  let state: HotkeySettingsState | null = null;
-  return {
-    async getSettings() {
-      return state ?? { settings: { version: 1, overrides: {} }, isDefault: true };
-    },
-    async saveSettings(settings) {
-      state = { settings, isDefault: false };
-      return settings;
-    },
-  };
 }
 
 /**
@@ -1792,6 +1752,7 @@ export class DurableChatService implements ContextChatDelegate {
       readonly blockedRoles: readonly string[];
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
+      readonly automationTools?: readonly AutomationBridgeToolName[];
       readonly browser?: {
         readonly tools: ReadonlySet<BrowserBridgeToolName>;
         readonly signal: AbortSignal;
@@ -1809,6 +1770,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly defaultWorktreeRoot: string | undefined;
   /** Inline shell runs pending for the next prompt; attached in `main.ts` after construction. */
   private inlineShellPrompts: InlineShellPromptSource | undefined;
+  private automations: AutomationAgentPort | undefined;
   private readonly lastStaticPrefixes = new Map<string, string>();
   private readonly resolveContextRules: DurableChatOptions['resolveContextRules'];
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
@@ -1826,8 +1788,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly lifecycle: DurableChatLifecycle | undefined;
   private readonly lifecycleObservers = new Set<DurableChatLifecycle>();
   private readonly genUiCoordinator = new GenUiInteractionCoordinator({
-    onPending: (threadId, question) =>
-      this.notifyLifecycle((l) => l.onQuestionPending?.(threadId, question)),
+    onPending: (tid, q, bid) => this.notifyLifecycle((l) => l.onQuestionPending?.(tid, q, bid)),
+    onSettled: (tid, bid) => this.notifyLifecycle((l) => l.onQuestionSettled?.(tid, bid)),
   });
   private readonly genUiListeners = new Set<(msg: Message) => void>();
   private readonly turnGenUiMeta = new Map<
@@ -1986,6 +1948,8 @@ export class DurableChatService implements ContextChatDelegate {
       },
       onCompactionState: (threadId, state, manual, summaryMd) => {
         this.emitCompactionState(threadId, state, manual, summaryMd);
+        if (state === 'running' && !summaryMd)
+          this.notifyLifecycle((l) => l.onCompacting?.(threadId));
       },
       getWorktreeRoot: async (tid) => {
         const binding = await this.worker
@@ -2095,9 +2059,8 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Marks any open turns left behind by a prior crash as stopped/needsReview, then deletes side
-   * threads a quit or crash left behind (untouched for `SIDE_THREAD_SWEEP_AGE_MS`, so an engine
-   * restart under a live window never takes a side chat in use).
+   * Marks any open turns left behind by a prior crash as stopped/needsReview, then deletes old side
+   * threads (`SIDE_THREAD_SWEEP_AGE_MS`: a restart under a live window never takes one in use).
    */
   async recover(): Promise<number> {
     const recovered = await this.worker.turn<number>('recoverOpenTurns', this.principalId);
@@ -2105,6 +2068,7 @@ export class DurableChatService implements ContextChatDelegate {
       await this.worker.threadOp<number>('sweepSideThreads', {
         principalId: this.principalId,
         olderThan: Date.now() - SIDE_THREAD_SWEEP_AGE_MS,
+        automated: Date.now() - 7 * SIDE_THREAD_SWEEP_AGE_MS,
       });
     } catch (error) {
       // Cleanup only: a failed sweep leaves hidden side threads for the next start.
@@ -2117,6 +2081,10 @@ export class DurableChatService implements ContextChatDelegate {
   /** Lets `thread.send` put a thread's pending inline shell runs into the next user turn. */
   attachInlineShellPrompts(source: InlineShellPromptSource): void {
     this.inlineShellPrompts = source;
+  }
+
+  attachAutomations(automations: AutomationAgentPort): void {
+    this.automations = automations;
   }
 
   /**
@@ -2855,9 +2823,7 @@ export class DurableChatService implements ContextChatDelegate {
    * rewritten) and the prompt to send (rewritten text plus host-attributed context blocks).
    * A blocking or failing-required hook rejects the send with `prompt_blocked` (fail closed).
    */
-  private async applyPromptHooks(
-    prompt: string,
-  ): Promise<{ readonly persisted: string; readonly effective: string }> {
+  private async applyPromptHooks(prompt: string, threadId: string) {
     let outcome: Awaited<ReturnType<ExtensionHost['onBeforePrompt']>>;
     try {
       outcome = await this.extensionHost.onBeforePrompt({ text: prompt });
@@ -2866,6 +2832,8 @@ export class DurableChatService implements ContextChatDelegate {
       throw err;
     }
     if (outcome.blocked) throw new DurableChatError('prompt_blocked');
+    const refused = await askGates(this.lifecycleObservers, { at: 'before_prompt', threadId });
+    if (refused) throw new DurableChatError('prompt_blocked', refused);
     if (outcome.context.length === 0) return { persisted: outcome.text, effective: outcome.text };
     const blocks = outcome.context.map(
       (b) => `[Extension context: ${b.label} (${b.sourcePluginId ?? 'extension'})]\n${b.text}`,
@@ -2873,43 +2841,8 @@ export class DurableChatService implements ContextChatDelegate {
     return { persisted: outcome.text, effective: `${outcome.text}\n\n${blocks.join('\n\n')}` };
   }
 
-  /**
-   * Runs extension `tool.call` hooks for a tool about to execute. Returns the (possibly rewritten)
-   * arguments, or a block decision. A failing required hook blocks (fail closed).
-   */
-  private async applyToolCallHooks(input: {
-    readonly callId: string;
-    readonly name: string;
-    readonly arguments: Record<string, unknown>;
-  }): Promise<
-    | {
-        readonly blocked: false;
-        readonly arguments: Record<string, unknown>;
-        /** True when at least one hook replaced the arguments. */
-        readonly rewritten: boolean;
-      }
-    | { readonly blocked: true; readonly reason: string; readonly answer?: string }
-  > {
-    try {
-      const outcome = await this.extensionHost.onBeforeToolCall(input);
-      if (outcome.blocked) {
-        return {
-          blocked: true,
-          reason: outcome.reason ?? 'blocked by extension',
-          ...(outcome.answer !== undefined ? { answer: outcome.answer } : {}),
-        };
-      }
-      return {
-        blocked: false,
-        arguments: outcome.payload.arguments,
-        rewritten: outcome.applied.length > 0,
-      };
-    } catch (err) {
-      if (err instanceof ExtensionHookError) {
-        return { blocked: true, reason: `required extension "${err.pluginId}" failed` };
-      }
-      throw err;
-    }
+  private applyToolCallHooks(threadId: string, call: GatedToolCall): Promise<ToolCallVerdict> {
+    return checkToolCall(this.extensionHost, this.lifecycleObservers, threadId, call);
   }
 
   /** Exposes the per-thread mid-stream `'steer'` / `'queue'` buffer. */
@@ -5280,6 +5213,7 @@ export class DurableChatService implements ContextChatDelegate {
             title: msg.payload.title,
             body: msg.payload.title,
           });
+          this.notifyLifecycle((l) => l.onThreadCreated?.(res.threadId));
         }
         return {
           v: PROTOCOL_VERSION,
@@ -5385,7 +5319,8 @@ export class DurableChatService implements ContextChatDelegate {
         if (queueMode && this.isTurnActive(threadId)) {
           // Steer notes are injected straight into the running turn, so hooks run now. Queued
           // follow-ups run hooks when they are dispatched as a fresh `thread.send`.
-          if (queueMode === 'steer') preHooked = await this.applyPromptHooks(msg.payload.prompt);
+          if (queueMode === 'steer')
+            preHooked = await this.applyPromptHooks(msg.payload.prompt, threadId);
         }
         if (admittedTurn?.stopRequested) {
           // Stopped while this send was resolving: a stop clears everything buffered behind it.
@@ -5404,7 +5339,7 @@ export class DurableChatService implements ContextChatDelegate {
             queueMode === 'steer' && admittedTurn && active !== admittedTurn ? 'queue' : queueMode;
           const bufferedPrompt =
             bufferedMode === 'steer'
-              ? (preHooked ?? (await this.applyPromptHooks(msg.payload.prompt))).effective
+              ? (preHooked ?? (await this.applyPromptHooks(msg.payload.prompt, threadId))).effective
               : msg.payload.prompt;
           const buffered = this.enqueueMidStreamTurn({
             id: msg.id,
@@ -5448,7 +5383,7 @@ export class DurableChatService implements ContextChatDelegate {
           // The admitted rewrite is what the journal recorded, so that is what launches. The hooks
           // still run again for their current authorization decision: one that now blocks or fails
           // closed refuses the retry (the turn stays open and retained), never a stale allow.
-          const current = await this.applyPromptHooks(msg.payload.prompt);
+          const current = await this.applyPromptHooks(msg.payload.prompt, threadId);
           // Extension context was never part of the journaled text: send the current hooks'
           // context (or none) after the admitted text, never the context captured at admission.
           const currentContext = current.effective.slice(current.persisted.length);
@@ -5457,7 +5392,7 @@ export class DurableChatService implements ContextChatDelegate {
             effective: `${retainedForReplay.hooked.persisted}${currentContext}`,
           };
         } else {
-          hooked = await this.applyPromptHooks(msg.payload.prompt);
+          hooked = await this.applyPromptHooks(msg.payload.prompt, threadId);
         }
         const prompt = hooked.persisted;
         const prepared = await this.prepareTurnLaunch({
@@ -5708,7 +5643,7 @@ export class DurableChatService implements ContextChatDelegate {
         }
         const retryHarnessId = meta.route === 'acp' ? meta.harnessId : null;
         // Policy may have changed since the original send: hooks re-run on retry too.
-        const retryHooked = await this.applyPromptHooks(meta.prompt);
+        const retryHooked = await this.applyPromptHooks(meta.prompt, threadId);
         const retryControls: TurnControls = chosen
           ? {
               modelId: chosen.modelId ?? null,
@@ -6068,18 +6003,15 @@ export class DurableChatService implements ContextChatDelegate {
       case 'thread.list': {
         const list = await this.worker.threadOp<ReturnType<ThreadOpsStore['listThreads']>>(
           'listThreads',
-          {
-            principalId: this.principalId,
-            cursor: msg.payload.cursor,
-            limit: msg.payload.limit,
-          },
+          { principalId: this.principalId, cursor: msg.payload.cursor, limit: msg.payload.limit },
         );
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'thread.list.result',
-          payload: list,
-        };
+        const payload = enrichLiveThreadList(
+          list,
+          this.activeTurns,
+          this.dispatchApprovals,
+          this.genUiCoordinator,
+        );
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'thread.list.result', payload };
       }
 
       case 'thread.filter.set': {
@@ -7039,6 +6971,11 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'automations.bridge.call': {
+        const payload = await this.handleAutomationBridgeCall(msg.payload);
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'automations.bridge.result', payload };
+      }
+
       case 'subagent.dispatch': {
         const result = await this.handleSubagentDispatch(msg.payload);
         return {
@@ -7394,7 +7331,7 @@ export class DurableChatService implements ContextChatDelegate {
     if (!this.browserAgent || !browser?.tools.has(input.tool)) {
       return refuse('browser_tool_disabled', `${input.tool} is not available for this turn.`);
     }
-    const hooked = await this.applyToolCallHooks({
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId: `mcp-${randomUUID()}`,
       name: input.tool,
       arguments: input.arguments,
@@ -7413,6 +7350,25 @@ export class DurableChatService implements ContextChatDelegate {
       hooked.arguments,
       connectionSignal ? AbortSignal.any([browser.signal, connectionSignal]) : browser.signal,
     );
+  }
+
+  private async handleAutomationBridgeCall(input: {
+    readonly token: string;
+    readonly tool: AutomationBridgeToolName;
+    readonly arguments: Record<string, unknown>;
+  }): Promise<{ ok: boolean; text: string }> {
+    const session = this.subagentBridgeSessions.get(input.token);
+    if (!this.automations || !session?.automationTools?.includes(input.tool)) {
+      return { ok: false, text: `${input.tool} is not available for this turn.` };
+    }
+    const { threadId, turnId } = session;
+    const hooked = await this.applyToolCallHooks(threadId, {
+      callId: `mcp-${randomUUID()}`,
+      name: input.tool,
+      arguments: input.arguments,
+    });
+    if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
+    return this.automations.callTool({ threadId, turnId }, input.tool, hooked.arguments);
   }
 
   /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */
@@ -7489,6 +7445,7 @@ export class DurableChatService implements ContextChatDelegate {
           summary: 'send_side_chat requires both threadId and prompt.',
         };
       }
+      await this.automations?.inherit(session.threadId, input.threadId);
       const sendReply = await this.dispatch({
         v: PROTOCOL_VERSION,
         id: `scs-${randomUUID()}`,
@@ -7550,6 +7507,7 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
     const newThreadId = created.payload.threadId;
+    await this.automations?.inherit(session.threadId, newThreadId);
     if (session.worktreeRoot) {
       await this.worker
         .acpOp<WorktreeBinding>('setThreadWorktree', {
@@ -7653,7 +7611,7 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
     const callId = `mcp-${randomUUID()}`;
-    const hooked = await this.applyToolCallHooks({
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId,
       name: input.tool,
       arguments: input.arguments,
@@ -9265,6 +9223,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    readonly automationTools?: readonly AutomationBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9478,6 +9437,9 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
+    const automationTools = subagentGate
+      ? await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])
+      : undefined;
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
@@ -9511,7 +9473,7 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools } : {}),
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools, automationTools } : {}),
     };
   }
 
@@ -9800,6 +9762,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    readonly automationTools?: readonly AutomationBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9926,6 +9889,7 @@ export class DurableChatService implements ContextChatDelegate {
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
+        automationTools: input.automationTools ?? [],
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
@@ -9962,6 +9926,7 @@ export class DurableChatService implements ContextChatDelegate {
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
           ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
+          automationTools: input.automationTools ?? [],
           ...(browserTools.length > 0
             ? { browser: { tools: new Set(browserTools), signal: turnAbort.signal } }
             : {}),
@@ -9982,7 +9947,7 @@ export class DurableChatService implements ContextChatDelegate {
           policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
             .decision === 'deny' ||
           (
-            await this.applyToolCallHooks({
+            await this.applyToolCallHooks(input.threadId, {
               callId: `mcp-${randomUUID()}`,
               name: toolKey,
               arguments: args,
@@ -10088,7 +10053,7 @@ export class DurableChatService implements ContextChatDelegate {
       const interceptToolCall: NonNullable<AcpAdapterOptions['interceptToolCall']> = async (
         call,
       ) => {
-        const { blocked } = await this.applyToolCallHooks(call);
+        const { blocked } = await this.applyToolCallHooks(input.threadId, call);
         return { blocked };
       };
       // Runs once the receiving session is known. The journaled prompt keeps the full attachments.
@@ -10285,7 +10250,8 @@ export class DurableChatService implements ContextChatDelegate {
       turnAbort.abort();
       active.verifyAbort.abort();
     }
-    this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId));
+    const harnessId = input.launch?.manifest.harnessId;
+    this.notifyLifecycle((l) => l.onTurnStarted?.(input.threadId, input.turnId, harnessId));
 
     let flushSeq = 0;
     const queueFlush = (): Promise<void> => {
@@ -10777,7 +10743,7 @@ export class DurableChatService implements ContextChatDelegate {
                     } catch {
                       // Malformed arguments are left for the bridge to reject.
                     }
-                    const hooked = await this.applyToolCallHooks({
+                    const hooked = await this.applyToolCallHooks(input.threadId, {
                       callId,
                       name: toolName,
                       arguments: parsedArgs,
@@ -10869,6 +10835,8 @@ export class DurableChatService implements ContextChatDelegate {
           if (this.pendingAgentTitles.has(input.threadId)) {
             void this.forwardTitleToAgent(input.threadId, adapter);
           }
+          if (ev.kind === 'tool_call' || ev.kind === 'tool_call_update')
+            this.notifyLifecycle((l) => l.onToolActivity?.(input.threadId, ev));
           if (ev.kind === 'text' && ev.text.length > 0) {
             thinkSplitter.push(ev.text);
           } else if (ev.kind === 'thought' && ev.text.length > 0) {
@@ -11324,6 +11292,9 @@ export class DurableChatService implements ContextChatDelegate {
             .catch(() => undefined);
         }
 
+        if (endStatus === 'completed') {
+          await askGates(this.lifecycleObservers, { at: 'turn_stop', threadId: input.threadId });
+        }
         active.finished = true;
         const settleTeardown =
           adapterTeardown && verifierTeardown
@@ -11401,18 +11372,4 @@ export class DurableChatService implements ContextChatDelegate {
       }
     })();
   }
-}
-
-/**
- * Formats a pinned Side chat quote as the `> `-quoted block a first prompt starts with. Mirrors
- * `formatAnchoredPassageQuote` in `packages/ui/src/lib/passage-anchor.ts`, so the Side chat pane strips
- * the block from the first turn and shows only the prompt under the quote card.
- */
-function formatSideChatQuoteBlock(quote: string): string {
-  const lines = quote
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => `> ${line}`)
-    .join('\n');
-  return `${lines}\n\n`;
 }

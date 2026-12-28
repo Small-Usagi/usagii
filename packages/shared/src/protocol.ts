@@ -8,6 +8,11 @@ import {
   themeScanEntrySchema,
   themeSnapshotSchema,
 } from './appearance';
+import {
+  AUTOMATION_BRIDGE_MESSAGE_TYPES,
+  automationBridgeMessageSchema,
+  automationProposalAgentEventSchema,
+} from './automation-proposals';
 import { BROWSER_CONTROL_MESSAGE_TYPES, browserControlMessageSchema } from './browser-control';
 import { ContextTokenBreakdownSchema, ContextUsageSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
@@ -31,7 +36,6 @@ import { M4_MESSAGE_TYPES, m4MessageSchema } from './m4-protocol';
 import { M6_MESSAGE_TYPES, m6MessageSchema } from './m6-protocol';
 import { M7_MESSAGE_TYPES, m7MessageSchema } from './m7-protocol';
 import { M8_MESSAGE_TYPES, m8MessageSchema } from './m8-protocol';
-import { M9_MESSAGE_TYPES, m9MessageSchema } from './m9-protocol';
 import { M10_MESSAGE_TYPES, m10MessageSchema } from './m10-protocol';
 import {
   APPROVAL_MODES,
@@ -181,7 +185,6 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...m6MessageSchema.options,
   ...m7MessageSchema.options,
   ...m8MessageSchema.options,
-  ...m9MessageSchema.options,
   ...m10MessageSchema.options,
   ...browserTabsMessageSchema.options,
   ...contextMessageSchema.options,
@@ -193,6 +196,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...scriptMessageSchema.options,
   ...devServerMessageSchema.options,
   ...browserControlMessageSchema.options,
+  ...automationBridgeMessageSchema.options,
   ...appMessageSchema.options,
 ]);
 
@@ -228,7 +232,6 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...M6_MESSAGE_TYPES,
   ...M7_MESSAGE_TYPES,
   ...M8_MESSAGE_TYPES,
-  ...M9_MESSAGE_TYPES,
   ...M10_MESSAGE_TYPES,
   ...BROWSER_TABS_MESSAGE_TYPES,
   ...CONTEXT_MESSAGE_TYPES,
@@ -240,6 +243,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SCRIPT_MESSAGE_TYPES,
   ...DEVSERVER_MESSAGE_TYPES,
   ...BROWSER_CONTROL_MESSAGE_TYPES,
+  ...AUTOMATION_BRIDGE_MESSAGE_TYPES,
   ...APP_MESSAGE_TYPES,
 ];
 
@@ -475,6 +479,7 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   DevServerDetectedAgentEventSchema,
   DevServerReadyAgentEventSchema,
   DevServerStoppedAgentEventSchema,
+  automationProposalAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

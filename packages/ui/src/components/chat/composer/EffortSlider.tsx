@@ -35,7 +35,7 @@ export function knownDefault(
     : undefined;
 }
 
-/** The level the slider shows: the pick, else the known default, else none (the Auto pill). */
+/** The level the slider shows: the pick, else the known default, else none. */
 export function shownLevel(props: EffortSliderProps): EffortLevelId | undefined {
   const levels = sliderLevels(props.levels);
   if (isLevelId(props.value) && levels.includes(props.value)) return props.value;
@@ -45,8 +45,8 @@ export function shownLevel(props: EffortSliderProps): EffortLevelId | undefined 
 /**
  * Composer reasoning-effort slider backed by the generic `<DetentSlider />` primitive.
  * - With a known default and nothing picked, the thumb rests on the default stop.
- * - With no known default and nothing picked, the track holds a full-width "Auto · slide to pick"
- *   pill in place of the thumb; any click, drag or arrow key picks a level.
+ * - With no known default and nothing picked, the bar shows only its stops: Default is not a level,
+ *   so it never gets a stop. Any click, drag or arrow key picks a level.
  * - Picking the known default clears the override, since the harness uses that level anyway.
  */
 export function EffortSlider(props: EffortSliderProps): JSX.Element {
@@ -74,7 +74,6 @@ export function EffortSlider(props: EffortSliderProps): JSX.Element {
       {...(shown() === undefined
         ? {
             unsetLabel: t('chat.composer.effort.level.default'),
-            unsetHint: t('chat.composer.effort.autoHint'),
           }
         : {})}
       onChange={pick}

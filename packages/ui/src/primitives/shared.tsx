@@ -807,7 +807,7 @@ export function GlobalToastStack(): JSX.Element {
       ref={flipRef}
       data-toast-stack="true"
       aria-live="polite"
-      class="ura-toast-stack fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"
+      class="ura-toast-stack absolute bottom-4 right-4 z-60 flex flex-col gap-2 pointer-events-none"
     >
       <For each={globalToasts()}>
         {(toast) => {

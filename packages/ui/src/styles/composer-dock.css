@@ -84,6 +84,15 @@
   background-color: color-mix(in srgb, var(--ura-safety-warning-fg) 24%, transparent);
 }
 
+/* Boxed alerts in dark mode keep the message neutral; the icon and the action keep the error colour. */
+[data-mode="dark"] .ura-inline-alert[data-tone="error"]:not(.ura-inline-alert-docked) {
+  color: var(--ura-fg-primary);
+}
+
+[data-mode="dark"] .ura-inline-alert[data-tone="error"]:not(.ura-inline-alert-docked) > svg {
+  color: var(--ura-safety-error-fg);
+}
+
 /* <ComposerPlanDock />: the plan, docked as a tab on the composer's top edge. Collapsed it is one header row naming
    the step in progress; open it lists the steps and, when the plan waits on the person, Approve / Adjust / Decline.
    Its corner is the shell's corner less the inset, so the two curves run parallel. */
@@ -373,7 +382,7 @@
 
 .ura-switch-pill-action:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   color: var(--ura-fg-primary);
 }
 

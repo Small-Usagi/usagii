@@ -1,5 +1,6 @@
 /* Ordered manifest: later files win at equal specificity, so the @import order is the cascade.
-   Put a new rule in the partial that owns its area; keep a reduced-motion override after the rule it changes. */
+   Put a new rule in the partial that owns its area; keep a reduced-motion override after the rule it changes.
+   At most 64 @imports: @shadcn/lint stops reading there and reports the classes of later files as unknown. */
 @layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -12,8 +13,8 @@
 @import "./markdown.css";
 @import "./shell.css";
 @import "./chat-transcript.css";
+@import "./prompt-navigator.css";
 @import "./chat-bubble.css";
-@import "./composer-typing.css";
 @import "./composer-dock.css";
 @import "./composer-controls.css";
 @import "./composer-narrow.css";
@@ -21,6 +22,7 @@
 @import "./effort-default.css";
 @import "./activity-indicators.css";
 @import "./sidebar.css";
+@import "./session-status.css";
 @import "./sidebar-search.css";
 @import "./tool-activity.css";
 @import "./context-menus.css";
@@ -32,6 +34,7 @@
 @import "./layout-hosts.css";
 @import "./pane-launcher.css";
 @import "./settings-layout.css";
+@import "./number-stepper.css";
 @import "./settings-sections.css";
 @import "./selection-cards.css";
 @import "./terminal.css";
@@ -41,8 +44,15 @@
 @import "./sidechat.css";
 @import "./usage-meter.css";
 @import "./composer-triggers.css";
+@import "./hold-button.css";
 @import "./subagent-settings.css";
 @import "./form-widgets.css";
+@import "./schedule-fields.css";
+@import "./choice-fields.css";
+@import "./pick-row.css";
+@import "./time-field.css";
+@import "./date-field.css";
+@import "./time-ruler.css";
 @import "./genui-cards.css";
 @import "./attachments.css";
 @import "./file-explorer.css";
@@ -51,3 +61,8 @@
 @import "./genui-canvas.css";
 @import "./workspace-overlays.css";
 @import "./markdown-editor.css";
+@import "./automations.css";
+@import "./automation-builder.css";
+@import "./automation-when.css";
+@import "./automation-advanced.css";
+@import "./automation-builder-foot.css";

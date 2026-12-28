@@ -25,6 +25,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
     <li
       data-flip-item
       data-draft="true"
+      data-two-line="true"
       data-three-line={props.project ? 'true' : undefined}
       class={cn('ura-thread-row ura-thread-draft-row', { 'is-selected': props.selected })}
     >
@@ -46,12 +47,14 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
           >
             <span class="truncate">{props.title}</span>
           </span>
-          {/* By date rows keep a third line, so every row there is the same height. */}
-          <Show when={props.project}>
-            <span class="ura-thread-row-meta" aria-hidden="true">
-              {' '}
-            </span>
-          </Show>
+          {/* Every row has a line under its name: a draft says it isn't sent yet (the pencil names it). */}
+          <span
+            class="ura-thread-row-meta ura-thread-row-preview"
+            data-empty="true"
+            aria-hidden="true"
+          >
+            <span class="ura-thread-row-preview-text">{t('chat.threads.draftNotSent')}</span>
+          </span>
         </span>{' '}
         <span
           class="ura-thread-draft-mark"

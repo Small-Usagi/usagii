@@ -46,6 +46,7 @@ export const pluginsText = {
     'plugins.error.network': "Couldn't reach that address. Check it and try again.",
     'plugins.error.lookup_expired': 'Look it up again, then install.',
     'plugins.error.open_folder': "Couldn't open the folder. Try again.",
+    'plugins.error.list': "Couldn't load your plugins.",
     'plugins.error.failed': "Couldn't do that. Try again.",
   },
   ja: {
@@ -96,6 +97,7 @@ export const pluginsText = {
     'plugins.error.network': 'そのアドレスに接続できませんでした。確認してもう一度試してください。',
     'plugins.error.lookup_expired': 'もう一度調べてからインストールしてください。',
     'plugins.error.open_folder': 'フォルダーを開けませんでした。もう一度試してください。',
+    'plugins.error.list': 'プラグインを読み込めませんでした。',
     'plugins.error.failed': '実行できませんでした。もう一度試してください。',
   },
   'zh-Hans': {
@@ -144,6 +146,7 @@ export const pluginsText = {
     'plugins.error.network': '无法连接该地址。请检查后再试。',
     'plugins.error.lookup_expired': '请重新查找，然后安装。',
     'plugins.error.open_folder': '无法打开文件夹。请再试一次。',
+    'plugins.error.list': '无法加载插件。',
     'plugins.error.failed': '无法完成。请再试一次。',
   },
   'zh-Hant': {
@@ -192,6 +195,7 @@ export const pluginsText = {
     'plugins.error.network': '無法連線到該位址。請檢查後再試。',
     'plugins.error.lookup_expired': '請重新尋找，然後安裝。',
     'plugins.error.open_folder': '無法開啟資料夾。請再試一次。',
+    'plugins.error.list': '無法載入外掛程式。',
     'plugins.error.failed': '無法完成。請再試一次。',
   },
 } as const;

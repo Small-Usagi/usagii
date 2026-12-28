@@ -1,7 +1,6 @@
 import { compatibilityOf, DEFAULT_CONTEXT_SETTINGS } from '@usagii/shared';
 import type { AppearanceSessionIpc } from './appearance-session';
 import type {
-  AutomationSessionIpc,
   ChatSessionIpc,
   ContextSessionIpc,
   ExtensibilitySessionIpc,
@@ -36,14 +35,6 @@ export type ShellIpcInput =
       ProviderSessionIpc &
       ParallelSessionIpc &
       ExtensibilitySessionIpc &
-      AutomationSessionIpc)
-  | (AppearanceSessionIpc &
-      ChatSessionIpc &
-      WorkspaceSessionIpc &
-      ProviderSessionIpc &
-      ParallelSessionIpc &
-      ExtensibilitySessionIpc &
-      AutomationSessionIpc &
       QualificationSessionIpc)
   | (AppearanceSessionIpc &
       ChatSessionIpc &
@@ -51,7 +42,6 @@ export type ShellIpcInput =
       ProviderSessionIpc &
       ParallelSessionIpc &
       ExtensibilitySessionIpc &
-      AutomationSessionIpc &
       QualificationSessionIpc &
       ContextSessionIpc)
   | (AppearanceSessionIpc &
@@ -60,7 +50,6 @@ export type ShellIpcInput =
       ProviderSessionIpc &
       ParallelSessionIpc &
       ExtensibilitySessionIpc &
-      AutomationSessionIpc &
       QualificationSessionIpc &
       ContextSessionIpc &
       OptionalToolsSessionIpc);
@@ -72,7 +61,6 @@ export interface ResolvableShellIpcProps {
   readonly workspaceIpc?: WorkspaceSessionIpc;
   readonly providerIpc?: ProviderSessionIpc;
   readonly parallelIpc?: ParallelSessionIpc;
-  readonly automationIpc?: AutomationSessionIpc;
   readonly qualificationIpc?: QualificationSessionIpc;
   readonly contextIpc?: ContextSessionIpc;
   readonly optionalToolsIpc?: OptionalToolsSessionIpc;
@@ -760,114 +748,6 @@ export function createNoopExtensibilityIpc(): ExtensibilitySessionIpc {
       return { plugin: null, block: null, allowed: false, blocker: 'plugin_revoked' };
     },
   };
-}
-
-export function createNoopAutomationIpc(): AutomationSessionIpc {
-  return {
-    async listAutomation() {
-      return {
-        pairedClients: [],
-        workerLeases: [],
-        workflows: [],
-        workflowRuns: [],
-        schedules: [],
-        occurrences: [],
-        bridgeBindings: [],
-        bridgeEvents: [],
-      };
-    },
-    async pairClient() {
-      return { client: null, allowed: false, blocker: 'local_confirmation_required' };
-    },
-    async revokeClient() {
-      return { client: null, allowed: false, blocker: 'client_not_found' };
-    },
-    async sendPairedCommand(input) {
-      return {
-        clientId: input.clientId,
-        allowed: false,
-        cursor: input.cursor,
-        blocker: 'client_revoked_or_unknown',
-      };
-    },
-    async createWorkerLease(input) {
-      return {
-        lease: {
-          leaseId: input.leaseId,
-          workerId: input.workerId,
-          jobId: input.jobId,
-          epoch: input.epoch,
-          baseOid: input.baseOid,
-          patchDigest: input.patchDigest,
-          artifactManifestDigest: input.artifactManifestDigest,
-          localAuthForwarded: false,
-          status: 'leased',
-          diffPreview: null,
-          blocker: null,
-          expiresAt: input.ttlMs,
-          updatedAt: 0,
-        },
-        allowed: true,
-        blocker: null,
-      };
-    },
-    async reconcileWorkerLease() {
-      return { lease: null, allowed: false, blocker: 'lease_not_found' };
-    },
-    async upsertWorkflow(input) {
-      return {
-        workflow: { ...input, steps: [...input.steps], updatedAt: 0 },
-        run: null,
-        allowed: true,
-        blocker: null,
-      };
-    },
-    async startWorkflowRun() {
-      return {
-        workflow: null,
-        run: null,
-        allowed: false,
-        blocker: 'workflow_not_found_or_inactive',
-      };
-    },
-    async upsertSchedule(input) {
-      return {
-        schedule: { ...input, lastEvaluatedAt: null, updatedAt: 0 },
-        occurrences: [],
-        allowed: true,
-        blocker: null,
-      };
-    },
-    async evaluateSchedules() {
-      return { schedule: null, occurrences: [], allowed: true, blocker: null };
-    },
-    async upsertBridgeBinding(input) {
-      return {
-        binding: { ...input, allowedCommands: [...input.allowedCommands], updatedAt: 0 },
-        event: null,
-        allowed: true,
-        blocker: null,
-      };
-    },
-    async dispatchBridgeCommand() {
-      return {
-        binding: null,
-        event: null,
-        allowed: false,
-        blocker: 'unverified_or_inactive_binding',
-      };
-    },
-  };
-}
-
-export function resolveAutomationIpc(props: ResolvableShellIpcProps): AutomationSessionIpc {
-  if (props.automationIpc) {
-    return props.automationIpc;
-  }
-  if ('listAutomation' in props.ipc && 'pairClient' in props.ipc) {
-    return props.ipc;
-  }
-  return createNoopAutomationIpc();
 }
 
 export function createNoopQualificationIpc(): QualificationSessionIpc {

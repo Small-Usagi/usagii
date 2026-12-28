@@ -101,6 +101,7 @@ export {
   newAgent,
   startAgent,
 } from './app/agents';
+export { type AutomationList, MAX_AUTOMATIONS } from './app/automations';
 export * from './app/background';
 export {
   BACKUP_REASONS,
@@ -287,6 +288,14 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './automation-proposals';
+export {
+  AUTOMATION_SCHEDULE_ERRORS,
+  checkSchedule,
+  compileScheduleToCron,
+  nextRunsOf,
+} from './automation-schedule';
+export * from './automations';
 export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
@@ -556,45 +565,6 @@ export {
   vaultHandleStatusSchema,
 } from './m8-protocol';
 export {
-  type BridgeBindingRecord,
-  type BridgeEventRecord,
-  type BridgePlatform,
-  bridgeBindingRecordSchema,
-  bridgeEventRecordSchema,
-  bridgePlatformSchema,
-  type DstPolicy,
-  dstPolicySchema,
-  M9_MESSAGE_TYPES,
-  type M9Message,
-  m9MessageSchema,
-  type PairedClientMode,
-  type PairedClientPlatform,
-  type PairedClientRecord,
-  pairedClientModeSchema,
-  pairedClientPlatformSchema,
-  pairedClientRecordSchema,
-  type RemoteWorkerLeaseRecord,
-  type RemoteWorkerLeaseStatus,
-  remoteWorkerLeaseRecordSchema,
-  remoteWorkerLeaseStatusSchema,
-  type ScheduleKind,
-  type ScheduleOccurrenceRecord,
-  type ScheduleOccurrenceStatus,
-  type ScheduleRecord,
-  scheduleKindSchema,
-  scheduleOccurrenceRecordSchema,
-  scheduleOccurrenceStatusSchema,
-  scheduleRecordSchema,
-  type WorkflowRecord,
-  type WorkflowRunRecord,
-  type WorkflowRunStatus,
-  type WorkflowStepSpec,
-  workflowRecordSchema,
-  workflowRunRecordSchema,
-  workflowRunStatusSchema,
-  workflowStepSpecSchema,
-} from './m9-protocol';
-export {
   type BackupRecord,
   type BenchmarkReport,
   backupRecordSchema,
@@ -837,6 +807,7 @@ export {
   type ThemeColorMap,
   type ThemeSlotKind,
 } from './theme-tokens';
+export * from './thread-status';
 export {
   type BrowserAutomationDriverKind,
   type BrowserRouteMockSpec,
@@ -900,12 +871,10 @@ export {
   type ThreadDiffStats,
   type ThreadFilter,
   type ThreadListItem,
-  type ThreadReviewStatus,
   type ToolOutputRef,
   threadDiffStatsSchema,
   threadFilterSchema,
   threadListItemSchema,
-  threadReviewStatusSchema,
   toolOutputRefSchema,
 } from './turn-protocol';
 export {

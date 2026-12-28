@@ -116,7 +116,7 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
         )}
       </Show>
 
-      <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
+      <section class="p-4 rounded-panel border border-solid border-edge-container bg-bg-card flex flex-col gap-3">
         <div class="flex flex-col gap-1">
           <span class="text-body font-heading text-fg-primary">
             {t('context.switchMode.label')}
@@ -155,7 +155,7 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
         </div>
       </section>
 
-      <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
+      <section class="p-4 rounded-panel border border-solid border-edge-container bg-bg-card flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
           <div class="flex flex-col gap-1">
             <span class="text-body font-heading text-fg-primary">
@@ -209,7 +209,7 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
         </div>
       </section>
 
-      <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
+      <section class="p-4 rounded-panel border border-solid border-edge-container bg-bg-card flex flex-col gap-3">
         <div class="flex flex-col gap-1">
           <span class="text-body font-heading text-fg-primary">
             {t('context.outputFilters.heading')}
@@ -236,7 +236,7 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
         />
       </section>
 
-      <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
+      <section class="p-4 rounded-panel border border-solid border-edge-container bg-bg-card flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-col gap-1">
             <span class="text-body font-heading text-fg-primary">{t('context.cache.heading')}</span>

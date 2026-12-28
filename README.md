@@ -5,7 +5,8 @@
     <img src="docs/assets/usagii-logo-light.svg" width="320" alt="Usagii" />
   </picture>
 
-  <p><strong>One fast, durable desktop workspace for all your coding agents — built natively for Windows + WSL2.</strong></p>
+  <p><strong>One fast desktop workspace for all your coding agents.</strong></p>
+  <p>Switch agents mid-thread without losing context or burning through your quota.</p>
 
   <p>
     <a href="docs/GETTING_STARTED.md">Getting Started</a> ·
@@ -17,70 +18,129 @@
 
 ---
 
-> **Status:** Pre-1.0 active development (Windows 10/11 + WSL2).
+> **Status:** Pre-1.0 active development (Windows 10/11 + WSL2 today; macOS and Linux planned).
 
-## Why Usagii?
+Hitting a rate limit mid-refactor shouldn't mean opening a new chat and re-explaining your entire codebase. Neither should asking a second model to review a diff, running background automations, or keeping work and personal accounts separate.
 
-[T3 Code](https://github.com/pingdotgg/t3code) and [Orca](https://github.com/stablyai/orca) are great open-source Electron workspaces. **Usagii** is a native **Tauri 2 + SolidJS 2 + Bun** desktop app built around cache-aware mid-thread switching, universal cross-harness hooks, and isolated workspace profiles.
-
-| Capability | T3 Code | Orca | **Usagii** |
-| :--- | :---: | :---: | :--- |
-| **Desktop Runtime** | Electron + Web | Electron | **Tauri 2 + SolidJS + Bun** |
-| **Mid-Thread Switching** | Budgeted transcript handoff | Separate worktree / bot | **Lean Switch (80–93% smaller) & Full Replay** |
-| **Prompt-Cache Governance** | Delegated to CLI | Delegated to CLI | **20 provider TTL policies + 16 KiB blob offload** |
-| **Universal Hooks** | Per-harness native | Per-harness native | **Enforced across every harness** |
-| **Workspace Profiles** | No | No | **Isolated logins, keys, cookies & usage** |
-| **Chat Import** | Claude Code & Codex | No | **8 coding harnesses** |
-| **Local & Custom Models** | Frontier-focused | Primarily CLI agents | **Ollama, LM Studio & custom endpoints** |
-
-### Key Highlights
-
-- **Mid-Thread Switching Without Token Bloat:** Switch between Claude Code, Codex, Gemini, OpenCode, or local models mid-conversation. **Lean Switch** compacts the handoff by 80–93% with a cache-stable prefix while keeping tool outcomes and pinned plans — or use **Full Replay** when you want everything.
-- **Universal Hooks Across Every Harness:** Import hooks and agents from `.usagii`, `.claude`, `.cursor`, `.gemini`, and `.opencode`, and enforce `onBeforeToolCall`, `onFileMutated`, and `onTurnCompleted` consistently across **every** CLI — even ones without native hook support.
-- **Isolated Workspace Profiles:** Keep work, client, and personal setups strictly separated. CLI logins, API keys, MCP secrets, browser cookies, and usage ledgers stay profile-only, while projects and settings can be per-profile or global.
-- **Day-One Migration:** Import past chats from **8 coding harnesses** automatically filed under their projects, and edit `AGENTS.md`, skills, commands, and subagents with built-in Markdown editors.
-- **Safe Auth & Warm Caches:** Consumer plans stay strictly inside your official vendor CLI binaries (zero cookie/OAuth scraping); direct API keys live in **Windows Credential Manager**. Per-provider cache governance keeps prompt caches warm across long sessions.
-- **Built for Windows + WSL2:** Steer or queue follow-ups mid-stream, `/rewind` file checkpoints, one-click clipboard error attachment, **"Where you left off"** recaps, live browser preview with agent takeover, Git diffs/worktrees, and multi-shell terminals (`pwsh`, `cmd`, `gitbash`, `wsl`).
+**Usagii** runs the official coding CLIs you already use inside one lightweight, local-first desktop app.
 
 ---
 
-## Ecosystem Coverage
+## Where Other Agent Tools Break Down
 
-| Capability | Coverage | Details |
-| :--- | :---: | :--- |
-| **Built-in CLI Harness Manifests** | **43** | **41** certified official routes + unlimited custom ACP binaries (`custom:<id>`) |
-| **Native Chat History Importers** | **8** | Claude Code, Codex, OpenCode, Antigravity, Copilot CLI, DeepSeek, CodeBuddy, Pi |
-| **Prompt-Cache Policies** | **20** | Per-provider TTL & pruning governance across cloud and local endpoints |
+Most AI coding tools solve chat well enough, then fall apart once you work across long sessions or multiple providers:
+
+| Pain Point | Typical Agent Tools | **Usagii** |
+| :--- | :--- | :--- |
+| **Switching agents mid-thread** | Start a blank chat, or dump 50k+ raw tokens and spike your bill | **15.6 KB `Summary` snapshot in 5.9 ms** with just-in-time recall |
+| **Long-session quota drain** | Re-send full files, flood logs, and drift prompt prefixes | **Delta file reads, passing-log collapse, and 20 cache policies** |
+| **Multi-CLI setup & safety** | Re-configure hooks per CLI; mix work & personal logins; scrape cookies | **One universal hook system, isolated profiles, zero OAuth scraping** |
+| **Stopping runaway loops** | Wait seconds for child processes to unwind or leave orphans | **20.3 ms p95 abort** across active runs and subagents |
 
 ---
 
-## Benchmarks
+## Switch Agents Mid-Thread Without Context Loss
 
-All numbers below are real, reproducible measurements taken directly from Usagii's engine (`packages/engine/src/acp/handoff.ts`, `packages/engine/src/m10/benchmark.ts`, and `scripts/perf-check.ts`).
-
-### Lean Switch Handoff Size & Compile Speed
-
-Switching harnesses on a 200-turn session shrinks a **228.5 KB** raw journal down to **15.6 KB** (**93.2% smaller**) in **5.9 ms**:
+Usagii keeps your full conversation locally in SQLite and hands off **only what the new agent needs right now**, then lets it pull older details on demand.
 
 <p align="center">
-  <img src="docs/assets/bench-lean-switch.svg" alt="Lean Switch vs. Raw Session Journal benchmark chart" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-flow-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/handoff-flow-light.svg" />
+    <img src="docs/assets/handoff-flow-light.svg" alt="Mid-thread handoff flow: Claude Code to Codex via 15.6 KB Summary snapshot in 5.9 ms, just-in-time local recall in 17 microseconds, and diff-only return to Claude Code" width="100%" />
+  </picture>
 </p>
 
-### Local Search, Binary IPC & Multi-Agent Streaming
+You can flip between two handoff modes right from the composer:
 
-Sub-millisecond multilingual SQLite FTS5 search across 25,000 docs, **78× faster** binary preview transfers vs. JSON byte arrays, and **3.95M tokens/sec** coalesced multi-agent streaming:
+| Mode | What gets sent on switch | When to use it |
+| :--- | :--- | :--- |
+| **`Summary`** *(default)* | A compact snapshot (capped around 16 KB) of your goal, plan, touched code, live diff, and recent turns. | Everyday switching, rate-limit handoffs, and keeping token usage low. |
+| **`Full history`** | Verbatim messages up to the target model's context window. | Deep audits where exact wording from dozens of turns ago matters. |
+
+**Why `Summary` keeps almost zero context loss:**
+* **Zero tokens spent summarizing:** Usagii builds the snapshot locally in milliseconds from your session history and live Git state. It works even when the previous model is completely out of quota.
+* **Just-in-time context:** Instead of stuffing 200 KB of stale file reads and terminal logs into Turn 1, the new agent gets file pointers and code structure upfront, then fetches earlier messages or full files only when it actually needs them.
+* **Nothing is ever thrown away:** Your full verbatim history stays intact on disk, and switching between models on the *same* provider adds zero handoff overhead so server-side prompt caches stay warm.
 
 <p align="center">
-  <img src="docs/assets/bench-engine-throughput.svg" alt="Local Engine Performance Benchmarks chart" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-lean-switch-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-lean-switch-light.svg" />
+    <img src="docs/assets/bench-lean-switch-light.svg" alt="Summary handoff vs. full history payload size across 10 to 200 turns" width="100%" />
+  </picture>
 </p>
 
-Reproduce locally with `bun run scripts/perf-check.ts`.
+---
+
+## Where Your Tokens Actually Get Saved
+
+Every optimization below runs locally before a prompt ever leaves your machine:
+
+| Scenario | Without Usagii | With Usagii | Impact |
+| :--- | :--- | :--- | :--- |
+| **Mid-thread switch (200 turns)** | 228.5 KB raw replay | **15.6 KB** `Summary` snapshot (`5.9 ms`, 0 LLM calls) | **93.2% smaller** |
+| **Re-reading an unchanged file** | Full file sent again | Short receipt (`~15 tokens`) | **~98% smaller** |
+| **Re-reading a modified file** | Full file sent again | Unified diff only (when smaller than full file) | **Up to 65%+ smaller** |
+| **Passing test / build output** | Hundreds of lines of stdout | 1-line summary (failures stay 100% verbatim) | **Zero log bloat** |
+| **Large tool outputs (>16 KiB)** | Stuffed into chat history | Stored on disk, viewable on demand | **Excluded from handoffs** |
+| **Long same-provider sessions** | Prefix drift busts prompt cache | Frozen prefix + 20 provider cache policies | **75–90% cache read discount** |
+
+---
+
+## What Else You Can Do
+
+### Automations You Stay in Control Of
+Turn repetitive checks and workflows into background automations using the visual **Automations Builder**, or ask an agent directly with `/automate`.
+* **Flexible triggers:** Run on schedules, Git activity (commits, pushes, fetches), session events, or before/after tool calls (including blocking guardrails).
+* **Scoped targets:** Choose the project, agent, model, access level, and whether runs happen in a temporary session (auto-cleaned after 7 days, or promoted to keep), a new session, or an existing thread.
+* **Approval first:** Agents can propose rules, never activate them silently. Proposals show an inline approval card with clear warnings for shell, script, or full-access actions.
+
+### One Setup Across Every Agent
+* **43 coding CLIs out of the box:** Run official CLIs side by side with local models (Ollama, LM Studio) and custom API endpoints, including Linux CLIs inside WSL2 right next to local repos.
+* **Bring your existing work:** Import past chats from 8 coding tools automatically grouped under their projects, and reuse your existing workspace agent configs and hooks across *every* CLI, even ones without native hook support.
+* **Parallel subagents:** Delegate tasks to specialized subagents running concurrently with file-claim locks so they don't overwrite each other.
+
+### Isolated Profiles & Safe Auth
+* **Separate work and personal:** Workspace profiles strictly isolate CLI logins, API keys, MCP secrets, browser cookies, and usage stats, while letting you share projects and preferences when you want.
+* **Zero cookie or token scraping:** Consumer subscriptions stay completely inside the official vendor CLIs you installed. Direct API keys are stored in your OS credential store, never in SQLite or logs.
+
+### Built for Daily Shipping
+* **Never wait to type:** Queue follow-ups or steer an agent mid-stream without killing the active turn.
+* **Instant `/rewind`:** Roll worktree files back to any prior turn's checkpoint in one click.
+* **Everything side by side:** Live native browser preview with agent takeover, Git diffs, worktrees, integrated terminals, one-click clipboard error attachment, and *"Where you left off"* session recaps.
+
+### Custom Mods *(Coming in v0.1.1)*
+* **Make the workspace your own:** Extend Usagii with custom UI panes, workflow hooks, and local integrations without forking the app.
+* **Safe by default:** Built around a versioned mod API, isolated crash recovery, and safe-mode boot so a broken mod never locks you out of your sessions.
+
+---
+
+## Engine Benchmarks
+
+All numbers below are reproducible locally with `bun run scripts/perf-check.ts` and `docs/spikes/abort.md`:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-engine-throughput-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-engine-throughput-light.svg" />
+    <img src="docs/assets/bench-engine-throughput-light.svg" alt="Usagii local engine benchmarks: 17 microsecond search across 25,000 docs, 78x faster binary frame transfer, 3.95M tokens per second streaming, and 20.3 ms p95 abort latency" width="100%" />
+  </picture>
+</p>
+
+| Benchmark | Measured Result | What It Means in Practice |
+| :--- | :--- | :--- |
+| **200-turn `Summary` handoff** | **15.6 KB** in **5.9 ms** (vs. 228.5 KB raw) | Instant mid-thread switching with zero LLM summarization delay |
+| **Multilingual local search (25k docs)** | **17 µs** warm / **0.105 ms** cold (100% EN/JA/ZH match) | Sub-millisecond just-in-time history recall and sidebar search |
+| **10 MiB preview frame transfer** | **9.5 ms** (vs. 737.7 ms JSON, **78× faster**, 0 MiB heap delta) | Smooth live browser preview overlays without UI stutter |
+| **4 parallel agent streams** | **3.95M tokens/sec** (40k tokens in **10.1 ms**) | Zero UI lag even when multiple agents stream at full speed |
+| **Abort under load (`abort.all`)** | **20.3 ms** p95 (20-trial suite, 250 ms budget) | Clicking Stop cancels active runs and child processes immediately |
 
 ---
 
 ## Quick Start
 
-Requires **Windows 10/11 (x64)** with WebView2, **Bun 1.5+**, and **Rust 1.90+** (MSVC Build Tools). Optional **WSL2** for Linux-installed CLIs.
+Currently supports **Windows 10/11 (x64)** with WebView2, **Bun 1.5+**, and **Rust 1.90+** (MSVC Build Tools), with optional **WSL2** for Linux-installed CLIs. macOS and Linux support are planned.
 
 ```powershell
 git clone https://github.com/Small-Usagi/usagii.git
@@ -89,25 +149,24 @@ bun install
 bun run tauri dev
 ```
 
-For full prerequisites, isolated worktree development (`tauri:dev:isolated`), building the engine sidecar / NSIS installer, verification scripts, and troubleshooting, see [**Getting Started**](docs/GETTING_STARTED.md).
+For isolated worktree dev (`tauri:dev:isolated`), building the installer, and troubleshooting, see [**Getting Started**](docs/GETTING_STARTED.md).
 
 ---
 
 ## Documentation
 
-- [**Getting Started**](docs/GETTING_STARTED.md) — Prerequisites, dev mode, isolated worktree instances, build & verify commands, and troubleshooting
-- [**Harnesses, Providers & Auth Boundary**](docs/HARNESSES_AND_PROVIDERS.md) — Official CLIs, custom ACP binaries, multi-harness bindings, subscription rules, and prompt-cache governance
-- [**Workspace & Workflows**](docs/WORKSPACE_AND_WORKFLOWS.md) — 3-pane layout, Profiles, universal hooks, Lean Switch, chat imports, mid-stream queue/steer, `/rewind`, browser preview & takeover, and subagents
-- [**Repository Architecture**](ARCHITECTURE.md) — Packages (`@usagii/shared`, `@usagii/engine`, `@usagii/ui`), Rust host (`src-tauri/`), and protocol parity
-- [**Design System**](docs/DESIGN_SYSTEM.md) — Palette, shape grammar, motion curves, and WCAG 2.1 AA contrast guardrails
-- [**Core Elements & Primitives Catalog**](docs/PRIMITIVES.md) — Authoritative contracts for UI primitives, registries, schemas, and engine services
-- [**Documentation Index**](docs/README.md) — Full index of specs, spikes, and guides
+* [**Getting Started**](docs/GETTING_STARTED.md) - Setup, isolated dev instances, build commands, and troubleshooting
+* [**Harnesses, Providers & Auth**](docs/HARNESSES_AND_PROVIDERS.md) - Supported CLIs, custom endpoints, subscription boundaries, and cache policies
+* [**Workspace & Workflows**](docs/WORKSPACE_AND_WORKFLOWS.md) - Handoffs, Automations, profiles, hooks, subagents, `/rewind`, and browser preview
+* [**Architecture**](ARCHITECTURE.md) - Native desktop shell, packages, and protocol design
+* [**Design System**](docs/DESIGN_SYSTEM.md) - Tokens, motion, themes, and WCAG 2.1 AA contrast checks
+* [**Documentation Index**](docs/README.md) - Full list of guides and specs
 
 ---
 
 ## Contributing, Security & License
 
-- **Contributing:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · **Releasing:** [`docs/RELEASING.md`](docs/RELEASING.md)
-- **Security:** Report vulnerabilities privately via [`SECURITY.md`](SECURITY.md)
-- **Trademarks:** **Usagii** and the rabbit-and-moon emblem are trademarks of the Usagii project; vendor names/logos belong to their respective owners ([`TRADEMARKS.md`](TRADEMARKS.md))
-- **License:** MIT — [`LICENSE`](LICENSE) & [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+* **Contributing:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · **Releasing:** [`docs/RELEASING.md`](docs/RELEASING.md)
+* **Security:** Report vulnerabilities privately via [`SECURITY.md`](SECURITY.md)
+* **Trademarks:** **Usagii** and the rabbit-and-moon emblem are trademarks of the Usagii project; vendor names/logos belong to their respective owners ([`TRADEMARKS.md`](TRADEMARKS.md))
+* **License:** MIT ([`LICENSE`](LICENSE) & [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md))

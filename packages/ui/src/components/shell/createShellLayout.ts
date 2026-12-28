@@ -9,6 +9,7 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { bindAutomateSlashCommand } from '../../lib/automate-slash-command';
 import { createBrowserShortcuts } from '../../lib/browser-shortcuts';
 import { browserTabTitle } from '../../lib/browser-tab-title';
 import type { CompactionInProgress, HydratedCompaction } from '../../lib/chat-session';
@@ -19,8 +20,8 @@ import {
   type DetachedTabPayload,
   serializeTabsForDetach,
 } from '../../lib/detached-pane';
-import { createOrderedDraft } from '../../lib/ordered-draft';
 import { connectKeyRelay } from '../../lib/preview-ipc';
+import { createPromptSender } from '../../lib/prompt-sender';
 import { bindShSlashCommand } from '../../lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from '../../lib/side-chat-lifecycle';
 import { resolveSubagentSideChatPlacement } from '../../lib/subagent-side-chat';
@@ -351,13 +352,15 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const mainStageHeightPx = (): number | undefined =>
     stageHeightPx() ?? (splitRowRef?.getBoundingClientRect().height || undefined);
 
-  // Width available to Main Chat + the right split, excluding the open sidebar (the canvas reserves the
-  // sidebar's width through its flex-basis, so weights apply to what is left).
+  // The columns left of Main Chat: the open sidebar and its detail wing (the automation builder).
+  const leftColumnsPx = (): number => {
+    const wing = splitRowRef?.querySelector('[data-secondary-drawer-detail="true"]');
+    return (sidebarOpen() ? leftWidthPx() : 0) + (wing?.getBoundingClientRect().width ?? 0);
+  };
+  // Width Main Chat + the right split share: the canvas reserves those columns through its flex-basis.
   const splitContentWidthPx = (): number | undefined => {
-    const rect = splitRowRef?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return undefined;
-    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
-    return Math.max(0, rect.width - sidebarPx);
+    const width = splitRowRef?.getBoundingClientRect().width;
+    return width ? Math.max(0, width - leftColumnsPx()) : undefined;
   };
 
   const nextColumnWeights = (
@@ -413,21 +416,19 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     }
     return layout.splitRatio();
   };
-  // The sidebar sits inside the canvas, so the canvas reserves its live width as flex-basis: the
-  // sidebar takes its own column and Main Chat + the right split share what remains.
+  // The sidebar sits inside the canvas, which reserves its live width as flex-basis (and a wing's, through
+  // `--ura-canvas-basis` in shell.css): Main Chat + the right split share what remains.
   const chatStyle = (): JSX.CSSProperties =>
     isSplitExpanded()
       ? {}
       : {
-          'flex-basis': 'var(--ura-sidebar-reveal, 0px)',
+          'flex-basis': 'var(--ura-canvas-basis, var(--ura-sidebar-reveal, 0px))',
           ...(isSideBySideSplit() ? { 'flex-grow': chatShare() } : {}),
         };
   const chatShareAt = (clientX: number): number => {
-    const rect = splitRowRef?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return chatShare();
-    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
-    const contentWidth = Math.max(1, rect.width - sidebarPx);
-    return (clientX - rect.left - sidebarPx) / contentWidth;
+    const right = splitRowRef?.getBoundingClientRect().right;
+    const width = splitContentWidthPx();
+    return right === undefined || !width ? chatShare() : 1 - (right - clientX) / width;
   };
   const setMainColumnShare = (next: number, commit: boolean): void => {
     const weights = resizeMainColumn(liveColumnWeights(), next, splitContentWidthPx());
@@ -518,6 +519,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       },
     }),
   );
+  const sendPrompt = createPromptSender(chatSession);
   onCleanup(
     bindAppCustomSlashCommands({
       registry: slashCommandRegistry,
@@ -527,16 +529,14 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
         const first = chatSession.currentDraft().parts[0];
         return first?.kind === 'text' && /^\s*[/\uff0f]/.test(first.text);
       },
-      sendPrompt: (prompt) => {
-        const replace = () => createOrderedDraft(prompt);
-        const key = chatSession.currentDraftKey?.();
-        if (key !== undefined && chatSession.updateDraftForKey) {
-          chatSession.updateDraftForKey(key, replace);
-        } else {
-          chatSession.updateDraftForThread?.(chatSession.activeThreadId(), replace);
-        }
-        return chatSession.sendCurrentDraft();
-      },
+      sendPrompt,
+      t: (key) => i18n.t(key),
+    }),
+  );
+  onCleanup(
+    bindAutomateSlashCommand({
+      registry: slashCommandRegistry,
+      sendPrompt,
       t: (key) => i18n.t(key),
     }),
   );

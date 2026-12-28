@@ -24,6 +24,7 @@ import type { ProviderSession } from '../../lib/provider-session';
 import { ProviderLogo } from '../../pages/ProvidersPanel';
 import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   ChevronDown,
@@ -371,9 +372,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
         </section>
 
         <Show when={removeFailed()}>
-          <p class="ura-set-error-text" role="status">
-            {t('harnessesPage.removeFailed')}
-          </p>
+          <InlineAlert message={t('harnessesPage.removeFailed')} />
         </Show>
 
         <Show when={inactiveIds().length > 0}>
@@ -835,13 +834,7 @@ function CustomForm(props: {
           onDraft={setArgs}
         />
       </PropertyGroup>
-      <Show when={error()}>
-        {(key) => (
-          <p class="ura-set-error-text" role="status">
-            {t(key())}
-          </p>
-        )}
-      </Show>
+      <Show when={error()}>{(key) => <InlineAlert message={t(key())} />}</Show>
       <footer class="ura-set-kb-footer">
         <p class="ura-set-kb-footer-status" role="status" />
         <Button variant="primary" loading={busy()} onClick={() => void submit()}>
