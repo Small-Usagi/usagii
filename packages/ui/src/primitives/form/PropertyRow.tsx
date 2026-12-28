@@ -31,50 +31,11 @@ export interface PropertyRowProps {
   readonly layout?: 'inline' | 'stacked';
   /** Element to render; li when the rows sit in an ordered/unordered list. Defaults to div. */
   readonly as?: 'div' | 'li';
-  /** Optional visual before the label (e.g. a thumbnail); decorative unless `leadingInteractive` is true. */
+  /** Optional visual before the label (e.g. a thumbnail); decorative. */
   readonly leading?: JSX.Element;
-  /** When true, omits `aria-hidden="true"` on the leading wrapper so an interactive button stays accessible. */
-  readonly leadingInteractive?: boolean;
   /** Softens the row visually when its setting is currently superseded (e.g. inherited). */
   readonly disabled?: boolean;
   readonly children: JSX.Element;
-}
-
-/** Props for {@link PropertyIdentity}. */
-export interface PropertyIdentityProps {
-  /** Glyph or interactive button shown in a 36px `12px`-radius tile. */
-  readonly icon: JSX.Element;
-  /** When true, keeps the icon slot exposed to assistive technology (e.g. an interactive avatar button). */
-  readonly iconInteractive?: boolean;
-  readonly title: JSX.Element;
-  /** One muted line under the title (e.g. `harness · model · workspace`). */
-  readonly meta?: JSX.Element;
-  /** Trailing actions (e.g. Delete, an enable switch). */
-  readonly children?: JSX.Element;
-}
-
-/**
- * @primitive PropertyIdentity
- * @invariants
- * - Flush header row above a detail's `<PropertyGroup />`s: icon tile, heading-size title, one meta
- *   line, trailing actions. Built on `<PropertyRow leading>`; no card, border or own surface.
- * - Zero `features/*` imports.
- * @consumers `SubagentsSettingsPanel` role/overview details; intended for `ProvidersPanel` and
- *   other `<ListDetailHost />` details
- */
-export function PropertyIdentity(props: PropertyIdentityProps): JSX.Element {
-  return (
-    <div class="ura-prop-identity">
-      <PropertyRow
-        leading={<span class="ura-prop-identity-tile">{props.icon}</span>}
-        leadingInteractive={props.iconInteractive}
-        label={props.title}
-        description={props.meta}
-      >
-        {props.children}
-      </PropertyRow>
-    </div>
-  );
 }
 
 /**
@@ -89,8 +50,7 @@ export function PropertyIdentity(props: PropertyIdentityProps): JSX.Element {
  * - `info` renders the same `(i)` trigger as `PropertyRow.info`, beside (not inside) the `<h3>` so the
  *   group's accessible name stays the label alone.
  * - Zero `features/*` imports.
- * @consumers Settings hub sections (`AppearancePanel`, `BrowserSettingsPanel`, …), `SubagentsSettingsPanel`
- *   (Tools heading `info`), future Inspector/preferences UIs
+ * @consumers Settings hub sections (`AppearancePanel`, `BrowserSettingsPanel`, …), future Inspector/preferences UIs
  */
 export function PropertyGroup(props: PropertyGroupProps): JSX.Element {
   const id = createUniqueId();
@@ -143,10 +103,7 @@ export function PropertyRow(props: PropertyRowProps): JSX.Element {
       data-setting-id={props.settingId}
     >
       <Show when={props.leading}>
-        <div
-          class="ura-prop-row-leading"
-          aria-hidden={props.leadingInteractive ? undefined : 'true'}
-        >
+        <div class="ura-prop-row-leading" aria-hidden="true">
           {props.leading}
         </div>
       </Show>

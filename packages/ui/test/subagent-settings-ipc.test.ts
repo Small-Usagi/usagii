@@ -345,4 +345,29 @@ describe('UI subagent settings hydration gate, bounded retry, and write-failure 
       }
     });
   });
+
+  test('resetProfile restores defaults but keeps the role switch and never aliases the defaults', () => {
+    const store = createSubagentSettings(createMemoryStorage());
+    store.updateProfile('review', {
+      enabled: false,
+      instructions: 'custom',
+      toolPolicies: { read_file: 'deny' },
+    });
+    if (!store.resetProfile) throw new Error('store.resetProfile missing');
+    expect(store.resetProfile('review')).not.toBe('invalid');
+    const review = store.settings().profiles.find((p) => p.id === 'review');
+    expect(review?.enabled).toBe(false);
+    expect(review?.instructions).not.toBe('custom');
+    expect(review?.toolPolicies).not.toEqual({ read_file: 'deny' });
+    const builtin = DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS.profiles.find((p) => p.id === 'review');
+    expect(review?.toolPolicies).toEqual(builtin?.toolPolicies);
+    expect(review?.toolPolicies).not.toBe(builtin?.toolPolicies);
+    expect(review?.hooks === undefined || review.hooks !== builtin?.hooks).toBe(true);
+  });
+
+  test('a role locked to agy is stored as antigravity', () => {
+    const store = createSubagentSettings(createMemoryStorage());
+    store.updateProfile('review', { harnessId: 'agy' });
+    expect(store.settings().profiles.find((p) => p.id === 'review')?.harnessId).toBe('antigravity');
+  });
 });

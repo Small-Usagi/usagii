@@ -62,7 +62,7 @@ export type SubagentToolPolicy = z.infer<typeof subagentToolPolicySchema>;
  *   model, so the parent harness keeps its own model selection.
  * - Never a real harness id; no harness registry may register `'inherit'`.
  * @consumers `DEFAULT_SUBAGENT_PROFILES` (`explore`), `DurableChatService` subagent spawn,
- *   `SubagentsSettingsPanel`, `subagent-settings.ts` legacy import
+ *   `SubagentsPage`, `subagent-settings.ts` legacy import
  */
 export const SUBAGENT_INHERIT_HARNESS_ID = 'inherit';
 
@@ -115,7 +115,7 @@ export function isSubagentInheritHarnessId(harnessId: string): boolean {
  * - `SUBAGENT_WRITE_TOOL_IDS` mutate files and `SUBAGENT_SHELL_TOOL_IDS` run arbitrary commands:
  *   both are hard-blocked at the engine boundary for read-only / `explore` profiles regardless of
  *   the profile's own hooks. `run_tests` / `typecheck` are fixed verification commands, not shell.
- * @consumers `AgentHookRunner`, `scanRepoAgents`, `strictToolPolicies`, `SubagentsSettingsPanel` tool rule editor
+ * @consumers `AgentHookRunner`, `scanRepoAgents`, `strictToolPolicies`, `SubagentsPage` tool rule editor
  */
 export const USAGII_CANONICAL_TOOL_IDS = [
   'read_file',
@@ -363,7 +363,7 @@ export type SubagentProfile = z.infer<typeof subagentProfileSchema>;
  * profile; an absent flag (built-in defaults, older saved rows, repo imports) means enabled.
  * @consumers `DurableChatService.runSubagentForParent`, `DurableChatService.handleSubagentDispatch`,
  *   `DurableChatService.disabledProfileSummary`, `resolveSubagentsEnabled` (subagent-gate),
- *   `bindSpawnSlashCommands`, `runSpawnSlashCommand`, `SubagentsSettingsPanel`
+ *   `bindSpawnSlashCommands`, `runSpawnSlashCommand`, `SubagentsPage`
  */
 export function isSubagentProfileEnabled(profile: Pick<SubagentProfile, 'enabled'>): boolean {
   return profile.enabled !== false;

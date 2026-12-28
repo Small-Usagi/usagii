@@ -734,7 +734,6 @@
       "types": {
         "InputProps": {},
         "PropertyGroupProps": {},
-        "PropertyIdentityProps": {},
         "PropertyPageProps": {},
         "PropertyRowProps": {},
         "PropertySectionProps": {},
@@ -841,12 +840,6 @@
         "CollapsibleCardProps": {},
         "EmbeddedSectionProps": {},
         "InlineBlockHostProps": {}
-      }
-    },
-    "packages/ui/src/primitives/list-detail/index.ts": {
-      "types": {
-        "ListDetailAddAction": {},
-        "ListDetailHostProps": {}
       }
     },
     "packages/ui/src/primitives/markdown-editor/index.ts": {

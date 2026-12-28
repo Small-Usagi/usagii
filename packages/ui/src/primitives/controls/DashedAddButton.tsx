@@ -13,7 +13,7 @@ import { Plus } from '../icon';
  * - Draws its outline with {@link DashedOutline} (even, round-ended SVG dashes) in `--ura-border-strong`, `12px` corners, constant font weight across rest/hover/active states and `scale(0.985)` press feedback.
  * - The plus sits in a small round chip (compact) or a round tile (empty) that turns to the accent colour on hover.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers `SubagentsSettingsPanel` (Fallback models, Tools, Hooks), future editable list editors (MCP servers, allowlists, hooks).
+ * @consumers Settings lists (`SubagentsPage`, `RoleTools`, `RoleHooks`, `SkillsPage`, `CommandsPage`).
  */
 export interface DashedAddButtonProps {
   /** Primary button label (shown in compact footer mode, and as empty-state title fallback). */

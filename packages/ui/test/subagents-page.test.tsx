@@ -12,6 +12,7 @@ import { SubagentsPage } from '../src/pages/settings/SubagentsPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
 import type { RepoRoles } from '../src/pages/settings/subagents/ImportRolesPage';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { holdButton } from './helpers/hold-button';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
@@ -286,5 +287,69 @@ describe('SubagentsPage', () => {
     });
     await settle();
     expect(marked()).not.toBe(first);
+  });
+
+  test('holding deletes a custom role and letting go early keeps it', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'New role' }));
+    await settle();
+    const button = page.view.getByRole('button', { name: 'Hold to delete New role' });
+    holdButton(button, 300, true);
+    expect(page.calls.some((call) => call.op === 'removeProfile')).toBe(false);
+    holdButton(button, 2000);
+    await settle();
+    expect(page.calls).toContainEqual({ op: 'removeProfile', args: ['custom-1'] });
+    expect(page.view.container.textContent).toContain('Roles');
+  });
+
+  const hooksOf = (page: ReturnType<typeof mount>) =>
+    page.settings().profiles.find((profile) => profile.id === 'implement')?.hooks;
+
+  test('adds a hook once it has a command', async () => {
+    const page = mount();
+    page.patch('implement', { hooks: undefined });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /^Implement/ }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Add hook' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Add hook' }));
+    await settle();
+    expect(hooksOf(page)).toBeUndefined();
+    fireEvent.input(page.view.getByLabelText('Command'), { target: { value: 'bun run lint' } });
+    fireEvent.click(page.view.getByRole('button', { name: 'Add hook' }));
+    await settle();
+    expect(hooksOf(page)).toEqual([
+      { event: 'onFileMutated', action: 'command', command: 'bun run lint', timeoutMs: 30_000 },
+    ]);
+  });
+
+  test('removing a hook above the edited one saves to the right hook and keeps its filter', async () => {
+    const page = mount();
+    const turn = {
+      event: 'onTurnCompleted',
+      action: 'command',
+      matcher: 'migrations/**',
+      command: 'echo B',
+      timeoutMs: 15_000,
+    } as const;
+    page.patch('implement', {
+      hooks: [
+        { event: 'onFileMutated', action: 'command', command: 'echo A', timeoutMs: 10_000 },
+        turn,
+      ],
+    });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /^Implement/ }));
+    await settle();
+    fireEvent.click(page.view.getAllByRole('button', { name: 'Edit hook' })[1] as HTMLElement);
+    await settle();
+    fireEvent.click(page.view.getAllByRole('button', { name: 'Remove hook' })[0] as HTMLElement);
+    await settle();
+    fireEvent.input(page.view.getByLabelText('Command'), { target: { value: 'echo C' } });
+    fireEvent.click(page.view.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(hooksOf(page)).toEqual([{ ...turn, command: 'echo C' }]);
   });
 });

@@ -228,10 +228,10 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'Grouped vertical navigation rail with optional spring-animated accent line, used inside IndexTabsHost and ListDetailHost.',
+      'Grouped vertical navigation rail with optional spring-animated accent line, used inside IndexTabsHost.',
     guidelines: {
       doUse: [
-        'Use it for settings and other pages with many sections, inside IndexTabsHost or ListDetailHost.',
+        'Use it for settings and other pages with many sections, inside IndexTabsHost.',
         'Group related sections under a heading.',
       ],
       avoid: ['Using it for two or three views; use Tabs.', 'Deep nesting inside the list.'],

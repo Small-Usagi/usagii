@@ -93,7 +93,7 @@ When multiple primitives look similar, follow this table so every new surface ma
 | **Dropdown Action Menu** | `GlassMenu` | Raw `primitives/overlay/Menu.tsx` | `GlassMenu` wraps `Menu` with standardized glass surface, `GlassMenuAlign`, and `PopoverPortal` integration. |
 | **Side Drawer / Slide-over** | `SecondaryDrawerHost` (left rail) or `PaneAside` (in-pane aside) | `primitives/overlay/Sheet.tsx` (deprecated) | `SecondaryDrawerHost` respects `WorkspaceShell` push-slide motion and `220–420px` resize bounds; `Sheet` is an uncoordinated floating panel. |
 | **Workspace Pane Tabs** | `PaneTabBar` (inside `RightSplitHost` / `BottomDrawerHost`) | Custom tab strips or `primitives/tabs/Tabs.tsx` | `PaneTabBar` enforces corner-pinned `36px` height, `10×10` outward scoops, and the `+` registry bloom menu. |
-| **Settings / Section Navigation** | `IndexTabsHost` (with `VerticalTabList`) or `ListDetailHost` | Hand-rolled sidebar + content divs | Shared search, subpage navigation (`useIndexSubpage`), and unsaved leave-guard (`useLeaveGuard`). |
+| **Settings / Section Navigation** | `IndexTabsHost` (with `VerticalTabList`) | Hand-rolled sidebar + content divs | Shared search, subpage navigation (`useIndexSubpage`), and unsaved leave-guard (`useLeaveGuard`). |
 | **2–5 Mutually Exclusive Mode Toggle** | `SegmentedControl` (`32px` pill track) | `Tabs` or row of `PillButton`s | Built-in sliding spring indicator (`--ura-spring-soft`) and proper radio/segment semantics. The sidebar Active \| Done switch is the one override (`.ura-sidebar-view`): `32px` transparent track on `--ura-radius-control`, styled like the row buttons above it. |
 | **Inline Pill Tabs (within a card/panel)** | `Tabs` (`variant="pills" \| "compact"`) | `PaneTabBar` | `PaneTabBar` is strictly for workspace split/drawer hosts. |
 | **Icon-only Action Button** | `IconButton` (content/cards) or `ChromeIconButton` (`rail \| nav \| toolbar`) | Raw `<button>` or `<Button iconOnly>` directly | Enforces required `ariaLabel`, consistent `24/28/32/38px` square sizing, and chrome pressed states. |
@@ -124,7 +124,6 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `PaneLauncher` | `primitives/split-pane/PaneLauncher.tsx` | `items: PaneLauncherItem[]` | Empty-pane / new-tab launcher surface. |
 | `PaneAside` | `primitives/split-pane/PaneAside.tsx` | `DEFAULT=160px`, `MIN=120px`, `MAX=360px` | Resizable secondary aside docked inside a pane. |
 | `BottomDrawerHost` | `primitives/bottom-drawer/BottomDrawerHost.tsx` | `MIN=140px`, `DEFAULT=220px`, `MAX=560px`, `MAX_RATIO=0.65`, `open`, `tabs`, `activeTabId`, `registry` (the host toggles `open`; `Ctrl+\`` is the `layout.toggleTerminal` manifest entry, not a drawer prop) | Docks **strictly inside Main Chat column** (never spans under `RightSplitHost`); shares `PaneTabBar`. |
-| `ListDetailHost` | `primitives/list-detail/ListDetailHost.tsx` | `items: ListDetailItem[]`, `addAction?: ListDetailAddAction` | Master-detail split layout (e.g., Agents, Subagents, Workflows) using `VerticalTabList`. |
 | `Splitter` | `primitives/split-pane/Splitter.tsx` | Orientation, drag-resize callbacks | Resizable divider handle used by every layout host. |
 
 ---
@@ -217,7 +216,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Control | Path | Exports & Purpose |
 |---|---|---|
-| `PropertyGroup` / `PropertyRow` / `PropertyIdentity` | `primitives/form/PropertyRow.tsx` | Settings card (`14px` `--ura-radius-group`) with aligned label/description/control rows. |
+| `PropertyGroup` / `PropertyRow` | `primitives/form/PropertyRow.tsx` | Settings card (`14px` `--ura-radius-group`) with aligned label/description/control rows. |
 | `StickyActionBar` | `primitives/form/StickyActionBar.tsx` | Pinned bottom bar for contextual actions (save forms pass Discard / Save and pair it with `useLeaveGuard`); rises in and sinks out through `<Presence />`. |
 
 ---

@@ -183,7 +183,7 @@ export interface SubagentSettingsStore {
  *   back on patches `enabled: undefined` so the stored profile returns to the default (absent = on).
  * - A failed background `setSubagentSettings` sets `lastError = 'write_failed'` and re-syncs from
  *   the engine instead of keeping optimistic state that diverges from SQLite.
- * @consumers `AppShell` (Settings -> Subagents via `SubagentsSettingsPanel`),
+ * @consumers `AppShell` (Settings -> Subagents via `SubagentsPage`),
  *   `packages/ui/test/subagent-settings-ipc.test.ts`
  */
 export function createSubagentSettings(

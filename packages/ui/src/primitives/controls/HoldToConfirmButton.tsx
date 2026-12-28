@@ -54,7 +54,7 @@ const UNWIND_DURATION_MS = 240;
  *   early smoothly unwinds progress back to `0` from the live presentation value without firing `onConfirm`.
  * - `iconOnly` drops the label and the sweep: a loader ring runs around the round or square button instead.
  * - Domain-free: zero `features/*`, `adapters/*`, or raw color/px literals.
- * @consumers `SubagentsSettingsPanel` (Hold to delete, Hold to restore defaults), `AutomationBuilder` (icon only), future `ProvidersPanel`
+ * @consumers `ResetSection` (Settings: reset, delete, remove), `AutomationBuilder` (icon only), future `ProvidersPanel`
  *   key revocation and permanent thread deletion
  */
 export function HoldToConfirmButton(props: HoldToConfirmButtonProps): JSX.Element {

@@ -11,8 +11,6 @@ export {
 export {
   PropertyGroup,
   type PropertyGroupProps,
-  PropertyIdentity,
-  type PropertyIdentityProps,
   PropertyRow,
   type PropertyRowProps,
 } from './PropertyRow';

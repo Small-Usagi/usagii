@@ -2,7 +2,7 @@
  * @primitive @usagii/ui public primitives barrel
  * @invariants
  * - Single public entry point for the premade SolidJS component library organized into 5 modules:
- *   1. Layout & Workspace Hosts (`shell`, `split-pane`, `bottom-drawer`, `tabs`, `rail`, `webview-surface`, `list-detail`)
+ *   1. Layout & Workspace Hosts (`shell`, `split-pane`, `bottom-drawer`, `tabs`, `rail`, `webview-surface`)
  *   2. Overlays & Feedback (`modal`, `overlay`)
  *   3. Stream & Content Containers (`inline-block`, `display`, `SmartScrollArea`, `ErrorBoundaryCard`)
  *   4. Form & Interactive Controls (`controls`, `form`, `icon`, `reorder`)
@@ -29,7 +29,6 @@ export * from './genui/openui-solid';
 export * from './hotkeys';
 export * from './icon';
 export * from './inline-block';
-export * from './list-detail';
 export * from './markdown';
 export * from './markdown-editor';
 
