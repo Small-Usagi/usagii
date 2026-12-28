@@ -629,6 +629,7 @@ aside[data-dragging] * {
 /* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
 .ura-thread-row-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   justify-content: center;
   gap: 1px;
@@ -767,10 +768,6 @@ aside[data-dragging] * {
 /* An unsent new session: a session row whose trailing slot reads "Draft". */
 .ura-thread-row.ura-thread-draft-row {
   padding-inline-end: var(--ura-space-2);
-}
-
-.ura-thread-draft-row .ura-thread-row-text {
-  flex: 1;
 }
 
 .ura-thread-draft-mark {

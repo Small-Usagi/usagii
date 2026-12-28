@@ -17,6 +17,8 @@ import { ModelPicker, type ModelPickerDataProps } from './ModelPicker';
 
 export interface ModelEffortCapsuleProps extends ModelPickerDataProps {
   modelName?: string;
+  /** Shown without a model, and then without the harness icon; "Model" when left out. */
+  placeholder?: string;
   effort: number;
   onEffortChange: (index: number) => void;
   effortDisabled?: boolean;
@@ -60,6 +62,9 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
       (item) =>
         item.modelId === props.selectedModelId && item.providerId === props.selectedProviderId,
     )?.displayName;
+  /** A list row has little room: "Anthropic: Claude Opus" goes without its maker, which the tooltip keeps. */
+  const shownName = () =>
+    props.surface === 'row' ? modelName()?.replace(/^[^:]{1,24}: (?=\S)/, '') : modelName();
   // Screen readers get "Model: X"; the visible tooltip is just the model's name.
   const modelLabel = () => {
     const name = modelName();
@@ -121,10 +126,14 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             props.setPickerOpen(!props.pickerOpen);
           }}
         >
-          <span class="ura-cmp-trigger-icon" aria-hidden="true">
-            <HarnessIcon id={harness()?.id ?? ''} />
+          <Show when={modelName() || !props.placeholder}>
+            <span class="ura-cmp-trigger-icon" aria-hidden="true">
+              <HarnessIcon id={harness()?.id ?? ''} />
+            </span>
+          </Show>
+          <span class="ura-cmp-capsule-model">
+            {shownName() ?? props.placeholder ?? t('chat.composer.model.label')}
           </span>
-          <span class="ura-cmp-capsule-model">{modelName() ?? t('chat.composer.model.label')}</span>
           <Show when={isFormSurface() && props.harnessLabel}>
             {(label) => <span class="ura-cmp-capsule-harness">{label()}</span>}
           </Show>
@@ -210,8 +219,6 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           id={effortId}
           anchor={() => effortTrigger}
           placement={placement()}
-          showShortcut={props.effortShortcut !== false}
-          shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
           levels={props.effortLevels ?? EFFORT_SLIDER_LEVELS.map((level) => level.id)}

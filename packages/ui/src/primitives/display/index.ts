@@ -8,6 +8,7 @@ export {
 } from './Badge';
 export { ChangeList, type ChangeListItem, type ChangeListProps } from './ChangeList';
 export { ChatBubble } from './ChatBubble';
+export { ChoiceNote } from './ChoiceNote';
 export {
   CommitGraph,
   type CommitGraphItem,
@@ -32,11 +33,13 @@ export {
   type StackedProgressSegment,
 } from './ProgressBar';
 export { SectionCard, type SectionCardProps } from './SectionCard';
+export { SpanBand } from './SpanBand';
 export {
   type SwatchPalette,
   ThemeSwatchPreview,
   type ThemeSwatchPreviewProps,
 } from './ThemeSwatchPreview';
+export { TimeRuler } from './TimeRuler';
 export {
   isUsageMeterOverflowActive,
   UsageMeter,

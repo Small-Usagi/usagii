@@ -379,7 +379,6 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             activeCompactionSummary={props.activeCompactionSummary}
             inlineShell={props.inlineShell}
             onOpenTerminal={props.onOpenTerminal}
-            onOpenSettings={props.composerModels?.onAddProvider}
             followStreaming={props.followStreaming}
             collapseLongUserMessages={props.collapseLongUserMessages}
             stickyUserHeader={props.stickyUserHeader}

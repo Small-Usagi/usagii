@@ -1,0 +1,53 @@
+/* Prompt navigator preview: what was asked, the reply's start, which prompt and when. */
+.ura-prompt-nav-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2_5);
+  inline-size: 304px;
+  max-inline-size: 100%;
+  font-family: var(--ura-font-ui);
+}
+
+.ura-prompt-nav-card-prompt {
+  margin: 0;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ura-prompt-nav-card-reply {
+  margin: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ura-prompt-nav-card-reply[data-empty="true"] {
+  color: var(--ura-fg-muted);
+  font-style: italic;
+}
+
+.ura-prompt-nav-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-prompt-nav-card-time {
+  flex-shrink: 0;
+}

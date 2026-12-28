@@ -17,18 +17,18 @@
  *     (`/__usagii/tw.js`) when available.
  *   - Auto-height (`ResizeObserver`) and runtime errors (`window.onerror` / `unhandledrejection`)
  *     bridge via a per-mount random `nonce` and per-revision id; height is clamped to `120px–720px`
- *     and runtime errors surface a compact error banner with a 1-click **"Fix Error"** `<PillButton />`
- *     when `onFixError` is provided.
+ *     and runtime errors surface a boxed `<InlineAlert />` with a 1-click **"Fix Error"** `<PillButton />`
+ *     as its action when `onFixError` is provided.
  * - Zero layout chrome (`position: fixed`, custom backdrops, resize handles, or raw literals).
  * - Never submits mock interactions to `interaction-coordinator.ts` or triggers chat turns directly.
  * @consumers `openui-library.tsx` (`MockHtmlView`), `GenUiBlock.tsx`, `packages/ui/test/mock-canvas.test.tsx`
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { Badge, Button } from '../../primitives';
+import { Badge, Button, InlineAlert } from '../../primitives';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { DeviceViewport } from '../../primitives/display';
-import { Monitor, ShieldAlert, Smartphone } from '../../primitives/icon';
+import { Monitor, Smartphone } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 
 export type MockCanvasViewport = 'desktop' | 'mobile';
@@ -341,23 +341,22 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
       </div>
       <Show when={runtimeError()}>
         {(err) => (
-          <div class="ura-mock-error-banner" role="alert" data-mock-error-banner="true">
-            <div class="ura-mock-error-copy">
-              <ShieldAlert class="w-3.5 h-3.5 shrink-0 stroke-icon" aria-hidden="true" />
-              <span class="ura-mock-error-message">{err()}</span>
-            </div>
-            <Show when={props.onFixError}>
-              <PillButton
-                size="xs"
-                variant="destructive"
-                onClick={(event) => {
-                  props.onFixError?.(err(), event.currentTarget);
-                }}
-              >
-                Fix Error
-              </PillButton>
-            </Show>
-          </div>
+          <InlineAlert
+            message={err()}
+            action={
+              props.onFixError ? (
+                <PillButton
+                  size="xs"
+                  variant="ghost"
+                  onClick={(event) => {
+                    props.onFixError?.(err(), event.currentTarget);
+                  }}
+                >
+                  Fix Error
+                </PillButton>
+              ) : undefined
+            }
+          />
         )}
       </Show>
     </EmbeddedSection>

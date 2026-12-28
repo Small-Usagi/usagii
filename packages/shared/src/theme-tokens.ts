@@ -314,7 +314,7 @@ export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeId, ThemeColorMap>> = {
     '--ura-safety-warning-bg': '#2B1F08D9',
     '--ura-safety-warning-fg': '#FBBF24',
     '--ura-safety-warning-border': '#C9951F',
-    '--ura-safety-error-bg': '#2E1513D9',
+    '--ura-safety-error-bg': '#391E20D9',
     '--ura-safety-error-fg': '#F87171',
     '--ura-safety-error-border': '#D45454',
     '--ura-safety-error-solid': '#F87171',

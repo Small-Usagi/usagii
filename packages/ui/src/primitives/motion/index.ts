@@ -44,6 +44,7 @@ export {
 } from './Collapse';
 export { createFlipList, FLIP_ITEM_ATTR, type FlipListOptions } from './flip';
 export { LiveStatusPill } from './LiveStatusPill';
+export { NumberWheel } from './NumberWheel';
 export { OrbitalIconSpinner, type OrbitalIconSpinnerProps } from './OrbitalIconSpinner';
 export { createPacedText } from './paced-text';
 export {

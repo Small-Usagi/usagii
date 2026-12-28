@@ -617,7 +617,7 @@ describe('effective accessibility overrides (R7)', () => {
       { warning: string; error: string; elevated: string }
     > = {
       light: { warning: '#FDF1DC', error: '#FDE8E8', elevated: '#F3E8FD' },
-      dark: { warning: '#2E2008', error: '#331414', elevated: '#28153B' },
+      dark: { warning: '#2E2008', error: '#331C1E', elevated: '#28153B' },
       hc: { warning: '#000000', error: '#000000', elevated: '#000000' },
     };
 
