@@ -1,0 +1,135 @@
+/* Session list right-side status indicators (requires attention, complete, error) and
+   attention hover popover content. Surface glass, radius, and bloom belong to GlassPopover. */
+
+.ura-thread-status-indicator {
+  position: absolute;
+  inset-inline-end: 0;
+  inline-size: var(--ura-space-6);
+  block-size: var(--ura-space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-status-indicator[data-status="needs_input"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-thread-status-indicator[data-status="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-thread-status-indicator[data-status="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-thread-attention-pulse {
+  position: absolute;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: var(--ura-radius-pill);
+  background: color-mix(in srgb, var(--ura-safety-warning-fg) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-thread-attention-pulse:where(:not([data-reduced-motion="true"] *)) {
+    animation: ura-attention-pulse 2s var(--ura-ease-expo-out) infinite;
+  }
+}
+
+@keyframes ura-attention-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.ura-thread-row:hover .ura-thread-status-indicator,
+.ura-thread-row:focus-within .ura-thread-status-indicator,
+.ura-thread-row[data-menu-open="true"] .ura-thread-status-indicator {
+  opacity: 0;
+}
+
+.ura-attention-popover {
+  max-inline-size: 280px;
+}
+
+.ura-attention-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-1);
+}
+
+.ura-attention-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+}
+
+.ura-attention-popover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding: 2px var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ura-safety-warning-fg);
+  background: var(--ura-safety-warning-bg);
+  border: var(--ura-hairline) solid
+    color-mix(in srgb, var(--ura-safety-warning-border) 45%, transparent);
+}
+
+.ura-attention-popover-count {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+}
+
+.ura-attention-popover-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ura-fg-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.ura-attention-popover-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ura-fg-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.ura-attention-popover-detail.is-code {
+  font-family: var(--ura-font-code);
+  font-size: 11.5px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border-radius: var(--ura-radius-row);
+  background: color-mix(in srgb, var(--ura-fg-primary) 5%, transparent);
+}
+
+.ura-attention-popover-foot {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}

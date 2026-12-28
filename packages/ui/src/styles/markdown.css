@@ -40,6 +40,17 @@
   overflow: hidden;
 }
 
+:is(
+    .ura-chat-user-bubble,
+    .ura-thinking,
+    .ura-tools-card,
+    .ura-collapsible-inline,
+    .ura-sidechat-quote
+  )
+  :is(.ura-markdown pre, .ura-markdown .ura-code-block) {
+  background: var(--ura-bg-canvas);
+}
+
 .ura-markdown .ura-code-header {
   display: flex;
   align-items: center;

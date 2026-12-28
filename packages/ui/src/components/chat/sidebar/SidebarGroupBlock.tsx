@@ -9,12 +9,12 @@ import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../pri
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface SidebarGroupBlockProps {
+  /** False hides the empty group's "drag projects here" hint (the By date view, where projects don't drag). */
+  readonly acceptsProjects?: boolean;
   readonly groupId: string;
   readonly name: string;
   /** Its place among the pane's top-level blocks, for dragging. */
   readonly index: number;
-  /** False leaves the group out of drag and drop (the By date view). */
-  readonly draggable?: boolean;
   readonly projectCount: number;
   readonly open: boolean;
   readonly onToggleOpen: () => void;
@@ -50,13 +50,13 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
       data-sb-group={props.groupId}
       data-sb-count={String(props.projectCount)}
       data-sb-index={String(props.index)}
-      data-sb-entry={props.draggable === false ? undefined : ''}
+      data-sb-entry=""
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the header's ••• menu button, which keyboard users reach directly */}
       <div
         class="ura-sidebar-group-header ura-sidebar-project-header"
         data-sb-head
-        data-sb-drag={props.renaming || props.draggable === false ? undefined : 'group'}
+        data-sb-drag={props.renaming ? undefined : 'group'}
         data-sb-id={props.groupId}
         data-sb-label={props.name}
         data-menu-open={props.menuOpen ? 'true' : undefined}
@@ -174,7 +174,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           <div class="ura-sidebar-folder-list" ref={flipRef}>
             {props.children}
           </div>
-          <Show when={props.projectCount === 0 && props.draggable !== false}>
+          <Show when={props.projectCount === 0 && props.acceptsProjects !== false}>
             <p class="ura-sidebar-folder-empty">
               <DashedOutline />
               {t('chat.threads.groupEmpty')}

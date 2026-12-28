@@ -807,6 +807,7 @@ export {
   type ThemeColorMap,
   type ThemeSlotKind,
 } from './theme-tokens';
+export * from './thread-status';
 export {
   type BrowserAutomationDriverKind,
   type BrowserRouteMockSpec,
@@ -870,12 +871,10 @@ export {
   type ThreadDiffStats,
   type ThreadFilter,
   type ThreadListItem,
-  type ThreadReviewStatus,
   type ToolOutputRef,
   threadDiffStatsSchema,
   threadFilterSchema,
   threadListItemSchema,
-  threadReviewStatusSchema,
   toolOutputRefSchema,
 } from './turn-protocol';
 export {
