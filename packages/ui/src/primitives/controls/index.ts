@@ -130,10 +130,12 @@ export {
   type SplitMenuItem,
 } from './SplitMenuButton';
 export { StackedChoice } from './StackedChoice';
+export { StepChoice } from './StepChoice';
 export { SubpageBackButton, type SubpageBackButtonProps } from './SubpageBackButton';
 export { TagChipInput, type TagChipInputProps } from './TagChipInput';
 export { Textarea, type TextareaProps } from './Textarea';
 export { TimeField } from './TimeField';
 export { ToggleGrid } from './ToggleGrid';
+export { TokenPicker } from './TokenPicker';
 export { UnstyledButton, type UnstyledButtonProps } from './UnstyledButton';
 export { UnstyledInput, type UnstyledInputProps } from './UnstyledInput';

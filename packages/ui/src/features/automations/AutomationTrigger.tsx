@@ -1,14 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { AUTOMATION_HOOKS } from '@usagii/shared';
 import { Switch as Choose, createMemo, Match, Show } from 'solid-js';
 import {
   DatePicker,
   HeadlineField,
-  Input,
   NumberStepper,
   PillButton,
   QuickPicks,
-  RadioRowList,
   SegmentedControl,
   SpanBand,
   StackedChoice,
@@ -20,7 +17,8 @@ import {
 } from '../../primitives';
 import { Bot, Clock, Zap } from '../../primitives/icon';
 import { AutomationEvents } from './AutomationEvents';
-import { type AutomationForm, matchesTools, toggled, withTrigger } from './form';
+import { AutomationHooks } from './AutomationHooks';
+import { type AutomationForm, toggled, withTrigger } from './form';
 import { type FormProblems, previewRuns } from './form-rule';
 import { dayText, intervalText, WEEK, weekdayText } from './labels';
 import { useAutomations } from './useAutomationsStore';
@@ -270,12 +268,6 @@ export function AutomationTrigger(props: FieldsProps): JSX.Element {
   const patch = patcher(props);
   const change = (next: Parameters<typeof withTrigger>[1]): void =>
     props.onEdit((form) => withTrigger(form, next, currentProject()));
-  const hookHint = (hook: string): string | undefined => {
-    if (hook === 'hook.turn_stop') return t('automation.hook.canDelay');
-    return hook === 'hook.before_prompt' || hook === 'hook.before_tool'
-      ? t('automation.hook.canStop')
-      : undefined;
-  };
 
   return (
     <div class="ura-auto-when">
@@ -300,33 +292,11 @@ export function AutomationTrigger(props: FieldsProps): JSX.Element {
           <AutomationEvents value={props.form.event} onChange={(event) => change({ event })} />
         </Match>
         <Match when={props.form.kind === 'hook'}>
-          <div class="ura-auto-stage ura-auto-stage-list">
-            <div class="ura-auto-when">
-              <RadioRowList
-                quiet
-                label={t('automation.kind.hook')}
-                options={AUTOMATION_HOOKS.map((hook) => ({
-                  id: hook,
-                  label: t(`automation.${hook}`),
-                  description: hookHint(hook),
-                }))}
-                value={props.form.hook}
-                onChange={(id) => {
-                  const hook = AUTOMATION_HOOKS.find((entry) => entry === id);
-                  if (hook) change({ hook });
-                }}
-              />
-              <Show when={matchesTools(props.form)}>
-                <Input
-                  label={t('automation.onlyTools')}
-                  monospace
-                  value={props.form.toolMatcher}
-                  placeholder="fs_write|apply_patch"
-                  onInput={(toolMatcher) => patch({ toolMatcher })}
-                />
-              </Show>
-            </div>
-          </div>
+          <AutomationHooks
+            form={props.form}
+            onHook={(hook) => change({ hook })}
+            onTools={(toolMatcher) => patch({ toolMatcher })}
+          />
         </Match>
       </Choose>
     </div>

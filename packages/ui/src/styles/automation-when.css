@@ -15,10 +15,6 @@
   padding: var(--ura-space-4);
 }
 
-.ura-auto-stage-list {
-  padding: var(--ura-space-3_5);
-}
-
 .ura-auto-time-hero {
   display: flex;
   flex-wrap: wrap;
@@ -100,15 +96,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-4);
-}
-
-.ura-auto-label {
-  margin: 0;
-  color: var(--ura-fg-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .ura-auto-window {

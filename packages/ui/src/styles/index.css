@@ -47,6 +47,7 @@
 @import "./subagent-settings.css";
 @import "./form-widgets.css";
 @import "./schedule-fields.css";
+@import "./choice-fields.css";
 @import "./time-field.css";
 @import "./date-field.css";
 @import "./time-ruler.css";
@@ -64,4 +65,3 @@
 @import "./automation-target.css";
 @import "./automation-advanced.css";
 @import "./automation-builder-foot.css";
-@import "./automation-proposals.css";

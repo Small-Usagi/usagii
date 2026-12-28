@@ -224,14 +224,38 @@ describe('AutomationBuilder', () => {
 
     fireEvent.click(page.getByRole('button', { name: 'Agent hooks' }));
     fireEvent.click(page.getByRole('radio', { name: 'After a tool ran' }));
-    fireEvent.input(page.getByRole('textbox', { name: /Only these tools/ }), {
-      target: { value: 'fs_write' },
-    });
+    expect(page.getByText('After each tool that worked.')).toBeTruthy();
+    expect(page.getByText('Every tool')).toBeTruthy();
+    fireEvent.click(page.getByRole('button', { name: 'fs_write' }));
     await save();
     expect(saved().trigger).toEqual({
       kind: 'hook',
       hook: 'hook.after_tool',
       toolMatcher: 'fs_write',
+    });
+  });
+
+  test('a hook takes tools typed by hand', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Agent hooks' }));
+    fireEvent.click(page.getByRole('radio', { name: 'After a tool ran' }));
+    fireEvent.click(page.getByRole('button', { name: 'Other' }));
+    const field = page.getByRole('textbox', { name: 'Tool name or pattern' });
+    fireEvent.input(field, { target: { value: 'web_*, fs_read' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(page.getByText('2 chosen')).toBeTruthy();
+    const typed = page.getByRole('button', { name: 'web_*' });
+    fireEvent.click(typed);
+    expect(page.getByRole('button', { name: 'web_*' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(page.getByRole('button', { name: 'web_*' }));
+    fireEvent.input(field, { target: { value: 'dropped' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(page.queryByRole('button', { name: 'dropped' })).toBeNull();
+    await save();
+    expect(saved().trigger).toEqual({
+      kind: 'hook',
+      hook: 'hook.after_tool',
+      toolMatcher: 'fs_read|web_*',
     });
   });
 

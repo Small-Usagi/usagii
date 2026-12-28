@@ -92,8 +92,18 @@ export const automationsText = {
     'automation.hook.after_tool_failure': 'After a tool failed',
     'automation.hook.turn_stop': 'When the agent stops',
     'automation.hook.pre_compact': 'Before a session is shortened',
-    'automation.hook.canStop': 'A command or script can stop it',
-    'automation.hook.canDelay': 'A command or script can delay it',
+    'automation.hook.canStop': 'Can stop it',
+    'automation.hook.canDelay': 'Can delay it',
+    'automation.hookWhen.hook.before_prompt':
+      'Each time you send a message. A command or script can refuse it.',
+    'automation.hookWhen.hook.before_tool':
+      'When the agent asks to use a tool. A command or script can refuse it. Tools used without asking only show up afterwards.',
+    'automation.hookWhen.hook.after_tool': 'After each tool that worked.',
+    'automation.hookWhen.hook.after_tool_failure': 'After each tool that failed.',
+    'automation.hookWhen.hook.pre_compact':
+      "When Usagii sums up a long session to make room. Agents that do this by themselves don't report it.",
+    'automation.hookWhen.hook.turn_stop':
+      'At the end of every turn. A command or script can hold it up.',
 
     'automation.deleted.project': 'Deleted project: “{name}”',
     'automation.deleted.session': 'Deleted session: “{name}”',
@@ -172,7 +182,11 @@ export const automationsText = {
     'automation.nextRuns': 'Next runs',
     'automation.usesCron': 'Uses the cron expression {expression}',
     'automation.useSimple': 'Use a simple schedule',
-    'automation.onlyTools': 'Only these tools (optional)',
+    'automation.tools': 'Tools',
+    'automation.tools.every': 'Every tool',
+    'automation.tools.chosen': '{count} chosen',
+    'automation.tools.other': 'Other',
+    'automation.tools.name': 'Tool name or pattern',
 
     'automation.advanced': 'Advanced options',
     'automation.advancedCount': '{count} active',
@@ -421,8 +435,18 @@ export const automationsText = {
     'automation.hook.after_tool_failure': 'ツールの失敗後',
     'automation.hook.turn_stop': 'エージェントの停止時',
     'automation.hook.pre_compact': 'セッションの短縮前',
-    'automation.hook.canStop': 'コマンドやスクリプトで止められます',
-    'automation.hook.canDelay': 'コマンドやスクリプトで遅らせられます',
+    'automation.hook.canStop': '停止できます',
+    'automation.hook.canDelay': '遅らせられます',
+    'automation.hookWhen.hook.before_prompt':
+      'メッセージを送るたびに実行します。コマンドやスクリプトで拒否できます。',
+    'automation.hookWhen.hook.before_tool':
+      'エージェントがツールの使用許可を求めたときに実行し、拒否もできます。許可なしで使うツールは実行後にのみ対象になります。',
+    'automation.hookWhen.hook.after_tool': 'ツールが成功するたびに実行します。',
+    'automation.hookWhen.hook.after_tool_failure': 'ツールが失敗するたびに実行します。',
+    'automation.hookWhen.hook.pre_compact':
+      'Usagii が長いセッションを要約して短くするときに実行します。エージェントが自分で行う場合は対象外です。',
+    'automation.hookWhen.hook.turn_stop':
+      'ターンが終わるたびに実行します。コマンドやスクリプトで遅らせられます。',
 
     'automation.deleted.project': '削除されたプロジェクト: 「{name}」',
     'automation.deleted.session': '削除されたセッション: 「{name}」',
@@ -502,7 +526,11 @@ export const automationsText = {
     'automation.nextRuns': '次の実行',
     'automation.usesCron': 'Cron 式 {expression} を使用中',
     'automation.useSimple': '簡単なスケジュールを使う',
-    'automation.onlyTools': '対象のツール（任意）',
+    'automation.tools': 'ツール',
+    'automation.tools.every': 'すべてのツール',
+    'automation.tools.chosen': '{count} 件を選択',
+    'automation.tools.other': 'その他',
+    'automation.tools.name': 'ツール名またはパターン',
 
     'automation.advanced': '詳細オプション',
     'automation.advancedCount': '{count}件が有効',
@@ -741,8 +769,16 @@ export const automationsText = {
     'automation.hook.after_tool_failure': '工具失败之后',
     'automation.hook.turn_stop': '智能体停止时',
     'automation.hook.pre_compact': '会话压缩之前',
-    'automation.hook.canStop': '命令或脚本可以阻止它',
-    'automation.hook.canDelay': '命令或脚本可以推迟它',
+    'automation.hook.canStop': '可以阻止',
+    'automation.hook.canDelay': '可以推迟',
+    'automation.hookWhen.hook.before_prompt': '每次发送消息时。命令或脚本可以拒绝。',
+    'automation.hookWhen.hook.before_tool':
+      '智能体请求使用工具时。命令或脚本可以拒绝。无需请求的工具只能在运行后触发。',
+    'automation.hookWhen.hook.after_tool': '每次工具成功之后。',
+    'automation.hookWhen.hook.after_tool_failure': '每次工具失败之后。',
+    'automation.hookWhen.hook.pre_compact':
+      'Usagii 总结长会话以腾出空间时。智能体自行压缩时不会触发。',
+    'automation.hookWhen.hook.turn_stop': '每轮结束时。命令或脚本可以推迟。',
 
     'automation.deleted.project': '已删除的项目：“{name}”',
     'automation.deleted.session': '已删除的会话：“{name}”',
@@ -818,7 +854,11 @@ export const automationsText = {
     'automation.nextRuns': '接下来的运行',
     'automation.usesCron': '正在使用 Cron 表达式 {expression}',
     'automation.useSimple': '使用简单计划',
-    'automation.onlyTools': '仅限这些工具（可选）',
+    'automation.tools': '工具',
+    'automation.tools.every': '所有工具',
+    'automation.tools.chosen': '已选 {count} 个',
+    'automation.tools.other': '其他',
+    'automation.tools.name': '工具名称或模式',
 
     'automation.advanced': '高级选项',
     'automation.advancedCount': '{count} 项已启用',
@@ -1048,8 +1088,16 @@ export const automationsText = {
     'automation.hook.after_tool_failure': '工具失敗之後',
     'automation.hook.turn_stop': '代理停止時',
     'automation.hook.pre_compact': '工作階段壓縮之前',
-    'automation.hook.canStop': '命令或指令碼可以阻止它',
-    'automation.hook.canDelay': '命令或指令碼可以延後它',
+    'automation.hook.canStop': '可以阻止',
+    'automation.hook.canDelay': '可以延後',
+    'automation.hookWhen.hook.before_prompt': '每次傳送訊息時。命令或指令碼可以拒絕。',
+    'automation.hookWhen.hook.before_tool':
+      '代理請求使用工具時。命令或指令碼可以拒絕。無需請求的工具只能在執行後觸發。',
+    'automation.hookWhen.hook.after_tool': '每次工具成功之後。',
+    'automation.hookWhen.hook.after_tool_failure': '每次工具失敗之後。',
+    'automation.hookWhen.hook.pre_compact':
+      'Usagii 摘要長工作階段以騰出空間時。代理自行壓縮時不會觸發。',
+    'automation.hookWhen.hook.turn_stop': '每輪結束時。命令或指令碼可以延後。',
 
     'automation.deleted.project': '已刪除的專案：「{name}」',
     'automation.deleted.session': '已刪除的工作階段：「{name}」',
@@ -1126,7 +1174,11 @@ export const automationsText = {
     'automation.nextRuns': '接下來的執行',
     'automation.usesCron': '正在使用 Cron 運算式 {expression}',
     'automation.useSimple': '使用簡單排程',
-    'automation.onlyTools': '僅限這些工具（選填）',
+    'automation.tools': '工具',
+    'automation.tools.every': '所有工具',
+    'automation.tools.chosen': '已選 {count} 個',
+    'automation.tools.other': '其他',
+    'automation.tools.name': '工具名稱或模式',
 
     'automation.advanced': '進階選項',
     'automation.advancedCount': '{count} 項已啟用',

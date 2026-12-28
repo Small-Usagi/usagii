@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, For } from 'solid-js';
+import { createSignal, For } from 'solid-js';
+import { createMovingFill } from '../motion/moving-fill';
 import { createPrimitiveId } from '../shared';
 
 export interface PillChoiceOption<T extends string> {
@@ -36,44 +37,7 @@ export interface PillChoiceProps<T extends string> {
 export function PillChoice<T extends string>(props: PillChoiceProps<T>): JSX.Element {
   const name = createPrimitiveId('pill-choice');
   const [root, setRoot] = createSignal<HTMLElement | null>(null);
-  const [fill, setFill] = createSignal<HTMLElement | null>(null);
-  let isPlaced = false;
-
-  const place = (host: HTMLElement, light: HTMLElement, glide: boolean): void => {
-    const pill = host.querySelector<HTMLElement>('.ura-pill-choice-item:has(:checked)');
-    const isShown = pill !== null && pill.offsetWidth > 0;
-    light.style.opacity = isShown ? '1' : '0';
-    if (!isShown) return;
-    if (!glide || !isPlaced) light.style.transition = 'none';
-    light.style.width = `${pill.offsetWidth}px`;
-    light.style.height = `${pill.offsetHeight}px`;
-    light.style.transform = `translate3d(${pill.offsetLeft}px, ${pill.offsetTop}px, 0)`;
-    // Reading the layout takes the place in before the transition is back on.
-    void light.offsetWidth;
-    light.style.transition = '';
-    isPlaced = true;
-  };
-
-  createEffect(
-    () => [root(), fill(), props.value] as const,
-    ([host, light]) => {
-      if (host && light) place(host, light, true);
-    },
-  );
-  createEffect(
-    () => [root(), fill()] as const,
-    ([host, light]) => {
-      if (!host || !light || typeof ResizeObserver === 'undefined') return;
-      let width = host.clientWidth;
-      const observer = new ResizeObserver(() => {
-        if (host.clientWidth === width) return;
-        width = host.clientWidth;
-        place(host, light, false);
-      });
-      observer.observe(host);
-      return () => observer.disconnect();
-    },
-  );
+  const setFill = createMovingFill(root, '.ura-pill-choice-item:has(:checked)', () => props.value);
 
   return (
     <div class="ura-pill-choice" role="radiogroup" aria-label={props.ariaLabel} ref={setRoot}>
