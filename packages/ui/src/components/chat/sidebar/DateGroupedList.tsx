@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createFlipList } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { type DateBucket, groupByDate, msUntilNextDay } from './sidebar-dates';
 
@@ -110,7 +111,8 @@ export function DateGroupedList(props: DateGroupedListProps): JSX.Element {
 /**
  * The groups of the By date view, each holding its own date list. They can be dragged like in All
  * projects: the list is a `data-sb-root` over the full saved top-level order (`keys`, as
- * `group:<id>` and `project:<id>`), and each group's index is its place in that order.
+ * `group:<id>` and `project:<id>`), and each group's index is its place in that order. Its own
+ * FLIP list makes a dropped group spring into place, as in All projects.
  */
 export function ByDateGroups(props: {
   readonly keys: readonly string[];
@@ -118,9 +120,15 @@ export function ByDateGroups(props: {
 }): JSX.Element {
   const groupIds = () =>
     props.keys.filter((key) => key.startsWith('group:')).map((key) => key.slice('group:'.length));
+  const flipRef = createFlipList();
   return (
     <Show when={groupIds().length > 0}>
-      <div class="ura-sidebar-tree" data-sb-root data-sb-count={String(props.keys.length)}>
+      <div
+        class="ura-sidebar-tree"
+        ref={flipRef}
+        data-sb-root
+        data-sb-count={String(props.keys.length)}
+      >
         <For each={groupIds()}>
           {(groupId) => props.renderGroup(groupId, () => props.keys.indexOf(`group:${groupId}`))}
         </For>
