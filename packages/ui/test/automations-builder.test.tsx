@@ -337,7 +337,9 @@ describe('AutomationBuilder', () => {
     await settle();
     const field = page.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement;
     field.setSelectionRange(8, 8);
-    fireEvent.click(page.getByRole('button', { name: 'git.branch' }));
+    fireEvent.click(page.getByRole('button', { name: 'Insert' }));
+    await settle();
+    fireEvent.click(within(document.body).getByRole('menuitem', { name: /^Branch/ }));
     await settle();
     expect(field.value).toBe('Look at {{git.branch}}now.');
     expect(field.selectionStart).toBe(22);

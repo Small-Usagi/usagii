@@ -62,6 +62,9 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
       (item) =>
         item.modelId === props.selectedModelId && item.providerId === props.selectedProviderId,
     )?.displayName;
+  /** A list row has little room: "Anthropic: Claude Opus" goes without its maker, which the tooltip keeps. */
+  const shownName = () =>
+    props.surface === 'row' ? modelName()?.replace(/^[^:]{1,24}: (?=\S)/, '') : modelName();
   // Screen readers get "Model: X"; the visible tooltip is just the model's name.
   const modelLabel = () => {
     const name = modelName();
@@ -129,7 +132,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             </span>
           </Show>
           <span class="ura-cmp-capsule-model">
-            {modelName() ?? props.placeholder ?? t('chat.composer.model.label')}
+            {shownName() ?? props.placeholder ?? t('chat.composer.model.label')}
           </span>
           <Show when={isFormSurface() && props.harnessLabel}>
             {(label) => <span class="ura-cmp-capsule-harness">{label()}</span>}

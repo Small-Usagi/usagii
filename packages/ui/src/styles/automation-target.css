@@ -188,6 +188,15 @@
   font-size: var(--ura-type-caption);
 }
 
+.ura-auto-model-row .ura-cmp-capsule-model {
+  max-width: none;
+}
+
+/* The icon already shows the harness; the model's name gets the room. */
+.ura-auto-model-row .ura-cmp-capsule-harness {
+  display: none;
+}
+
 .ura-auto-model-row > :last-child:not(:first-child) {
   position: relative;
   z-index: 1;
@@ -202,7 +211,7 @@
 /* Narrow: the buttons share the name's line and the note gets the full width. */
 @container (max-width: 460px) {
   .ura-auto-model-row .ura-cmp-effort-label,
-  .ura-auto-model-row .ura-cmp-capsule-harness,
+  .ura-auto-model-row .ura-cmp-capsule-btn[data-half="effort"] > .ura-icon-frame:last-child,
   .ura-auto-model-row .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
     display: none;
   }
@@ -256,45 +265,26 @@
   min-height: 100%;
 }
 
-.ura-auto-prompt-title {
-  margin: 0;
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-type-body);
-  font-weight: 650;
+.ura-auto-prompt-panel .ura-auto-stage {
+  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-auto-prompt-editor .ura-md-editor {
-  border-radius: var(--ura-radius-panel);
-  background: var(--ura-bg-subtle);
+.ura-auto-prompt-panel .ura-auto-stage:has(textarea:focus-visible) {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
 }
 
-.ura-auto-prompt-editor .ura-md-body {
-  min-height: 280px;
+/* A command or script: the card is the field's box. */
+.ura-auto-command {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
 }
 
-.ura-auto-vars {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1_5);
-}
-
-.ura-auto-vars-label {
-  color: var(--ura-fg-muted);
-  font-size: 11px;
-}
-
-.ura-auto-vars-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1_5);
-  margin: 0;
-  padding: 0;
+.ura-auto-command textarea {
+  min-height: 180px;
+  padding: var(--ura-space-1);
   border: 0;
-  min-inline-size: 0;
-}
-
-.ura-auto-vars-row button {
-  font-family: var(--ura-font-code);
+  background: transparent;
 }
 
 .ura-auto-inset-cron input {
