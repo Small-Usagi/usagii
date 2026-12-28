@@ -80,7 +80,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from '../../lib/noop-ipc';
-import { playSound } from '../../lib/notification-sounds';
+import { presentNotification } from '../../lib/notification-sounds';
 import { insertAnnotationAt } from '../../lib/ordered-draft';
 import { createParallelSession } from '../../lib/parallel-session';
 import { createPreviewHistory } from '../../lib/preview-history';
@@ -1250,19 +1250,15 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   );
   const notificationSettings = appSettings.setting('notifications');
   onCleanup(
-    appRpc.on('notifications.show', ({ kind, threadId, title, body, toast, sound }) => {
-      const { doneSound, waitingSound, volume } = notificationSettings.value();
-      if (sound) playSound(sound === 'done' ? doneSound : waitingSound, volume);
-      if (!toast) return;
-      const tone =
-        kind === 'problem' || kind === 'checks' ? 'error' : kind === 'done' ? 'success' : 'info';
-      const shown = threadId !== undefined && threadId === chatSession.activeThreadId();
-      if (threadId && !shown) {
-        spawnToast(tone, `${title}: ${body}`, i18n.t('notifications.openChat'), () =>
-          callbacks.onOpenNotifiedChat(threadId),
-        );
-      } else spawnToast(tone, `${title}: ${body}`);
-    }),
+    appRpc.on('notifications.show', (event) =>
+      presentNotification(event, notificationSettings.value(), {
+        activeThreadId: chatSession.activeThreadId(),
+        openLabel: i18n.t('notifications.openChat'),
+        onOpen: callbacks.onOpenNotifiedChat,
+        onRefresh: () => void chatSession.refreshThreads(),
+        spawn: spawnToast,
+      }),
+    ),
   );
   onCleanup(
     appRpc.on('notifications.open', ({ threadId }) => callbacks.onOpenNotifiedChat(threadId)),

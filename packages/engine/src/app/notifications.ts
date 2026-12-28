@@ -299,6 +299,7 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
         const durationMs = now() - (started.get(turnId) ?? now());
         started.delete(turnId);
         const failedChecks = checksFailed.delete(turnId);
+        if (waiting.delete(threadId) && waiting.size === 0) tell('taskbar.flash', { on: false });
         if (reason === 'requested') return;
         const timer = setTimeout(() => {
           timers.delete(timer);
@@ -322,8 +323,19 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
         seen(threadId);
         if (waiting.size === 0) tell('taskbar.flash', { on: false });
       },
-      onQuestionPending: (threadId, question) =>
-        report({ kind: 'question', threadId, text: question }),
+      onQuestionPending: (threadId, question, blockId) => {
+        const key = `question:${blockId ?? 'pending'}`;
+        const requests = waiting.get(threadId) ?? new Set();
+        waiting.set(threadId, requests.add(key));
+        report({ kind: 'question', threadId, text: question });
+      },
+      onQuestionSettled: (threadId, blockId) => {
+        const requests = waiting.get(threadId);
+        if (!requests?.delete(`question:${blockId}`) || requests.size > 0) return;
+        waiting.delete(threadId);
+        seen(threadId);
+        if (waiting.size === 0) tell('taskbar.flash', { on: false });
+      },
     }),
     host.onNotice('window.focus', (data) => {
       focused = data.focused === true;

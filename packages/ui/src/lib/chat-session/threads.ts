@@ -26,6 +26,11 @@ const mergeThreadItems = (
       old.pinned === item.pinned &&
       old.updatedAt === item.updatedAt &&
       old.activeTurnId === item.activeTurnId &&
+      old.reviewStatus === item.reviewStatus &&
+      old.attention?.kind === item.attention?.kind &&
+      old.attention?.title === item.attention?.title &&
+      old.attention?.detail === item.attention?.detail &&
+      old.attention?.count === item.attention?.count &&
       old.lastReply === item.lastReply
     ) {
       return old;
