@@ -1073,6 +1073,8 @@ export const EN_CATALOG = {
   'preview.device.touch': 'Emulate touchscreen',
   'preview.device.width': 'Viewport width',
   'preview.device.height': 'Viewport height',
+  'preview.device.dragWidth': 'Drag to change the page width',
+  'preview.device.dragHeight': 'Drag to change the page height',
   'preview.device.scale': 'Fit-to-pane scale',
   'preview.device.applyFailed': 'Could not apply device emulation. Try selecting a preset again.',
   'preview.device.fit': 'Fit',

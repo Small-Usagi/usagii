@@ -1,3 +1,59 @@
+/* ResizableStage: drag handles beside the page, each with a short pill that is always visible. */
+.ura-stage-handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ura-border-strong);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.ura-stage-handle[data-stage-handle="y"] {
+  cursor: row-resize;
+}
+
+.ura-stage-handle[data-stage-handle="both"] {
+  cursor: nwse-resize;
+}
+
+.ura-stage-handle::before {
+  content: "";
+  width: 4px;
+  height: min(40px, 60%);
+  border-radius: var(--ura-radius-pill);
+  background: currentColor;
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stage-handle[data-stage-handle="y"]::before {
+  width: min(40px, 60%);
+  height: 4px;
+}
+
+.ura-stage-handle[data-stage-handle="both"]::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 0 0 3px 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  background: transparent;
+}
+
+.ura-stage-handle:is(:hover, :focus-visible, [data-dragging="true"]) {
+  color: var(--ura-accent-solid);
+}
+
+.ura-stage-handle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--ura-radius-control);
+}
+
 /* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
 .ura-stepper-wrap {
   display: inline-flex;

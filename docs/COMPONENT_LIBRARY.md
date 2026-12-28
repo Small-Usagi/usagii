@@ -241,6 +241,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `Badge` | `primitives/display/Badge.tsx` | `tone?` (7 tones incl. `accent`), `size?: 'xs'\|'sm'`, `variant?: 'subtle'\|'solid'`, `shape?: 'pill'\|'square'`, `showIcon?`, `interactive?` | Borderless tonal/solid badge. `warning` tone always renders the warning icon and prefixes localized `"Warning:"` (R6 accessibility rule). |
 | `EmptyState` | `primitives/display/EmptyState.tsx` | `icon?`, `title?`, `description` (req), `action?`, `compact?` | Centered empty placeholder with `40×40px` icon well. |
 | `ThemeSwatchPreview` | `primitives/display/ThemeSwatchPreview.tsx` | `palette: SwatchPalette` | Mini multi-color swatch preview for theme pickers. |
+| `ResizableStage` | `primitives/split-pane/ResizableStage.tsx` | `size`, `resizable`, `frame`, `onResize`, `onReset` | Content at a chosen size with draggable right, bottom and corner handles (browser device emulation). |
 | `MiddleTruncate` | `primitives/controls/MiddleTruncate.tsx` | Text string | Preserves start & end of long file paths / IDs. |
 | `List` / `VirtualList` | `primitives/display/List.tsx`, `primitives/virtual/VirtualList.tsx` | `ListProps`, `ListItemRenderState`, `createVirtualizer` (`primitives/virtual/`) | Keyboard-navigable list + virtualized list. |
 | `ReorderList` | `primitives/reorder/ReorderList.tsx` | `ReorderListProps`, `ReorderItemRenderContext` | Drag-to-reorder list with FLIP animation. |
