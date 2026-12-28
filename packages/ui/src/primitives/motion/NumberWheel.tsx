@@ -14,6 +14,11 @@ export interface NumberWheelProps {
 /** Degrees between two numbers on the drum. At most four are in front at once. */
 const TURN_DEG = 62;
 const FACES = 4;
+/**
+ * How much faster time runs a whole number away from the target. It fades to normal speed on arrival, so the wheel
+ * sets off at once instead of creeping up to speed, and the settle past the number keeps the spring's own pace.
+ */
+const RUN_UP_BOOST = 2;
 
 interface Drum {
   readonly turn: (value: number, direction: -1 | 0 | 1) => void;
@@ -29,6 +34,7 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
   let position = 0;
   let speed = 0;
   let target = 0;
+  let heading: -1 | 1 = 1;
   let frame = 0;
   let last = 0;
 
@@ -66,10 +72,12 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
     let left = Math.min(0.05, (now - last) / 1000) / motionTimeScale();
     last = now;
     while (left > 0) {
-      const dt = Math.min(left, 1 / 240);
+      const slice = Math.min(left, 1 / 240);
+      const remaining = Math.min(1, Math.max(0, (target - position) * heading));
+      const dt = slice * (1 + RUN_UP_BOOST * remaining);
       speed += (omega * omega * (target - position) - 2 * (1 - bounce) * omega * speed) * dt;
       position += speed * dt;
-      left -= dt;
+      left -= slice;
     }
     if (Math.abs(target - position) < 0.002 && Math.abs(speed) < 0.02) {
       frame = 0;
@@ -89,6 +97,7 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
         return;
       }
       target += direction;
+      heading = direction;
       // What an earlier turn the other way left ahead is out of date.
       for (const place of values.keys()) {
         if ((place - target) * direction > 0) values.delete(place);
@@ -110,7 +119,7 @@ function createDrum(host: HTMLElement, format: (value: number) => string): Drum 
  * - Purely visual (`aria-hidden`): it fills its positioned parent, and the control beside it holds the real value.
  * - Reduced or instant motion swaps the number at once. No frames run while it rests.
  * - Zero `features/*`, `adapters/*` or domain-schema imports.
- * @consumers `TimeField`
+ * @consumers `TimeField`, `NumberStepper`
  */
 export function NumberWheel(props: NumberWheelProps): JSX.Element {
   let host: HTMLSpanElement | undefined;

@@ -127,6 +127,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                 <div class="ura-auto-time-block">
                   <span class="ura-auto-time-label">{t('automation.every')}</span>
                   <NumberStepper
+                    size="lg"
                     ariaLabel={t('automation.every')}
                     value={props.form.every}
                     min={lowest(props.form.unit)}

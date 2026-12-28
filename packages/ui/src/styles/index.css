@@ -34,6 +34,7 @@
 @import "./layout-hosts.css";
 @import "./pane-launcher.css";
 @import "./settings-layout.css";
+@import "./number-stepper.css";
 @import "./settings-sections.css";
 @import "./selection-cards.css";
 @import "./terminal.css";

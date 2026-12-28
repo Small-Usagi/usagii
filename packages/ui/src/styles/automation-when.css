@@ -95,44 +95,13 @@
 .ura-auto-interval {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--ura-space-3) var(--ura-space-5);
 }
 
-.ura-auto-interval .ura-stepper-wrap {
-  display: inline-flex;
-}
-
-.ura-auto-interval .ura-stepper-track {
-  height: auto;
-  padding: 0;
-  gap: var(--ura-space-2);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.ura-auto-interval .ura-stepper-btn {
-  width: 32px;
-  height: 32px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
-}
-
-.ura-auto-interval .ura-stepper-value-wrap {
-  min-width: 56px;
-  height: auto;
-}
-
-.ura-auto-interval .ura-stepper-value {
-  font-size: 42px;
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-
 .ura-auto-interval .ura-segmented-track {
+  /* Centers it on the 56px number. */
+  margin-bottom: 12px;
   width: auto;
   min-width: 190px;
 }

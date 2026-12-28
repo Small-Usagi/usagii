@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { Minus, Plus, RotateCcw } from '../icon';
-import { isInstantMotion, motionAnimate } from '../motion';
+import { NumberWheel } from '../motion';
 import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
+import { createHoldRepeat } from './hold-repeat';
 
 /** Props for {@link NumberStepper}. */
 export interface NumberStepperProps {
@@ -14,6 +15,8 @@ export interface NumberStepperProps {
   readonly max: number;
   readonly step?: number;
   readonly unit?: string;
+  /** `md` is a pill, `lg` a bare 42px headline between its buttons. */
+  readonly size?: 'md' | 'lg';
   readonly defaultValue?: number;
   readonly resetLabel?: string;
   readonly decrementLabel?: string;
@@ -38,20 +41,22 @@ function decimalPlaces(value: number | undefined): number {
  * @primitive NumberStepper
  * @invariants
  * - Pill-shaped `- [input] +` stepper (`rounded-pill`, `36px` height, `tabular-nums` editable numeric
- *   input) with directional `snappy`-spring roll animation on increment/decrement. The optional `unit`
- *   sits inside the pill right after the number; clicking it focuses the input.
+ *   input); `size="lg"` drops the pill for a 42px number. The optional `unit` sits right after the number;
+ *   clicking it focuses the input.
+ * - Holding a button repeats. Steps and resets turn the number on a `NumberWheel`; typed and outside changes swap it.
+ * - Typed text counts when the field is left, on Enter, or when a button steps on from it.
  * - With `defaultValue`, a circular reset button leads the pill. It is hidden (its space kept) while the
  *   value is the default, so the pill never moves. In grid rows it stays at the trailing edge.
  * - Clamps updates to `[min, max]` and suppresses changes while `disabled` or `loading`.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; zero raw CSS literals.
- * @consumers `AppearancePanel` (`Interface/Chat/Terminal/Editor font size`, `Spacing density`), future Terminal & Agent settings
+ * @consumers `AutomationTrigger` (`lg`), `AppearancePanel` (`Interface/Chat/Terminal/Editor font size`, `Spacing density`), future Terminal & Agent settings
  */
 export function NumberStepper(props: NumberStepperProps): JSX.Element {
   const errorId = createPrimitiveId('stepper-error');
-  const [draft, setDraft] = createSignal(String(props.value));
-  const [editing, setEditing] = createSignal(false);
+  /** What someone is typing, until it is taken over or dropped. */
+  const [typed, setTyped] = createSignal<string | null>(null);
+  const [turned, setTurned] = createSignal<{ value: number; direction: -1 | 1 } | null>(null);
   let inputEl: HTMLInputElement | undefined;
-  let prevValue = props.value;
 
   const step = (): number => (props.step !== undefined && props.step > 0 ? props.step : 1);
   /**
@@ -66,68 +71,53 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   const canIncrement = (): boolean => !isBlocked() && props.value < props.max;
   const isDefault = (): boolean =>
     props.defaultValue !== undefined && props.value === props.defaultValue;
-  const shownText = (): string => (editing() ? draft() : String(props.value));
+  const shownText = (): string => typed() ?? String(props.value);
+  const direction = (): -1 | 0 | 1 => {
+    const last = turned();
+    return last?.value === props.value ? last.direction : 0;
+  };
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
 
-  createEffect(
-    () => props.value,
-    (next) => {
-      if (!editing()) {
-        setDraft(String(next));
-      }
-      const delta = next - prevValue;
-      prevValue = next;
-      if (delta === 0 || !inputEl || isInstantMotion()) return;
-      const startY = delta > 0 ? 8 : -8;
-      void motionAnimate(
-        inputEl,
-        {
-          opacity: [0.35, 1],
-          transform: [`translateY(${startY}px)`, 'translateY(0px)'],
-        },
-        { spring: 'snappy' },
-      );
-    },
-  );
-
-  const commit = (next: number): void => {
-    if (isBlocked()) return;
+  const commit = (next: number, turn = true): number => {
     const clamped = Math.min(props.max, Math.max(props.min, roundToStep(next)));
-    setDraft(String(clamped));
+    setTyped(null);
     if (clamped !== props.value) {
+      setTurned(turn ? { value: clamped, direction: clamped > props.value ? 1 : -1 } : null);
       props.onChange(clamped);
     }
+    return clamped;
   };
 
-  const commitDraft = (): void => {
-    const trimmed = draft().trim();
-    if (trimmed === '' || trimmed === '-') {
-      setDraft(String(props.value));
-      return;
-    }
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(props.value));
-      return;
-    }
-    commit(parsed);
+  /** The number in the typed text, or the value when there is none. */
+  const typedNumber = (): number => {
+    const text = typed()?.trim() ?? '';
+    const parsed = Number(text);
+    return text === '' || !Number.isFinite(parsed) ? props.value : parsed;
   };
+  const commitTyped = (): void => {
+    if (typed() !== null && !isBlocked()) commit(typedNumber(), false);
+  };
+  /** Moves one step and reports whether another one is possible. */
+  const stepBy = (sign: -1 | 1): boolean => {
+    if (isBlocked()) return false;
+    const next = commit(typedNumber() + sign * step());
+    return sign > 0 ? next < props.max : next > props.min;
+  };
+  const decrement = createHoldRepeat(() => stepBy(-1));
+  const increment = createHoldRepeat(() => stepBy(1));
 
   const handleInputKeyDown = (event: KeyboardEvent): void => {
     if (isBlocked()) return;
-    if (event.key === 'ArrowUp') {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      commit(props.value + step());
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      commit(props.value - step());
+      stepBy(event.key === 'ArrowUp' ? 1 : -1);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      commitDraft();
+      commitTyped();
       inputEl?.blur();
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      setDraft(String(props.value));
+      setTyped(null);
       inputEl?.blur();
     }
   };
@@ -141,6 +131,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
         aria-invalid={hasError() ? 'true' : undefined}
         aria-describedby={hasError() ? errorId : undefined}
         class="ura-stepper-wrap"
+        data-size={props.size ?? 'md'}
       >
         <Show when={props.defaultValue !== undefined}>
           <button
@@ -150,7 +141,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
             data-tooltip={props.resetLabel ?? `Reset ${props.ariaLabel}`}
             disabled={isBlocked() || isDefault()}
             onClick={() => {
-              if (props.defaultValue !== undefined) {
+              if (props.defaultValue !== undefined && !isBlocked()) {
                 commit(props.defaultValue);
               }
             }}
@@ -165,45 +156,47 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
             aria-label={props.decrementLabel ?? `Decrease ${props.ariaLabel}`}
             data-ripple={canDecrement() ? 'true' : undefined}
             disabled={!canDecrement()}
-            onClick={() => commit(props.value - step())}
+            {...decrement}
           >
             <Minus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
           </button>
           <label class="ura-stepper-value-wrap">
-            <input
-              ref={(el) => {
-                inputEl = el;
-              }}
-              type="text"
-              inputmode={decimals() > 0 ? 'decimal' : 'numeric'}
-              aria-label={props.ariaLabel}
-              class="ura-stepper-value font-ui tabular-nums"
-              // Outside editing, show the accepted value so a rejected change doesn't linger.
-              value={shownText()}
+            <span
+              class="ura-stepper-number font-ui"
+              data-typing={typed() === null ? undefined : 'true'}
               // Hug the digits so the unit reads as part of the number.
               style={{ '--ura-stepper-chars': String(Math.max(1, shownText().length)) }}
-              disabled={isBlocked()}
-              onFocus={(event) => {
-                setDraft(String(props.value));
-                setEditing(true);
-                event.currentTarget.select();
-              }}
-              onInput={(event) => {
-                const cleaned = event.currentTarget.value.replace(
-                  decimals() > 0 ? /[^0-9.-]/g : /[^0-9-]/g,
-                  '',
-                );
-                setDraft(cleaned);
-                if (cleaned !== event.currentTarget.value) {
-                  event.currentTarget.value = cleaned;
-                }
-              }}
-              onBlur={() => {
-                setEditing(false);
-                commitDraft();
-              }}
-              onKeyDown={handleInputKeyDown}
-            />
+            >
+              <input
+                ref={(el) => {
+                  inputEl = el;
+                }}
+                type="text"
+                inputmode={decimals() > 0 ? 'decimal' : 'numeric'}
+                aria-label={props.ariaLabel}
+                class="ura-stepper-value"
+                value={shownText()}
+                disabled={isBlocked()}
+                onFocus={(event) => event.currentTarget.select()}
+                // The digits under the wheel are see-through, so there is no caret to place before typing.
+                onClick={(event) => {
+                  if (typed() === null) event.currentTarget.select();
+                }}
+                onInput={(event) => {
+                  const cleaned = event.currentTarget.value.replace(
+                    decimals() > 0 ? /[^0-9.-]/g : /[^0-9-]/g,
+                    '',
+                  );
+                  setTyped(cleaned);
+                  if (cleaned !== event.currentTarget.value) {
+                    event.currentTarget.value = cleaned;
+                  }
+                }}
+                onBlur={commitTyped}
+                onKeyDown={handleInputKeyDown}
+              />
+              <NumberWheel value={props.value} direction={direction()} />
+            </span>
             <Show when={props.unit}>
               {(unit) => <span class="ura-stepper-unit">{unit()}</span>}
             </Show>
@@ -214,7 +207,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
             aria-label={props.incrementLabel ?? `Increase ${props.ariaLabel}`}
             data-ripple={canIncrement() ? 'true' : undefined}
             disabled={!canIncrement()}
-            onClick={() => commit(props.value + step())}
+            {...increment}
           >
             <Plus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
           </button>

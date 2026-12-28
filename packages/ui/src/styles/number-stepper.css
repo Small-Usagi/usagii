@@ -1,0 +1,226 @@
+/* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
+.ura-stepper-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+/* Nothing to reset: leave the space, drop the ghost icon. */
+.ura-stepper-wrap > .ura-prop-reset-btn {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-wrap > .ura-prop-reset-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ura-stepper-track {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-canvas);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-track:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+  box-shadow: 0 0 0 2px var(--ura-accent-subtle);
+}
+
+.ura-stepper-track[data-error="true"] {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-btn:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-stepper-btn svg {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-stepper-btn:active:not(:disabled) svg {
+  transform: translate3d(0, 0, 0) scale(0.875);
+  transition: transform 80ms var(--ura-ease-snap-in);
+}
+
+.ura-stepper-btn:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: not-allowed;
+}
+
+.ura-stepper-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-stepper-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Wide enough for "100 %", so the buttons stay put as digits come and go. */
+.ura-stepper-value-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  height: 28px;
+  overflow: hidden;
+  cursor: text;
+}
+
+.ura-stepper-number {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Room at the sides for a number that gains or loses a digit as it turns. */
+.ura-stepper-number > .ura-wheel {
+  inset: 0 -0.7em;
+  white-space: nowrap;
+}
+
+/* The wheel draws the number; the field shows its own only while someone types. */
+.ura-stepper-value {
+  box-sizing: content-box;
+  width: calc(var(--ura-stepper-chars, 3) * 1ch);
+  max-width: 12ch;
+  height: 100%;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  text-align: center;
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: transparent;
+  caret-color: var(--ura-accent-solid);
+}
+
+.ura-stepper-number:not([data-typing]) > .ura-stepper-value::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.ura-stepper-number[data-typing] > .ura-stepper-value {
+  color: inherit;
+}
+
+.ura-stepper-number[data-typing] > .ura-wheel {
+  visibility: hidden;
+}
+
+.ura-stepper-value:disabled {
+  cursor: not-allowed;
+}
+
+.ura-stepper-value:disabled + .ura-wheel {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-stepper-unit {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A bare headline between its buttons. The negative margin puts the minus on the label's edge. */
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-track {
+  height: auto;
+  margin-inline-start: -9px;
+  padding: 0;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap {
+  min-width: 0;
+  height: 56px;
+  padding: 0 4px;
+  border-radius: var(--ura-radius-control);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap:focus-within {
+  background: var(--ura-element-fill-selected);
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-number {
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-indent: 0.04em;
+}
+
+.ura-stepper-wrap[data-size="lg"] .ura-stepper-value {
+  width: calc(var(--ura-stepper-chars, 3) * (1ch + 0.04em) + 0.04em);
+  padding: 0;
+  letter-spacing: inherit;
+  text-indent: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-stepper-btn svg,
+  .ura-stepper-btn:active:not(:disabled) svg,
+  .ura-stepper-wrap[data-size="lg"] .ura-stepper-value-wrap {
+    transform: none;
+    transition: none;
+  }
+}
