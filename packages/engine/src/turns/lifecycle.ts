@@ -47,7 +47,9 @@ export interface DurableChatLifecycle {
   onApprovalPending?(threadId: string, requestId: string, title: string): void;
   onApprovalSettled?(threadId: string, requestId: string, decision: ApprovalDecision): void;
   /** The agent asked the user something and waits for the answer. */
-  onQuestionPending?(threadId: string, question: string): void;
+  onQuestionPending?(threadId: string, question: string, blockId?: string): void;
+  /** A pending agent question was answered or cancelled. */
+  onQuestionSettled?(threadId: string, blockId: string): void;
   /** The project's checks failed after this turn and no automatic retry follows. */
   onChecksFailed?(threadId: string, turnId: string): void;
   gate?(gate: ChatGate): Promise<string | null>;

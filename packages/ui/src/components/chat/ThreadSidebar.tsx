@@ -5,7 +5,6 @@ import type {
   SubagentRunState,
   ThreadFilter,
   ThreadListItem,
-  ThreadReviewStatus,
 } from '@usagii/shared';
 import {
   createEffect,
@@ -53,7 +52,6 @@ import {
   Plus,
   Pulse,
 } from '../../primitives/icon';
-import { ModalShell } from '../../primitives/modal';
 import {
   Collapse,
   canAnimate,
@@ -74,9 +72,11 @@ import { ByDateGroups, DateGroupedList } from './sidebar/DateGroupedList';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
+import { SidebarConfirmModals } from './sidebar/SidebarConfirmModals';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 import { SidebarGroupBlock } from './sidebar/SidebarGroupBlock';
 import { SubagentRows } from './sidebar/SubagentRows';
+import { createThreadStatusTracker } from './sidebar/session-seen';
 import {
   createSidebarDrag,
   type SidebarDragItem,
@@ -107,6 +107,10 @@ import {
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
 import { sortThreadList, type ThreadSortMode } from './sidebar/sidebar-sort';
+import {
+  createAttentionHoverController,
+  ThreadAttentionPopover,
+} from './sidebar/ThreadAttentionPopover';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
 
 /** Where the sessions pane gets the subagents it nests under their session. */
@@ -878,14 +882,18 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return hidden && hidden.size > 0 ? all.filter((item) => !hidden.has(item.threadId)) : all;
   };
 
-  const threadReviewStatus = (item: ThreadListItem): ThreadReviewStatus => {
-    if (item.reviewStatus) return item.reviewStatus;
-    if (item.activeTurnId !== null) return 'running';
-    if (props.session.activeThreadId() !== item.threadId) return 'idle';
-    if (props.session.pendingApprovals().length > 0) return 'needs_input';
-    const needsReview = props.session.activeThread()?.turns.some((turn) => turn.needsReview);
-    return needsReview ? 'needs_review' : 'idle';
-  };
+  const statusTracker = createThreadStatusTracker({
+    session: props.session,
+    secondaryOpenSessionIds: props.secondaryOpenSessionIds,
+  });
+  const attentionPopoverId = createUniqueId();
+  const attentionHover = createAttentionHoverController((threadId) => {
+    const item = props.session.threads().find((thread) => thread.threadId === threadId);
+    return item && statusTracker.statusFor(item) === 'needs_input'
+      ? statusTracker.attentionFor(item)
+      : undefined;
+  });
+  let sidebarEl: HTMLElement | undefined;
 
   const isDone = (item: ThreadListItem): boolean => Boolean(doneThreads()[item.threadId]);
 
@@ -1074,7 +1082,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       onMove={(projectId, folderId) =>
         assignThreadProject(item.threadId, projectId, folderId ?? null)
       }
-      status={threadReviewStatus(item)}
+      status={statusTracker.statusFor(item)}
+      attention={statusTracker.attentionFor(item)}
+      attentionDescribedBy={
+        attentionHover.active()?.threadId === item.threadId ? attentionPopoverId : undefined
+      }
+      onAttentionHoverStart={(anchorEl) =>
+        attentionHover.open({ threadId: item.threadId, anchorEl })
+      }
+      onAttentionHoverEnd={attentionHover.scheduleClose}
       selected={props.session.activeThreadId() === item.threadId}
       secondaryOpen={props.secondaryOpenSessionIds?.().has(item.threadId) ?? false}
       onSessionPointerDown={props.onSessionPointerDown}
@@ -1082,6 +1098,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       renaming={renamingThreadId() === item.threadId}
       renameDraft={renameDraft()}
       onSelect={() => {
+        attentionHover.closeNow();
         if (props.onSelectSession) {
           props.onSelectSession(item.threadId);
         } else {
@@ -1212,7 +1229,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   return (
     <aside
-      ref={drag.ref}
+      ref={(el) => {
+        sidebarEl = el;
+        drag.ref(el);
+      }}
       aria-label={t('chat.threads.heading')}
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
@@ -1668,50 +1688,25 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         }
       />
 
-      <ModalShell
-        open={pendingShare() !== null}
-        size="sm"
-        closeLabel={t('primitive.close')}
-        title={shareTitle()}
-        onClose={() => setPendingShare(null)}
-        footer={
-          <>
-            <Button size="xs" variant="secondary" onClick={() => setPendingShare(null)}>
-              {t('chat.threads.removalCancel')}
-            </Button>
-            <Button size="xs" variant="primary" onClick={confirmShare}>
-              {t('chat.threads.shareSessionsConfirm')}
-            </Button>
-          </>
-        }
-      >
-        <ul class="m-0 flex list-disc flex-col gap-2 pl-4 text-caption text-fg-secondary">
-          <li>{t('chat.threads.shareSessionsPoint.all')}</li>
-          <li>{t('chat.threads.shareSessionsPoint.secrets')}</li>
-          <li>{t('chat.threads.shareSessionsPoint.signIns')}</li>
-        </ul>
-      </ModalShell>
-      <ModalShell
-        open={pendingRemoval() !== null}
-        size="sm"
-        closeLabel={t('primitive.close')}
-        title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
-        description={t(
+      <SidebarConfirmModals
+        shareOpen={pendingShare() !== null}
+        shareTitle={shareTitle()}
+        onCloseShare={() => setPendingShare(null)}
+        onConfirmShare={confirmShare}
+        removalLabel={pendingRemoval()?.label ?? null}
+        removalShared={
           (props.projectSharing?.(pendingRemoval()?.id ?? '') ?? 'nothing') !== 'nothing'
-            ? 'chat.threads.removeSharedProjectConfirmBody'
-            : 'chat.threads.removeProjectConfirmBody',
-        )}
-        onClose={() => setPendingRemoval(null)}
-        footer={
-          <>
-            <Button size="xs" variant="secondary" onClick={() => setPendingRemoval(null)}>
-              {t('chat.threads.removalCancel')}
-            </Button>
-            <Button size="xs" variant="destructive" onClick={confirmRemoval}>
-              {t('chat.threads.removeProject')}
-            </Button>
-          </>
         }
+        onCloseRemoval={() => setPendingRemoval(null)}
+        onConfirmRemoval={confirmRemoval}
+      />
+      <ThreadAttentionPopover
+        id={attentionPopoverId}
+        target={attentionHover.active()}
+        sideBoundaryEl={() => sidebarEl}
+        onClose={attentionHover.closeNow}
+        onPointerEnter={attentionHover.cancelClose}
+        onPointerLeave={attentionHover.scheduleClose}
       />
     </aside>
   );

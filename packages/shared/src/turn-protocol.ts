@@ -9,6 +9,10 @@ import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
 import { ProtocolError } from './errors';
+import { threadStatusFields } from './thread-status';
+
+export * from './thread-status';
+
 import { queuedFollowUpItemSchema, rewindScopeSchema } from './extensions';
 import {
   MockPreviewServerReadyWirePayloadSchema,
@@ -379,15 +383,6 @@ const turnSplit = durableEnvelope(
   z.strictObject({ threadId, turnId, caretByte: safeNonnegative }),
 );
 
-/** Supervision status for threads in the sidebar. */
-export const threadReviewStatusSchema = z.enum(['idle', 'running', 'needs_input', 'needs_review']);
-export type ThreadReviewStatus = z.infer<typeof threadReviewStatusSchema>;
-/** Compact diff addition/deletion summary attached to a thread row. */
-export const threadDiffStatsSchema = z.strictObject({
-  additions: z.int().nonnegative(),
-  deletions: z.int().nonnegative(),
-});
-export type ThreadDiffStats = z.infer<typeof threadDiffStatsSchema>;
 // ---- Additive Phase 4 reply, blob, and direct-route status frames ----
 export const threadListItemSchema = z.strictObject({
   threadId,
@@ -398,8 +393,7 @@ export const threadListItemSchema = z.strictObject({
   /** Creation order of the thread: a larger value was created later. */
   createdSeq: safeNonnegative.optional(),
   activeTurnId: nullableTurnId,
-  reviewStatus: threadReviewStatusSchema.optional(),
-  diffStats: threadDiffStatsSchema.optional(),
+  ...threadStatusFields,
   /** Subagent count, plain-text last reply preview, and automation-started flag; omitted when absent. */
   subagentCount: z.int().positive().optional(),
   lastReply: z.string().max(320).optional(),
