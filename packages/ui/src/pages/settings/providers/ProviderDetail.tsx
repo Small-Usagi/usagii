@@ -24,6 +24,7 @@ import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Switch, usePrimitiveTranslate } from '../../../primitives';
+import { InlineAlert } from '../../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Activity,
@@ -245,13 +246,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
               <KeyHarnesses {...props} run={run} />
             </Show>
           </PropertyGroup>
-          <Show when={error()}>
-            {(message) => (
-              <p class="ura-set-error-text" role="alert">
-                {message()}
-              </p>
-            )}
-          </Show>
+          <Show when={error()}>{(message) => <InlineAlert message={message()} />}</Show>
         </section>
 
         <ModelSection

@@ -28,6 +28,7 @@ import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { Badge, Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
 import { endpointError } from '../CustomEndpoints';
@@ -456,13 +457,7 @@ function ProviderList(props: {
         <ListHead first id="ura-set-h-providers" title={t('providersPage.list.active')}>
           <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
         </ListHead>
-        <Show when={error()}>
-          {(message) => (
-            <p class="ura-set-error-text" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        <Show when={error()}>{(message) => <InlineAlert message={message()} />}</Show>
         <Show
           when={props.session.providers().length > 0 || !props.session.loading()}
           fallback={<CardSkeleton />}

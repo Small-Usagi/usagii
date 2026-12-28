@@ -11,6 +11,7 @@ import {
 } from '../../primitives';
 import { TitleInput } from '../../primitives/form';
 import {
+  AiScheduling,
   ArrowRight,
   Clock,
   Folder,
@@ -19,7 +20,6 @@ import {
   SlidersHorizontal,
   SquarePen,
   Trash2,
-  Workflow,
   X,
 } from '../../primitives/icon';
 import { AutomationAdvanced } from './AutomationAdvanced';
@@ -395,7 +395,7 @@ export function AutomationBuilder(): JSX.Element {
       keyed
       fallback={
         <EmptyState
-          icon={<Workflow class="stroke-icon w-5 h-5" aria-hidden="true" />}
+          icon={<AiScheduling class="stroke-icon w-5 h-5" aria-hidden="true" />}
           description={t('automation.pickOne')}
         />
       }

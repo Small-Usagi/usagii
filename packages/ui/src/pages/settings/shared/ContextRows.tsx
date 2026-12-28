@@ -18,11 +18,11 @@ import {
 import { Collapse } from '../../../primitives/motion';
 import {
   firstHarnessModel,
-  HarnessModelField,
   type HarnessModels,
   harnessModelLabel,
   useHarnessModels,
 } from './HarnessModelField';
+import { HarnessModelRow } from './HarnessModelRow';
 import { rowIcon } from './SettingsRows';
 
 const isLocalProvider = (provider: ProviderRecord): boolean =>
@@ -307,18 +307,16 @@ export function ContextRows(props: ContextRowsProps): JSX.Element {
             }}
           />
         </PropertyRow>
-        <Collapse open={modelMode() === 'model'} fade class="ura-set-allo-options">
-          <PropertyRow
+        <Collapse open={modelMode() === 'model'} fade class="ura-prop-nested">
+          <HarnessModelRow
+            stacked
             label={t('contextPage.model.label')}
-            description={t('contextPage.model.info')}
+            note={t('contextPage.model.info')}
             settingId={`${prefix()}.summaryModel.choice`}
-          >
-            <HarnessModelField
-              value={shownChoice()}
-              disabled={busy()}
-              onChange={(choice) => pickModel(choice)}
-            />
-          </PropertyRow>
+            value={shownChoice()}
+            disabled={busy()}
+            onChange={(choice) => pickModel(choice)}
+          />
         </Collapse>
       </Show>
       <Show when={props.part === 'switching'}>

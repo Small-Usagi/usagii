@@ -109,28 +109,7 @@
   max-width: 760px;
 }
 
-/* Allo's options under Interface font: inside the same group, set in a step so they read as that font's options.
-   Rows only draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
-.ura-set-allo-options {
-  /* Row padding + icon tile + row gap: the sub-options line up under the font's label. */
-  --sm-allo-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
-}
-
-.ura-set-allo-options .ura-prop-row {
-  padding-inline-start: var(--sm-allo-indent);
-}
-
-.ura-set-allo-options .ura-prop-row + .ura-prop-row::before {
-  left: var(--sm-allo-indent);
-}
-
-.ura-set-allo-options .ura-prop-row-label {
-  font-weight: 500;
-  color: var(--ura-fg-secondary);
-}
-
-.ura-set-allo-options .ura-prop-row:first-child::before,
-.ura-set-allo-options + .ura-prop-row::before,
+/* Rows only draw a divider against a row sibling, so what follows these blocks draws its own. */
 .ura-set-picker + .ura-prop-row::before,
 .ura-set-saved-block + .ura-prop-row::before {
   content: "";
@@ -141,10 +120,6 @@
   height: 1px;
   background: var(--ura-border-subtle);
   pointer-events: none;
-}
-
-.ura-set-allo-options .ura-prop-row:first-child::before {
-  left: var(--sm-allo-indent);
 }
 
 /* ---------- Keybindings ---------- */
@@ -1581,7 +1556,7 @@
 }
 
 .ura-set-volume {
-  width: 200px;
+  width: 248px;
 }
 
 /* Equal menus keep the play buttons in one line. */
@@ -1971,12 +1946,6 @@
   .ura-set-about-out {
     transition: none;
   }
-}
-
-.ura-set-command-prompt {
-  display: grid;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-3);
 }
 
 .ura-set-plugin-found {

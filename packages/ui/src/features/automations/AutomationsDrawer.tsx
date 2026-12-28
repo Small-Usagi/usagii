@@ -12,6 +12,7 @@ import {
   usePrimitiveTranslate,
 } from '../../primitives';
 import {
+  AiScheduling,
   CancelCircle,
   CircleCheck,
   Clock,
@@ -19,7 +20,6 @@ import {
   Pause,
   Play,
   Plus,
-  Workflow,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { spawnToast } from '../../primitives/shared';
@@ -311,7 +311,7 @@ export function AutomationsDrawer(): JSX.Element {
       <Show when={store.loaded() && store.list().length === 0}>
         <EmptyState
           compact
-          icon={<Workflow class="stroke-icon w-5 h-5" aria-hidden="true" />}
+          icon={<AiScheduling class="stroke-icon w-5 h-5" aria-hidden="true" />}
           title={t('automation.empty.title')}
           description={t('automation.empty.text')}
           action={

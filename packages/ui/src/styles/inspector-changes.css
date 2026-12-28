@@ -519,38 +519,6 @@
   padding: 6px;
 }
 
-.ura-git-branch-popover {
-  width: 276px;
-  padding: 6px;
-}
-
-.ura-git-pop-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 9px;
-  margin: 2px 2px 6px;
-  border-radius: 8px;
-  background: var(--ura-bg-canvas);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-git-pop-search:focus-within {
-  border-color: var(--ura-accent-solid);
-}
-
-.ura-git-pop-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ura-fg-primary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  outline: none;
-}
-
 .ura-git-pop-section {
   padding: 6px 8px 3px;
   font-size: 10.5px;

@@ -74,9 +74,10 @@ export const skillsText = {
       'These instructions are too long. Keep them under 262,144 characters.',
     'skills.error.conflict': 'This skill changed somewhere else. Copy your text first.',
     'skills.error.not_found': 'This skill no longer exists.',
+    'skills.error.list': "Couldn't load your skills.",
     'skills.error.failed': "Couldn't save the skill. Try again.",
     'skills.error.open_folder': "Couldn't open the folder. Try again.",
-    'skills.error.load': "Couldn't load this skill. Try again.",
+    'skills.error.load': "Couldn't load this skill.",
   },
   ja: {
     'skills.title': 'スキル',
@@ -151,9 +152,10 @@ export const skillsText = {
     'skills.error.conflict':
       '別の場所でこのスキルが変更されました。先にテキストをコピーしてください。',
     'skills.error.not_found': 'このスキルはもう存在しません。',
+    'skills.error.list': 'スキルを読み込めませんでした。',
     'skills.error.failed': 'スキルを保存できませんでした。もう一度お試しください。',
     'skills.error.open_folder': 'フォルダーを開けませんでした。もう一度お試しください。',
-    'skills.error.load': 'スキルを読み込めませんでした。もう一度お試しください。',
+    'skills.error.load': 'スキルを読み込めませんでした。',
   },
   'zh-Hans': {
     'skills.title': '技能',
@@ -224,9 +226,10 @@ export const skillsText = {
     'skills.error.instructions_too_long': '说明太长。请控制在 262,144 个字符以内。',
     'skills.error.conflict': '此技能在别处已被修改。请先复制你的文本。',
     'skills.error.not_found': '此技能已不存在。',
+    'skills.error.list': '无法加载技能。',
     'skills.error.failed': '无法保存技能，请重试。',
     'skills.error.open_folder': '无法打开文件夹，请重试。',
-    'skills.error.load': '无法加载此技能，请重试。',
+    'skills.error.load': '无法加载此技能。',
   },
   'zh-Hant': {
     'skills.title': '技能',
@@ -297,8 +300,9 @@ export const skillsText = {
     'skills.error.instructions_too_long': '指示太長。請控制在 262,144 個字元以內。',
     'skills.error.conflict': '此技能在別處已被修改。請先複製你的文字。',
     'skills.error.not_found': '此技能已不存在。',
+    'skills.error.list': '無法載入技能。',
     'skills.error.failed': '無法儲存技能，請再試一次。',
     'skills.error.open_folder': '無法開啟資料夾，請再試一次。',
-    'skills.error.load': '無法載入此技能，請再試一次。',
+    'skills.error.load': '無法載入此技能。',
   },
 } as const;

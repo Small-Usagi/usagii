@@ -100,208 +100,261 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-pick-row {
+  .ura-pick-row,
+  .ura-model-row > :last-child:not(:first-child) {
     transition: none;
   }
 }
 
-/* <ExpandingChoiceBar />. */
-.ura-choice-bar {
-  container-type: inline-size;
-  font-family: var(--ura-font-ui);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.ura-choice-bar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ura-space-1) var(--ura-space-2);
-  min-block-size: 28px;
-}
-
-.ura-choice-bar-track {
+/* The model picker as a row value: its button covers the row like a select, with the effort above it. */
+.ura-model-row {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  block-size: 28px;
-  margin: 0;
-  padding: 2px;
-  border: 0;
+  gap: var(--ura-space-1);
+  height: 20px;
+  padding-right: var(--ura-space-5);
+}
+
+.ura-model-row .ura-cmp-capsule[data-surface="row"],
+.ura-model-row .ura-cmp-model-anchor,
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"] {
+  position: static;
+}
+
+/* Its two halves join the row, so the reset button can stand between them. */
+.ura-model-row .ura-cmp-capsule[data-surface="row"] {
+  display: contents;
+}
+
+.ura-model-row .ura-cmp-model-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="model"] {
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible {
+  outline: none;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible::after {
+  border-radius: var(--ura-radius-row);
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"] > .ura-icon-frame:last-child {
+  position: absolute;
+  top: calc(50% - 7px);
+  right: var(--ura-space-4);
+}
+
+.ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  /* Half the note below the name: centres it in the row. */
+  top: 7.5px;
+  height: 26px;
+  border-left: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+  height: 26px;
+  padding: 0 var(--ura-space-2_5);
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
-  overflow-x: auto;
-  scrollbar-width: none;
+  font-size: var(--ura-type-caption);
 }
 
-.ura-choice-bar-group {
-  display: flex;
-  flex: none;
-  border-radius: var(--ura-radius-pill);
-  transition: background-color var(--ura-motion-base) var(--ura-ease-expo-out);
+.ura-model-row .ura-cmp-capsule-model {
+  max-width: none;
 }
 
-.ura-choice-bar-group[data-open="true"] {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-choice-bar-fold {
-  display: grid;
-  grid-template-columns: 0fr;
-  visibility: hidden;
-  transition:
-    grid-template-columns var(--ura-motion-spring-duration) var(--ura-ease-expo-out),
-    visibility 0s var(--ura-motion-spring-duration);
-}
-
-.ura-choice-bar-group[data-open="true"] > .ura-choice-bar-fold {
-  grid-template-columns: 1fr;
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-.ura-choice-bar-options {
-  display: flex;
-  min-inline-size: 0;
-  overflow: hidden;
-}
-
-.ura-choice-bar-option,
-.ura-choice-bar-icon,
-.ura-choice-bar-pin {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 24px;
-  padding: 0 var(--ura-space-2);
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: transparent;
-  color: var(--ura-fg-secondary);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-choice-bar-icon,
-.ura-choice-bar-pin {
-  color: var(--ura-fg-muted);
-}
-
-.ura-choice-bar button:hover,
-.ura-choice-bar-icon[aria-expanded="true"] {
-  color: var(--ura-fg-primary);
-}
-
-.ura-choice-bar-option[aria-pressed="true"],
-.ura-choice-bar-chip[data-chosen="true"] {
-  background: var(--ura-accent-subtle);
-}
-
-.ura-choice-bar .ura-choice-bar-option[aria-pressed="true"],
-.ura-choice-bar .ura-choice-bar-pin[aria-pressed="true"] {
-  color: var(--ura-accent-fg);
-}
-
-.ura-choice-bar button:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: calc(-1 * var(--ura-focus-ring-width));
-}
-
-.ura-choice-bar button:disabled {
-  color: var(--ura-fg-disabled);
-  cursor: not-allowed;
-}
-
-.ura-choice-bar-arrow {
-  inline-size: 14px;
-  block-size: 14px;
-  transition: rotate var(--ura-motion-spring-duration) var(--ura-ease-expo-out);
-}
-
-.ura-choice-bar-icon[aria-expanded="true"] > .ura-choice-bar-arrow {
-  rotate: 180deg;
-}
-
-.ura-choice-bar-short {
+/* The icon already shows the harness; the model's name gets the room. */
+.ura-model-row .ura-cmp-capsule-harness {
   display: none;
 }
 
-.ura-choice-bar-list {
-  display: grid;
-  gap: var(--ura-space-2);
-  padding-block: var(--ura-space-2) var(--ura-space-1);
+/* Resetting shows on hover and focus, and always where nothing can hover. Its place is kept, so nothing moves. */
+.ura-model-row > :last-child:not(:first-child) {
+  position: relative;
+  z-index: 1;
+  order: 1;
+  top: 7.5px;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-choice-bar-section {
-  display: flex;
-  gap: var(--ura-space-2);
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.ura-choice-bar-heading {
-  flex: 0 0 84px;
-  padding-inline-start: var(--ura-space-2);
+.ura-model-row > :last-child:not(:first-child) .ura-btn:not(:hover, :focus-visible) {
   color: var(--ura-fg-muted);
-  line-height: 28px;
 }
 
-.ura-choice-bar-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1);
-  min-inline-size: 0;
+@media (hover: hover) {
+  .ura-pick-row:not(:hover, :focus-within) .ura-model-row > :last-child:not(:first-child) {
+    opacity: 0;
+  }
 }
 
-.ura-choice-bar-chip {
-  display: flex;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
+/* Keeps the note clear of the effort and reset buttons. */
+.ura-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+  padding-right: 150px;
 }
 
-.ura-choice-bar-chip > button {
-  min-block-size: 28px;
-}
-
-.ura-choice-bar-chip > .ura-choice-bar-option {
-  padding-inline: var(--ura-space-3) var(--ura-space-0_5, 2px);
-  background: transparent;
-}
-
-.ura-choice-bar-pin svg {
-  inline-size: 14px;
-  block-size: 14px;
-}
-
-.ura-choice-bar-pin[aria-pressed="true"] svg path {
-  fill: currentColor;
-}
-
-@container (max-width: 760px) {
-  .ura-choice-bar-row .ura-choice-bar-long {
+/* Narrow: the buttons share the name's line and the note gets the full width. */
+@container (max-width: 460px) {
+  .ura-model-row .ura-cmp-effort-label,
+  .ura-model-row .ura-cmp-capsule-btn[data-half="effort"] > .ura-icon-frame:last-child,
+  .ura-model-row .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
     display: none;
   }
 
-  .ura-choice-bar-row .ura-choice-bar-short {
-    display: inline;
+  .ura-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+    padding-right: var(--ura-space-5);
+  }
+
+  .ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-model-row > :last-child:not(:first-child) {
+    top: 0;
+  }
+
+  .ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+    height: 22px;
   }
 }
 
-@container (max-width: 520px) {
-  .ura-choice-bar-section {
-    flex-direction: column;
-    gap: 0;
-  }
+/* Stacked: the name above the value, in line with the settings rows around it. */
+.ura-pick-row[data-stacked="true"] {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 var(--ura-space-4);
+  min-height: 56px;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-row);
+}
 
-  .ura-choice-bar-heading {
-    flex-basis: auto;
-  }
+.ura-pick-row[data-stacked="true"]:not(:has(> .ura-pick-row-icon)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ura-pick-row[data-stacked="true"] > .ura-pick-row-icon {
+  grid-row: 1 / span 2;
+  justify-content: center;
+}
+
+.ura-pick-row[data-stacked="true"] > .ura-pick-row-label {
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+}
+
+.ura-pick-row[data-stacked="true"]
+  .ura-model-row
+  .ura-cmp-capsule.ura-cmp-capsule
+  > .ura-cmp-anchor
+  + .ura-cmp-anchor,
+.ura-pick-row[data-stacked="true"] .ura-model-row > :last-child:not(:first-child) {
+  top: 0;
+}
+
+/* Without a note the value sits low in the row: lift the buttons back to its middle. */
+.ura-pick-row[data-stacked="true"]
+  .ura-model-row:last-child
+  .ura-cmp-capsule.ura-cmp-capsule
+  > .ura-cmp-anchor
+  + .ura-cmp-anchor,
+.ura-pick-row[data-stacked="true"] .ura-model-row:last-child > :last-child:not(:first-child) {
+  top: -8px;
+}
+
+.ura-pick-row[data-stacked="true"] .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
+  display: none;
+}
+
+/* Rows in a settings card: inset lines between them, like its other rows. */
+.ura-pick-model-list .ura-reorder-list {
+  gap: 0;
+}
+
+.ura-pick-model-list .ura-reorder-row {
+  gap: var(--ura-space-4);
+  min-height: 56px;
+  padding: 0 0 0 var(--ura-space-3);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-pick-model-list .ura-reorder-row:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-pick-model-list .ura-reorder-handle {
+  width: 32px;
+  height: 32px;
+}
+
+.ura-pick-model-list .ura-reorder-body > .ura-pick-row {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 0;
+}
+
+.ura-pick-model-list .ura-pick-row:hover {
+  background: transparent;
+}
+
+.ura-prop-row + .ura-pick-row[data-stacked="true"]::before,
+.ura-pick-row[data-stacked="true"] + .ura-prop-row::before,
+.ura-prop-nested .ura-pick-row::before,
+.ura-pick-model-list .ura-reorder-item::before,
+.ura-model-add::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+/* A row that belongs to the setting above it lines up under its name. */
+.ura-prop-nested .ura-pick-row[data-stacked="true"] {
+  padding-inline-start: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-pick-row::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+.ura-pick-row[data-setting-flash="true"] {
+  background: var(--ura-element-fill-selected);
+  transition: none;
+}
+
+.ura-model-add {
+  position: relative;
+  gap: var(--ura-space-4);
+  min-height: 56px;
+  padding: var(--ura-space-2) var(--ura-space-3);
+}
+
+.ura-model-add:focus-visible {
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-model-add > .ura-icon-frame {
+  width: 32px;
 }

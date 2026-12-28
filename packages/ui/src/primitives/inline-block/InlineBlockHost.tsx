@@ -41,7 +41,7 @@ export function InlineBlockHost<TPayload = unknown>(
         {(reg) => {
           const BlockComponent = reg.component;
           return (
-            <ErrorBoundaryCard title={`${reg.label} crashed`}>
+            <ErrorBoundaryCard name={reg.label}>
               <BlockComponent
                 id={props.id}
                 kind={props.kind}

@@ -62,13 +62,14 @@ function clampAndStep(raw: number, min: number, max: number, step: number): numb
  * @invariants
  * - Continuous numeric range slider (`role="slider"`) with its own `ura-range-*` styles, separate from `<DetentSlider />`:
  *   a header with the label, an optional muted `(hint)` and a mono value pill, over a thin pill track with an accent
- *   fill and a round white thumb ringed in accent that grows slightly while dragged.
+ *   fill and a round white thumb ringed in accent that grows slightly while dragged. Without a `label` (a settings row
+ *   names it) there is no header: `valueText` is plain text of a fixed width at the end of the track.
  * - Continuous sliders (over 50 steps, or `continuous`) follow the pointer 1:1 while dragged and ease to clicked or
  *   keyed values with a smooth ease-out. Stepped sliders take only the DetentSlider's motion: each step holds the
  *   thumb, which leans and stretches toward the pointer, then breaks away and glides onto the next step on the soft
  *   spring. Reduced or instant motion settles at once.
  * - Full keyboard navigation (`ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`, `PageUp`/`PageDown`, `Home`/`End`) and `data-instant-motion` compliance.
- * @consumers Appearance controls (font size, opacity, zoom), audio/mic gain, future parameter forms
+ * @consumers `NotificationsPage` (volume), GenUI sliders and forms, future parameter forms
  */
 export function RangeSlider(props: RangeSliderProps): JSX.Element {
   const [drag, setDrag] = createSignal<RangeDrag>();
@@ -238,16 +239,14 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
       data-disabled={props.disabled ? 'true' : undefined}
       class={cn('ura-range', props.disabled && 'opacity-50', props.class)}
     >
-      <Show when={props.label !== undefined || props.valueText !== undefined}>
+      <Show when={props.label !== undefined}>
         <div class="ura-range-head">
-          <Show when={props.label !== undefined}>
-            <span class="ura-range-label">
-              {props.label}
-              <Show when={props.hint}>
-                <span class="ura-range-hint"> ({props.hint})</span>
-              </Show>
-            </span>
-          </Show>
+          <span class="ura-range-label">
+            {props.label}
+            <Show when={props.hint}>
+              <span class="ura-range-hint"> ({props.hint})</span>
+            </Show>
+          </span>
           <Show when={props.valueText !== undefined}>
             <span class="ura-range-value" data-tone={props.valueTone ?? 'accent'}>
               {props.valueText}
@@ -255,28 +254,38 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
           </Show>
         </div>
       </Show>
-      {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
-      <div
-        ref={track}
-        role="slider"
-        tabindex={props.disabled ? -1 : 0}
-        aria-label={props.ariaLabel}
-        aria-valuemin={min()}
-        aria-valuemax={max()}
-        aria-valuenow={props.value}
-        aria-valuetext={props.valueText ?? String(props.value)}
-        aria-disabled={props.disabled ? 'true' : undefined}
-        class="ura-range-slider"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onKeyDown={handleKeyDown}
-      >
-        <div class="ura-range-track">
-          <div class="ura-range-fill" />
+      <div class="flex items-center gap-3">
+        {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
+        <div
+          ref={track}
+          role="slider"
+          tabindex={props.disabled ? -1 : 0}
+          aria-label={props.ariaLabel}
+          aria-valuemin={min()}
+          aria-valuemax={max()}
+          aria-valuenow={props.value}
+          aria-valuetext={props.valueText ?? String(props.value)}
+          aria-disabled={props.disabled ? 'true' : undefined}
+          class="ura-range-slider min-w-0 flex-1"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onKeyDown={handleKeyDown}
+        >
+          <div class="ura-range-track">
+            <div class="ura-range-fill" />
+          </div>
+          <div ref={thumb} class="ura-range-thumb" aria-hidden="true" />
         </div>
-        <div ref={thumb} class="ura-range-thumb" aria-hidden="true" />
+        <Show when={props.label === undefined && props.valueText !== undefined}>
+          <span
+            class="min-w-10 shrink-0 whitespace-nowrap text-end text-body tabular-nums text-fg-primary"
+            aria-hidden="true"
+          >
+            {props.valueText}
+          </span>
+        </Show>
       </div>
     </div>
   );

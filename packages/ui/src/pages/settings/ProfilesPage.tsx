@@ -10,6 +10,7 @@ import type { ProfileLook, ProfileLookChange, ProfileSession } from '../../lib/p
 import { SQUARE_IMAGE_TYPES, squareImage } from '../../lib/square-image';
 import { Badge, Button, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, FilePickButton } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { Image, ImageAdd, Pencil } from '../../primitives/icon';
 import { ListHead, useSubpage } from './shared/ItemList';
@@ -126,15 +127,7 @@ export function ProfilesPage(props: ProfilesPageProps): JSX.Element {
       const code = session.switchError();
       return code && t(switchErrorKey(code));
     };
-    return (
-      <Show when={message()}>
-        {(text) => (
-          <p class="ura-set-error-text" role="alert">
-            {text()}
-          </p>
-        )}
-      </Show>
-    );
+    return <Show when={message()}>{(text) => <InlineAlert message={text()} />}</Show>;
   };
 
   return (

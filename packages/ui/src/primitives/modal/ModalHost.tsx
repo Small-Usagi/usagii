@@ -128,7 +128,7 @@ export function ModalHost(props: ModalHostProps): JSX.Element {
                           exclusive={{ allow: ['palette'] }}
                           enabled={open()}
                         >
-                          <ErrorBoundaryCard title={`${reg.title} crashed`}>
+                          <ErrorBoundaryCard name={reg.title} layout="surface">
                             <ModalBody
                               modalId={entry()?.modalId ?? reg.id}
                               payload={entry()?.payload}

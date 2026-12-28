@@ -37,6 +37,7 @@ import {
   Volume2,
   Zap,
 } from '../../primitives/icon';
+import { Collapse } from '../../primitives/motion';
 import { spawnToast } from '../../primitives/shared';
 import { SectionTabs } from '../../primitives/tabs';
 import { ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
@@ -225,17 +226,6 @@ export function NotificationsPage(): JSX.Element {
               leading={rowIcon(CircleCheck)}
               disabled={off()}
             >
-              <Select
-                label={t('notifications.minSeconds.label')}
-                hideLabel
-                disabled={!setting.ready() || off() || !s().events.done}
-                value={s().minSeconds}
-                options={(['0', '30', '60', '300'] as const).map((value) => ({
-                  value,
-                  label: t(`notifications.minSeconds.${value}` as CatalogKey),
-                }))}
-                onChange={(next) => set('minSeconds', next as NotificationSettings['minSeconds'])}
-              />
               <Switch
                 ariaLabel={t('notifications.done.label')}
                 checked={s().events.done}
@@ -243,35 +233,56 @@ export function NotificationsPage(): JSX.Element {
                 onChange={(on) => setEvent('done', on)}
               />
             </PropertyRow>
+            <Collapse open={s().events.done} fade class="ura-prop-nested">
+              <PropertyRow label={t('notifications.minSeconds.short')} disabled={off()}>
+                <Select
+                  label={t('notifications.minSeconds.label')}
+                  hideLabel
+                  disabled={!setting.ready() || off()}
+                  value={s().minSeconds}
+                  options={(['0', '30', '60', '300'] as const).map((value) => ({
+                    value,
+                    label: t(`notifications.minSeconds.${value}` as CatalogKey),
+                  }))}
+                  onChange={(next) => set('minSeconds', next as NotificationSettings['minSeconds'])}
+                />
+              </PropertyRow>
+            </Collapse>
             <For each={EVENT_ROWS}>
               {(row) => (
-                <PropertyRow
-                  label={t(`notifications.events.${row.id}.label` as CatalogKey)}
-                  description={t(`notifications.events.${row.id}.info` as CatalogKey)}
-                  settingId={`notifications.${row.id}`}
-                  leading={rowIcon(row.glyph)}
-                  disabled={off()}
-                >
-                  <Show when={row.id === 'limits'}>
-                    <Select
-                      label={t('notifications.lowAt.label')}
-                      hideLabel
-                      disabled={!setting.ready() || off() || !s().events.limits}
-                      value={s().lowAt}
-                      options={(['25', '10', '5'] as const).map((value) => ({
-                        value,
-                        label: t(`notifications.lowAt.${value}` as CatalogKey),
-                      }))}
-                      onChange={(next) => set('lowAt', next as NotificationSettings['lowAt'])}
+                <>
+                  <PropertyRow
+                    label={t(`notifications.events.${row.id}.label` as CatalogKey)}
+                    description={t(`notifications.events.${row.id}.info` as CatalogKey)}
+                    settingId={`notifications.${row.id}`}
+                    leading={rowIcon(row.glyph)}
+                    disabled={off()}
+                  >
+                    <Switch
+                      ariaLabel={t(`notifications.events.${row.id}.label` as CatalogKey)}
+                      checked={s().events[row.id]}
+                      disabled={!setting.ready() || off()}
+                      onChange={(on) => setEvent(row.id, on)}
                     />
+                  </PropertyRow>
+                  <Show when={row.id === 'limits'}>
+                    <Collapse open={s().events.limits} fade class="ura-prop-nested">
+                      <PropertyRow label={t('notifications.lowAt.short')} disabled={off()}>
+                        <Select
+                          label={t('notifications.lowAt.label')}
+                          hideLabel
+                          disabled={!setting.ready() || off()}
+                          value={s().lowAt}
+                          options={(['25', '10', '5'] as const).map((value) => ({
+                            value,
+                            label: t(`notifications.lowAt.${value}` as CatalogKey),
+                          }))}
+                          onChange={(next) => set('lowAt', next as NotificationSettings['lowAt'])}
+                        />
+                      </PropertyRow>
+                    </Collapse>
                   </Show>
-                  <Switch
-                    ariaLabel={t(`notifications.events.${row.id}.label` as CatalogKey)}
-                    checked={s().events[row.id]}
-                    disabled={!setting.ready() || off()}
-                    onChange={(on) => setEvent(row.id, on)}
-                  />
-                </PropertyRow>
+                </>
               )}
             </For>
           </PropertyGroup>

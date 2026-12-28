@@ -12,6 +12,7 @@ import {
   AiBrain03Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
+  AiSchedulingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
   AlertCircleIcon,
@@ -111,7 +112,6 @@ import {
   LaptopProgrammingIcon,
   Layers01Icon,
   LayoutTwoColumnIcon,
-  LayoutTwoRowIcon,
   Leaf01Icon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
@@ -383,7 +383,6 @@ export const RefreshCw = makeIcon(RefreshCwIcon);
 export const RotateCcw = makeIcon(Undo02Icon);
 export const RotateCw = makeIcon(RefreshIcon);
 export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
-export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
 /** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */
@@ -432,6 +431,7 @@ export const Type = makeIcon(TextFontIcon);
 export const TextWrap = makeIcon(TextWrapIcon);
 export const Video = makeIcon(Video01Icon);
 export const Volume2 = makeIcon(VolumeHighIcon);
+export const AiScheduling = makeIcon(AiSchedulingIcon);
 export const Workflow = makeIcon(WorkflowSquare01Icon);
 export const Wrench = makeIcon(Wrench01Icon);
 export const X = makeIcon(Cancel01Icon);

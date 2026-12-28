@@ -805,7 +805,6 @@
       "exports": {
         "Maximize": {},
         "Minimize": {},
-        "Rows2": {},
         "Target": {}
       }
     },

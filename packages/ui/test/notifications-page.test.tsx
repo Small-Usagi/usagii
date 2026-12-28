@@ -106,4 +106,32 @@ describe('NotificationsPage', () => {
     expect(page.saves[2]).toEqual({ system: false });
     expect(page.view.container.textContent).toContain('Only inside Usagii.');
   });
+
+  test('a choice about a notification shows on its own line, only while that one is on', async () => {
+    const page = mount();
+    await settle();
+    const lowAt = { name: 'Notify when this much is left' };
+    expect(page.view.queryByRole('combobox', lowAt)).toBeNull();
+    fireEvent.click(page.view.getByRole('switch', { name: 'A plan runs low' }));
+    await settle();
+    const choice = page.view.getByRole('combobox', lowAt);
+    const row = page.view.getByRole('switch', { name: 'A plan runs low' }).closest('.ura-prop-row');
+    expect(row?.contains(choice)).toBe(false);
+
+    const shortest = { name: 'Shortest reply to notify about' };
+    expect(page.view.getByRole('combobox', shortest)).toBeTruthy();
+    fireEvent.click(page.view.getByRole('switch', { name: 'Agent is done' }));
+    await settle();
+    expect(page.view.queryByRole('combobox', shortest)).toBeNull();
+  });
+
+  test('the volume number sits beside the slider, not above it', async () => {
+    const page = mount();
+    await settle();
+    const slider = page.view.getByRole('slider', { name: 'Volume' });
+    expect(slider.nextElementSibling?.textContent).toBe(
+      `${NOTIFICATION_SETTINGS_DEFAULTS.volume}%`,
+    );
+    expect(slider.previousElementSibling).toBeNull();
+  });
 });

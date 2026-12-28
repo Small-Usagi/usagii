@@ -19,12 +19,14 @@ import { AppCallError, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import { Button, SegmentedControl, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyRow } from '../../primitives/form';
 import { FolderOpen, Power, Sparkles } from '../../primitives/icon';
 import { useLeaveGuard } from '../../primitives/tabs';
 import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
+import { SettingsError } from './shared/SettingsError';
 import { ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
@@ -338,9 +340,7 @@ export function SkillsPage(): JSX.Element {
         >
           <div class="ura-set-sections ura-set-sections-single">
             <Show when={useError()}>
-              <p class="ura-set-error-text" role="status">
-                {t('skills.error.use')}
-              </p>
+              <InlineAlert message={t('skills.error.use')} />
             </Show>
             <Show when={leftOut() > 0}>
               <p class="ura-set-section-note" role="status">
@@ -384,16 +384,10 @@ export function SkillsPage(): JSX.Element {
                 </Button>
               </ListHead>
               <Show when={loadError()}>
-                {(code) => (
-                  <p class="ura-set-error-text" role="status">
-                    {t(errorKey(code()))}
-                  </p>
-                )}
+                <SettingsError message={t('skills.error.list')} onRetry={reload} />
               </Show>
               <Show when={folderError()}>
-                <p class="ura-set-error-text" role="status">
-                  {t('skills.error.open_folder')}
-                </p>
+                <InlineAlert message={t('skills.error.open_folder')} />
               </Show>
               <Show when={loading()}>
                 <ListSkeleton />
@@ -668,12 +662,7 @@ function SkillEditor(props: {
           <Show
             when={props.opening}
             fallback={
-              <div class="ura-set-command-prompt" role="status">
-                <p class="ura-set-error-text">{t('skills.error.load')}</p>
-                <Button variant="secondary" onClick={() => props.onRetry()}>
-                  {t('settingsShared.retry')}
-                </Button>
-              </div>
+              <SettingsError message={t('skills.error.load')} onRetry={() => props.onRetry()} />
             }
           >
             <ListSkeleton count={2} />
@@ -744,9 +733,7 @@ function SkillEditor(props: {
       </Show>
       <Show when={!builtIn()}>
         <Show when={!dirty() && errorText()}>
-          <p class="ura-set-error-text" role="status">
-            {errorText()}
-          </p>
+          <InlineAlert message={errorText()} />
         </Show>
         <ResetSection
           id="skill"
