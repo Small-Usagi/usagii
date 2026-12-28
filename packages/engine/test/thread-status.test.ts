@@ -14,6 +14,7 @@ const baseRow = (overrides: Partial<ThreadListRow> = {}): ThreadListRow => ({
   active_turn_id: null,
   last_turn_status: null,
   last_turn_needs_review: null,
+  outcome_at: null,
   subagent_count: 0,
   last_reply: null,
   automated: 0,

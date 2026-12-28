@@ -257,7 +257,8 @@ pub(crate) async fn preview_set_visibility(
     Ok(())
 }
 
-/// Transfers explicit keyboard focus between the trusted shell and the `"preview"` child webview (R13).
+/// Transfers explicit keyboard focus between the trusted shell and the `"preview"` child webview or a
+/// browser tab's view (R13).
 #[tauri::command]
 pub(crate) async fn preview_focus(
     app: tauri::AppHandle,
@@ -269,6 +270,7 @@ pub(crate) async fn preview_focus(
     let focus_label = match resolved_target.as_str() {
         "preview" => preview::PREVIEW_WINDOW_LABEL,
         "main" => "main",
+        tab if crate::preview_tabs::is_preview_tab_label(tab) => tab,
         _ => return Err("forbidden_target".to_string()),
     };
     if let Some(target_wv) = app.get_webview(focus_label) {

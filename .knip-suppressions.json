@@ -379,11 +379,6 @@
         "pctFromPointer": {}
       }
     },
-    "packages/ui/src/components/shell/registerShellPanes.tsx": {
-      "types": {
-        "ShellPaneRegistries": {}
-      }
-    },
     "packages/ui/src/features/chat/ChatInlineBlocks.tsx": {
       "exports": {
         "INLINE_SCRIPT_BLOCK_KIND": {},
@@ -1107,16 +1102,13 @@
         "createCanvasFramePresenter": {}
       },
       "types": {
-        "BackdropRect": {},
         "BrowserControlPillLabels": {},
         "BrowserControlPillProps": {},
         "CanvasFramePresenter": {},
         "EdgeAlignedPhysicalBounds": {},
-        "InnerBackdropStyle": {},
         "WebView2SurfaceFrameTone": {},
         "WebView2SurfaceMode": {},
-        "WebView2SurfaceProps": {},
-        "WebViewPopoverBackdropProps": {}
+        "WebView2SurfaceProps": {}
       }
     },
     "packages/ui/src/primitives/worker/index.ts": {

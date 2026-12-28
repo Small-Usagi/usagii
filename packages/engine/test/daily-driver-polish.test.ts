@@ -249,8 +249,16 @@ describe('session recap', () => {
     });
   });
 
-  test('stays silent without a trigger, a turn, or while one runs', () => {
+  test('stays silent without a trigger, a turn, while one runs, or with nothing to pick up', () => {
     expect(build(facts(), null)).toBeNull();
+    // Idle for days, but no open step and a clean tree: there is nothing to be left off.
+    expect(build(facts({ nextStep: null, lastTurn: idleTurn }), null)).toBeNull();
+    expect(
+      build(facts({ nextStep: null, lastTurn: idleTurn }), { ...dirty, changedPaths: [] }),
+    ).toBeNull();
+    expect(build(facts({ nextStep: '   ', lastTurn: idleTurn }), null)).toBeNull();
+    // A next step alone is enough when the user has been away.
+    expect(build(facts({ lastTurn: idleTurn }), null)).toMatchObject({ reason: 'idle' });
     expect(build(facts(), { ...dirty, changedPaths: [] })).toBeNull();
     expect(build(facts({ lastTurn: null }))).toBeNull();
     const open = { ...facts().lastTurn, status: 'open' } as ThreadProgressFacts['lastTurn'];

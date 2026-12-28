@@ -352,13 +352,15 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const mainStageHeightPx = (): number | undefined =>
     stageHeightPx() ?? (splitRowRef?.getBoundingClientRect().height || undefined);
 
-  // Width available to Main Chat + the right split, excluding the open sidebar (the canvas reserves the
-  // sidebar's width through its flex-basis, so weights apply to what is left).
+  // The columns left of Main Chat: the open sidebar and its detail wing (the automation builder).
+  const leftColumnsPx = (): number => {
+    const wing = splitRowRef?.querySelector('[data-secondary-drawer-detail="true"]');
+    return (sidebarOpen() ? leftWidthPx() : 0) + (wing?.getBoundingClientRect().width ?? 0);
+  };
+  // Width Main Chat + the right split share: the canvas reserves those columns through its flex-basis.
   const splitContentWidthPx = (): number | undefined => {
-    const rect = splitRowRef?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return undefined;
-    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
-    return Math.max(0, rect.width - sidebarPx);
+    const width = splitRowRef?.getBoundingClientRect().width;
+    return width ? Math.max(0, width - leftColumnsPx()) : undefined;
   };
 
   const nextColumnWeights = (
@@ -414,21 +416,19 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     }
     return layout.splitRatio();
   };
-  // The sidebar sits inside the canvas, so the canvas reserves its live width as flex-basis: the
-  // sidebar takes its own column and Main Chat + the right split share what remains.
+  // The sidebar sits inside the canvas, which reserves its live width as flex-basis (and a wing's, through
+  // `--ura-canvas-basis` in shell.css): Main Chat + the right split share what remains.
   const chatStyle = (): JSX.CSSProperties =>
     isSplitExpanded()
       ? {}
       : {
-          'flex-basis': 'var(--ura-sidebar-reveal, 0px)',
+          'flex-basis': 'var(--ura-canvas-basis, var(--ura-sidebar-reveal, 0px))',
           ...(isSideBySideSplit() ? { 'flex-grow': chatShare() } : {}),
         };
   const chatShareAt = (clientX: number): number => {
-    const rect = splitRowRef?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return chatShare();
-    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
-    const contentWidth = Math.max(1, rect.width - sidebarPx);
-    return (clientX - rect.left - sidebarPx) / contentWidth;
+    const right = splitRowRef?.getBoundingClientRect().right;
+    const width = splitContentWidthPx();
+    return right === undefined || !width ? chatShare() : 1 - (right - clientX) / width;
   };
   const setMainColumnShare = (next: number, commit: boolean): void => {
     const weights = resizeMainColumn(liveColumnWeights(), next, splitContentWidthPx());

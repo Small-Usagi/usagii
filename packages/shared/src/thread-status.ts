@@ -36,3 +36,12 @@ export const threadDiffStatsSchema = z.strictObject({
   deletions: z.int().nonnegative(),
 });
 export type ThreadDiffStats = z.infer<typeof threadDiffStatsSchema>;
+
+/** The status fields of a `thread.list` item. */
+export const threadStatusFields = {
+  reviewStatus: threadReviewStatusSchema.optional(),
+  attention: threadAttentionSummarySchema.optional(),
+  /** When the last turn's outcome was recorded; pinning or archiving never moves it. */
+  outcomeAt: z.int().nonnegative().optional(),
+  diffStats: threadDiffStatsSchema.optional(),
+};

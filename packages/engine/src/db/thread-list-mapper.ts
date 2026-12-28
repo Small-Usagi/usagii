@@ -12,6 +12,7 @@ export interface ThreadListRow {
   readonly active_turn_id: string | null;
   readonly last_turn_status: 'open' | 'completed' | 'stopped' | null;
   readonly last_turn_needs_review: number | null;
+  readonly outcome_at: number | null;
   readonly subagent_count: number;
   readonly last_reply: string | null;
   readonly automated: number;
@@ -36,6 +37,7 @@ export function mapThreadListRow(r: ThreadListRow): ThreadListItem {
     createdSeq: r.created_seq,
     activeTurnId: r.active_turn_id,
     ...(reviewStatus !== 'idle' ? { reviewStatus } : {}),
+    ...(r.active_turn_id === null && r.outcome_at !== null ? { outcomeAt: r.outcome_at } : {}),
     ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
     ...lastReplyField(r.last_reply),
     ...(r.automated ? { automated: true as const } : {}),

@@ -299,7 +299,10 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
         const durationMs = now() - (started.get(turnId) ?? now());
         started.delete(turnId);
         const failedChecks = checksFailed.delete(turnId);
-        if (waiting.delete(threadId) && waiting.size === 0) tell('taskbar.flash', { on: false });
+        if (waiting.delete(threadId)) {
+          seen(threadId);
+          if (waiting.size === 0) tell('taskbar.flash', { on: false });
+        }
         if (reason === 'requested') return;
         const timer = setTimeout(() => {
           timers.delete(timer);

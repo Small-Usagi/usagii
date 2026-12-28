@@ -27,6 +27,7 @@ const mergeThreadItems = (
       old.updatedAt === item.updatedAt &&
       old.activeTurnId === item.activeTurnId &&
       old.reviewStatus === item.reviewStatus &&
+      old.outcomeAt === item.outcomeAt &&
       old.attention?.kind === item.attention?.kind &&
       old.attention?.title === item.attention?.title &&
       old.attention?.detail === item.attention?.detail &&

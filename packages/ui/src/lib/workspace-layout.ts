@@ -37,7 +37,6 @@ const SPLIT_PANELS = [
   'context-inspector',
   'compaction-summary',
   'subagent-chat',
-  'automation-builder',
   'new-tab',
 ] as const;
 export type SplitPanelId = (typeof SPLIT_PANELS)[number];

@@ -1,7 +1,7 @@
 import './setup-dom';
-import { expect, mock, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
-import { createComponent, createSignal, flush } from 'solid-js';
+import { createComponent, flush } from 'solid-js';
 import {
   registerOverlayBounds,
   resetOverlayBoundsRegistry,
@@ -9,10 +9,8 @@ import {
 import { Splitter } from '../src/primitives/split-pane/Splitter';
 import {
   computeEdgeAlignedPhysicalBounds,
-  createClonedBackdropBitmap,
   createEdgeAlignedBoundsTracker,
   WebView2Surface,
-  WebViewPopoverBackdrop,
 } from '../src/primitives/webview-surface';
 
 test('live-resize never mirrors, hides native, or captures frames during pane drags while preserving modal handoff', async () => {
@@ -239,112 +237,5 @@ test('Splitter captures pointer on drag, ends cleanly on lostpointercapture, and
     expect(capturedIds).toEqual([7, 9]);
     expect(() => unmount()).not.toThrow();
     expect(releasedIds).toEqual([7, 9]);
-  }
-});
-
-test('clones a borrowed backdrop frame and tolerates decoding failure without closing the source', async () => {
-  const previous = globalThis.createImageBitmap;
-  const makeBitmap = () => ({ width: 80, height: 60, close: mock(() => {}) });
-  const source = makeBitmap();
-  const clone = makeBitmap();
-  const createBitmap = mock(async () => clone as unknown as ImageBitmap);
-  globalThis.createImageBitmap = createBitmap;
-  try {
-    expect(await createClonedBackdropBitmap(source as unknown as ImageBitmap)).toBe(
-      clone as unknown as ImageBitmap,
-    );
-    expect(createBitmap).toHaveBeenCalledWith(source);
-    createBitmap.mockRejectedValueOnce(new Error('Invalid bitmap'));
-    expect(await createClonedBackdropBitmap(source as unknown as ImageBitmap)).toBeNull();
-    expect(source.close).not.toHaveBeenCalled();
-  } finally {
-    if (previous === undefined) Reflect.deleteProperty(globalThis, 'createImageBitmap');
-    else globalThis.createImageBitmap = previous;
-  }
-});
-
-test('draws valid backdrop updates at bitmap dimensions and ignores empty frames', () => {
-  const [bitmap, setBitmap] = createSignal<ImageBitmap | null>(null);
-  const drawImage = mock((_frame: ImageBitmap, _x: number, _y: number) => {});
-  const getContext = mock(() => ({ drawImage }));
-  const frame = (width: number, height: number) => ({ width, height }) as ImageBitmap;
-  try {
-    const { container } = render(() =>
-      createComponent(WebViewPopoverBackdrop, {
-        paneRect: null,
-        popoverUnscaledRect: null,
-        get bitmap() {
-          return bitmap();
-        },
-        onCanvasReady: (canvas) => {
-          if (canvas) Object.defineProperty(canvas, 'getContext', { value: getContext });
-        },
-      }),
-    );
-    const canvas = container.querySelector('canvas');
-    expect(canvas).not.toBeNull();
-    const first = frame(80, 60);
-    setBitmap(first);
-    flush();
-    expect([canvas?.width, canvas?.height]).toEqual([80, 60]);
-
-    setBitmap(frame(80, 0));
-    flush();
-    expect([canvas?.width, canvas?.height]).toEqual([80, 60]);
-    expect(drawImage.mock.calls).toEqual([[first, 0, 0]]);
-
-    const next = frame(120, 90);
-    setBitmap(next);
-    flush();
-    expect([canvas?.width, canvas?.height]).toEqual([120, 90]);
-    expect(drawImage.mock.calls).toEqual([
-      [first, 0, 0],
-      [next, 0, 0],
-    ]);
-    expect(getContext).toHaveBeenCalledTimes(1);
-  } finally {
-    cleanup();
-  }
-});
-
-test('clears the backdrop when the bitmap is withdrawn and survives a closed bitmap', () => {
-  const [bitmap, setBitmap] = createSignal<ImageBitmap | null>(null);
-  const drawImage = mock((_frame: ImageBitmap, _x: number, _y: number) => {});
-  const clearRect = mock((_x: number, _y: number, _w: number, _h: number) => {});
-  const getContext = mock(() => ({ drawImage, clearRect }));
-  const frame = (width: number, height: number) => ({ width, height }) as ImageBitmap;
-  try {
-    const { container } = render(() =>
-      createComponent(WebViewPopoverBackdrop, {
-        paneRect: null,
-        popoverUnscaledRect: null,
-        get bitmap() {
-          return bitmap();
-        },
-        onCanvasReady: (canvas) => {
-          if (canvas) Object.defineProperty(canvas, 'getContext', { value: getContext });
-        },
-      }),
-    );
-    expect(container.querySelector('canvas')).not.toBeNull();
-    setBitmap(frame(80, 60));
-    flush();
-    expect(drawImage).toHaveBeenCalledTimes(1);
-
-    clearRect.mockClear();
-    setBitmap(null);
-    flush();
-    expect(clearRect.mock.calls).toEqual([[0, 0, 80, 60]]);
-
-    drawImage.mockImplementationOnce(() => {
-      throw new DOMException('The image source is detached', 'InvalidStateError');
-    });
-    expect(() => {
-      setBitmap(frame(80, 60));
-      flush();
-    }).not.toThrow();
-    expect(drawImage).toHaveBeenCalledTimes(2);
-  } finally {
-    cleanup();
   }
 });

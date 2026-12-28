@@ -255,6 +255,17 @@ describe('attachNotifications', () => {
     expect(afterSettle).toContainEqual(['taskbar.badge', { count: 0 }]);
   });
 
+  test('stopping a turn takes its unanswered request out of the count', async () => {
+    const s = service();
+    s.observer().onApprovalPending?.(CHAT, 'r1', 'rm -rf secret');
+    await s.settle();
+    expect(s.asked).toContainEqual(['taskbar.badge', { count: 1 }]);
+    s.observer().onTurnFinished?.(CHAT, 't1', 'stopped', 'requested');
+    await s.settle();
+    expect(s.asked).toContainEqual(['notify.clear', { threadId: CHAT }]);
+    expect(s.asked).toContainEqual(['taskbar.badge', { count: 0 }]);
+  });
+
   test('failed replies and failed checks say so', async () => {
     const s = service({ focused: true });
     s.observer().onTurnFinished?.(CHAT, 't1', 'stopped', 'adapter_failed');

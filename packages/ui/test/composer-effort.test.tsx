@@ -132,18 +132,20 @@ test('clicking the track picks the nearest detent and clicking a tick selects it
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
 });
 
-test('unknown default: an Auto pill until a level is picked, then a reset icon in the header', () => {
+test('unknown default: the bar shows no level and a Default button clears a pick', () => {
   const [value, setValue] = createSignal<Level>(undefined);
   const ui = render(() => (
     <EffortPopover open levels={LEVELS} value={value()} onChange={setValue} onClose={() => {}} />
   ));
   const slider = ui.getByRole('slider');
+  const button = ui.getByRole('button', { name: 'Default' });
   expect(slider.getAttribute('data-unset')).toBe('true');
   expect(slider.getAttribute('aria-valuetext')).toBe('Default');
-  expect(ui.getByText('Auto · slide to pick')).toBeTruthy();
+  expect(button.getAttribute('aria-pressed')).toBe('true');
   expect(ui.queryByText('def')).toBeNull();
-  expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
-  expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+  // Default is not a level: the stops are the levels alone.
+  const stops = [...document.querySelectorAll('.ura-effort-tick')];
+  expect(stops.map((stop) => stop.getAttribute('aria-label'))).toEqual([
     'Low',
     'Medium',
     'High',
@@ -156,12 +158,30 @@ test('unknown default: an Auto pill until a level is picked, then a reset icon i
   fireEvent.click(slider, { clientX: 1 });
   expect(value()).toBe('low');
   expect(slider.getAttribute('data-unset')).toBeNull();
-  expect(ui.queryByText('Auto · slide to pick')).toBeNull();
-  expect(ui.queryByText('def')).toBeNull();
+  expect(button.getAttribute('aria-pressed')).toBe('false');
 
-  fireEvent.click(ui.getByRole('button', { name: 'Use default' }));
+  fireEvent.click(button);
   expect(value()).toBeUndefined();
   expect(slider.getAttribute('data-unset')).toBe('true');
+});
+
+test('with no level picked, hovering previews a stop without picking it', () => {
+  const [value, setValue] = createSignal<Level>(undefined);
+  const ui = render(() => <EffortSlider levels={LEVELS} value={value()} onChange={setValue} />);
+  const slider = ui.getByRole('slider');
+  slider.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, 30);
+  fireEvent.pointerMove(slider, { clientX: 151, pointerId: 1 });
+  expect(slider.getAttribute('data-preview')).toBe('true');
+  expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0.75');
+  expect(value()).toBeUndefined();
+  fireEvent.pointerLeave(slider, { pointerId: 1 });
+  expect(slider.getAttribute('data-preview')).toBeNull();
+
+  // Once a level is picked, hovering moves nothing.
+  setValue('low');
+  fireEvent.pointerMove(slider, { clientX: 151, pointerId: 1 });
+  expect(slider.getAttribute('data-preview')).toBeNull();
+  expect(slider.style.getPropertyValue('--ura-effort-pct')).toBe('0');
 });
 
 test('known default: the thumb rests on it, its stop says def, and picking it clears the pick', () => {
@@ -179,14 +199,13 @@ test('known default: the thumb rests on it, its stop says def, and picking it cl
   const slider = ui.getByRole('slider');
   expect(slider.getAttribute('data-unset')).toBeNull();
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
-  expect(ui.queryByText('Auto · slide to pick')).toBeNull();
   expect(ui.getByRole('button', { name: 'Medium' }).textContent).toContain('def');
-  expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
+  expect(ui.queryByRole('button', { name: 'Default' })).toBeNull();
 
   fireEvent.click(ui.getByRole('button', { name: 'High' }));
   expect(value()).toBe('high');
   expect(ui.getByRole('button', { name: 'Medium' }).textContent).toContain('def');
-  expect(ui.queryByRole('button', { name: 'Use default' })).toBeNull();
+  expect(ui.queryByRole('button', { name: 'Default' })).toBeNull();
 
   fireEvent.click(ui.getByRole('button', { name: 'Medium' }));
   expect(value()).toBeUndefined();
@@ -204,6 +223,7 @@ test('a model with fewer levels gets only those stops', () => {
     />
   ));
   expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+    null,
     'Low',
     'High',
   ]);
@@ -215,7 +235,10 @@ test('a model with one level gets one stop, at the far end', () => {
   const ui = render(() => (
     <EffortPopover open levels={['high']} value={value()} onChange={setValue} onClose={() => {}} />
   ));
-  expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['High']);
+  expect(ui.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+    null,
+    'High',
+  ]);
   const slider = ui.getByRole('slider');
   expect(slider.getAttribute('data-unset')).toBe('true');
   fireEvent.click(slider, { clientX: 10 });

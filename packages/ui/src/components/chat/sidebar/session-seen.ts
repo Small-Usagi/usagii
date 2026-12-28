@@ -3,6 +3,7 @@ import { createEffect, createSignal } from 'solid-js';
 import type { ChatSession } from '../../../lib/chat-session';
 
 const SEEN_STORAGE_KEY = 'usagii.session.seenOutcomes.v1';
+const SINCE_STORAGE_KEY = 'usagii.session.outcomesSince.v1';
 const MAX_SEEN_ENTRIES = 512;
 
 export type SeenOutcomesMap = Readonly<Record<string, number>>;
@@ -14,7 +15,27 @@ function getStorage(): Storage | undefined {
   );
 }
 
-/** Reads persisted per-thread seen `updatedAt` timestamps from localStorage. */
+/** When the item's last outcome happened. `updatedAt` also moves on pin/archive, so it is only a fallback. */
+const outcomeTime = (item: ThreadListItem): number => item.outcomeAt ?? item.updatedAt;
+
+/**
+ * Outcomes older than the first run of this feature count as seen, so an existing session list
+ * does not light up all at once.
+ */
+export function readOutcomesSince(): number {
+  try {
+    const storage = getStorage();
+    const saved = Number(storage?.getItem(SINCE_STORAGE_KEY) ?? Number.NaN);
+    if (Number.isFinite(saved) && saved >= 0) return saved;
+    const since = Date.now();
+    storage?.setItem(SINCE_STORAGE_KEY, String(since));
+    return since;
+  } catch {
+    return 0;
+  }
+}
+
+/** Reads persisted per-thread seen outcome timestamps from localStorage. */
 export function readSeenOutcomes(): SeenOutcomesMap {
   try {
     const raw = getStorage()?.getItem(SEEN_STORAGE_KEY);
@@ -31,7 +52,7 @@ export function readSeenOutcomes(): SeenOutcomesMap {
   }
 }
 
-/** Persists per-thread seen `updatedAt` timestamps, capped to the newest entries. */
+/** Persists per-thread seen outcome timestamps, capped to the newest entries. */
 export function writeSeenOutcomes(map: SeenOutcomesMap): void {
   try {
     const entries = Object.entries(map);
@@ -52,18 +73,20 @@ export function isClearableOutcomeStatus(status: ThreadReviewStatus): boolean {
 
 /**
  * Resolves the visible sidebar status for a session, clearing terminal outcomes (`completed`,
- * `error`, `needs_review`) once the user has viewed the session at or after its latest `updatedAt`.
+ * `error`, `needs_review`) once the user has viewed the session's latest outcome, or
+ * when that outcome predates `since`.
  */
 export function resolveVisibleThreadStatus(
   item: ThreadListItem,
   rawStatus: ThreadReviewStatus,
   seen: SeenOutcomesMap,
   viewedNow: boolean,
+  since = 0,
 ): ThreadReviewStatus {
   if (!isClearableOutcomeStatus(rawStatus)) return rawStatus;
-  if (viewedNow) return 'idle';
+  if (viewedNow || outcomeTime(item) < since) return 'idle';
   const seenAt = Object.hasOwn(seen, item.threadId) ? seen[item.threadId] : undefined;
-  if (seenAt !== undefined && seenAt >= item.updatedAt) return 'idle';
+  if (seenAt !== undefined && seenAt >= outcomeTime(item)) return 'idle';
   return rawStatus;
 }
 
@@ -76,6 +99,7 @@ export function createThreadStatusTracker(deps: {
   readonly secondaryOpenSessionIds?: () => ReadonlySet<string>;
 }) {
   const [seen, setSeen] = createSignal<SeenOutcomesMap>(readSeenOutcomes());
+  const since = readOutcomesSince();
 
   const rawStatus = (item: ThreadListItem): ThreadReviewStatus => {
     const isActive = deps.session.activeThreadId() === item.threadId;
@@ -126,8 +150,8 @@ export function createThreadStatusTracker(deps: {
         const prev = Object.hasOwn(currentSeen, item.threadId)
           ? currentSeen[item.threadId]
           : undefined;
-        if (prev === undefined || prev < item.updatedAt) {
-          updates.push([item.threadId, item.updatedAt]);
+        if (prev === undefined || prev < outcomeTime(item)) {
+          updates.push([item.threadId, outcomeTime(item)]);
         }
       }
       return updates;
@@ -144,7 +168,7 @@ export function createThreadStatusTracker(deps: {
   );
 
   const statusFor = (item: ThreadListItem): ThreadReviewStatus =>
-    resolveVisibleThreadStatus(item, rawStatus(item), seen(), isViewedNow(item.threadId));
+    resolveVisibleThreadStatus(item, rawStatus(item), seen(), isViewedNow(item.threadId), since);
 
   return { statusFor, attentionFor };
 }

@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadAttentionSummary } from '@usagii/shared';
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { Hand, ShieldAlert } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay';
@@ -8,15 +8,18 @@ import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 const HOVER_CLOSE_DELAY_MS = 120;
 
-export interface AttentionHoverTarget {
+interface AttentionHoverAnchor {
   readonly threadId: string;
-  readonly attention: ThreadAttentionSummary;
   readonly anchorEl: HTMLElement;
+}
+
+export interface AttentionHoverTarget extends AttentionHoverAnchor {
+  readonly attention: ThreadAttentionSummary;
 }
 
 export interface AttentionHoverController {
   readonly active: () => AttentionHoverTarget | null;
-  readonly open: (target: AttentionHoverTarget) => void;
+  readonly open: (target: AttentionHoverAnchor) => void;
   readonly scheduleClose: () => void;
   readonly cancelClose: () => void;
   readonly closeNow: () => void;
@@ -25,10 +28,18 @@ export interface AttentionHoverController {
 /**
  * Shared hover-intent controller for the session list's attention preview popover.
  * Keeps a single `<GlassPopover glide />` open as the pointer moves between attention rows or
- * across the gap onto the popover surface.
+ * across the gap onto the popover surface. `attentionOf` is read live, so the preview follows the
+ * session and closes once nothing is pending.
  */
-export function createAttentionHoverController(): AttentionHoverController {
-  const [active, setActive] = createSignal<AttentionHoverTarget | null>(null);
+export function createAttentionHoverController(
+  attentionOf: (threadId: string) => ThreadAttentionSummary | undefined,
+): AttentionHoverController {
+  const [anchor, setAnchor] = createSignal<AttentionHoverAnchor | null>(null);
+  const active = createMemo((): AttentionHoverTarget | null => {
+    const current = anchor();
+    const attention = current ? attentionOf(current.threadId) : undefined;
+    return current && attention ? { ...current, attention } : null;
+  });
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const cancelClose = (): void => {
@@ -40,21 +51,30 @@ export function createAttentionHoverController(): AttentionHoverController {
 
   const closeNow = (): void => {
     cancelClose();
-    setActive(null);
+    setAnchor(null);
   };
 
   const scheduleClose = (): void => {
     cancelClose();
     closeTimer = setTimeout(() => {
       closeTimer = undefined;
-      setActive(null);
+      setAnchor(null);
     }, HOVER_CLOSE_DELAY_MS);
   };
 
-  const open = (target: AttentionHoverTarget): void => {
+  const open = (target: AttentionHoverAnchor): void => {
     cancelClose();
-    setActive(target);
+    setAnchor(target);
   };
+
+  // An answered session's row is rendered anew and its old element never gets `pointerleave`, so
+  // forget the anchor here; otherwise the next question would open the preview without a hover.
+  createEffect(
+    () => [anchor(), active()] as const,
+    ([current, target]) => {
+      if (current && (!target || !current.anchorEl.isConnected)) closeNow();
+    },
+  );
 
   onCleanup(cancelClose);
 

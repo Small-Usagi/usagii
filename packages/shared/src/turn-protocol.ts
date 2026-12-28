@@ -9,11 +9,7 @@ import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
 import { ProtocolError } from './errors';
-import {
-  threadAttentionSummarySchema,
-  threadDiffStatsSchema,
-  threadReviewStatusSchema,
-} from './thread-status';
+import { threadStatusFields } from './thread-status';
 
 export * from './thread-status';
 
@@ -397,9 +393,7 @@ export const threadListItemSchema = z.strictObject({
   /** Creation order of the thread: a larger value was created later. */
   createdSeq: safeNonnegative.optional(),
   activeTurnId: nullableTurnId,
-  reviewStatus: threadReviewStatusSchema.optional(),
-  attention: threadAttentionSummarySchema.optional(),
-  diffStats: threadDiffStatsSchema.optional(),
+  ...threadStatusFields,
   /** Subagent count, plain-text last reply preview, and automation-started flag; omitted when absent. */
   subagentCount: z.int().positive().optional(),
   lastReply: z.string().max(320).optional(),

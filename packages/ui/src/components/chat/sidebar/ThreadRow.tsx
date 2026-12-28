@@ -170,12 +170,10 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
         'is-open-secondary': Boolean(props.secondaryOpen && !props.selected),
       })}
       onPointerEnter={() => triggerAttentionPreview()}
-      onPointerLeave={() => {
-        if (needsAttention()) props.onAttentionHoverEnd?.();
-      }}
+      onPointerLeave={() => props.onAttentionHoverEnd?.()}
       onFocusIn={() => triggerAttentionPreview()}
       onFocusOut={(ev) => {
-        if (needsAttention() && !ev.currentTarget.contains(ev.relatedTarget as Node | null)) {
+        if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) {
           props.onAttentionHoverEnd?.();
         }
       }}

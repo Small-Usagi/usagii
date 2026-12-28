@@ -557,6 +557,27 @@ describe('SegmentedControl primitive', () => {
     expect(density()).toBe('spacious');
   });
 
+  test('a lighter look keeps the options and their state', () => {
+    const [look, setLook] = createSignal<'track' | 'pill' | 'text'>('track');
+    const { container, getByRole } = render(() => (
+      <SegmentedControl
+        ariaLabel="List density"
+        look={look()}
+        options={densityOptions}
+        value="dense"
+        onChange={() => {}}
+      />
+    ));
+    const track = container.querySelector('.ura-segmented-track');
+    expect(track?.hasAttribute('data-look')).toBe(false);
+    for (const next of ['pill', 'text'] as const) {
+      setLook(next);
+      flush();
+      expect(track?.getAttribute('data-look')).toBe(next);
+      expect(getByRole('button', { name: 'Dense' }).getAttribute('aria-pressed')).toBe('true');
+    }
+  });
+
   test('renders disabled, loading, error, and unmatched-value states', () => {
     const onChange = mock((_next: Density) => {});
 

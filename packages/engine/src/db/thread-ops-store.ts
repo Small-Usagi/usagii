@@ -515,6 +515,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
                   (SELECT status FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_status,
                   (SELECT needs_review FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_needs_review,
+                  CASE WHEN EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open') THEN NULL
+                    ELSE (SELECT created_at FROM event_log WHERE thread_id = t.thread_id AND kind = 'turn.ended' ORDER BY thread_rev DESC LIMIT 1) END AS outcome_at,
                   (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count,
                   ${LAST_REPLY_SQL} AS last_reply
            FROM thread t

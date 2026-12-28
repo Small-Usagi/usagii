@@ -1,0 +1,276 @@
+/* When: schedule stage */
+.ura-auto-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-subtle);
+}
+
+.ura-auto-stage-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3_5);
+  padding: var(--ura-space-4);
+}
+
+.ura-auto-time-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-4) var(--ura-space-5);
+}
+
+.ura-auto-time-hero.is-split {
+  justify-content: space-between;
+}
+
+.ura-auto-month-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ura-space-4) var(--ura-space-5);
+}
+
+.ura-auto-month-grid {
+  flex: 1 1 252px;
+  max-width: 280px;
+}
+
+.ura-auto-month-grid .ura-toggle-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ura-auto-month-side {
+  display: flex;
+  flex: 1 1 150px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  max-width: 200px;
+}
+
+/* As tall as the time beside it. */
+.ura-auto-week {
+  display: grid;
+  gap: var(--ura-space-1);
+}
+
+/* Next runs */
+.ura-auto-stage .ura-auto-runs {
+  display: block;
+  padding: var(--ura-space-3_5) var(--ura-space-4);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-auto-when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+}
+
+.ura-auto-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+/* Where: the session kind and the rows below it */
+.ura-auto-where-note {
+  min-height: 17px;
+}
+
+.ura-auto-stage-main:has(.ura-auto-where-note) {
+  gap: var(--ura-space-2_5);
+  padding-bottom: var(--ura-space-3_5);
+}
+
+@container (max-width: 370px) {
+  .ura-auto-where-note {
+    min-height: 34px;
+  }
+}
+
+.ura-auto-picks {
+  padding-block: var(--ura-space-1_5);
+}
+
+.ura-auto-stage-main + .ura-auto-picks {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* The model picker as a row value: its button covers the row like a select, with the effort above it. */
+.ura-auto-model-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 20px;
+  padding-right: var(--ura-space-5);
+}
+
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"],
+.ura-auto-model-row .ura-cmp-model-anchor,
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"] {
+  position: static;
+}
+
+/* Its two halves join the row, so the reset button can stand between them. */
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] {
+  display: contents;
+}
+
+.ura-auto-model-row .ura-cmp-model-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="model"] {
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible {
+  outline: none;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible::after {
+  border-radius: var(--ura-radius-row);
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"] > .ura-icon-frame:last-child {
+  position: absolute;
+  top: calc(50% - 7px);
+  right: var(--ura-space-4);
+}
+
+.ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  /* Half the note below the name: centres it in the row. */
+  top: 7.5px;
+  height: 26px;
+  border-left: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+  height: 26px;
+  padding: 0 var(--ura-space-2_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-auto-model-row .ura-cmp-capsule-model {
+  max-width: none;
+}
+
+/* The icon already shows the harness; the model's name gets the room. */
+.ura-auto-model-row .ura-cmp-capsule-harness {
+  display: none;
+}
+
+/* Resetting shows on hover and focus, and always where nothing can hover. Its place is kept, so nothing moves. */
+.ura-auto-model-row > :last-child:not(:first-child) {
+  position: relative;
+  z-index: 1;
+  order: 1;
+  top: 7.5px;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-auto-model-row > :last-child:not(:first-child) .ura-btn:not(:hover, :focus-visible) {
+  color: var(--ura-fg-muted);
+}
+
+@media (hover: hover) {
+  .ura-pick-row:not(:hover, :focus-within) .ura-auto-model-row > :last-child:not(:first-child) {
+    opacity: 0;
+  }
+}
+
+/* Keeps the note clear of the effort and reset buttons. */
+.ura-auto-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+  padding-right: 150px;
+}
+
+/* Narrow: the buttons share the name's line and the note gets the full width. */
+@container (max-width: 460px) {
+  .ura-auto-model-row .ura-cmp-effort-label,
+  .ura-auto-model-row .ura-cmp-capsule-btn[data-half="effort"] > .ura-icon-frame:last-child,
+  .ura-auto-model-row .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
+    display: none;
+  }
+
+  .ura-auto-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+    padding-right: var(--ura-space-5);
+  }
+
+  .ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-auto-model-row > :last-child:not(:first-child) {
+    top: 0;
+  }
+
+  .ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+    height: 22px;
+  }
+}
+
+/* Prompt: markdown editor */
+.ura-auto-prompt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  min-height: 100%;
+}
+
+.ura-auto-prompt-panel .ura-auto-stage {
+  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-auto-prompt-panel .ura-auto-stage:has(textarea:focus-visible) {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
+}
+
+/* A command or script: the card is the field's box. */
+.ura-auto-command {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+}
+
+/* The card shows the focus, so the field inside draws no ring of its own. */
+.ura-auto-command textarea:focus-visible {
+  box-shadow: none;
+}
+
+.ura-auto-command textarea {
+  min-height: 180px;
+  padding: var(--ura-space-1);
+  border: 0;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-auto-model-row > :last-child:not(:first-child),
+  .ura-auto-prompt-panel .ura-auto-stage {
+    transition: none;
+  }
+}

@@ -66,6 +66,38 @@ describe('thread.list lastReply', () => {
   });
 });
 
+describe('thread.list outcomeAt', () => {
+  test('is the time the last turn ended, and pinning does not move it', async () => {
+    const { turns, ops } = setup();
+    const { threadId } = await turns.createThread({
+      principalId: OWNER,
+      title: 'A',
+      commandId: 'c-1',
+    });
+    const item = () => ops.listThreads({ principalId: OWNER, cursor: null, limit: 50 }).items[0];
+    expect(item()).not.toHaveProperty('outcomeAt');
+    await reply(turns, threadId, 1, ['Done.']);
+    const before = item();
+    expect(before?.reviewStatus).toBe('completed');
+    expect(before?.outcomeAt).toBeGreaterThan(before?.updatedAt ?? Number.POSITIVE_INFINITY);
+
+    ops.pinThread({ principalId: OWNER, threadId, pinned: true, commandId: 'pin-1' });
+    expect(item()?.updatedAt).toBeGreaterThan(before?.updatedAt ?? Number.POSITIVE_INFINITY);
+    expect(item()?.outcomeAt).toBe(before?.outcomeAt);
+
+    await turns.startTurn({
+      principalId: OWNER,
+      threadId,
+      commandId: 'start-2',
+      prompt: 'again',
+      presetId: 'builder',
+      route: 'fake',
+    });
+    expect(item()?.reviewStatus).toBe('running');
+    expect(item()).not.toHaveProperty('outcomeAt');
+  });
+});
+
 describe('replyPreview', () => {
   test('drops Markdown marks, code blocks and links, and folds white space', () => {
     expect(plainReplyText('## Plan\n\n- Read [the docs](https://x.test)\n- Run `bun test`')).toBe(
