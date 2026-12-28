@@ -109,7 +109,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     threadDelete,
     handleDeleteThread,
     handleRemoveProject,
-    handleShareProject,
     mockPreviewController,
     activeSubagentRuns,
     handleAbortSubagent,
@@ -162,7 +161,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           projectSharing={profileSession.projectSharing}
-          onShareProject={handleShareProject}
+          onShareProject={sessions.handleShareProject}
           pickDirectory={args.pickDirectory}
           onImportAgents={openImport}
           importedProjects={importSession.homes()}
@@ -269,6 +268,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         session={chatSession}
         contextSession={contextSession}
         workspaceSession={workspaceSession}
+        chatHome={chatProject.home()}
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader

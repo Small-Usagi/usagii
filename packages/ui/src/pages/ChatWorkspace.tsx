@@ -11,7 +11,7 @@ import { ApprovalDock } from '../components/chat/ApprovalDock';
 import { ChatErrorAlert } from '../components/chat/ChatErrorAlert';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
-import { SessionHeading } from '../components/chat/SessionHeading';
+import { SessionHeading, type SessionHeadingProps } from '../components/chat/SessionHeading';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
@@ -39,6 +39,8 @@ export interface ChatWorkspaceProps {
   readonly session: ChatSession;
   readonly contextSession?: ContextSession;
   readonly workspaceSession?: WorkspaceSession;
+  /** Project and folder the open chat runs in. */
+  readonly chatHome?: SessionHeadingProps['chatHome'];
   readonly pickFile?: FilePickerFn;
   readonly sessionTitle?: string;
   readonly hideHeader?: boolean;
@@ -337,6 +339,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
           <SessionHeading
             session={props.session}
             workspaceSession={props.workspaceSession}
+            chatHome={props.chatHome}
             sessionTitle={props.sessionTitle}
             onOpenGit={props.onOpenGit}
             onDeleteThread={props.onDeleteThread}
@@ -355,6 +358,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             <SessionHeading
               session={props.session}
               workspaceSession={props.workspaceSession}
+              chatHome={props.chatHome}
               sessionTitle={props.sessionTitle}
               onOpenGit={props.onOpenGit}
               onDeleteThread={props.onDeleteThread}

@@ -273,6 +273,30 @@ export function createWorkspaceSession(
     }, pollIntervalMs);
   };
 
+  /** Moves to `next` and drops what belonged to the checkout being left. Call inside `withoutSyncFlush`. */
+  const enterCheckout = (projectId: string | null, next: string | null): void => {
+    ++summaryRequest;
+    ++generation;
+    ++worktreeVisit;
+    // Listings from the visit that ends here no longer count; neither does an error they showed.
+    failedListings.clear();
+    latestListing.clear();
+    clearListingError();
+    // Another checkout's branches must not be offered here; the branch menus load their own on open.
+    if (next !== activeWorktreePath()) setBranches([]);
+    setActiveProjectId(projectId);
+    setActiveWorktreePath(next);
+    setExplorerRelPath('');
+    previewRequest += 1;
+    setPreviewFile(null);
+    setDiffFileDetails(emptyDict<GitDiffFile>());
+    setLoadingDiffFiles(emptyDict<boolean>());
+    setFailedDiffFiles(emptyDict<boolean>());
+    setStaleWarning(false);
+    setBlameFile(null);
+    setBlameLines([]);
+  };
+
   const refreshWorktree = async (
     rootPath: string,
     project: ProjectRecord,
@@ -290,30 +314,13 @@ export function createWorkspaceSession(
     // A project removed while its checkout loaded never becomes active.
     if (!projects().some((p) => p.projectId === project.projectId)) return false;
     withoutSyncFlush(() => {
-      ++summaryRequest;
-      ++generation;
-      ++worktreeVisit;
-      // Listings from the visit that ends here no longer count; neither does an error they showed.
-      failedListings.clear();
-      latestListing.clear();
-      clearListingError();
+      enterCheckout(project.projectId, rootPath);
       setDiffStagedSignal(staged);
-      setActiveProjectId(project.projectId);
-      setActiveWorktreePath(rootPath);
-      setExplorerRelPath('');
       setExplorerEntries(expRes.entries);
-      previewRequest += 1;
-      setPreviewFile(null);
       setGitStatus(statusRes);
       setDiffFiles(diffRes?.files ?? []);
-      setDiffFileDetails(emptyDict<GitDiffFile>());
-      setLoadingDiffFiles(emptyDict<boolean>());
-      setFailedDiffFiles(emptyDict<boolean>());
       setIndexVersion(diffRes?.indexVersion ?? statusRes?.indexVersion ?? null);
-      setStaleWarning(false);
       setCommits(logRes?.commits ?? []);
-      setBlameFile(null);
-      setBlameLines([]);
     });
     syncFlush();
     syncExplorerWatch(rootPath);
@@ -456,28 +463,12 @@ export function createWorkspaceSession(
   /** Clears the active checkout: no project, folder, files, preview or Git state. */
   const detachWorktree = (): void => {
     withoutSyncFlush(() => {
-      ++summaryRequest;
-      ++generation;
-      ++worktreeVisit;
-      failedListings.clear();
-      latestListing.clear();
-      clearListingError();
-      setActiveProjectId(null);
-      setActiveWorktreePath(null);
-      setExplorerRelPath('');
+      enterCheckout(null, null);
       setExplorerEntries([]);
-      previewRequest += 1;
-      setPreviewFile(null);
       setGitStatus(null);
       setDiffFiles([]);
-      setDiffFileDetails(emptyDict<GitDiffFile>());
-      setLoadingDiffFiles(emptyDict<boolean>());
-      setFailedDiffFiles(emptyDict<boolean>());
       setIndexVersion(null);
-      setStaleWarning(false);
       setCommits([]);
-      setBlameFile(null);
-      setBlameLines([]);
     });
     syncFlush();
     syncExplorerWatch(null);
