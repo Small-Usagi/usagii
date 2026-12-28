@@ -1058,10 +1058,8 @@
         "SplitterProps": {},
         "WorkspaceDragController": {},
         "WorkspaceDragOverlayProps": {},
-        "WorkspaceDragPayload": {},
         "WorkspaceDragState": {},
         "WorkspaceDropRect": {},
-        "WorkspaceDropTarget": {},
         "WorkspaceDropZone": {}
       }
     },

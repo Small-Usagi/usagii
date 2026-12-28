@@ -201,7 +201,7 @@ export function BrowserToolbar(props: {
 
   return (
     <div class="min-w-0 shrink-0">
-      <div class="ura-browser-toolbar flex min-w-0 items-center gap-1 ura-divider-b bg-bg-surface px-2 font-ui">
+      <div class="ura-browser-toolbar flex min-w-0 items-center gap-1 ura-divider-b px-2 font-ui">
         <UnstyledButton
           type="button"
           aria-label={props.labels.back}

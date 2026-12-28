@@ -132,7 +132,9 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
             onSelectTab={setActiveId}
             onCloseTab={handleClose}
             onSpawn={handleSpawn}
-            onSplitRight={() => handleSpawn('git')}
+            tabMenu={{
+              onCloseAllTabs: () => setTabs((prev) => prev.slice(0, 1)),
+            }}
           />
           <div class="bg-bg-canvas p-4 text-caption text-fg-muted">
             Active tab: <span class="font-code text-fg-primary">{activeId()}</span> — hover any tab

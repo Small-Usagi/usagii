@@ -205,7 +205,7 @@ import { Icon, type IconOpticalOffset, type IconProps, type IconSvgElement } fro
 
 export type SemanticIconProps = Omit<IconProps, 'icon'>;
 
-function makeIcon(
+export function makeIcon(
   svg: IconSvgElement,
   defaultOpticalOffset?: IconOpticalOffset,
 ): (props: SemanticIconProps) => JSX.Element {

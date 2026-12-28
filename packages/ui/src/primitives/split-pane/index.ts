@@ -11,17 +11,12 @@ export {
   resolveColumnMinShares,
 } from './column-weights';
 export {
-  AUXILIARY_PANE_POLICY,
-  BOTTOM_PANE_POLICY,
-  DETACHED_PANE_POLICY,
   PANE_KEEP_ALIVE_MAX,
   type PaneColumnState,
   PaneContainer,
   type PaneContainerProps,
-  type PaneSlotPolicy,
-  type PaneSlotRole,
+  type PaneTabActions,
   type PaneTabState,
-  PRIMARY_PANE_POLICY,
   type RightPaneColumnState,
   type RightPaneTabState,
 } from './PaneContainer';
@@ -30,6 +25,14 @@ export {
   type PaneLauncherItem,
   type PaneLauncherProps,
 } from './PaneLauncher';
+export {
+  AUXILIARY_PANE_POLICY,
+  BOTTOM_PANE_POLICY,
+  DETACHED_PANE_POLICY,
+  type PaneSlotPolicy,
+  type PaneSlotRole,
+  PRIMARY_PANE_POLICY,
+} from './pane-slot-policy';
 export {
   MAX_RIGHT_PANES,
   RIGHT_PANE_REVEAL_VAR,

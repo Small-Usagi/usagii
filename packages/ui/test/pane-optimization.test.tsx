@@ -78,7 +78,6 @@ describe('PaneContainer settlement gate & LRU keep-alive', () => {
           tabs: [{ id: 't1', kind: 'browser', title: 'Tab 1', closable: true }],
         }}
         registry={registry}
-        canSplitRight={false}
         onSelectTab={() => {}}
         onCloseTab={() => {}}
         onSpawnTab={() => {}}
@@ -131,7 +130,6 @@ describe('PaneContainer settlement gate & LRU keep-alive', () => {
             tabs: [{ id: 't1', kind: 'git', title: 'Git', closable: true }],
           }}
           registry={registry}
-          canSplitRight={false}
           onSelectTab={() => {}}
           onCloseTab={() => {}}
           onSpawnTab={() => {}}
@@ -193,7 +191,6 @@ describe('PaneContainer settlement gate & LRU keep-alive', () => {
       <PaneContainer
         pane={{ id: 'p1', activeTabId: activeId(), tabs: tabList() }}
         registry={registry}
-        canSplitRight={false}
         onSelectTab={(_p, id) => setActiveId(id)}
         onCloseTab={() => {}}
         onSpawnTab={() => {}}
@@ -264,7 +261,6 @@ describe('PaneContainer settlement gate & LRU keep-alive', () => {
       <PaneContainer
         pane={{ id: 'p1', activeTabId: activeId(), tabs }}
         registry={registry}
-        canSplitRight={false}
         onSelectTab={(_p, id) => setActiveId(id)}
         onCloseTab={() => {}}
         onSpawnTab={() => {}}
