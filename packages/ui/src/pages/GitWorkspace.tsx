@@ -2041,7 +2041,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
 
                 <Show when={props.session.blameFile()}>
                   {(file) => (
-                    <div class="flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-elevated overflow-hidden">
+                    <div class="flex flex-col rounded-panel border border-solid border-edge-container bg-bg-elevated overflow-hidden">
                       <div class="flex items-center justify-between gap-2 px-3 py-2 ura-divider-b bg-bg-surface">
                         <span class="font-heading text-caption text-fg-primary truncate">
                           {t('git.blame.heading', { file: file() })}
@@ -2140,7 +2140,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           <Show when={props.session.terminalId()}>
             <pre
               data-terminal-output="true"
-              class="m-0 rounded-panel border border-solid border-border-subtle bg-bg-elevated p-2 font-code text-code text-fg-primary whitespace-pre-wrap break-words overflow-y-auto scrollbar-ura"
+              class="m-0 rounded-panel border border-solid border-edge-container bg-bg-elevated p-2 font-code text-code text-fg-primary whitespace-pre-wrap break-words overflow-y-auto scrollbar-ura"
             >
               {props.session.terminalOutput()}
             </pre>

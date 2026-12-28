@@ -69,7 +69,6 @@ export const EN_CATALOG = {
     '0 MB browser binaries downloaded (attaches to isolated WebView2 CDP).',
   'shell.split.label': 'Split workspace',
   'shell.split.open': 'Open in split view',
-  'shell.split.dockLeft': 'Dock to left sidebar',
   'shell.split.more': 'Pane options',
   'shell.split.closePane': 'Close Pane',
   'shell.split.togglePanes': 'Toggle side panes',

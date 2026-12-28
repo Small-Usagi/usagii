@@ -95,9 +95,9 @@
   gap: var(--ura-space-2);
   min-width: 0;
   padding: var(--ura-space-2) var(--ura-space-3);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
   font: inherit;
   text-align: start;
@@ -109,7 +109,7 @@
 }
 
 .ura-harness-select-card:hover:not(:disabled) {
-  border-color: var(--ura-border-strong);
+  border-color: var(--ura-edge-container);
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
@@ -331,9 +331,9 @@
   justify-content: space-between;
   height: var(--ura-action-card-tall-height);
   padding: var(--ura-space-4);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
 }
 
 .ura-provider-overflow-label {
@@ -349,9 +349,9 @@
   justify-content: space-between;
   gap: var(--ura-space-3);
   padding: var(--ura-space-3_5) var(--ura-space-4);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-sub-cli-left {
@@ -490,8 +490,8 @@
 }
 
 .ura-plan-harness-card[data-locked="true"]:hover {
-  border-color: var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border-color: var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
 }
 
@@ -625,8 +625,8 @@
   padding: 0;
   border-style: solid;
   border-width: var(--ura-glass-hairline-width);
-  border-color: var(--ura-border-strong);
-  background: var(--ura-bg-subtle);
+  border-color: var(--ura-edge-container);
+  background: var(--ura-bg-card);
 }
 
 .ura-add-model-trigger {
@@ -662,15 +662,15 @@
 }
 
 .ura-model-card-item {
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   overflow: hidden;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-model-card-item:hover {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-model-card-item[data-open="true"] {
@@ -739,9 +739,9 @@
 }
 
 .ura-mod-card {
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   overflow: hidden;
 }
 
@@ -824,9 +824,9 @@
   justify-content: space-between;
   gap: var(--ura-space-3);
   padding: var(--ura-space-2_5) var(--ura-space-3);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-cap-switch-copy {
@@ -862,9 +862,9 @@
   gap: var(--ura-space-3);
   min-height: 48px;
   padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-model-skeleton-col {
@@ -940,9 +940,9 @@
   grid-template-columns: minmax(120px, 1fr) minmax(180px, 1.6fr) 90px 136px;
   gap: var(--ura-space-3);
   padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: 10px;
-  background: var(--ura-bg-subtle);
+  background: var(--ura-element-fill-rest);
 }
 
 /* The well needs about 600px for its four columns (two fixed, two minimums, gaps and padding). Settings keeps its
@@ -1024,7 +1024,7 @@
 
 .ura-model-ctx-pill {
   padding: 3px var(--ura-space-2);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: 8px;
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
@@ -1040,7 +1040,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: 8px;
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
@@ -1055,9 +1055,9 @@
 
 .ura-model-add-form {
   padding: var(--ura-space-4);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
 }
 
 .ura-model-spec-form {
@@ -1117,7 +1117,7 @@
   gap: var(--ura-space-1);
   height: 24px;
   padding: 0 var(--ura-space-1) 0 var(--ura-space-2);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-ui);
@@ -1196,9 +1196,9 @@
   gap: var(--ura-space-1);
   height: 26px;
   padding: 0 var(--ura-space-2);
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-secondary);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
@@ -1211,7 +1211,7 @@
 }
 
 .ura-chip-dropdown-item:hover {
-  border-color: var(--ura-border-strong);
+  border-color: var(--ura-edge-container);
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
@@ -1408,14 +1408,14 @@
 
 .ura-harness-card {
   overflow: hidden;
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-harness-card:hover {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-harness-row-head {
@@ -1536,9 +1536,9 @@
   align-items: center;
   gap: var(--ura-space-1);
   padding: 2px var(--ura-space-2) 2px 4px;
-  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border: var(--ura-glass-hairline-width) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
   font-size: var(--ura-type-caption);
   font-weight: var(--ura-label-weight);
@@ -1547,7 +1547,7 @@
 }
 
 .ura-harness-provider-pill:hover {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-harness-provider-pill:focus-visible {

@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { children, Show } from 'solid-js';
 import { Button } from '../../primitives/controls/Button';
 import { FileDropHint } from '../../primitives/controls/file-drop';
 import { ArrowUp, Paperclip, Square } from '../../primitives/icon';
@@ -49,6 +49,8 @@ export interface SideChatComposerProps {
 export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
   let fileInput: HTMLInputElement | undefined;
+  // Reading an element prop builds it again, and a `ref` in the spare copy would win: build the tools once.
+  const leadingTools = children(() => props.leadingTools);
   const sendLabel = (): string => props.sendLabel ?? t('sideChat.send');
 
   const handleKeyDown = (event: KeyboardEvent): void => {
@@ -76,7 +78,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
       <div class="ura-chat-composer-shell ura-sidechat-composer-shell">
         <FileDropHint show={props.dropLabel !== undefined} label={props.dropLabel ?? ''} />
         <Show when={props.attachments}>
-          <div class="ura-sidechat-draft-chips">{props.attachments}</div>
+          {(chips) => <div class="ura-sidechat-draft-chips">{chips()}</div>}
         </Show>
         <textarea
           class="ura-chat-textarea ura-sidechat-composer-input"
@@ -90,8 +92,8 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
         />
         <div class="ura-chat-composer-toolbar">
           <div class="ura-chat-composer-actions ura-cmp-dock">
-            {props.leadingTools}
-            <Show when={!props.leadingTools && props.attachLabel && props.onAttachFile}>
+            {leadingTools()}
+            <Show when={!leadingTools() && props.attachLabel && props.onAttachFile}>
               <Button
                 variant="ghost"
                 size="sm"

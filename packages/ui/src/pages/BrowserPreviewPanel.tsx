@@ -876,7 +876,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           refreshedFrame={parkedOverlayFrame()}
           class={cn(
             'flex-1 min-h-0 bg-bg-canvas',
-            hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-border-subtle',
+            hasChrome() ? 'p-0' : 'p-3 rounded-panel border border-solid border-edge-container',
           )}
         >
           <Show when={props.chrome?.session.snapshotUrl()}>
@@ -973,7 +973,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           aria-label={t(key('preview.streaming.label'))}
           aria-live="off"
           data-streaming-output="true"
-          class="p-2 rounded-control bg-bg-elevated border border-solid border-border-subtle font-code text-code text-fg-secondary"
+          class="p-2 rounded-control bg-bg-elevated border border-solid border-edge-container font-code text-code text-fg-secondary"
         >
           {props.streamingOutput}
         </section>

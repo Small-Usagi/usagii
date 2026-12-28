@@ -72,7 +72,6 @@ export const JA_CATALOG = {
     'ブラウザーバイナリの追加ダウンロードなし (分離された WebView2 CDP に接続)。',
   'shell.split.label': '分割ワークスペース',
   'shell.split.open': '分割ビューで開く',
-  'shell.split.dockLeft': '左サイドバーにドッキング',
   'shell.split.more': 'ペインオプション',
   'shell.split.closePane': 'ペインを閉じる',
   'shell.split.togglePanes': 'サイドペインを切り替え',

@@ -68,7 +68,6 @@ export const ZH_HANT_CATALOG = {
     '無需下載瀏覽器二進位檔（僅連線隔離的 WebView2 CDP）。',
   'shell.split.label': '分割工作區',
   'shell.split.open': '在分割檢視中開啟',
-  'shell.split.dockLeft': '停靠至左側邊欄',
   'shell.split.more': '面板選項',
   'shell.split.closePane': '關閉面板',
   'shell.split.togglePanes': '切換側邊面板',

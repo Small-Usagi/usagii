@@ -68,7 +68,6 @@ export const ZH_HANS_CATALOG = {
     '无需下载浏览器二进制文件（仅连接隔离的 WebView2 CDP）。',
   'shell.split.label': '分栏工作区',
   'shell.split.open': '在分栏视图中打开',
-  'shell.split.dockLeft': '停靠到左侧边栏',
   'shell.split.more': '面板选项',
   'shell.split.closePane': '关闭面板',
   'shell.split.togglePanes': '切换侧边面板',

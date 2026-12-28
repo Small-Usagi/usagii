@@ -3,9 +3,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-panel);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
 }
 
 .ura-auto-stage-main {

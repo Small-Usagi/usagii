@@ -125,7 +125,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
         </Show>
       </header>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('parallel.fanout.heading')}
         </h2>
@@ -186,7 +186,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
         </div>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
             {t('parallel.candidates.heading')}
@@ -211,7 +211,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
             <div class="flex flex-col gap-2">
               <For each={run().candidates}>
                 {(candidate) => (
-                  <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                     <div class="flex flex-col gap-1 min-w-0">
                       <span class="text-body text-fg-primary">{candidate.routeId}</span>
                       <span class="text-caption text-fg-secondary">{candidate.worktreePath}</span>
@@ -245,7 +245,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
         </Show>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('parallel.walkthrough.heading')}
         </h2>
@@ -258,7 +258,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
           <div class="flex flex-col gap-2">
             <For each={props.session.walkthroughs()}>
               {(item) => (
-                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                   <div class="flex flex-col gap-1 min-w-0">
                     <span class="text-body text-fg-primary">{item.title}</span>
                     <span class="text-caption text-fg-secondary">
@@ -277,7 +277,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
         </Show>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('parallel.fusion.heading')}
         </h2>
@@ -288,7 +288,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
           <div class="flex flex-col gap-2">
             <For each={props.session.fusions()}>
               {(session) => (
-                <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                   <div class="flex flex-col gap-1 min-w-0">
                     <span class="text-body text-fg-primary">
                       {t('parallel.fusion.branch', {
@@ -313,7 +313,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
         </Show>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('parallel.forge.heading')}
         </h2>
@@ -424,7 +424,7 @@ export function ParallelPanel(props: ParallelPanelProps): JSX.Element {
             </h3>
             <For each={props.session.snapshots()}>
               {(snap) => (
-                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                   <span class="text-caption text-fg-primary">
                     {`${snap.provider}:${snap.ownerRepo}#${String(snap.resourceNumber)} · ${snap.title} (${snap.state})`}
                   </span>

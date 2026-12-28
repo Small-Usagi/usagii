@@ -358,7 +358,7 @@ export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
-/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle), `RightSplitHost` (dock left). */
+/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle). */
 export const PanelLeft = makeIcon(PanelLeftIcon);
 /** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
 export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);

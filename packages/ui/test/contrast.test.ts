@@ -927,9 +927,16 @@ describe('Tailwind v4 @theme inline alias bijection and compiled utilities (R4)'
     const colorAliases = [...themeDecls.entries()].filter(
       ([prop]) => prop.startsWith('--color-') && prop !== '--color-*',
     );
-    expect(colorAliases.length).toBe(COLOR_TOKEN_VARS.length);
+    // Mixed from theme colors in theme.css, so themes and saved settings never carry them.
+    const derivedColorVars = [
+      '--ura-bg-card',
+      '--ura-edge-container',
+      '--ura-switch-off',
+      '--ura-switch-off-hover',
+    ];
+    expect(colorAliases.length).toBe(COLOR_TOKEN_VARS.length + derivedColorVars.length);
 
-    for (const tokenVar of COLOR_TOKEN_VARS) {
+    for (const tokenVar of [...COLOR_TOKEN_VARS, ...derivedColorVars]) {
       const suffix = tokenVar.replace(/^--ura-/, '');
       expect(themeDecls.get(`--color-${suffix}`)).toBe(`var(${tokenVar})`);
     }
@@ -1015,4 +1022,13 @@ describe('Tailwind v4 @theme inline alias bijection and compiled utilities (R4)'
       expect(value).not.toMatch(/\b\d+(?:\.\d+)?(?:px|rem|em|ms)\b/);
     }
   });
+});
+
+test('container edges are clear by default and come back wherever contrast is asked for', () => {
+  const css = readFileSync(TOKENS_CSS_PATH.replace('tokens.css', 'theme.css'), 'utf8');
+  expect(css).toMatch(/:root,\s*\[data-mode\] \{[^}]*--ura-edge-container: transparent;/);
+  expect(css).toMatch(
+    /\[data-mode="hc"\],\s*:root\[data-increased-contrast="true"\][^{]*\{\s*--ura-edge-container: var\(--ura-border-subtle\);/,
+  );
+  expect(css).toMatch(/forced-colors: active[\s\S]*?--ura-edge-container: CanvasText;/);
 });

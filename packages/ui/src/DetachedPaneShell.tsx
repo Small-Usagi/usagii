@@ -151,7 +151,7 @@ export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
         data-detached-window-label={props.windowLabel}
         class="w-full h-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden p-2"
       >
-        <div class="flex-1 min-h-0 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden">
+        <div class="flex-1 min-h-0 flex flex-col rounded-panel border border-solid border-edge-container bg-bg-canvas overflow-hidden">
           <PaneContainer
             pane={paneState()}
             registry={props.registry}

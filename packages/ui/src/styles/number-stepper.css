@@ -24,9 +24,9 @@
   box-sizing: border-box;
   height: 36px;
   padding: 2px;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   transition:
     border-color var(--ura-motion-fast) var(--ura-motion-ease),
     box-shadow var(--ura-motion-fast) var(--ura-motion-ease);

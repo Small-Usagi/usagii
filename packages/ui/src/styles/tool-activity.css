@@ -70,8 +70,8 @@
 
 .ura-tools-card[data-expanded="true"],
 .ura-tools-card[data-live="true"] {
-  background: var(--ura-bg-subtle);
-  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-card);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-tools-card[data-expanded="false"]:not([data-live="true"]) .ura-tools-hdr:hover {
@@ -281,7 +281,7 @@
   block-size: 22px;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   box-shadow: none;
   color: var(--ura-fg-secondary);
 }
@@ -455,8 +455,8 @@
 .ura-tool-cmd-box {
   padding: 6px 8px;
   border-radius: var(--ura-space-2);
-  background: var(--ura-bg-subtle);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-cmp-hairline) solid var(--ura-edge-container);
   overflow-x: auto;
 }
 
@@ -470,8 +470,8 @@
 .ura-tool-output-pre {
   padding: 6px 8px;
   border-radius: var(--ura-space-2);
-  background: var(--ura-bg-subtle);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-cmp-hairline) solid var(--ura-edge-container);
   max-height: 240px;
   overflow-y: auto;
   font-size: var(--ura-chat-detail-size);

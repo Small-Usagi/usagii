@@ -112,15 +112,14 @@
 }
 
 .ura-btn[data-variant="secondary"] > .ura-btn-visual {
-  border-color: var(--ura-border-subtle);
-  background-color: transparent;
+  border-color: var(--ura-edge-container);
+  background-color: var(--ura-element-fill-rest);
 }
 
 .ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
     [data-loading="true"]
   ):hover
   > .ura-btn-visual {
-  border-color: var(--ura-border-strong);
   background-color: var(--ura-element-fill-hover);
 }
 
@@ -391,7 +390,7 @@
   min-height: 28px;
   gap: var(--ura-space-1);
   padding: 0 10px;
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   font-size: var(--ura-type-caption);
   line-height: 1;
 }

@@ -321,7 +321,6 @@ export interface WorkspaceLayoutStore {
   setSplitRatio(ratio: number, commit?: boolean): void;
   resetSplitRatio(): void;
   promoteLeftToSplit(panel: 'git' | 'parallel'): void;
-  dockSplitToLeft(panel?: 'git' | 'parallel'): void;
   setInspectorOpen(open: boolean): void;
   toggleInspector(): void;
   setTerminalOpen(open: boolean): void;
@@ -545,15 +544,6 @@ export function createWorkspaceLayout(
       setSplitOpenSignal(true);
       setLeftPanelSignal('threads');
       persist({ splitOpen: true, splitTab: panel, leftPanel: 'threads' });
-    },
-
-    dockSplitToLeft(panel) {
-      const target = panel ?? splitTab();
-      if (target !== 'git' && target !== 'parallel') return;
-      setLeftPanelSignal(target);
-      setLeftOpenSignal(true);
-      setSplitOpenSignal(false);
-      persist({ splitOpen: false, leftPanel: target });
     },
 
     setInspectorOpen(open) {

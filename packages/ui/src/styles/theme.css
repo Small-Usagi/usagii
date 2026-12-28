@@ -67,6 +67,43 @@ body,
   }
 }
 
+/* Cards, panels and dropdown buttons stand apart by fill, not by an outline: a card is a step off the page (raised in
+   dark), and its edge only shows where contrast asks for it. Fields, floating menus and warnings keep their borders. */
+:root,
+[data-mode] {
+  --ura-bg-card: var(--ura-bg-surface);
+  --ura-edge-container: transparent;
+  --ura-switch-off: color-mix(in srgb, var(--ura-fg-primary) 22%, transparent);
+  --ura-switch-off-hover: color-mix(in srgb, var(--ura-fg-primary) 28%, transparent);
+}
+
+[data-mode="dark"] {
+  --ura-bg-card: color-mix(in srgb, var(--ura-fg-primary) 4%, var(--ura-bg-canvas));
+}
+
+[data-mode="hc"] {
+  --ura-switch-off: color-mix(in srgb, var(--ura-fg-primary) 35%, transparent);
+  --ura-switch-off-hover: color-mix(in srgb, var(--ura-fg-primary) 45%, transparent);
+}
+
+[data-mode="hc"],
+:root[data-increased-contrast="true"],
+:root[data-increased-contrast="true"] [data-mode] {
+  --ura-edge-container: var(--ura-border-subtle);
+}
+
+@media (forced-colors: active) {
+  :root,
+  [data-mode],
+  :root[data-increased-contrast="true"],
+  :root[data-increased-contrast="true"] [data-mode] {
+    --ura-bg-card: Canvas;
+    --ura-edge-container: CanvasText;
+    --ura-switch-off: ButtonFace;
+    --ura-switch-off-hover: ButtonFace;
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --spacing-*: initial;
@@ -81,6 +118,10 @@ body,
   --color-bg-surface: var(--ura-bg-surface);
   --color-bg-elevated: var(--ura-bg-elevated);
   --color-bg-subtle: var(--ura-bg-subtle);
+  --color-bg-card: var(--ura-bg-card);
+  --color-switch-off: var(--ura-switch-off);
+  --color-switch-off-hover: var(--ura-switch-off-hover);
+  --color-edge-container: var(--ura-edge-container);
   --color-surface-frosted-bg: var(--ura-surface-frosted-bg);
   --color-glass-floating-bg: var(--ura-glass-floating-bg);
   --color-element-fill-rest: var(--ura-element-fill-rest);

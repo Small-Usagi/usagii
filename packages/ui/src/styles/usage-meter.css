@@ -419,7 +419,7 @@
   padding: 8px 10px;
   border-radius: 9px;
   background: var(--ura-element-fill-rest);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   display: flex;
   flex-direction: column;
   gap: 2px;

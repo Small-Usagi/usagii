@@ -216,7 +216,7 @@
   margin-inline-end: auto;
   padding: 0 var(--ura-space-1_5) 0 var(--ura-space-2);
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: transparent;
   color: var(--ura-fg-secondary);
   font: inherit;
@@ -231,7 +231,7 @@
 
 .ura-sidebar-segment-select:hover,
 .ura-sidebar-segment-select[aria-expanded="true"] {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
 

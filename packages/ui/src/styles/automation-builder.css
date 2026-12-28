@@ -78,7 +78,7 @@
 
 .ura-auto-sum-chip:hover {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   color: var(--ura-fg-primary);
 }
 
