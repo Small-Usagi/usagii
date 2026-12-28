@@ -109,7 +109,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     threadDelete,
     handleDeleteThread,
     handleRemoveProject,
-    handleShareProject,
     mockPreviewController,
     activeSubagentRuns,
     handleAbortSubagent,
@@ -162,7 +161,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
           hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           projectSharing={profileSession.projectSharing}
-          onShareProject={handleShareProject}
+          onShareProject={sessions.handleShareProject}
           pickDirectory={args.pickDirectory}
           onImportAgents={openImport}
           importedProjects={importSession.homes()}
@@ -252,8 +251,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
 
   // The open project draft's branch plan for the Inspector; null when it runs as the folder is now.
   const draftNote = createMemo((): string | null => {
-    if (chatSession.activeThreadId() !== null) return null;
-    if ((chatSession.newSessionProjectId?.() ?? null) === null) return null;
+    if (chatSession.activeThreadId() !== null || !chatSession.newSessionProjectId?.()) return null;
     const branch = draftTarget.branch() ?? workspaceSession.gitStatus()?.branch ?? null;
     if (draftTarget.mode() === 'worktree') {
       return branch
@@ -270,9 +268,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         session={chatSession}
         contextSession={contextSession}
         workspaceSession={workspaceSession}
+        chatHome={chatProject.home()}
         pickFile={args.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        onDeleteThread={handleDeleteThread}
         headerTrailing={
           <ChatBackgroundTasks threadId={chatSession.activeThread()?.threadId ?? null} />
         }

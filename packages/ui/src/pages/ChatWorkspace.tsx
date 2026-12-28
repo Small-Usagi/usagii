@@ -11,6 +11,7 @@ import { ApprovalDock } from '../components/chat/ApprovalDock';
 import { ChatErrorAlert } from '../components/chat/ChatErrorAlert';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
+import { SessionHeading, type SessionHeadingProps } from '../components/chat/SessionHeading';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { WhereYouLeftOffMarker } from '../features/chat/WhereYouLeftOffMarker';
@@ -38,6 +39,8 @@ export interface ChatWorkspaceProps {
   readonly session: ChatSession;
   readonly contextSession?: ContextSession;
   readonly workspaceSession?: WorkspaceSession;
+  /** Project and folder the open chat runs in. */
+  readonly chatHome?: SessionHeadingProps['chatHome'];
   readonly pickFile?: FilePickerFn;
   readonly sessionTitle?: string;
   readonly hideHeader?: boolean;
@@ -48,6 +51,7 @@ export interface ChatWorkspaceProps {
   /** "Where you left off" facts for the open session. */
   readonly recap?: SessionRecapStore;
   readonly onOpenGit?: () => void;
+  readonly onDeleteThread?: (threadId: string, projectId: string | null, title: string) => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
@@ -332,14 +336,15 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
           data-chat-floating-header="true"
           class="ura-chat-floating-header"
         >
-          <div class="flex-1 min-w-0 flex items-center justify-start self-stretch">
-            <span class="text-body font-heading text-fg-primary truncate">
-              {props.sessionTitle ?? props.session.activeThread()?.title ?? t('shell.view.chat')}
-            </span>
-          </div>
-          <Show when={props.headerTrailing}>
-            {(trailing) => <div class="flex items-center shrink-0">{trailing()}</div>}
-          </Show>
+          <SessionHeading
+            session={props.session}
+            workspaceSession={props.workspaceSession}
+            chatHome={props.chatHome}
+            sessionTitle={props.sessionTitle}
+            onOpenGit={props.onOpenGit}
+            onDeleteThread={props.onDeleteThread}
+            headerTrailing={props.headerTrailing}
+          />
         </header>
       </Show>
       <div
@@ -347,22 +352,18 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
         data-chat-blank={isBlankSession() ? 'true' : undefined}
         class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
       >
-        {/* Always mounted with hideHeader so an empty/blank title never collapses it (no 36px layout shift). */}
+        {/* Always mounted with hideHeader so an empty/blank title never collapses it (no layout shift). */}
         <Show when={props.hideHeader}>
-          <div
-            data-chat-title-bar="true"
-            class="h-control-height px-4 flex items-center justify-start shrink-0 bg-bg-canvas"
-          >
-            <span class="text-body font-heading leading-none text-fg-primary truncate">
-              {props.sessionTitle?.trim() ||
-                props.session.activeThread()?.title?.trim() ||
-                t('shell.view.chat')}
-            </span>
-            <Show when={props.headerTrailing}>
-              {(trailing) => (
-                <div class="ml-auto flex shrink-0 items-center pl-3">{trailing()}</div>
-              )}
-            </Show>
+          <div data-chat-title-bar="true" class="ura-chat-title-bar">
+            <SessionHeading
+              session={props.session}
+              workspaceSession={props.workspaceSession}
+              chatHome={props.chatHome}
+              sessionTitle={props.sessionTitle}
+              onOpenGit={props.onOpenGit}
+              onDeleteThread={props.onDeleteThread}
+              headerTrailing={props.headerTrailing}
+            />
           </div>
         </Show>
         <Show when={isBlankSession()}>
