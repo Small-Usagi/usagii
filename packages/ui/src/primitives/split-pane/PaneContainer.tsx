@@ -551,7 +551,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                               {(resolvedReg) => {
                                 const ViewComponent = resolvedReg.component;
                                 return (
-                                  <ErrorBoundaryCard title={`${resolvedReg.label} crashed`}>
+                                  <ErrorBoundaryCard name={resolvedReg.label} layout="surface">
                                     <ViewComponent
                                       paneId={props.pane.id}
                                       tabId={resolvedTab().id}

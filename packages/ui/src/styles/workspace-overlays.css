@@ -121,3 +121,46 @@
   transform: scale(3);
   transform-origin: center;
 }
+
+/* <ErrorBoundaryCard layout="surface" />: centred in the pane, drawer or dialog that failed. */
+.ura-crash-surface {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ura-crash-surface .ura-empty-state {
+  flex: none;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.ura-crash-surface .ura-empty-state-icon {
+  border-color: transparent;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-crash-details {
+  width: min(440px, 100% - 48px);
+}
+
+.ura-crash-details > code {
+  display: block;
+  margin-top: var(--ura-space-3);
+  padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

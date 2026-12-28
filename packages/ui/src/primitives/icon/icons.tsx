@@ -12,6 +12,7 @@ import {
   AiBrain03Icon,
   AiContentGenerator01Icon,
   AiProgrammingIcon,
+  AiSchedulingIcon,
   AiSecurity01Icon,
   ALargeSmallIcon,
   AlertCircleIcon,
@@ -430,6 +431,7 @@ export const Type = makeIcon(TextFontIcon);
 export const TextWrap = makeIcon(TextWrapIcon);
 export const Video = makeIcon(Video01Icon);
 export const Volume2 = makeIcon(VolumeHighIcon);
+export const AiScheduling = makeIcon(AiSchedulingIcon);
 export const Workflow = makeIcon(WorkflowSquare01Icon);
 export const Wrench = makeIcon(Wrench01Icon);
 export const X = makeIcon(Cancel01Icon);

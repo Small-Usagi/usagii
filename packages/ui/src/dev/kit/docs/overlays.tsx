@@ -832,16 +832,13 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { ErrorBoundaryCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ErrorBoundaryCard.tsx',
     props: [
-      {
-        name: 'title',
-        type: 'string',
-        defaultValue: '"Surface failed to render"',
-        description: 'Heading shown above the captured error message.',
-      },
+      { name: 'name', type: 'string', description: 'What failed; becomes the localized title.' },
+      { name: 'title', type: 'string', description: 'Replaces the title made from `name`.' },
+      { name: 'layout', type: "'card' | 'surface'", description: 'Boxed, or centred in its host.' },
       {
         name: 'retryLabel',
         type: 'string',
-        defaultValue: '"Retry"',
+        defaultValue: '"Try again"',
         description: 'Label for the recovery PillButton.',
       },
       {
@@ -869,7 +866,8 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       );
       return (
         <ErrorBoundaryCard
-          title="Sample ErrorBoundaryCard"
+          name="Sample surface"
+          layout="surface"
           retryLabel="Retry surface"
           onReset={() => {
             setCrashed(false);

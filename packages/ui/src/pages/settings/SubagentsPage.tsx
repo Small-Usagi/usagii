@@ -37,6 +37,7 @@ import {
   usePrimitiveTranslate,
 } from '../../primitives';
 import { IconButton, NumberStepper } from '../../primitives/controls';
+import { ActionRow } from '../../primitives/controls/ActionRow';
 import { DashedAddButton } from '../../primitives/controls/DashedAddButton';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
@@ -63,12 +64,8 @@ import {
 import { Collapse } from '../../primitives/motion';
 import { ReorderList } from '../../primitives/reorder';
 import { SectionTabs } from '../../primitives/tabs';
-import {
-  firstHarnessModel,
-  HarnessModelField,
-  harnessModelLabel,
-  useHarnessModels,
-} from './shared/HarnessModelField';
+import { firstHarnessModel, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
+import { HarnessModelRow } from './shared/HarnessModelRow';
 import { ItemText } from './shared/ItemEditor';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
@@ -632,121 +629,91 @@ function RoleEditor(props: {
         </Section>
 
         <Section id="model" title={t('subagentsPage.model.title')}>
-          <PropertyRow
+          <HarnessModelRow
+            stacked
+            icon={<Cpu class="stroke-icon" />}
             label={t('subagentsPage.model.label')}
-            description={t(
+            settingId="subagents.role.model"
+            note={t(
               !sameModel()
                 ? 'subagentsPage.model.ownInfo'
                 : firstHarnessModel(source)
                   ? 'subagentsPage.model.sameInfo'
                   : 'subagentsPage.model.noneInfo',
             )}
-            settingId="subagents.role.model"
-            leading={rowIcon(Cpu)}
-          >
-            <SegmentedControl<'chat' | 'own'>
-              ariaLabel={t('subagentsPage.model.label')}
-              value={sameModel() ? 'chat' : 'own'}
-              disabled={sameModel() && !firstHarnessModel(source)}
-              options={[
-                { value: 'chat', label: t('subagentsPage.model.same') },
-                { value: 'own', label: t('subagentsPage.model.choose') },
-              ]}
-              onChange={(mode) => {
-                if (mode === 'chat') {
-                  props.patch({
-                    harnessId: SUBAGENT_INHERIT_HARNESS_ID,
-                    providerId: 'default',
-                    modelId: 'default',
-                  });
-                } else {
-                  const first = firstHarnessModel(source);
-                  if (first && sameModel()) props.patch(patchOfModel(first));
-                }
-              }}
-            />
-          </PropertyRow>
-          <Collapse open={!sameModel()} fade class="ura-set-allo-options">
-            <PropertyRow
-              label={t('subagentsPage.model.pick.label')}
-              description={t('subagentsPage.model.pick.info')}
-              settingId="subagents.role.model.pick"
-            >
-              <HarnessModelField
-                value={sameModel() ? firstHarnessModel(source) : modelChoiceOf(role())}
-                onChange={(choice) => props.patch(patchOfModel(choice))}
-              />
-            </PropertyRow>
-          </Collapse>
-          <PropertyRow
-            label={t('subagentsPage.backups.label')}
-            description={t(
-              backups().length >= SUBAGENT_MAX_FALLBACK_MODELS
-                ? 'subagentsPage.backups.maxInfo'
-                : 'subagentsPage.backups.info',
-              { max: SUBAGENT_MAX_FALLBACK_MODELS },
-            )}
-            settingId="subagents.role.backups"
-            leading={rowIcon(Layers)}
-          >
-            <Button
-              variant="secondary"
-              disabled={
-                backups().length >= SUBAGENT_MAX_FALLBACK_MODELS || !firstHarnessModel(source)
+            placeholder={t('subagentsPage.model.same')}
+            value={sameModel() ? null : modelChoiceOf(role())}
+            disabled={sameModel() && !firstHarnessModel(source)}
+            onChange={(choice) => props.patch(patchOfModel(choice))}
+            onReset={
+              sameModel()
+                ? undefined
+                : () =>
+                    props.patch({
+                      harnessId: SUBAGENT_INHERIT_HARNESS_ID,
+                      providerId: 'default',
+                      modelId: 'default',
+                    })
+            }
+            resetLabel={t('subagentsPage.model.same')}
+          />
+          <Collapse open={backups().length > 0} fade class="ura-model-list">
+            <ReorderList<string>
+              items={backupRows().map((row) => row.key)}
+              getId={(key) => key}
+              showMoveButtons={false}
+              ariaLabel={t('subagentsPage.backups.label')}
+              dragHandleLabel={(_key, index) =>
+                t('subagentsPage.backups.move', { index: index + 1 })
               }
-              leadingIcon={<Plus class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => addBackup()}
-            >
-              {t('subagentsPage.backups.add')}
-            </Button>
-          </PropertyRow>
-          <Collapse open={backups().length > 0} fade>
-            <div class="ura-set-repo-body">
-              <ReorderList<string>
-                items={backupRows().map((row) => row.key)}
-                getId={(key) => key}
-                showMoveButtons={false}
-                itemClass="ura-subagent-fallback-row"
-                ariaLabel={t('subagentsPage.backups.label')}
-                dragHandleLabel={(_key, index) =>
-                  t('subagentsPage.backups.move', { index: index + 1 })
-                }
-                onReorder={(keys) =>
-                  setBackups(
-                    keys.flatMap((key) => backupRows().find((row) => row.key === key)?.model ?? []),
-                  )
-                }
-                renderItem={(key) => (
-                  <div class="flex-1 min-w-0">
-                    <HarnessModelField
-                      surface="row"
-                      value={backupChoice(backupRows()[backupAt(key)])}
-                      onChange={(choice) => {
-                        const at = backupAt(key);
-                        setBackups(
-                          backups().map((model, index) =>
-                            index === at ? refOfModel(choice) : model,
-                          ),
-                        );
-                      }}
-                    />
-                  </div>
-                )}
-                trailing={(key, context) => (
-                  <IconButton
-                    size="sm"
-                    ariaLabel={t('subagentsPage.backups.remove', { index: context.index() + 1 })}
-                    dataTooltip={t('subagentsPage.hooks.removeTip')}
-                    icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-                    onClick={() => {
-                      const at = backupAt(key);
-                      setBackups(backups().filter((_model, index) => index !== at));
-                    }}
-                  />
-                )}
-              />
-            </div>
+              onReorder={(keys) =>
+                setBackups(
+                  keys.flatMap((key) => backupRows().find((row) => row.key === key)?.model ?? []),
+                )
+              }
+              renderItem={(key, context) => (
+                <HarnessModelRow
+                  stacked
+                  label={t('subagentsPage.backups.item', { index: context.index() + 1 })}
+                  value={backupChoice(backupRows()[backupAt(key)])}
+                  onChange={(choice) => {
+                    const at = backupAt(key);
+                    setBackups(
+                      backups().map((model, index) => (index === at ? refOfModel(choice) : model)),
+                    );
+                  }}
+                  onReset={() => {
+                    const at = backupAt(key);
+                    setBackups(backups().filter((_model, index) => index !== at));
+                  }}
+                  resetLabel={t('subagentsPage.backups.remove', { index: context.index() + 1 })}
+                />
+              )}
+            />
           </Collapse>
+          <ActionRow
+            class="ura-model-add"
+            data-setting-id="subagents.role.backups"
+            disabled={
+              backups().length >= SUBAGENT_MAX_FALLBACK_MODELS || !firstHarnessModel(source)
+            }
+            onClick={() => addBackup()}
+          >
+            <span class="ura-icon-frame inline-flex justify-center shrink-0" aria-hidden="true">
+              <Plus class="stroke-icon w-4 h-4" />
+            </span>
+            <span class="flex flex-col items-start">
+              <span class="font-label">{t('subagentsPage.backups.add')}</span>
+              <span class="ura-pick-row-note">
+                {t(
+                  backups().length >= SUBAGENT_MAX_FALLBACK_MODELS
+                    ? 'subagentsPage.backups.maxInfo'
+                    : 'subagentsPage.backups.info',
+                  { max: SUBAGENT_MAX_FALLBACK_MODELS },
+                )}
+              </span>
+            </span>
+          </ActionRow>
         </Section>
 
         <Section id="work" title={t('subagentsPage.work.title')}>

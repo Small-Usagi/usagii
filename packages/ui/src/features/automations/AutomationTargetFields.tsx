@@ -2,18 +2,17 @@ import type { JSX } from '@solidjs/web';
 import { agentMenu, TRIGGER_SESSION } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
 import { useAppSetting } from '../../lib/app-settings';
-import { HarnessModelField } from '../../pages/settings/shared/HarnessModelField';
+import { HarnessModelRow } from '../../pages/settings/shared/HarnessModelRow';
 import { RoleGlyph } from '../../pages/settings/shared/RoleTile';
 import {
   Collapse,
-  IconButton,
   PickRow,
   SegmentedControl,
   Select,
   type SelectOption,
   usePrimitiveTranslate,
 } from '../../primitives';
-import { ArrowRight, Bot, Clock, Cpu, Folder, MessageSquare, Plus, X } from '../../primitives/icon';
+import { ArrowRight, Bot, Clock, Cpu, Folder, MessageSquare, Plus } from '../../primitives/icon';
 import { type FieldsProps, Problem, patcher } from './AutomationTrigger';
 import {
   canUseSession,
@@ -207,7 +206,7 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
               }
             />
           </PickRow>
-          <PickRow
+          <HarnessModelRow
             icon={<Cpu class="stroke-icon" />}
             label={t('automation.model')}
             note={t(
@@ -217,25 +216,12 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
                   ? 'automation.model.agent'
                   : 'automation.model.default',
             )}
-          >
-            <div class="ura-auto-model-row">
-              <HarnessModelField
-                surface="row"
-                placeholder={t('automation.model.none')}
-                value={props.form.model ?? agent()?.model ?? null}
-                onChange={(model) => patch({ model })}
-              />
-              <Show when={props.form.model}>
-                <IconButton
-                  ariaLabel={t('automation.model.reset')}
-                  title={t('automation.model.reset')}
-                  size="sm"
-                  icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-                  onClick={() => patch({ model: null })}
-                />
-              </Show>
-            </div>
-          </PickRow>
+            placeholder={t('automation.model.none')}
+            value={props.form.model ?? agent()?.model ?? null}
+            onChange={(model) => patch({ model })}
+            onReset={props.form.model ? () => patch({ model: null }) : undefined}
+            resetLabel={t('automation.model.reset')}
+          />
         </Show>
       </div>
     </div>
