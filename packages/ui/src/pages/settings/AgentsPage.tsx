@@ -43,20 +43,16 @@ import {
   ShieldCheck,
   Workflow,
 } from '../../primitives/icon';
-import { Collapse } from '../../primitives/motion';
 import { SectionTabs } from '../../primitives/tabs';
 import { AgentMenuField } from './shared/AgentMenuField';
-import {
-  firstHarnessModel,
-  HarnessModelField,
-  harnessModelLabel,
-  useHarnessModels,
-} from './shared/HarnessModelField';
+import { firstHarnessModel, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
+import { HarnessModelRow } from './shared/HarnessModelRow';
 import { ItemText } from './shared/ItemEditor';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 import { RoleTools } from './subagents/RoleTools';
@@ -169,12 +165,9 @@ export function AgentsPage(props: AgentsPageProps): JSX.Element {
 }
 
 function SaveError(props: { readonly api: Agents }): JSX.Element {
-  const t = usePrimitiveTranslate();
   return (
     <Show when={props.api.failed()}>
-      <p class="ura-set-error-text" role="status">
-        {t(props.api.ready() ? 'settingsShared.saveFailed' : 'settingsShared.loadFailed')}
-      </p>
+      <SettingsError loaded={props.api.ready()} />
     </Show>
   );
 }
@@ -482,43 +475,25 @@ function AgentEditor(props: {
         </Section>
 
         <Section id="model">
-          <PropertyRow
+          <HarnessModelRow
+            stacked
+            icon={<Cpu class="stroke-icon" />}
             label={t('agents.model.label')}
-            description={t(
+            settingId="agents.agent.model"
+            note={t(
               own()
                 ? 'agents.model.ownInfo'
                 : firstHarnessModel(source)
                   ? 'agents.model.sameInfo'
                   : 'subagentsPage.model.noneInfo',
             )}
-            settingId="agents.agent.model"
-            leading={rowIcon(Cpu)}
-          >
-            <SegmentedControl<'chat' | 'own'>
-              ariaLabel={t('agents.model.label')}
-              value={own() ? 'own' : 'chat'}
-              disabled={!own() && !firstHarnessModel(source)}
-              options={[
-                { value: 'chat', label: t('agents.model.same') },
-                { value: 'own', label: t('subagentsPage.model.choose') },
-              ]}
-              onChange={(mode) =>
-                edit({ model: mode === 'chat' ? null : firstHarnessModel(source) })
-              }
-            />
-          </PropertyRow>
-          <Collapse open={own() !== null} fade class="ura-set-allo-options">
-            <PropertyRow
-              label={t('subagentsPage.model.pick.label')}
-              description={t('subagentsPage.model.pick.info')}
-              settingId="agents.agent.model.pick"
-            >
-              <HarnessModelField
-                value={own() ?? firstHarnessModel(source)}
-                onChange={(model) => edit({ model })}
-              />
-            </PropertyRow>
-          </Collapse>
+            placeholder={t('agents.model.same')}
+            value={own()}
+            disabled={!own() && !firstHarnessModel(source)}
+            onChange={(model) => edit({ model })}
+            onReset={own() ? () => edit({ model: null }) : undefined}
+            resetLabel={t('agents.model.same')}
+          />
         </Section>
 
         <Section id="work">

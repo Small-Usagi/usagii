@@ -5,8 +5,8 @@ import {
   createAutomationsStore,
 } from '../../features/automations/useAutomationsStore';
 import { withoutSyncFlush } from '../../lib/sync-signal';
-import { HarnessModelsContext } from '../../pages/settings/shared/HarnessModelField';
-import { Workflow } from '../../primitives/icon';
+import { HarnessModelsContext } from '../../pages/settings/shared/harness-models-context';
+import { AiScheduling } from '../../primitives/icon';
 import { readStoredMap } from '../chat/ThreadSidebar';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
@@ -49,7 +49,7 @@ export function registerShellAutomations(
         return i18n.t('shell.view.automation');
       },
       order: 4,
-      icon: () => <Workflow class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <AiScheduling class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       onPreload: () => {
         void loadDrawer();
         void loadBuilder();

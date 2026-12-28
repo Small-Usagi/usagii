@@ -17,6 +17,7 @@ import {
 import type { CatalogKey } from '../../../i18n/types';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Input, Switch, usePrimitiveTranslate } from '../../../primitives';
+import { InlineAlert } from '../../../primitives/controls/InlineAlert';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Brain,
@@ -170,13 +171,7 @@ export function ModelSection(props: {
         </Show>
       </div>
       <Show when={known()}>
-        <Show when={error()}>
-          {(message) => (
-            <p class="ura-set-error-text" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        <Show when={error()}>{(message) => <InlineAlert message={message()} />}</Show>
         <div class="ura-models-stack">
           <Show when={editable()}>
             <div class="ura-add-model-morph" data-open={adding() ? 'true' : undefined}>

@@ -70,7 +70,7 @@ export const contextPageText = {
     'contextPage.clear.hold': 'Hold to clear',
     'contextPage.holding': 'Keep holding',
     'contextPage.clear.done': 'Cleared',
-    'contextPage.error.load': "Couldn't load the context settings. Try again.",
+    'contextPage.error.load': "Couldn't load the context settings.",
   },
   ja: {
     'contextPage.tabs.label': 'コンテキストのセクション',
@@ -140,7 +140,7 @@ export const contextPageText = {
     'contextPage.clear.hold': '長押しでクリア',
     'contextPage.holding': '押し続けてください',
     'contextPage.clear.done': 'クリアしました',
-    'contextPage.error.load': 'コンテキスト設定を読み込めませんでした。もう一度試してください。',
+    'contextPage.error.load': 'コンテキスト設定を読み込めませんでした。',
   },
   'zh-Hans': {
     'contextPage.tabs.label': '上下文分区',
@@ -202,7 +202,7 @@ export const contextPageText = {
     'contextPage.clear.hold': '按住以清除',
     'contextPage.holding': '继续按住',
     'contextPage.clear.done': '已清除',
-    'contextPage.error.load': '无法加载上下文设置。请再试一次。',
+    'contextPage.error.load': '无法加载上下文设置。',
   },
   'zh-Hant': {
     'contextPage.tabs.label': '內容分區',
@@ -264,6 +264,6 @@ export const contextPageText = {
     'contextPage.clear.hold': '按住以清除',
     'contextPage.holding': '繼續按住',
     'contextPage.clear.done': '已清除',
-    'contextPage.error.load': '無法載入內容設定。請再試一次。',
+    'contextPage.error.load': '無法載入內容設定。',
   },
 } as const;

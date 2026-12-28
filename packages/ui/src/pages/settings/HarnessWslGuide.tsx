@@ -7,6 +7,7 @@ import { createCopyFeedback } from '../../lib/copy-feedback';
 import { getWslHarnessCommands, wslCommand } from '../../lib/harness-icon-catalog';
 import { type AboutDetails, detailsOf, reportUrl } from '../../lib/report-link';
 import { Button, usePrimitiveTranslate } from '../../primitives';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { GuideStep } from './shared/GuideStep';
 
@@ -187,9 +188,7 @@ export function HarnessWslGuide(props: HarnessWslGuideProps): JSX.Element {
         </PropertyRow>
       </PropertyGroup>
       <Show when={openFailed()}>
-        <p class="ura-set-error-text" role="status">
-          {t('about.openFailed')}
-        </p>
+        <InlineAlert message={t('about.openFailed')} />
       </Show>
     </div>
   );

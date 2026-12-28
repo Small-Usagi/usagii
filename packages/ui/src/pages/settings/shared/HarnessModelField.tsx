@@ -1,8 +1,9 @@
 /**
- * A model choice as a settings field: the composer's own model picker (harness tabs, provider groups, effort).
+ * The composer's own model picker (harness tabs, provider groups, effort) for `<HarnessModelRow />`, which is what pages
+ * use for a model setting.
  *
  *     const source = useHarnessModels();
- *     <HarnessModelField value={role().model} onChange={(model) => save({ model })} />
+ *     <HarnessModelRow stacked label={t('...')} value={role().model} onChange={(model) => save({ model })} />
  *     harnessModelLabel(source, role().model)   // "GPT-5.6, Codex", or undefined once it can't run any more
  *     firstHarnessModel(source)                 // a sensible start value: the first usable harness, default model
  *
@@ -10,8 +11,7 @@
  * with `<HarnessModelsContext value={{ session, models }}>`.
  */
 import type { HarnessModelChoice } from '@usagii/shared';
-import { createContext, createMemo, createSignal, useContext } from 'solid-js';
-import type { ComposerModelSource } from '../../../components/chat/Composer';
+import { createMemo, createSignal } from 'solid-js';
 import {
   effortIdAt,
   effortIndexOf,
@@ -19,7 +19,6 @@ import {
 } from '../../../components/chat/composer/effort-levels';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
-import type { ChatSession } from '../../../lib/chat-session';
 import {
   type CatalogModel,
   catalogWithHarnessDefault,
@@ -28,27 +27,16 @@ import {
   visibleHarnessTabs,
 } from '../../../lib/model-catalog';
 import { usePrimitiveTranslate } from '../../../primitives';
+import { type HarnessModels, useHarnessModels } from './harness-models-context';
+
+export {
+  type HarnessModels,
+  HarnessModelsContext,
+  useHarnessModels,
+} from './harness-models-context';
 
 /** Picker row for the harness's own default model; saved as `modelId: null`. */
 const DEFAULT_MODEL = '__harness-default__';
-
-/** The same reactive data the composer picks from. */
-export interface HarnessModels {
-  readonly session: Pick<
-    ChatSession,
-    'harnesses' | 'harnessPicker' | 'isLocalFavorite' | 'setLocalFavorite'
-  >;
-  readonly models: ComposerModelSource;
-}
-
-export const HarnessModelsContext = createContext<HarnessModels | null>(null);
-
-/** The harnesses and models of the running app. Call it in a component body. */
-export function useHarnessModels(): HarnessModels {
-  const source = useContext(HarnessModelsContext);
-  if (!source) throw new Error('useHarnessModels: no HarnessModelsContext above this component');
-  return source;
-}
 
 function catalogOf(source: HarnessModels, tab: HarnessTab, defaultLabel: string): CatalogModel[] {
   return catalogWithHarnessDefault({
@@ -104,8 +92,6 @@ export function HarnessModelField(props: {
   /** `null` shows "Select model"; the first pick sets it. */
   readonly value: HarnessModelChoice | null;
   readonly onChange: (value: HarnessModelChoice) => void;
-  /** `row` drops the border, for a list row that has its own. */
-  readonly surface?: 'field' | 'row';
   /** Shown while `value` is `null`. */
   readonly placeholder?: string;
   readonly disabled?: boolean;
@@ -166,7 +152,7 @@ export function HarnessModelField(props: {
 
   return (
     <ModelEffortCapsule
-      surface={props.surface ?? 'field'}
+      surface="row"
       popoverPlacement="down"
       effortShortcut={false}
       disabled={props.disabled}

@@ -100,7 +100,261 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-pick-row {
+  .ura-pick-row,
+  .ura-model-row > :last-child:not(:first-child) {
     transition: none;
   }
+}
+
+/* The model picker as a row value: its button covers the row like a select, with the effort above it. */
+.ura-model-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 20px;
+  padding-right: var(--ura-space-5);
+}
+
+.ura-model-row .ura-cmp-capsule[data-surface="row"],
+.ura-model-row .ura-cmp-model-anchor,
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"] {
+  position: static;
+}
+
+/* Its two halves join the row, so the reset button can stand between them. */
+.ura-model-row .ura-cmp-capsule[data-surface="row"] {
+  display: contents;
+}
+
+.ura-model-row .ura-cmp-model-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="model"] {
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible {
+  outline: none;
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible::after {
+  border-radius: var(--ura-radius-row);
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-model-row .ura-cmp-capsule-btn[data-half="model"] > .ura-icon-frame:last-child {
+  position: absolute;
+  top: calc(50% - 7px);
+  right: var(--ura-space-4);
+}
+
+.ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  /* Half the note below the name: centres it in the row. */
+  top: 7.5px;
+  height: 26px;
+  border-left: 0;
+}
+
+.ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+  height: 26px;
+  padding: 0 var(--ura-space-2_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-model-row .ura-cmp-capsule-model {
+  max-width: none;
+}
+
+/* The icon already shows the harness; the model's name gets the room. */
+.ura-model-row .ura-cmp-capsule-harness {
+  display: none;
+}
+
+/* Resetting shows on hover and focus, and always where nothing can hover. Its place is kept, so nothing moves. */
+.ura-model-row > :last-child:not(:first-child) {
+  position: relative;
+  z-index: 1;
+  order: 1;
+  top: 7.5px;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-model-row > :last-child:not(:first-child) .ura-btn:not(:hover, :focus-visible) {
+  color: var(--ura-fg-muted);
+}
+
+@media (hover: hover) {
+  .ura-pick-row:not(:hover, :focus-within) .ura-model-row > :last-child:not(:first-child) {
+    opacity: 0;
+  }
+}
+
+/* Keeps the note clear of the effort and reset buttons. */
+.ura-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+  padding-right: 150px;
+}
+
+/* Narrow: the buttons share the name's line and the note gets the full width. */
+@container (max-width: 460px) {
+  .ura-model-row .ura-cmp-effort-label,
+  .ura-model-row .ura-cmp-capsule-btn[data-half="effort"] > .ura-icon-frame:last-child,
+  .ura-model-row .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
+    display: none;
+  }
+
+  .ura-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+    padding-right: var(--ura-space-5);
+  }
+
+  .ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-model-row > :last-child:not(:first-child) {
+    top: 0;
+  }
+
+  .ura-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+    height: 22px;
+  }
+}
+
+/* Stacked: the name above the value, in line with the settings rows around it. */
+.ura-pick-row[data-stacked="true"] {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 var(--ura-space-4);
+  min-height: 56px;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-pick-row[data-stacked="true"]:not(:has(> .ura-pick-row-icon)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ura-pick-row[data-stacked="true"] > .ura-pick-row-icon {
+  grid-row: 1 / span 2;
+  justify-content: center;
+}
+
+.ura-pick-row[data-stacked="true"] > .ura-pick-row-label {
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+}
+
+.ura-pick-row[data-stacked="true"]
+  .ura-model-row
+  .ura-cmp-capsule.ura-cmp-capsule
+  > .ura-cmp-anchor
+  + .ura-cmp-anchor,
+.ura-pick-row[data-stacked="true"] .ura-model-row > :last-child:not(:first-child) {
+  top: 0;
+}
+
+/* Without a note the value sits low in the row: lift the buttons back to its middle. */
+.ura-pick-row[data-stacked="true"]
+  .ura-model-row:last-child
+  .ura-cmp-capsule.ura-cmp-capsule
+  > .ura-cmp-anchor
+  + .ura-cmp-anchor,
+.ura-pick-row[data-stacked="true"] .ura-model-row:last-child > :last-child:not(:first-child) {
+  top: -8px;
+}
+
+.ura-pick-row[data-stacked="true"] .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
+  display: none;
+}
+
+/* Rows in a settings card: inset lines between them, like its other rows. */
+.ura-pick-model-list .ura-reorder-list {
+  gap: 0;
+}
+
+.ura-pick-model-list .ura-reorder-row {
+  gap: var(--ura-space-4);
+  min-height: 56px;
+  padding: 0 0 0 var(--ura-space-3);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-pick-model-list .ura-reorder-row:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-pick-model-list .ura-reorder-handle {
+  width: 32px;
+  height: 32px;
+}
+
+.ura-pick-model-list .ura-reorder-body > .ura-pick-row {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 0;
+}
+
+.ura-pick-model-list .ura-pick-row:hover {
+  background: transparent;
+}
+
+.ura-prop-row + .ura-pick-row[data-stacked="true"]::before,
+.ura-pick-row[data-stacked="true"] + .ura-prop-row::before,
+.ura-prop-nested .ura-pick-row::before,
+.ura-pick-model-list .ura-reorder-item::before,
+.ura-model-add::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+/* A row that belongs to the setting above it lines up under its name. */
+.ura-prop-nested .ura-pick-row[data-stacked="true"] {
+  padding-inline-start: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-pick-row::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+.ura-pick-row[data-setting-flash="true"] {
+  background: var(--ura-element-fill-selected);
+  transition: none;
+}
+
+.ura-model-add {
+  position: relative;
+  gap: var(--ura-space-4);
+  min-height: 56px;
+  padding: var(--ura-space-2) var(--ura-space-3);
+}
+
+.ura-model-add:focus-visible {
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-model-add > .ura-icon-frame {
+  width: 32px;
 }

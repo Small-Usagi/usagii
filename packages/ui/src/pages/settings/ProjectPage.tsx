@@ -47,7 +47,6 @@ import {
   Bell,
   Bot,
   Clock,
-  Cpu,
   CursorPointer,
   Layers,
   LayoutGrid,
@@ -69,12 +68,14 @@ import {
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
+import { ProjectModelRow } from './project/ProjectModelRow';
 import { RulesSection, VariableRows } from './project/ProjectRepo';
 import { AgentMenuField } from './shared/AgentMenuField';
 import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
-import { HarnessModelField, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
+import { useHarnessModels } from './shared/HarnessModelField';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
 
 const MS_PER_MINUTE = 60_000;
@@ -494,9 +495,7 @@ function ProjectSettings(
   return (
     <div class="ura-set-sections ura-set-sections-single">
       <Show when={setting.error()}>
-        <p class="ura-set-error-text" role="status">
-          {t(setting.ready() ? 'settingsShared.saveFailed' : 'settingsShared.loadFailed')}
-        </p>
+        <SettingsError loaded={setting.ready()} />
       </Show>
 
       <Section id="sessions" title={t('projectPage.tab.sessions')}>
@@ -516,22 +515,13 @@ function ProjectSettings(
             onChange={(agent) => save({ agent })}
           />
         </PropertyRow>
-        <PropertyRow
-          label={t('projectPage.model.label')}
-          description={t('projectPage.model.info')}
-          settingId="project.model"
-          leading={rowIcon(Cpu)}
-        >
-          {backTo('model', t('projectPage.model.label'), () => {
-            const model = props.newSession().model;
-            return (model && harnessModelLabel(models, model)) ?? t('projectPage.model.lastUsed');
-          })}
-          <HarnessModelField
-            value={own().model ?? props.newSession().model}
-            disabled={!setting.ready()}
-            onChange={(model) => save({ model })}
-          />
-        </PropertyRow>
+        <ProjectModelRow
+          own={own().model}
+          app={props.newSession().model}
+          disabled={!setting.ready()}
+          onChange={(model) => save({ model })}
+          onFollow={() => follow('model')}
+        />
         <PropertyRow
           label={t('projectPage.permission.label')}
           description={t('projectPage.permission.info')}
@@ -802,9 +792,7 @@ function ProjectSettings(
 
       <Section id="checks" title={t('projectPage.tab.checks')}>
         <Show when={checks.loadFailed() || checkFailed()}>
-          <p class="ura-set-error-text" role="status">
-            {t(checks.loadFailed() ? 'settingsShared.loadFailed' : 'settingsShared.saveFailed')}
-          </p>
+          <SettingsError loaded={!checks.loadFailed()} />
         </Show>
         {/* Keyed on the stored command: the field keeps what it was mounted with. */}
         <Show when={checks.hydrated() && `:${check().command}`} keyed>
