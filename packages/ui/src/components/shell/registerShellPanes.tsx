@@ -242,7 +242,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               );
             }}
             onOpenFilePreview={openFileInRightSplit}
-            onOpenHistory={() => openSplitPane('git-history')}
           />
         </Loading>
       ),
@@ -542,7 +541,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               );
             }}
             onOpenFilePreview={openFileInRightSplit}
-            onOpenHistory={() => openSplitPane('git-history')}
           />
         </Loading>
       ),
