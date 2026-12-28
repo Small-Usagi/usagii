@@ -83,15 +83,15 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
 
   return (
     <>
-      <SegmentedControl
-        ariaLabel={t('automation.repeat')}
-        compact
-        options={REPEATS.map((value) => ({ value, label: t(`automation.repeat.${value}`) }))}
-        value={props.form.repeat}
-        onChange={(repeat) => patch({ repeat, cron: '' })}
-      />
       <div class="ura-auto-stage">
         <div class="ura-auto-stage-main">
+          <SegmentedControl
+            ariaLabel={t('automation.repeat')}
+            look="text"
+            options={REPEATS.map((value) => ({ value, label: t(`automation.repeat.${value}`) }))}
+            value={props.form.repeat}
+            onChange={(repeat) => patch({ repeat, cron: '' })}
+          />
           <Choose>
             <Match when={usesCron()}>
               <div class="ura-auto-cond-actions">
@@ -259,7 +259,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
  * - What starts an automation: a schedule, an event or an agent hook. Switching the kind keeps what was chosen in the
  *   others.
  * - The next three runs come from the same function the engine plans with, in the chosen time zone.
- * - A schedule is shown as a large time, its days, and its next runs on a `TimeRuler`.
+ * - A schedule is shown as a card: how it repeats, a large time, its days, and its next runs on a `TimeRuler`.
  * @consumers `AutomationBuilder.tsx`
  */
 export function AutomationTrigger(props: FieldsProps): JSX.Element {
@@ -273,6 +273,7 @@ export function AutomationTrigger(props: FieldsProps): JSX.Element {
     <div class="ura-auto-when">
       <SegmentedControl
         ariaLabel={t('automation.kind')}
+        look="pill"
         options={KINDS.map((value) => {
           const Icon = KIND_ICONS[value];
           return {

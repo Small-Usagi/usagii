@@ -15,8 +15,7 @@
 /* Header: title + live recipe summary */
 .ura-auto-header {
   flex-shrink: 0;
-  padding: var(--ura-space-4) var(--ura-space-4) var(--ura-space-3) var(--ura-space-6);
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding: var(--ura-space-4) var(--ura-space-4) var(--ura-space-1) var(--ura-space-6);
 }
 
 .ura-auto-title-row {
@@ -113,7 +112,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   height: 38px;
   padding: 3px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-pill);
   background: var(--ura-bg-surface);
 }
@@ -124,13 +122,16 @@
   left: 3px;
   width: calc((100% - 6px) / 4);
   height: calc(100% - 6px);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-elevated);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--ura-fg-primary) 16%, transparent);
+  background: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(calc(var(--ura-auto-tab-index, 0) * 100%));
   transition: transform var(--ura-spring-soft-duration, 300ms) var(--ura-ease-spring-soft);
+}
+
+[data-mode="light"] .ura-auto-tab-indicator {
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
 }
 
 .ura-auto-tab {

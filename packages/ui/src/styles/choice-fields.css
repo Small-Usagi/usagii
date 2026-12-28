@@ -1,3 +1,48 @@
+/* <SegmentedControl look="pill"> and <SegmentedControl look="text">. */
+.ura-segmented-track[data-look] {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.ura-segmented-track[data-look] > .ura-segmented-indicator {
+  inset-inline-start: 0;
+  width: calc(100% / var(--ura-seg-count, 1));
+}
+
+/* Also in light mode, where a bar's chosen option is raised. */
+[data-mode] .ura-segmented-track[data-look="pill"] > .ura-segmented-indicator {
+  background: var(--ura-element-fill-selected);
+  box-shadow: none;
+}
+
+[data-mode] .ura-segmented-track[data-look="text"] > .ura-segmented-indicator {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ura-segmented-track[data-look="text"] > .ura-segmented-indicator::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+.ura-segmented-track[data-look="text"] > .ura-segmented-btn:not(:hover, [aria-pressed="true"]) {
+  color: var(--ura-fg-muted);
+}
+
+@media (forced-colors: active) {
+  .ura-segmented-track[data-look] > .ura-segmented-btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* <PillChoice /> and <ChoiceNote />. */
 .ura-pill-choice {
   position: relative;
