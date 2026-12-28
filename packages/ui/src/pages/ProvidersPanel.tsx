@@ -29,7 +29,7 @@ import {
 import type { SupportedLocale } from '../i18n/types';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../lib/harness-icon-catalog';
-import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
+import { getRecordIcon, providerIconTint, providerIconUrl } from '../lib/provider-icon-catalog';
 import type { ProviderSession } from '../lib/provider-session';
 import { Button, Input, SegmentedControl, Select } from '../primitives';
 import { ActionCardGrid, type ActionCardItem, InlineAlert } from '../primitives/controls';
@@ -112,13 +112,13 @@ const ACTIONS = 'flex flex-wrap items-center gap-2';
 
 /**
  * Provider mark: the vendor's SVG drawn as a CSS mask in its tint, or the generic Plug for records the catalog does
- * not list (custom endpoints). The SVG is never embedded as markup.
+ * not know (most custom endpoints). The SVG is never embedded as markup.
  */
 export function ProviderLogo(props: {
   readonly record: ProviderRecord;
   readonly compact?: boolean;
 }): JSX.Element {
-  const entry = () => getProviderIcon(props.record.providerId);
+  const entry = () => getRecordIcon(props.record);
   const logoClass = () =>
     props.compact ? 'ura-provider-logo ura-harness-logo-sm' : 'ura-provider-logo';
   const plugClass = () =>

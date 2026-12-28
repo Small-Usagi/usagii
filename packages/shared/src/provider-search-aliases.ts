@@ -62,7 +62,6 @@ export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>
   nvidia: ['nim', 'nemotron'],
   agnes: ['sapiens'],
   agentrouter: ['agent router'],
-  'agent-router-net': ['agentrouter'],
   'alibaba-cn': ['qwen', 'dashscope', 'bailian', 'model studio', 'beijing', '百炼', '通义'],
   'alibaba-us': ['qwen', 'dashscope', 'model studio', 'virginia', 'united states'],
   'alibaba-hk': ['qwen', 'dashscope', 'model studio'],

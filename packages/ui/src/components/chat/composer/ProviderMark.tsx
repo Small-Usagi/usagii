@@ -8,8 +8,12 @@ import {
 } from '../../../lib/provider-icon-catalog';
 import { Plug } from '../../../primitives/icon';
 
+/** What to look a model's provider mark up by. */
+export const markIdOf = (model?: { iconId?: string; providerId?: string }): string | undefined =>
+  model?.iconId ?? model?.providerId;
+
 /**
- * A provider's mark: its brand icon from the catalog, or a plug for custom endpoints.
+ * A provider's mark: its brand icon from the catalog, or a plug for custom endpoints without one.
  * `mono` draws the monochrome mark in the surrounding text colour instead of the brand's colours.
  */
 export function ProviderMark(props: { providerId?: string; mono?: boolean }): JSX.Element {

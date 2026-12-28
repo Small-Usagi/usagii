@@ -55,10 +55,11 @@ const EXPECTED_HARNESS_IDS = [
   'stakpak',
   'jouzu',
   'crush',
+  'step-code',
 ] as const;
 
 describe('M3 ACP & M6 harness manifests and enums', () => {
-  test('built-in 45-target manifests default to unavailable/uncertified and own auth exclusively', () => {
+  test('built-in 46-target manifests default to unavailable/uncertified and own auth exclusively', () => {
     expect(BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId)).toEqual([...EXPECTED_HARNESS_IDS]);
     for (const m of BUILTIN_HARNESS_MANIFESTS) {
       expect(m.authOwner).toBe('officialBinary');
@@ -112,6 +113,7 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     expect(manifest('mimo-code').approvalEnv).toEqual({
       MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });
+    expect(manifest('step-code').acpArgs).toEqual(['--mode', 'acp', '--approval-mode', 'confirm']);
     expect(manifest('crush').acpArgs).toEqual(['acp', '--normal']);
     expect(
       buildHarnessSessionConfig(manifest('crush').sessionConfig, { permission: 'full' }),

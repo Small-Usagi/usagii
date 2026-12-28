@@ -134,6 +134,13 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g @charmland/crush',
     connect: 'crush',
   },
+  'step-code': {
+    install: inPowerShell(
+      `irm 'https://static-openapi.stepfun.com/stepcode/install.ps1' | iex; ${NEW_PATH}; step login`,
+    ),
+    connect: inPowerShell(`${NEW_PATH}; step login`),
+    disconnect: inPowerShell(`${NEW_PATH}; step logout`),
+  },
   'cursor-agent': {
     connect: 'cursor-agent login',
   },
@@ -268,6 +275,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   hermes: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
   'mistral-vibe': 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
   'kiro-cli': 'curl -fsSL https://cli.kiro.dev/install | bash',
+  'step-code': 'curl -fsSL https://static-openapi.stepfun.com/stepcode/install.sh | bash',
   junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
   'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
   fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
@@ -282,6 +290,7 @@ export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
   if (key === 'kiro-cli') {
     return { install, connect: 'kiro-cli login', disconnect: 'kiro-cli logout' };
   }
+  if (key === 'step-code') return { install, connect: 'step login', disconnect: 'step logout' };
   return { ...commands, install };
 }
 

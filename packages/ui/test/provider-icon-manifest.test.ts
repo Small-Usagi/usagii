@@ -5,6 +5,7 @@ import { ICON_MANIFEST, manifestAssetFiles } from '../src/assets/provider-icons/
 import { renderProvenance } from '../src/assets/provider-icons/provenance';
 import { HARNESS_ICON_CATALOG } from '../src/lib/harness-icon-catalog';
 import {
+  ENDPOINT_ICON_CATALOG,
   PROVIDER_ICON_CATALOG,
   providerColorIconUrl,
   providerIconUrl,
@@ -25,7 +26,7 @@ describe('provider icon manifest', () => {
   });
 
   test('ids are unique per kind and harness aliases never shadow a harness id', () => {
-    for (const kind of ['provider', 'harness'] as const) {
+    for (const kind of ['provider', 'harness', 'endpoint'] as const) {
       const ids = ICON_MANIFEST.filter((entry) => entry.kind === kind).map((entry) => entry.id);
       expect(new Set(ids).size, `${kind} ids`).toBe(ids.length);
     }
@@ -56,7 +57,11 @@ describe('provider icon manifest', () => {
 
   test('catalogs are derived from the manifest', () => {
     for (const entry of ICON_MANIFEST) {
-      const catalog = entry.kind === 'provider' ? PROVIDER_ICON_CATALOG : HARNESS_ICON_CATALOG;
+      const catalog = {
+        provider: PROVIDER_ICON_CATALOG,
+        harness: HARNESS_ICON_CATALOG,
+        endpoint: ENDPOINT_ICON_CATALOG,
+      }[entry.kind];
       expect(catalog[entry.id]?.assetPath, entry.id).toBe(entry.file);
       expect(catalog[entry.id]?.tint, entry.id).toBe(entry.tint);
     }

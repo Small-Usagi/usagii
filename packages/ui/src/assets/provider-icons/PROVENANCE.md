@@ -5,7 +5,7 @@ Upstream commit: `05260484d9f4de68f90cc87a634ae68fa4043efd` (master at fetch tim
 Upstream path: `packages/static-svg/icons/<name>.svg`
 License: MIT, copyright (c) 2023 LobeHub. Full text in [LICENSE](./LICENSE).
 
-Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
+Additional MIT/Apache-2.0-licensed monochrome provider / harness / endpoint marks:
 
 - `agent-router-net.svg`: Agent Router's own mark, reduced to one color, from its website (`https://agent-router.net/`, the mark in the page header, 2026-12-28). Published without a license; see the trademark notice.
 - `agentrouter.svg`, `coralbricks.svg`, `modal.svg`, `neuralwatt.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `ce0c0b67b5b24b4bcc6135172adbc001757dcafa`, MIT License).
@@ -37,7 +37,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 
 | Asset file                | Upstream file                   | Catalog provider / harness ids                                                                      |
 | ------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| agent-router-net.svg      | the mark in the page header     | agent-router-net                                                                                    |
+| agent-router-net.svg      | the mark in the page header     | agent-router.net                                                                                    |
 | agentrouter.svg           | logo.svg                        | agentrouter                                                                                         |
 | agnes.svg                 | icons/agnes.svg                 | agnes                                                                                               |
 | aider.svg                 | orca agent-icon-glyphs          | aider                                                                                               |
@@ -124,7 +124,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | qwen.svg                  | icons/qwen.svg                  | alibaba, alibaba-cn, alibaba-us, alibaba-hk, alibaba-coding-plan, alibaba-coding-plan-cn, qwen-code |
 | runware.svg               | the mark in the page footer     | runware                                                                                             |
 | stakpak.svg               | stakpak/icon.svg                | stakpak, stakpak                                                                                    |
-| stepfun.svg               | icons/stepfun.svg               | stepfun, stepfun-cn, stepfun-step-plan, stepfun-step-plan-cn                                        |
+| stepfun.svg               | icons/stepfun.svg               | stepfun, stepfun-cn, stepfun-step-plan, stepfun-step-plan-cn, step-code                             |
 | subq.svg                  | logo.svg                        | subq                                                                                                |
 | tencent-tokenhub.svg      | logo.svg                        | tencent-tokenhub, tencent-token-plan                                                                |
 | tencentcloud.svg          | icons/tencentcloud.svg          | tencent-coding-plan                                                                                 |
@@ -149,13 +149,13 @@ Labs, Z.AI, MiniMax, Moonshot AI, Alibaba Qwen, Poolside, GitLab, IBM, Stakpak,
 Autohand AI, Shisa AI, NaraRouter, CCode, Nomvel, Deeprelay, UnoRouter,
 AnyRouter, Hive, Entrim, HelloCloud, OrcaRouter, Fireworks AI, Zhipu AI, Vercel,
 InferX, Xiaomi, NanoGPT, Herogpu, Tencent, FastRouter, Perplexity, Subquadratic,
-Wafer, Charm, NVIDIA, Agnes AI, AgentRouter, Agent Router, CoralBricks,
-DigitalOcean, Meituan, Modal, Neuralwatt, StepFun, Hugging Face, Runware,
-DeepInfra, MartLLM, Baidu, Cloudflare, Microsoft, Databricks, Amazon Web
-Services, Google Cloud, Pi, Nous Research, CommandCode, Cursor, Block, Aider,
-Factory, Augment Code, Blackbox AI, Perch AI, Kilo Code, Cline, Amp, Qoder,
-Cognition, JetBrains, Crow CLI, LangChain, and VT Code). The MIT and Apache-2.0
-licenses cover the LobeHub / ACP registry / Jouzu / models.dev / Herogpu / Orca
-icon files and do not grant any rights in these marks. They are shown only to
-identify the provider or coding CLI a user configures; no endorsement or
-affiliation is implied.
+Wafer, Charm, NVIDIA, Agnes AI, AgentRouter, CoralBricks, DigitalOcean, Meituan,
+Modal, Neuralwatt, StepFun, Hugging Face, Runware, DeepInfra, MartLLM, Baidu,
+Cloudflare, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous
+Research, CommandCode, Cursor, Block, Aider, Factory, Augment Code, Blackbox AI,
+Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI,
+LangChain, VT Code, and Agent Router). The MIT and Apache-2.0 licenses cover the
+LobeHub / ACP registry / Jouzu / models.dev / Herogpu / Orca icon files and do
+not grant any rights in these marks. They are shown only to identify the
+provider or coding CLI a user configures; no endorsement or affiliation is
+implied.

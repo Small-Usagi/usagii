@@ -97,7 +97,6 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'wafer',
     'hyper',
     'agnes',
-    'agent-router-net',
     'alibaba-cn',
     'alibaba-hk',
     'coralbricks',
@@ -142,6 +141,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'junie',
     'hermes',
     'crush',
+    'step-code',
   ]) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
@@ -284,7 +284,7 @@ test('an endpoint is used in the format it was given', () => {
   expect(takers(custom('openai-responses', url))).toEqual(
     expect.arrayContaining(['codex', 'muse-code', 'opencode', 'pi', 'kimi-code', 'junie']),
   );
-  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi']);
+  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi', 'step-code']);
 
   const dsh = (to: ProviderRecord) =>
     JSON.parse(
@@ -367,5 +367,18 @@ test('Crush gets settings of its own, and adds the /v1 of an Anthropic address i
   expect(settings('anthropic').providers.usagii).toMatchObject({
     type: 'messages',
     base_url: 'https://api.anthropic.com',
+  });
+});
+
+test('Step Code reads its settings beside its agent folder, never the ones the user saved', () => {
+  const { env } = point('step-code', provider('stepfun'), 'some/model');
+  const folder = (env.STEP_CODING_AGENT_DIR ?? '').replace(/[\\/]agent$/, '');
+  expect(folder).not.toBe(env.STEP_CODING_AGENT_DIR);
+  expect(JSON.parse(readFileSync(join(folder, 'models.json'), 'utf8')).providers.usagii).toEqual({
+    name: 'Usagii',
+    baseUrl: 'https://api.stepfun.ai/v1',
+    api: 'openai-completions',
+    apiKey: '$USAGII_ENDPOINT_API_KEY',
+    models: [{ id: 'some/model' }],
   });
 });

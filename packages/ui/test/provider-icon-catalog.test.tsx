@@ -9,7 +9,11 @@ import {
   HARNESS_ICON_CATALOG,
   wslCommand,
 } from '../src/lib/harness-icon-catalog';
-import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
+import {
+  getProviderIcon,
+  PROVIDER_ICON_CATALOG,
+  providerIconId,
+} from '../src/lib/provider-icon-catalog';
 
 const ASSET_DIR = fileURLToPath(new URL('../src/assets/provider-icons/', import.meta.url));
 const PROVENANCE_PATH = `${ASSET_DIR}PROVENANCE.md`;
@@ -91,6 +95,23 @@ describe('provider icon catalog', () => {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);
     }
+  });
+
+  test('a custom endpoint shows the mark of a service it is at, and only that one', () => {
+    const at = (baseUrl: string, providerId = 'custom:mine') =>
+      providerIconId({ providerId, baseUrl });
+    expect(at('https://agent-router.net/aggregate/openai/v1')).toBe('agent-router.net');
+    expect(at('https://api.agent-router.net/v1')).toBe('agent-router.net');
+    expect(getProviderIcon('agent-router.net')?.assetPath).toBe('agent-router-net.svg');
+    for (const other of [
+      'https://not-agent-router.net/v1',
+      'https://agentrouter.org/v1',
+      'nonsense',
+    ]) {
+      expect(at(other)).toBe('custom:mine');
+    }
+    expect(at('https://agent-router.net/v1', 'openai')).toBe('openai');
+    expect(getProviderIcon('custom:mine')).toBeNull();
   });
 
   test('every entry names an asset file that exists, has a provenance row and a tint', () => {

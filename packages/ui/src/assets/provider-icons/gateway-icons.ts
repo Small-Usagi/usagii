@@ -35,7 +35,7 @@ const MODELS_DEV_DEC_28: IconUpstream = {
   commit: 'ce0c0b67b5b24b4bcc6135172adbc001757dcafa',
   fetchedAt: '2026-12-28',
 };
-const LOBE_DEC_28: IconUpstream = {
+export const LOBE_DEC_28: IconUpstream = {
   ...LOBE_ICONS,
   commit: 'c71762f85b4eb965f369de91a1063cd5cebbd623',
   fetchedAt: '2026-12-28',
@@ -158,14 +158,7 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   mark('hyper', 'Charm Hyper', '#ff60ff', MODELS_DEV, 'Charm'),
   mark('nvidia', 'NVIDIA', '#76b900', LOBE_DEC_28),
   mark('agnes', 'Agnes AI', '#e6e6e6', LOBE_DEC_28),
-  mark('agentrouter', 'AgentRouter (agentrouter.org)', '#e6e6e6', MODELS_DEV_DEC_28, 'AgentRouter'),
-  mark(
-    'agent-router-net',
-    'Agent Router (agent-router.net)',
-    '#3b82f6',
-    site('Agent Router', 'https://agent-router.net/', 'the mark in the page header', '2026-12-28'),
-    'Agent Router',
-  ),
+  mark('agentrouter', 'AgentRouter', '#e6e6e6', MODELS_DEV_DEC_28),
   sharedMark(
     'alibaba-cn',
     'Alibaba Qwen (China)',
@@ -243,4 +236,22 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   mark('cloudflare-ai-gateway', 'Cloudflare AI Gateway', '#f38020', LOBE_DEC_28, 'Cloudflare'),
   mark('azure', 'Azure', '#0078d4', LOBE_ICONS, 'Microsoft'),
   mark('databricks', 'Databricks', '#ff3621', MODELS_DEV),
+];
+
+/** Services that Usagii doesn't list, for users who add them as a custom endpoint. The id is the address's host. */
+export const ENDPOINT_ICONS: readonly IconManifestEntry[] = [
+  {
+    id: 'agent-router.net',
+    kind: 'endpoint',
+    file: 'agent-router-net.svg',
+    label: 'Agent Router',
+    tint: '#3b82f6',
+    owner: 'Agent Router',
+    upstream: site(
+      'Agent Router',
+      'https://agent-router.net/',
+      'the mark in the page header',
+      '2026-12-28',
+    ),
+  },
 ];
