@@ -98,16 +98,6 @@
     display: none;
   }
 
-  .ura-auto-card-sub {
-    display: none;
-  }
-
-  .ura-auto-action-card {
-    align-items: center;
-    padding: var(--ura-space-2_5) var(--ura-space-1_5);
-    min-height: 68px;
-  }
-
   .ura-auto-status-text {
     display: none;
   }
@@ -116,20 +106,11 @@
 @media (prefers-reduced-motion: reduce) {
   .ura-auto-tab-indicator,
   .ura-auto-sum-chip,
-  .ura-auto-action-card,
-  .ura-auto-access-card,
   .ura-auto-tab {
     transition: none;
   }
 
   .ura-auto-panel {
     animation: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .ura-auto-action-card[aria-checked="true"],
-  .ura-auto-access-card[aria-checked="true"] {
-    outline: 2px solid Highlight;
   }
 }

@@ -11,14 +11,14 @@ import {
   TimeField,
   usePrimitiveTranslate,
 } from '../../primitives';
-import { Plus, SlidersHorizontal, X } from '../../primitives/icon';
+import { Plus, X } from '../../primitives/icon';
 import { type FieldsProps, Problem, patcher } from './AutomationTrigger';
 import { useAutomations } from './useAutomationsStore';
 
 /**
  * @feature AutomationConditions
  * @invariants
- * - "Only run if": each condition is one rounded card (icon, condition picker, value, remove), with Add condition and
+ * - "Only run if": one card with a row per condition (condition picker, value, remove), with Add condition and
  *   Test now below; Test now only checks the saved rule and starts nothing.
  * @consumers `AutomationAdvanced.tsx`
  */
@@ -212,40 +212,38 @@ export function AutomationConditions(
   };
 
   return (
-    <div class="ura-auto-adv-group">
-      <h2 class="ura-auto-adv-title">{t('automation.onlyIf')}</h2>
-      <Show when={props.form.predicates.length > 1}>
-        <SegmentedControl
-          ariaLabel={t('automation.match')}
-          compact
-          options={(['all', 'any'] as const).map((value) => ({
-            value,
-            label: t(`automation.match.${value}`),
-          }))}
-          value={props.form.matchMode}
-          onChange={(matchMode) => patch({ matchMode })}
-        />
-      </Show>
+    <div class="ura-auto-stage">
+      <div class="ura-auto-cond-head">
+        <h2 class="ura-auto-adv-title">{t('automation.onlyIf')}</h2>
+        <Show when={props.form.predicates.length > 1}>
+          <SegmentedControl
+            ariaLabel={t('automation.match')}
+            compact
+            look="pill"
+            options={(['all', 'any'] as const).map((value) => ({
+              value,
+              label: t(`automation.match.${value}`),
+            }))}
+            value={props.form.matchMode}
+            onChange={(matchMode) => patch({ matchMode })}
+          />
+        </Show>
+      </div>
       {/* By place, so typing in a row keeps its field. */}
       <For each={props.form.predicates} keyed={false}>
         {(predicate, index) => (
-          <div class="ura-auto-cond-card">
-            <span class="ura-auto-row-icon" data-tone="honey" aria-hidden="true">
-              <SlidersHorizontal class="stroke-icon w-3.5 h-3.5" />
-            </span>
-            <div class="ura-auto-cond-pick">
-              <Select
-                label={t('automation.condition')}
-                hideLabel
-                compact
-                value={predicate().type}
-                options={[
-                  ...CONDITIONS,
-                  ...(predicate().type === 'project_name' ? (['project_name'] as const) : []),
-                ].map((type) => ({ value: type, label: t(`automation.condition.${type}`) }))}
-                onChange={(type) => replace(index, newPredicate(type))}
-              />
-            </div>
+          <div class="ura-auto-cond-row">
+            <Select
+              label={t('automation.condition')}
+              hideLabel
+              compact
+              value={predicate().type}
+              options={[
+                ...CONDITIONS,
+                ...(predicate().type === 'project_name' ? (['project_name'] as const) : []),
+              ].map((type) => ({ value: type, label: t(`automation.condition.${type}`) }))}
+              onChange={(type) => replace(index, newPredicate(type))}
+            />
             <div class="ura-auto-cond-value">
               <ConditionValue predicate={predicate()} onChange={(next) => replace(index, next)} />
             </div>
@@ -260,43 +258,48 @@ export function AutomationConditions(
           </div>
         )}
       </For>
-      <Problem text={props.problems.conditions ? t(props.problems.conditions) : null} />
-      <div class="ura-auto-cond-actions">
-        <PillButton
-          size="sm"
-          variant="secondary"
-          disabled={props.form.predicates.length >= MAX_CONDITIONS}
-          onClick={() =>
-            patch({
-              predicates: [...props.form.predicates, newPredicate('min_quota_remaining_pct')],
-            })
-          }
-        >
-          <Plus class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-          {t('automation.condition.add')}
-        </PillButton>
-        <Show when={props.form.predicates.length > 0 ? props.testId : null}>
-          {(id) => (
-            <PillButton
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                const tested = id();
-                void store.test(tested).then((traces) => setChecked({ id: tested, traces }));
-              }}
-            >
-              {t('automation.condition.test')}
-            </PillButton>
+      <div class="ura-auto-cond-foot">
+        <Problem text={props.problems.conditions ? t(props.problems.conditions) : null} />
+        <div class="ura-auto-cond-actions">
+          <PillButton
+            size="sm"
+            variant="secondary"
+            disabled={props.form.predicates.length >= MAX_CONDITIONS}
+            onClick={() =>
+              patch({
+                predicates: [...props.form.predicates, newPredicate('min_quota_remaining_pct')],
+              })
+            }
+          >
+            <Plus class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+            {t('automation.condition.add')}
+          </PillButton>
+          <Show when={props.form.predicates.length === 0}>
+            <span class="ura-auto-hint">{t('automation.condition.none')}</span>
+          </Show>
+          <Show when={props.form.predicates.length > 0 ? props.testId : null}>
+            {(id) => (
+              <PillButton
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const tested = id();
+                  void store.test(tested).then((traces) => setChecked({ id: tested, traces }));
+                }}
+              >
+                {t('automation.condition.test')}
+              </PillButton>
+            )}
+          </Show>
+        </div>
+        <Show when={result()}>
+          {(text) => (
+            <p class="ura-auto-hint" role="status">
+              {text()}
+            </p>
           )}
         </Show>
       </div>
-      <Show when={result()}>
-        {(text) => (
-          <p class="ura-auto-hint" role="status">
-            {text()}
-          </p>
-        )}
-      </Show>
     </div>
   );
 }

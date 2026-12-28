@@ -37,9 +37,7 @@ export type UnstyledButtonVariant =
   | 'disclosure-row'
   | 'inline-link'
   | 'auto-sum-chip'
-  | 'auto-tab'
-  | 'auto-action-card'
-  | 'auto-access-card';
+  | 'auto-tab';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -64,8 +62,6 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'auto-tab': 'ura-auto-tab',
   // Automations builder: a session choice card.
   // Automations builder: an action or access choice card.
-  'auto-action-card': 'ura-auto-action-card',
-  'auto-access-card': 'ura-auto-access-card',
   // The full-width head of a box that folds open below it (`aria-expanded`), chevron last.
   'disclosure-row': 'ura-disclosure-row',
   // A code fence header icon action, the same box as MarkdownStream's Wrap / Copy buttons.

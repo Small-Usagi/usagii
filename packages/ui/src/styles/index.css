@@ -48,6 +48,7 @@
 @import "./form-widgets.css";
 @import "./schedule-fields.css";
 @import "./choice-fields.css";
+@import "./pick-row.css";
 @import "./time-field.css";
 @import "./date-field.css";
 @import "./time-ruler.css";
@@ -62,6 +63,5 @@
 @import "./automations.css";
 @import "./automation-builder.css";
 @import "./automation-when.css";
-@import "./automation-target.css";
 @import "./automation-advanced.css";
 @import "./automation-builder-foot.css";

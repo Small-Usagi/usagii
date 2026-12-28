@@ -458,9 +458,9 @@ describe('AutomationBuilder', () => {
     const { page } = openBuilder();
     fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));
     await settle();
-    fireEvent.click(page.getByRole('radio', { name: /^Full/ }));
+    fireEvent.click(page.getByRole('button', { name: 'Full' }));
     expect(page.getByText(/without asking, also while you are away/)).toBeTruthy();
-    fireEvent.click(page.getByRole('radio', { name: /^Command/ }));
+    fireEvent.click(page.getByRole('button', { name: 'Command' }));
     expect(page.getByText(/This command runs on your computer/)).toBeTruthy();
     expect(page.queryByRole('combobox', { name: /^Agent/ })).toBeNull();
   });
