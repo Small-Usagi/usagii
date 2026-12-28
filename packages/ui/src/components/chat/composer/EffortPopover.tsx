@@ -1,7 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
-import { IconButton } from '../../../primitives/controls/IconButton';
-import { RotateCcw } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import {
@@ -27,9 +25,9 @@ export interface EffortPopoverProps extends EffortSliderProps {
 
 /**
  * The effort popover: the title and the level shown, the shortcut, the slider and its stop labels.
- * With a known default its stop carries a quiet `def` mark and the header has no reset button (that
- * stop is the way back). With no known default, a picked level shows a reset icon beside the
- * shortcut that clears the pick.
+ * With a known default its stop carries a quiet `def` mark, and that stop is the way back. With no
+ * known default, a Default button beside the shortcut is on until a level is picked, and clears the
+ * pick again. Default is not a level, so it is never a stop on the slider.
  */
 export function EffortPopover(props: EffortPopoverProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -64,7 +62,6 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
   const defaultLevel = () => knownDefault(props.levels, props.defaultValue);
   const shown = () => shownLevel(props);
   const meta = () => effortMeta(shown() ?? 'default');
-  const canReset = () => defaultLevel() === undefined && shown() !== undefined;
   const resolvedShortcut = (): string | null =>
     props.shortcutLabel !== undefined ? props.shortcutLabel : t('chat.composer.effort.shortcut');
   const pick = (id: string): void => props.onChange(id === defaultLevel() ? undefined : id);
@@ -80,15 +77,15 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
           </Show>
         </div>
         <div class="ura-cmp-effort-actions">
-          <Show when={canReset()}>
-            <IconButton
-              size="xs"
-              class="ura-cmp-effort-reset"
-              ariaLabel={t('chat.composer.effort.useDefault')}
-              dataTooltip={t('chat.composer.effort.useDefault')}
-              icon={<RotateCcw class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+          <Show when={defaultLevel() === undefined}>
+            <button
+              type="button"
+              class="ura-cmp-effort-default"
+              aria-pressed={shown() === undefined ? 'true' : 'false'}
               onClick={() => props.onChange(undefined)}
-            />
+            >
+              {t('chat.composer.effort.level.default')}
+            </button>
           </Show>
           <Show when={props.showShortcut !== false && resolvedShortcut()}>
             {(label) => <kbd class="ura-cmp-kbd">{label()}</kbd>}
@@ -101,7 +98,7 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
         {...(props.defaultValue !== undefined ? { defaultValue: props.defaultValue } : {})}
         onChange={props.onChange}
       />
-      <div class="ura-effort-ticks">
+      <div class="ura-effort-ticks" data-marked={defaultLevel() ? 'true' : undefined}>
         <For each={levels()}>
           {(id, stop) => (
             <button
