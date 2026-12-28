@@ -1,6 +1,6 @@
 import { type FSWatcher, watch } from 'node:fs';
-import { open, readdir, readFile, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { classifyPath, toWslUnc } from '../wsl/paths';
 
 export type GitEvent =
@@ -33,23 +33,33 @@ interface GitFolders {
   readonly common: string;
 }
 
+const canonical = (path: string): Promise<string> => realpath(path).catch(() => resolve(path));
+const mapKey = (path: string): string => (process.platform === 'win32' ? path.toLowerCase() : path);
+
 async function foldersOf(root: string): Promise<GitFolders | null> {
   for (let folder = root; ; folder = dirname(folder)) {
     const path = join(folder, '.git');
     const info = await stat(path).catch(() => null);
-    if (info?.isDirectory()) return { own: path, common: path };
+    if (info?.isDirectory()) {
+      const resolved = await canonical(path);
+      return { own: resolved, common: resolved };
+    }
     if (info?.isFile()) {
       const link = /^gitdir:\s*(.+?)\s*$/m.exec(await readFile(path, 'utf8'))?.[1];
       if (!link) return null;
       const place = classifyPath(root);
-      const own =
+      const rawOwn =
         place.kind === 'wsl' && link.startsWith('/')
           ? toWslUnc(place.distro, link)
           : isAbsolute(link)
             ? link
             : join(folder, link);
+      const own = await canonical(rawOwn);
       const common = await readFile(join(own, 'commondir'), 'utf8').catch(() => '');
-      return { own, common: common.trim() ? join(own, common.trim()) : own };
+      return {
+        own,
+        common: common.trim() ? await canonical(join(own, common.trim())) : own,
+      };
     }
     if (dirname(folder) === folder) return null;
   }
@@ -200,9 +210,10 @@ export class GitWatch {
       if (checkout.fetchedAt > before.fetchedAt && !events.has('git.pull')) events.add('git.fetch');
     }
 
+    const commonKey = mapKey(folders.common);
     const logs = await remoteLogs(folders.common);
-    const known = this.remotes.get(folders.common);
-    this.remotes.set(folders.common, logs);
+    const known = this.remotes.get(commonKey);
+    this.remotes.set(commonKey, logs);
     if (known) {
       for (const [path, size] of logs) {
         const messages = await newMessages(path, known.get(path) ?? 0, size);
