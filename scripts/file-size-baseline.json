@@ -39,7 +39,7 @@
   "packages/engine/src/git/checkpoint-manager.ts": 2805,
   "packages/engine/src/git/explorer.ts": 715,
   "packages/engine/src/git/service.ts": 1259,
-  "packages/engine/src/git/worktree-manager.ts": 545,
+  "packages/engine/src/git/worktree-manager.ts": 538,
   "packages/engine/src/harness-install/installer.ts": 712,
   "packages/engine/src/import/chat-sources.ts": 579,
   "packages/engine/src/main.ts": 517,
