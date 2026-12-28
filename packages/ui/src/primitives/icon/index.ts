@@ -23,3 +23,4 @@ export {
   registerOpticalOffset,
   resolveOpticalVector,
 } from './opticalOffsets';
+export * from './pane-icons';

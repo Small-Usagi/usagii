@@ -17,7 +17,7 @@ import type { createI18n } from '../../i18n/catalog';
 import type { createChatSession } from '../../lib/chat-session';
 import type { createWorkspaceSession } from '../../lib/workspace-session';
 import { AppLogo, ChromeIconButton, ShellTitleBar, WindowControls } from '../../primitives';
-import { ListTree, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
+import { LayoutList, PanelLeft, PanelRight, Terminal } from '../../primitives/icon';
 import type { UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
@@ -112,7 +112,10 @@ export function ShellTitlebar(props: ShellTitlebarProps): JSX.Element {
               )}
               onClick={() => props.onToggleInspector()}
               icon={() => (
-                <ListTree class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+                <LayoutList
+                  class="stroke-icon ura-shell-toolbar-icon shrink-0"
+                  aria-hidden="true"
+                />
               )}
             />
           </Show>

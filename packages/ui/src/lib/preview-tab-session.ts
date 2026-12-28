@@ -15,7 +15,10 @@ import {
 import type { PreviewIpcPort } from './preview-ipc';
 import { validateTargetUrl } from './preview-session';
 import { createPreviewTabDevices } from './preview-tab-devices';
+import type { PreviewTabOwnership } from './preview-tab-ownership';
 import { createSyncedSignal } from './sync-signal';
+
+export { createPreviewTabOwnership } from './preview-tab-ownership';
 
 type PreviewTheme = 'system' | 'light' | 'dark';
 type PreviewTab = PreviewTabSnapshot & { readonly zoom: number };
@@ -91,66 +94,6 @@ function errorCodeOf(error: unknown): string {
     }
   }
   return 'operation_failed';
-}
-
-/**
- * Shared tab-ownership ledger for sibling tab sessions on one native tab host.
- *
- * Every session that holds a tab claims it; siblings ignore events, list entries and bounds for tabs
- * another session claimed. Opens are registered while in flight because native `tab_opened` can arrive
- * before `openTab` resolves with the id: a session that adopts unknown tabs defers them until no sibling
- * open is pending, then drops the ones a sibling claimed.
- */
-export interface PreviewTabOwnership {
-  ownerOf(tabId: string): object | undefined;
-  /** Claims an unowned tab; a tab already owned by another session stays with it. */
-  claim(owner: object, tabId: string): boolean;
-  release(owner: object, tabId: string): void;
-  /** Marks an `openTab` in flight for `owner`; call the returned function once it settles. */
-  beginOpen(owner: object): () => void;
-  hasOpenInFlightExcept(owner: object): boolean;
-  /** Notified whenever an in-flight open settles. */
-  subscribe(listener: () => void): () => void;
-}
-
-export function createPreviewTabOwnership(): PreviewTabOwnership {
-  const owners = new Map<string, object>();
-  const inFlight = new Map<object, number>();
-  const listeners = new Set<() => void>();
-  return {
-    ownerOf: (tabId) => owners.get(tabId),
-    claim(owner, tabId) {
-      const current = owners.get(tabId);
-      if (current !== undefined && current !== owner) return false;
-      owners.set(tabId, owner);
-      return true;
-    },
-    release(owner, tabId) {
-      if (owners.get(tabId) === owner) owners.delete(tabId);
-    },
-    beginOpen(owner) {
-      inFlight.set(owner, (inFlight.get(owner) ?? 0) + 1);
-      let ended = false;
-      return () => {
-        if (ended) return;
-        ended = true;
-        const left = (inFlight.get(owner) ?? 1) - 1;
-        if (left > 0) inFlight.set(owner, left);
-        else inFlight.delete(owner);
-        for (const listener of [...listeners]) listener();
-      };
-    },
-    hasOpenInFlightExcept(owner) {
-      for (const [key, count] of inFlight) {
-        if (key !== owner && count > 0) return true;
-      }
-      return false;
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
 }
 
 export function createPreviewTabSession({
@@ -864,50 +807,67 @@ export function createPreviewTabSession({
 
   function closeTab(tabId: string): Promise<boolean> {
     return runCommand(async () => {
-      const index = tabs().findIndex((tab) => tab.tabId === tabId);
-      if (index < 0) {
+      if (!tabs().some((tab) => tab.tabId === tabId)) {
         return false;
       }
       await ipc.closeTab(tabId);
+      return disposed ? false : dropTab(tabId, (tab) => closedUrls.push(tab.url));
+    });
+  }
+
+  /** Gives a tab to a sibling session with its native view and page alive; `adopt` runs once it is free. */
+  function handOffTab(tabId: string, adopt: (tab: PreviewTab) => void): Promise<boolean> {
+    return runCommand(async () =>
+      tabs().some((tab) => tab.tabId === tabId) ? dropTab(tabId, adopt) : false,
+    );
+  }
+
+  /** Takes a tab a sibling session handed off and selects it. */
+  function adoptTab(tab: PreviewTab): void {
+    if (disposed) return;
+    claim(tab.tabId);
+    setTabs((current) => [...current, tab]);
+    if (bounds) void sendTabBounds(tab.tabId, bounds);
+    void devices.load(tab.tabId);
+    void switchTab(tab.tabId);
+  }
+
+  /** Forgets a tab, tells `onDropped`, then selects its neighbour if it was the active one. */
+  async function dropTab(tabId: string, onDropped: (tab: PreviewTab) => void): Promise<boolean> {
+    const index = tabs().findIndex((tab) => tab.tabId === tabId);
+    const dropped = tabs()[index];
+    const wasActive = activeTabId() === tabId;
+    release(tabId);
+    autoReloadedTabs.delete(tabId);
+    pendingReloadTabs.delete(tabId);
+    browserRecoveredTabs.delete(tabId);
+    recreatingTabs.delete(tabId);
+    crashLoopedTabs.delete(tabId);
+    const remaining = tabs().filter((tab) => tab.tabId !== tabId);
+    setTabs(remaining);
+    if (wasActive) {
+      setSnapshotUrl(null);
+      setActiveTabId(null);
+    }
+    if (dropped) onDropped(dropped);
+
+    const neighbour = remaining[index] ?? remaining[index - 1];
+    if (wasActive && neighbour && !disposed) {
+      await setSuspended(neighbour.tabId, false);
       if (disposed) {
         return false;
       }
-      const closed = tabs()[index];
-      if (closed) {
-        closedUrls.push(closed.url);
+      await ipc.switchTab(neighbour.tabId);
+      if (disposed) {
+        return false;
       }
-      const wasActive = activeTabId() === tabId;
-      release(tabId);
-      autoReloadedTabs.delete(tabId);
-      pendingReloadTabs.delete(tabId);
-      browserRecoveredTabs.delete(tabId);
-      recreatingTabs.delete(tabId);
-      crashLoopedTabs.delete(tabId);
-      const remaining = tabs().filter((tab) => tab.tabId !== tabId);
-      setTabs(remaining);
-      if (wasActive) {
-        setSnapshotUrl(null);
-        setActiveTabId(null);
-      }
-
-      const neighbour = remaining[index] ?? remaining[index - 1];
-      if (wasActive && neighbour && !disposed) {
-        await setSuspended(neighbour.tabId, false);
-        if (disposed) {
-          return false;
-        }
-        await ipc.switchTab(neighbour.tabId);
-        if (disposed) {
-          return false;
-        }
-        setActiveTabId(neighbour.tabId);
-        triggerPendingReloadIfEligible(neighbour.tabId);
-        syncCrashLoopError(neighbour.tabId);
-        onAfterSwitch?.(neighbour.tabId);
-      }
-      await syncVisibility();
-      return !disposed;
-    });
+      setActiveTabId(neighbour.tabId);
+      triggerPendingReloadIfEligible(neighbour.tabId);
+      syncCrashLoopError(neighbour.tabId);
+      onAfterSwitch?.(neighbour.tabId);
+    }
+    await syncVisibility();
+    return !disposed;
   }
 
   function reopenClosedTab(): Promise<boolean> {
@@ -1063,6 +1023,8 @@ export function createPreviewTabSession({
     openTab,
     ensureHomepageTab,
     closeTab,
+    handOffTab,
+    adoptTab,
     switchTab,
     reopenClosedTab,
     setZoom,
