@@ -474,6 +474,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ura-stage-handle::before,
   .ura-choice-bar-group,
   .ura-choice-bar-fold,
   .ura-choice-bar-option,
