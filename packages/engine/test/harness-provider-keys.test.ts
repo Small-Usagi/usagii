@@ -104,6 +104,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'digitalocean',
     'modal',
     'deepinfra',
+    'martllm',
     'baidu',
   ];
   const chatOnly = [

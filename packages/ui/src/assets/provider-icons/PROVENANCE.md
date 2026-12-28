@@ -24,6 +24,7 @@ Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 - `experiential-labs.svg`: Experiential Labs's own mark, reduced to one color, from its website (`https://www.experientiallabs.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `fx.svg`: fx's own mark, reduced to one color, from its website (`https://fx.sh/`, icon.svg, 2026-12-26). Published without a license; see the trademark notice.
 - `jouzu.svg`: adapted from Jouzu (`https://github.com/shisa-ai/jouzu`, `apps/launcher/src/assets/jouzu.svg`, commit `cbdf9196486acdc1afe210dd4e149504fb86d099`, Apache-2.0 License).
+- `martllm.svg`: MartLLM's own mark, reduced to one color, from its website (`https://cyxoio.com/`, the mark in the page header, 2026-12-28). Published without a license; see the trademark notice.
 - `openkodo.svg`: OpenKodo's own mark, reduced to one color, from its website (`https://openkodo.ai/brand`, openkodo-mark-dark.svg, 2026-12-26). Published without a license; see the trademark notice.
 - `orcarouter.svg`: OrcaRouter's own mark, reduced to one color, from its website (`https://www.orcarouter.ai/`, home page mark, 2026-12-28). Published without a license; see the trademark notice.
 - `perch.svg`: Perch AI's own mark, reduced to one color, from its website (`https://www.perchai.app/`, home page mark, 2026-12-25). Published without a license; see the trademark notice.
@@ -100,6 +101,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | kiro.svg                  | icons/kiro.svg                  | kiro-cli                                                                                            |
 | lmstudio.svg              | icons/lmstudio.svg              | lmstudio                                                                                            |
 | longcat.svg               | icons/longcat.svg               | longcat                                                                                             |
+| martllm.svg               | the mark in the page header     | martllm                                                                                             |
 | minimax-code.svg          | minimax-code/icon.svg           | minimax, minimax-code                                                                               |
 | mistral.svg               | icons/mistral.svg               | mistral, mistral-vibe                                                                               |
 | modal.svg                 | logo.svg                        | modal                                                                                               |
@@ -149,11 +151,11 @@ AnyRouter, Hive, Entrim, HelloCloud, OrcaRouter, Fireworks AI, Zhipu AI, Vercel,
 InferX, Xiaomi, NanoGPT, Herogpu, Tencent, FastRouter, Perplexity, Subquadratic,
 Wafer, Charm, NVIDIA, Agnes AI, AgentRouter, Agent Router, CoralBricks,
 DigitalOcean, Meituan, Modal, Neuralwatt, StepFun, Hugging Face, Runware,
-DeepInfra, Baidu, Cloudflare, Microsoft, Databricks, Amazon Web Services, Google
-Cloud, Pi, Nous Research, CommandCode, Cursor, Block, Aider, Factory, Augment
-Code, Blackbox AI, Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains,
-Crow CLI, LangChain, and VT Code). The MIT and Apache-2.0 licenses cover the
-LobeHub / ACP registry / Jouzu / models.dev / Herogpu / Orca icon files and do
-not grant any rights in these marks. They are shown only to identify the
-provider or coding CLI a user configures; no endorsement or affiliation is
-implied.
+DeepInfra, MartLLM, Baidu, Cloudflare, Microsoft, Databricks, Amazon Web
+Services, Google Cloud, Pi, Nous Research, CommandCode, Cursor, Block, Aider,
+Factory, Augment Code, Blackbox AI, Perch AI, Kilo Code, Cline, Amp, Qoder,
+Cognition, JetBrains, Crow CLI, LangChain, and VT Code). The MIT and Apache-2.0
+licenses cover the LobeHub / ACP registry / Jouzu / models.dev / Herogpu / Orca
+icon files and do not grant any rights in these marks. They are shown only to
+identify the provider or coding CLI a user configures; no endorsement or
+affiliation is implied.

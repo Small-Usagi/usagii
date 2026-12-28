@@ -411,6 +411,13 @@ export const GATEWAY_PROVIDERS = [
     modelsEndpoint: '/v1/models',
   },
   {
+    // A marketplace: third-party sellers and providers answer the requests.
+    providerId: 'martllm',
+    displayName: 'MartLLM',
+    baseUrl: 'https://api.martllm.com/v1',
+    modelsEndpoint: '/v1/models',
+  },
+  {
     // Outside China; it documents no model list there.
     providerId: 'baidu',
     displayName: 'Baidu Qianfan',

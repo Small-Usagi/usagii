@@ -174,12 +174,13 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
   - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer, Charm Hyper and the Tencent plans: they have no address that checks one.
-- **Vendor clouds and model hosts:** NVIDIA, Agnes AI, AgentRouter, Agent Router, CoralBricks, DigitalOcean, LongCat, Modal, Neuralwatt, Ollama Cloud, Hugging Face, Runware and DeepInfra take a key too. What differs:
+- **Vendor clouds and model hosts:** NVIDIA, Agnes AI, AgentRouter, Agent Router, CoralBricks, DigitalOcean, LongCat, Modal, Neuralwatt, Ollama Cloud, Hugging Face, Runware, DeepInfra and MartLLM take a key too. What differs:
   - **AgentRouter (agentrouter.org)** and **Agent Router (agent-router.net)** are two services with separate keys, so their names in Usagii carry the address. Agent Router sends requests on to third-party services, by its own site.
   - **AgentRouter (agentrouter.org)** accepts only coding tools that it has approved, such as OpenCode; others can be refused. Its docs could not be read, so the models that ship with Usagii come from models.dev.
   - **Modal** is its shared models (US West). The key is a proxy token: the token id, a period and the token secret (`wk-….ws-…`). An endpoint you deployed yourself is a custom endpoint.
   - **Hugging Face** needs a token with the "Make calls to Inference Providers" permission.
   - **Runware** ships with the models that take tools over Chat Completions. OpenAI's models are left out: Runware takes tools for some of them only over the Responses API.
+  - **MartLLM** is a marketplace: third-party sellers and providers answer the requests and receive what is sent. A new key uses verified providers only. If a model can't call tools, MartLLM may answer with another one.
   - **Ollama Cloud** is the hosted service; **Ollama** stays the one on your computer.
 - **Services with an address per country.** A key works only in the country it was made in.
   - **Alibaba Qwen:** Singapore (the entry without a country), China, US and Hong Kong. Frankfurt and Tokyo have only an address with your workspace id in it, so add those as a custom endpoint.
@@ -196,7 +197,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Agent Router (agent-router.net), Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, Baidu Qianfan outside China, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Agent Router (agent-router.net), Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, MartLLM, Baidu Qianfan outside China, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |

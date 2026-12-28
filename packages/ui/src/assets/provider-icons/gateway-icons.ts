@@ -231,6 +231,12 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
     site('Runware', 'https://runware.ai/about', 'the mark in the page footer', '2026-12-28'),
   ),
   mark('deepinfra', 'DeepInfra', '#5b7cfa', LOBE_DEC_28),
+  mark(
+    'martllm',
+    'MartLLM',
+    '#e51d2e',
+    site('MartLLM', 'https://cyxoio.com/', 'the mark in the page header', '2026-12-28'),
+  ),
   mark('baidu', 'Baidu Qianfan', '#5468ff', LOBE_DEC_28, 'Baidu'),
   sharedMark('baidu-cn', 'Baidu Qianfan (China)', '#5468ff', LOBE_DEC_28, 'Baidu', 'baidu.svg'),
   // The first three `CLOUD_PROVIDERS`; Bedrock and Vertex come next in the manifest.

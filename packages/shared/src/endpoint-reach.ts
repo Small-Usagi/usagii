@@ -48,6 +48,7 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'digitalocean',
   'modal',
   'deepinfra',
+  'martllm',
   'baidu',
   'ollama',
   'lmstudio',
