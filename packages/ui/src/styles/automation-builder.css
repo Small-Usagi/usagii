@@ -222,13 +222,6 @@
   }
 }
 
-.ura-auto-panel-title {
-  margin: 0;
-  color: var(--ura-fg-secondary);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
-}
-
 .ura-auto-hint {
   margin: 0;
   color: var(--ura-fg-muted);

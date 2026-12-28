@@ -109,6 +109,7 @@ export {
   Pagination,
   type PaginationProps,
 } from './Pagination';
+export { PickRow } from './PickRow';
 export { PillButton, type PillButtonProps, type PillButtonVariant } from './PillButton';
 export { PillChoice } from './PillChoice';
 export { QuickPicks } from './QuickPicks';

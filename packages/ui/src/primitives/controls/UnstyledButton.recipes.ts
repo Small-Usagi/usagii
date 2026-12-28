@@ -38,7 +38,6 @@ export type UnstyledButtonVariant =
   | 'inline-link'
   | 'auto-sum-chip'
   | 'auto-tab'
-  | 'auto-choice-card'
   | 'auto-action-card'
   | 'auto-access-card';
 
@@ -64,7 +63,6 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   // Automations builder: one tab in the section tab bar.
   'auto-tab': 'ura-auto-tab',
   // Automations builder: a session choice card.
-  'auto-choice-card': 'ura-auto-choice-card',
   // Automations builder: an action or access choice card.
   'auto-action-card': 'ura-auto-action-card',
   'auto-access-card': 'ura-auto-access-card',

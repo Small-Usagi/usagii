@@ -98,15 +98,8 @@
     display: none;
   }
 
-  .ura-auto-choice-sub,
   .ura-auto-card-sub {
     display: none;
-  }
-
-  .ura-auto-choice-card {
-    min-height: 64px;
-    gap: var(--ura-space-2);
-    padding: var(--ura-space-2_5);
   }
 
   .ura-auto-action-card {
@@ -123,7 +116,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ura-auto-tab-indicator,
   .ura-auto-sum-chip,
-  .ura-auto-choice-card,
   .ura-auto-action-card,
   .ura-auto-access-card,
   .ura-auto-tab {
@@ -136,7 +128,6 @@
 }
 
 @media (forced-colors: active) {
-  .ura-auto-choice-card[aria-checked="true"],
   .ura-auto-action-card[aria-checked="true"],
   .ura-auto-access-card[aria-checked="true"] {
     outline: 2px solid Highlight;

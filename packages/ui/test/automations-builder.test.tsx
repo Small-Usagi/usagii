@@ -370,6 +370,10 @@ describe('AutomationBuilder', () => {
     await settle();
     const session = () => page.getByRole('combobox', { name: /session/i });
     expect(session().textContent).toContain('Daily triage');
+    fireEvent.click(page.getByRole('button', { name: 'New' }));
+    expect(page.getByText('Each run adds a session to the list.')).toBeTruthy();
+    fireEvent.click(page.getByRole('button', { name: 'Existing' }));
+    expect(session().textContent).toContain('Daily triage');
     await choose('Project', 'portfolio');
     expect(session().textContent).toContain('Choose a session');
     await save();

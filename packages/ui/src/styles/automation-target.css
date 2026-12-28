@@ -1,92 +1,28 @@
-/* Where: session cards + inset list */
-.ura-auto-choice-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ura-space-2);
+/* Where: the session kind and the rows below it */
+.ura-auto-where-note {
+  min-height: 17px;
 }
 
-.ura-auto-choice-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+.ura-auto-stage-main:has(.ura-auto-where-note) {
   gap: var(--ura-space-2_5);
-  min-height: 86px;
-  padding: var(--ura-space-3);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-surface);
-  color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-ui);
-  text-align: start;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-base) var(--ura-motion-ease),
-    border-color var(--ura-motion-base) var(--ura-motion-ease),
-    color var(--ura-motion-base) var(--ura-motion-ease);
+  padding-bottom: var(--ura-space-3_5);
 }
 
-.ura-auto-choice-card:hover:not(:disabled) {
-  border-color: var(--ura-border-strong);
-  color: var(--ura-fg-primary);
+@container (max-width: 370px) {
+  .ura-auto-where-note {
+    min-height: 34px;
+  }
 }
 
-.ura-auto-choice-card:active:not(:disabled) {
-  transform: scale(0.97);
+.ura-auto-picks {
+  padding-block: var(--ura-space-1_5);
 }
 
-.ura-auto-choice-card:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: 2px;
+.ura-auto-stage-main + .ura-auto-picks {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
-.ura-auto-choice-card[aria-checked="true"] {
-  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
-  background: var(--ura-accent-subtle);
-  color: var(--ura-fg-primary);
-}
-
-.ura-auto-choice-card:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.ura-auto-choice-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-  transition:
-    background-color var(--ura-motion-base) var(--ura-motion-ease),
-    color var(--ura-motion-base) var(--ura-motion-ease);
-}
-
-.ura-auto-choice-card[aria-checked="true"] .ura-auto-choice-icon {
-  background: var(--ura-accent-solid);
-  color: var(--ura-accent-on-solid);
-}
-
-.ura-auto-choice-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ura-auto-choice-title {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.ura-auto-choice-sub {
-  color: var(--ura-fg-muted);
-  font-size: 10.5px;
-  font-weight: 450;
-  line-height: 1.3;
-}
-
+/* Grouped rows (Advanced) */
 .ura-auto-inset-list {
   overflow: visible;
   border: var(--ura-hairline) solid var(--ura-border-subtle);
@@ -181,18 +117,109 @@
   margin-inline-start: auto;
 }
 
+/* The model picker as a row value: its button covers the row like a select, with the effort above it. */
 .ura-auto-model-row {
-  flex: 1;
-  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ura-space-2);
+  gap: var(--ura-space-1);
+  height: 20px;
+  padding-right: var(--ura-space-5);
 }
 
-.ura-auto-model-row > :first-child {
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"],
+.ura-auto-model-row .ura-cmp-model-anchor,
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"] {
+  position: static;
+}
+
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] {
   flex: 1;
+  align-items: center;
   min-width: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="model"] {
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible {
+  outline: none;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"]:focus-visible::after {
+  border-radius: var(--ura-radius-row);
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn[data-half="model"] > .ura-icon-frame:last-child {
+  position: absolute;
+  top: calc(50% - 7px);
+  right: var(--ura-space-4);
+}
+
+.ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor {
+  position: relative;
+  z-index: 1;
+  margin-left: var(--ura-space-2);
+  /* Half the note below the name: centres it in the row. */
+  top: 7.5px;
+  height: 26px;
+  border-left: 0;
+}
+
+.ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+  height: 26px;
+  padding: 0 var(--ura-space-2_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-auto-model-row > :last-child:not(:first-child) {
+  position: relative;
+  z-index: 1;
+  top: 7.5px;
+}
+
+/* Keeps the note clear of the effort and reset buttons. */
+.ura-auto-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+  padding-right: 150px;
+}
+
+/* Narrow: the buttons share the name's line and the note gets the full width. */
+@container (max-width: 460px) {
+  .ura-auto-model-row .ura-cmp-effort-label,
+  .ura-auto-model-row .ura-cmp-capsule-harness,
+  .ura-auto-model-row .ura-cmp-anchor:has(> [data-half="effort"]:disabled) {
+    display: none;
+  }
+
+  .ura-auto-model-row:not(:has([data-half="effort"]:disabled)) + .ura-pick-row-note {
+    padding-right: var(--ura-space-5);
+  }
+
+  .ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-auto-model-row > :last-child:not(:first-child) {
+    top: 0;
+  }
+
+  .ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor,
+  .ura-auto-model-row .ura-cmp-capsule-btn.ura-cmp-capsule-btn[data-half="effort"] {
+    height: 22px;
+  }
 }
 
 .ura-auto-inset-cron input {
@@ -245,17 +272,6 @@
   min-height: 280px;
 }
 
-.ura-auto-target,
-.ura-auto-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2_5);
-}
-
-.ura-auto-target {
-  gap: var(--ura-space-4);
-}
-
 .ura-auto-vars {
   display: flex;
   flex-direction: column;
@@ -279,21 +295,6 @@
 
 .ura-auto-vars-row button {
   font-family: var(--ura-font-code);
-}
-
-.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] {
-  height: 30px;
-  align-items: center;
-}
-
-.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] .ura-cmp-capsule-btn {
-  height: 30px;
-  padding: 0 var(--ura-space-2);
-  border-radius: var(--ura-radius-row);
-}
-
-.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] .ura-cmp-capsule-btn:hover:not(:disabled) {
-  background-color: var(--ura-element-fill-hover);
 }
 
 .ura-auto-inset-cron input {

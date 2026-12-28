@@ -1,24 +1,26 @@
 import type { JSX } from '@solidjs/web';
 import { agentMenu, TRIGGER_SESSION } from '@usagii/shared';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { useAppSetting } from '../../lib/app-settings';
 import { HarnessModelField } from '../../pages/settings/shared/HarnessModelField';
 import { RoleGlyph } from '../../pages/settings/shared/RoleTile';
 import {
+  Collapse,
   IconButton,
+  PickRow,
+  SegmentedControl,
   Select,
   type SelectOption,
-  UnstyledButton,
   usePrimitiveTranslate,
 } from '../../primitives';
 import {
   ArrowRight,
   Bot,
   Clock,
+  Cpu,
   Folder,
   MessageSquare,
   Plus,
-  Rocket,
   RotateCcw,
 } from '../../primitives/icon';
 import { type FieldsProps, Problem, patcher } from './AutomationTrigger';
@@ -46,7 +48,7 @@ const SESSIONS = [
  * @feature AutomationTargetFields
  * @invariants
  * - Where an automation works and who does it. Session, agent and model only matter for a prompt, so they only show then.
- * - Session is three choice cards; project, agent and model are one grouped list of rows. Everything is chosen and shown
+ * - One card, like the When tab: the session kind with a line about it, then a `PickRow` for each thing to choose. Everything is chosen and shown
  *   by name, and something deleted keeps its last name with a line that asks to choose again.
  * - Another project clears the chosen session (`withProject`).
  * @consumers `AutomationBuilder.tsx`
@@ -92,6 +94,8 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
       detail: relativeText(updatedAt),
     })),
   ]);
+  const pickedSession = (): SelectOption | undefined =>
+    sessionOptions().find((option) => option.value === props.form.threadId);
   const sessionText = (): string | undefined =>
     lostName('session') ??
     (props.form.threadId === ''
@@ -132,149 +136,116 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
       : t(`automation.session.hint.${props.form.session}`);
 
   return (
-    <div class="ura-auto-target">
+    <div class="ura-auto-stage">
       <Show when={props.form.action === 'prompt'}>
-        <div class="ura-auto-field">
-          <h2 class="ura-auto-panel-title">{t('automation.session')}</h2>
-          <div class="ura-auto-choice-row" role="radiogroup" aria-label={t('automation.session')}>
-            <For each={SESSIONS}>
-              {(choice) => {
-                const Icon = choice.icon;
-                const disabled = (): boolean =>
-                  choice.value === 'existing_session' && !canUseSession(props.form);
-                return (
-                  <UnstyledButton
-                    variant="auto-choice-card"
-                    role="radio"
-                    aria-checked={props.form.session === choice.value ? 'true' : 'false'}
-                    disabled={disabled()}
-                    onClick={() => props.onEdit((form) => withSession(form, choice.value))}
-                  >
-                    <span class="ura-auto-choice-icon" aria-hidden="true">
-                      <Icon class="stroke-icon w-3.5 h-3.5" />
-                    </span>
-                    <span class="ura-auto-choice-text">
-                      <span class="ura-auto-choice-title">
-                        {t(`automation.session.${choice.value}`)}
-                      </span>
-                      <span class="ura-auto-choice-sub">
-                        {t(`automation.session.short.${choice.value}`)}
-                      </span>
-                    </span>
-                  </UnstyledButton>
-                );
-              }}
-            </For>
+        <div class="ura-auto-stage-main">
+          <SegmentedControl
+            ariaLabel={t('automation.session')}
+            look="pill"
+            options={SESSIONS.map(({ value, icon: Icon }) => ({
+              value,
+              label: t(`automation.session.${value}`),
+              icon: () => <Icon class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />,
+              disabled: value === 'existing_session' && !canUseSession(props.form),
+            }))}
+            value={props.form.session}
+            onChange={(session) => props.onEdit((form) => withSession(form, session))}
+          />
+          <div class="ura-auto-where-note" aria-live="polite">
+            <Show when={problem('session')} fallback={<p class="ura-auto-hint">{sessionHint()}</p>}>
+              {(text) => <Problem text={text()} />}
+            </Show>
           </div>
-          <Show when={problem('session')} fallback={<p class="ura-auto-hint">{sessionHint()}</p>}>
-            {(text) => <Problem text={text()} />}
-          </Show>
-          <Show when={props.form.session === 'existing_session'}>
-            <div class="ura-auto-inset-cell is-solo">
-              <span class="ura-auto-row-icon" data-tone="sky" aria-hidden="true">
-                <MessageSquare class="stroke-icon w-3.5 h-3.5" />
-              </span>
-              <div class="ura-auto-inset-select">
-                <span class="ura-auto-row-label">{t('automation.session.choose')}</span>
-                <Select
-                  hideLabel
-                  label={t('automation.session.choose')}
-                  value={props.form.threadId}
-                  displayValue={sessionText()}
-                  options={sessionOptions()}
-                  onChange={(threadId) =>
-                    patch({
-                      threadId,
-                      lost: props.form.lost.filter((part) => part !== 'session'),
-                    })
-                  }
-                />
-              </div>
-            </div>
-          </Show>
         </div>
       </Show>
-
-      <div class="ura-auto-inset-list">
-        <div class="ura-auto-inset-cell">
-          <span class="ura-auto-row-icon" data-tone="honey" aria-hidden="true">
-            <Folder class="stroke-icon w-3.5 h-3.5" />
-          </span>
-          <div class="ura-auto-inset-select">
-            <span class="ura-auto-row-label">{t('automation.project')}</span>
+      <div class="ura-auto-picks">
+        <Collapse
+          lazy
+          open={props.form.action === 'prompt' && props.form.session === 'existing_session'}
+        >
+          <PickRow
+            icon={<MessageSquare class="stroke-icon" />}
+            label={t('automation.session')}
+            note={pickedSession()?.detail}
+          >
             <Select
               hideLabel
-              label={t('automation.project')}
-              value={props.form.project}
-              displayValue={
-                lostName('project') ??
-                (projectOptions().some((option) => option.value === props.form.project)
-                  ? undefined
-                  : (props.form.names.project ?? t('automation.unnamed.project')))
+              label={t('automation.session.choose')}
+              value={props.form.threadId}
+              displayValue={sessionText()}
+              options={sessionOptions()}
+              onChange={(threadId) =>
+                patch({ threadId, lost: props.form.lost.filter((part) => part !== 'session') })
               }
-              options={projectOptions()}
-              onChange={(project) => props.onEdit((form) => withProject(form, project))}
             />
-            <Problem text={problem('project')} />
-          </div>
-        </div>
-
+          </PickRow>
+        </Collapse>
+        <PickRow
+          icon={<Folder class="stroke-icon" />}
+          label={t('automation.project')}
+          note={problem('project') && <Problem text={problem('project')} />}
+        >
+          <Select
+            hideLabel
+            label={t('automation.project')}
+            value={props.form.project}
+            displayValue={
+              lostName('project') ??
+              (projectOptions().some((option) => option.value === props.form.project)
+                ? undefined
+                : (props.form.names.project ?? t('automation.unnamed.project')))
+            }
+            options={projectOptions()}
+            onChange={(project) => props.onEdit((form) => withProject(form, project))}
+          />
+        </PickRow>
         <Show when={props.form.action === 'prompt'}>
-          <div class="ura-auto-inset-cell">
-            <span class="ura-auto-row-icon" data-tone="sky" aria-hidden="true">
-              <Bot class="stroke-icon w-3.5 h-3.5" />
-            </span>
-            <div class="ura-auto-inset-select">
-              <span class="ura-auto-row-label">{t('automation.agent')}</span>
-              <Select
-                hideLabel
-                label={t('automation.agent')}
-                value={props.form.agentId}
-                displayValue={agentText()}
-                options={agentOptions()}
-                onChange={(agentId) =>
-                  patch({ agentId, lost: props.form.lost.filter((part) => part !== 'agent') })
-                }
+          <PickRow
+            icon={<Bot class="stroke-icon" />}
+            label={t('automation.agent')}
+            note={problem('agent') && <Problem text={problem('agent')} />}
+          >
+            <Select
+              hideLabel
+              label={t('automation.agent')}
+              value={props.form.agentId}
+              displayValue={agentText()}
+              options={agentOptions()}
+              onChange={(agentId) =>
+                patch({ agentId, lost: props.form.lost.filter((part) => part !== 'agent') })
+              }
+            />
+          </PickRow>
+          <PickRow
+            icon={<Cpu class="stroke-icon" />}
+            label={t('automation.model')}
+            note={t(
+              props.form.model
+                ? 'automation.model.override'
+                : agent()?.model
+                  ? 'automation.model.agent'
+                  : 'automation.model.default',
+            )}
+          >
+            <div class="ura-auto-model-row">
+              <HarnessModelField
+                surface="row"
+                placeholder={t('automation.model.none')}
+                value={props.form.model ?? agent()?.model ?? null}
+                onChange={(model) => patch({ model })}
               />
-              <Problem text={problem('agent')} />
-            </div>
-          </div>
-
-          <div class="ura-auto-inset-cell">
-            <span class="ura-auto-row-icon" data-tone="violet" aria-hidden="true">
-              <Rocket class="stroke-icon w-3.5 h-3.5" />
-            </span>
-            <div class="ura-auto-inset-select">
-              <div class="ura-auto-model-row">
-                <HarnessModelField
-                  surface="row"
-                  value={props.form.model ?? agent()?.model ?? null}
-                  onChange={(model) => patch({ model })}
+              <Show when={props.form.model}>
+                <IconButton
+                  ariaLabel={t('automation.model.reset')}
+                  title={t('automation.model.reset')}
+                  icon={<RotateCcw class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                  onClick={() => patch({ model: null })}
                 />
-                <Show when={props.form.model}>
-                  <IconButton
-                    ariaLabel={t('automation.model.reset')}
-                    title={t('automation.model.reset')}
-                    icon={<RotateCcw class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                    onClick={() => patch({ model: null })}
-                  />
-                </Show>
-              </div>
+              </Show>
             </div>
-          </div>
+          </PickRow>
         </Show>
       </div>
-      <Show when={props.form.action === 'prompt'}>
-        <p class="ura-auto-hint">
-          {t(
-            props.form.model
-              ? 'automation.model.override'
-              : agent()?.model
-                ? 'automation.model.agent'
-                : 'automation.model.default',
-          )}
-        </p>
-      </Show>
     </div>
   );
 }

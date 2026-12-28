@@ -17,6 +17,8 @@ import { ModelPicker, type ModelPickerDataProps } from './ModelPicker';
 
 export interface ModelEffortCapsuleProps extends ModelPickerDataProps {
   modelName?: string;
+  /** Shown without a model, and then without the harness icon; "Model" when left out. */
+  placeholder?: string;
   effort: number;
   onEffortChange: (index: number) => void;
   effortDisabled?: boolean;
@@ -121,10 +123,14 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
             props.setPickerOpen(!props.pickerOpen);
           }}
         >
-          <span class="ura-cmp-trigger-icon" aria-hidden="true">
-            <HarnessIcon id={harness()?.id ?? ''} />
+          <Show when={modelName() || !props.placeholder}>
+            <span class="ura-cmp-trigger-icon" aria-hidden="true">
+              <HarnessIcon id={harness()?.id ?? ''} />
+            </span>
+          </Show>
+          <span class="ura-cmp-capsule-model">
+            {modelName() ?? props.placeholder ?? t('chat.composer.model.label')}
           </span>
-          <span class="ura-cmp-capsule-model">{modelName() ?? t('chat.composer.model.label')}</span>
           <Show when={isFormSurface() && props.harnessLabel}>
             {(label) => <span class="ura-cmp-capsule-harness">{label()}</span>}
           </Show>
