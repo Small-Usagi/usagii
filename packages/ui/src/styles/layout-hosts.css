@@ -12,7 +12,7 @@
 
 /*
  * Fill-only tab strips: no hairline is drawn on a tab, under the bar or along the foot curves. The bar
- * sits on its own recessed tone (--ura-tab-strip-bg) and the active tab is raised above it
+ * sits on its own recessed tone (--ura-tab-strip-bg) and the active tab takes the fill below it
  * (--ura-tab-active-bg, shared by the browser toolbar under it), so only fills meet and nothing has to line up with another line.
  *
  * Concentric bottom-flush pane/browser tabs inside rounded-app (24px) cards:

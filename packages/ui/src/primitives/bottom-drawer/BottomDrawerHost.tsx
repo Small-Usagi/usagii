@@ -74,7 +74,7 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
  * - Single persisted pixel height updated normally via its top `<Splitter />` handle; the host toggles
  *   `open` (top Terminal button, or `Ctrl+\`` via the `layout.toggleTerminal` manifest entry registered
  *   by `<AppShellHotkeys />`, never by the drawer) while terminal tabs stay warm in keep-alive.
- * - Its tab strip uses the shared strip and raised-tab fills (`--ura-tab-strip-bg`, `--ura-tab-active-bg`). Clicking `+` spawns directly when `'terminal'`
+ * - Its tab strip uses the shared strip and active-tab fills (`--ura-tab-strip-bg`, `--ura-tab-active-bg`). Clicking `+` spawns directly when `'terminal'`
  *   is the only registered bottom entry, and hides when nothing can spawn.
  * - Auto-collapses whenever `open === false` or `tabs.length === 0`; lazily mounts on first open (`hasOpened`)
  *   and stays warm in keep-alive (`sizePresence({ axis: 'height', spring: 'pane', active })` parking at

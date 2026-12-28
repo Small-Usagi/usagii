@@ -133,7 +133,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Primitive | Import / Path | Key Props & Variants | Notes |
 |---|---|---|---|
-| `PaneTabBar` | `primitives/tabs/PaneTabBar.tsx` | `tabs: PaneTabItem[]`, `spawnEntries: PaneSpawnEntry[]`, `+` bloom menu | Shared by `RightSplitHost` and `BottomDrawerHost`. Flush corner-pinned hybrid, `36px` height, `10×10` outward scoops, raised active tab on a recessed strip, `PaneTabMenu` on right-click, collapse button. |
+| `PaneTabBar` | `primitives/tabs/PaneTabBar.tsx` | `tabs: PaneTabItem[]`, `spawnEntries: PaneSpawnEntry[]`, `+` bloom menu | Shared by `RightSplitHost` and `BottomDrawerHost`. Flush corner-pinned hybrid, `36px` height, `10×10` outward scoops, active tab continuous with the page below on a recessed strip, `PaneTabMenu` on right-click, collapse button. |
 | `IndexTabsHost` | `primitives/tabs/IndexTabsHost.tsx` | `tabs: IndexTab[]`, `groups: IndexTabGroup[]`, `search: IndexSearchConfig`, `useIndexSubpage`, `useIndexHeaderSearch`, `useLeaveGuard` | Settings Hub & multi-section modal navigator with live search and subpage stack. |
 | `VerticalTabList` | `primitives/tabs/VerticalTabList.tsx` *(re-exported from `primitives`)* | `items: VerticalTabItem[]`, `variant?: 'list' \| 'index'`, `activeLine?` | Vertical grouped tab rail with soft-spring sliding accent line. |
 | `Tabs` | `primitives/tabs/Tabs.tsx` | `ariaLabel`, `tabs: TabItem<T>[]`, `value`, `size?: 'regular' \| 'compact'` (`'regular'`; legacy `variant="compact"` supported), `onChange` | Unified hairline-underlined tab switcher in two sizes (`36px` / `28px`) with `VerticalTabList`-matched hover/active tint and soft-spring horizontal accent line. |
