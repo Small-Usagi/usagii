@@ -138,7 +138,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-auto-model-row > :last-child:not(:first-child),
   .ura-auto-prompt-panel .ura-auto-stage {
     transition: none;
   }

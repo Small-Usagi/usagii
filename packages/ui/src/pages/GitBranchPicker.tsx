@@ -51,7 +51,8 @@ export function GitBranchPicker(props: GitBranchPickerProps): JSX.Element {
   );
   const row = (branch: string) => (
     <CommandItem
-      id={branch}
+      id={`branch:${branch}`}
+      value={branch}
       checked={branch === props.current}
       onSelect={() => props.onCheckout(branch)}
     >
@@ -85,22 +86,25 @@ export function GitBranchPicker(props: GitBranchPickerProps): JSX.Element {
       <Show when={elsewhere().length > 0}>
         <CommandGroup heading={t('git.branch.elsewhere')}>
           <For each={elsewhere()}>
-            {(tree, index) => (
-              <CommandItem
-                id={`worktree-${index()}`}
-                value={tree.branch ?? folderOf(tree.path)}
-                keywords={[tree.path]}
-                onSelect={() => props.onOpenWorktree(tree.path)}
-              >
-                <GitWorktree
-                  class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                  aria-hidden="true"
-                />
-                <span class="flex-1 min-w-0 truncate" title={tree.path}>
-                  {tree.branch ?? folderOf(tree.path)}
-                </span>
-              </CommandItem>
-            )}
+            {(tree) => {
+              const label = () => tree.branch || folderOf(tree.path);
+              return (
+                <CommandItem
+                  id={`worktree:${tree.path}`}
+                  value={label()}
+                  keywords={[tree.path]}
+                  onSelect={() => props.onOpenWorktree(tree.path)}
+                >
+                  <GitWorktree
+                    class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span class="flex-1 min-w-0 truncate" title={tree.path}>
+                    {label()}
+                  </span>
+                </CommandItem>
+              );
+            }}
           </For>
         </CommandGroup>
       </Show>
@@ -118,7 +122,11 @@ function NewBranch(props: { readonly onCreate: (branch: string) => void }): JSX.
   const [naming, setNaming] = createSignal(false);
   const [name, setName] = createSignal('');
   const create = () => {
-    if (name().trim()) props.onCreate(name().trim());
+    const trimmed = name().trim();
+    if (!trimmed) return;
+    setNaming(false);
+    setName('');
+    props.onCreate(trimmed);
   };
   return (
     <Show

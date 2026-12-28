@@ -97,9 +97,13 @@ function SurfaceError(props: ErrorViewProps): JSX.Element {
           </>
         }
       />
-      <Collapse id={detailsId} open={details()} class="ura-crash-details">
-        <code>{props.message}</code>
-      </Collapse>
+      <Show when={props.message}>
+        {(message) => (
+          <Collapse id={detailsId} open={details()} class="ura-crash-details">
+            <code>{message()}</code>
+          </Collapse>
+        )}
+      </Show>
     </div>
   );
 }

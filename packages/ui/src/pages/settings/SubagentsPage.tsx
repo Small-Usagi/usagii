@@ -643,7 +643,7 @@ function RoleEditor(props: {
             }
             resetLabel={t('subagentsPage.model.same')}
           />
-          <Collapse open={backups().length > 0} fade class="ura-model-list">
+          <Collapse open={backups().length > 0} fade class="ura-pick-model-list">
             <ReorderList<string>
               items={backupRows().map((row) => row.key)}
               getId={(key) => key}

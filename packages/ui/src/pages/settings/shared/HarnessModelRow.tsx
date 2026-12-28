@@ -43,6 +43,7 @@ export function HarnessModelRow(props: HarnessModelRowProps): JSX.Element {
             ariaLabel={props.resetLabel ?? ''}
             title={props.resetLabel}
             size="sm"
+            disabled={props.disabled}
             icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
             onClick={() => props.onReset?.()}
           />
