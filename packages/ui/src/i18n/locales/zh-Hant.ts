@@ -1050,6 +1050,8 @@ export const ZH_HANT_CATALOG = {
   'preview.device.touch': '模擬觸控螢幕',
   'preview.device.width': '檢視區寬度',
   'preview.device.height': '檢視區高度',
+  'preview.device.dragWidth': '拖曳以變更頁面寬度',
+  'preview.device.dragHeight': '拖曳以變更頁面高度',
   'preview.device.scale': '配合窗格的縮放比例',
   'preview.device.applyFailed': '無法套用裝置模擬。請重新選擇預設。',
   'preview.device.fit': '配合',

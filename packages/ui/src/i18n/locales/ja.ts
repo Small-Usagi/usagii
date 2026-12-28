@@ -1090,6 +1090,8 @@ export const JA_CATALOG = {
   'preview.device.touch': 'タッチスクリーンをエミュレート',
   'preview.device.width': 'ビューポートの幅',
   'preview.device.height': 'ビューポートの高さ',
+  'preview.device.dragWidth': 'ドラッグしてページの幅を変更',
+  'preview.device.dragHeight': 'ドラッグしてページの高さを変更',
   'preview.device.scale': 'ペインに合わせる倍率',
   'preview.device.applyFailed':
     'デバイスエミュレーションを適用できませんでした。プリセットを選び直してください。',

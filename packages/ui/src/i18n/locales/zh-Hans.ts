@@ -1049,6 +1049,8 @@ export const ZH_HANS_CATALOG = {
   'preview.device.touch': '模拟触摸屏',
   'preview.device.width': '视口宽度',
   'preview.device.height': '视口高度',
+  'preview.device.dragWidth': '拖动以更改页面宽度',
+  'preview.device.dragHeight': '拖动以更改页面高度',
   'preview.device.scale': '适应窗格的缩放比例',
   'preview.device.applyFailed': '无法应用设备模拟。请重新选择预设。',
   'preview.device.fit': '适应',
