@@ -49,7 +49,11 @@ export function buildTier1MenuMountExpression(input: {
     const a = cfg.anchor;
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(\`
-      :host { all: initial; color-scheme: \${t.colorScheme}; }
+      /* Important rules in a shadow tree beat the page's, so its CSS cannot hide or restyle the menu. */
+      :host {
+        all: initial !important; position: fixed !important; inset: 0 !important; display: block !important;
+        pointer-events: none !important; z-index: 2147483647 !important; color-scheme: \${t.colorScheme} !important;
+      }
       .ura-menu {
         box-sizing: border-box;
         position: fixed;
@@ -153,6 +157,7 @@ export function buildTier1MenuMountExpression(input: {
       }
 
       btn.addEventListener('click', (ev) => {
+        if (!ev.isTrusted) return;
         ev.preventDefault();
         ev.stopPropagation();
         if (btn.disabled) return;
@@ -183,19 +188,23 @@ export function buildTier1MenuMountExpression(input: {
       if (target) target.focus();
     };
 
+    // The page can dispatch events of its own on window: only real input may drive the menu.
     const onPointerDown = (ev) => {
+      if (!ev.isTrusted) return;
       const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
       if (path.includes(menu)) return;
       closeLocal();
       emit({ kind: 'dismiss', reason: 'outside_pointer', restoreFocus: false });
     };
 
-    const onBlur = () => {
+    const onBlur = (ev) => {
+      if (!ev.isTrusted) return;
       closeLocal();
       emit({ kind: 'dismiss', reason: 'blur', restoreFocus: false });
     };
 
     const onKeyDown = (ev) => {
+      if (!ev.isTrusted) return;
       const key = ev.key;
       if (key === 'Escape') {
         ev.preventDefault();

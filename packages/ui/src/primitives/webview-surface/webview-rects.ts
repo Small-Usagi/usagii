@@ -87,8 +87,24 @@ export function getActiveWebViewRect(surfaceId: string): WebViewSurfaceRect | nu
   return activeRects.get(surfaceId) ?? null;
 }
 
+const measures = new Map<string, () => void>();
+
+/** Registers how to re-measure one surface. Returns its unregister function. */
+export function registerActiveWebViewMeasure(surfaceId: string, measure: () => void): () => void {
+  measures.set(surfaceId, measure);
+  return () => {
+    if (measures.get(surfaceId) === measure) measures.delete(surfaceId);
+  };
+}
+
+/** Re-measures every mounted surface: a slot that only moved fires no resize, so its rect can be old. */
+export function refreshActiveWebViewRects(): void {
+  for (const measure of [...measures.values()]) measure();
+}
+
 /** Clears all registered rects (intended for unit test isolation). */
 export function resetActiveWebViewRects(): void {
+  measures.clear();
   if (activeRects.size === 0) return;
   activeRects.clear();
   bumpRectsVersion();
@@ -99,6 +115,7 @@ export function resetActiveWebViewRects(): void {
  * @invariants
  * - Domain-free reactive registry tracking every currently visible `<WebView2Surface />` CSS `DOMRect` (at most 2 right panes + detached).
  * - Empty or hidden rects are removed immediately so Tier 2 overlay routing only avoids live native HWNDs.
+ * - `refresh()` re-measures every mounted surface; call it from an event handler before routing a menu.
  * - Uses `EXTERNAL_STORE_SIGNAL` for Solid 2.0 compliance; zero `features/*`, `adapters/*`, or domain schema imports.
  * @consumers `<WebView2Surface />`, `resolveBrowserMenuTier`, `<BrowserOverflowMenu />`, future browser dropdowns
  */
@@ -107,5 +124,7 @@ export const ActiveWebViewRects = {
   remove: removeActiveWebViewRect,
   get: getActiveWebViewRect,
   getAll: getActiveWebViewRects,
+  registerMeasure: registerActiveWebViewMeasure,
+  refresh: refreshActiveWebViewRects,
   reset: resetActiveWebViewRects,
 } as const;

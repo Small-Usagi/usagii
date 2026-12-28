@@ -149,16 +149,16 @@
   "packages/ui/src/primitives/motion/animate.ts": 506,
   "packages/ui/src/primitives/motion/presence.ts": 1699,
   "packages/ui/src/primitives/overlay/OverlayBoundsRegistry.ts": 591,
-  "packages/ui/src/primitives/overlay/PopoverPortal.tsx": 718,
+  "packages/ui/src/primitives/overlay/PopoverPortal.tsx": 697,
   "packages/ui/src/primitives/shared.tsx": 898,
   "packages/ui/src/primitives/split-pane/PaneContainer.tsx": 580,
   "packages/ui/src/primitives/tabs/IndexTabsHost.tsx": 649,
   "packages/ui/src/primitives/tabs/PaneTabBar.tsx": 539,
-  "packages/ui/src/primitives/webview-surface/WebView2Surface.tsx": 584,
+  "packages/ui/src/primitives/webview-surface/WebView2Surface.tsx": 541,
   "packages/ui/src/styles/chat-transcript.css": 1555,
   "packages/ui/src/styles/command-palette.css": 530,
   "packages/ui/src/styles/composer-controls.css": 1433,
-  "packages/ui/src/styles/controls.css": 803,
+  "packages/ui/src/styles/controls.css": 771,
   "packages/ui/src/styles/effort-slider.css": 511,
   "packages/ui/src/styles/genui-blocks.css": 925,
   "packages/ui/src/styles/genui-cards.css": 1177,
@@ -187,5 +187,5 @@
   "src-tauri/src/preview_events.rs": 729,
   "src-tauri/src/preview_tabs.rs": 834,
   "src-tauri/src/supervisor.rs": 917,
-  "src-tauri/src/webview2_bridge.rs": 980
+  "src-tauri/src/webview2_bridge.rs": 902
 }

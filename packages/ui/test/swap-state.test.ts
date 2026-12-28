@@ -174,4 +174,25 @@ describe('SwapStateMachine', () => {
     expect(events.at(-2)).toBe('canvas:hide');
     expect(events.at(-1)).toBe('canvas:clear');
   });
+
+  test('restart captures and hides the view that took the place of the parked one', () => {
+    const { machine, events, flushOneRaf } = createHarness();
+    machine.restart();
+    expect(events).toEqual([]);
+
+    machine.addParkReason('modal');
+    machine.onCaptureReady(1);
+    while (flushOneRaf()) {}
+    expect(machine.state.kind).toBe('parked');
+    events.length = 0;
+
+    machine.restart();
+    expect(events).toEqual(['canvas:hide', 'lendKeys', 'capture:2']);
+    machine.onCaptureReady(1);
+    expect(machine.state.kind).toBe('asked');
+    machine.onCaptureFailed(2);
+    expect(events.at(-1)).toBe('native:hide:2');
+    machine.removeParkReason('modal');
+    expect(events.at(-1)).toBe('native:show:3');
+  });
 });

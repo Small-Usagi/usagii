@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
+import { createSyncedSignal } from '../src/lib/sync-signal';
 import {
   registerOverlayBounds,
   resetOverlayBoundsRegistry,
@@ -148,6 +149,57 @@ describe('WebView2Surface (SwapStateMachine + ActiveWebViewRects)', () => {
           calls.some((c) => c.cmd === 'webview2_bridge_set_visible' && c.args.visible === true),
         ).toBe(true);
       });
+      unmount();
+    } finally {
+      if (prevTauri === undefined) Reflect.deleteProperty(win, '__TAURI_INTERNALS__');
+      else win.__TAURI_INTERNALS__ = prevTauri;
+    }
+  });
+
+  test('a tab switch while parked hides the new tab too, and restores that one', async () => {
+    const win = window as unknown as Record<string, unknown>;
+    const prevTauri = win.__TAURI_INTERNALS__;
+    const visible: Array<[unknown, unknown, number]> = [];
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
+        if (cmd === 'webview2_bridge_capture_frame') return new ArrayBuffer(0);
+        if (cmd === 'webview2_bridge_set_visible') {
+          visible.push([args.targetLabel, args.visible, Number(args.generation)]);
+        }
+        return true;
+      },
+    };
+    try {
+      const [target, setTarget] = createSyncedSignal('preview-0');
+      const swaps: boolean[] = [];
+      const { container, unmount } = render(() => (
+        <WebView2Surface
+          surfaceId="pane-tabs"
+          targetLabel={target()}
+          active
+          onSwapActiveChange={(swapped) => swaps.push(swapped)}
+        />
+      ));
+      flush();
+      const release = registerOverlayBounds({ id: 'modal-1', kind: 'modal', element: null });
+      flush();
+      await waitFor(() => expect(visible.at(-1)?.slice(0, 2)).toEqual(['preview-0', false]));
+
+      setTarget('preview-1');
+      flush();
+      await waitFor(() => expect(visible.at(-1)?.slice(0, 2)).toEqual(['preview-1', false]));
+
+      release();
+      flush();
+      // Layers below the native view stay hidden until it is drawn again.
+      expect(container.querySelector('[data-webview2-mode="restoring"]')).not.toBeNull();
+      expect(swaps.at(-1)).toBe(true);
+      await waitFor(() => expect(visible.at(-1)?.slice(0, 2)).toEqual(['preview-1', true]));
+      await waitFor(() => expect(swaps.at(-1)).toBe(false));
+
+      const generations = visible.map(([, , generation]) => generation);
+      expect(generations).toEqual([...generations].sort((a, b) => a - b));
+      expect(generations[0]).toBeGreaterThan(1_000_000);
       unmount();
     } finally {
       if (prevTauri === undefined) Reflect.deleteProperty(win, '__TAURI_INTERNALS__');

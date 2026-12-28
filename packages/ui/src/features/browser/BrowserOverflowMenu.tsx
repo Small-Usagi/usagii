@@ -330,7 +330,8 @@ export function BrowserOverflowMenu(props: {
         aria-expanded={ctrl.isOpen() ? 'true' : 'false'}
         aria-controls={ctrl.isSolidMenuOpen() ? menuId : undefined}
         variant="toolbar-menu-trigger"
-        onClick={() => (ctrl.isOpen() ? ctrl.closeMenu(false) : ctrl.openMenu('none'))}
+        onPointerDown={ctrl.pressTrigger}
+        onClick={ctrl.clickTrigger}
         onKeyDown={handleTriggerKeyDown}
       >
         <Ellipsis aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
@@ -338,6 +339,8 @@ export function BrowserOverflowMenu(props: {
       <PositionedMenuPortal
         open={ctrl.isSolidMenuOpen()}
         rect={ctrl.solidRect()}
+        anchorEl={() => triggerEl}
+        maxHeightPx={ctrl.solidMaxHeight()}
         id={menuId}
         ariaLabel={props.labels.menu}
         panelRef={(el) => setMenuEl(el)}

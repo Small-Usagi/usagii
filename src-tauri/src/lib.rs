@@ -224,8 +224,6 @@ pub fn run() {
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_background_color,
-            webview2_bridge::webview2_bridge_dispatch_wheel,
-            webview2_bridge::webview2_bridge_dispatch_click,
             detached_pane::pane_detach_spawn,
             detached_pane::pane_detach_get_payload,
             detached_pane::pane_reattach_request,

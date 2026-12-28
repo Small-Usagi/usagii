@@ -148,23 +148,45 @@ impl WebView2BridgeState {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         guard.get(surface_id).is_some_and(|entry| {
-            entry.target_label == target_label && entry.generation <= generation
+            entry.hidden_native
+                && entry.target_label == target_label
+                && entry.generation <= generation
         })
     }
 
-    /// Clears a parked swap entry if `generation` is current or newer.
-    pub fn finish_restore(&self, surface_id: &str, generation: u64) -> bool {
+    /// Returns `true` when a newer request for `surface_id` has already been accepted.
+    #[cfg(any(target_os = "windows", test))]
+    pub fn is_stale_generation(&self, surface_id: &str, generation: u64) -> bool {
+        let guard = self
+            .swapped_surfaces
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(surface_id)
+            .is_some_and(|entry| generation < entry.generation)
+    }
+
+    /// Marks `surface_id` as shown if `generation` is current or newer. The generation is kept, so an
+    /// older hide that reaches the host late cannot park the view again.
+    pub fn finish_restore(&self, surface_id: &str, target_label: &str, generation: u64) -> bool {
         let mut guard = self
             .swapped_surfaces
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let Some(entry) = guard.get(surface_id) else {
-            return false;
-        };
-        if generation < entry.generation {
+        if guard
+            .get(surface_id)
+            .is_some_and(|entry| generation < entry.generation)
+        {
             return false;
         }
-        guard.remove(surface_id);
+        guard.insert(
+            surface_id.to_string(),
+            ActiveSurfaceSwap {
+                target_label: target_label.to_string(),
+                generation,
+                hidden_native: false,
+            },
+        );
         true
     }
 
@@ -175,15 +197,14 @@ impl WebView2BridgeState {
                 .swapped_surfaces
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            let keys: Vec<String> = guard
-                .iter()
-                .filter_map(|(k, v)| (v.target_label == target_label).then(|| k.clone()))
-                .collect();
-            let had_any = !keys.is_empty();
-            for key in keys {
-                guard.remove(&key);
+            let mut was_hidden = false;
+            for entry in guard
+                .values_mut()
+                .filter(|entry| entry.target_label == target_label)
+            {
+                was_hidden |= std::mem::replace(&mut entry.hidden_native, false);
             }
-            had_any
+            was_hidden
         };
         #[cfg(target_os = "windows")]
         {
@@ -210,9 +231,14 @@ impl WebView2BridgeState {
                 .swapped_surfaces
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
+            // Entries stay as shown, so a hide sent before this point is still refused as stale.
             guard
-                .drain()
-                .filter_map(|(_, entry)| entry.hidden_native.then_some(entry.target_label))
+                .values_mut()
+                .filter(|entry| entry.hidden_native)
+                .map(|entry| {
+                    entry.hidden_native = false;
+                    entry.target_label.clone()
+                })
                 .collect()
         };
         #[cfg(target_os = "windows")]
@@ -252,9 +278,6 @@ fn require_main_preview_target(
 mod win32_native {
     use std::ffi::c_void;
 
-    pub const SWP_NOZORDER: u32 = 0x0004;
-    pub const SWP_NOACTIVATE: u32 = 0x0010;
-    pub const SWP_NOCOPYBITS: u32 = 0x0100;
     pub const RGN_OR: i32 = 2;
     pub const RGN_DIFF: i32 = 4;
 
@@ -269,15 +292,6 @@ mod win32_native {
 
     #[link(name = "user32")]
     unsafe extern "system" {
-        pub fn SetWindowPos(
-            hwnd: *mut c_void,
-            hwnd_insert_after: *mut c_void,
-            x: i32,
-            y: i32,
-            cx: i32,
-            cy: i32,
-            flags: u32,
-        ) -> i32;
         pub fn GetClientRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
         pub fn GetDpiForWindow(hwnd: *mut c_void) -> u32;
         pub fn SetWindowRgn(hwnd: *mut c_void, hrgn: *mut c_void, redraw: i32) -> i32;
@@ -405,7 +419,32 @@ pub fn apply_default_background_color(
     Ok(())
 }
 
+/// Physical width and height.
+#[cfg(any(target_os = "windows", test))]
+type PhysicalSize = (i32, i32);
+
+/// Window shapes to apply around a resize from `old` to `new`, as (before the move, after it).
+///
+/// The shape only rounds the wrapper's corners and the page's backing shows wherever it falls short, so it is
+/// never larger than the view: that would square off a corner.
+#[cfg(any(target_os = "windows", test))]
+fn region_sizes_around_resize(
+    old: Option<PhysicalSize>,
+    new: PhysicalSize,
+) -> (Option<PhysicalSize>, Option<PhysicalSize>) {
+    let Some(old) = old else {
+        return (None, Some(new));
+    };
+    let shared = (old.0.min(new.0), old.1.min(new.1));
+    (
+        (shared != old).then_some(shared),
+        (shared != new || new == old).then_some(new),
+    )
+}
+
 /// Moves `webview` to physical `(x, y, w, h)` and updates its bottom-corner card rounding.
+///
+/// The view can be attached straight to the main window, which is then neither moved nor clipped.
 #[cfg(target_os = "windows")]
 pub fn move_webview_with_region(
     app: &tauri::AppHandle,
@@ -413,52 +452,62 @@ pub fn move_webview_with_region(
     bounds: (i32, i32, i32, i32),
     corner_radii: (f64, f64),
 ) -> Result<(), String> {
-    use std::ffi::c_void;
     use tauri::Manager;
 
-    let (x, y, w, h) = (bounds.0, bounds.1, bounds.2.max(1), bounds.3.max(1));
-    let scale = app
+    let main_window = app
         .get_window("main")
-        .and_then(|win| win.scale_factor().ok())
-        .unwrap_or(1.0);
+        .ok_or_else(|| "main window unavailable".to_string())?;
+    let scale = main_window.scale_factor().unwrap_or(1.0);
+    let main_hwnd_raw = main_window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let (x, y, w, h) = (bounds.0, bounds.1, bounds.2.max(1), bounds.3.max(1));
     webview
         .with_webview(move |platform| {
             // SAFETY: UI STA thread inside `with_webview`.
             unsafe {
                 let controller = platform.controller();
+                let main_hwnd = main_hwnd_raw as *mut std::ffi::c_void;
                 let mut hwnd = std::mem::zeroed();
-                if controller.ParentWindow(&mut hwnd).is_err() || hwnd.0.is_null() {
-                    return;
-                }
-                let child_hwnd = hwnd.0 as *mut c_void;
+                let child_hwnd = if controller.ParentWindow(&mut hwnd).is_ok() {
+                    hwnd.0
+                } else {
+                    std::ptr::null_mut()
+                };
                 let dpi = win32_native::GetDpiForWindow(child_hwnd);
                 let eff_scale = if dpi >= 96 { dpi as f64 / 96.0 } else { scale };
-                let _ = win32_native::SetWindowPos(
-                    child_hwnd,
-                    std::ptr::null_mut(),
+                let round = |size: PhysicalSize, redraw: bool| {
+                    // The view can be attached straight to the main window, which is never clipped.
+                    if child_hwnd != main_hwnd {
+                        win32_native::apply_bottom_corner_region(
+                            child_hwnd,
+                            size.0,
+                            size.1,
+                            eff_scale,
+                            corner_radii,
+                            redraw,
+                        );
+                    }
+                };
+                let mut client = win32_native::WinRect::default();
+                let old = (win32_native::GetClientRect(child_hwnd, &mut client) != 0)
+                    .then_some((client.right - client.left, client.bottom - client.top));
+                let (before, after) = region_sizes_around_resize(old, (w, h));
+                if let Some(size) = before {
+                    round(size, false);
+                }
+                if let Err(err) = crate::preview_com::apply_controller_bounds_direct(
+                    &controller,
+                    main_hwnd,
                     x,
                     y,
                     w,
                     h,
-                    win32_native::SWP_NOZORDER
-                        | win32_native::SWP_NOACTIVATE
-                        | win32_native::SWP_NOCOPYBITS,
-                );
-                let _ = controller.SetBounds(windows::Win32::Foundation::RECT {
-                    left: 0,
-                    top: 0,
-                    right: w,
-                    bottom: h,
-                });
-                win32_native::apply_bottom_corner_region(
-                    child_hwnd,
-                    w,
-                    h,
-                    eff_scale,
-                    corner_radii,
-                    true,
-                );
-                let _ = controller.NotifyParentWindowPositionChanged();
+                ) {
+                    eprintln!("usagii: preview bounds ({x}, {y}, {w}x{h}): {err}");
+                    return;
+                }
+                if let Some(size) = after {
+                    round(size, old == Some((w, h)));
+                }
             }
         })
         .map_err(|_| "operation_failed".to_string())
@@ -616,45 +665,6 @@ fn restore_webview_fire_and_forget(webview: &tauri::Webview) -> Result<(), Strin
         .map_err(|_| "operation_failed".to_string())
 }
 
-#[cfg(target_os = "windows")]
-fn call_cdp_batch_fire_and_forget(
-    webview: &tauri::Webview,
-    calls: Vec<(&'static str, String)>,
-) -> Result<(), String> {
-    use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, CoTaskMemPWSTR};
-
-    webview
-        .with_webview(move |platform| {
-            // SAFETY: UI STA thread inside `with_webview`.
-            unsafe {
-                if let Ok(core) = platform.controller().CoreWebView2() {
-                    for (method, params) in calls {
-                        let method_w = CoTaskMemPWSTR::from(method);
-                        let params_w = CoTaskMemPWSTR::from(params.as_str());
-                        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-                            |_hr, _json| Ok(()),
-                        ));
-                        let _ = core.CallDevToolsProtocolMethod(
-                            *method_w.as_ref().as_pcwstr(),
-                            *params_w.as_ref().as_pcwstr(),
-                            &handler,
-                        );
-                    }
-                }
-            }
-        })
-        .map_err(|_| "operation_failed".to_string())
-}
-
-#[cfg(target_os = "windows")]
-fn call_cdp_fire_and_forget(
-    webview: &tauri::Webview,
-    method: &'static str,
-    params_json: &str,
-) -> Result<(), String> {
-    call_cdp_batch_fire_and_forget(webview, vec![(method, params_json.to_string())])
-}
-
 /// Syncs active `--ura-bg-canvas` RGB to `ICoreWebView2Controller2::SetDefaultBackgroundColor`.
 #[tauri::command]
 pub async fn webview2_bridge_set_background_color(
@@ -716,7 +726,7 @@ pub async fn webview2_bridge_capture_frame(
         use webview2_com::CapturePreviewCompletedHandler;
         use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
         use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
-        use windows::Win32::System::Com::{IStream, STREAM_SEEK_SET};
+        use windows::Win32::System::Com::IStream;
 
         let child = app
             .get_webview(&target_label)
@@ -836,6 +846,7 @@ pub async fn webview2_bridge_set_visible(
 
         let swap_app = app.clone();
         let swap_surface = surface_id.clone();
+        let hide_target = target_label.clone();
         let (tx, rx) = tokio::sync::oneshot::channel::<Result<bool, String>>();
         let dispatch_res = child.with_webview(move |platform| {
             // SAFETY: UI STA thread inside `with_webview`.
@@ -844,13 +855,17 @@ pub async fn webview2_bridge_set_visible(
                 if !visible && !state.is_surface_hidden(&swap_surface, &target_label, generation) {
                     return Ok(false);
                 }
+                if visible && state.is_stale_generation(&swap_surface, generation) {
+                    return Ok(false);
+                }
                 unsafe {
                     let controller = platform.controller();
                     controller
                         .SetIsVisible(visible)
                         .map_err(|_| "set_visible_failed".to_string())?;
                     if visible {
-                        let completed = state.finish_restore(&swap_surface, generation);
+                        let completed =
+                            state.finish_restore(&swap_surface, &target_label, generation);
                         let _ = controller.NotifyParentWindowPositionChanged();
                         return Ok(completed);
                     }
@@ -862,7 +877,7 @@ pub async fn webview2_bridge_set_visible(
 
         if dispatch_res.is_err() {
             if !visible {
-                let _ = state.finish_restore(&surface_id, generation);
+                let _ = state.finish_restore(&surface_id, &hide_target, generation);
             }
             return Err("operation_failed".to_string());
         }
@@ -871,111 +886,18 @@ pub async fn webview2_bridge_set_visible(
             Ok(Ok(Ok(applied))) => Ok(applied),
             Ok(Ok(Err(e))) => {
                 if !visible {
-                    let _ = state.finish_restore(&surface_id, generation);
+                    let _ = state.finish_restore(&surface_id, &hide_target, generation);
                 }
                 Err(e)
             }
             Ok(Err(_)) | Err(_) => {
                 if !visible {
-                    let _ = state.finish_restore(&surface_id, generation);
+                    let _ = state.finish_restore(&surface_id, &hide_target, generation);
                 }
                 Err("set_visible_timed_out".to_string())
             }
         }
     }
-}
-
-/// Forwards a wheel scroll event over the swap `<canvas>` directly into Chromium via CDP `Input.dispatchMouseEvent`.
-#[tauri::command]
-pub async fn webview2_bridge_dispatch_wheel(
-    app: tauri::AppHandle,
-    webview: tauri::Webview,
-    target_label: String,
-    x: f64,
-    y: f64,
-    delta_x: f64,
-    delta_y: f64,
-) -> Result<(), String> {
-    require_main_preview_target(&webview, &target_label)?;
-    if !x.is_finite() || !y.is_finite() || !delta_x.is_finite() || !delta_y.is_finite() {
-        return Ok(());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use tauri::Manager;
-        let Some(child) = app.get_webview(&target_label) else {
-            return Ok(());
-        };
-        let params = serde_json::json!({
-            "type": "mouseWheel",
-            "x": x.max(0.0),
-            "y": y.max(0.0),
-            "deltaX": delta_x,
-            "deltaY": delta_y,
-        })
-        .to_string();
-        let _ = call_cdp_fire_and_forget(&child, "Input.dispatchMouseEvent", &params);
-    }
-    #[cfg(not(target_os = "windows"))]
-    let _ = (app, x, y, delta_x, delta_y);
-    Ok(())
-}
-
-/// Forwards a primary mouse click on the swap `<canvas>` directly into Chromium via CDP `Input.dispatchMouseEvent`.
-#[tauri::command]
-pub async fn webview2_bridge_dispatch_click(
-    app: tauri::AppHandle,
-    webview: tauri::Webview,
-    target_label: String,
-    x: f64,
-    y: f64,
-) -> Result<(), String> {
-    require_main_preview_target(&webview, &target_label)?;
-    if !x.is_finite() || !y.is_finite() {
-        return Ok(());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use tauri::Manager;
-        let Some(child) = app.get_webview(&target_label) else {
-            return Ok(());
-        };
-        let cx = x.max(0.0);
-        let cy = y.max(0.0);
-        let move_params = serde_json::json!({
-            "type": "mouseMoved",
-            "x": cx,
-            "y": cy,
-        })
-        .to_string();
-        let down_params = serde_json::json!({
-            "type": "mousePressed",
-            "x": cx,
-            "y": cy,
-            "button": "left",
-            "clickCount": 1,
-        })
-        .to_string();
-        let up_params = serde_json::json!({
-            "type": "mouseReleased",
-            "x": cx,
-            "y": cy,
-            "button": "left",
-            "clickCount": 1,
-        })
-        .to_string();
-        let _ = call_cdp_batch_fire_and_forget(
-            &child,
-            vec![
-                ("Input.dispatchMouseEvent", move_params),
-                ("Input.dispatchMouseEvent", down_params),
-                ("Input.dispatchMouseEvent", up_params),
-            ],
-        );
-    }
-    #[cfg(not(target_os = "windows"))]
-    let _ = (app, x, y);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -988,10 +910,36 @@ mod tests {
         assert!(state.mark_swapped("s1", "preview-0", 2));
         assert!(state.is_target_swapped("preview-0"));
         assert!(!state.mark_swapped("s1", "preview-0", 1));
-        assert!(!state.finish_restore("s1", 1));
+        assert!(!state.finish_restore("s1", "preview-0", 1));
         assert!(state.is_target_swapped("preview-0"));
-        assert!(state.finish_restore("s1", 2));
+        assert!(state.finish_restore("s1", "preview-0", 2));
         assert!(!state.is_target_swapped("preview-0"));
+    }
+
+    #[test]
+    fn a_hide_that_arrives_after_a_newer_restore_never_parks_the_view() {
+        let state = WebView2BridgeState::default();
+        assert!(state.finish_restore("s1", "preview-0", 2));
+        assert!(!state.mark_swapped("s1", "preview-0", 1));
+        assert!(!state.is_target_swapped("preview-0"));
+        assert!(!state.is_surface_hidden("s1", "preview-0", 1));
+        assert!(state.is_stale_generation("s1", 1));
+        assert!(state.mark_swapped("s1", "preview-0", 3));
+        assert!(state.is_surface_hidden("s1", "preview-0", 3));
+    }
+
+    #[test]
+    fn the_corner_shape_is_never_larger_than_the_view() {
+        let around = |old| region_sizes_around_resize(old, (800, 700));
+        assert_eq!(around(Some((500, 700))), (None, Some((800, 700))));
+        assert_eq!(around(Some((900, 700))), (Some((800, 700)), None));
+        assert_eq!(
+            around(Some((900, 600))),
+            (Some((800, 600)), Some((800, 700)))
+        );
+        // Same size: the corner radii may still have changed.
+        assert_eq!(around(Some((800, 700))), (None, Some((800, 700))));
+        assert_eq!(around(None), (None, Some((800, 700))));
     }
 
     #[test]

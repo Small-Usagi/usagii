@@ -29,6 +29,11 @@ export interface SwapHostAdapter {
   readonly clearCanvas: () => void;
   /** Optional state change observer. */
   readonly onStateChange?: (state: SwapState) => void;
+  /**
+   * Generation this machine counts from (default `0`). The host rejects older generations per surface, so a
+   * machine that may reuse a surface id must start above every generation an earlier one sent.
+   */
+  readonly firstGeneration?: number;
   /** Injectable clock (defaults to `Date.now`). */
   readonly now?: () => number;
   /** Injectable rAF scheduler (defaults to global `requestAnimationFrame`). */
@@ -57,7 +62,7 @@ export interface SwapHostAdapter {
  */
 export class SwapStateMachine {
   private currentState: SwapState = { kind: 'idle' };
-  private gen = 0;
+  private gen: number;
   private readonly parkReasons = new Set<string>();
   private captureTimer: ReturnType<typeof setTimeout> | undefined;
   private rafHandle: number | undefined;
@@ -71,6 +76,7 @@ export class SwapStateMachine {
   private readonly clearTimer: (id: ReturnType<typeof setTimeout>) => void;
 
   constructor(private readonly host: SwapHostAdapter) {
+    this.gen = host.firstGeneration ?? 0;
     this.now = host.now ?? (() => Date.now());
     this.scheduleRaf =
       host.scheduleRaf ??
@@ -132,7 +138,22 @@ export class SwapStateMachine {
     // N -> N+1: already Asked, Drawing, or Parked — never issue a duplicate CapturePreview.
     if (prevCount > 0) return;
 
-    // 0 -> 1: start a fresh generation.
+    this.beginCapture();
+  }
+
+  /**
+   * Captures and hides again under the reasons already held, after another native view took this surface's
+   * place (a tab switch under an open modal). The view hidden before is no longer this machine's to restore.
+   */
+  restart(): void {
+    if (this.disposed || this.parkReasons.size === 0) return;
+    this.nativeHidden = false;
+    this.host.setCanvasVisible(false);
+    this.beginCapture();
+  }
+
+  /** Starts a fresh generation and asks for its one capture. */
+  private beginCapture(): void {
     this.clearPendingAsync();
     this.gen += 1;
     const myGen = this.gen;

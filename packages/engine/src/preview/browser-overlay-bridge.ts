@@ -1,4 +1,4 @@
-import type { BrowserMenuEvent, BrowserPageState } from '@usagii/shared';
+import type { BrowserControlMode, BrowserMenuEvent, BrowserPageState } from '@usagii/shared';
 import {
   BrowserMenuOverlayController,
   type OpenBrowserMenuInput,
@@ -7,7 +7,7 @@ import {
 import type { BrowserCdp } from './isolated-world';
 
 export interface BrowserOverlayBridgePorts {
-  readonly hasTab: (tabId: string) => boolean;
+  readonly controlMode: (tabId: string) => BrowserControlMode;
   readonly isDeviceEmulated: (tabId: string) => boolean;
   readonly connect: (tabId: string) => Promise<BrowserCdp>;
   readonly onMenuEvent: (event: BrowserMenuEvent) => void;
@@ -22,6 +22,9 @@ interface PageProbeResult {
   readonly isHtml?: boolean;
   readonly zoom?: number;
 }
+
+const isAgentHeld = (mode: BrowserControlMode): boolean =>
+  mode === 'agent' || mode === 'credential_fill';
 
 const PAGE_PROBE_EXPRESSION = `(() => {
   const href = String(location.href || '');
@@ -54,6 +57,7 @@ export class BrowserOverlayBridge {
   constructor(private readonly ports: BrowserOverlayBridgePorts) {
     this.menu = new BrowserMenuOverlayController({
       connect: (tabId) => this.ports.connect(tabId),
+      isAgentHeld: (tabId) => isAgentHeld(this.ports.controlMode(tabId)),
       onEvent: (event) => this.ports.onMenuEvent(event),
     });
   }
@@ -72,6 +76,10 @@ export class BrowserOverlayBridge {
 
   onBinding(tabId: string, payload: unknown): boolean {
     return this.menu.onBinding(tabId, payload);
+  }
+
+  onAgentControl(tabId: string, mode: BrowserControlMode): void {
+    if (isAgentHeld(mode)) this.menu.onAgentHeld(tabId);
   }
 
   onNavigated(tabId: string): void {
@@ -110,7 +118,8 @@ export class BrowserOverlayBridge {
   /** Probes live page eligibility for Tier 1 routing (`cdpReady`, `isHtmlDocument`, `isDeviceEmulated`, `pageZoom`). */
   async probePageState(tabId: string): Promise<BrowserPageState> {
     const isDeviceEmulated = this.ports.isDeviceEmulated(tabId);
-    if (!this.ports.hasTab(tabId)) {
+    // While an agent holds the tab, menus stay out of the page (see `BrowserMenuOverlayController`).
+    if (isAgentHeld(this.ports.controlMode(tabId))) {
       return {
         tabId,
         cdpReady: false,

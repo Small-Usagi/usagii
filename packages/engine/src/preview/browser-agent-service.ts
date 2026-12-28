@@ -290,7 +290,7 @@ export class BrowserAgentService {
         this.push('browser.annotation.created', { tabId, annotation }),
     });
     this.overlays = new BrowserOverlayBridge({
-      hasTab: (tabId) => this.tabs.has(tabId),
+      controlMode: (tabId) => this.leases.get(tabId)?.mode ?? 'idle',
       isDeviceEmulated: (tabId) => Boolean(this.tabs.get(tabId)?.viewport),
       connect: async (tabId) => {
         const tab = this.tabs.get(tabId);
@@ -610,7 +610,9 @@ export class BrowserAgentService {
         callCdp: <R>(method: string, params?: Record<string, unknown>): Promise<R> =>
           gate(() => host.callCdp<R>(method, params)),
       };
-      return fn({ tab, host, world, cdp, gate });
+      const result = await fn({ tab, host, world, cdp, gate });
+      if (kind !== 'observe') this.overlays.notifyMutated(tab.opened.tabId);
+      return result;
     });
   }
 
@@ -1276,12 +1278,9 @@ export class BrowserAgentService {
       this.leases.takeOver(tabId, 'user_input');
       return;
     }
-    if (method === 'Runtime.bindingCalled' && params.name === this.annotations.bindingName) {
-      this.annotations.onBinding(tabId, params.payload);
-      return;
-    }
-    if (method === 'Runtime.bindingCalled' && params.name === this.overlays.bindingName) {
-      this.overlays.onBinding(tabId, params.payload);
+    if (method === 'Runtime.bindingCalled') {
+      const tools = [this.annotations, this.overlays];
+      tools.find((tool) => tool.bindingName === params.name)?.onBinding(tabId, params.payload);
       return;
     }
     if (method === 'Page.loadEventFired') {
@@ -1326,6 +1325,7 @@ export class BrowserAgentService {
     }
     if (tab) {
       this.annotations.onAgentControl(lease.tabId, lease.mode);
+      this.overlays.onAgentControl(lease.tabId, lease.mode);
       if (lease.mode === 'human_takeover') {
         tab.refs.invalidate();
         tab.lastSnapshot = null;

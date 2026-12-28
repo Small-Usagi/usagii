@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 import type { BrowserMenuEntry, BrowserMenuEvent, BrowserMenuTheme } from '@usagii/shared';
 import {
   BrowserMenuOverlayController,
@@ -194,5 +195,148 @@ describe('BrowserMenuOverlayController (Tier 1)', () => {
         JSON.stringify({ menuToken: 10, kind: 'select', itemId: 'devtools' }),
       ),
     ).toBe(false);
+  });
+
+  const openInput = (menuToken: number) => ({
+    tabId: 'preview-1',
+    menuToken,
+    anchor: { right: 8, top: 8, maxWidth: 200, maxHeight: 400 },
+    items: SAMPLE_ITEMS,
+    theme: SAMPLE_THEME,
+    ariaLabel: 'More options',
+  });
+  const evaluated = (calls: ReturnType<typeof createMockCdp>['calls']) =>
+    calls
+      .filter((call) => call.method === 'Runtime.evaluate')
+      .map((call) => (String(call.params?.expression).includes('showPopover') ? 'mount' : 'close'));
+
+  test('a close sent right after an open runs after it, so no menu is left in the page', async () => {
+    const { cdp, calls } = createMockCdp();
+    const controller = new BrowserMenuOverlayController({
+      connect: async () => cdp,
+      onEvent: () => undefined,
+    });
+    const opened = controller.open(openInput(1));
+    const closed = controller.close('preview-1', 1);
+    await Promise.all([opened, closed]);
+    expect(evaluated(calls)).toEqual(['mount', 'close']);
+    expect(controller.isOpen('preview-1')).toBe(false);
+  });
+
+  test('a late close for an older menu leaves the newer one open', async () => {
+    const { cdp, calls } = createMockCdp();
+    const controller = new BrowserMenuOverlayController({
+      connect: async () => cdp,
+      onEvent: () => undefined,
+    });
+    await controller.open(openInput(1));
+    await controller.open(openInput(2));
+    await controller.close('preview-1', 1);
+    expect(controller.getActiveToken('preview-1')).toBe(2);
+    expect(evaluated(calls)).toEqual(['mount', 'mount']);
+  });
+
+  test('refuses to open while an agent holds the tab and leaves the page when one takes it', async () => {
+    const { cdp, calls } = createMockCdp();
+    const events: BrowserMenuEvent[] = [];
+    let held = true;
+    const controller = new BrowserMenuOverlayController({
+      connect: async () => cdp,
+      isAgentHeld: () => held,
+      onEvent: (event) => events.push(event),
+    });
+    expect(await controller.open(openInput(1))).toEqual({ ok: false, reason: 'agent_in_control' });
+    expect(evaluated(calls)).toEqual([]);
+
+    held = false;
+    await controller.open(openInput(2));
+    controller.onAgentHeld('preview-1');
+    expect(events.map((event) => event.reason)).toEqual(['agent_in_control']);
+    await controller.close('preview-1');
+    expect(evaluated(calls)).toEqual(['mount', 'close']);
+  });
+
+  test('input the page dispatches itself never picks an item or closes the menu', () => {
+    type Handler = (event: Record<string, unknown>) => void;
+    class FakeNode {
+      readonly handlers = new Map<string, Handler>();
+      readonly attributes = new Map<string, string>();
+      readonly children: FakeNode[] = [];
+      readonly style = {};
+      parentNode: FakeNode | null = null;
+      activeElement: FakeNode | null = null;
+      setAttribute(name: string, value: string): void {
+        this.attributes.set(name, value);
+      }
+      getAttribute(name: string): string | null {
+        return this.attributes.get(name) ?? null;
+      }
+      addEventListener(type: string, handler: Handler): void {
+        this.handlers.set(type, handler);
+      }
+      removeEventListener(type: string): void {
+        this.handlers.delete(type);
+      }
+      appendChild(child: FakeNode): void {
+        this.children.push(child);
+      }
+      replaceChildren(): void {
+        this.children.length = 0;
+      }
+      attachShadow(): FakeNode {
+        return shadow;
+      }
+      matches(): boolean {
+        return false;
+      }
+      showPopover(): void {}
+      hidePopover(): void {}
+      focus(): void {
+        shadow.activeElement = this;
+      }
+    }
+    const shadow = new FakeNode();
+    const win = new FakeNode();
+    const emitted: unknown[] = [];
+    const doc = {
+      documentElement: new FakeNode(),
+      querySelector: () => null,
+      createElement: () => new FakeNode(),
+    };
+    const expression = buildTier1MenuMountExpression({
+      ...openInput(3),
+      bindingName: URA_OVERLAY_EMIT_BINDING,
+      initialFocus: 'first',
+    });
+    const mounted = runInNewContext(expression, {
+      [URA_OVERLAY_EMIT_BINDING]: (raw: string) => emitted.push(JSON.parse(raw)),
+      document: doc,
+      window: win,
+      CSSStyleSheet: class {
+        replaceSync(): void {}
+      },
+    });
+    expect(mounted).toEqual({ ok: true });
+
+    const send = (node: FakeNode | undefined, type: string, isTrusted: boolean, key?: string) =>
+      node?.handlers.get(type)?.({
+        isTrusted,
+        key,
+        composedPath: () => [],
+        preventDefault: () => undefined,
+        stopPropagation: () => undefined,
+        stopImmediatePropagation: () => undefined,
+      });
+    const firstItem = shadow.children[0]?.children[0];
+    send(win, 'keydown', false, 'Enter');
+    send(win, 'pointerdown', false);
+    send(win, 'blur', false);
+    send(firstItem, 'click', false);
+    expect(emitted).toEqual([]);
+
+    send(win, 'keydown', true, 'Enter');
+    expect(emitted).toEqual([
+      { menuToken: 3, kind: 'select', itemId: 'openExternal', restoreFocus: true },
+    ]);
   });
 });

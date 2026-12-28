@@ -8,6 +8,7 @@ import {
   notifyOverlayBoundsChanged,
   type OverlayKind,
   registerSurfaceBounds,
+  setSurfacePending,
 } from '../overlay/OverlayBoundsRegistry';
 import {
   type CanvasFramePresenter,
@@ -15,6 +16,7 @@ import {
   parseCssColorToRgb,
 } from './canvas-presenter';
 import { isWebViewDragFreezeActive } from './drag-freeze';
+import { decodeBase64ToBytes, decodeImageSource, toBlobPart } from './frame-decode';
 import {
   computeEdgeAlignedPhysicalBounds,
   fallbackDeviceScale,
@@ -23,67 +25,11 @@ import {
   subscribeOsScaleFactor,
 } from './scale-factor';
 import { getActiveParkReasonsForSurface, type SwapState, SwapStateMachine } from './swap-state';
-import { removeActiveWebViewRect, setActiveWebViewRect } from './webview-rects';
-
-function toBlobPart(raw: unknown): Uint8Array | null {
-  if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
-  if (ArrayBuffer.isView(raw)) {
-    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-  }
-  if (Array.isArray(raw)) return Uint8Array.from(raw);
-  return null;
-}
-
-function decodeBase64ToBytes(b64: string): Uint8Array | null {
-  if (!b64 || typeof atob !== 'function') return null;
-  try {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-async function decodeImageSource(
-  bytes: Uint8Array,
-  mime: string,
-): Promise<{
-  readonly source: ImageBitmap | HTMLImageElement;
-  readonly release: () => void;
-} | null> {
-  const blobBytes = new Uint8Array(bytes.byteLength);
-  blobBytes.set(bytes);
-  const blob = new Blob([blobBytes], { type: mime });
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(blob);
-      return { source: bitmap, release: () => bitmap.close() };
-    } catch {
-      return null;
-    }
-  }
-  if (
-    typeof Image === 'function' &&
-    typeof URL !== 'undefined' &&
-    typeof URL.createObjectURL === 'function'
-  ) {
-    return await new Promise((resolve) => {
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => resolve({ source: img, release: () => URL.revokeObjectURL(url) });
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    });
-  }
-  return null;
-}
+import {
+  registerActiveWebViewMeasure,
+  removeActiveWebViewRect,
+  setActiveWebViewRect,
+} from './webview-rects';
 
 /** Centered device viewport inset inside the outer surface host (in CSS pixels). */
 export interface WebView2ViewportInset {
@@ -163,6 +109,10 @@ function modeFromSwapState(state: SwapState): WebView2SurfaceMode {
  * - Yields keyboard focus (`preview_focus` → `"main"`) as soon as a park reason is acquired, and
  *   supports single-frame post-action `refreshedFrame` repaints while parked.
  * - Syncs active `--ura-bg-canvas` RGB to `ICoreWebView2Controller2::SetDefaultBackgroundColor`.
+ * - When `targetLabel` changes while parked, the new view is captured and hidden in turn, so a tab switch
+ *   under a modal never leaves a live view on top of it.
+ * - Marks itself pending (`setSurfacePending`) until the native view is out of the way, so a popover over the
+ *   page plays its opening once it can be seen.
  * - Cleans up all park reasons and restores visibility on unmount or `beforeunload`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `<BrowserPreviewPanel />`, `SEP-1865` `ui://` embedded surfaces, embedded plugin WebViews
@@ -176,6 +126,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
   let pendingAfterLayout = false;
   let lastBgSync: { target: string | null; r: number; g: number; b: number } | null = null;
   let appliedReasons = new Set<string>();
+  let swapTarget: string | null = null;
 
   const [slotRect, setSlotRect] = createSignal<DOMRect | null>(null);
   const [canvasVisible, setCanvasVisible] = createSignal(false);
@@ -185,7 +136,8 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
   const currentScale = (): number => untrack(osScale) ?? fallbackDeviceScale();
 
   const surfaceMode = createMemo<WebView2SurfaceMode>(() => modeFromSwapState(swapState()));
-  const swapped = createMemo(() => swapState().kind === 'parked');
+  // The canvas still covers the slot while restoring, so layers under the native view stay hidden until idle.
+  const swapped = createMemo(() => ['parked', 'restoring'].includes(swapState().kind));
 
   const intersection = createMemo(() => {
     if (isWebViewDragFreezeActive()) {
@@ -229,7 +181,11 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     );
   };
 
-  const paintBytes = async (bytes: Uint8Array, mime: string): Promise<boolean> => {
+  const paintBytes = async (
+    bytes: Uint8Array,
+    mime: string,
+    isCurrent: () => boolean = () => true,
+  ): Promise<boolean> => {
     if (!canvasRef) return false;
     const measured = untrack(slotRect) ?? slotRef?.getBoundingClientRect() ?? null;
     const inset = props.viewportInset;
@@ -243,6 +199,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     const decoded = await decodeImageSource(bytes, mime);
     if (!decoded) return false;
     try {
+      if (!presenter || !isCurrent()) return false;
       return presenter.drawSource(decoded.source, pixelW, pixelH, readCanvasBgRgb());
     } finally {
       decoded.release();
@@ -250,6 +207,8 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
   };
 
   const swapMachine = new SwapStateMachine({
+    // Above every generation an earlier mount or document sent for this surface id.
+    firstGeneration: Date.now() * 1000,
     lendKeys: () => {
       if (!isTauriRuntime()) return;
       void import('@tauri-apps/api/core')
@@ -257,7 +216,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
         .catch(() => undefined);
     },
     requestCapture: (gen) => {
-      const target = props.targetLabel;
+      const target = swapTarget;
       if (!isTauriRuntime() || !target) {
         swapMachine.onCaptureFailed(gen);
         return;
@@ -272,7 +231,8 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
             swapMachine.onCaptureFailed(gen);
             return;
           }
-          const drawn = await paintBytes(bytes, 'image/png');
+          const isCurrent = (): boolean => swapMachine.generation === gen;
+          const drawn = await paintBytes(bytes, 'image/png', isCurrent);
           if (drawn) {
             swapMachine.onCaptureReady(gen);
           } else {
@@ -284,7 +244,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
         });
     },
     setNativeVisible: (visible, gen) => {
-      const target = props.targetLabel;
+      const target = swapTarget;
       if (!isTauriRuntime() || !target) return;
       void import('@tauri-apps/api/core')
         .then(({ invoke }) =>
@@ -305,6 +265,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     },
     onStateChange: (next) => {
       setSwapState(next);
+      setSurfacePending(props.surfaceId, next.kind === 'asked' || next.kind === 'drawing');
     },
   });
 
@@ -324,19 +285,21 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     props.onIntersectionChange?.({ active: state.active, mode: state.mode });
   });
 
-  createEffect(desiredParkReasons, (nextReasons) => {
-    for (const reason of nextReasons) {
-      if (!appliedReasons.has(reason)) {
-        swapMachine.addParkReason(reason);
+  createEffect(
+    () => ({ nextReasons: desiredParkReasons(), target: props.targetLabel }),
+    ({ nextReasons, target }) => {
+      const viewReplaced = target !== swapTarget;
+      swapTarget = target;
+      for (const reason of nextReasons) {
+        if (!appliedReasons.has(reason)) swapMachine.addParkReason(reason);
       }
-    }
-    for (const prev of appliedReasons) {
-      if (!nextReasons.has(prev)) {
-        swapMachine.removeParkReason(prev);
+      if (viewReplaced && appliedReasons.size > 0 && nextReasons.size > 0) swapMachine.restart();
+      for (const prev of appliedReasons) {
+        if (!nextReasons.has(prev)) swapMachine.removeParkReason(prev);
       }
-    }
-    appliedReasons = new Set(nextReasons);
-  });
+      appliedReasons = new Set(nextReasons);
+    },
+  );
 
   // Repaint the parked 2D <canvas> when BrowserAgentService pushes a single-frame post-action refresh.
   createEffect(
@@ -451,6 +414,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
       const unregisterSurface = registerSurfaceBounds(props.surfaceId, () =>
         slotRef ? slotRef.getBoundingClientRect() : null,
       );
+      const unregisterMeasure = registerActiveWebViewMeasure(props.surfaceId, measureSlot);
       const observer =
         typeof ResizeObserver !== 'undefined' && slotRef
           ? new ResizeObserver(() => scheduleMeasureSlot())
@@ -505,6 +469,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
         removeActiveWebViewRect(props.surfaceId);
         unsubscribeScale();
         unregisterSurface();
+        unregisterMeasure();
         observer?.disconnect();
         themeObserver?.disconnect();
       };
@@ -529,15 +494,6 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     };
   });
 
-  const frameStyle = createMemo<JSX.CSSProperties | undefined>(() => {
-    const radii = props.frameRadii;
-    if (!radii) return undefined;
-    return {
-      '--ura-webview-frame-bl': `${radii.bl}px`,
-      '--ura-webview-frame-br': `${radii.br}px`,
-    };
-  });
-
   const slotNode = (
     <div
       ref={(el) => {
@@ -552,10 +508,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
       data-native-preview-slot={props.dataNativePreviewSlot ? 'true' : undefined}
       data-native-preview-hidden={props.hiddenNative ? 'true' : 'false'}
       aria-hidden={props.hiddenNative ? 'true' : 'false'}
-      class={cn(
-        'ura-webview2-surface relative flex-1 min-w-0 min-h-0 overflow-hidden',
-        props.class,
-      )}
+      class={cn('relative flex flex-col overflow-hidden', props.class)}
     >
       <canvas
         ref={(el) => {
@@ -569,13 +522,17 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     </div>
   );
 
+  // Whether a frame exists is fixed at mount: re-parenting the slot would remount its content.
+  const framed = untrack(() => props.frameTone !== undefined);
   return (
-    <Show when={props.frameTone !== undefined} fallback={slotNode}>
+    <Show when={framed} fallback={slotNode}>
       <div
-        data-webview2-surface-frame="true"
+        class="ura-webview-frame flex flex-1 min-h-0 min-w-0 flex-col"
         data-frame-tone={props.frameTone}
-        class="ura-webview2-surface-frame relative flex-1 min-w-0 min-h-0 flex flex-col"
-        style={frameStyle()}
+        style={{
+          'border-bottom-left-radius': `${props.frameRadii?.bl ?? 0}px`,
+          'border-bottom-right-radius': `${props.frameRadii?.br ?? 0}px`,
+        }}
       >
         {slotNode}
       </div>

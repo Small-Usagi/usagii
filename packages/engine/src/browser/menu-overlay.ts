@@ -30,6 +30,8 @@ export interface OpenBrowserMenuInput {
 
 export interface BrowserMenuOverlayPorts {
   readonly connect: (tabId: string) => Promise<BrowserCdp>;
+  /** True while an agent holds the tab: its input could click the menu, and the user's would end its run. */
+  readonly isAgentHeld?: (tabId: string) => boolean;
   readonly onEvent: (event: BrowserMenuEvent) => void;
 }
 
@@ -55,12 +57,16 @@ interface FrameTreeResult {
  *   connection and one scoped binding (`__ura_overlay_emit`).
  * - Security: tracks per-tab `{ menuToken, allowedIds }` and rejects any binding callback whose
  *   `menuToken` is stale or whose `itemId` is not in the exact allowlist sent at open time.
- * - Auto-dismisses immediately on `Page.frameNavigated`, renderer disconnect, or tab close.
+ * - Opens and closes run one after another per tab, so a close never overtakes the open it belongs to; a
+ *   close for an older `menuToken` leaves a newer menu alone.
+ * - Never open while an agent holds the tab. Only trusted input drives the menu.
+ * - Auto-dismisses immediately on `Page.frameNavigated`, renderer disconnect, tab close, or agent control.
  * @consumers `BrowserAgentService`, `packages/engine/test/browser-menu-overlay.test.ts`
  */
 export class BrowserMenuOverlayController {
   readonly bindingName = URA_OVERLAY_EMIT_BINDING;
   private readonly activeByTab = new Map<string, ActiveMenuSession>();
+  private readonly tails = new Map<string, Promise<unknown>>();
 
   constructor(private readonly ports: BrowserMenuOverlayPorts) {}
 
@@ -72,7 +78,33 @@ export class BrowserMenuOverlayController {
     return this.activeByTab.get(tabId)?.menuToken ?? null;
   }
 
-  async open(input: OpenBrowserMenuInput): Promise<{ ok: boolean; reason?: string }> {
+  private enqueue<T>(tabId: string, run: () => Promise<T>): Promise<T> {
+    const next = (this.tails.get(tabId) ?? Promise.resolve()).then(run);
+    this.tails.set(tabId, next);
+    const settle = (): void => {
+      if (this.tails.get(tabId) === next) this.tails.delete(tabId);
+    };
+    next.then(settle, settle);
+    return next;
+  }
+
+  open(input: OpenBrowserMenuInput): Promise<{ ok: boolean; reason?: string }> {
+    return this.enqueue(input.tabId, () => this.mount(input));
+  }
+
+  /** Closes the tab's menu. With a `menuToken`, only the menu opened under that token. */
+  close(tabId: string, menuToken?: number): Promise<{ ok: boolean }> {
+    return this.enqueue(tabId, async () => {
+      const active = this.activeByTab.get(tabId);
+      if (active && (menuToken === undefined || active.menuToken === menuToken)) {
+        this.activeByTab.delete(tabId);
+        await this.unmount(tabId);
+      }
+      return { ok: true };
+    });
+  }
+
+  private async mount(input: OpenBrowserMenuInput): Promise<{ ok: boolean; reason?: string }> {
     const allowedIds = new Set<string>();
     for (const entry of input.items) {
       if ((entry.kind === 'item' || entry.kind === 'radio') && !entry.disabled) {
@@ -106,6 +138,7 @@ export class BrowserMenuOverlayController {
         },
       );
 
+      if (this.ports.isAgentHeld?.(input.tabId)) return { ok: false, reason: 'agent_in_control' };
       this.activeByTab.set(input.tabId, {
         tabId: input.tabId,
         menuToken: input.menuToken,
@@ -147,17 +180,12 @@ export class BrowserMenuOverlayController {
     }
   }
 
-  async close(tabId: string, menuToken?: number): Promise<{ ok: boolean }> {
-    const active = this.activeByTab.get(tabId);
-    if (active && (menuToken === undefined || active.menuToken === menuToken)) {
-      this.activeByTab.delete(tabId);
-    }
-
+  private async unmount(tabId: string): Promise<void> {
     try {
       const cdp = await this.ports.connect(tabId);
       const frameTree = await cdp.callCdp<FrameTreeResult>('Page.getFrameTree');
       const mainFrameId = frameTree.frameTree?.frame?.id;
-      if (!mainFrameId) return { ok: true };
+      if (!mainFrameId) return;
 
       const { executionContextId } = await cdp.callCdp<{ executionContextId: number }>(
         'Page.createIsolatedWorld',
@@ -176,7 +204,6 @@ export class BrowserMenuOverlayController {
     } catch {
       // Best-effort cleanup when tab is already gone or navigated.
     }
-    return { ok: true };
   }
 
   /**
@@ -245,6 +272,13 @@ export class BrowserMenuOverlayController {
 
   onTabClosed(tabId: string): void {
     this.dismissForLifecycle(tabId, 'tab_closed');
+  }
+
+  /** An agent took the tab: take the menu off the page before its input can reach it. */
+  onAgentHeld(tabId: string): void {
+    if (!this.activeByTab.has(tabId)) return;
+    this.dismissForLifecycle(tabId, 'agent_in_control');
+    void this.enqueue(tabId, () => this.unmount(tabId));
   }
 
   private dismissForLifecycle(tabId: string, reason: string): void {

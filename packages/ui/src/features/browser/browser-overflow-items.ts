@@ -1,5 +1,5 @@
 import type { BrowserMenuEntry } from '@usagii/shared';
-import { createEffect, createSignal, flush } from 'solid-js';
+import { createEffect, createSignal, flush, onCleanup } from 'solid-js';
 import type { BrowserOverlayIpc } from '../../lib/engine-ipc/browser-overlay';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { LAYOUT_MOTION_START_EVENT } from '../../primitives/motion/animate';
@@ -15,7 +15,28 @@ import type { BrowserOverflowLabels } from './BrowserOverflowMenu';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 const DEFAULT_MENU_SIZE = { width: 200, height: 280 } as const;
+const WINDOW_PAD_PX = 8;
 let nextMenuToken = 1;
+
+/** The in-page menu now open: closing it must name the tab it was opened in, not the active one. */
+interface OpenTier1Menu {
+  readonly tabId: string;
+  readonly menuToken: number;
+}
+
+/** Resting height of the SolidJS menu for `entries` (rows, dividers and headings plus their gaps), in CSS px. */
+export function estimateMenuHeight(entries: readonly BrowserMenuEntry[]): number {
+  const rows = { item: 38, radio: 38, separator: 13, section: 28 } as const;
+  return entries.reduce((height, entry) => height + rows[entry.kind], 10);
+}
+
+/** Moves OS keyboard focus between the shell (`"main"`) and a tab's native view. */
+function focusNativeView(target: string): void {
+  if (!isTauriRuntime()) return;
+  void import('@tauri-apps/api/core')
+    .then(({ invoke }) => invoke('preview_focus', { target }))
+    .catch(() => undefined);
+}
 
 export interface BrowserOverflowDeviceMenu {
   readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
@@ -106,7 +127,10 @@ export function createBrowserOverflowController(opts: {
   readonly setActiveItem: (btn: HTMLButtonElement | undefined) => void;
 }) {
   const [decision, setDecision] = createSignal<BrowserMenuTierDecision | null>(null);
-  const [tier1Token, setTier1Token] = createSignal<number | null>(null);
+  const [tier1Menu, setTier1Menu] = createSignal<OpenTier1Menu | null>(null);
+  const [solidMaxHeight, setSolidMaxHeight] = createSignal<number>(DEFAULT_MENU_SIZE.height);
+  let openTier1: OpenTier1Menu | null = null;
+  let closedByPress = false;
   let openSeq = 0;
 
   const isOpen = () => decision() !== null;
@@ -123,24 +147,49 @@ export function createBrowserOverflowController(opts: {
 
   function closeMenu(restoreFocus: boolean, notifyEngine = true): void {
     openSeq += 1;
-    const prevTier1Token = tier1Token();
-    const tabId = opts.session().activeTabId();
+    const inPage = openTier1;
+    openTier1 = null;
     setDecision(null);
-    setTier1Token(null);
+    setTier1Menu(null);
     opts.setActiveItem(undefined);
-    const ipc = opts.overlayIpc();
-    if (notifyEngine && prevTier1Token !== null && tabId && ipc?.closeBrowserMenu) {
-      void ipc.closeBrowserMenu({ tabId, menuToken: prevTier1Token }).catch(() => undefined);
+    if (notifyEngine && inPage) closeInPage(inPage);
+    if (restoreFocus) {
+      if (inPage) focusNativeView('main');
+      opts.getTriggerEl()?.focus();
     }
-    if (restoreFocus) opts.getTriggerEl()?.focus();
+  }
+
+  function closeInPage(menu: OpenTier1Menu): void {
+    void opts
+      .overlayIpc()
+      ?.closeBrowserMenu?.(menu)
+      .catch(() => undefined);
+  }
+
+  /**
+   * Pressing the trigger takes focus from the page, which dismisses an in-page menu before the click arrives.
+   * So the press closes it and the click that follows does not open it again.
+   */
+  function pressTrigger(): void {
+    closedByPress = openTier1 !== null;
+    if (closedByPress) closeMenu(false);
+  }
+
+  function clickTrigger(): void {
+    const handled = closedByPress;
+    closedByPress = false;
+    if (handled) return;
+    if (isOpen()) closeMenu(false);
+    else openMenu('none');
   }
 
   function openSolidMenu(
     nextDecision: Exclude<BrowserMenuTierDecision, { readonly tier: 1 }>,
     focusTarget: 'none' | 'first' | 'last',
   ): void {
+    openTier1 = null;
     flush(() => {
-      setTier1Token(null);
+      setTier1Menu(null);
       setDecision(nextDecision);
     });
     const target = opts.getItems().at(focusTarget === 'last' ? -1 : 0);
@@ -151,6 +200,7 @@ export function createBrowserOverflowController(opts: {
   function openMenu(focusTarget: 'none' | 'first' | 'last'): void {
     opts.onBeforeOpen()?.();
     const mySeq = ++openSeq;
+    ActiveWebViewRects.refresh();
     const triggerRect = opts.getTriggerEl()?.getBoundingClientRect() ?? {
       left: 0,
       top: 0,
@@ -180,55 +230,54 @@ export function createBrowserOverflowController(opts: {
       readonly pageZoom: number;
     }): void => {
       if (mySeq !== openSeq) return;
-      const next = resolveBrowserMenuTier({
-        paneRect,
-        triggerRect,
-        windowSize,
-        menuSize: DEFAULT_MENU_SIZE,
-        activeWebViewRects,
-        pageState,
-      });
+      const items = opts.buildTier1Entries();
+      const route = (height: number, cdpReady: boolean): BrowserMenuTierDecision =>
+        resolveBrowserMenuTier({
+          paneRect,
+          triggerRect,
+          windowSize,
+          menuSize: { width: DEFAULT_MENU_SIZE.width, height },
+          activeWebViewRects,
+          pageState: { ...pageState, cdpReady },
+        });
+      const openOutsidePage = (): void => {
+        if (mySeq !== openSeq) return;
+        // The in-page menu scrolls inside the pane; this one is placed for its full height, up to the window's.
+        const height = Math.max(
+          120,
+          Math.min(estimateMenuHeight(items), windowSize.height - WINDOW_PAD_PX * 2),
+        );
+        const outside = route(height, false);
+        setSolidMaxHeight(height);
+        if (outside.tier !== 1) openSolidMenu(outside, focusTarget);
+      };
+      const next = route(DEFAULT_MENU_SIZE.height, pageState.cdpReady);
 
       if (next.tier === 1 && tabId && ipc?.openBrowserMenu) {
         const token = nextMenuToken++;
+        openTier1 = { tabId, menuToken: token };
         setDecision(next);
-        setTier1Token(token);
-        const fallbackToSolid = () => {
-          if (mySeq !== openSeq) return;
-          const fb = resolveBrowserMenuTier({
-            paneRect,
-            triggerRect,
-            windowSize,
-            menuSize: DEFAULT_MENU_SIZE,
-            activeWebViewRects,
-            pageState: { ...pageState, cdpReady: false },
-          });
-          if (fb.tier !== 1) openSolidMenu(fb, focusTarget);
-        };
+        setTier1Menu(openTier1);
         void ipc
           .openBrowserMenu({
             tabId,
             menuToken: token,
             anchor: next.anchor,
-            items: opts.buildTier1Entries(),
+            items,
             theme: readComputedBrowserMenuTheme(),
             ariaLabel: opts.labels().menu,
             initialFocus: focusTarget,
           })
           .then((ack) => {
             if (mySeq !== openSeq) return;
-            if (!ack.ok) return fallbackToSolid();
-            if (isTauriRuntime()) {
-              void import('@tauri-apps/api/core')
-                .then(({ invoke }) => invoke('preview_focus', { target: tabId }))
-                .catch(() => undefined);
-            }
+            if (ack.ok) focusNativeView(tabId);
+            else openOutsidePage();
           })
-          .catch(fallbackToSolid);
+          .catch(openOutsidePage);
         return;
       }
 
-      if (next.tier !== 1) openSolidMenu(next, focusTarget);
+      openOutsidePage();
     };
 
     if (tabId && ipc?.probeBrowserPage) {
@@ -270,11 +319,11 @@ export function createBrowserOverflowController(opts: {
   );
 
   createEffect(
-    () => ({ active: isTier1(), token: tier1Token(), ipc: opts.overlayIpc() }),
-    ({ active, token, ipc }) => {
-      if (!active || token === null || !ipc?.subscribeBrowserMenuEvents) return undefined;
+    () => ({ menu: tier1Menu(), ipc: opts.overlayIpc() }),
+    ({ menu, ipc }) => {
+      if (!menu || !ipc?.subscribeBrowserMenuEvents) return undefined;
       return ipc.subscribeBrowserMenuEvents((ev) => {
-        if (ev.menuToken !== token) return;
+        if (ev.tabId !== menu.tabId || ev.menuToken !== menu.menuToken) return;
         closeMenu(Boolean(ev.restoreFocus), false);
         if (ev.kind === 'select' && ev.itemId) opts.runActionById(ev.itemId);
       });
@@ -322,7 +371,8 @@ export function createBrowserOverflowController(opts: {
       document.addEventListener('pointerdown', handlePointerDown, { capture: true });
       document.addEventListener('keydown', handleKeyDown, { capture: tier1 });
       document.addEventListener(LAYOUT_MOTION_START_EVENT, handleDismiss);
-      window.addEventListener('blur', handleDismiss);
+      // Opening the in-page menu moves focus into the page, which blurs this window; that menu watches its own.
+      if (!tier1) window.addEventListener('blur', handleDismiss);
       window.addEventListener('resize', handleDismiss, { passive: true });
       if (tier3) window.addEventListener('wheel', handleWheel, { capture: true, passive: true });
       return () => {
@@ -336,5 +386,20 @@ export function createBrowserOverflowController(opts: {
     },
   );
 
-  return { isOpen, isSolidMenuOpen, solidRect, openMenu, closeMenu };
+  onCleanup(() => {
+    openSeq += 1;
+    if (openTier1) closeInPage(openTier1);
+    openTier1 = null;
+  });
+
+  return {
+    isOpen,
+    isSolidMenuOpen,
+    solidRect,
+    solidMaxHeight,
+    openMenu,
+    closeMenu,
+    pressTrigger,
+    clickTrigger,
+  };
 }

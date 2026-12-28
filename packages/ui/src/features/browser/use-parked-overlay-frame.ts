@@ -16,14 +16,21 @@ export function createParkedOverlayFrame(options: {
   createEffect(
     () => ({ ipc: options.ipc(), tabId: options.tabId(), parked: options.parked() }),
     ({ ipc, tabId, parked }) => {
-      if (!parked) setFrame(null);
-      if (!ipc || !tabId) return undefined;
-      void ipc.setBrowserOverlayParked?.(tabId, parked)?.catch(() => undefined);
-      if (!parked || !ipc.subscribeBrowserOverlayFrames) return undefined;
-      return ipc.subscribeBrowserOverlayFrames((payload) => {
+      setFrame(null);
+      if (!ipc || !tabId || !parked) return undefined;
+      const report = (isParked: boolean): void => {
+        void ipc.setBrowserOverlayParked?.(tabId, isParked)?.catch(() => undefined);
+      };
+      const unsubscribe = ipc.subscribeBrowserOverlayFrames?.((payload) => {
         if (payload.tabId !== tabId) return;
         setFrame({ mimeType: payload.mimeType, data: payload.data });
       });
+      report(true);
+      // Also on a tab switch or unmount while parked, or the engine keeps capturing that tab.
+      return () => {
+        unsubscribe?.();
+        report(false);
+      };
     },
   );
 
