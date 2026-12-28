@@ -58,6 +58,8 @@ export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>
   perplexity: ['pplx', 'sonar', 'orchestrator'],
   subq: ['subquadratic', 'sub q'],
   wafer: ['wafer.ai'],
+  azure: ['microsoft', 'azure openai', 'foundry'],
+  databricks: ['mosaic', 'dbrx'],
   bedrock: ['aws', 'amazon'],
   vertex: ['gcp', 'google cloud'],
 });
@@ -348,3 +350,36 @@ export const GATEWAY_MODELS: readonly (readonly [string, string, string, number]
   ['tencent-token-plan', 'mimo-v2.6-flash', 'MiMo V2.6 Flash', 1_048_576],
   ['tencent-token-plan', 'step-5', 'Step 5', 1_000_000],
 ];
+
+/**
+ * Cloud providers with an address and credentials of the user's own. OpenCode connects to them
+ * (`cloudHarness`), so Usagii keeps no key and calls none of these addresses.
+ */
+export const CLOUD_PROVIDERS = [
+  { providerId: 'azure', displayName: 'Azure', baseUrl: 'https://azure.microsoft.com' },
+  { providerId: 'databricks', displayName: 'Databricks', baseUrl: 'https://www.databricks.com' },
+  {
+    providerId: 'bedrock',
+    displayName: 'Amazon Bedrock',
+    baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com',
+  },
+  {
+    providerId: 'vertex',
+    displayName: 'Google Vertex AI',
+    baseUrl: 'https://us-central1-aiplatform.googleapis.com',
+  },
+].map((provider) => ({
+  ...provider,
+  kind: 'builtin',
+  compatibility: 'cloud-iam',
+  modelsEndpoint: '/v1/models',
+  accessMode: 'subscription',
+  accountAlias: 'OpenCode',
+  enabled: false,
+  available: true,
+  unavailableReason: null,
+  apiStyle: 'openai',
+  useWith: 'opencode',
+  useWiths: ['opencode'],
+  updatedAt: 0,
+}));

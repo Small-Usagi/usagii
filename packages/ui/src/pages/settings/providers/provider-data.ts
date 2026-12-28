@@ -1,5 +1,6 @@
 /** What the Model providers page derives from the provider session: names, connections, harnesses and models. */
 import {
+  cloudHarness,
   type EndpointModel,
   HARNESS_ONLY_PROVIDER_IDS,
   type HarnessModel,
@@ -14,6 +15,7 @@ import {
   providerBindingsOf,
   unifiedOAuthPeerId,
 } from '@usagii/shared';
+import { getHarnessCliCommands, type HarnessCliCommands } from '../../../lib/harness-icon-catalog';
 import type { KeyProvider, ProviderSession } from '../../../lib/provider-session';
 import type { usePrimitiveTranslate } from '../../../primitives';
 import { validateBaseUrl } from '../../CustomEndpoints';
@@ -146,8 +148,38 @@ export const planPicked = (session: ProviderSession, plan: ProviderRecord): read
 
 const partnerReady = (session: ProviderSession, plan: ProviderRecord): boolean =>
   planPicked(session, plan).some(
-    (id) => id !== planOwner(plan) && planSignedInAnywhere(planAccessOf(session, plan, id)),
+    (id) =>
+      id !== ownHarnessForSubscription(plan.providerId) &&
+      planSignedInAnywhere(planAccessOf(session, plan, id)),
   );
+
+/** What a sign-in is called: the vendor's subscription, or the harness that connects to a cloud provider. */
+export const planWay = (t: Translate, session: ProviderSession, plan: ProviderRecord): string => {
+  const cloud = cloudHarness(plan.providerId);
+  return cloud
+    ? t('providersPage.way.cloud', { name: harnessName(session, cloud.harnessId) })
+    : t('providersPage.way.subscription');
+};
+
+/** How a provider in the catalogue connects. */
+export function offerLabel(t: Translate, session: ProviderSession, account: Account): string {
+  if (account.kind === 'local') return t('providersPage.offer.local');
+  if (account.plan && account.acceptsKey) return t('providersPage.offer.both');
+  return account.plan ? planWay(t, session, account.plan) : t('providersPage.way.key');
+}
+
+/** A real subscription, not a cloud provider that a harness connects to. */
+export const hasSubscription = (account: Account): boolean =>
+  account.plan !== undefined && cloudHarness(account.plan.providerId) === null;
+
+/** The sign-in and sign-out of a plan's own harness; a harness that connects to a cloud provider is told which one. */
+export function planCommands(plan: ProviderRecord, ownCopy: boolean): HarnessCliCommands {
+  const cloud = cloudHarness(plan.providerId);
+  const commands = getHarnessCliCommands(planOwner(plan), ownCopy);
+  if (!cloud) return commands;
+  const connect = commands.connect && `${commands.connect} ${cloud.signIn.integrationId}`;
+  return { ...commands, connect, disconnect: connect?.replace(' login ', ' logout ') };
+}
 
 /** The plan works somewhere, as far as the harnesses can tell. */
 export function planConnected(session: ProviderSession, account: Account): boolean {
@@ -193,14 +225,17 @@ export function accountProblem(
   const state = planState(session, plan);
   const name = harnessName(session, planOwner(plan));
   if (state === 'not_installed') return t('providersPage.problem.notInstalled', { name });
-  return state === 'signed_out' ? t('providersPage.problem.signedOut', { name }) : null;
+  if (state !== 'signed_out') return null;
+  return cloudHarness(plan.providerId)
+    ? t('providersPage.way.none')
+    : t('providersPage.problem.signedOut', { name });
 }
 
 function ways(t: Translate, session: ProviderSession, account: Account): string[] {
   if (account.kind === 'custom') return [t('providersPage.way.custom')];
   if (account.kind === 'local') return [t('providersPage.way.local')];
   return [
-    ...(planConnected(session, account) ? [t('providersPage.way.subscription')] : []),
+    ...(account.plan && planConnected(session, account) ? [planWay(t, session, account.plan)] : []),
     ...(account.record.hasKey ? [t('providersPage.way.key')] : []),
   ];
 }
@@ -365,8 +400,8 @@ export function accountModels(session: ProviderSession, account: Account): reado
   }
   const plan = account.plan;
   if (plan) {
-    const own = planOwner(plan);
-    if (planUsable(session, plan) && planPicked(session, plan).includes(own)) {
+    const own = ownHarnessForSubscription(plan.providerId);
+    if (own && planUsable(session, plan) && planPicked(session, plan).includes(own)) {
       for (const model of harnessEntry(session, own)?.manifest.models ?? []) {
         if (!list.has(model.modelId)) list.set(model.modelId, fromPlan(model));
       }

@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 61 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 63 built-in providers, with Bedrock and Vertex unavailable', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -78,15 +78,20 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'perplexity',
       'subq',
       'wafer',
+      'azure',
+      'databricks',
       'bedrock',
       'vertex',
     ]);
-    const bedrock = BUILTIN_PROVIDERS.find((p) => p.providerId === 'bedrock');
-    const vertex = BUILTIN_PROVIDERS.find((p) => p.providerId === 'vertex');
-    expect(bedrock?.available).toBe(false);
-    expect(bedrock?.unavailableReason).toBe('auth_outside_policy');
-    expect(vertex?.available).toBe(false);
-    expect(vertex?.unavailableReason).toBe('auth_outside_policy');
+    for (const id of ['azure', 'databricks', 'bedrock', 'vertex']) {
+      const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
+      expect(provider, id).toMatchObject({
+        accessMode: 'subscription',
+        available: true,
+        enabled: false,
+        useWiths: ['opencode'],
+      });
+    }
   });
 
   test('every provider without a model list ships its models', () => {

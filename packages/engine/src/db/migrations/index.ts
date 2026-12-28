@@ -45,6 +45,7 @@ import { m0043WorkerLeases } from './0043-worker-leases';
 import { m0044ThreadReplyPreview } from './0044-thread-reply-preview';
 import { m0045Automations } from './0045-automations';
 import { m0046AutomationRunTarget } from './0046-automation-run-target';
+import { m0047CloudProviders } from './0047-cloud-providers';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -94,4 +95,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0044ThreadReplyPreview,
   m0045Automations,
   m0046AutomationRunTarget,
+  m0047CloudProviders,
 ];

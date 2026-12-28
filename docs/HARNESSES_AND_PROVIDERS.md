@@ -11,7 +11,7 @@ Usagii enforces a strict, type-checked separation (`packages/shared/src/auth.ts`
 | Route | Used For | How Credentials Are Handled |
 | :--- | :--- | :--- |
 | **`OfficialBinaryRoute`** | Consumer subscriptions (e.g., Claude Pro/Max, ChatGPT Plus/Pro, Gemini CLI, GitHub Copilot, Antigravity, Cursor) | Authentication stays **100% inside the official vendor CLI binary**. Usagii spawns the binary you installed and never reads, scrapes, stores, or proxies subscription OAuth tokens or cookies. Harness `envAllowlist` rules explicitly reject secret-like environment variable names. |
-| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, Bedrock, Vertex, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
+| **`DirectApiKeyRoute`** | Direct API providers and custom endpoints (Anthropic, OpenAI, Google, Meta Muse, DeepSeek, OpenRouter, xAI, Mistral, Groq, custom OpenAI/Anthropic-compatible endpoints) | API keys are entered via the native Win32 masked credential dialog (`CredUIPromptForWindowsCredentialsW`), passed over a one-shot zeroized binary private pipe, and stored in the Windows Credential Manager (`keyring`). Keys are never written to SQLite, logs, or standard IPC frames. |
 
 Local providers (such as **Ollama** and **LM Studio**) run over local HTTP endpoints with no external credentials required.
 
@@ -168,6 +168,11 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
   - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer and the Tencent plans: they have no address that checks one.
+- **Azure, Databricks, Amazon Bedrock and Google Vertex AI** run only in OpenCode, which connects to them and keeps their credentials. **Sign in** on their page opens `opencode auth login` in the terminal for that provider, and the models are the ones OpenCode lists. Usagii only asks OpenCode whether the provider has a saved connection.
+  - **Azure:** a resource name and key, or the Azure CLI's sign-in. The models are your deployments.
+  - **Databricks:** an access token. The workspace address comes from the `DATABRICKS_HOST` variable, which OpenCode doesn't ask for; set it on Windows and restart Usagii.
+  - **Amazon Bedrock:** a Bedrock API key or an AWS profile. The region is `us-east-1` unless the `AWS_REGION` variable names another.
+  - **Google Vertex AI:** a project and location, with the credentials of `gcloud auth application-default login`.
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |

@@ -10,6 +10,8 @@ export interface PlanPartnerSignIn {
   readonly modelPrefix: string;
   /** Official sign-in command, run by the user in the terminal. */
   readonly command: string;
+  /** Any saved connection counts, also a key: a cloud provider is billed by use, not through a plan. */
+  readonly anyConnection?: true;
 }
 
 export interface PlanHarnessEntry {
@@ -47,11 +49,28 @@ const chatGptPartner = (harnessId: string, signIn?: PlanPartnerSignIn): PlanHarn
   ...(signIn ? { signIn } : {}),
 });
 
+/** OpenCode connects to these itself: it asks for the key, resource, region or project and keeps them. */
+const throughOpenCode = (integrationId: string): readonly PlanHarnessEntry[] => [
+  {
+    harnessId: 'opencode',
+    relation: 'partner',
+    sourceUrl: 'https://opencode.ai/docs/cli/providers/',
+    checkedOn: '2026-12-28',
+    signIn: {
+      integrationId,
+      modelPrefix: integrationId,
+      command: `opencode auth login ${integrationId}`,
+      anyConnection: true,
+    },
+  },
+];
+
 /**
  * @primitive SUBSCRIPTION_HARNESS_ENTRIES
  * @invariants
  * - Only harnesses the vendor officially allows, each partner with its vendor source; anything
  *   absent is refused. The plan's own harness comes first.
+ * - A cloud provider has no own harness, only the one that connects to it (`cloudHarness`).
  * - A partner without `signIn` is listed for the UI but is not launchable.
  * - Pure data: no tokens, no paths to credential files.
  * @consumers `allowedHarnessesForSubscription`, PlanAccessService, DurableChatService, ProvidersPanel
@@ -95,6 +114,10 @@ export const SUBSCRIPTION_HARNESS_ENTRIES: Readonly<Record<string, readonly Plan
       },
     ],
     'opencode-go': [own('opencode')],
+    azure: throughOpenCode('azure'),
+    databricks: throughOpenCode('databricks'),
+    bedrock: throughOpenCode('amazon-bedrock'),
+    vertex: throughOpenCode('google-vertex'),
   });
 
 function entriesOf(providerId: string): readonly PlanHarnessEntry[] {
@@ -111,6 +134,14 @@ export function planHarnessEntries(providerId: string): readonly PlanHarnessEntr
 /** The plan's own vendor CLI, or null for an unknown plan. */
 export function ownHarnessForSubscription(providerId: string): string | null {
   return entriesOf(providerId).find((entry) => entry.relation === 'own')?.harnessId ?? null;
+}
+
+/** The harness that connects to a cloud provider and keeps its credentials, or null for a real plan. */
+export function cloudHarness(
+  providerId: string,
+): { readonly harnessId: string; readonly signIn: PlanPartnerSignIn } | null {
+  const entry = entriesOf(providerId)[0];
+  return entry?.signIn?.anyConnection ? { harnessId: entry.harnessId, signIn: entry.signIn } : null;
 }
 
 /** The launchable partner entry of a plan and harness pair, or null (fails closed). */
@@ -219,6 +250,7 @@ export type PlanAccess = z.infer<typeof planAccessSchema>;
 
 /** Why a plan can't be given to another harness, or null when it has partners. */
 export function planLockReason(providerId: string): PlanAccess['locked'] {
-  if (entriesOf(providerId).some((entry) => entry.relation === 'partner')) return null;
+  const entries = entriesOf(providerId);
+  if (entries.length > 1 && entries.some((entry) => entry.relation === 'partner')) return null;
   return providerId === 'claude-subscription' ? 'vendor_own_apps_only' : 'single_harness';
 }

@@ -14,9 +14,9 @@ Additional MIT/Apache-2.0-licensed monochrome provider / harness marks:
 - `blackbox.svg`: Blackbox AI's own mark, reduced to one color, from its website (`https://docs.blackbox.ai/`, favicon.svg, 2026-12-25). Published without a license; see the trademark notice.
 - `bynara.svg`: NaraRouter's own mark, reduced to one color, from its website (`https://router.bynara.id/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `ccode.svg`: CCode's own mark, reduced to one color, from its website (`https://ccode.si/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
+- `unorouter.svg`, `entrim.svg`, `inferx.svg`, `nanogpt.svg`, `tencent-tokenhub.svg`, `fastrouter.svg`, `subq.svg`, `databricks.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `33d60d7edc22ef911372bd635676007921c02a4b`, MIT License).
 - `deeprelay.svg`: Deeprelay's own mark, reduced to one color, from its website (`https://deeprelay.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `deploy.svg`: Deploy's own mark, reduced to one color, from its website (`https://deploy.com/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
-- `unorouter.svg`, `entrim.svg`, `inferx.svg`, `nanogpt.svg`, `tencent-tokenhub.svg`, `fastrouter.svg`, `subq.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `33d60d7edc22ef911372bd635676007921c02a4b`, MIT License).
 - `experiential-labs.svg`: Experiential Labs's own mark, reduced to one color, from its website (`https://www.experientiallabs.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
 - `fx.svg`: fx's own mark, reduced to one color, from its website (`https://fx.sh/`, icon.svg, 2026-12-26). Published without a license; see the trademark notice.
 - `jouzu.svg`: adapted from Jouzu (`https://github.com/shisa-ai/jouzu`, `apps/launcher/src/assets/jouzu.svg`, commit `cbdf9196486acdc1afe210dd4e149504fb86d099`, Apache-2.0 License).
@@ -39,6 +39,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | apmix.svg             | home page mark           | apmix                                                  |
 | auggie.svg            | auggie/icon.svg          | auggie                                                 |
 | autohand.svg          | autohand/icon.svg        | autohand, autohand                                     |
+| azure.svg             | icons/azure.svg          | azure                                                  |
 | bedrock.svg           | icons/bedrock.svg        | bedrock                                                |
 | blackbox.svg          | favicon.svg              | blackbox                                               |
 | bob.svg               | bob/icon.svg             | bob, bob                                               |
@@ -53,6 +54,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | commandcode.svg       | icons/commandcode.svg    | command-code                                           |
 | crow-cli.svg          | crow-cli/icon.svg        | crow-cli                                               |
 | cursor.svg            | icons/cursor.svg         | cursor-agent                                           |
+| databricks.svg        | logo.svg                 | databricks                                             |
 | deepagents.svg        | deepagents/icon.svg      | deepagents                                             |
 | deeprelay.svg         | home page mark           | deeprelay                                              |
 | deepseek.svg          | icons/deepseek.svg       | deepseek, deepseek-harness                             |
@@ -123,10 +125,10 @@ Labs, Z.AI, MiniMax, Moonshot AI, Alibaba Qwen, Poolside, GitLab, IBM, Stakpak,
 Autohand AI, Shisa AI, NaraRouter, CCode, Nomvel, Deeprelay, UnoRouter,
 AnyRouter, Hive, Entrim, HelloCloud, OrcaRouter, Fireworks AI, Zhipu AI, Vercel,
 InferX, Xiaomi, NanoGPT, Herogpu, Tencent, FastRouter, Perplexity, Subquadratic,
-Wafer, Amazon Web Services, Google Cloud, Pi, Nous Research, CommandCode,
-Cursor, Block, Aider, Factory, Augment Code, Blackbox AI, Perch AI, Kilo Code,
-Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI, LangChain, and VT Code). The
-MIT and Apache-2.0 licenses cover the LobeHub / ACP registry / Jouzu /
-models.dev / Herogpu / Orca icon files and do not grant any rights in these
-marks. They are shown only to identify the provider or coding CLI a user
-configures; no endorsement or affiliation is implied.
+Wafer, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi, Nous
+Research, CommandCode, Cursor, Block, Aider, Factory, Augment Code, Blackbox AI,
+Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow CLI,
+LangChain, and VT Code). The MIT and Apache-2.0 licenses cover the LobeHub / ACP
+registry / Jouzu / models.dev / Herogpu / Orca icon files and do not grant any
+rights in these marks. They are shown only to identify the provider or coding
+CLI a user configures; no endorsement or affiliation is implied.

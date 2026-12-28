@@ -457,7 +457,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       wsl: ['opencode'],
     },
     acpArgs: ['acp'],
-    envAllowlist: [],
+    envAllowlist: ['DATABRICKS_HOST', 'AWS_REGION'],
     authOwner: 'officialBinary',
     capabilities: {
       observableTurnEnd: true,

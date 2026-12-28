@@ -3,6 +3,7 @@ import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
 import {
+  CLOUD_PROVIDERS,
   GATEWAY_MODELS,
   GATEWAY_PROVIDERS,
   KIMI_AND_QWEN_PROVIDERS,
@@ -872,37 +873,9 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS].map((provider) =>
+  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS, ...CLOUD_PROVIDERS].map((provider) =>
     providerRecordSchema.parse(provider),
   ),
-  providerRecordSchema.parse({
-    providerId: 'bedrock',
-    displayName: 'Amazon Bedrock',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com',
-    modelsEndpoint: '/foundation-models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'AWS IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
-  providerRecordSchema.parse({
-    providerId: 'vertex',
-    displayName: 'Google Vertex AI',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://us-central1-aiplatform.googleapis.com',
-    modelsEndpoint: '/v1/publishers/google/models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'GCP IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
 ];
 
 export const BUILTIN_PROVIDERS: readonly ProviderRecord[] = RAW_BUILTIN_PROVIDERS.map((provider) =>
