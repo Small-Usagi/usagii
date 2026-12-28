@@ -74,8 +74,37 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
   expect(usable('codex')).not.toContain('zai');
   // The same holds for the gateways: only the ones that document the Responses API.
-  const responses = ['bynara', 'apmix', 'deeprelay', 'unorouter', 'anyrouter'];
-  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim'];
+  const responses = [
+    'bynara',
+    'apmix',
+    'deeprelay',
+    'unorouter',
+    'anyrouter',
+    'zdr-router',
+    'orcarouter',
+    'fireworks',
+    'vercel',
+    'vercel-token-pass',
+    'xiaomi-token-plan-cn',
+    'xiaomi-token-plan-sgp',
+    'nanogpt',
+    'zerogpu',
+    'tencent-tokenhub',
+    'tencent-token-plan',
+    'fastrouter',
+    'perplexity',
+    'subq',
+    'wafer',
+  ];
+  const chatOnly = [
+    'shisa',
+    'ccode',
+    'deploy',
+    'entrim',
+    'zhipu',
+    'inferx',
+    'tencent-coding-plan',
+  ];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
   expect(usable('opencode')).toEqual(expect.arrayContaining([...responses, ...chatOnly]));

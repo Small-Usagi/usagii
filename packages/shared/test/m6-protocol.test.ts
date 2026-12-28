@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 43 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 61 built-in providers, with Bedrock and Vertex unavailable', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -60,6 +60,24 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'anyrouter',
       'deploy',
       'entrim',
+      'zdr-router',
+      'orcarouter',
+      'fireworks',
+      'zhipu',
+      'vercel',
+      'vercel-token-pass',
+      'inferx',
+      'xiaomi-token-plan-cn',
+      'xiaomi-token-plan-sgp',
+      'nanogpt',
+      'zerogpu',
+      'tencent-tokenhub',
+      'tencent-coding-plan',
+      'tencent-token-plan',
+      'fastrouter',
+      'perplexity',
+      'subq',
+      'wafer',
       'bedrock',
       'vertex',
     ]);

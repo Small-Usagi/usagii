@@ -3,6 +3,14 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### New
+
+- **Eighteen more providers.** Add a key for Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Perplexity, Zhipu AI,
+  NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token Plan and Coding
+  Plan, or Xiaomi's Token Plan in China or Singapore.
+
 ## 0.1.0-beta.3 - 2026-12-27
 
 ### New

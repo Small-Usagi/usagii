@@ -61,8 +61,18 @@ describe('provider icon catalog', () => {
       'kimi-coding',
       'alibaba',
       'shisa',
+      'vercel-token-pass',
+      'xiaomi-token-plan-cn',
+      'xiaomi-token-plan-sgp',
+      'tencent-coding-plan',
+      'tencent-token-plan',
     ]);
     expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
+    expect(PROVIDER_ICON_CATALOG['vercel-token-pass']?.assetPath).toBe('vercel.svg');
+    expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-cn']?.assetPath).toBe('xiaomimimo.svg');
+    expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-sgp']?.assetPath).toBe('xiaomimimo.svg');
+    expect(PROVIDER_ICON_CATALOG['tencent-coding-plan']?.assetPath).toBe('tencentcloud.svg');
+    expect(PROVIDER_ICON_CATALOG['tencent-token-plan']?.assetPath).toBe('tencent-tokenhub.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);

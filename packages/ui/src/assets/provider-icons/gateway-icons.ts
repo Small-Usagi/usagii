@@ -1,14 +1,19 @@
 import type { IconManifestEntry } from './entry';
-import { type IconUpstream, JOUZU } from './upstreams';
+import { type IconUpstream, JOUZU, LOBE_ICONS } from './upstreams';
 
 /** A vendor's own mark, redrawn as one-color SVG from the page that shows it. */
-const site = (name: string, repo: string, path = 'home page mark'): IconUpstream => ({
+const site = (
+  name: string,
+  repo: string,
+  path = 'home page mark',
+  fetchedAt = '2026-12-26',
+): IconUpstream => ({
   kind: 'vendor',
   name,
   shortName: name,
   repo,
   commit: null,
-  fetchedAt: '2026-12-26',
+  fetchedAt,
   path,
   license: null,
 });
@@ -22,6 +27,17 @@ const MODELS_DEV: IconUpstream = {
   path: 'providers/<name>/logo.svg',
   license: 'MIT',
   copyright: '(c) 2025 models.dev',
+};
+
+const HEROGPU: IconUpstream = {
+  kind: 'vendor',
+  name: 'Herogpu',
+  shortName: 'Herogpu',
+  repo: 'https://github.com/zerogpu/docs',
+  commit: 'd64925a2b33346ccd003e3e061c83fcaeb5570f9',
+  path: 'assets/favicon.svg',
+  license: 'MIT',
+  copyright: '(c) 2026 ZeroGPU',
 };
 
 const mark = (
@@ -66,4 +82,54 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   ),
   mark('deploy', 'Deploy', '#2459ff', site('Deploy', 'https://deploy.com/'), 'Hive'),
   mark('entrim', 'Entrim', '#e6e6e6', MODELS_DEV),
+  mark(
+    'zdr-router',
+    'ZDR Router',
+    '#e6e6e6',
+    site('HelloCloud', 'https://router.hello.ai/', 'the H of the header logo', '2026-12-28'),
+    'HelloCloud',
+  ),
+  mark(
+    'orcarouter',
+    'OrcaRouter',
+    '#2f80ff',
+    site('OrcaRouter', 'https://www.orcarouter.ai/', 'home page mark', '2026-12-28'),
+  ),
+  mark('fireworks', 'Fireworks AI', '#8b5cf6', LOBE_ICONS),
+  mark('zhipu', 'Zhipu AI', '#3859ff', LOBE_ICONS),
+  mark('vercel', 'Vercel AI Gateway', '#e6e6e6', LOBE_ICONS, 'Vercel'),
+  {
+    ...mark('vercel-token-pass', 'Vercel Token Pass', '#e6e6e6', LOBE_ICONS, 'Vercel'),
+    file: 'vercel.svg',
+  },
+  mark('inferx', 'InferX', '#e6e6e6', MODELS_DEV),
+  {
+    ...mark('xiaomi-token-plan-cn', 'Xiaomi Token Plan (China)', '#ff6900', LOBE_ICONS, 'Xiaomi'),
+    file: 'xiaomimimo.svg',
+  },
+  {
+    ...mark(
+      'xiaomi-token-plan-sgp',
+      'Xiaomi Token Plan (Singapore)',
+      '#ff6900',
+      LOBE_ICONS,
+      'Xiaomi',
+    ),
+    file: 'xiaomimimo.svg',
+  },
+  mark('nanogpt', 'NanoGPT', '#e6e6e6', MODELS_DEV),
+  mark('zerogpu', 'Herogpu (ZeroGPU)', '#e34b2a', HEROGPU, 'Herogpu'),
+  mark('tencent-tokenhub', 'Tencent TokenHub', '#0a84ff', MODELS_DEV, 'Tencent'),
+  {
+    ...mark('tencent-coding-plan', 'Tencent Coding Plan (China)', '#0a84ff', LOBE_ICONS, 'Tencent'),
+    file: 'tencentcloud.svg',
+  },
+  {
+    ...mark('tencent-token-plan', 'Tencent Token Plan', '#0a84ff', MODELS_DEV, 'Tencent'),
+    file: 'tencent-tokenhub.svg',
+  },
+  mark('fastrouter', 'FastRouter', '#e6e6e6', MODELS_DEV),
+  mark('perplexity', 'Perplexity', '#22b8cd', LOBE_ICONS),
+  mark('subq', 'SubQ', '#e6e6e6', MODELS_DEV, 'Subquadratic'),
+  mark('wafer', 'Wafer', '#e6e6e6', LOBE_ICONS),
 ];

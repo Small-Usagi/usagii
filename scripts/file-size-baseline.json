@@ -69,7 +69,7 @@
   "packages/shared/src/generative-ui.ts": 791,
   "packages/shared/src/index.ts": 895,
   "packages/shared/src/m4-protocol.ts": 734,
-  "packages/shared/src/m6-protocol.ts": 1097,
+  "packages/shared/src/m6-protocol.ts": 1084,
   "packages/shared/src/subagents.ts": 701,
   "packages/shared/src/turn-protocol.ts": 1645,
   "packages/ui/src/AppShell.tsx": 551,

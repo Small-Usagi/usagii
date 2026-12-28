@@ -346,20 +346,7 @@ export function makeModelRouteId(harnessId: string, providerId: string, modelId:
  */
 export const DUAL_AUTH_PROVIDER_IDS: ReadonlySet<string> = new Set(['opencode-go']);
 
-/** Providers whose API has no model list: the models that ship with Usagii stay. */
-export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
-  'gitlab',
-  'bob',
-  'stakpak',
-  'deploy',
-]);
-
-/** Providers with no known address that says whether a key works; the first message shows it. */
-export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
-  'bob',
-  'stakpak',
-  'deploy',
-]);
+export { PROVIDERS_WITHOUT_KEY_CHECK, PROVIDERS_WITHOUT_MODEL_LIST } from './provider-catalog';
 
 /** Returns true when a provider supports both OAuth CLI auth and direct API key auth. */
 export function isDualAuthProvider(providerId: string): boolean {
