@@ -106,6 +106,8 @@ export function HarnessModelField(props: {
   readonly onChange: (value: HarnessModelChoice) => void;
   /** `row` drops the border, for a list row that has its own. */
   readonly surface?: 'field' | 'row';
+  /** Shown while `value` is `null`. */
+  readonly placeholder?: string;
   readonly disabled?: boolean;
 }) {
   const t = usePrimitiveTranslate();
@@ -197,6 +199,7 @@ export function HarnessModelField(props: {
       onOpenProviders={leaveTo(source.models.onOpenProviders)}
       onOpenHarnesses={leaveTo(source.models.onOpenHarnesses)}
       modelName={modelName()}
+      placeholder={props.placeholder}
       harnessLabel={
         props.value
           ? (allTabs().find((tab) => tab.id === chosenId())?.name ?? chosenId())

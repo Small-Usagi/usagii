@@ -47,6 +47,15 @@ const UNITS = [
   ['minute', 60_000],
 ] as const;
 
+/** "15 min", "2 hours". */
+export const intervalText = (minutes: number): string =>
+  new Intl.NumberFormat(
+    locale(),
+    minutes < 60
+      ? { style: 'unit', unit: 'minute', unitDisplay: 'short' }
+      : { style: 'unit', unit: 'hour', unitDisplay: 'long' },
+  ).format(minutes < 60 ? minutes : minutes / 60);
+
 /** "in 3 hours", "2 days ago". */
 export function relativeText(at: number, now = Date.now()): string {
   const format = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
@@ -57,7 +66,7 @@ export function relativeText(at: number, now = Date.now()): string {
 }
 
 /** 0 is Sunday, as in the contract. */
-export const weekdayText = (day: number, style: 'long' | 'short' = 'short'): string =>
+export const weekdayText = (day: number, style: 'long' | 'short' | 'narrow' = 'short'): string =>
   new Intl.DateTimeFormat(locale(), { weekday: style, timeZone: 'UTC' }).format(
     Date.UTC(2024, 0, 7 + day),
   );

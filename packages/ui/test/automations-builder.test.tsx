@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
 import { type AutomationRuleDraft, TRIGGER_SESSION } from '@usagii/shared';
+import { createSignal, flush } from 'solid-js';
 import { AutomationBuilder } from '../src/features/automations/AutomationBuilder';
 import { AutomationProposals } from '../src/features/automations/AutomationProposalCard';
 import {
@@ -11,6 +12,8 @@ import {
 import { newForm, withProject, withTrigger } from '../src/features/automations/form';
 import { draftOf, formOf, previewRuns, problemsOf } from '../src/features/automations/form-rule';
 import { AppCallError } from '../src/lib/app-rpc';
+import { SecondaryDrawerHost } from '../src/primitives';
+import { createDrawerRegistry } from '../src/registries';
 import {
   automationsBench,
   draft,
@@ -22,6 +25,7 @@ import {
   runOf,
   THREAD,
 } from './fixtures/automations';
+import { readStyles } from './helpers/read-styles';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);
@@ -148,17 +152,35 @@ describe('the automation form', () => {
 });
 
 describe('AutomationBuilder', () => {
-  test('shows the main fields by name and keeps the rest folded away', () => {
+  test('shows the rule as tabs with a live summary and delete in the footer', async () => {
     const { page } = openBuilder();
-    for (const heading of ['When', 'Where and who', 'Prompt']) {
-      expect(page.getByRole('heading', { name: heading })).toBeTruthy();
-    }
+    expect(page.getByRole('tab', { name: 'When' }).getAttribute('aria-selected')).toBe('true');
+    expect(page.getByRole('tab', { name: 'Where' })).toBeTruthy();
+    expect(page.getByRole('tab', { name: 'Prompt' })).toBeTruthy();
+    expect(page.getByRole('tab', { name: /Advanced/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /Weekdays at 09:00/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /usagii/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: /Temporary/ })).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
+    expect(page.getByText('Saved')).toBeTruthy();
+    expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
+    const save = page.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.input(page.getByRole('textbox', { name: 'Name' }), { target: { value: 'Changed' } });
+    await settle();
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     expect(page.getByRole('combobox', { name: /Project/ }).textContent).toContain('usagii');
     expect(page.getByRole('combobox', { name: /^Agent/ }).textContent).toContain('Default agent');
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
-    expect(advanced.getAttribute('aria-expanded')).toBe('false');
-    expect(advanced.textContent).not.toContain('active');
-    expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
+    expect(page.getByRole('textbox', { name: 'Prompt' })).toBeTruthy();
+    fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));
+    await settle();
+    expect(page.getByRole('heading', { name: 'Only run if' })).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
   });
 
   test('counts the advanced options in use', async () => {
@@ -168,29 +190,29 @@ describe('AutomationBuilder', () => {
         concurrencyPolicy: 'queue_one',
       }),
     );
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
-    expect(advanced.textContent).toContain('2 active');
+    const advanced = page.getByRole('tab', { name: /Advanced/ });
+    expect(advanced.textContent).toContain('2');
     fireEvent.click(advanced);
     await settle();
-    expect(advanced.getAttribute('aria-expanded')).toBe('true');
+    expect(advanced.getAttribute('aria-selected')).toBe('true');
     expect(page.getByRole('heading', { name: 'Only run if' })).toBeTruthy();
   });
 
-  test('opens the advanced options for an error in one of them', async () => {
+  test('opens the advanced tab for an error in one of its fields', async () => {
     const { page, save, calls } = openBuilder(
       rule({
         conditions: { matchMode: 'all', predicates: [{ type: 'git_branch', value: 'main' }] },
       }),
     );
-    const advanced = page.getByRole('button', { name: /Advanced options/ });
+    const advanced = page.getByRole('tab', { name: /Advanced/ });
     fireEvent.click(advanced);
     await settle();
     fireEvent.input(page.getByRole('textbox', { name: 'Value' }), { target: { value: '' } });
-    fireEvent.click(advanced);
+    fireEvent.click(page.getByRole('tab', { name: 'When' }));
     await settle();
-    expect(advanced.getAttribute('aria-expanded')).toBe('false');
+    expect(advanced.getAttribute('aria-selected')).toBe('false');
     await save();
-    expect(advanced.getAttribute('aria-expanded')).toBe('true');
+    expect(advanced.getAttribute('aria-selected')).toBe('true');
     expect(page.getByText('Fill in every condition.')).toBeTruthy();
     expect(calls.some((call) => call.method === 'automations.upsert')).toBe(false);
   });
@@ -198,16 +220,19 @@ describe('AutomationBuilder', () => {
   test('switches between schedules, events and hooks', async () => {
     const { page, save, saved } = openBuilder();
     fireEvent.click(page.getByRole('button', { name: 'Events' }));
+    fireEvent.click(page.getByRole('radio', { name: 'Agent failed' }));
+    expect(page.getByText(/^When an agent stops because of an error/)).toBeTruthy();
     fireEvent.click(page.getByRole('radio', { name: 'Merge' }));
+    expect(page.getByText(/^When a branch has been merged/)).toBeTruthy();
     await save();
     expect(saved().trigger).toEqual({ kind: 'event', event: 'git.merge' });
     expect(saved().target.projectScope).toEqual({ type: 'trigger_project' });
 
     fireEvent.click(page.getByRole('button', { name: 'Agent hooks' }));
     fireEvent.click(page.getByRole('radio', { name: 'After a tool ran' }));
-    fireEvent.input(page.getByRole('textbox', { name: /Only these tools/ }), {
-      target: { value: 'fs_write' },
-    });
+    expect(page.getByText('After each tool that worked.')).toBeTruthy();
+    expect(page.getByText('Every tool')).toBeTruthy();
+    fireEvent.click(page.getByRole('button', { name: 'fs_write' }));
     await save();
     expect(saved().trigger).toEqual({
       kind: 'hook',
@@ -216,12 +241,55 @@ describe('AutomationBuilder', () => {
     });
   });
 
+  test('a hook takes tools typed by hand', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Agent hooks' }));
+    fireEvent.click(page.getByRole('radio', { name: 'After a tool ran' }));
+    fireEvent.click(page.getByRole('button', { name: 'Other' }));
+    const field = page.getByRole('textbox', { name: 'Tool name or pattern' });
+    fireEvent.input(field, { target: { value: 'web_*, fs_read' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(page.getByText('2 chosen')).toBeTruthy();
+    const typed = page.getByRole('button', { name: 'web_*' });
+    fireEvent.click(typed);
+    expect(page.getByRole('button', { name: 'web_*' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(page.getByRole('button', { name: 'web_*' }));
+    fireEvent.input(field, { target: { value: 'dropped' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(page.queryByRole('button', { name: 'dropped' })).toBeNull();
+    await save();
+    expect(saved().trigger).toEqual({
+      kind: 'hook',
+      hook: 'hook.after_tool',
+      toolMatcher: 'fs_read|web_*',
+    });
+  });
+
+  test('neighbouring weekdays join, and quick picks set them', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Weekly' }));
+    const day = (name: string): HTMLElement => page.getByRole('button', { name });
+    fireEvent.click(day('Weekends'));
+    expect(day('Weekends').getAttribute('aria-pressed')).toBe('true');
+    expect(day('Saturday').hasAttribute('data-join-end')).toBe(true);
+    expect(day('Sunday').hasAttribute('data-join-start')).toBe(true);
+    expect(day('Sunday').hasAttribute('data-join-end')).toBe(false);
+    fireEvent.click(day('Sunday'));
+    expect(day('Saturday').hasAttribute('data-join-end')).toBe(false);
+    expect(day('Weekends').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(day('Weekdays'));
+    await save();
+    expect(saved().trigger).toMatchObject({
+      schedule: { type: 'weekly', daysOfWeek: [1, 2, 3, 4, 5] },
+    });
+  });
+
   test('the 31st offers the last day of the month', async () => {
     const { page, save, saved } = openBuilder();
     fireEvent.click(page.getByRole('button', { name: 'Monthly' }));
     fireEvent.click(page.getByRole('button', { name: '31' }));
     expect(page.getByText(/Shorter months are skipped/)).toBeTruthy();
-    fireEvent.click(page.getByRole('switch', { name: 'Last day of the month' }));
+    fireEvent.click(page.getByRole('button', { name: 'Last day of the month' }));
     expect(page.queryByText(/Shorter months are skipped/)).toBeNull();
     await save();
     expect(saved().trigger).toMatchObject({
@@ -232,8 +300,8 @@ describe('AutomationBuilder', () => {
   test('previews the next three runs and follows the time', () => {
     const { page } = openBuilder();
     const runs = (): number[] =>
-      [...page.container.querySelectorAll('[data-next-run]')].map((el) =>
-        Number(el.getAttribute('data-next-run')),
+      [...page.container.querySelectorAll('[data-at]')].map((el) =>
+        Number(el.getAttribute('data-at')),
       );
     expect(runs()).toHaveLength(3);
     expect(new Date(runs()[0] ?? 0).getHours()).toBe(9);
@@ -246,11 +314,38 @@ describe('AutomationBuilder', () => {
     expect(page.getByText('Choose a day.')).toBeTruthy();
   });
 
+  test('daily runs every day or on weekdays, and the band shows which', async () => {
+    const { page, save, saved } = openBuilder();
+    const lit = () => page.container.querySelectorAll('.ura-span-band [data-lit]').length;
+    expect(lit()).toBe(5);
+    fireEvent.click(page.getByRole('radio', { name: 'Every day' }));
+    expect(lit()).toBe(7);
+    await save();
+    expect(JSON.stringify(saved().trigger)).not.toContain('weekdaysOnly');
+  });
+
+  test('a quick pick sets the interval and its unit', async () => {
+    const { page, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('button', { name: 'Interval' }));
+    fireEvent.click(page.getByRole('button', { name: '2 hours' }));
+    expect((page.getByRole('radio', { name: 'Hours' }) as HTMLInputElement).checked).toBe(true);
+    await save();
+    expect(saved().trigger).toMatchObject({
+      schedule: { type: 'interval', every: 2, unit: 'hours' },
+    });
+    fireEvent.click(page.getByRole('radio', { name: 'Minutes' }));
+    expect(page.queryByRole('button', { name: '2 hours', pressed: true })).toBeNull();
+  });
+
   test('puts a variable where the caret is', async () => {
     const { page } = openBuilder(rule({ action: { type: 'prompt', prompt: 'Look at now.' } }));
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
     const field = page.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement;
     field.setSelectionRange(8, 8);
-    fireEvent.click(page.getByRole('button', { name: 'git.branch' }));
+    fireEvent.click(page.getByRole('button', { name: 'Insert' }));
+    await settle();
+    fireEvent.click(within(document.body).getByRole('menuitem', { name: /^Branch/ }));
     await settle();
     expect(field.value).toBe('Look at {{git.branch}}now.');
     expect(field.selectionStart).toBe(22);
@@ -258,6 +353,8 @@ describe('AutomationBuilder', () => {
 
   test('chooses agents by name and saves their id', async () => {
     const { page, choose, save, saved } = openBuilder();
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     await choose('^Agent', /Code reviewer/);
     expect(page.getByRole('combobox', { name: /^Agent/ }).textContent).toContain('Code reviewer');
     await save();
@@ -277,7 +374,13 @@ describe('AutomationBuilder', () => {
         },
       }),
     );
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     const session = () => page.getByRole('combobox', { name: /session/i });
+    expect(session().textContent).toContain('Daily triage');
+    fireEvent.click(page.getByRole('button', { name: 'New' }));
+    expect(page.getByText('Each run adds a session to the list.')).toBeTruthy();
+    fireEvent.click(page.getByRole('button', { name: 'Existing' }));
     expect(session().textContent).toContain('Daily triage');
     await choose('Project', 'portfolio');
     expect(session().textContent).toContain('Choose a session');
@@ -310,6 +413,8 @@ describe('AutomationBuilder', () => {
     );
     await settle();
     expect(page.getByText('Session deleted')).toBeTruthy();
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
     expect(page.getByRole('combobox', { name: /session/i }).textContent).toContain(
       'Deleted session: “Issue triage”',
     );
@@ -330,12 +435,13 @@ describe('AutomationBuilder', () => {
     const page = render(() => bench.provide(() => <AutomationBuilder />));
     fireEvent.click(page.getByRole('button', { name: 'Create' }));
     await settle();
+    expect(page.getByRole('tab', { name: 'Prompt' }).getAttribute('aria-selected')).toBe('true');
     expect(page.getByText('Write what the agent should do.')).toBeTruthy();
     fireEvent.input(page.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Hi' } });
     fireEvent.click(page.getByRole('button', { name: 'Create' }));
     await settle();
     expect(bench.store.list().map((view) => view.name)).toEqual(['Every day at 09:00']);
-    expect(page.getByText('Saved.')).toBeTruthy();
+    expect(page.getByText('Saved')).toBeTruthy();
     expect(page.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
@@ -344,6 +450,8 @@ describe('AutomationBuilder', () => {
       fail: ({ method }) =>
         method === 'automations.upsert' ? new AppCallError('unreachable') : null,
     });
+    fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
+    await settle();
     fireEvent.input(page.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'New' } });
     await save();
     expect(page.getByRole('alert').textContent).toContain('unreachable');
@@ -352,9 +460,21 @@ describe('AutomationBuilder', () => {
     );
   });
 
+  test('goes back to the agent’s model with the button in the row', async () => {
+    const model = { harnessId: 'codex', providerId: null, modelId: 'gpt', effort: 'high' } as const;
+    const { page, save, saved } = openBuilder(rule({ target: { ...draft().target, model } }));
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
+    fireEvent.click(page.getByRole('button', { name: 'Back to the agent’s model' }));
+    await settle();
+    expect(page.queryByRole('button', { name: 'Back to the agent’s model' })).toBeNull();
+    await save();
+    expect(saved().target.model ?? null).toBeNull();
+  });
+
   test('full access and commands carry a warning', async () => {
     const { page } = openBuilder();
-    fireEvent.click(page.getByRole('button', { name: /Advanced options/ }));
+    fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));
     await settle();
     fireEvent.click(page.getByRole('button', { name: 'Full' }));
     expect(page.getByText(/without asking, also while you are away/)).toBeTruthy();
@@ -515,5 +635,82 @@ describe('AutomationProposalCard', () => {
     fireEvent.click(card().getByRole('button', { name: 'Approve and turn on' }));
     await settle();
     expect(card().getByRole('alert').textContent).toContain('changed after the agent looked at it');
+  });
+});
+
+describe('Automations sidebar extension', () => {
+  test('clicking the selected rule in AutomationsDrawer collapses the extending builder', async () => {
+    const view = rule();
+    const bench = automationsBench({ rules: [view] });
+    const page = render(() => bench.provide(() => <AutomationsDrawer />));
+    await settle();
+    const row = page.getByRole('button', { name: new RegExp(`^${view.name}`) });
+    fireEvent.click(row);
+    await settle();
+    expect(bench.store.editor()?.id).toBe(view.id);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(row);
+    await settle();
+    expect(bench.store.editor()).toBeNull();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('a row says when, what starts it and where, and never its own name twice', async () => {
+    const named = rule();
+    const starts = 'Weekdays at 09:00';
+    const bench = automationsBench({ rules: [named, { ...named, id: 'plain', name: starts }] });
+    const page = render(() => bench.provide(() => <AutomationsDrawer />));
+    await settle();
+    const lines = [...page.container.querySelectorAll('.ura-auto-line')].map((e) => e.textContent);
+    expect(lines[0]).toContain(starts);
+    expect(lines[1]).not.toContain(starts);
+    expect(lines[1]).toContain('usagii');
+  });
+
+  test('with the wing out, the canvas reserves the width of everything left of the chat', () => {
+    const css = readStyles();
+    expect(css).toMatch(
+      /\[data-workspace-canvas\]:has\(\[data-secondary-drawer-detail="true"\]\) \{\s*--ura-canvas-basis: max-content;/,
+    );
+    expect(css).toMatch(
+      /:has\(\[data-secondary-drawer-detail="true"\]\) > main \{\s*contain: inline-size;/,
+    );
+  });
+
+  test('SecondaryDrawerHost mounts and toggles its extending detail wing', () => {
+    const registry = createDrawerRegistry([
+      {
+        id: 'automation',
+        label: 'Automations',
+        order: 1,
+        icon: () => <span />,
+        component: () => <div>List</div>,
+      },
+    ]);
+    const [open, setOpen] = createSignal(true);
+    const [detailOpen, setDetailOpen] = createSignal(false);
+    const { container } = render(() => (
+      <SecondaryDrawerHost
+        open={open()}
+        activeDrawerId="automation"
+        registry={registry}
+        detail={() => <div data-testid="wing">Builder wing</div>}
+        detailOpen={detailOpen()}
+        detailAriaLabel="Automations"
+        onClose={() => setOpen(false)}
+      />
+    ));
+    expect(container.querySelector('[data-secondary-drawer-detail]')).toBeNull();
+    setDetailOpen(true);
+    flush();
+    const wing = container.querySelector('[data-secondary-drawer-detail="true"]');
+    expect(wing).not.toBeNull();
+    expect(wing?.getAttribute('aria-hidden')).toBeNull();
+    // Only the edge beside the chat is drawn: without the reset, a border style alone makes the others 3px.
+    expect(wing?.classList.contains('border-0')).toBe(true);
+    expect(wing?.classList.contains('border-r')).toBe(true);
+    setDetailOpen(false);
+    flush();
+    expect(wing?.getAttribute('aria-hidden')).toBe('true');
   });
 });

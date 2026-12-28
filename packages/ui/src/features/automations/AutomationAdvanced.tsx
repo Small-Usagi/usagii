@@ -1,74 +1,122 @@
 import type { JSX } from '@solidjs/web';
 import { AUTOMATION_WORKSPACE_MODES } from '@usagii/shared';
-import { Switch as Choose, createEffect, createMemo, createSignal, Match, Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import {
-  Badge,
-  InlineAlert,
+  Collapse,
   Input,
+  PickRow,
   SegmentedControl,
   Select,
   Switch,
-  UnstyledButton,
   usePrimitiveTranslate,
 } from '../../primitives';
-import { ChevronDown } from '../../primitives/icon';
-import { Collapse } from '../../primitives/motion';
+import { Code, Sparkles, Terminal } from '../../primitives/icon';
 import { AutomationConditions } from './AutomationConditions';
 import { type FieldsProps, patcher } from './AutomationTrigger';
-import { accessOf, advancedCount, canBlock, localTimeZone, NO_PROJECT } from './form';
-import { hasAdvancedProblem } from './form-rule';
+import { accessOf, canBlock, localTimeZone, NO_PROJECT } from './form';
 import { accessText } from './labels';
 
-function Access(props: FieldsProps): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const patch = patcher(props);
-  const access = createMemo(() => accessOf(props.form));
+const ACTIONS = [
+  { value: 'prompt', icon: Sparkles },
+  { value: 'shell', icon: Terminal },
+  { value: 'script', icon: Code },
+] as const;
+
+/** What the chosen pill means, in the warning color when it can do harm unwatched. */
+function Note(props: { readonly text: string; readonly warning: boolean }): JSX.Element {
   return (
-    <div class="ura-auto-group">
-      <h4 class="ura-auto-group-title">{t('automation.access')}</h4>
-      <SegmentedControl
-        ariaLabel={t('automation.access')}
-        options={AUTOMATION_WORKSPACE_MODES.map((value) => ({
-          value,
-          label: accessText(t, value),
-          disabled:
-            value === 'worktree' &&
-            (props.form.session === 'existing_session' || props.form.project === NO_PROJECT),
-        }))}
-        value={access()}
-        onChange={(workspaceMode) => patch({ workspaceMode })}
-      />
-      <Choose>
-        <Match when={access() === 'full-access'}>
-          <InlineAlert tone="warning" message={t('automation.warning.full_access')} />
-        </Match>
-        <Match when={access() === 'read-only'}>
-          <p class="ura-auto-hint">{t('automation.access.hint.read-only')}</p>
-        </Match>
-        <Match when={access() === 'worktree'}>
-          <p class="ura-auto-hint">{t('automation.access.hint.worktree')}</p>
-        </Match>
-        <Match when={access() === 'workspace'}>
-          <p class="ura-auto-hint">{t('automation.access.hint.workspace')}</p>
-        </Match>
-      </Choose>
-      <Show when={props.form.session === 'existing_session'}>
-        <div class="ura-auto-field">
-          <Select
-            label={t('automation.onMissing')}
-            value={props.form.onMissing}
-            options={(['skip', 'create_new', 'ephemeral'] as const).map((value) => ({
-              value,
-              label: t(`automation.onMissing.${value}`),
-            }))}
-            onChange={(onMissing) => patch({ onMissing })}
-          />
-        </div>
-      </Show>
+    <div
+      class="ura-auto-adv-note"
+      data-tone={props.warning ? 'warning' : undefined}
+      aria-live="polite"
+    >
+      <p class="ura-auto-hint">{props.text}</p>
     </div>
   );
 }
 
+/** What it runs and what that may touch: the choices that matter most, so they stay in sight. */
+function Runs(props: FieldsProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const patch = patcher(props);
+  const access = createMemo(() => accessOf(props.form));
+  const actionNote = (): string => {
+    if (props.form.action === 'shell') return t('automation.warning.shell');
+    return props.form.action === 'script'
+      ? t('automation.warning.script')
+      : t('automation.action.hint');
+  };
+  const accessNote = (): string => {
+    const mode = access();
+    return mode === 'full-access'
+      ? t('automation.warning.full_access')
+      : t(`automation.access.hint.${mode}`);
+  };
+  return (
+    <div class="ura-auto-stage">
+      <div class="ura-auto-adv-section">
+        <h2 class="ura-auto-adv-title">{t('automation.action')}</h2>
+        <SegmentedControl
+          ariaLabel={t('automation.action')}
+          look="pill"
+          options={ACTIONS.map(({ value, icon: Icon }) => ({
+            value,
+            label: t(`automation.action.${value}`),
+            icon: () => <Icon class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />,
+          }))}
+          value={props.form.action === 'workflow' ? 'prompt' : props.form.action}
+          onChange={(action) => patch({ action })}
+        />
+        <Note text={actionNote()} warning={props.form.action !== 'prompt'} />
+      </div>
+      <Collapse lazy open={props.form.action === 'prompt'}>
+        <div class="ura-auto-adv-section is-next">
+          <h2 class="ura-auto-adv-title">{t('automation.access')}</h2>
+          <SegmentedControl
+            ariaLabel={t('automation.access')}
+            look="pill"
+            options={AUTOMATION_WORKSPACE_MODES.map((mode) => ({
+              value: mode,
+              label: accessText(t, mode),
+              disabled:
+                mode === 'worktree' &&
+                (props.form.session === 'existing_session' || props.form.project === NO_PROJECT),
+            }))}
+            value={access()}
+            onChange={(workspaceMode) => patch({ workspaceMode })}
+          />
+          <Note text={accessNote()} warning={access() === 'full-access'} />
+        </div>
+      </Collapse>
+      <Collapse lazy open={props.form.action === 'shell'}>
+        <div class="ura-auto-picks is-next">
+          <PickRow label={t('automation.cwd')}>
+            <Input
+              hideLabel
+              label={t('automation.cwd')}
+              monospace
+              value={props.form.cwd}
+              placeholder="packages/ui"
+              onInput={(cwd) => patch({ cwd })}
+            />
+          </PickRow>
+        </div>
+      </Collapse>
+      <Collapse lazy open={canBlock(props.form)}>
+        <div class="ura-auto-adv-section is-next">
+          <Switch
+            label={t('automation.blocking')}
+            checked={props.form.blocking}
+            onChange={(blocking) => patch({ blocking })}
+          />
+          <p class="ura-auto-hint">{t('automation.blockingHint')}</p>
+        </div>
+      </Collapse>
+    </div>
+  );
+}
+
+/** What happens around a run: rows named by the question they answer. */
 function Timing(props: FieldsProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const patch = patcher(props);
@@ -86,55 +134,80 @@ function Timing(props: FieldsProps): JSX.Element {
     props.form.cron.trim() !== '' || props.form.repeat === 'interval';
 
   return (
-    <div class="ura-auto-group">
-      <h4 class="ura-auto-group-title">{t('automation.timing')}</h4>
-      <div class="ura-auto-pair">
-        <Show when={props.form.kind === 'schedule'}>
-          <Input
-            label={t('automation.cron')}
-            monospace
-            value={props.form.cron}
-            placeholder="0 9 * * 1-5"
-            error={props.problems.cron ? t(props.problems.cron) : undefined}
-            onInput={(cron) => patch({ cron })}
-          />
+    <div class="ura-auto-stage">
+      <div class="ura-auto-picks">
+        <PickRow label={t('automation.busy')}>
           <Select
-            label={t('automation.timezone')}
-            value={props.form.timezone}
-            displayValue={
-              props.form.timezone === localTimeZone()
-                ? undefined
-                : props.form.timezone.replaceAll('_', ' ')
-            }
-            options={zones()}
-            onChange={(timezone) => patch({ timezone })}
+            hideLabel
+            label={t('automation.busy')}
+            value={props.form.concurrency}
+            options={(['skip', 'queue_one', 'cancel_previous'] as const).map((value) => ({
+              value,
+              label: t(`automation.busy.${value}`),
+            }))}
+            onChange={(concurrency) => patch({ concurrency })}
           />
-          <Select
-            label={t('automation.missed')}
-            value={props.form.missed}
-            options={[
-              {
-                value: 'auto',
-                label: t('automation.missed.auto'),
-                detail: t(
-                  skipsByItself() ? 'automation.missed.autoSkip' : 'automation.missed.autoOnce',
-                ),
-              },
-              { value: 'run_once', label: t('automation.missed.run_once') },
-              { value: 'skip', label: t('automation.missed.skip') },
-            ]}
-            onChange={(missed) => patch({ missed })}
-          />
+        </PickRow>
+        <Show when={props.form.action === 'prompt' && props.form.session === 'existing_session'}>
+          <PickRow label={t('automation.onMissing')}>
+            <Select
+              hideLabel
+              label={t('automation.onMissing')}
+              value={props.form.onMissing}
+              options={(['skip', 'create_new', 'ephemeral'] as const).map((value) => ({
+                value,
+                label: t(`automation.onMissing.${value}`),
+              }))}
+              onChange={(onMissing) => patch({ onMissing })}
+            />
+          </PickRow>
         </Show>
-        <Select
-          label={t('automation.busy')}
-          value={props.form.concurrency}
-          options={(['skip', 'queue_one', 'cancel_previous'] as const).map((value) => ({
-            value,
-            label: t(`automation.busy.${value}`),
-          }))}
-          onChange={(concurrency) => patch({ concurrency })}
-        />
+        <Show when={props.form.kind === 'schedule'}>
+          <PickRow label={t('automation.missed')}>
+            <Select
+              hideLabel
+              label={t('automation.missed')}
+              value={props.form.missed}
+              options={[
+                {
+                  value: 'auto',
+                  label: t('automation.missed.auto'),
+                  detail: t(
+                    skipsByItself() ? 'automation.missed.autoSkip' : 'automation.missed.autoOnce',
+                  ),
+                },
+                { value: 'run_once', label: t('automation.missed.run_once') },
+                { value: 'skip', label: t('automation.missed.skip') },
+              ]}
+              onChange={(missed) => patch({ missed })}
+            />
+          </PickRow>
+          <PickRow label={t('automation.timezone')}>
+            <Select
+              hideLabel
+              label={t('automation.timezone')}
+              value={props.form.timezone}
+              displayValue={
+                props.form.timezone === localTimeZone()
+                  ? undefined
+                  : props.form.timezone.replaceAll('_', ' ')
+              }
+              options={zones()}
+              onChange={(timezone) => patch({ timezone })}
+            />
+          </PickRow>
+          <PickRow label={t('automation.cron')}>
+            <Input
+              hideLabel
+              label={t('automation.cron')}
+              monospace
+              value={props.form.cron}
+              placeholder="0 9 * * 1-5"
+              error={props.problems.cron ? t(props.problems.cron) : undefined}
+              onInput={(cron) => patch({ cron })}
+            />
+          </PickRow>
+        </Show>
       </div>
     </div>
   );
@@ -143,85 +216,22 @@ function Timing(props: FieldsProps): JSX.Element {
 /**
  * @feature AutomationAdvanced
  * @invariants
- * - Closed at first, with the number of options that differ from their default. It opens by itself only for an error in
- *   one of its own fields, and then stays under the user's control.
- * - Conditions, what it runs, access, and timing live here and nowhere else. Full access always shows its warning.
+ * - The Advanced tab, in three cards like the other tabs: what it runs and its access as pills with a line about the
+ *   choice, the conditions, and a `PickRow` for each question about timing (no disclosure).
+ * - Commands, scripts and full access always show their warning in that line.
+ * - Deleting is not here: it sits in the always-visible footer.
  * @consumers `AutomationBuilder.tsx`
  */
 export function AutomationAdvanced(
   props: FieldsProps & { readonly testId: string | null },
 ): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const patch = patcher(props);
-  const [open, setOpen] = createSignal(false);
-  const count = createMemo(() => advancedCount(props.form));
-  createEffect(
-    () => hasAdvancedProblem(props.problems),
-    (wrong) => {
-      if (wrong) setOpen(true);
-    },
-  );
-
   return (
-    <section class="ura-auto-advanced">
-      <UnstyledButton
-        variant="disclosure-row"
-        aria-expanded={open() ? 'true' : 'false'}
-        aria-controls="automation-advanced"
-        onClick={() => setOpen(!open())}
-      >
-        <span>{t('automation.advanced')}</span>
-        <Show when={count() > 0}>
-          <Badge size="xs" showIcon={false}>
-            {t('automation.advancedCount', { count: count() })}
-          </Badge>
-        </Show>
-        <ChevronDown
-          class="stroke-icon ura-chevron ura-auto-chevron"
-          data-open={open() ? 'true' : 'false'}
-          aria-hidden="true"
-        />
-      </UnstyledButton>
-      <Collapse open={open()} lazy id="automation-advanced">
-        <AutomationConditions {...props} />
-        <Show when={props.form.action !== 'workflow'}>
-          <div class="ura-auto-group">
-            <h4 class="ura-auto-group-title">{t('automation.action')}</h4>
-            <SegmentedControl
-              ariaLabel={t('automation.action')}
-              options={(['prompt', 'shell', 'script'] as const).map((value) => ({
-                value,
-                label: t(`automation.action.${value}`),
-              }))}
-              value={props.form.action === 'workflow' ? 'prompt' : props.form.action}
-              onChange={(action) => patch({ action })}
-            />
-            <Show when={props.form.action === 'shell'}>
-              <div class="ura-auto-field">
-                <Input
-                  label={t('automation.cwd')}
-                  monospace
-                  value={props.form.cwd}
-                  placeholder="packages/ui"
-                  onInput={(cwd) => patch({ cwd })}
-                />
-              </div>
-            </Show>
-            <Show when={canBlock(props.form)}>
-              <Switch
-                label={t('automation.blocking')}
-                checked={props.form.blocking}
-                onChange={(blocking) => patch({ blocking })}
-              />
-              <p class="ura-auto-hint">{t('automation.blockingHint')}</p>
-            </Show>
-          </div>
-        </Show>
-        <Show when={props.form.action === 'prompt'}>
-          <Access {...props} />
-        </Show>
-        <Timing {...props} />
-      </Collapse>
-    </section>
+    <div class="ura-auto-advanced">
+      <Show when={props.form.action !== 'workflow'}>
+        <Runs {...props} />
+      </Show>
+      <AutomationConditions {...props} />
+      <Timing {...props} />
+    </div>
   );
 }

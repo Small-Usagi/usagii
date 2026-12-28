@@ -9,6 +9,9 @@ import { Splitter } from '../split-pane/Splitter';
 export const SECONDARY_DRAWER_DEFAULT_WIDTH_PX = 264 as const;
 export const SECONDARY_DRAWER_MIN_WIDTH_PX = 220 as const;
 export const SECONDARY_DRAWER_MAX_WIDTH_PX = 420 as const;
+const SECONDARY_DRAWER_DETAIL_DEFAULT_WIDTH_PX = 540 as const;
+const SECONDARY_DRAWER_DETAIL_MIN_WIDTH_PX = 360 as const;
+const SECONDARY_DRAWER_DETAIL_MAX_WIDTH_PX = 640 as const;
 
 /** Props for {@link SecondaryDrawerHost}. */
 export interface SecondaryDrawerHostProps {
@@ -24,6 +27,11 @@ export interface SecondaryDrawerHostProps {
   readonly hideCloseButton?: boolean;
   readonly resizeLabel?: string;
   readonly headerActions?: JSX.Element;
+  /** Optional master-detail wing that extends smoothly beside the drawer list when `detailOpen` is true. */
+  readonly detail?: () => JSX.Element;
+  readonly detailOpen?: boolean;
+  readonly detailWidthPx?: number;
+  readonly detailAriaLabel?: string;
   readonly onClose: () => void;
   readonly onResizeWidth?: (widthPx: number, commit: boolean) => void;
   readonly onResetWidth?: () => void;
@@ -37,6 +45,16 @@ function clampDrawerWidth(px: number | undefined): number {
   );
 }
 
+function clampDetailWidth(px: number | undefined): number {
+  if (px === undefined || !Number.isFinite(px)) return SECONDARY_DRAWER_DETAIL_DEFAULT_WIDTH_PX;
+  return Math.round(
+    Math.min(
+      SECONDARY_DRAWER_DETAIL_MAX_WIDTH_PX,
+      Math.max(SECONDARY_DRAWER_DETAIL_MIN_WIDTH_PX, px),
+    ),
+  );
+}
+
 /**
  * @primitive SecondaryDrawerHost
  * @invariants
@@ -45,6 +63,9 @@ function clampDrawerWidth(px: number | undefined): number {
  *   `sizePresence({ axis: 'width', spring: 'pane', active })`, parking at `width: 0px`, `visibility: hidden`,
  *   `pointer-events: none`, `inert`, and `aria-hidden="true"` at rest (never `display: none`, zero `cloneNode(true)`),
  *   so reopening renders content immediately on frame 1 with zero blank delay.
+ * - Optional extending detail wing (`detail` + `detailOpen`, `540px` default) mounts lazily beside the list
+ *   with the same `sizePresence({ axis: 'width', edge: 'start', spring: 'pane' })` so master-detail drawers
+ *   can expand without covering Main Chat in a modal or consuming a `RightSplitHost` slot.
  * - Publishes the live non-inherited `--ura-sidebar-reveal` width (`sizePresence` reveal) directly on the closest
  *   `[data-workspace-canvas="true"]` (its sole consumer, `<WorkspaceShell />`'s `mainStyle` `flex-basis`), where
  *   `<WorkspaceShell />` publishes the resting value, so the slide stays off descendants such as `<Timeline />`.
@@ -54,16 +75,22 @@ function clampDrawerWidth(px: number | undefined): number {
  */
 export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Element {
   const isOpen = (): boolean => props.open && props.activeDrawerId !== null;
+  const isDetailOpen = (): boolean => isOpen() && props.detailOpen === true;
   const [hasOpened, setHasOpened] = createSignal(untrack(isOpen));
+  const [detailHasOpened, setDetailHasOpened] = createSignal(untrack(isDetailOpen));
   const [retainedDrawerId, setRetainedDrawerId] = createSignal<DrawerId | null>(
     untrack(() => props.activeDrawerId),
   );
   const [restCollapsed, setRestCollapsed] = createSignal(untrack(() => !isOpen()));
+  const [detailRestCollapsed, setDetailRestCollapsed] = createSignal(
+    untrack(() => !isDetailOpen()),
+  );
 
   createEffect(
-    () => ({ open: isOpen(), id: props.activeDrawerId }),
-    ({ open, id }) => {
+    () => ({ open: isOpen(), detailOpen: isDetailOpen(), id: props.activeDrawerId }),
+    ({ open, detailOpen, id }) => {
       if (open) setHasOpened(true);
+      if (detailOpen) setDetailHasOpened(true);
       if (id !== null) setRetainedDrawerId(id);
     },
   );
@@ -74,6 +101,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
     return id ? props.registry.get(id) : undefined;
   });
   const resolvedWidthPx = (): number => clampDrawerWidth(props.widthPx);
+  const resolvedDetailWidthPx = (): number => clampDetailWidth(props.detailWidthPx);
   const presence = sizePresence({
     axis: 'width',
     edge: 'start',
@@ -84,6 +112,13 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
       target: (el) => el.closest<HTMLElement>('[data-workspace-canvas="true"]'),
     },
     onRestChange: setRestCollapsed,
+  });
+  const detailPresence = sizePresence({
+    axis: 'width',
+    edge: 'start',
+    spring: 'pane',
+    active: isDetailOpen,
+    onRestChange: setDetailRestCollapsed,
   });
 
   return (
@@ -190,6 +225,29 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
           onReset={() => props.onResetWidth?.()}
           onDragStateChange={props.onDragStateChange}
         />
+      </Show>
+
+      <Show when={detailHasOpened() && props.detail !== undefined}>
+        <section
+          ref={detailPresence}
+          aria-label={props.detailAriaLabel ?? activeEntry()?.label ?? 'Details'}
+          data-secondary-drawer-detail={
+            isDetailOpen() || !detailRestCollapsed() ? 'true' : undefined
+          }
+          aria-hidden={!isDetailOpen() ? 'true' : undefined}
+          inert={detailRestCollapsed()}
+          style={{
+            '--ura-secondary-drawer-detail-width-px': String(resolvedDetailWidthPx()),
+            '--ura-sidebar-width': `${resolvedWidthPx()}px`,
+          }}
+          class="ura-secondary-drawer-detail flex shrink-0 min-h-0 bg-bg-canvas border-0 border-r border-solid border-border-subtle overflow-hidden"
+        >
+          <div class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
+            <ErrorBoundaryCard title={`${props.detailAriaLabel ?? 'Detail'} crashed`}>
+              {props.detail?.()}
+            </ErrorBoundaryCard>
+          </div>
+        </section>
       </Show>
     </Show>
   );

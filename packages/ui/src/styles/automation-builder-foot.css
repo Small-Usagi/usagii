@@ -1,0 +1,122 @@
+/* Footer: floating glass action bar */
+.ura-auto-foot-wrap {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-6) var(--ura-space-4) var(--ura-space-4);
+  pointer-events: none;
+  background: linear-gradient(to top, var(--ura-bg-canvas) 48%, transparent);
+}
+
+.ura-auto-foot-wrap > * {
+  pointer-events: auto;
+}
+
+.ura-auto-failed {
+  margin: 0;
+}
+
+.ura-auto-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-glass-floating-shadow);
+}
+
+.ura-auto-status {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-auto-status:first-child {
+  padding-inline-start: var(--ura-space-2);
+}
+
+.ura-auto-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-mode="hc"] .ura-auto-foot {
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+}
+
+.ura-auto-status-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+.ura-auto-status[data-saved="true"] .ura-auto-status-dot {
+  background: var(--ura-status-success-fg);
+}
+
+.ura-auto-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex-shrink: 0;
+}
+
+@container (max-width: 430px) {
+  .ura-auto-tabbar {
+    padding-inline: var(--ura-space-4);
+  }
+
+  .ura-auto-tab > svg {
+    display: none;
+  }
+
+  .ura-auto-tab {
+    gap: 2px;
+    padding: 0 2px;
+    font-size: 11px;
+  }
+
+  .ura-auto-tab-badge {
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 9.5px;
+  }
+
+  .ura-auto-sum-chip {
+    max-width: 150px;
+  }
+
+  .ura-auto-sum-sep {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-auto-tab-indicator,
+  .ura-auto-sum-chip,
+  .ura-auto-tab,
+  .ura-auto-tab > svg {
+    transition: none;
+  }
+
+  .ura-auto-sum-chip:active {
+    transform: none;
+  }
+
+  .ura-auto-panel {
+    animation: none;
+  }
+}

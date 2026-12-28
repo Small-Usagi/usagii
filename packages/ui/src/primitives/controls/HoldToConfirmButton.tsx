@@ -20,6 +20,8 @@ export interface HoldToConfirmButtonProps {
   readonly confirmedIcon?: JSX.Element;
   /** Visual variant (`destructive` = safety error sweep; `secondary` = accent sweep). */
   readonly variant?: HoldToConfirmVariant;
+  /** Shows only the icon, in a round or square button; the label is its name and tooltip. */
+  readonly iconOnly?: 'circle' | 'square';
   /** Hold duration in milliseconds before `onConfirm` fires (default `1150`). */
   readonly durationMs?: number;
   /** When set, returns from confirmed state back to idle after this delay (ms). */
@@ -50,8 +52,9 @@ const UNWIND_DURATION_MS = 240;
  * - Interruptible progress sweep driven by `requestAnimationFrame` (`--ura-hold-progress` `0..1`) with
  *   dual-layer `clip-path` fill inversion so text contrast stays WCAG AA across every frame. Releasing
  *   early smoothly unwinds progress back to `0` from the live presentation value without firing `onConfirm`.
+ * - `iconOnly` drops the label and the sweep: a loader ring runs around the round or square button instead.
  * - Domain-free: zero `features/*`, `adapters/*`, or raw color/px literals.
- * @consumers `SubagentsSettingsPanel` (Hold to delete, Hold to restore defaults), future `ProvidersPanel`
+ * @consumers `SubagentsSettingsPanel` (Hold to delete, Hold to restore defaults), `AutomationBuilder` (icon only), future `ProvidersPanel`
  *   key revocation and permanent thread deletion
  */
 export function HoldToConfirmButton(props: HoldToConfirmButtonProps): JSX.Element {
@@ -230,9 +233,10 @@ export function HoldToConfirmButton(props: HoldToConfirmButtonProps): JSX.Elemen
       type="button"
       disabled={props.disabled}
       aria-label={props.ariaLabel ?? props.label}
-      title={props.title}
+      title={props.title ?? (props.iconOnly ? props.label : undefined)}
       data-hold-to-confirm="true"
       data-variant={variant()}
+      data-icon-only={props.iconOnly}
       data-holding={holding() ? 'true' : 'false'}
       data-confirmed={confirmed() ? 'true' : 'false'}
       style={{ '--ura-hold-progress': String(progress()) }}
@@ -261,37 +265,49 @@ export function HoldToConfirmButton(props: HoldToConfirmButtonProps): JSX.Elemen
       }}
       onBlur={cancelHold}
     >
-      {/* Invisible sizers lock button width to the widest label state — zero layout shift. */}
-      <span class="ura-hold-sizer" aria-hidden="true">
-        <Show when={props.icon}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
-        <span>{props.label}</span>
-      </span>
-      <Show when={props.holdingLabel && props.holdingLabel !== props.label}>
+      <Show
+        when={!props.iconOnly}
+        fallback={
+          <>
+            <span class="ura-hold-icon">{activeIcon()}</span>
+            <svg class="ura-hold-ring" aria-hidden="true">
+              <rect pathLength="100" />
+            </svg>
+          </>
+        }
+      >
+        {/* Invisible sizers lock button width to the widest label state — zero layout shift. */}
         <span class="ura-hold-sizer" aria-hidden="true">
           <Show when={props.icon}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
-          <span>{props.holdingLabel}</span>
+          <span>{props.label}</span>
         </span>
-      </Show>
-      <Show when={props.confirmedLabel && props.confirmedLabel !== props.label}>
-        <span class="ura-hold-sizer" aria-hidden="true">
-          <span class="ura-hold-icon">
-            {props.confirmedIcon ?? <Check class="stroke-icon w-3.5 h-3.5 shrink-0" />}
+        <Show when={props.holdingLabel && props.holdingLabel !== props.label}>
+          <span class="ura-hold-sizer" aria-hidden="true">
+            <Show when={props.icon}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
+            <span>{props.holdingLabel}</span>
           </span>
-          <span>{props.confirmedLabel}</span>
+        </Show>
+        <Show when={props.confirmedLabel && props.confirmedLabel !== props.label}>
+          <span class="ura-hold-sizer" aria-hidden="true">
+            <span class="ura-hold-icon">
+              {props.confirmedIcon ?? <Check class="stroke-icon w-3.5 h-3.5 shrink-0" />}
+            </span>
+            <span>{props.confirmedLabel}</span>
+          </span>
+        </Show>
+
+        {/* Resting / active foreground layer */}
+        <span class="ura-hold-layer">
+          <Show when={activeIcon()}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
+          <span>{activeText()}</span>
+        </span>
+
+        {/* Sweeping fill + pixel-matched inverted label layer via clip-path */}
+        <span class="ura-hold-fill-layer" aria-hidden="true">
+          <Show when={activeIcon()}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
+          <span>{activeText()}</span>
         </span>
       </Show>
-
-      {/* Resting / active foreground layer */}
-      <span class="ura-hold-layer">
-        <Show when={activeIcon()}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
-        <span>{activeText()}</span>
-      </span>
-
-      {/* Sweeping fill + pixel-matched inverted label layer via clip-path */}
-      <span class="ura-hold-fill-layer" aria-hidden="true">
-        <Show when={activeIcon()}>{(icon) => <span class="ura-hold-icon">{icon()}</span>}</Show>
-        <span>{activeText()}</span>
-      </span>
     </button>
   );
 }

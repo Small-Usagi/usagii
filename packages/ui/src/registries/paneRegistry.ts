@@ -16,7 +16,6 @@ export const BUILT_IN_PANE_KINDS = [
   'file-explorer',
   'context-inspector',
   'compaction-summary',
-  'automation-builder',
   'git',
   'git-history',
   'new-tab',
