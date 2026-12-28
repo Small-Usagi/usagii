@@ -142,6 +142,18 @@ export function DeviceEmulationBar(props: {
     { value: 'dark', label: 'preview.browser.themeDark', icon: Moon },
   ] as const;
 
+  const schemeSegmentOptions = createMemo(() =>
+    schemeOptions.map((item) => ({
+      value: item.value,
+      label: (
+        <span title={t(item.label)} class="inline-flex">
+          <item.icon aria-hidden="true" class="size-3 stroke-icon" />
+          <span class="sr-only">{t(item.label)}</span>
+        </span>
+      ),
+    })),
+  );
+
   return (
     <div id={props.id} class="ura-emulation-bar ura-divider-b" data-device-emulation-bar="true">
       <ExpandingChoiceBar
@@ -220,15 +232,7 @@ export function DeviceEmulationBar(props: {
           <SegmentedControl<Scheme>
             compact
             ariaLabel={t('preview.browser.theme')}
-            options={schemeOptions.map((option) => ({
-              value: option.value,
-              label: (
-                <span title={t(option.label)} class="inline-flex">
-                  <option.icon aria-hidden="true" class="size-3 stroke-icon" />
-                  <span class="sr-only">{t(option.label)}</span>
-                </span>
-              ),
-            }))}
+            options={schemeSegmentOptions()}
             value={props.scheme}
             disabled={props.disabled || props.schemeDisabled}
             onChange={props.onSchemeChange}

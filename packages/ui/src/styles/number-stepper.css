@@ -416,3 +416,14 @@
     flex-basis: auto;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-choice-bar-group,
+  .ura-choice-bar-fold,
+  .ura-choice-bar-option,
+  .ura-choice-bar-icon,
+  .ura-choice-bar-pin,
+  .ura-choice-bar-arrow {
+    transition: none;
+  }
+}
