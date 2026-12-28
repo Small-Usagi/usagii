@@ -294,7 +294,7 @@
   height: 20px;
   padding: 0 var(--ura-space-2);
   border-radius: var(--ura-radius-pill);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11px;
@@ -306,8 +306,8 @@
   height: var(--ura-control-height);
   padding: 0 var(--ura-space-3) 0 var(--ura-space-2);
   border-radius: var(--ura-radius-control);
-  border: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-body);
@@ -324,7 +324,7 @@
 
 .ura-subagent-appearance-field-btn:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-strong);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-subagent-appearance-field-btn:active:not(:disabled) {
@@ -558,9 +558,9 @@
   align-items: stretch;
   width: 100%;
   height: var(--ura-control-height);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   overflow: hidden;
 }
 
@@ -743,7 +743,7 @@
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11px;
@@ -758,8 +758,8 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 6px;
-  border: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   font-family: var(--ura-font-code);
   font-size: 11.5px;
   color: var(--ura-fg-secondary);

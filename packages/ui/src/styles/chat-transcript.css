@@ -692,7 +692,7 @@
   flex-direction: column;
   width: 100%;
   margin: var(--ura-space-1) 0 var(--ura-space-3);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-panel);
   corner-shape: superellipse(1.35);
   background: var(--ura-bg-elevated);
@@ -784,7 +784,7 @@
   width: 20rem;
   height: 24rem;
   overflow: hidden;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-panel);
 }
 

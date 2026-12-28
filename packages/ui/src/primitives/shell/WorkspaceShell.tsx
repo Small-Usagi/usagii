@@ -268,7 +268,7 @@ function createSplitFocus(
  * @primitive WorkspaceShell
  * @invariants
  * - Full-width recessed outer frame (`[data-workspace-shell]`, `bg-bg-surface`, `flex-col`) with an optional flush `topBar` spanning the top of the window above both the `56px` left `<ActivityRail />` and the stage row (`pr-2 pb-2` outer inset).
- * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-border-subtle`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the left drawer slot and `<main>` (the sidebar toggle lives in `topBar`, `<ShellTitleBar />` `leading`, at a fixed position); the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls. The canvas publishes the resting non-inherited `--ura-sidebar-reveal` beside `mainStyle`.
+ * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-edge-container`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the left drawer slot and `<main>` (the sidebar toggle lives in `topBar`, `<ShellTitleBar />` `leading`, at a fixed position); the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls. The canvas publishes the resting non-inherited `--ura-sidebar-reveal` beside `mainStyle`.
  * - Global overlay slots (`<ModalHost />`, `<GlassToastHost />`) mount at the shell root.
  * - `splitFocused` (expanded split) is a push from the split: the canvas shoves the left drawer out (drawer stays
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
@@ -403,7 +403,7 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
               '--ura-sidebar-reveal': `${focused() ? 0 : (props.drawerRevealPx ?? 0)}px`,
             }}
             class={cn(
-              'relative flex-1 flex min-w-0 min-h-0 bg-bg-canvas border border-solid border-border-subtle overflow-hidden',
+              'relative flex-1 flex min-w-0 min-h-0 bg-bg-canvas border border-solid border-edge-container overflow-hidden',
               props.canvasClass ?? 'ura-workspace-canvas',
               focused() && 'ura-main-compact',
             )}

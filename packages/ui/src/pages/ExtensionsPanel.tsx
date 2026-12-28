@@ -145,7 +145,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
         </Show>
       </header>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('ext.cu.heading')}
         </h2>
@@ -209,7 +209,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
         </Show>
         <For each={props.session.computerUseLeases()}>
           {(lease) => (
-            <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+            <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
               <span class="text-caption text-fg-primary">
                 {t('ext.cu.leaseRow', {
                   capability: lease.actionKind,
@@ -228,7 +228,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
         </For>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('ext.vault.heading')}
         </h2>
@@ -283,7 +283,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
           <div class="flex flex-col gap-2">
             <For each={props.session.vaultHandles()}>
               {(handle) => (
-                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                   <span class="text-caption text-fg-primary">
                     {t('ext.vault.row', {
                       label: handle.label,
@@ -307,7 +307,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
         </Show>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('ext.mcp.heading')}
         </h2>
@@ -377,7 +377,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
         </Show>
       </section>
 
-      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-surface border border-solid border-border-subtle">
+      <section class="flex flex-col gap-3 p-4 rounded-panel bg-bg-card border border-solid border-edge-container">
         <h2 class="m-0 font-heading font-heading-accent text-body text-fg-primary">
           {t('ext.plugin.heading')}
         </h2>
@@ -424,7 +424,7 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
           <div class="flex flex-col gap-2">
             <For each={props.session.blocks()}>
               {(block) => (
-                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-bg-elevated border border-solid border-border-subtle">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-4 rounded-panel bg-element-fill-rest border border-solid border-edge-container">
                   <div class="flex flex-col gap-1 min-w-0">
                     <span class="text-body text-fg-primary">{`${block.blockId} (${block.kind})`}</span>
                     <Show when={block.fallbackReadOnly && block.fallbackText}>

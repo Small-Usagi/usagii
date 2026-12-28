@@ -391,7 +391,7 @@
   min-height: 28px;
   gap: var(--ura-space-1);
   padding: 0 10px;
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   font-size: var(--ura-type-caption);
   line-height: 1;
 }

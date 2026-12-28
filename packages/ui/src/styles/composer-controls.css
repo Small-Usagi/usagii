@@ -272,9 +272,9 @@
   gap: var(--ura-space-1_5);
   height: 32px;
   padding: 0 var(--ura-space-2_5);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-body);
@@ -285,7 +285,7 @@
 }
 
 .ura-cmp-menu-field:is(:hover, [aria-expanded="true"]) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-cmp-menu-field:focus-visible {
@@ -469,7 +469,7 @@
   gap: var(--ura-cmp-strip-pad);
   overflow: hidden;
   padding: var(--ura-cmp-strip-pad);
-  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border: var(--ura-cmp-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
   /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
@@ -1249,15 +1249,15 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   max-inline-size: 100%;
   padding: 0;
   gap: 0;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   overflow: hidden;
   transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
 .ura-cmp-capsule[data-surface="field"]:hover:not(:has(:disabled)) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-cmp-capsule[data-surface="field"]:focus-within {

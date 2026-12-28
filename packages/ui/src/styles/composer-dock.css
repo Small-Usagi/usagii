@@ -382,7 +382,7 @@
 
 .ura-switch-pill-action:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-subtle);
+  border-color: var(--ura-edge-container);
   color: var(--ura-fg-primary);
 }
 

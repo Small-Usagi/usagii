@@ -266,7 +266,7 @@
   height: 40px;
   margin-bottom: 4px;
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   background: var(--ura-element-fill-rest);
   color: var(--ura-fg-muted);
   display: inline-flex;

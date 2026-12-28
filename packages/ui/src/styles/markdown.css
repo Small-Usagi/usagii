@@ -24,8 +24,8 @@
 .ura-markdown pre {
   font-family: var(--ura-font-code);
   font-size: var(--ura-type-code);
-  background: var(--ura-bg-subtle);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-card);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
   padding: var(--ura-space-3);
   overflow-x: auto;
@@ -34,9 +34,9 @@
 
 .ura-markdown .ura-code-block {
   margin-block: var(--ura-space-3);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
   overflow: hidden;
 }
 

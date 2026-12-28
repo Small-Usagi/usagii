@@ -63,7 +63,7 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
  * @invariants
  * - Dedicated terminal/utility bottom tray docked strictly inside the Main Chat column (`min-h: 140px`,
  *   `max-h: 65%`, `Ctrl+\``), inset `px-2` + `mb-2` with its own `rounded-panel` bordered card
- *   (`[data-bottom-drawer-host="true"]`: `bg-bg-surface`, `border-border-subtle`, `shadow-floating`) so it
+ *   (`[data-bottom-drawer-host="true"]`: `bg-bg-surface`, `border-edge-container`, `shadow-floating`) so it
  *   never touches canvas edges or spans underneath Right Split Panes; `sizePresence` attaches directly to
  *   `[data-bottom-drawer-frame="true"]` inside Main Chat.
  * - Backed by the unified `<PaneContainer />` (`role: 'bottom'`, `canSplit: false`, `canDetach: false`,
@@ -213,7 +213,7 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
           <section
             data-bottom-drawer-host="true"
             aria-label={props.ariaLabel ?? 'Bottom drawer'}
-            class="flex-1 min-h-0 mb-2 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-surface shadow-floating overflow-hidden"
+            class="flex-1 min-h-0 mb-2 flex flex-col rounded-panel border border-solid border-edge-container bg-bg-surface shadow-floating overflow-hidden"
           >
             <PaneContainer
               pane={paneColumn()}

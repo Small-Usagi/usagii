@@ -409,7 +409,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         containerFlexGrow={shellLayout.rightContainerFlexGrow()}
                         onRevealActiveChange={shellLayout.setRightPaneRevealing}
                         paneAriaLabel={i18n.t('shell.split.label')}
-                        paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
+                        paneClass="rounded-panel border border-solid border-edge-container bg-bg-canvas"
                         hideSingleTabKind={
                           sessions.previewTabSession.tabs().length > 0 ||
                           sessions.secondaryPreviewTabSession.tabs().length > 0

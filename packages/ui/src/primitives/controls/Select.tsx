@@ -424,9 +424,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           !isIcon() && 'w-full justify-between',
           props.variant !== 'ghost' &&
             !isIcon() &&
-            'ura-select-trigger rounded-control bg-bg-canvas min-h-control-height px-control-padding-inline py-control-padding-block text-body text-fg-primary hover:bg-element-fill-hover hover:border-border-strong focus-visible:border-accent-solid',
+            'ura-select-trigger rounded-control bg-element-fill-rest min-h-control-height px-control-padding-inline py-control-padding-block text-body text-fg-primary hover:bg-element-fill-hover focus-visible:border-accent-solid',
           Boolean(props.compact) && !isIcon() && 'ura-select-compact',
-          props.variant !== 'ghost' && !isIcon() && !hasError() && 'border-border-subtle',
+          props.variant !== 'ghost' && !isIcon() && !hasError() && 'border-edge-container',
           props.variant === 'ghost' &&
             !hasError() &&
             'rounded-pill bg-transparent border-transparent px-3 py-1 text-caption text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary',

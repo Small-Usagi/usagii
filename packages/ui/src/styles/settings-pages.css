@@ -46,8 +46,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--ura-radius-row);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-card);
+  border: 1px solid var(--ura-edge-container);
   color: var(--ura-fg-secondary);
 }
 
@@ -85,8 +85,8 @@
   width: 24px;
   height: 24px;
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-surface);
-  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-element-fill-rest);
+  border: 1px solid var(--ura-edge-container);
   color: var(--ura-fg-primary);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
@@ -390,7 +390,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   align-content: stretch;
   row-gap: 0;
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   transition:
     background-color var(--ura-motion-base) var(--ura-ease-expo-out),
     border-color var(--ura-motion-base) var(--ura-ease-expo-out),
@@ -531,9 +531,9 @@
   box-sizing: border-box;
   height: var(--ura-action-card-tall-height);
   padding: var(--ura-space-4);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
 }
 
 .ura-set-skeleton-card .ura-set-skeleton-text {
@@ -792,14 +792,14 @@
 }
 
 .ura-set-model-card {
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-surface);
+  background: var(--ura-bg-card);
   transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
 .ura-set-model-card:is(:hover, [data-open="true"]) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-set-model-card .ura-model-card-row {
@@ -855,9 +855,9 @@
 
 .ura-set-switch-cell {
   padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border: 1px solid var(--ura-border-subtle);
+  border: 1px solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   display: flex;
   align-items: center;
   justify-content: space-between;

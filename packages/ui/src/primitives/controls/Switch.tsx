@@ -90,7 +90,7 @@ export function Switch(props: SwitchProps): JSX.Element {
           onClick={handleClick}
           onKeyDown={handleKeyDown}
           class={cn(
-            'ura-switch-track w-control-height h-6 rounded-pill border-0 bg-element-fill-selected aria-checked:bg-accent-solid inline-flex items-center justify-start aria-checked:justify-end shrink-0 cursor-pointer hover:bg-element-fill-hover aria-checked:hover:bg-accent-solid-hover focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:bg-bg-subtle disabled:cursor-not-allowed aria-busy:cursor-progress',
+            'ura-switch-track w-control-height h-6 rounded-pill border-0 bg-switch-off aria-checked:bg-accent-solid inline-flex items-center justify-start aria-checked:justify-end shrink-0 cursor-pointer hover:bg-switch-off-hover aria-checked:hover:bg-accent-solid-hover focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:bg-element-fill-selected disabled:cursor-not-allowed aria-busy:cursor-progress',
             !isBlocked() && 'ura-pressable',
           )}
         >

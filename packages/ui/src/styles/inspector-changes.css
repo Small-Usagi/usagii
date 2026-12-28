@@ -736,16 +736,16 @@
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
 .ura-git-diff-card {
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-floating);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-card);
   overflow: hidden;
   flex-shrink: 0;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-git-diff-card[data-open="true"] {
-  border-color: color-mix(in srgb, var(--ura-border-strong) 60%, transparent);
+  border-color: var(--ura-edge-container);
 }
 
 .ura-git-diff-head {
@@ -1099,7 +1099,7 @@
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--ura-element-fill-rest);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: 10.5px;

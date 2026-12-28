@@ -306,8 +306,8 @@
   height: 36px;
   padding: 0 var(--ura-space-3);
   border-radius: var(--ura-radius-control);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
+  background: var(--ura-element-fill-rest);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-body);
@@ -316,7 +316,7 @@
 }
 
 .ura-picker-trigger:hover:not(:disabled) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-picker-trigger:disabled {

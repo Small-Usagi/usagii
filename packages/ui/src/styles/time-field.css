@@ -169,15 +169,15 @@
 /* A field. No height: the content box of a fieldset ignores it. The parts add up to 36px. */
 .ura-time-field[data-size="md"] {
   padding: 4px 5px 4px 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border: var(--ura-hairline) solid var(--ura-edge-container);
   border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
+  background: var(--ura-element-fill-rest);
   font-size: var(--ura-type-body);
   font-weight: var(--ura-label-weight);
 }
 
 .ura-time-field[data-size="md"]:hover:not(:disabled) {
-  border-color: var(--ura-border-strong);
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-time-field[data-size="md"] .ura-time-part {
