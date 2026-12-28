@@ -42,6 +42,8 @@ export interface MarkdownEditorApi {
   readonly typing: () => { readonly text: string; readonly caret: number };
   /** Replaces a range and puts the caret behind it; Ctrl+Z takes it back. */
   readonly replace: (from: number, to: number, text: string) => void;
+  /** Inserts text at the caret (or over the selection) and puts the caret behind it; Ctrl+Z takes it back. */
+  readonly insert: (text: string) => void;
   /** Stands at the letter `anchorAt` names, for a menu to open at. */
   readonly anchor: () => HTMLElement | undefined;
 }
@@ -151,6 +153,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
       apply({ from, to, text, start: caret, end: caret });
     },
     anchor: () => anchor,
+    insert: (text) => insert(text),
   });
   const anchorAt = () => (view() === 'write' ? addon?.anchorAt?.() : undefined);
   const tokens = createMemo(() => [
@@ -245,7 +248,7 @@ export function MarkdownEditor(props: MarkdownEditorProps): JSX.Element {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
     const buttons = [...event.currentTarget.querySelectorAll('button')];
-    const at = buttons.findIndex((button) => button === event.target);
+    const at = buttons.indexOf(event.target as HTMLButtonElement);
     if (at < 0) return;
     event.preventDefault();
     buttons[(at + step + buttons.length) % buttons.length]?.focus();

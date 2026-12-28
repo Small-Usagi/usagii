@@ -102,11 +102,14 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
     if (code) return;
     setTried(false);
   };
+  const saved = (): boolean =>
+    props.editor.fresh ||
+    (props.editor.id !== null && props.editor.proposalId === null && !dirty());
   const status = (): string => {
     if (props.editor.fresh) return t('automation.saved');
     if (props.editor.proposalId) return t('automation.fromAgent');
     if (props.editor.id === null || dirty()) return t('automation.unsaved');
-    return '';
+    return t('automation.saved');
   };
   const dismiss = (): void => {
     store.closeEditor();
@@ -275,11 +278,7 @@ function BuilderForm(props: { readonly editor: AutomationEditor }): JSX.Element 
         <div class="ura-auto-foot">
           <Show when={status()} fallback={<span class="ura-auto-status" />}>
             {(text) => (
-              <span
-                class="ura-auto-status"
-                role="status"
-                data-saved={props.editor.fresh ? 'true' : undefined}
-              >
+              <span class="ura-auto-status" role="status" data-saved={saved() ? 'true' : undefined}>
                 <span class="ura-auto-status-dot" aria-hidden="true" />
                 <span class="ura-auto-status-text">{text()}</span>
               </span>

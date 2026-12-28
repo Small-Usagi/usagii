@@ -161,6 +161,7 @@ describe('AutomationBuilder', () => {
     expect(page.getByRole('button', { name: /usagii/ })).toBeTruthy();
     expect(page.getByRole('button', { name: /Temporary/ })).toBeTruthy();
     expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
+    expect(page.getByText('Saved.')).toBeTruthy();
     expect(page.queryByRole('heading', { name: 'Only run if' })).toBeNull();
 
     fireEvent.click(page.getByRole('tab', { name: 'Where' }));
@@ -170,6 +171,10 @@ describe('AutomationBuilder', () => {
     fireEvent.click(page.getByRole('tab', { name: 'Prompt' }));
     await settle();
     expect(page.getByRole('textbox', { name: 'Prompt' })).toBeTruthy();
+    fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));
+    await settle();
+    expect(page.getByRole('heading', { name: 'Only run if' })).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Hold to delete' })).toBeTruthy();
   });
 
   test('counts the advanced options in use', async () => {
@@ -263,7 +268,7 @@ describe('AutomationBuilder', () => {
     await settle();
     const field = page.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement;
     field.setSelectionRange(8, 8);
-    fireEvent.click(page.getByRole('button', { name: '{{git.branch}}' }));
+    fireEvent.click(page.getByRole('button', { name: 'git.branch' }));
     await settle();
     expect(field.value).toBe('Look at {{git.branch}}now.');
     expect(field.selectionStart).toBe(22);

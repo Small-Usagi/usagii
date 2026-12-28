@@ -25,7 +25,8 @@
   align-items: center;
   gap: var(--ura-space-2);
   padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) var(--ura-space-3_5);
-  border: var(--ura-hairline) solid color-mix(in srgb, var(--ura-accent-solid) 26%, var(--ura-border-subtle));
+  border: var(--ura-hairline) solid
+    color-mix(in srgb, var(--ura-accent-solid) 26%, var(--ura-border-subtle));
   border-radius: var(--ura-radius-pill);
   background: color-mix(in srgb, var(--ura-bg-elevated) 88%, transparent);
   box-shadow: var(--ura-glass-floating-shadow);
@@ -68,22 +69,44 @@
 }
 
 @container (max-width: 430px) {
+  .ura-auto-tabbar {
+    padding-inline: var(--ura-space-4);
+  }
+
   .ura-auto-tab > svg {
     display: none;
   }
 
   .ura-auto-tab {
-    gap: 3px;
+    gap: 2px;
+    padding: 0 2px;
     font-size: 11px;
+  }
+
+  .ura-auto-tab-badge {
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 9.5px;
   }
 
   .ura-auto-sum-chip {
     max-width: 150px;
   }
 
+  .ura-auto-sum-sep {
+    display: none;
+  }
+
   .ura-auto-choice-sub,
   .ura-auto-card-sub {
     display: none;
+  }
+
+  .ura-auto-choice-card {
+    min-height: 64px;
+    gap: var(--ura-space-2);
+    padding: var(--ura-space-2_5);
   }
 
   .ura-auto-action-card {

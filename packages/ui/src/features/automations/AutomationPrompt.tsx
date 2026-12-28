@@ -1,7 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, For, Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { InlineAlert, PillButton, Textarea, usePrimitiveTranslate } from '../../primitives';
-import { MarkdownEditor, type MarkdownVariable } from '../../primitives/markdown-editor';
+import {
+  type MarkdownAddon,
+  MarkdownEditor,
+  type MarkdownEditorApi,
+} from '../../primitives/markdown-editor';
 import type { AutomationForm } from './form';
 
 /** What the engine fills in, in the order people reach for them. */
@@ -41,12 +45,26 @@ export function AutomationPrompt(props: {
       if (action() === 'prompt') return { ...form, prompt: next };
       return action() === 'shell' ? { ...form, command: next } : { ...form, code: next };
     });
-  const variables = createMemo((): MarkdownVariable[] =>
-    VARIABLES.map((name) => {
-      const token = `{{${name}}}`;
-      return { token, label: token, hint: t('automation.insertVariable', { token }) };
-    }),
-  );
+  const addon = (editor: MarkdownEditorApi): MarkdownAddon => ({
+    view: () => (
+      <div class="ura-auto-vars">
+        <span class="ura-auto-vars-label">{t('automation.variables')}</span>
+        <fieldset class="ura-auto-vars-row" aria-label={t('automation.variables')}>
+          <For each={VARIABLES}>
+            {(name) => (
+              <PillButton
+                size="xs"
+                variant="secondary"
+                onClick={() => editor.insert(`{{${name}}}`)}
+              >
+                {name}
+              </PillButton>
+            )}
+          </For>
+        </fieldset>
+      </div>
+    ),
+  });
   const insert = (name: string): void => {
     const field = document.querySelector<HTMLTextAreaElement>(`#${TEXT_ID}`);
     const token = `{{${name}}}`;
@@ -88,22 +106,25 @@ export function AutomationPrompt(props: {
               label={t('automation.text.prompt')}
               value={props.form.prompt}
               placeholder={t('automation.placeholder.prompt')}
-              variables={variables()}
+              addon={addon}
               error={props.error}
               onInput={write}
             />
           </div>
         </Show>
         <Show when={action() === 'shell'}>
-          <fieldset class="ura-auto-cond-actions" aria-label={t('automation.variables')}>
-            <For each={VARIABLES}>
-              {(name) => (
-                <PillButton size="xs" variant="secondary" onClick={() => insert(name)}>
-                  {name}
-                </PillButton>
-              )}
-            </For>
-          </fieldset>
+          <div class="ura-auto-vars">
+            <span class="ura-auto-vars-label">{t('automation.variables')}</span>
+            <fieldset class="ura-auto-vars-row" aria-label={t('automation.variables')}>
+              <For each={VARIABLES}>
+                {(name) => (
+                  <PillButton size="xs" variant="secondary" onClick={() => insert(name)}>
+                    {name}
+                  </PillButton>
+                )}
+              </For>
+            </fieldset>
+          </div>
         </Show>
         <Show when={action() !== 'prompt'}>
           <InlineAlert

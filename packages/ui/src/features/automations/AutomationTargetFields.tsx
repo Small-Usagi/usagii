@@ -245,7 +245,6 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
               <Rocket class="stroke-icon w-3.5 h-3.5" />
             </span>
             <div class="ura-auto-inset-select">
-              <span class="ura-auto-row-label">{t('automation.model')}</span>
               <div class="ura-auto-model-row">
                 <HarnessModelField
                   surface="row"

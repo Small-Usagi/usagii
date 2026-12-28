@@ -212,6 +212,7 @@
 .ura-auto-inset-cron input:hover,
 .ura-auto-inset-cron input:focus-visible {
   border-color: transparent;
+  box-shadow: none;
   outline: none;
 }
 
@@ -244,8 +245,60 @@
   min-height: 280px;
 }
 
-.ura-auto-target {
+.ura-auto-target,
+.ura-auto-field {
   display: flex;
   flex-direction: column;
+  gap: var(--ura-space-2_5);
+}
+
+.ura-auto-target {
   gap: var(--ura-space-4);
+}
+
+.ura-auto-vars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-auto-vars-label {
+  color: var(--ura-fg-muted);
+  font-size: 11px;
+}
+
+.ura-auto-vars-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1_5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.ura-auto-vars-row button {
+  font-family: var(--ura-font-code);
+}
+
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] {
+  height: 30px;
+  align-items: center;
+}
+
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] .ura-cmp-capsule-btn {
+  height: 30px;
+  padding: 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-auto-model-row .ura-cmp-capsule[data-surface="row"] .ura-cmp-capsule-btn:hover:not(:disabled) {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-auto-inset-cron input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-shadow: none;
 }

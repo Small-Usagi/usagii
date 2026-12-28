@@ -26,18 +26,23 @@ import { AutomationConditions } from './AutomationConditions';
 import { type FieldsProps, patcher } from './AutomationTrigger';
 import { accessOf, canBlock, localTimeZone, NO_PROJECT, type WorkspaceMode } from './form';
 import { accessText } from './labels';
-import { useAutomations } from './useAutomationsStore';
 
 const ACTIONS = [
-  { value: 'prompt', icon: Sparkles },
-  { value: 'shell', icon: Terminal },
-  { value: 'script', icon: Code },
+  { value: 'prompt', icon: Sparkles, tone: 'honey' },
+  { value: 'shell', icon: Terminal, tone: 'sky' },
+  { value: 'script', icon: Code, tone: 'violet' },
 ] as const;
 const ACCESS_ICONS: Readonly<Record<WorkspaceMode, typeof Eye>> = {
   'read-only': Eye,
   worktree: GitBranch,
   workspace: Hand,
   'full-access': ShieldAlert,
+};
+const ACCESS_TONES: Readonly<Record<WorkspaceMode, string | undefined>> = {
+  'read-only': 'honey',
+  worktree: 'sky',
+  workspace: 'violet',
+  'full-access': undefined,
 };
 
 function Access(props: FieldsProps): JSX.Element {
@@ -62,7 +67,7 @@ function Access(props: FieldsProps): JSX.Element {
                 }
                 onClick={() => patch({ workspaceMode: mode })}
               >
-                <span class="ura-auto-row-icon" data-tone="honey" aria-hidden="true">
+                <span class="ura-auto-row-icon" data-tone={ACCESS_TONES[mode]} aria-hidden="true">
                   <Icon class="stroke-icon w-3.5 h-3.5" />
                 </span>
                 <span class="ura-auto-card-text">
@@ -239,7 +244,7 @@ export function AutomationAdvanced(
                     aria-checked={props.form.action === action.value ? 'true' : 'false'}
                     onClick={() => patch({ action: action.value })}
                   >
-                    <span class="ura-auto-row-icon" data-tone="honey" aria-hidden="true">
+                    <span class="ura-auto-row-icon" data-tone={action.tone} aria-hidden="true">
                       <Icon class="stroke-icon w-3.5 h-3.5" />
                     </span>
                     <span class="ura-auto-card-text">

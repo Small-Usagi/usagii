@@ -68,7 +68,7 @@
 }
 
 .ura-auto-time-hero .ura-time-part {
-  width: 44px;
+  width: 54px;
   height: auto;
   padding: 0;
   border-radius: var(--ura-radius-row);
@@ -87,11 +87,14 @@
 .ura-auto-time-hero.is-small .ura-time-part,
 .ura-auto-time-hero.is-small .ura-time-field {
   font-size: 32px;
-  width: 34px;
+}
+
+.ura-auto-time-hero.is-small .ura-time-field {
+  width: auto;
 }
 
 .ura-auto-time-hero.is-small .ura-time-part {
-  width: 34px;
+  width: 44px;
 }
 
 .ura-auto-time-hero.is-small .ura-time-field > span[aria-hidden="true"] {
@@ -328,4 +331,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-4);
+}
+
+.ura-auto-label {
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ura-auto-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
 }
