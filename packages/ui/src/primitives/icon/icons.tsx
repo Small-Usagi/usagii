@@ -130,6 +130,7 @@ import {
   Minimize01Icon,
   MinusSignIcon,
   Moon02Icon,
+  MoreHorizontalCircle02Icon,
   MoreHorizontalIcon,
   Mortarboard01Icon,
   MusicNote01Icon,
@@ -199,19 +200,9 @@ import {
   ZoomOutAreaIcon,
   ZshIcon,
 } from '@hugeicons/core-free-icons';
-import type { JSX } from '@solidjs/web';
-import { Icon, type IconOpticalOffset, type IconProps, type IconSvgElement } from './Icon';
+import { makeIcon } from './make-icon';
 
-export type SemanticIconProps = Omit<IconProps, 'icon'>;
-
-export function makeIcon(
-  svg: IconSvgElement,
-  defaultOpticalOffset?: IconOpticalOffset,
-): (props: SemanticIconProps) => JSX.Element {
-  return (props: SemanticIconProps) => (
-    <Icon icon={svg} opticalOffset={props.opticalOffset ?? defaultOpticalOffset} {...props} />
-  );
-}
+export type { SemanticIconProps } from './make-icon';
 
 export const Activity = makeIcon(Activity01Icon);
 /** @primitive Archive @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Archive), `SidebarFooter` and the archive drawer (archived sessions). */
@@ -287,6 +278,8 @@ export const CornerDownLeft = makeIcon(ArrowMoveDownLeftIcon);
 export const Cpu = makeIcon(CpuIcon);
 export const Download = makeIcon(Download01Icon);
 export const Ellipsis = makeIcon(MoreHorizontalIcon);
+/** @primitive EllipsisCircle @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `Composer` (the folded permission and preset menu). */
+export const EllipsisCircle = makeIcon(MoreHorizontalCircle02Icon);
 export const Eraser = makeIcon(Eraser01Icon);
 export const ExternalLink = makeIcon(LinkSquare01Icon);
 export const File = makeIcon(File01Icon);
