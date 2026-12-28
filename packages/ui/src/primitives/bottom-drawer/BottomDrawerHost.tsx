@@ -4,12 +4,12 @@ import type { BottomPaneKind, BottomPaneRegistry } from '../../registries/bottom
 import type { PaneRegistry } from '../../registries/paneRegistry';
 import { sizePresence } from '../motion/presence';
 import {
-  BOTTOM_PANE_POLICY,
   type PaneColumnState,
   PaneContainer,
-  type PaneSlotPolicy,
+  type PaneTabActions,
   type PaneTabState,
 } from '../split-pane/PaneContainer';
+import { BOTTOM_PANE_POLICY, type PaneSlotPolicy } from '../split-pane/pane-slot-policy';
 import { Splitter } from '../split-pane/Splitter';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 
@@ -31,6 +31,7 @@ export interface BottomDrawerHostProps {
   readonly minHeightPx?: number;
   readonly maxHeightPx?: number;
   readonly registry: BottomPaneRegistry;
+  readonly tabActions?: PaneTabActions;
   readonly ariaLabel?: string;
   readonly resizeLabel?: string;
   readonly addLabel?: string;
@@ -66,15 +67,14 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
  *   (`[data-bottom-drawer-host="true"]`: `bg-bg-surface`, `border-edge-container`, `shadow-floating`) so it
  *   never touches canvas edges or spans underneath Right Split Panes; `sizePresence` attaches directly to
  *   `[data-bottom-drawer-frame="true"]` inside Main Chat.
- * - Backed by the unified `<PaneContainer />` (`role: 'bottom'`, `canSplit: false`, `canDetach: false`,
+ * - Backed by the unified `<PaneContainer />` (`role: 'bottom'`, `canDetach: false`,
  *   `collapseWhenEmpty: true`) and the isolated `BottomPaneRegistry` (`'terminal'`, future `'verify-output'` /
  *   `'code-mode'`) so general workspace tabs (`'chat'`, `'browser'`, `'git'`, `'file-explorer'`, etc.) cannot
  *   be opened in or dropped into `<BottomDrawerHost />`.
  * - Single persisted pixel height updated normally via its top `<Splitter />` handle; the host toggles
  *   `open` (top Terminal button, or `Ctrl+\`` via the `layout.toggleTerminal` manifest entry registered
  *   by `<AppShellHotkeys />`, never by the drawer) while terminal tabs stay warm in keep-alive.
- * - Its `<PaneTabBar />` header is `bg-bg-subtle`; the card sets `--ura-tab-active-bg: var(--ura-bg-surface)`
- *   so the active bottom-flush tab merges into the drawer body. Clicking `+` spawns directly when `'terminal'`
+ * - Its tab strip uses the shared strip and raised-tab fills (`--ura-tab-strip-bg`, `--ura-tab-active-bg`). Clicking `+` spawns directly when `'terminal'`
  *   is the only registered bottom entry, and hides when nothing can spawn.
  * - Auto-collapses whenever `open === false` or `tabs.length === 0`; lazily mounts on first open (`hasOpened`)
  *   and stays warm in keep-alive (`sizePresence({ axis: 'height', spring: 'pane', active })` parking at
@@ -219,6 +219,7 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
               pane={paneColumn()}
               registry={props.registry as PaneRegistry}
               policy={drawerPolicy()}
+              tabActions={props.tabActions}
               ariaLabel={props.ariaLabel ?? 'Bottom drawer tabs'}
               addLabel={props.addLabel}
               closeTabLabel={props.closeTabLabel}

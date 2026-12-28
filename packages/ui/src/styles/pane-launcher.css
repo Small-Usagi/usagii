@@ -2,6 +2,29 @@
 /* PANE LAUNCHER (NEW TAB), TAB STRIP SCROLL FADE & MIDDLE TRUNCATE      */
 /* ===================================================================== */
 
+:is([data-pane-role], .ura-pane-tab-bar, .ura-browser-tab-strip) {
+  --ura-tab-strip-bg: color-mix(in srgb, var(--ura-bg-canvas) 92%, var(--ura-fg-primary));
+  --ura-tab-active-bg: var(--ura-bg-elevated);
+}
+
+:is([data-mode="dark"], [data-mode="hc"])
+  :is([data-pane-role], .ura-pane-tab-bar, .ura-browser-tab-strip) {
+  --ura-tab-strip-bg: color-mix(in srgb, var(--ura-bg-canvas) 55%, black);
+  --ura-tab-active-bg: color-mix(in srgb, var(--ura-bg-canvas) 90%, var(--ura-fg-primary));
+}
+
+.ura-fade-truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ura-fade-truncate[data-clipped="true"] {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+}
+
 .ura-middle-truncate {
   position: relative;
   display: grid;

@@ -386,11 +386,10 @@ describe('unified pane workspace', () => {
       );
       flush();
 
-      // Detached policy disables split actions and exposes Re-attach button.
-      expect(DETACHED_PANE_POLICY.canSplit).toBe(false);
+      // Detached windows offer no pane moves or collapse and expose Re-attach button.
       expect(DETACHED_PANE_POLICY.canDetach).toBe(false);
       expect(root.querySelector('[data-reattach-window-trigger="true"]')).not.toBeNull();
-      expect(root.querySelector('[data-split-right-trigger="true"]')).toBeNull();
+      expect(root.querySelector('[data-collapse-pane-trigger="true"]')).toBeNull();
 
       // Multi-tab creation via + works inside detached window.
       const addBtn = root.querySelector('[data-pane-add-trigger="true"]') as HTMLButtonElement;
