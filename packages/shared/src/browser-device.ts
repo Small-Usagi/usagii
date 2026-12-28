@@ -195,6 +195,11 @@ export const BROWSER_DEVICE_PRESET_GROUPS = [
   {
     labelKey: 'preview.device.groupPhones',
     presets: [
+      sizePreset(IPHONE, 'iphone-duo', 'preview.preset.iphoneDuo', 466, 678),
+      {
+        ...sizePreset(IPHONE, 'iphone-duo-unfolded', 'preview.preset.iphoneDuoUnfolded', 951, 669),
+        orientation: 'landscape',
+      },
       sizePreset(IPHONE, 'iphone-se', 'preview.preset.iphoneSe', 375, 667, 2),
       IPHONE,
       sizePreset(IPHONE, 'iphone-14-pro-max', 'preview.preset.iphone14ProMax', 430, 932),
@@ -220,3 +225,21 @@ export const BROWSER_DEVICE_PRESET_GROUPS = [
 
 export const BROWSER_DEVICE_PRESETS: readonly DeviceDescriptor[] =
   BROWSER_DEVICE_PRESET_GROUPS.flatMap(({ presets }): readonly DeviceDescriptor[] => presets);
+
+/** Foldable devices: the preset of the outer screen, then the one of the unfolded inner screen. */
+export const FOLDABLE_DEVICES: readonly { readonly folded: string; readonly unfolded: string }[] = [
+  { folded: 'iphone-duo', unfolded: 'iphone-duo-unfolded' },
+];
+
+/** Presets the device bar shows until the user picks their own. */
+export const DEFAULT_BAR_DEVICES: readonly string[] = [
+  'iphone-duo',
+  'iphone-se',
+  IPHONE.presetId,
+  PIXEL.presetId,
+  'ipad-mini',
+  'ipad-pro',
+  IPAD.presetId,
+  'laptop',
+  NATIVE_DESKTOP.presetId,
+];

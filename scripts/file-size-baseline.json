@@ -156,7 +156,7 @@
   "packages/ui/src/styles/chat-transcript.css": 1415,
   "packages/ui/src/styles/command-palette.css": 530,
   "packages/ui/src/styles/composer-controls.css": 1423,
-  "packages/ui/src/styles/controls.css": 770,
+  "packages/ui/src/styles/controls.css": 731,
   "packages/ui/src/styles/effort-slider.css": 511,
   "packages/ui/src/styles/genui-blocks.css": 922,
   "packages/ui/src/styles/genui-cards.css": 1177,

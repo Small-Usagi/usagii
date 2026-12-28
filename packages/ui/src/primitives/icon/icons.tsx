@@ -174,6 +174,7 @@ import {
   SquareUnlock01Icon,
   StarIcon,
   Sun01Icon,
+  Tablet01Icon,
   Target01Icon,
   TestTube01Icon,
   TextBoldIcon,
@@ -401,6 +402,7 @@ export const Square = makeIcon(SquareIcon);
 export const SquarePen = makeIcon(Edit02Icon);
 export const SquareTerminal = makeIcon(CommandLineIcon);
 export const Star = makeIcon(StarIcon);
+export const Tablet = makeIcon(Tablet01Icon);
 export const Sun = makeIcon(Sun01Icon);
 export const Target = makeIcon(Target01Icon);
 /** @primitive Terminal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` top shell and terminal pane. */
