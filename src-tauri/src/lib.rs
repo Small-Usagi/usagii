@@ -6,6 +6,7 @@ pub mod attention;
 pub mod clipboard_guard;
 mod commands;
 pub mod computer;
+pub mod control_pill;
 pub mod desktop_settings;
 pub mod detached_pane;
 mod engine_boot;
@@ -216,7 +217,11 @@ pub fn run() {
             detached_pane::pane_detach_get_payload,
             detached_pane::pane_reattach_request,
             detached_pane::pane_reattach_ack,
-            detached_pane::pane_detach_close
+            detached_pane::pane_detach_close,
+            control_pill::control_pill_watch,
+            control_pill::control_pill_size,
+            control_pill::control_pill_go_on,
+            control_pill::control_pill_stop
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {

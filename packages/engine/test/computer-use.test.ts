@@ -37,7 +37,8 @@ function setup(settings: Partial<ComputerSettings>) {
   const asked: McpAsk[] = [];
   const pinned: object[] = [];
   let windows: object[] = WINDOWS;
-  let onAsk: (() => void) | undefined;
+  let onAsk: ((call: McpAsk) => boolean | void | Promise<boolean>) | undefined;
+  const goOn = new Set<(lease: number) => void>();
   const host: { kind: string; args: Record<string, unknown> }[] = [];
   let answer = true;
   let generation = 0;
@@ -49,6 +50,10 @@ function setup(settings: Partial<ComputerSettings>) {
       pinned.push({ app, path });
     },
     stopKeys: async () => 'Mod+Alt+Escape',
+    onGoOn: (listener) => {
+      goOn.add(listener);
+      return () => goOn.delete(listener);
+    },
     host: async <T>(kind: string, args: Record<string, unknown>) => {
       host.push({ kind, args });
       if (kind === 'computer.windows') return windows as T;
@@ -87,8 +92,7 @@ function setup(settings: Partial<ComputerSettings>) {
       refuses: async () => false,
       ask: async (call) => {
         asked.push(call);
-        onAsk?.();
-        return answer;
+        return (await onAsk?.(call)) ?? answer;
       },
     });
     const session = sessions.at(-1);
@@ -136,6 +140,10 @@ function setup(settings: Partial<ComputerSettings>) {
     },
     say: (yes: boolean) => {
       answer = yes;
+    },
+    clickGoOn: (lease: unknown) => {
+      for (const listener of goOn) listener(lease as number);
+      return goOn.size;
     },
     onAct: (run: typeof onAct) => {
       onAct = run;
@@ -282,6 +290,37 @@ test('when the user steps in, control ends, and the agent needs a yes and a new 
   expect((await keys()).text).toContain('did not allow');
   // The no lasts: nothing runs until the agent asks for something again after a new look.
   expect((await keys()).text).toContain('Look at the window first');
+});
+
+test('"Go on" on the pill answers the question in the chat, for the control that was paused only', async () => {
+  const { turn, onAsk, onAct, sent, clickGoOn } = setup(ALLOWED);
+  const chat = turn('a');
+  await chat.call('look', { window: '0x1' });
+  onAct(async () => {
+    throw new AppError('host_user_active');
+  });
+  const answers: boolean[] = [];
+  onAsk(async ({ yes }) => {
+    const lease = sent('computer.arm').at(-1)?.lease as number;
+    clickGoOn(lease - 1);
+    answers.push(yes?.aborted === true);
+    clickGoOn(lease);
+    answers.push(yes?.aborted === true);
+    return yes?.aborted === true;
+  });
+  const { text } = await chat.call('press_keys', { window: '0x1', keys: 'enter' });
+  expect(text).toContain('lets you go on');
+  expect(answers).toEqual([false, true]);
+  const [{ lease } = {}] = sent('computer.arm');
+  expect(sent('computer.answered')).toEqual([{ lease, goOn: true }]);
+  // Nobody listens once it is answered.
+  expect(clickGoOn(lease)).toBe(0);
+
+  // A no in the chat reaches the pill as well.
+  onAsk(() => false);
+  await chat.call('look', { window: '0x1' });
+  await chat.call('press_keys', { window: '0x1', keys: 'enter' });
+  expect(sent('computer.answered').at(-1)).toMatchObject({ goOn: false });
 });
 
 test('what the user changes while a question is open counts', async () => {

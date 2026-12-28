@@ -2,8 +2,10 @@
 
 use super::keys::{copies, parse_keys, pastes, AbortKeys};
 use super::lease::Lease;
+use super::pill::News;
 use super::target::{open_windows, out_of_reach, Target};
 use super::{capture, input, now, watch};
+use crate::control_pill;
 use crate::platform::{self, UiaActionKind, UiaActionRequest};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
@@ -29,7 +31,8 @@ fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
 }
 
 pub fn stop_everything() {
-    lock(&LEASE).stop_everything(now());
+    let ended = lock(&LEASE).stop_everything(now());
+    control_pill::tell(News::Over { lease: ended });
 }
 
 pub fn run(kind: &str, args: &Value) -> Result<Value, String> {
@@ -55,10 +58,21 @@ pub fn run(kind: &str, args: &Value) -> Result<Value, String> {
         "computer.act" => {
             let result = act(args);
             input::free_soon();
+            if result.as_ref().is_err_and(|code| code.starts_with("user_active")) {
+                if let (Ok(lease), Ok(target)) = (lease_of(args), Target::from(args)) {
+                    let (app, window) = (target.name(), target.hwnd as isize);
+                    control_pill::tell(News::Paused { lease, app, window });
+                }
+            }
             result
         }
         "computer.stop" => {
             lock(&LEASE).stop(lease_of(args)?);
+            Ok(json!({}))
+        }
+        "computer.answered" => {
+            let go_on = args.get("goOn").and_then(Value::as_bool) == Some(true);
+            control_pill::tell(News::Answered { lease: lease_of(args)?, go_on });
             Ok(json!({}))
         }
         "computer.release" => {
@@ -76,6 +90,7 @@ pub fn run(kind: &str, args: &Value) -> Result<Value, String> {
             crate::hotkey::change(keys)?;
             if watch::stop_keys().is_some() {
                 watch::set_stop_keys(Some(keys));
+                control_pill::show_keys(args["keys"].as_str().unwrap_or_default());
             }
             Ok(json!({}))
         }
@@ -109,6 +124,7 @@ fn arm(args: &Value) -> Result<Value, String> {
     }
     watch::set_stop_keys(Some(keys));
     watch::forget_user();
+    control_pill::show_keys(args["keys"].as_str().unwrap_or_default());
     Ok(json!({}))
 }
 
@@ -124,6 +140,7 @@ fn disarm(lease: u64) {
         crate::hotkey::disarm();
         AGENT_COPY.store(0, SeqCst);
         platform::default_platform().forget();
+        control_pill::tell(News::Over { lease });
     }
 }
 
@@ -172,6 +189,7 @@ fn act(args: &Value) -> Result<Value, String> {
     if out_of_reach(target.pid()) {
         return Err("elevated_target_blocked".to_string());
     }
+    control_pill::tell(News::Acting { lease, app: target.name(), window: target.hwnd as isize });
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     let request = |action: UiaActionKind| UiaActionRequest {
         generation: args.get("generation").and_then(Value::as_u64).unwrap_or(0),
@@ -208,6 +226,7 @@ fn act(args: &Value) -> Result<Value, String> {
                 target.uncovered(point)?;
                 ready()
             };
+            control_pill::make_way(point.x, point.y);
             steady()?;
             input::hover(point)?;
             if kind == "scroll" {

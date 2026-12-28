@@ -64,9 +64,12 @@ impl Lease {
     }
 
     /// The stop keys: whatever runs is over, and nothing new starts for a moment.
-    pub fn stop_everything(&mut self, now: u64) {
-        self.stop(self.held.unwrap_or(0));
+    /// Gives the number that ended, 0 for none.
+    pub fn stop_everything(&mut self, now: u64) -> u64 {
+        let ended = self.held.unwrap_or(0);
+        self.stop(ended);
         self.refuse_until = now + REFUSE_AFTER_STOP_MS;
+        ended
     }
 
     /// Ends control when it is still this number's, or an earlier one's. `false`: somebody newer has it.
@@ -143,7 +146,7 @@ mod tests {
     fn the_stop_keys_hold_off_new_control_for_a_moment() {
         let mut lease = Lease::new();
         lease.start(1, 0).expect("start");
-        lease.stop_everything(1_000);
+        assert_eq!(lease.stop_everything(1_000), 1);
         assert_eq!(lease.check(1, 1_000), Err("stopped"));
         assert_eq!(lease.start(2, 1_000 + REFUSE_AFTER_STOP_MS - 1), Err("stopped"));
         assert_eq!(lease.start(2, 1_000 + REFUSE_AFTER_STOP_MS), Ok(()));

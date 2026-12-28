@@ -37,6 +37,10 @@ export function createComputerUse(deps: {
         const { settings } = await hotkeySettingsStore.getSettings();
         return computerAbortKeys(settings.overrides[COMPUTER_ABORT_HOTKEY_ID]);
       },
+      onGoOn: (listener) =>
+        deps.host.onNotice('computer.go_on', ({ lease }) => {
+          if (typeof lease === 'number') listener(lease);
+        }),
       host,
       relay: deps.mcpRelay,
     }),

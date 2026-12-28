@@ -229,6 +229,11 @@ impl Target {
         })
     }
 
+    /// The program's name as questions about it show it.
+    pub fn name(&self) -> String {
+        program_of(self.hwnd).map_or_else(|| self.program.name.clone(), |program| program.name)
+    }
+
     pub fn pid(&self) -> u32 {
         self.pid
     }

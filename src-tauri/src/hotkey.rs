@@ -9,7 +9,7 @@
 //! - The default and the user's own keys live with the other shortcuts (`appHotkeys`, `hotkey_settings`); the engine
 //!   hands them over. This file knows no default.
 //!
-//! @consumers `computer/native.rs`, `computer/watch.rs`, `lib.rs`, `setup.rs`
+//! @consumers `computer/native.rs`, `computer/watch.rs`, `control_pill.rs`, `tray.rs`, `lib.rs`, `setup.rs`
 
 use crate::computer::keys::AbortKeys;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -133,6 +133,16 @@ pub fn stop_keys_pressed() {
     if before != 0 && now() - before < SAME_PRESS_MS {
         return;
     }
+    tell_the_engine();
+}
+
+/// Stop on the pill and in the tray menu: the same as the keys, also while Settings records new ones.
+pub fn stop_now() {
+    crate::computer::stop_everything();
+    tell_the_engine();
+}
+
+fn tell_the_engine() {
     if let Some(on_stop) = ON_STOP.get() {
         on_stop();
     }

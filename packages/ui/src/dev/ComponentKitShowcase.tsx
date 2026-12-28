@@ -20,6 +20,7 @@ import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
 import { chatSurfaceDocs } from './kit/docs/chatSurfaces';
 import { composerTriggerDocs } from './kit/docs/composerTriggers';
+import { computerControlDocs } from './kit/docs/computerControl';
 import { contextXRayDocs } from './kit/docs/contextXRay';
 import { displayDocs } from './kit/docs/display';
 import { explorerDocs } from './kit/docs/explorer';
@@ -59,6 +60,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = sortKitPages(
     ...sideChatDocs,
     ...composerTriggerDocs,
     ...sessionsDocs,
+    ...computerControlDocs,
     ...motionAndBlockDocs,
     ...genuiDocs,
     ...auditDocs,

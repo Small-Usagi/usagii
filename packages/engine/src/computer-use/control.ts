@@ -76,7 +76,30 @@ export class ComputerControl {
     this.used = null;
   }
 
-  private tell(kind: string, lease: number): void {
-    void this.host(kind, { lease }, { timeoutMs: TELL_TIMEOUT_MS }).catch(() => undefined);
+  /**
+   * The user stepped in and is asked whether the agent may go on. The pill over other apps shows that question too:
+   * `clicked` is their yes there, and the host hears what they said, wherever they said it.
+   */
+  async question(
+    ask: (clicked: AbortSignal) => Promise<void>,
+    onGoOn: (listener: (lease: number) => void) => () => void,
+  ): Promise<void> {
+    const lease = this.used;
+    const clicked = new AbortController();
+    const off = onGoOn((number) => {
+      if (number === lease) clicked.abort();
+    });
+    let goOn = false;
+    try {
+      await ask(clicked.signal);
+      goOn = true;
+    } finally {
+      off();
+      if (lease !== null) this.tell('computer.answered', lease, { goOn });
+    }
+  }
+
+  private tell(kind: string, lease: number, more: Record<string, unknown> = {}): void {
+    void this.host(kind, { lease, ...more }, { timeoutMs: TELL_TIMEOUT_MS }).catch(() => undefined);
   }
 }

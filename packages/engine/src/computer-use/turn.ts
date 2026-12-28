@@ -33,6 +33,8 @@ export interface ComputerUseDeps {
   readonly pin: (root: string | null, program: { app: string; path: string }) => Promise<void>;
   /** The stop shortcut in effect. */
   readonly stopKeys: () => Promise<string>;
+  /** "Go on" on the pill over other apps, with the number of the control that was paused. */
+  readonly onGoOn: (listener: (lease: number) => void) => () => void;
   readonly host: ComputerHost;
 }
 
@@ -331,9 +333,17 @@ export class ComputerTurn {
   /** The user stepped in: nothing goes on without their yes, and without a new look. */
   private async goOn(window: ComputerWindow, typed: number, signal: AbortSignal): Promise<never> {
     this.interrupt();
-    await this.ask(
-      { toolKey: 'go-on', title: `You used the computer. Go on in ${window.name}` },
-      signal,
+    await this.control.question(
+      (clicked) =>
+        this.ask(
+          {
+            toolKey: 'go-on',
+            title: `You used the computer. Go on in ${window.name}`,
+            yes: clicked,
+          },
+          signal,
+        ),
+      this.deps.onGoOn,
     );
     // What was seen while the question was open is from before the answer.
     this.interrupt();

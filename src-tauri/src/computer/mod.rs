@@ -21,6 +21,7 @@ pub mod held;
 pub mod keys;
 pub mod lease;
 pub mod picture;
+pub mod pill;
 pub mod programs;
 
 #[cfg(windows)]
