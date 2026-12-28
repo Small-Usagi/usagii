@@ -14,8 +14,10 @@ import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
 import { Button, Select, Switch, usePrimitiveTranslate } from '../../../primitives';
+import { InlineAlert } from '../../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import { ShieldCheck } from '../../../primitives/icon';
+import { SettingsError } from '../shared/SettingsError';
 import { rowIcon, SearchField } from '../shared/SettingsRows';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
@@ -238,23 +240,11 @@ export function OnSwitch(props: { readonly api: McpServers; readonly server: Mcp
 
 /** What went wrong, above a list or a page. */
 export function CallError(props: { readonly api: McpServers }) {
-  const t = usePrimitiveTranslate();
   return (
     <>
-      <Show when={props.api.error()}>
-        {(message) => (
-          <p class="ura-set-error-text" role="alert">
-            {message()}
-          </p>
-        )}
-      </Show>
+      <Show when={props.api.error()}>{(message) => <InlineAlert message={message()} />}</Show>
       <Show when={props.api.loadFailed()}>
-        <p class="ura-set-error-text" role="status">
-          {t('settingsShared.loadFailed')}{' '}
-          <Button variant="ghost" onClick={() => props.api.reload()}>
-            {t('settingsShared.retry')}
-          </Button>
-        </p>
+        <SettingsError onRetry={() => props.api.reload()} />
       </Show>
     </>
   );

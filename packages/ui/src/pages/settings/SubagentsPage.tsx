@@ -39,6 +39,7 @@ import {
 import { IconButton, NumberStepper } from '../../primitives/controls';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { DashedAddButton } from '../../primitives/controls/DashedAddButton';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
@@ -369,13 +370,7 @@ function RoleList(props: {
         </PropertyGroup>
       </section>
 
-      <Show when={props.errorKey()}>
-        {(key) => (
-          <p class="ura-set-error-text" role="status">
-            {t(key())}
-          </p>
-        )}
-      </Show>
+      <Show when={props.errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
 
       <section class="ura-set-section" aria-labelledby="ura-set-h-roles">
         <div class="ura-set-section-head ura-set-role-head">
@@ -767,13 +762,7 @@ function RoleEditor(props: {
 
         <HooksSection profile={role()} patch={props.patch} />
 
-        <Show when={props.errorKey()}>
-          {(key) => (
-            <p class="ura-set-error-text" role="status">
-              {t(key())}
-            </p>
-          )}
-        </Show>
+        <Show when={props.errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
 
         <Show
           when={builtin()}

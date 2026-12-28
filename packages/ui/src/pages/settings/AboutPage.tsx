@@ -6,6 +6,7 @@ import { createCopyFeedback } from '../../lib/copy-feedback';
 import { type AboutDetails, detailsOf, REPO, reportUrl } from '../../lib/report-link';
 import { createUpdateStatus } from '../../lib/update-status';
 import { AppWordmark, Button, MoonProgress, usePrimitiveTranslate } from '../../primitives';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -196,9 +197,7 @@ export function AboutPage(props: AboutPageProps): JSX.Element {
           </For>
         </div>
         <Show when={openFailed()}>
-          <p class="ura-set-error-text" role="status">
-            {t('about.openFailed')}
-          </p>
+          <InlineAlert message={t('about.openFailed')} />
         </Show>
       </div>
     </div>

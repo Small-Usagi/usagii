@@ -1973,12 +1973,6 @@
   }
 }
 
-.ura-set-command-prompt {
-  display: grid;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-3);
-}
-
 .ura-set-plugin-found {
   display: grid;
   gap: var(--ura-space-5);

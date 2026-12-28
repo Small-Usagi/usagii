@@ -7,7 +7,7 @@ import { useAppSetting } from '../../../lib/app-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../../lib/file-picker';
 import { formatSize, formatWhen } from '../../../lib/update-status';
 import { Button, SegmentedControl, usePrimitiveTranslate } from '../../../primitives';
-import { IconButton, NumberStepper } from '../../../primitives/controls';
+import { IconButton, InlineAlert, NumberStepper } from '../../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
 import {
   Archive,
@@ -294,9 +294,9 @@ export function BackupsSection(props: {
         </div>
         <Show when={backupsError()}>
           {(key) => (
-            <p class="ura-set-stage-message ura-set-error-text" role="status">
-              {t(key())}
-            </p>
+            <div class="ura-set-stage-message">
+              <InlineAlert message={t(key())} />
+            </div>
           )}
         </Show>
         <Show when={restoreNote()}>

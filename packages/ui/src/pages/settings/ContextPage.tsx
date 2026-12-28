@@ -10,6 +10,7 @@ import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { ContextSession } from '../../lib/context-session';
 import { usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { Trash2, Zap } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
@@ -95,9 +96,7 @@ export function ContextPage(props: ContextPageProps): JSX.Element {
       />
       <div class="ura-set-sections ura-set-sections-single">
         <Show when={session.errorCode()}>
-          <p class="ura-set-error-text" role="status">
-            {t('contextPage.error.load')}
-          </p>
+          <InlineAlert message={t('contextPage.error.load')} />
         </Show>
 
         <section

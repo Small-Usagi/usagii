@@ -52,6 +52,7 @@ import { ListHead, useSubpage } from './shared/ItemList';
 import { LooksRow } from './shared/LooksRow';
 import { createListDrag } from './shared/list-drag';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 import { RoleTools } from './subagents/RoleTools';
@@ -164,12 +165,9 @@ export function AgentsPage(props: AgentsPageProps): JSX.Element {
 }
 
 function SaveError(props: { readonly api: Agents }): JSX.Element {
-  const t = usePrimitiveTranslate();
   return (
     <Show when={props.api.failed()}>
-      <p class="ura-set-error-text" role="status">
-        {t(props.api.ready() ? 'settingsShared.saveFailed' : 'settingsShared.loadFailed')}
-      </p>
+      <SettingsError loaded={props.api.ready()} />
     </Show>
   );
 }

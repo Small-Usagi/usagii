@@ -75,6 +75,7 @@ import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
 import { HarnessModelField, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
 
 const MS_PER_MINUTE = 60_000;
@@ -494,9 +495,7 @@ function ProjectSettings(
   return (
     <div class="ura-set-sections ura-set-sections-single">
       <Show when={setting.error()}>
-        <p class="ura-set-error-text" role="status">
-          {t(setting.ready() ? 'settingsShared.saveFailed' : 'settingsShared.loadFailed')}
-        </p>
+        <SettingsError loaded={setting.ready()} />
       </Show>
 
       <Section id="sessions" title={t('projectPage.tab.sessions')}>
@@ -802,9 +801,7 @@ function ProjectSettings(
 
       <Section id="checks" title={t('projectPage.tab.checks')}>
         <Show when={checks.loadFailed() || checkFailed()}>
-          <p class="ura-set-error-text" role="status">
-            {t(checks.loadFailed() ? 'settingsShared.loadFailed' : 'settingsShared.saveFailed')}
-          </p>
+          <SettingsError loaded={!checks.loadFailed()} />
         </Show>
         {/* Keyed on the stored command: the field keeps what it was mounted with. */}
         <Show when={checks.hydrated() && `:${check().command}`} keyed>

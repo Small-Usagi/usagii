@@ -11,6 +11,7 @@ import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { UsageRailSettingsStore } from '../../lib/usage-rail-settings';
 import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { IconButton } from '../../primitives/controls';
+import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { UsageMeter, UsageMeterBar, usageMeterTone } from '../../primitives/display';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -106,13 +107,7 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
               />
             </Show>
           </div>
-          <Show when={errorKey()}>
-            {(key) => (
-              <p class="ura-set-error-text" role="status">
-                {t(key())}
-              </p>
-            )}
-          </Show>
+          <Show when={errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
           <Show
             when={props.store.hydrated() || errorKey() !== null}
             fallback={<ListSkeleton count={2} />}
