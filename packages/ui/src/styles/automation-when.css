@@ -117,9 +117,13 @@
   position: static;
 }
 
+/* Its two halves join the row, so the reset button can stand between them. */
 .ura-auto-model-row .ura-cmp-capsule[data-surface="row"] {
+  display: contents;
+}
+
+.ura-auto-model-row .ura-cmp-model-anchor {
   flex: 1;
-  align-items: center;
   min-width: 0;
 }
 
@@ -158,7 +162,7 @@
 .ura-auto-model-row .ura-cmp-capsule.ura-cmp-capsule > .ura-cmp-anchor + .ura-cmp-anchor {
   position: relative;
   z-index: 1;
-  margin-left: var(--ura-space-2);
+  order: 2;
   /* Half the note below the name: centres it in the row. */
   top: 7.5px;
   height: 26px;
@@ -182,10 +186,23 @@
   display: none;
 }
 
+/* Resetting shows on hover and focus, and always where nothing can hover. Its place is kept, so nothing moves. */
 .ura-auto-model-row > :last-child:not(:first-child) {
   position: relative;
   z-index: 1;
+  order: 1;
   top: 7.5px;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-auto-model-row > :last-child:not(:first-child) .ura-btn:not(:hover, :focus-visible) {
+  color: var(--ura-fg-muted);
+}
+
+@media (hover: hover) {
+  .ura-pick-row:not(:hover, :focus-within) .ura-auto-model-row > :last-child:not(:first-child) {
+    opacity: 0;
+  }
 }
 
 /* Keeps the note clear of the effort and reset buttons. */

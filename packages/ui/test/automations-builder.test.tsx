@@ -454,6 +454,18 @@ describe('AutomationBuilder', () => {
     );
   });
 
+  test('goes back to the agent’s model with the button in the row', async () => {
+    const model = { harnessId: 'codex', providerId: null, modelId: 'gpt', effort: 'high' } as const;
+    const { page, save, saved } = openBuilder(rule({ target: { ...draft().target, model } }));
+    fireEvent.click(page.getByRole('tab', { name: 'Where' }));
+    await settle();
+    fireEvent.click(page.getByRole('button', { name: 'Back to the agent’s model' }));
+    await settle();
+    expect(page.queryByRole('button', { name: 'Back to the agent’s model' })).toBeNull();
+    await save();
+    expect(saved().target.model ?? null).toBeNull();
+  });
+
   test('full access and commands carry a warning', async () => {
     const { page } = openBuilder();
     fireEvent.click(page.getByRole('tab', { name: /Advanced/ }));

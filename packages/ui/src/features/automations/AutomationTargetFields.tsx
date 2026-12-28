@@ -13,16 +13,7 @@ import {
   type SelectOption,
   usePrimitiveTranslate,
 } from '../../primitives';
-import {
-  ArrowRight,
-  Bot,
-  Clock,
-  Cpu,
-  Folder,
-  MessageSquare,
-  Plus,
-  RotateCcw,
-} from '../../primitives/icon';
+import { ArrowRight, Bot, Clock, Cpu, Folder, MessageSquare, Plus, X } from '../../primitives/icon';
 import { type FieldsProps, Problem, patcher } from './AutomationTrigger';
 import {
   canUseSession,
@@ -238,7 +229,8 @@ export function AutomationTargetFields(props: FieldsProps): JSX.Element {
                 <IconButton
                   ariaLabel={t('automation.model.reset')}
                   title={t('automation.model.reset')}
-                  icon={<RotateCcw class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                  size="sm"
+                  icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
                   onClick={() => patch({ model: null })}
                 />
               </Show>
