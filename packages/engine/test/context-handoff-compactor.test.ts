@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -131,9 +132,16 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     while (workers.length > 0) await workers.pop()?.close();
     while (dirs.length > 0) {
       const dir = dirs.pop();
-      // Background compaction may still run git in here, and Windows keeps that folder busy for a moment.
-      if (dir && existsSync(dir))
-        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      // Background compaction may still run git in here. Waiting must not block: git can only finish while this
+      // process reads its output, and Windows keeps the folder busy until it has.
+      for (let left = 30; dir && existsSync(dir); left -= 1) {
+        try {
+          await rm(dir, { recursive: true, force: true });
+        } catch (error) {
+          if (left <= 0) throw error;
+          await Bun.sleep(100);
+        }
+      }
     }
   });
 
