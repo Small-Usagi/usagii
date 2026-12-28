@@ -8,6 +8,7 @@ export {
 } from './Badge';
 export { ChangeList, type ChangeListItem, type ChangeListProps } from './ChangeList';
 export { ChatBubble } from './ChatBubble';
+export { ChoiceNote } from './ChoiceNote';
 export {
   CommitGraph,
   type CommitGraphItem,

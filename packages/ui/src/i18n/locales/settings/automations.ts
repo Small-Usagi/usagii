@@ -58,6 +58,30 @@ export const automationsText = {
     'automation.event.session.failed': 'Agent failed',
     'automation.event.subagent.spawned': 'Subagent started',
     'automation.event.subagent.completed': 'Subagent finished',
+    'automation.eventWhen.app.startup': 'Each time Usagii opens.',
+    'automation.eventWhen.app.updated': 'The first time Usagii opens after an update.',
+    'automation.eventWhen.git.push':
+      'After a push, whether you use Usagii, a terminal or another app.',
+    'automation.eventWhen.git.pull':
+      'After a pull, whether you use Usagii, a terminal or another app.',
+    'automation.eventWhen.git.merge': 'When a branch has been merged into the one you are on.',
+    'automation.eventWhen.git.fetch':
+      "After a fetch you run. The ones Usagii does in the background don't count.",
+    'automation.eventWhen.git.commit':
+      'After each commit, whether you use Usagii, a terminal or another app.',
+    'automation.eventWhen.git.branch_switch': 'When the project moves to another branch.',
+    'automation.eventWhen.session.created': 'When the first message of a new session is sent.',
+    'automation.eventWhen.session.completed':
+      "When an agent is done and nothing else is queued. Stopping it yourself doesn't count.",
+    'automation.eventWhen.session.failed':
+      "When an agent stops because of an error. Stopping it yourself doesn't count.",
+    'automation.eventWhen.subagent.spawned': 'When an agent starts a subagent.',
+    'automation.eventWhen.subagent.completed':
+      "When a subagent completes its work. Failed or cancelled ones don't count.",
+    'automation.short.starts': 'Starts',
+    'automation.short.updated': 'Updated',
+    'automation.short.started': 'Started',
+    'automation.short.finished': 'Finished',
     'automation.group.app': 'App',
     'automation.group.git': 'Git',
     'automation.group.session': 'Sessions',
@@ -359,6 +383,34 @@ export const automationsText = {
     'automation.event.session.failed': 'エージェントの失敗',
     'automation.event.subagent.spawned': 'サブエージェントの開始',
     'automation.event.subagent.completed': 'サブエージェントの完了',
+    'automation.eventWhen.app.startup': 'Usagii が開くたびに実行します。',
+    'automation.eventWhen.app.updated': '更新後に Usagii を初めて開いたときに実行します。',
+    'automation.eventWhen.git.push':
+      'プッシュの後に実行します。Usagii、ターミナル、ほかのアプリのどれから行っても対象です。',
+    'automation.eventWhen.git.pull':
+      'プルの後に実行します。Usagii、ターミナル、ほかのアプリのどれから行っても対象です。',
+    'automation.eventWhen.git.merge':
+      '現在のブランチに別のブランチがマージされたときに実行します。',
+    'automation.eventWhen.git.fetch':
+      '自分でフェッチした後に実行します。Usagii がバックグラウンドで行うフェッチは対象外です。',
+    'automation.eventWhen.git.commit':
+      'コミットのたびに実行します。Usagii、ターミナル、ほかのアプリのどれから行っても対象です。',
+    'automation.eventWhen.git.branch_switch':
+      'プロジェクトが別のブランチに切り替わったときに実行します。',
+    'automation.eventWhen.session.created':
+      '新しいセッションの最初のメッセージを送ったときに実行します。',
+    'automation.eventWhen.session.completed':
+      'エージェントが完了し、待機中の作業もないときに実行します。自分で停止した場合は対象外です。',
+    'automation.eventWhen.session.failed':
+      'エージェントがエラーで止まったときに実行します。自分で停止した場合は対象外です。',
+    'automation.eventWhen.subagent.spawned':
+      'エージェントがサブエージェントを開始したときに実行します。',
+    'automation.eventWhen.subagent.completed':
+      'サブエージェントが作業を完了したときに実行します。失敗やキャンセルは対象外です。',
+    'automation.short.starts': '起動',
+    'automation.short.updated': '更新後',
+    'automation.short.started': '開始',
+    'automation.short.finished': '完了',
     'automation.group.app': 'アプリ',
     'automation.group.git': 'Git',
     'automation.group.session': 'セッション',
@@ -661,6 +713,24 @@ export const automationsText = {
     'automation.event.session.failed': '智能体失败',
     'automation.event.subagent.spawned': '子智能体启动',
     'automation.event.subagent.completed': '子智能体完成',
+    'automation.eventWhen.app.startup': '每次打开 Usagii 时。',
+    'automation.eventWhen.app.updated': '更新后第一次打开 Usagii 时。',
+    'automation.eventWhen.git.push': '推送之后，无论使用 Usagii、终端还是其他应用。',
+    'automation.eventWhen.git.pull': '拉取之后，无论使用 Usagii、终端还是其他应用。',
+    'automation.eventWhen.git.merge': '其他分支合并到当前分支时。',
+    'automation.eventWhen.git.fetch': '你自己执行获取之后。Usagii 在后台进行的获取不算。',
+    'automation.eventWhen.git.commit': '每次提交之后，无论使用 Usagii、终端还是其他应用。',
+    'automation.eventWhen.git.branch_switch': '项目切换到其他分支时。',
+    'automation.eventWhen.session.created': '新会话的第一条消息发送时。',
+    'automation.eventWhen.session.completed':
+      '智能体完成且没有其他排队的工作时。你自己停止的不算。',
+    'automation.eventWhen.session.failed': '智能体因错误停止时。你自己停止的不算。',
+    'automation.eventWhen.subagent.spawned': '智能体启动子智能体时。',
+    'automation.eventWhen.subagent.completed': '子智能体完成工作时。失败或取消的不算。',
+    'automation.short.starts': '启动',
+    'automation.short.updated': '更新后',
+    'automation.short.started': '开始',
+    'automation.short.finished': '完成',
     'automation.group.app': '应用',
     'automation.group.git': 'Git',
     'automation.group.session': '会话',
@@ -951,6 +1021,23 @@ export const automationsText = {
     'automation.event.session.failed': '代理失敗',
     'automation.event.subagent.spawned': '子代理啟動',
     'automation.event.subagent.completed': '子代理完成',
+    'automation.eventWhen.app.startup': '每次開啟 Usagii 時。',
+    'automation.eventWhen.app.updated': '更新後第一次開啟 Usagii 時。',
+    'automation.eventWhen.git.push': '推送之後，無論使用 Usagii、終端機還是其他應用程式。',
+    'automation.eventWhen.git.pull': '拉取之後，無論使用 Usagii、終端機還是其他應用程式。',
+    'automation.eventWhen.git.merge': '其他分支合併到目前分支時。',
+    'automation.eventWhen.git.fetch': '你自己執行擷取之後。Usagii 在背景進行的擷取不算。',
+    'automation.eventWhen.git.commit': '每次提交之後，無論使用 Usagii、終端機還是其他應用程式。',
+    'automation.eventWhen.git.branch_switch': '專案切換到其他分支時。',
+    'automation.eventWhen.session.created': '新工作階段的第一則訊息傳送時。',
+    'automation.eventWhen.session.completed': '代理完成且沒有其他排隊的工作時。你自己停止的不算。',
+    'automation.eventWhen.session.failed': '代理因錯誤停止時。你自己停止的不算。',
+    'automation.eventWhen.subagent.spawned': '代理啟動子代理時。',
+    'automation.eventWhen.subagent.completed': '子代理完成工作時。失敗或取消的不算。',
+    'automation.short.starts': '啟動',
+    'automation.short.updated': '更新後',
+    'automation.short.started': '開始',
+    'automation.short.finished': '完成',
     'automation.group.app': '應用程式',
     'automation.group.git': 'Git',
     'automation.group.session': '工作階段',

@@ -214,7 +214,10 @@ describe('AutomationBuilder', () => {
   test('switches between schedules, events and hooks', async () => {
     const { page, save, saved } = openBuilder();
     fireEvent.click(page.getByRole('button', { name: 'Events' }));
+    fireEvent.click(page.getByRole('radio', { name: 'Agent failed' }));
+    expect(page.getByText(/^When an agent stops because of an error/)).toBeTruthy();
     fireEvent.click(page.getByRole('radio', { name: 'Merge' }));
+    expect(page.getByText(/^When a branch has been merged/)).toBeTruthy();
     await save();
     expect(saved().trigger).toEqual({ kind: 'event', event: 'git.merge' });
     expect(saved().target.projectScope).toEqual({ type: 'trigger_project' });

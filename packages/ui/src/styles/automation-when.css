@@ -96,23 +96,6 @@
   border-top: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
-/* Events and hooks pick lists */
-.ura-auto-events {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--ura-space-3);
-}
-
-.ura-auto-events section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1);
-}
-
-.ura-auto-events .ura-radio-row-list[data-quiet="true"] > .ura-radio-row {
-  padding: var(--ura-space-1_5) var(--ura-space-2);
-}
-
 .ura-auto-when {
   display: flex;
   flex-direction: column;

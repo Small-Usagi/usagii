@@ -110,6 +110,7 @@ export {
   type PaginationProps,
 } from './Pagination';
 export { PillButton, type PillButtonProps, type PillButtonVariant } from './PillButton';
+export { PillChoice } from './PillChoice';
 export { QuickPicks } from './QuickPicks';
 export {
   RadioRowList,

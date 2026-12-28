@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
-import { AUTOMATION_EVENTS, AUTOMATION_HOOKS } from '@usagii/shared';
-import { Switch as Choose, createMemo, For, Match, Show } from 'solid-js';
+import { AUTOMATION_HOOKS } from '@usagii/shared';
+import { Switch as Choose, createMemo, Match, Show } from 'solid-js';
 import {
   DatePicker,
   HeadlineField,
@@ -19,6 +19,7 @@ import {
   usePrimitiveTranslate,
 } from '../../primitives';
 import { Bot, Clock, Zap } from '../../primitives/icon';
+import { AutomationEvents } from './AutomationEvents';
 import { type AutomationForm, matchesTools, toggled, withTrigger } from './form';
 import { type FormProblems, previewRuns } from './form-rule';
 import { dayText, intervalText, WEEK, weekdayText } from './labels';
@@ -27,7 +28,6 @@ import { useAutomations } from './useAutomationsStore';
 const KINDS = ['schedule', 'event', 'hook'] as const;
 const KIND_ICONS = { schedule: Clock, event: Zap, hook: Bot } as const;
 const REPEATS = ['once', 'interval', 'daily', 'weekly', 'monthly'] as const;
-const EVENT_GROUPS = ['app', 'git', 'session', 'subagent'] as const;
 const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => ({
   value: index + 1,
   label: String(index + 1),
@@ -297,29 +297,7 @@ export function AutomationTrigger(props: FieldsProps): JSX.Element {
           <ScheduleFields {...props} />
         </Match>
         <Match when={props.form.kind === 'event'}>
-          <div class="ura-auto-stage ura-auto-stage-list">
-            <div class="ura-auto-events">
-              <For each={EVENT_GROUPS}>
-                {(group) => (
-                  <section>
-                    <h4 class="ura-auto-label">{t(`automation.group.${group}`)}</h4>
-                    <RadioRowList
-                      quiet
-                      label={t(`automation.group.${group}`)}
-                      options={AUTOMATION_EVENTS.filter((event) =>
-                        event.startsWith(`${group}.`),
-                      ).map((event) => ({ id: event, label: t(`automation.event.${event}`) }))}
-                      value={props.form.event}
-                      onChange={(id) => {
-                        const event = AUTOMATION_EVENTS.find((entry) => entry === id);
-                        if (event) change({ event });
-                      }}
-                    />
-                  </section>
-                )}
-              </For>
-            </div>
-          </div>
+          <AutomationEvents value={props.form.event} onChange={(event) => change({ event })} />
         </Match>
         <Match when={props.form.kind === 'hook'}>
           <div class="ura-auto-stage ura-auto-stage-list">
