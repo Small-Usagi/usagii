@@ -202,7 +202,6 @@ function writeStoredMap(key: string, value: Record<string, string>): void {
 
 const newGroupId = (): string =>
   `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-
 const newFolderId = (): string =>
   `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -1185,6 +1184,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           name={group().name}
           index={index()}
           projectCount={group().projectIds.length}
+          acceptsProjects={!byDate()}
           open={!closedGroups().has(groupId)}
           onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
           renaming={renamingGroupId() === groupId}
@@ -1568,8 +1568,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       keys={topLevelKeys()}
                       renderGroup={(groupId, index) =>
                         renderGroup(groupId, index, () =>
-                          dateList((id) =>
-                            Boolean(groupById(groupId)?.projectIds.includes(id ?? '')),
+                          dateList(
+                            (id) => groupById(groupId)?.projectIds.includes(id ?? '') === true,
                           ),
                         )
                       }
