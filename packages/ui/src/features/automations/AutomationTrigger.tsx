@@ -11,13 +11,14 @@ import {
   SegmentedControl,
   Switch,
   TimeField,
+  TimeRuler,
   ToggleGrid,
   usePrimitiveTranslate,
 } from '../../primitives';
 import { Bot, Clock, Zap } from '../../primitives/icon';
 import { type AutomationForm, matchesTools, toggled, withTrigger } from './form';
 import { type FormProblems, previewRuns } from './form-rule';
-import { dayText, relativeText, timeText, WEEK, weekdayText } from './labels';
+import { dayText, WEEK, weekdayText } from './labels';
 import { useAutomations } from './useAutomationsStore';
 
 const KINDS = ['schedule', 'event', 'hook'] as const;
@@ -57,16 +58,12 @@ export function Problem(props: { readonly text: string | null }): JSX.Element {
 function ScheduleFields(props: FieldsProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const patch = patcher(props);
-  const runs = createMemo(() => previewRuns(props.form));
+  const preview = createMemo(() => {
+    const now = Date.now();
+    return { now, runs: previewRuns(props.form, now) };
+  });
   const usesCron = (): boolean => props.form.cron.trim() !== '';
-  const onceOnly = (): boolean => !usesCron() && props.form.repeat === 'once';
   const lowest = (unit: AutomationForm['unit']): number => (unit === 'minutes' ? 5 : 1);
-  const runLabel = (at: number): string =>
-    onceOnly()
-      ? relativeText(at)
-      : props.form.repeat === 'interval' && !usesCron()
-        ? timeText(at)
-        : dayText(at);
   const time = (): JSX.Element => (
     <TimeField
       size="lg"
@@ -246,22 +243,13 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
           </Choose>
         </div>
         <div class="ura-auto-runs" aria-live="polite">
-          <Show when={runs().length > 0} fallback={<Problem text={problem()} />}>
-            <span class="ura-auto-runs-label">
-              {t(onceOnly() ? 'automation.runsOnce' : 'automation.nextRuns')}
-            </span>
-            <div class="ura-auto-run-track">
-              <For each={runs()}>
-                {(at) => (
-                  <div class="ura-auto-run-stop">
-                    <span class="ura-auto-run-node" aria-hidden="true" />
-                    <span class="ura-auto-run-day" data-next-run={at}>
-                      {runLabel(at)}
-                    </span>
-                  </div>
-                )}
-              </For>
-            </div>
+          <Show when={preview().runs.length > 0 || problem()}>
+            <TimeRuler
+              times={preview().runs}
+              now={preview().now}
+              timeZone={props.form.timezone}
+              problem={problem()}
+            />
           </Show>
         </div>
       </div>
@@ -275,7 +263,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
  * - What starts an automation: a schedule, an event or an agent hook. Switching the kind keeps what was chosen in the
  *   others.
  * - The next three runs come from the same function the engine plans with, in the chosen time zone.
- * - A schedule is shown as a large time, its days, and a small run horizon.
+ * - A schedule is shown as a large time, its days, and its next runs on a `TimeRuler`.
  * @consumers `AutomationBuilder.tsx`
  */
 export function AutomationTrigger(props: FieldsProps): JSX.Element {

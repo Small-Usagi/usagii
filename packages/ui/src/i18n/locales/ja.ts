@@ -164,6 +164,7 @@ export const JA_CATALOG = {
   'primitive.emptyList': '項目がありません',
   'primitive.search': '検索',
   'primitive.noMatches': '一致する項目がありません',
+  'primitive.now': '今',
   'primitive.timeLater': '{count}分後にする',
   'primitive.timeEarlier': '{count}分前にする',
 

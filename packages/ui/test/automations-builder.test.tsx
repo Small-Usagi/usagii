@@ -248,8 +248,8 @@ describe('AutomationBuilder', () => {
   test('previews the next three runs and follows the time', () => {
     const { page } = openBuilder();
     const runs = (): number[] =>
-      [...page.container.querySelectorAll('[data-next-run]')].map((el) =>
-        Number(el.getAttribute('data-next-run')),
+      [...page.container.querySelectorAll('[data-at]')].map((el) =>
+        Number(el.getAttribute('data-at')),
       );
     expect(runs()).toHaveLength(3);
     expect(new Date(runs()[0] ?? 0).getHours()).toBe(9);

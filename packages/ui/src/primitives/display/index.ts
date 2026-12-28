@@ -37,6 +37,7 @@ export {
   ThemeSwatchPreview,
   type ThemeSwatchPreviewProps,
 } from './ThemeSwatchPreview';
+export { TimeRuler } from './TimeRuler';
 export {
   isUsageMeterOverflowActive,
   UsageMeter,

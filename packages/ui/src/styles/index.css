@@ -49,6 +49,7 @@
 @import "./schedule-fields.css";
 @import "./time-field.css";
 @import "./date-field.css";
+@import "./time-ruler.css";
 @import "./genui-cards.css";
 @import "./attachments.css";
 @import "./file-explorer.css";

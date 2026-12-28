@@ -156,6 +156,7 @@ export const ZH_HANS_CATALOG = {
   'primitive.emptyList': '无项目',
   'primitive.search': '搜索',
   'primitive.noMatches': '没有匹配项',
+  'primitive.now': '现在',
   'primitive.timeLater': '推后 {count} 分钟',
   'primitive.timeEarlier': '提前 {count} 分钟',
 
