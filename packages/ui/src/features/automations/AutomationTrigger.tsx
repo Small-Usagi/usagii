@@ -69,6 +69,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
         : dayText(at);
   const time = (): JSX.Element => (
     <TimeField
+      size="lg"
       value={props.form.time}
       ariaLabel={t('automation.time')}
       hourLabel={t('automation.hour')}
@@ -221,7 +222,7 @@ function ScheduleFields(props: FieldsProps): JSX.Element {
                   />
                 </div>
                 <div class="ura-auto-month-side">
-                  <div class="ura-auto-time-hero is-small">
+                  <div class="ura-auto-time-hero">
                     <div class="ura-auto-time-block">
                       <span class="ura-auto-time-label">{t('automation.time')}</span>
                       {time()}

@@ -46,6 +46,7 @@
 @import "./subagent-settings.css";
 @import "./form-widgets.css";
 @import "./schedule-fields.css";
+@import "./time-field.css";
 @import "./genui-cards.css";
 @import "./attachments.css";
 @import "./file-explorer.css";

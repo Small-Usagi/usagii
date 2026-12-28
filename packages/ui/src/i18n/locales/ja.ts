@@ -164,6 +164,8 @@ export const JA_CATALOG = {
   'primitive.emptyList': '項目がありません',
   'primitive.search': '検索',
   'primitive.noMatches': '一致する項目がありません',
+  'primitive.timeLater': '{count}分後にする',
+  'primitive.timeEarlier': '{count}分前にする',
 
   'badge.warningLabel': '警告',
   'badge.errorLabel': 'エラー',

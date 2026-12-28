@@ -156,6 +156,8 @@ export const ZH_HANT_CATALOG = {
   'primitive.emptyList': '沒有項目',
   'primitive.search': '搜尋',
   'primitive.noMatches': '沒有相符項目',
+  'primitive.timeLater': '延後 {count} 分鐘',
+  'primitive.timeEarlier': '提前 {count} 分鐘',
 
   'badge.warningLabel': '警告',
   'badge.errorLabel': '錯誤',

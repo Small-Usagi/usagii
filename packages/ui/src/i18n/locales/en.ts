@@ -160,6 +160,8 @@ export const EN_CATALOG = {
   'primitive.emptyList': 'No items',
   'primitive.search': 'Search',
   'primitive.noMatches': 'No matches',
+  'primitive.timeLater': '{count} min later',
+  'primitive.timeEarlier': '{count} min earlier',
 
   'badge.warningLabel': 'Warning',
   'badge.errorLabel': 'Error',

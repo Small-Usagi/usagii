@@ -1,62 +1,9 @@
-/* <TimeField />, <ToggleGrid />, <RadioRowList quiet> and the days <DatePicker min> rules out. */
+/* <ToggleGrid />, <RadioRowList quiet> and the days <DatePicker min> rules out. */
 .ura-cal-day:disabled,
 .ura-cal-day:disabled:hover {
   background: transparent;
   color: var(--ura-fg-disabled);
   cursor: default;
-}
-
-.ura-time-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  min-width: 0;
-  /* No height: the content box of a fieldset ignores it. The parts add up to 36px. */
-  box-sizing: border-box;
-  margin: 0;
-  padding: 5px var(--ura-space-2_5);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
-  background: var(--ura-bg-canvas);
-  color: var(--ura-fg-primary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-body);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-time-field:hover:not(:disabled) {
-  border-color: var(--ura-border-strong);
-}
-
-.ura-time-field:focus-within {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-time-icon {
-  width: 14px;
-  height: 14px;
-  margin-inline-end: var(--ura-space-1_5);
-  color: var(--ura-fg-muted);
-}
-
-.ura-time-part {
-  box-sizing: border-box;
-  width: 26px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: var(--ura-label-weight);
-  text-align: center;
-}
-
-.ura-time-part:focus {
-  background: var(--ura-element-fill-selected);
 }
 
 .ura-radio-row-list[data-quiet="true"] {

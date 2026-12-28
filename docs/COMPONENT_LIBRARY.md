@@ -206,7 +206,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `RangeSlider` | `primitives/controls/RangeSlider.tsx` | `ariaLabel`, `value`, `min? (0)`, `max? (100)`, `step? (1)`, `label?`, `valueText?`, `onChange` | Continuous numeric range slider. *(⚠️ `docs/PRIMITIVES.md:169` still claims none exists!)* |
 | `NumberStepper` | `primitives/controls/NumberStepper.tsx` | `ariaLabel`, `value`, `min`, `max`, `step? (1)`, `unit?`, `defaultValue?`, `onChange` | Increment/decrement stepper with optional reset-to-default button. |
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, `min`, `displayValue`, `onChange` | Calendar popover date selector. |
-| `TimeField` | `primitives/controls/TimeField.tsx` | `value` (`HH:mm`), `ariaLabel`, `hourLabel`, `minuteLabel`, `onChange` | Hour and minute in one field. |
+| `TimeField` | `primitives/controls/TimeField.tsx` | `value` (`HH:mm`), `ariaLabel`, `hourLabel`, `minuteLabel`, `size? (md)`, `stepMinutes? (30)`, `onChange` | Hour and minute with arrow buttons that step the time. |
 | `ToggleGrid` | `primitives/controls/ToggleGrid.tsx` | `options` (`value`, `label`, `ariaLabel?`), `selected`, `columns`, `tone`, `onToggle` | Several choices from short labels, such as weekdays. |
 | `ColorPicker` | `primitives/controls/ColorPicker.tsx` | Hex/color value, swatches, `onChange` | Theme/color picker control. |
 | `TagChipInput` | `primitives/controls/TagChipInput.tsx` | `tags`, `placeholder?`, `maxTags?`, `error?`, `onChange` | Multi-tag pill chip editor. |

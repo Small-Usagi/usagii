@@ -40,67 +40,6 @@
   text-transform: uppercase;
 }
 
-.ura-auto-time-hero .ura-time-field {
-  height: auto;
-  margin: 0;
-  padding: 0;
-  gap: 1px;
-  border: 0;
-  border-radius: var(--ura-radius-row);
-  background: transparent;
-  font-size: 42px;
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-
-.ura-auto-time-hero .ura-time-field:hover:not(:disabled) {
-  border-color: transparent;
-}
-
-.ura-auto-time-hero .ura-time-field:focus-within {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: 4px;
-}
-
-.ura-auto-time-hero .ura-time-icon {
-  display: none;
-}
-
-.ura-auto-time-hero .ura-time-part {
-  width: 54px;
-  height: auto;
-  padding: 0;
-  border-radius: var(--ura-radius-row);
-  font-size: 42px;
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-
-.ura-auto-time-hero .ura-time-field > span[aria-hidden="true"] {
-  color: var(--ura-accent-solid);
-  font-size: 36px;
-  font-weight: 650;
-}
-
-.ura-auto-time-hero.is-small .ura-time-part,
-.ura-auto-time-hero.is-small .ura-time-field {
-  font-size: 32px;
-}
-
-.ura-auto-time-hero.is-small .ura-time-field {
-  width: auto;
-}
-
-.ura-auto-time-hero.is-small .ura-time-part {
-  width: 44px;
-}
-
-.ura-auto-time-hero.is-small .ura-time-field > span[aria-hidden="true"] {
-  font-size: 28px;
-}
-
 .ura-auto-time-side {
   margin-inline-start: auto;
   display: flex;

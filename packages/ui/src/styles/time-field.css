@@ -1,0 +1,230 @@
+/* <NumberWheel /> and <TimeField />. */
+.ura-wheel {
+  --ura-wheel-radius: 0.81em;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  perspective: 7em;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, #000 20%, #000 80%, transparent);
+}
+
+.ura-wheel > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+}
+
+.ura-time-field {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+}
+
+.ura-time-field:disabled {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-time-part {
+  position: relative;
+  letter-spacing: 0.04em;
+  text-indent: 0.04em;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-time-field:not(:disabled) .ura-time-part:hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-time-part:focus-within,
+.ura-time-field:not(:disabled) .ura-time-part:focus-within {
+  background: var(--ura-element-fill-selected);
+}
+
+/* The wheel draws the digits; the field shows its own only while someone types. */
+.ura-time-input {
+  display: block;
+  box-sizing: content-box;
+  width: calc(2ch + 0.12em);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  font: inherit;
+  font-variant-numeric: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  text-indent: inherit;
+  caret-color: var(--ura-accent-solid);
+}
+
+.ura-time-part:not([data-typing]) > .ura-time-input::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.ura-time-part[data-typing] > .ura-time-input {
+  color: inherit;
+}
+
+.ura-time-part[data-typing] > .ura-wheel {
+  visibility: hidden;
+}
+
+.ura-time-colon {
+  text-align: center;
+  user-select: none;
+}
+
+.ura-time-step {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-time-step:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-time-step:active:not(:disabled) {
+  background: var(--ura-element-fill-selected);
+  transform: scale(0.9);
+}
+
+.ura-time-step:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-time-step:disabled {
+  color: var(--ura-fg-disabled);
+  cursor: default;
+}
+
+.ura-time-steps {
+  display: flex;
+}
+
+/* A bare headline. The negative margin puts the digits, not their hover fill, on the label's edge. */
+.ura-time-field[data-size="lg"] {
+  margin-inline-start: -6px;
+  font-size: 42px;
+  font-weight: 600;
+}
+
+.ura-time-field[data-size="lg"] .ura-time-part {
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-time-field[data-size="lg"] .ura-time-input {
+  height: 56px;
+  padding: 0 4px;
+}
+
+.ura-time-field[data-size="lg"] .ura-time-colon {
+  width: 14px;
+  color: var(--ura-accent-solid);
+  font-size: 36px;
+  transform: translateY(-0.07em);
+}
+
+.ura-time-field[data-size="lg"] .ura-time-steps {
+  flex-direction: column;
+  margin-inline-start: var(--ura-space-3);
+}
+
+.ura-time-field[data-size="lg"] .ura-time-step {
+  width: 28px;
+  height: 28px;
+}
+
+.ura-time-field[data-size="lg"] .ura-time-step svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A field. No height: the content box of a fieldset ignores it. The parts add up to 36px. */
+.ura-time-field[data-size="md"] {
+  padding: 4px 5px 4px 8px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-time-field[data-size="md"]:hover:not(:disabled) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-time-field[data-size="md"] .ura-time-part {
+  border-radius: 6px;
+}
+
+.ura-time-field[data-size="md"] .ura-time-input {
+  height: 26px;
+  padding: 0 3px;
+}
+
+.ura-time-field[data-size="md"] .ura-time-colon {
+  width: 7px;
+  color: var(--ura-fg-muted);
+  transform: translateY(-0.05em);
+}
+
+.ura-time-field[data-size="md"] .ura-time-steps {
+  flex-direction: row-reverse;
+  gap: 2px;
+  margin-inline-start: 6px;
+}
+
+.ura-time-field[data-size="md"] .ura-time-step {
+  width: 24px;
+  height: 24px;
+}
+
+.ura-time-field[data-size="md"] .ura-time-step svg {
+  width: 13px;
+  height: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-time-part,
+  .ura-time-step {
+    transition: none;
+  }
+
+  .ura-time-step:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Forced colors paint the see-through digits, so the wheel would double them. */
+@media (forced-colors: active) {
+  .ura-wheel {
+    display: none;
+  }
+}
