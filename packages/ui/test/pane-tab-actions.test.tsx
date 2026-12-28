@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import {
   createPaneTabActions,
   type PaneTabActionDeps,
@@ -18,6 +18,7 @@ function setup(initial: readonly RightPaneColumnState[], pages: Record<string, s
     tabs: () => (pages[paneId] ?? []).map((tabId) => ({ tabId })),
     activeTabId: () => pages[paneId]?.[0] ?? null,
     handOffTab: async (tabId: string, adopt: (tab: { tabId: string }) => void) => {
+      if (!(pages[paneId] ?? []).includes(tabId)) return false;
       pages[paneId] = (pages[paneId] ?? []).filter((id) => id !== tabId);
       adopt({ tabId });
       return true;
@@ -67,9 +68,50 @@ describe('moving browser pages between panes', () => {
     expect(s.log).toEqual(['adopt a in secondary', 'open Browser in a new pane']);
   });
 
-  test('the only page of the only pane cannot move', () => {
+  test('the only page of the only pane cannot move', async () => {
     const s = setup([browserPane('primary')], { primary: ['a'] });
-    expect(s.browserTabMenu('primary').moveTarget?.('a')?.disabled).toBe(true);
+    const menu = s.browserTabMenu('primary');
+    expect(menu.moveTarget?.('a')?.disabled).toBe(true);
+    menu.onMoveTab?.('a');
+    await Bun.sleep(0);
+    expect(s.pages).toEqual({ primary: ['a'] });
+    expect(s.log).toEqual([]);
+  });
+
+  test('the only page of a Browser tab can move when the pane has another tab', async () => {
+    const s = setup(
+      [
+        {
+          id: 'primary',
+          tabs: [
+            { id: 'primary-browser', kind: 'preview' },
+            { id: 'primary-git', kind: 'git' },
+          ],
+          activeTabId: 'primary-browser',
+        },
+      ],
+      { primary: ['a'] },
+    );
+    const menu = s.browserTabMenu('primary');
+    expect(menu.moveTarget?.('a')).toEqual({ direction: 'right', disabled: false });
+    menu.onMoveTab?.('a');
+    await Bun.sleep(0);
+    expect(s.pages).toEqual({ primary: [], secondary: ['a'] });
+    expect(s.log).toEqual([
+      'adopt a in secondary',
+      'open Browser in a new pane',
+      'close primary/primary-browser dispose=false',
+    ]);
+  });
+
+  test('moving a page that already closed does not open an empty Browser in the target pane', async () => {
+    const s = setup([browserPane('primary')], { primary: ['a', 'b'] });
+    const menu = s.browserTabMenu('primary');
+    // Simulate 'missing' not existing in primary when handOffTab runs
+    menu.onMoveTab?.('missing');
+    await Bun.sleep(0);
+    expect(s.pages).toEqual({ primary: ['a', 'b'] });
+    expect(s.log).toEqual([]);
   });
 
   test('the last page going left closes the emptied Browser without closing the page', async () => {
@@ -108,6 +150,34 @@ describe('pane tab strip', () => {
       ?.closest<HTMLElement>('[data-flip-item]');
     expect(item?.parentElement?.className.split(' ')).toContain('ura-pane-tab-track');
     expect(item?.parentElement?.className.split(' ')).toContain('relative');
+  });
+
+  test('right-clicking a non-closable tab still opens the menu when close-all is available', () => {
+    let closedAll = 0;
+    const { container } = render(() => (
+      <PaneTabBar
+        ariaLabel="Main"
+        tabs={[
+          { id: 'chat', kind: 'chat', label: 'Chat', closable: false },
+          { id: 'git', kind: 'git', label: 'Git' },
+        ]}
+        activeTabId="chat"
+        spawnEntries={[]}
+        tabMenu={{ onCloseAllTabs: () => (closedAll += 1) }}
+        onSelectTab={() => {}}
+        onCloseTab={() => {}}
+        onSpawn={() => {}}
+      />
+    ));
+    const chatTab = container.querySelector<HTMLElement>('[role="tab"]');
+    expect(chatTab).not.toBeNull();
+    fireEvent.contextMenu(chatTab as HTMLElement);
+    const closeAllBtn = container.ownerDocument.querySelector<HTMLButtonElement>(
+      '[role="menu"] [data-tab-action="close-all"]',
+    );
+    expect(closeAllBtn).not.toBeNull();
+    fireEvent.click(closeAllBtn as HTMLButtonElement);
+    expect(closedAll).toBe(1);
   });
 
   test('a label fades only when it does not fit, and keeps its whole text', () => {

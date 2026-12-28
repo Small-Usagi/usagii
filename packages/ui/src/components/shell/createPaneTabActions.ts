@@ -116,8 +116,12 @@ export function createPaneTabActions(deps: PaneTabActionDeps): {
         showBrowser(targetId);
       });
     }
-    // A Browser that has no page yet moves as an empty view.
-    if (!shown) showBrowser(targetId);
+    // A Browser that has no page yet moves as an empty view; if specific pages were requested and
+    // none were still present to hand off, leave the target pane alone.
+    if (!shown) {
+      if (tabIds.length > 0) return;
+      showBrowser(targetId);
+    }
     if (tabIds.length > 1 && selected) void to.switchTab(selected);
     if (from.tabs().length > 0) return;
     flush();
@@ -170,16 +174,26 @@ export function createPaneTabActions(deps: PaneTabActionDeps): {
     deps.closeOrphanedBrowserTabs();
   };
 
+  const browserMoveTarget = (paneId: string): PaneTabMoveTarget => {
+    const siblings = deps.rightPanes().find((pane) => pane.id === paneId)?.tabs.length ?? 0;
+    return {
+      direction: directionFrom(paneId),
+      disabled:
+        deps.narrowWindow() ||
+        (!otherRightPane(paneId) &&
+          siblings < 2 &&
+          deps.previewSessionForPane(paneId).tabs().length < 2),
+    };
+  };
+
   return {
     paneTabActions: { moveTarget, onMoveTab, onCloseAllTabs, onCollapsePane: deps.collapsePane },
     browserTabMenu: (paneId) => ({
-      moveTarget: () => ({
-        direction: directionFrom(paneId),
-        disabled:
-          deps.narrowWindow() ||
-          (!otherRightPane(paneId) && deps.previewSessionForPane(paneId).tabs().length < 2),
-      }),
-      onMoveTab: (tabId) => void moveBrowserTabs(paneId, [tabId]),
+      moveTarget: () => browserMoveTarget(paneId),
+      onMoveTab: (tabId) => {
+        if (browserMoveTarget(paneId).disabled) return;
+        void moveBrowserTabs(paneId, [tabId]);
+      },
       onCloseAllTabs: () => onCloseAllTabs(paneId),
     }),
   };

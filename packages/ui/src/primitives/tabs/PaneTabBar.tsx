@@ -103,7 +103,8 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
   const hasTabMenu = (tab: PaneTabItem): boolean =>
     tab.closable !== false ||
     canShowDetachTab() ||
-    props.tabMenu?.moveTarget?.(tab.id) !== undefined;
+    Boolean(props.tabMenu?.onMoveTab && props.tabMenu.moveTarget?.(tab.id) !== undefined) ||
+    Boolean(props.tabMenu?.onCloseAllTabs);
 
   const handleAddClick = (): void => {
     const enabledEntries = props.spawnEntries.filter((entry) => !entry.disabled);
