@@ -155,11 +155,10 @@ export function IconPillMenu<T extends string>(props: IconPillMenuProps<T>): JSX
               }
               aria-hidden="true"
             >
-              {typeof props.icon === 'function'
-                ? 'groups' in props
-                  ? undefined
-                  : props.icon(props.value)
-                : props.icon}
+              {/* An icon element can itself be a function, so only a single group calls it with a value. */}
+              {!('groups' in props) && typeof props.icon === 'function'
+                ? props.icon(props.value)
+                : (props.icon as JSX.Element)}
             </span>
           }
         >

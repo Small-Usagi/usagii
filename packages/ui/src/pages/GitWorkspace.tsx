@@ -6,7 +6,7 @@ import type { CatalogKey } from '../i18n/types';
 import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
-import { Badge, Input, SegmentedControl, Select } from '../primitives';
+import { Input, SegmentedControl, Select } from '../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
 import { PillButton } from '../primitives/controls/PillButton';
@@ -22,7 +22,6 @@ import {
   ChevronDown,
   ChevronRight,
   Columns2,
-  CornerDownLeft,
   Download,
   Ellipsis,
   FileText,
@@ -37,11 +36,8 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  SquareTerminal,
-  Terminal,
   TextWrap,
   Trash2,
-  X,
 } from '../primitives/icon';
 import { Collapse } from '../primitives/motion/Collapse';
 import { GlassPopover } from '../primitives/overlay/GlassPopover';
@@ -116,7 +112,6 @@ export interface GitWorkspaceProps {
   readonly onAskDiffReference?: (reference: string, commentId?: string) => void;
   readonly confirmRevertFile?: (path: string) => Promise<boolean>;
   readonly onOpenFilePreview?: (relPath: string) => void;
-  readonly onOpenHistory?: () => void;
   readonly onOpenChanges?: () => void;
 }
 
@@ -193,9 +188,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
   const [hunkLimits, setHunkLimits] = createSignal<Readonly<Record<string, number>>>({});
   const [sentinelEl, setSentinelEl] = createSignal<HTMLDivElement>();
 
-  // History & terminal state (preserved)
-  const [terminalOpen, setTerminalOpen] = createSignal(false);
-  const [terminalInput, setTerminalInput] = createSignal('');
+  // History state
   const [commitQuery, setCommitQuery] = createSignal('');
   const [commitLimit, setCommitLimit] = createSignal(INITIAL_COMMIT_BATCH);
   const [blameLimit, setBlameLimit] = createSignal(INITIAL_BLAME_BATCH);
@@ -907,7 +900,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                         onCreate={handleBranchCreate}
                       />
                     </div>
-                    {/* Sync menu (Push · Pull · Fetch) */}
+                    {/* Sync menu (Push · Pull · Fetch · Stash) */}
                     <div class="relative inline-flex" ref={setSyncAnchor}>
                       <IconButton
                         ariaLabel={t('git.sync.label')}
@@ -995,40 +988,14 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                               if (ok) toast.info(t('git.toast.fetchedOrigin'));
                             }),
                         })}
-                      </GlassPopover>
-                    </div>
-                  </div>
-                  <div class="ura-git-toolbar-group">
-                    {/* Overflow menu: stash, project and worktree, history, terminal */}
-                    <div class="relative inline-flex" ref={setOverflowAnchor}>
-                      <IconButton
-                        ariaLabel={t('git.menu.more')}
-                        title={t('git.menu.more')}
-                        size="sm"
-                        active={overflowOpen()}
-                        icon={<Ellipsis class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                        onClick={() => {
-                          const next = !overflowOpen();
-                          closeTopPopovers();
-                          setOverflowOpen(next);
-                        }}
-                      />
-                      <GlassPopover
-                        open={overflowOpen()}
-                        onClose={() => setOverflowOpen(false)}
-                        anchorEl={overflowAnchor}
-                        align="end"
-                        role="menu"
-                        ariaLabel={t('git.menu.moreGit')}
-                        class="ura-git-menu-popover"
-                      >
+                        <div class="ura-git-pop-divider" />
                         <div class="ura-git-pop-section">{t('git.menu.stash')}</div>
                         <button
                           type="button"
                           role="menuitem"
                           class="ura-git-menu-row"
                           onClick={() => {
-                            setOverflowOpen(false);
+                            setSyncOpen(false);
                             void props.session.syncGit('stash_push').then((ok) => {
                               if (ok) toast.info(t('git.toast.stashed'));
                             });
@@ -1044,7 +1011,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                           role="menuitem"
                           class="ura-git-menu-row"
                           onClick={() => {
-                            setOverflowOpen(false);
+                            setSyncOpen(false);
                             void props.session.syncGit('stash_pop').then((ok) => {
                               if (ok) toast.info(t('git.toast.stashPopped'));
                             });
@@ -1055,9 +1022,36 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             <span>{t('git.menu.stashPop')}</span>
                           </span>
                         </button>
-
-                        <Show when={props.session.projects().length > 1}>
-                          <div class="ura-git-pop-divider" />
+                      </GlassPopover>
+                    </div>
+                  </div>
+                  <div class="ura-git-toolbar-group">
+                    {/* Project switcher, only with more than one project */}
+                    <Show when={props.session.projects().length > 1}>
+                      <div class="relative inline-flex" ref={setOverflowAnchor}>
+                        <IconButton
+                          ariaLabel={t('git.menu.more')}
+                          title={t('git.menu.more')}
+                          size="sm"
+                          active={overflowOpen()}
+                          icon={
+                            <Ellipsis class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                          }
+                          onClick={() => {
+                            const next = !overflowOpen();
+                            closeTopPopovers();
+                            setOverflowOpen(next);
+                          }}
+                        />
+                        <GlassPopover
+                          open={overflowOpen()}
+                          onClose={() => setOverflowOpen(false)}
+                          anchorEl={overflowAnchor}
+                          align="end"
+                          role="menu"
+                          ariaLabel={t('git.menu.moreGit')}
+                          class="ura-git-menu-popover"
+                        >
                           <div class="ura-git-pop-section">{t('git.project.selectLabel')}</div>
                           <div class="px-1 py-1">
                             <Select<string>
@@ -1076,43 +1070,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                               }}
                             />
                           </div>
-                        </Show>
-
-                        <div class="ura-git-pop-divider" />
-                        <Show when={props.onOpenHistory}>
-                          {(openHistory) => (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              class="ura-git-menu-row"
-                              onClick={() => {
-                                setOverflowOpen(false);
-                                openHistory()();
-                              }}
-                            >
-                              <span class="inline-flex items-center gap-2">
-                                <History class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                                <span>{t('git.tabs.history')}</span>
-                              </span>
-                            </button>
-                          )}
-                        </Show>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class="ura-git-menu-row"
-                          onClick={() => {
-                            setOverflowOpen(false);
-                            setTerminalOpen((prev) => !prev);
-                          }}
-                        >
-                          <span class="inline-flex items-center gap-2">
-                            <Terminal class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                            <span>{t('git.terminal.toggle')}</span>
-                          </span>
-                        </button>
-                      </GlassPopover>
-                    </div>
+                        </GlassPopover>
+                      </div>
+                    </Show>
                     {/* Commit button and its popover */}
                     <div class="relative inline-flex" ref={setCommitAnchor}>
                       <button
@@ -1949,86 +1909,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
             </SmartScrollArea>
           </div>
         </Show>
-      </Show>
-
-      <Show when={terminalOpen()}>
-        <section
-          aria-label={t('git.terminal.toggle')}
-          class="ura-divider-t bg-bg-surface p-3 flex flex-col gap-2 shrink-0"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-              <span class="font-heading text-caption text-fg-primary">
-                {t('git.terminal.toggle')}
-              </span>
-              <Show when={props.session.terminalExited()}>
-                <Badge tone="warning">{t('git.terminal.exited')}</Badge>
-              </Show>
-            </div>
-            <div class="flex items-center gap-2">
-              <Show
-                when={props.session.terminalId()}
-                fallback={
-                  <PillButton
-                    size="xs"
-                    variant="primary"
-                    disabled={!props.session.activeWorktreePath()}
-                    leadingIcon={
-                      <SquareTerminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    }
-                    onClick={() => {
-                      void props.session.openTerminal();
-                    }}
-                  >
-                    {t('git.terminal.open')}
-                  </PillButton>
-                }
-              >
-                <IconButton
-                  ariaLabel={t('git.terminal.close')}
-                  size="xs"
-                  radius="row"
-                  icon={<X class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                  onClick={() => {
-                    void props.session.closeTerminal();
-                  }}
-                />
-              </Show>
-            </div>
-          </div>
-
-          <Show when={props.session.terminalId()}>
-            <pre
-              data-terminal-output="true"
-              class="m-0 rounded-panel border border-solid border-edge-container bg-bg-elevated p-2 font-code text-code text-fg-primary whitespace-pre-wrap break-words overflow-y-auto scrollbar-ura"
-            >
-              {props.session.terminalOutput()}
-            </pre>
-            <div class="flex items-end gap-2">
-              <div class="flex-1 min-w-0">
-                <Input
-                  id="git-terminal-input"
-                  label={t('git.terminal.inputLabel')}
-                  value={terminalInput()}
-                  placeholder={t('git.terminal.inputPlaceholder')}
-                  onInput={setTerminalInput}
-                />
-              </div>
-              <IconButton
-                ariaLabel={t('git.terminal.send')}
-                size="md"
-                variant="primary"
-                disabled={!terminalInput().trim()}
-                icon={<CornerDownLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                onClick={() => {
-                  const cmd = `${terminalInput()}\r\n`;
-                  void props.session.sendTerminalInput(cmd).then(() => setTerminalInput(''));
-                }}
-              />
-            </div>
-          </Show>
-        </section>
       </Show>
     </div>
   );

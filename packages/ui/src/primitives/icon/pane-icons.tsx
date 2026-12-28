@@ -12,7 +12,7 @@ import {
   PanelRightDashedIcon,
   Share05Icon,
 } from '@hugeicons/core-free-icons';
-import { makeIcon } from './icons';
+import { makeIcon } from './make-icon';
 
 export const CopyX = makeIcon(CopyXIcon);
 export const LayoutList = makeIcon(LayoutListIcon);

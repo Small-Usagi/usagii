@@ -42,9 +42,6 @@ export interface WorkspaceSession {
   readonly commits: Accessor<readonly GitCommitEntry[]>;
   readonly blameFile: Accessor<string | null>;
   readonly blameLines: Accessor<readonly GitBlameLine[]>;
-  readonly terminalId: Accessor<string | null>;
-  readonly terminalOutput: Accessor<string>;
-  readonly terminalExited: Accessor<boolean>;
   readonly externalApps?: Accessor<readonly ExternalAppEntry[]>;
   readonly defaultExternalAppId?: Accessor<ExternalAppId | null>;
   readonly errorCode: Accessor<string | null>;
@@ -131,23 +128,14 @@ export interface WorkspaceSession {
   ) => Promise<boolean>;
   readonly loadLog: (filePath?: string) => Promise<void>;
   readonly loadBlame: (filePath: string) => Promise<void>;
-  readonly openTerminal: (cols?: number, rows?: number) => Promise<void>;
-  readonly sendTerminalInput: (data: string) => Promise<void>;
-  readonly resizeTerminal: (cols: number, rows: number) => Promise<void>;
-  readonly closeTerminal: () => Promise<void>;
   readonly dispose: () => void;
 }
 
 /**
- * Reactive workspace session managing M4 projects, contained file explorer, Git status/diff/hunk
- * staging/commit/history/blame, and interactive ConPTY/WSL2 terminal output polling.
+ * Reactive workspace session managing M4 projects, contained file explorer, and Git status/diff/hunk
+ * staging/commit/history/blame.
  */
-export function createWorkspaceSession(
-  ipc: WorkspaceSessionIpc,
-  options: { readonly pollIntervalMs?: number } = {},
-): WorkspaceSession {
-  const pollIntervalMs = options.pollIntervalMs ?? 50;
-
+export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSession {
   const [projects, setProjects] = createSyncedSignal<readonly ProjectRecord[]>([]);
   const [activeProjectId, setActiveProjectId] = createSyncedSignal<string | null>(null);
   const [activeWorktreePath, setActiveWorktreePath] = createSyncedSignal<string | null>(null);
@@ -197,9 +185,6 @@ export function createWorkspaceSession(
   const [commits, setCommits] = createSyncedSignal<readonly GitCommitEntry[]>([]);
   const [blameFile, setBlameFile] = createSyncedSignal<string | null>(null);
   const [blameLines, setBlameLines] = createSyncedSignal<readonly GitBlameLine[]>([]);
-  const [terminalId, setTerminalId] = createSyncedSignal<string | null>(null);
-  const [terminalOutput, setTerminalOutput] = createSyncedSignal('');
-  const [terminalExited, setTerminalExited] = createSyncedSignal(false);
   const [externalApps, setExternalApps] = createSyncedSignal<readonly ExternalAppEntry[]>([]);
   const [defaultExternalAppId, setDefaultExternalAppId] = createSyncedSignal<ExternalAppId | null>(
     null,
@@ -215,9 +200,6 @@ export function createWorkspaceSession(
   let externalAppsLoaded = false;
 
   let disposed = false;
-  let terminalCursor = 0;
-  let pollTimer: ReturnType<typeof setInterval> | undefined;
-  let pollBusy = false;
   let worktreeRequest = 0;
   let previewRequest = 0;
   const isCurrentWorktreeRequest = (request: number): boolean =>
@@ -235,42 +217,6 @@ export function createWorkspaceSession(
       return;
     }
     setErrorCode('worker_failed');
-  };
-
-  const stopTerminalPolling = (): void => {
-    if (pollTimer !== undefined) {
-      clearInterval(pollTimer);
-      pollTimer = undefined;
-    }
-  };
-
-  const pollTerminalOnce = async (): Promise<void> => {
-    const id = terminalId();
-    if (disposed || !id || pollBusy) return;
-    pollBusy = true;
-    try {
-      const out = await ipc.readTerminal(id, terminalCursor);
-      if (disposed || terminalId() !== id) return;
-      if (out.data.length > 0) {
-        setTerminalOutput((prev) => `${prev}${out.data}`);
-      }
-      terminalCursor = out.nextByte;
-      if (out.exited) {
-        setTerminalExited(true);
-        stopTerminalPolling();
-      }
-    } catch {
-      // Ignore transient poll failure.
-    } finally {
-      pollBusy = false;
-    }
-  };
-
-  const startTerminalPolling = (): void => {
-    stopTerminalPolling();
-    pollTimer = setInterval(() => {
-      void pollTerminalOnce();
-    }, pollIntervalMs);
   };
 
   /** Moves to `next` and drops what belonged to the checkout being left. Call inside `withoutSyncFlush`. */
@@ -910,72 +856,6 @@ export function createWorkspaceSession(
     }
   };
 
-  const openTerminal = async (cols = 100, rows = 28): Promise<void> => {
-    const worktreeRoot = activeWorktreePath();
-    if (!worktreeRoot) return;
-    try {
-      setErrorCode(null);
-      const existing = terminalId();
-      if (existing) {
-        await ipc.closeTerminal(existing).catch(() => undefined);
-      }
-      const opened = await ipc.openTerminal({
-        worktreeRoot,
-        cols,
-        rows,
-        ...(activeDistro() ? { distro: activeDistro() } : {}),
-      });
-      if (disposed) return;
-      terminalCursor = 0;
-      setTerminalId(opened.terminalId);
-      setTerminalOutput('');
-      setTerminalExited(false);
-
-      startTerminalPolling();
-      await pollTerminalOnce();
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const sendTerminalInput = async (data: string): Promise<void> => {
-    const id = terminalId();
-    if (!id || !data) return;
-    try {
-      setErrorCode(null);
-      await ipc.writeTerminal(id, data);
-      await pollTerminalOnce();
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const resizeTerminal = async (cols: number, rows: number): Promise<void> => {
-    const id = terminalId();
-    if (!id) return;
-    try {
-      await ipc.resizeTerminal(id, cols, rows);
-    } catch (err) {
-      captureError(err);
-    }
-  };
-
-  const closeTerminal = async (): Promise<void> => {
-    const id = terminalId();
-    stopTerminalPolling();
-    if (!id) return;
-    try {
-      await ipc.closeTerminal(id);
-    } catch {
-      // Ignore already-closed terminal.
-    } finally {
-      if (!disposed) {
-        setTerminalId(null);
-        setTerminalExited(false);
-      }
-    }
-  };
-
   const loadExternalApps = async (): Promise<void> => {
     if (externalAppsLoaded || !ipc.listExternalApps) return;
     externalAppsLoaded = true;
@@ -1017,7 +897,6 @@ export function createWorkspaceSession(
   const dispose = (): void => {
     syncExplorerWatch(null);
     disposed = true;
-    stopTerminalPolling();
     unsubscribeExplorerPush?.();
     unsubscribeExplorerPush = undefined;
     explorerChangeListeners.clear();
@@ -1047,9 +926,6 @@ export function createWorkspaceSession(
     commits,
     blameFile,
     blameLines,
-    terminalId,
-    terminalOutput,
-    terminalExited,
     externalApps,
     defaultExternalAppId,
     errorCode,
@@ -1077,10 +953,6 @@ export function createWorkspaceSession(
     syncGit,
     loadLog,
     loadBlame,
-    openTerminal,
-    sendTerminalInput,
-    resizeTerminal,
-    closeTerminal,
     dispose,
   };
 }
