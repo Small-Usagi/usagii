@@ -694,7 +694,7 @@ describe('Automations sidebar extension', () => {
         open={open()}
         activeDrawerId="automation"
         registry={registry}
-        detail={<div data-testid="wing">Builder wing</div>}
+        detail={() => <div data-testid="wing">Builder wing</div>}
         detailOpen={detailOpen()}
         detailAriaLabel="Automations"
         onClose={() => setOpen(false)}

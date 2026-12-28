@@ -60,8 +60,6 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'auto-sum-chip': 'ura-auto-sum-chip',
   // Automations builder: one tab in the section tab bar.
   'auto-tab': 'ura-auto-tab',
-  // Automations builder: a session choice card.
-  // Automations builder: an action or access choice card.
   // The full-width head of a box that folds open below it (`aria-expanded`), chevron last.
   'disclosure-row': 'ura-disclosure-row',
   // A code fence header icon action, the same box as MarkdownStream's Wrap / Copy buttons.

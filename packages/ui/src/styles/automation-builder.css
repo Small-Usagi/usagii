@@ -126,7 +126,7 @@
   background: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(calc(var(--ura-auto-tab-index, 0) * 100%));
-  transition: transform var(--ura-spring-soft-duration, 300ms) var(--ura-ease-spring-soft);
+  transition: transform var(--ura-spring-soft-duration) var(--ura-spring-soft);
 }
 
 [data-mode="light"] .ura-auto-tab-indicator {
@@ -198,8 +198,6 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--ura-space-1) var(--ura-space-6) 104px;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ura-fg-primary) 22%, transparent) transparent;
 }
 
 .ura-auto-panel {
@@ -222,17 +220,11 @@
   }
 }
 
-.ura-auto-hint {
+.ura-auto-builder .ura-auto-hint {
   margin: 0;
   color: var(--ura-fg-muted);
   font-size: 11.5px;
   line-height: 1.45;
-}
-
-.ura-auto-problem {
-  margin: 0;
-  color: var(--ura-safety-error-fg);
-  font-size: var(--ura-type-caption);
 }
 
 /* Segmented controls in the builder: full-width tracks */

@@ -141,26 +141,30 @@ export function wallClock(at: number, timeZone?: string): Date {
   if (!timeZone || timeZone === new Intl.DateTimeFormat().resolvedOptions().timeZone) {
     return new Date(at);
   }
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }).formatToParts(at);
-  const read = (type: Intl.DateTimeFormatPartTypes): number =>
-    Number(parts.find((part) => part.type === type)?.value ?? 0);
-  return new Date(
-    read('year'),
-    read('month') - 1,
-    read('day'),
-    read('hour'),
-    read('minute'),
-    read('second'),
-  );
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    }).formatToParts(at);
+    const read = (type: Intl.DateTimeFormatPartTypes): number =>
+      Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return new Date(
+      read('year'),
+      read('month') - 1,
+      read('day'),
+      read('hour'),
+      read('minute'),
+      read('second'),
+    );
+  } catch {
+    return new Date(at);
+  }
 }
 
 /** "Tomorrow, 09:00". */
@@ -182,15 +186,14 @@ export function momentTitle(
 
 /** "in 16 hours". */
 export function distanceText(ms: number): string {
-  const [unit, size] =
-    ms < HOUR
-      ? (['minute', MINUTE] as const)
-      : ms < 2 * DAY
-        ? (['hour', HOUR] as const)
-        : ms < 60 * DAY
-          ? (['day', DAY] as const)
-          : (['month', 30.44 * DAY] as const);
-  return new Intl.RelativeTimeFormat(language()).format(Math.max(1, Math.round(ms / size)), unit);
+  const formatter = new Intl.RelativeTimeFormat(language());
+  const minutes = Math.max(1, Math.round(ms / MINUTE));
+  if (minutes < 60) return formatter.format(minutes, 'minute');
+  const hours = Math.round(ms / HOUR);
+  if (hours < 48) return formatter.format(hours, 'hour');
+  const days = Math.round(ms / DAY);
+  if (days < 60) return formatter.format(days, 'day');
+  return formatter.format(Math.max(1, Math.round(ms / (30.44 * DAY))), 'month');
 }
 
 export interface RulerMark {

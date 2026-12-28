@@ -28,7 +28,7 @@ export interface SecondaryDrawerHostProps {
   readonly resizeLabel?: string;
   readonly headerActions?: JSX.Element;
   /** Optional master-detail wing that extends smoothly beside the drawer list when `detailOpen` is true. */
-  readonly detail?: JSX.Element;
+  readonly detail?: () => JSX.Element;
   readonly detailOpen?: boolean;
   readonly detailWidthPx?: number;
   readonly detailAriaLabel?: string;
@@ -244,7 +244,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
         >
           <div class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
             <ErrorBoundaryCard title={`${props.detailAriaLabel ?? 'Detail'} crashed`}>
-              {props.detail}
+              {props.detail?.()}
             </ErrorBoundaryCard>
           </div>
         </section>

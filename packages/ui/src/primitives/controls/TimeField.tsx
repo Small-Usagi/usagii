@@ -45,7 +45,8 @@ export function TimeField(props: TimeFieldProps): JSX.Element {
     const [hour = 0, minute = 0] = props.value.split(':').map(Number);
     return [hour || 0, minute || 0];
   };
-  const stepMinutes = (): number => props.stepMinutes ?? 30;
+  const stepMinutes = (): number =>
+    props.stepMinutes !== undefined && props.stepMinutes > 0 ? props.stepMinutes : 30;
   const direction = (): -1 | 0 | 1 => {
     const last = stepped();
     return last?.value === props.value ? last.direction : 0;

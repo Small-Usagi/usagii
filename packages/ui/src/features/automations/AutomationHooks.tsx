@@ -81,7 +81,10 @@ export function AutomationHooks(props: {
             value={tools()}
             addLabel={t('automation.tools.other')}
             inputLabel={t('automation.tools.name')}
-            maxLength={Math.max(0, MATCHER_LENGTH - props.form.toolMatcher.length - 1)}
+            maxLength={Math.max(
+              0,
+              MATCHER_LENGTH - props.form.toolMatcher.length - (props.form.toolMatcher ? 1 : 0),
+            )}
             onChange={(names) => props.onTools(names.join('|'))}
           />
         </div>

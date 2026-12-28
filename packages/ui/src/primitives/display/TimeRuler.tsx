@@ -126,9 +126,13 @@ export function TimeRuler(props: TimeRulerProps): JSX.Element {
         <Show
           when={times()[0]}
           fallback={
-            <span class="ura-ruler-problem" role="alert">
-              {props.problem}
-            </span>
+            <Show when={props.problem}>
+              {(problem) => (
+                <span class="ura-ruler-problem" role="alert">
+                  {problem()}
+                </span>
+              )}
+            </Show>
           }
         >
           {(first) => (

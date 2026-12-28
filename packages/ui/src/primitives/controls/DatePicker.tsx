@@ -254,7 +254,11 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
             }}
             type="button"
             disabled={props.disabled}
-            aria-label={`${props.ariaLabel ?? 'Choose date'}: ${props.displayValue ?? props.value}`}
+            aria-label={
+              props.displayValue || props.value
+                ? `${props.ariaLabel ?? 'Choose date'}: ${props.displayValue ?? props.value}`
+                : (props.ariaLabel ?? 'Choose date')
+            }
             aria-expanded={open() ? 'true' : 'false'}
             aria-haspopup="dialog"
             data-date-picker="true"

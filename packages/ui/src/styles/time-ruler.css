@@ -116,6 +116,12 @@
   font-weight: 500;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .ura-ruler-label {
+    transition: none;
+  }
+}
+
 @media (forced-colors: active) {
   .ura-ruler-mark,
   .ura-ruler-pin {

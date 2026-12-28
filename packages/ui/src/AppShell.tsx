@@ -304,7 +304,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         headerActions={
                           <ShellDrawerActions sessions={sessions} shellLayout={shellLayout} />
                         }
-                        detail={automations.renderDetail()}
+                        detail={automations.renderDetail}
                         detailOpen={automations.detailOpen()}
                         detailAriaLabel={i18n.t('shell.view.automation')}
                         onClose={() => layout.setLeftOpen(false)}
