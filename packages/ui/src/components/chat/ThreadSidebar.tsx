@@ -68,7 +68,7 @@ import {
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SidebarSearch } from './SidebarSearch';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
-import { DateGroupedList } from './sidebar/DateGroupedList';
+import { ByDateGroups, DateGroupedList } from './sidebar/DateGroupedList';
 import { DraftRow } from './sidebar/DraftRow';
 import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
@@ -207,7 +207,6 @@ function writeStoredMap(key: string, value: Record<string, string>): void {
 
 const newGroupId = (): string =>
   `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-
 const newFolderId = (): string =>
   `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -1198,8 +1197,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           groupId={groupId}
           name={group().name}
           index={index()}
-          draggable={!byDate()}
           projectCount={group().projectIds.length}
+          acceptsProjects={!byDate()}
           open={!closedGroups().has(groupId)}
           onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
           renaming={renamingGroupId() === groupId}
@@ -1582,15 +1581,16 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
                   <Show when={byDate()}>
                     {dateList((projectId) => !groupedProjectIds().has(projectId ?? ''))}
-                    <For each={fittedLayout().order.filter((entry) => entry.kind === 'group')}>
-                      {(entry, index) =>
-                        renderGroup(entry.id, index, () =>
-                          dateList((id) =>
-                            Boolean(groupById(entry.id)?.projectIds.includes(id ?? '')),
+                    <ByDateGroups
+                      keys={topLevelKeys()}
+                      renderGroup={(groupId, index) =>
+                        renderGroup(groupId, index, () =>
+                          dateList(
+                            (id) => groupById(groupId)?.projectIds.includes(id ?? '') === true,
                           ),
                         )
                       }
-                    </For>
+                    />
                   </Show>
                   <Show
                     when={segmented()}
