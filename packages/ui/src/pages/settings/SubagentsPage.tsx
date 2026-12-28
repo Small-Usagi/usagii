@@ -39,7 +39,6 @@ import {
 import { IconButton, NumberStepper } from '../../primitives/controls';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { DashedAddButton } from '../../primitives/controls/DashedAddButton';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
@@ -74,6 +73,7 @@ import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 import { ImportRolesPage, MAX_ROLES, type RepoRoles } from './subagents/ImportRolesPage';
+import { RolesError } from './subagents/RolesError';
 import { RoleTools } from './subagents/RoleTools';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
@@ -254,15 +254,6 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
     else setActionError(null);
   };
 
-  const errorKey = (): CatalogKey | null => {
-    const local = actionError();
-    if (local) return local;
-    const error = store.lastError();
-    if (error === 'sync_failed') return 'subagentsPage.error.sync';
-    if (error === 'write_failed') return 'subagentsPage.error.save';
-    return null;
-  };
-
   const patch = (id: string, change: Patch): void => {
     track(store.updateProfile(id, change));
   };
@@ -292,7 +283,7 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
             <RoleList
               store={store}
               settings={settings}
-              errorKey={errorKey}
+              error={<RolesError store={store} action={actionError()} />}
               onOpen={setOpenId}
               onAdd={addRole}
               onToggle={(id, on) => patch(id, { enabled: on })}
@@ -308,7 +299,7 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
         <RoleEditor
           profile={profile()}
           patch={(change) => patch(profile().id, change)}
-          errorKey={errorKey}
+          error={<RolesError store={store} action={actionError()} />}
           onReset={() => {
             const result = store.resetProfile?.(profile().id) ?? 'saved';
             track(result);
@@ -323,7 +314,7 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
 function RoleList(props: {
   readonly store: SubagentSettingsStore;
   readonly settings: () => SubagentSettingsStore['settings'] extends () => infer R ? R : never;
-  readonly errorKey: () => CatalogKey | null;
+  readonly error: JSX.Element;
   readonly onOpen: (id: string) => void;
   readonly onAdd: () => void;
   readonly onToggle: (id: string, on: boolean) => void;
@@ -370,7 +361,7 @@ function RoleList(props: {
         </PropertyGroup>
       </section>
 
-      <Show when={props.errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
+      {props.error}
 
       <section class="ura-set-section" aria-labelledby="ura-set-h-roles">
         <div class="ura-set-section-head ura-set-role-head">
@@ -398,7 +389,7 @@ function RoleList(props: {
           </span>
         </div>
         <Show
-          when={props.store.hydrated() || props.errorKey() !== null}
+          when={props.store.hydrated() || props.store.lastError() !== null}
           fallback={<ListSkeleton />}
         >
           <ul
@@ -526,7 +517,7 @@ function Section(props: {
 function RoleEditor(props: {
   readonly profile: SubagentProfile;
   readonly patch: (change: Patch) => void;
-  readonly errorKey: () => CatalogKey | null;
+  readonly error: JSX.Element;
   readonly onReset: () => void;
   readonly onDelete: () => void;
 }): JSX.Element {
@@ -762,7 +753,7 @@ function RoleEditor(props: {
 
         <HooksSection profile={role()} patch={props.patch} />
 
-        <Show when={props.errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
+        {props.error}
 
         <Show
           when={builtin()}

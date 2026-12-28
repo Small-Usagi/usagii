@@ -10,12 +10,12 @@ import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { ContextSession } from '../../lib/context-session';
 import { usePrimitiveTranslate } from '../../primitives';
 import { HoldToConfirmButton } from '../../primitives/controls';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { Trash2, Zap } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { SectionTabs } from '../../primitives/tabs';
 import { ContextRows } from './shared/ContextRows';
+import { SettingsError } from './shared/SettingsError';
 import { rowIcon } from './shared/SettingsRows';
 
 const TABS = [
@@ -96,7 +96,10 @@ export function ContextPage(props: ContextPageProps): JSX.Element {
       />
       <div class="ura-set-sections ura-set-sections-single">
         <Show when={session.errorCode()}>
-          <InlineAlert message={t('contextPage.error.load')} />
+          <SettingsError
+            message={t('contextPage.error.load')}
+            onRetry={() => void session.load()}
+          />
         </Show>
 
         <section

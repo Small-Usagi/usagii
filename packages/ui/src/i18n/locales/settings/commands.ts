@@ -39,6 +39,7 @@ export const commandsText = {
     'commands.error.conflict': 'This command changed somewhere else. Copy your text first.',
     'commands.error.not_found': 'This command no longer exists.',
     'commands.error.reserved_group': "Usagii's own group can't be added to.",
+    'commands.error.list': "Couldn't load your commands.",
     'commands.error.failed': "Couldn't save the command. Try again.",
   },
   ja: {
@@ -81,6 +82,7 @@ export const commandsText = {
       '別の場所でこのコマンドが変更されました。先にテキストをコピーしてください。',
     'commands.error.not_found': 'このコマンドはもう存在しません。',
     'commands.error.reserved_group': 'Usagii のグループには追加できません。',
+    'commands.error.list': 'コマンドを読み込めませんでした。',
     'commands.error.failed': 'コマンドを保存できませんでした。もう一度お試しください。',
   },
   'zh-Hans': {
@@ -120,6 +122,7 @@ export const commandsText = {
     'commands.error.conflict': '此命令在别处已被修改。请先复制你的文本。',
     'commands.error.not_found': '此命令已不存在。',
     'commands.error.reserved_group': '无法添加到 Usagii 自带的分组。',
+    'commands.error.list': '无法加载命令。',
     'commands.error.failed': '无法保存命令，请重试。',
   },
   'zh-Hant': {
@@ -159,6 +162,7 @@ export const commandsText = {
     'commands.error.conflict': '此指令在別處已被修改。請先複製你的文字。',
     'commands.error.not_found': '此指令已不存在。',
     'commands.error.reserved_group': '無法加入 Usagii 內建的群組。',
+    'commands.error.list': '無法載入指令。',
     'commands.error.failed': '無法儲存指令，請再試一次。',
   },
 } as const;

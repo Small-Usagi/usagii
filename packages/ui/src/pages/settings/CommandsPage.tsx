@@ -15,13 +15,13 @@ import type { CatalogKey } from '../../i18n/types';
 import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
 import { USAGII_COMMANDS } from '../../lib/usagii-commands';
 import { Button, usePrimitiveTranslate } from '../../primitives';
-import { DashedAddButton } from '../../primitives/controls';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
+import { DashedAddButton, InlineAlert } from '../../primitives/controls';
 import { SquareTerminal } from '../../primitives/icon';
 import { useLeaveGuard } from '../../primitives/tabs';
 import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
+import { SettingsError } from './shared/SettingsError';
 import { ResetSection } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
@@ -174,7 +174,7 @@ export function CommandsPage(): JSX.Element {
                   note={t('commands.list.note')}
                 />
                 <Show when={loadError()}>
-                  {(code) => <InlineAlert message={t(errorKey(code()))} />}
+                  <SettingsError message={t('commands.error.list')} onRetry={reload} />
                 </Show>
                 <Show when={sorted().rest.length > 0}>
                   <CommandList label={t('commands.list.title')} items={sorted().rest} />

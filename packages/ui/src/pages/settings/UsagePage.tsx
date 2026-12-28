@@ -11,7 +11,6 @@ import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { UsageRailSettingsStore } from '../../lib/usage-rail-settings';
 import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
 import { IconButton } from '../../primitives/controls';
-import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { UsageMeter, UsageMeterBar, usageMeterTone } from '../../primitives/display';
 import { DashedOutline } from '../../primitives/display/DashedOutline';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -22,6 +21,7 @@ import type {
   UsageMeterWindowSpec,
 } from '../../registries';
 import { createListDrag } from './shared/list-drag';
+import { SettingsError } from './shared/SettingsError';
 import { rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
@@ -107,7 +107,14 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
               />
             </Show>
           </div>
-          <Show when={errorKey()}>{(key) => <InlineAlert message={t(key())} />}</Show>
+          <Show when={errorKey()}>
+            {(key) => (
+              <SettingsError
+                message={t(key())}
+                onRetry={key() === 'usage.error.sync' ? () => void refresh() : undefined}
+              />
+            )}
+          </Show>
           <Show
             when={props.store.hydrated() || errorKey() !== null}
             fallback={<ListSkeleton count={2} />}

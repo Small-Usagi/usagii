@@ -384,7 +384,7 @@ export function SkillsPage(): JSX.Element {
                 </Button>
               </ListHead>
               <Show when={loadError()}>
-                {(code) => <InlineAlert message={t(errorKey(code()))} />}
+                <SettingsError message={t('skills.error.list')} onRetry={reload} />
               </Show>
               <Show when={folderError()}>
                 <InlineAlert message={t('skills.error.open_folder')} />

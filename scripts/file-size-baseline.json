@@ -134,7 +134,7 @@
   "packages/ui/src/pages/settings/ProjectPage.tsx": 943,
   "packages/ui/src/pages/settings/ProvidersPage.tsx": 627,
   "packages/ui/src/pages/settings/SkillsPage.tsx": 757,
-  "packages/ui/src/pages/settings/SubagentsPage.tsx": 1034,
+  "packages/ui/src/pages/settings/SubagentsPage.tsx": 1025,
   "packages/ui/src/pages/settings/providers/ProviderDetail.tsx": 813,
   "packages/ui/src/pages/settings/providers/ProviderModels.tsx": 674,
   "packages/ui/src/pages/settings/updates/BackupsSection.tsx": 516,

@@ -23,7 +23,9 @@ const PLUGIN: PluginItem = {
 function mount(
   initial: readonly PluginItem[] = [],
   pickDirectory?: (title: string) => Promise<string | null>,
+  failedLoads = 0,
 ) {
+  let failuresLeft = failedLoads;
   let plugins = [...initial];
   const calls: Array<{ readonly method: string; readonly params: Record<string, unknown> }> = [];
   const settingSaves: unknown[] = [];
@@ -34,7 +36,10 @@ function mount(
   const rpc = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
-      if (method === 'plugins.list') return { plugins };
+      if (method === 'plugins.list') {
+        if (failuresLeft-- > 0) throw new Error('offline');
+        return { plugins };
+      }
       if (method === 'plugins.lookUp') return { lookupId: 'look-1' };
       if (method === 'plugins.install') {
         plugins = [...plugins, PLUGIN];
@@ -156,5 +161,15 @@ describe('PluginsPage', () => {
     expect(page.view.container.textContent).toContain(
       'That folder or link does not have a valid plugin.',
     );
+  });
+
+  test('says the list could not be loaded and loads it again', async () => {
+    const page = mount([PLUGIN], undefined, 1);
+    await settle();
+    expect(page.view.getByRole('alert').textContent).toContain("Couldn't load your plugins.");
+    fireEvent.click(page.view.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(page.view.queryByRole('alert')).toBeNull();
+    expect(page.view.container.textContent).toContain('Standup notes');
   });
 });
