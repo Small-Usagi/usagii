@@ -156,12 +156,17 @@ fn no_other_dialog_filesystem_or_wildcard_permission_is_granted() {
 #[test]
 fn existing_main_grants_remain() {
     let ids = permission_ids(&default_capability());
-    for required in ["core:default", "global-shortcut:allow-register"] {
-        assert!(
-            ids.iter().any(|id| id == required),
-            "default capability lost {required}"
-        );
-    }
+    assert!(
+        ids.iter().any(|id| id == "core:default"),
+        "default capability lost core:default"
+    );
+}
+
+/// Every registered shortcut stops the agents, so only Rust may register one.
+#[test]
+fn the_page_cannot_register_shortcuts() {
+    let ids = permission_ids(&default_capability());
+    assert!(!ids.iter().any(|id| id.starts_with("global-shortcut:")));
 }
 
 #[test]
