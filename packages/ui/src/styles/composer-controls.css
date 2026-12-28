@@ -1421,13 +1421,3 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
     transform: scale(1);
   }
 }
-
-.ura-cmp-kbd {
-  padding: var(--ura-cmp-kbd-pad);
-  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
-  border-radius: var(--ura-cmp-kbd-radius);
-  background-color: var(--ura-cmp-tag-bg);
-  color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-cmp-type-mono);
-}

@@ -30,14 +30,6 @@ export interface OverlayCutoutRect {
 /** Opt-in marker: the overlay animates through `animateOriginBloom` instead of CSS keyframes. */
 export const MOTION_BLOOM_ATTR = 'data-motion-bloom';
 
-/** Rendered motion of a JS-bloomed overlay, read from the element's live inline/computed styles. */
-export interface OverlayBloomFrame {
-  /** Uniform `scale(s)` of the rendered transform, or `'none'` at rest. */
-  readonly transform: string;
-  readonly opacity: string;
-  readonly transformOrigin: string;
-}
-
 export function isMotionBloomElement(el: HTMLElement): boolean {
   return el.getAttribute(MOTION_BLOOM_ATTR) === 'true';
 }
@@ -50,37 +42,6 @@ function readActualTransformOrigin(el: HTMLElement): string {
     if (computed) return computed;
   }
   return '';
-}
-
-function toUniformScale(raw: string): string {
-  const value = raw.trim();
-  if (!value || value === 'none') return 'none';
-  const matrix = /^matrix\(([^)]+)\)$/.exec(value);
-  if (matrix?.[1]) {
-    const scale = Number.parseFloat(matrix[1].split(',')[0] ?? '');
-    if (Number.isFinite(scale)) return scale === 1 ? 'none' : `scale(${scale})`;
-  }
-  const scale = /^scale\(\s*([-\d.e]+)\s*\)$/.exec(value);
-  if (scale?.[1]) {
-    const parsed = Number.parseFloat(scale[1]);
-    if (Number.isFinite(parsed)) return parsed === 1 ? 'none' : `scale(${parsed})`;
-  }
-  return value;
-}
-
-/**
- * Samples the frame a JS origin bloom is rendering right now. WAAPI values surface only in computed style,
- * so computed wins over inline; reading the same element keeps the mirror on the bloom's own timeline.
- */
-export function sampleOverlayBloomFrame(el: HTMLElement): OverlayBloomFrame {
-  const computed = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
-  const rawTransform = computed?.transform?.trim() || el.style.transform || 'none';
-  const rawOpacity = computed?.opacity?.trim() || el.style.opacity || '1';
-  return {
-    transform: toUniformScale(rawTransform),
-    opacity: rawOpacity,
-    transformOrigin: readActualTransformOrigin(el) || readTransformOrigin(el),
-  };
 }
 
 export interface SurfaceIntersectionState {

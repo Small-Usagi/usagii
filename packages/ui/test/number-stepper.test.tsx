@@ -37,7 +37,7 @@ describe('NumberStepper primitive', () => {
     expect(field.value).toBe('100');
     // The unit sits inside the pill with the number; the reset leads the pill.
     const track = view.container.querySelector('.ura-stepper-track') as HTMLElement;
-    expect(track.textContent).toBe('%');
+    expect(track.textContent).toBe('100%');
     expect(reset.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((reset as HTMLButtonElement).disabled).toBe(true);
 
@@ -113,5 +113,54 @@ describe('NumberStepper primitive', () => {
     expect(quarter()).toBe(0.75);
     fireEvent.click(view.getByRole('button', { name: 'Decrease Quarter' }));
     expect(quarter()).toBe(0.25);
+  });
+
+  test('a step goes on from typed text, and typing is dropped on Escape', () => {
+    const [value, setValue] = createSignal(30);
+    const view = render(() => (
+      <NumberStepper
+        ariaLabel="Every"
+        value={value()}
+        min={5}
+        max={60}
+        step={5}
+        onChange={setValue}
+      />
+    ));
+    const field = view.getByRole('textbox', { name: 'Every' }) as HTMLInputElement;
+    fireEvent.input(field, { target: { value: '12' } });
+    expect(value()).toBe(30);
+    fireEvent.click(view.getByRole('button', { name: 'Increase Every' }));
+    expect(value()).toBe(17);
+    fireEvent.input(field, { target: { value: '44' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(value()).toBe(17);
+    expect(field.value).toBe('17');
+    fireEvent.input(field, { target: { value: '999' } });
+    fireEvent.blur(field);
+    expect(value()).toBe(60);
+  });
+
+  test('holding a button repeats and stops at the limit', async () => {
+    const [value, setValue] = createSignal(1);
+    const changes: number[] = [];
+    const view = render(() => (
+      <NumberStepper
+        ariaLabel="Workers"
+        value={value()}
+        min={1}
+        max={3}
+        onChange={(next) => {
+          changes.push(next);
+          setValue(next);
+        }}
+      />
+    ));
+    fireEvent.pointerDown(view.getByRole('button', { name: 'Increase Workers' }), {
+      button: 0,
+      pointerId: 1,
+    });
+    await Bun.sleep(900);
+    expect(changes).toEqual([2, 3]);
   });
 });

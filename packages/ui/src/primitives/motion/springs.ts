@@ -15,6 +15,8 @@ export const SPRING_PRESETS = {
   pane: { visualDuration: 0.38, bounce: 0 },
   expand: { visualDuration: 0.34, bounce: 0 },
   exit: { visualDuration: 0.24, bounce: 0 },
+  // Number drums: unhurried, with a visible settle past the new number.
+  wheel: { visualDuration: 0.52, bounce: 0.32 },
 } as const;
 
 export type SpringPresetName = keyof typeof SPRING_PRESETS;

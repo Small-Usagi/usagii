@@ -297,9 +297,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         closeLabel={i18n.t(
                           shellLayout.sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
                         )}
-                        closeTitle={i18n.t(
-                          shellLayout.sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open',
-                        )}
                         closeIcon={() => (
                           <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                         )}
@@ -307,6 +304,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         headerActions={
                           <ShellDrawerActions sessions={sessions} shellLayout={shellLayout} />
                         }
+                        detail={automations.renderDetail}
+                        detailOpen={automations.detailOpen()}
+                        detailAriaLabel={i18n.t('shell.view.automation')}
                         onClose={() => layout.setLeftOpen(false)}
                         onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
                         onResetWidth={() => layout.resetLeftWidth()}
@@ -546,6 +546,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         }}
                       />
                     }
+                    mainOverlays={<GlassToastHost />}
                     overlays={
                       <>
                         <ModalHost
@@ -554,7 +555,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                           closeLabel={i18n.t('primitive.close')}
                           onClose={modals.handleCloseModal}
                         />
-                        <GlassToastHost />
                         <GlobalGlassTooltip />
                         <WorkspaceDragOverlay state={workspaceDrag.state()} />
                       </>

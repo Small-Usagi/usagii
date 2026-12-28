@@ -629,6 +629,22 @@ describe('Settings -> Subagents panel', () => {
     expect(btn.getAttribute('data-confirmed')).toBe('true');
   });
 
+  test('HoldToConfirmButton shows only its icon and a loader ring with iconOnly', () => {
+    const view = render(() => (
+      <HoldToConfirmButton
+        iconOnly="circle"
+        label="Hold to delete"
+        icon={<i />}
+        onConfirm={() => true}
+      />
+    ));
+    const button = view.getByRole('button', { name: 'Hold to delete' });
+    expect(button.textContent).toBe('');
+    expect(button.getAttribute('title')).toBe('Hold to delete');
+    expect(button.querySelector('.ura-hold-ring > rect')).toBeTruthy();
+    expect(button.querySelector('.ura-hold-fill-layer')).toBeNull();
+  });
+
   test('HoldToConfirmButton resets to idle when onConfirm returns false', () => {
     let calls = 0;
     const { getByRole } = render(() => (

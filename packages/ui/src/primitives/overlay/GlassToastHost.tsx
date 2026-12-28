@@ -32,7 +32,8 @@ export const toast: ToastController = {
  * @primitive GlassToastHost
  * @invariants
  * - Bottom-right flat glass toast viewport capped at 3 visible notifications with hover-to-pause progress bar.
- * @consumers Root `<WorkspaceShell />`, session error/status notifications, `toast` controller
+ * - Anchored strictly inside the Main Chat column (`WorkspaceShell` `mainOverlays`, `position: absolute`) so toasts never overlap `<RightSplitHost />` or `<WebView2Surface />` panes and never trigger Tier 3 parking.
+ * @consumers `<WorkspaceShell />` Main Chat column, session error/status notifications, `toast` controller
  */
 export const GlassToastHost = GlobalToastStack;
 

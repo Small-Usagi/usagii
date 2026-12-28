@@ -394,11 +394,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 history: previewHistory,
                 control: browserControl,
                 annotator: browserAnnotator,
+                overlayIpc: 'openBrowserMenu' in args.ipc ? args.ipc : undefined,
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
-                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
                 hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
@@ -434,11 +434,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
                 history: previewHistory,
                 control: browserControl,
                 annotator: browserAnnotator,
+                overlayIpc: 'openBrowserMenu' in args.ipc ? args.ipc : undefined,
                 get findOpen() {
                   return previewFindOpen();
                 },
-                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
-                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                // Hosted in a PaneTabBar-backed pane, so the view never draws a second tab strip.
                 hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),

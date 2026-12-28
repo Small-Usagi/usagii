@@ -27,6 +27,7 @@ import {
   onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
 } from './OverlayBoundsRegistry';
+import { resolvePortalMount } from './portal-mount';
 
 /**
  * Retained open/exit state shared by a bloom consumer and its {@link PopoverPortal}.
@@ -255,28 +256,6 @@ function setBloomExiting(panel: HTMLElement, exiting: boolean): void {
 
 const VIEWPORT_MARGIN_PX = 8;
 const DEFAULT_OFFSET_PX = 8;
-
-function resolvePortalMount(
-  explicitMount: Node | undefined,
-  originEl: HTMLElement | undefined,
-): Node | undefined {
-  if (explicitMount) return explicitMount;
-  if (typeof document === 'undefined') return undefined;
-  if (originEl?.isConnected) {
-    const modalHost = originEl.closest('[data-modal-host="true"]');
-    if (modalHost) {
-      return modalHost;
-    }
-    let cursor: HTMLElement | null = originEl;
-    while (cursor?.parentElement && cursor.parentElement !== document.body) {
-      cursor = cursor.parentElement;
-    }
-    if (cursor && cursor.parentElement === document.body && cursor.id !== 'root') {
-      return cursor;
-    }
-  }
-  return document.body;
-}
 
 /**
  * Syncs floating viewport position (`fixed`) for an open portaled surface without altering
