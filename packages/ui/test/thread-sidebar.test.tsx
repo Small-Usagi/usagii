@@ -1276,7 +1276,9 @@ describe('ThreadSidebar By date view', () => {
     expect(group?.hasAttribute('data-sb-entry')).toBe(true);
     expect(group?.getAttribute('data-sb-index')).toBe('0');
     expect(group?.querySelector('[data-sb-drag="group"]')).not.toBeNull();
-    expect(group?.closest('[data-sb-root]')?.getAttribute('data-sb-count')).toBe('2');
+    const root = group?.closest('[data-sb-root]');
+    expect(root?.getAttribute('data-sb-count')).toBe('2');
+    expect(root?.classList.contains('ura-sidebar-tree')).toBe(true);
     // The group's projects' sessions sit in it under their own Today; the rest are dated above it.
     expect(group?.querySelector('[data-sb-dates] [data-date-group="today"]')).not.toBeNull();
     expect(group?.contains(rowOf(view.container, 'Main folder session'))).toBe(true);

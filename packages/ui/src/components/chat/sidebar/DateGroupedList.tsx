@@ -119,10 +119,12 @@ export function ByDateGroups(props: {
   const groupIds = () =>
     props.keys.filter((key) => key.startsWith('group:')).map((key) => key.slice('group:'.length));
   return (
-    <div data-sb-root data-sb-count={String(props.keys.length)}>
-      <For each={groupIds()}>
-        {(groupId) => props.renderGroup(groupId, () => props.keys.indexOf(`group:${groupId}`))}
-      </For>
-    </div>
+    <Show when={groupIds().length > 0}>
+      <div class="ura-sidebar-tree" data-sb-root data-sb-count={String(props.keys.length)}>
+        <For each={groupIds()}>
+          {(groupId) => props.renderGroup(groupId, () => props.keys.indexOf(`group:${groupId}`))}
+        </For>
+      </div>
+    </Show>
   );
 }
