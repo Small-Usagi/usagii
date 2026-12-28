@@ -1,8 +1,9 @@
 /**
- * A model choice as a settings field: the composer's own model picker (harness tabs, provider groups, effort).
+ * The composer's own model picker (harness tabs, provider groups, effort) for `<HarnessModelRow />`, which is what pages
+ * use for a model setting.
  *
  *     const source = useHarnessModels();
- *     <HarnessModelField value={role().model} onChange={(model) => save({ model })} />
+ *     <HarnessModelRow stacked label={t('...')} value={role().model} onChange={(model) => save({ model })} />
  *     harnessModelLabel(source, role().model)   // "GPT-5.6, Codex", or undefined once it can't run any more
  *     firstHarnessModel(source)                 // a sensible start value: the first usable harness, default model
  *
@@ -91,8 +92,6 @@ export function HarnessModelField(props: {
   /** `null` shows "Select model"; the first pick sets it. */
   readonly value: HarnessModelChoice | null;
   readonly onChange: (value: HarnessModelChoice) => void;
-  /** `row` drops the border, for a list row that has its own. */
-  readonly surface?: 'field' | 'row';
   /** Shown while `value` is `null`. */
   readonly placeholder?: string;
   readonly disabled?: boolean;
@@ -153,7 +152,7 @@ export function HarnessModelField(props: {
 
   return (
     <ModelEffortCapsule
-      surface={props.surface ?? 'field'}
+      surface="row"
       popoverPlacement="down"
       effortShortcut={false}
       disabled={props.disabled}

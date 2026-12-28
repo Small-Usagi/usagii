@@ -47,7 +47,6 @@ import {
   Bell,
   Bot,
   Clock,
-  Cpu,
   CursorPointer,
   Layers,
   LayoutGrid,
@@ -69,11 +68,12 @@ import {
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
+import { ProjectModelRow } from './project/ProjectModelRow';
 import { RulesSection, VariableRows } from './project/ProjectRepo';
 import { AgentMenuField } from './shared/AgentMenuField';
 import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
-import { HarnessModelField, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
+import { useHarnessModels } from './shared/HarnessModelField';
 import { RoleTile, roleColor, roleIcon } from './shared/RoleTile';
 import { SettingsError } from './shared/SettingsError';
 import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
@@ -515,22 +515,13 @@ function ProjectSettings(
             onChange={(agent) => save({ agent })}
           />
         </PropertyRow>
-        <PropertyRow
-          label={t('projectPage.model.label')}
-          description={t('projectPage.model.info')}
-          settingId="project.model"
-          leading={rowIcon(Cpu)}
-        >
-          {backTo('model', t('projectPage.model.label'), () => {
-            const model = props.newSession().model;
-            return (model && harnessModelLabel(models, model)) ?? t('projectPage.model.lastUsed');
-          })}
-          <HarnessModelField
-            value={own().model ?? props.newSession().model}
-            disabled={!setting.ready()}
-            onChange={(model) => save({ model })}
-          />
-        </PropertyRow>
+        <ProjectModelRow
+          own={own().model}
+          app={props.newSession().model}
+          disabled={!setting.ready()}
+          onChange={(model) => save({ model })}
+          onFollow={() => follow('model')}
+        />
         <PropertyRow
           label={t('projectPage.permission.label')}
           description={t('projectPage.permission.info')}

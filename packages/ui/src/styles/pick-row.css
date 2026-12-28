@@ -314,6 +314,9 @@
   background: transparent;
 }
 
+.ura-prop-row + .ura-pick-row[data-stacked="true"]::before,
+.ura-pick-row[data-stacked="true"] + .ura-prop-row::before,
+.ura-prop-nested .ura-pick-row::before,
 .ura-model-list .ura-reorder-item::before,
 .ura-model-add::before {
   content: "";
@@ -324,6 +327,20 @@
   height: 1px;
   background: var(--ura-border-subtle);
   pointer-events: none;
+}
+
+/* A row that belongs to the setting above it lines up under its name. */
+.ura-prop-nested .ura-pick-row[data-stacked="true"] {
+  padding-inline-start: var(--ura-prop-nested-indent);
+}
+
+.ura-prop-nested .ura-pick-row::before {
+  left: var(--ura-prop-nested-indent);
+}
+
+.ura-pick-row[data-setting-flash="true"] {
+  background: var(--ura-element-fill-selected);
+  transition: none;
 }
 
 .ura-model-add {

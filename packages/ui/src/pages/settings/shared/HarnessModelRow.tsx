@@ -19,7 +19,8 @@ export interface HarnessModelRowProps extends Omit<PickRowProps, 'children'> {
 
 /**
  * A model as a row of choices: the whole row opens the model picker, the effort and the reset sit at its end.
- * Used by the automation builder, Settings: Agents and Settings: Subagents (with `stacked`).
+ * The one model setting: the automation builder, and with `stacked` Settings: Agents, Subagents, Project and the
+ * summary model in Context.
  */
 export function HarnessModelRow(props: HarnessModelRowProps): JSX.Element {
   return (
@@ -32,7 +33,6 @@ export function HarnessModelRow(props: HarnessModelRowProps): JSX.Element {
     >
       <div class="ura-model-row">
         <HarnessModelField
-          surface="row"
           placeholder={props.placeholder}
           value={props.value}
           disabled={props.disabled}
