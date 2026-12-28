@@ -1,5 +1,5 @@
 import './setup-dom';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
 import type { CommittedRow, PendingApprovalItem } from '@usagii/shared';
@@ -379,6 +379,12 @@ describe('SideChatPane without a quote', () => {
       // Open the interactive Context View popover and verify it lists the attachment.
       fireEvent.click(getByRole('button', { name: 'Side chat context' }));
       const dialog = document.body.querySelector('.ura-sidechat-ctx-popover');
+      // Its anchor is the button on the page, not a copy of the toolbar that was thrown away.
+      const contextButton = getByRole('button', { name: 'Side chat context' });
+      const focused = spyOn(contextButton, 'focus');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(focused).toHaveBeenCalled();
+      fireEvent.click(contextButton);
       expect(dialog?.textContent).toContain('auth.ts');
 
       // Send a message with the attached file and verify permission + parts are forwarded.

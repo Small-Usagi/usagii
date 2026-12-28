@@ -483,28 +483,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         onResizePane={shellLayout.resizeExtraRightPane}
                         onResetPaneSize={shellLayout.resetExtraRightPaneSize}
                         onDragStateChange={shellLayout.setResizing}
-                        renderPaneTrailing={(pane, activeTab) => {
+                        renderPaneTrailing={(pane) => {
                           const isPrimary = shellLayout.isPrimaryPane(pane.id);
-                          const activeKind = activeTab?.kind;
-                          const canDockLeft = isPrimary && activeKind === 'git';
                           const canExpand = isPrimary && !shellLayout.narrowWindow();
 
                           return (
                             <>
-                              <Show when={canDockLeft}>
-                                <button
-                                  type="button"
-                                  aria-label={i18n.t('shell.split.dockLeft')}
-                                  title={i18n.t('shell.split.dockLeft')}
-                                  onClick={() => layout.dockSplitToLeft()}
-                                  class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
-                                >
-                                  <PanelLeft
-                                    class="stroke-icon w-4 h-4 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                              </Show>
                               <Show when={canExpand}>
                                 <button
                                   type="button"
