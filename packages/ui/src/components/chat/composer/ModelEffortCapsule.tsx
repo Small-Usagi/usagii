@@ -219,8 +219,6 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           id={effortId}
           anchor={() => effortTrigger}
           placement={placement()}
-          showShortcut={props.effortShortcut !== false}
-          shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
           levels={props.effortLevels ?? EFFORT_SLIDER_LEVELS.map((level) => level.id)}

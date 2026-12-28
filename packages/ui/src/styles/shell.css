@@ -181,6 +181,26 @@
 .ura-secondary-drawer-detail {
   width: min(
     calc(var(--ura-secondary-drawer-detail-width-px, 540) * 1px),
-    max(320px, calc(100vw - var(--ura-sidebar-width, 264px) - 360px))
+    max(320px, calc(100vw - var(--ura-sidebar-width, 264px) - var(--ura-detail-reserve, 360px)))
   );
+}
+
+/* Beside a docked split the wing also leaves room for its columns: the rail, 380px of chat and 260px
+   for each right pane (the minimums in column-weights.ts). */
+:has(> [data-right-split-host][data-pane-count="1"]) .ura-secondary-drawer-detail {
+  --ura-detail-reserve: 704px;
+}
+
+:has(> [data-right-split-host][data-pane-count="2"]) .ura-secondary-drawer-detail {
+  --ura-detail-reserve: 964px;
+}
+
+/* With a wing out, the canvas reserves the live width of everything left of the chat, so the chat and
+   the split share what is left. The chat itself adds nothing to that width. */
+[data-workspace-canvas]:has([data-secondary-drawer-detail="true"]) {
+  --ura-canvas-basis: max-content;
+}
+
+[data-workspace-canvas]:has([data-secondary-drawer-detail="true"]) > main {
+  contain: inline-size;
 }

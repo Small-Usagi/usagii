@@ -39,14 +39,6 @@
   outline-offset: var(--ura-focus-ring-offset);
 }
 
-/* The header's right side: Default (when it is unknown which level that is) beside the shortcut. */
-.ura-cmp-effort-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ura-space-1);
-}
-
 /* Keeps the bar's focus ring clear of the Default pill above it. */
 .ura-cmp-effort-pop .ura-effort-slider {
   margin-top: var(--ura-space-1);

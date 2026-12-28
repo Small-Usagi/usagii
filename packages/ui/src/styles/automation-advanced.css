@@ -45,17 +45,19 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  min-height: 28px;
+  /* As tall as with the All/Any switch, so nothing moves when a second condition brings it in. */
+  min-height: 40px;
   padding: var(--ura-space-2) var(--ura-space-4) 0;
 }
 
 .ura-auto-cond-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 28px;
+  /* The columns of the `PickRow` below: the value starts under the same edge, and the x ends its column. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: center;
   gap: var(--ura-space-2_5);
   min-height: 44px;
-  padding: var(--ura-space-1) var(--ura-space-2_5) var(--ura-space-1) var(--ura-space-4);
+  padding: var(--ura-space-1) var(--ura-space-4);
   animation: ura-auto-panel-in var(--ura-motion-spring-duration) var(--ura-ease-expo-out) both;
 }
 
@@ -67,6 +69,13 @@
   font-size: 13.5px;
   font-weight: 600;
   line-height: 20px;
+}
+
+/* The condition's arrow follows its name instead of touching the value. */
+.ura-auto-cond-row > :first-child .ura-select-trigger {
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--ura-space-1_5);
 }
 
 /* Both times fit beside each other: typing, the wheel and the arrow keys still step them. */
@@ -82,7 +91,26 @@
   display: none;
 }
 
+.ura-auto-cond-end {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  min-width: 0;
+}
+
+/* The x's glyph, not its round hover fill, ends on the card's text edge. */
+.ura-auto-cond-end > :last-child {
+  flex: none;
+  margin-right: calc(var(--ura-space-1_5) * -1);
+  color: var(--ura-fg-muted);
+}
+
+.ura-auto-cond-end > :last-child:hover {
+  color: var(--ura-fg-primary);
+}
+
 .ura-auto-cond-value {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--ura-space-1_5);
@@ -96,10 +124,15 @@
   gap: var(--ura-space-2);
 }
 
+/* Quiet, and its plus sits on the card's text edge. */
+.ura-auto-cond-actions > :first-child {
+  margin-left: calc(var(--ura-space-3) * -1);
+}
+
 .ura-auto-cond-foot {
   display: grid;
   gap: var(--ura-space-2);
-  padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+  padding: 0 var(--ura-space-4) var(--ura-space-2_5);
 }
 
 @container (max-width: 460px) {
@@ -108,8 +141,13 @@
   }
 
   .ura-auto-cond-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     gap: var(--ura-space-1_5);
+  }
+
+  /* Two times need more of the row. */
+  .ura-auto-cond-row:has(.ura-auto-window) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 

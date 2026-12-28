@@ -663,7 +663,6 @@ export const EN_CATALOG = {
   'chat.composer.effort.label': 'Effort',
   'chat.composer.effort.trigger': 'Effort: {level}',
   'chat.composer.effort.unsupported': 'This model does not support effort settings',
-  'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': 'Default',
   'chat.composer.effort.level.low': 'Low',
   'chat.composer.effort.level.medium': 'Medium',

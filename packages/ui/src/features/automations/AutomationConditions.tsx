@@ -244,17 +244,19 @@ export function AutomationConditions(
               ].map((type) => ({ value: type, label: t(`automation.condition.${type}`) }))}
               onChange={(type) => replace(index, newPredicate(type))}
             />
-            <div class="ura-auto-cond-value">
-              <ConditionValue predicate={predicate()} onChange={(next) => replace(index, next)} />
+            <div class="ura-auto-cond-end">
+              <div class="ura-auto-cond-value">
+                <ConditionValue predicate={predicate()} onChange={(next) => replace(index, next)} />
+              </div>
+              <IconButton
+                size="sm"
+                ariaLabel={t('automation.condition.remove')}
+                icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                onClick={() =>
+                  patch({ predicates: props.form.predicates.filter((_, at) => at !== index) })
+                }
+              />
             </div>
-            <IconButton
-              size="sm"
-              ariaLabel={t('automation.condition.remove')}
-              icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
-              onClick={() =>
-                patch({ predicates: props.form.predicates.filter((_, at) => at !== index) })
-              }
-            />
           </div>
         )}
       </For>
@@ -263,7 +265,7 @@ export function AutomationConditions(
         <div class="ura-auto-cond-actions">
           <PillButton
             size="sm"
-            variant="secondary"
+            variant="ghost"
             disabled={props.form.predicates.length >= MAX_CONDITIONS}
             onClick={() =>
               patch({

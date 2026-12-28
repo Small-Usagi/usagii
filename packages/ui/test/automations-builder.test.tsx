@@ -25,6 +25,7 @@ import {
   runOf,
   THREAD,
 } from './fixtures/automations';
+import { readStyles } from './helpers/read-styles';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);
@@ -649,6 +650,16 @@ describe('Automations sidebar extension', () => {
     expect(row.getAttribute('aria-expanded')).toBe('false');
   });
 
+  test('with the wing out, the canvas reserves the width of everything left of the chat', () => {
+    const css = readStyles();
+    expect(css).toMatch(
+      /\[data-workspace-canvas\]:has\(\[data-secondary-drawer-detail="true"\]\) \{\s*--ura-canvas-basis: max-content;/,
+    );
+    expect(css).toMatch(
+      /:has\(\[data-secondary-drawer-detail="true"\]\) > main \{\s*contain: inline-size;/,
+    );
+  });
+
   test('SecondaryDrawerHost mounts and toggles its extending detail wing', () => {
     const registry = createDrawerRegistry([
       {
@@ -678,6 +689,9 @@ describe('Automations sidebar extension', () => {
     const wing = container.querySelector('[data-secondary-drawer-detail="true"]');
     expect(wing).not.toBeNull();
     expect(wing?.getAttribute('aria-hidden')).toBeNull();
+    // Only the edge beside the chat is drawn: without the reset, a border style alone makes the others 3px.
+    expect(wing?.classList.contains('border-0')).toBe(true);
+    expect(wing?.classList.contains('border-r')).toBe(true);
     setDetailOpen(false);
     flush();
     expect(wing?.getAttribute('aria-hidden')).toBe('true');

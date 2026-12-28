@@ -647,7 +647,6 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.effort.label': '推理強度',
   'chat.composer.effort.trigger': '推理強度：{level}',
   'chat.composer.effort.unsupported': '此模型不支援調整推理強度',
-  'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': '預設',
   'chat.composer.effort.level.low': '低',
   'chat.composer.effort.level.medium': '中',

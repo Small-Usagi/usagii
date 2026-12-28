@@ -675,7 +675,6 @@ export const JA_CATALOG = {
   'chat.composer.effort.label': '推論強度',
   'chat.composer.effort.trigger': '推論強度：{level}',
   'chat.composer.effort.unsupported': 'このモデルは推論強度の設定に対応していません',
-  'chat.composer.effort.shortcut': 'Ctrl+T',
   'chat.composer.effort.level.default': '既定',
   'chat.composer.effort.level.low': '低',
   'chat.composer.effort.level.medium': '中',

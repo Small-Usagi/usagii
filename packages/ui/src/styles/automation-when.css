@@ -256,6 +256,11 @@
   padding: var(--ura-space-3);
 }
 
+/* The card shows the focus, so the field inside draws no ring of its own. */
+.ura-auto-command textarea:focus-visible {
+  box-shadow: none;
+}
+
 .ura-auto-command textarea {
   min-height: 180px;
   padding: var(--ura-space-1);

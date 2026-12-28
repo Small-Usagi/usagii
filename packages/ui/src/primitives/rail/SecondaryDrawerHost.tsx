@@ -240,7 +240,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             '--ura-secondary-drawer-detail-width-px': String(resolvedDetailWidthPx()),
             '--ura-sidebar-width': `${resolvedWidthPx()}px`,
           }}
-          class="ura-secondary-drawer-detail flex shrink-0 min-h-0 bg-bg-canvas border-r border-solid border-border-subtle overflow-hidden"
+          class="ura-secondary-drawer-detail flex shrink-0 min-h-0 bg-bg-canvas border-0 border-r border-solid border-border-subtle overflow-hidden"
         >
           <div class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
             <ErrorBoundaryCard title={`${props.detailAriaLabel ?? 'Detail'} crashed`}>

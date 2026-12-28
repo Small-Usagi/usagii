@@ -18,15 +18,12 @@ export interface EffortPopoverProps extends EffortSliderProps {
   id?: string;
   align?: 'start' | 'end';
   placement?: 'up' | 'down';
-  showShortcut?: boolean;
-  /** Resolved effective shortcut label; when explicitly `null`, hides the shortcut pill (unbound). */
-  shortcutLabel?: string | null;
 }
 
 /**
- * The effort popover: the title and the level shown, the shortcut, the slider and its stop labels.
+ * The effort popover: the title and the level shown, the slider and its stop labels.
  * With a known default its stop carries a quiet `def` mark, and that stop is the way back. With no
- * known default, a Default button beside the shortcut is on until a level is picked, and clears the
+ * known default, a Default button in the header is on until a level is picked, and clears the
  * pick again. Default is not a level, so it is never a stop on the slider.
  */
 export function EffortPopover(props: EffortPopoverProps): JSX.Element {
@@ -49,21 +46,13 @@ export function EffortPopover(props: EffortPopoverProps): JSX.Element {
   );
 }
 
-/** Props for {@link EffortPanel}: the slider's own, plus the shortcut shown in its header. */
-export interface EffortPanelProps extends EffortSliderProps {
-  showShortcut?: boolean;
-  shortcutLabel?: string | null;
-}
-
 /** The popover's body (header, slider and stop labels), also shown on its own on the kit page. */
-export function EffortPanel(props: EffortPanelProps): JSX.Element {
+export function EffortPanel(props: EffortSliderProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const levels = () => sliderLevels(props.levels);
   const defaultLevel = () => knownDefault(props.levels, props.defaultValue);
   const shown = () => shownLevel(props);
   const meta = () => effortMeta(shown() ?? 'default');
-  const resolvedShortcut = (): string | null =>
-    props.shortcutLabel !== undefined ? props.shortcutLabel : t('chat.composer.effort.shortcut');
   const pick = (id: string): void => props.onChange(id === defaultLevel() ? undefined : id);
   return (
     <>
@@ -76,21 +65,16 @@ export function EffortPanel(props: EffortPanelProps): JSX.Element {
             )}
           </Show>
         </div>
-        <div class="ura-cmp-effort-actions">
-          <Show when={defaultLevel() === undefined}>
-            <button
-              type="button"
-              class="ura-cmp-effort-default"
-              aria-pressed={shown() === undefined ? 'true' : 'false'}
-              onClick={() => props.onChange(undefined)}
-            >
-              {t('chat.composer.effort.level.default')}
-            </button>
-          </Show>
-          <Show when={props.showShortcut !== false && resolvedShortcut()}>
-            {(label) => <kbd class="ura-cmp-kbd">{label()}</kbd>}
-          </Show>
-        </div>
+        <Show when={defaultLevel() === undefined}>
+          <button
+            type="button"
+            class="ura-cmp-effort-default"
+            aria-pressed={shown() === undefined ? 'true' : 'false'}
+            onClick={() => props.onChange(undefined)}
+          >
+            {t('chat.composer.effort.level.default')}
+          </button>
+        </Show>
       </div>
       <EffortSlider
         levels={props.levels}
