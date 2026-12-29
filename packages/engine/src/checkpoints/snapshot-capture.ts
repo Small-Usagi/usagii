@@ -1,4 +1,12 @@
-import { lstatSync, readlinkSync, realpathSync, type Stats } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  lstatSync,
+  openSync,
+  readlinkSync,
+  realpathSync,
+  type Stats,
+} from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveExactContainedPath } from '../git/contained-path';
 import { firstOid } from '../git/git-context';
@@ -189,6 +197,19 @@ async function addPaths(
   for (const path of paths) if (!present.has(path)) skipped.push({ path, reason: 'unreadable' });
 }
 
+function isPathUnreadable(root: string, rel: string): boolean {
+  try {
+    const { abs, st } = lstatContained(root, rel);
+    if (st.isSymbolicLink()) return false;
+    if (!st.isFile()) return true;
+    const fd = openSync(abs, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    closeSync(fd);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Tracked edits and deletions, without entering submodules (`add -u` would run their own filters).
  * A file that cannot be read leaves the tree and is recorded, so a rewind never touches it.
@@ -208,8 +229,20 @@ async function stageTracked(
   const unread = await git.must(['diff-files', '--name-only', '--ignore-submodules=all', '-z']);
   const paths = splitNul(unread.stdout);
   if (paths.length === 0) throw new SnapshotGitError('add');
-  for (const path of paths) skipped.push({ path, reason: 'unreadable' });
-  await git.must(['update-index', '--force-remove', '-z', '--stdin'], { stdin: joinNul(paths) });
+  const unreadable = paths.filter((path) => isPathUnreadable(git.ctx.fsTop, path));
+  if (unreadable.length === 0) throw new SnapshotGitError('add');
+  for (const path of unreadable) skipped.push({ path, reason: 'unreadable' });
+  await git.must(['update-index', '--force-remove', '-z', '--stdin'], {
+    stdin: joinNul(unreadable),
+  });
+  if (unreadable.length < paths.length) {
+    const unreadableSet = new Set(unreadable);
+    const readable = paths.filter((path) => !unreadableSet.has(path));
+    await git.must(['add', '-u', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+      stdin: joinNul(readable),
+      env: { GIT_LITERAL_PATHSPECS: '1' },
+    });
+  }
 }
 
 /**

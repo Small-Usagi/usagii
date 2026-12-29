@@ -235,7 +235,7 @@ function isReadOnlyGitTokens(tokens: readonly string[]): boolean {
 export function isMutatingCommand(commandLine: string): boolean {
   const line = commandLine.trim();
   if (!line) return false;
-  if (/[;&`]|\$\(|\|\||>|<\(/.test(line)) return true;
+  if (/[;&`\r\n]|\$\(|\|\||>|<\(/.test(line)) return true;
   for (const stage of line.split('|')) {
     const tokens = stage.trim().split(/\s+/).filter(Boolean);
     if (isMutatingStage(tokens)) return true;
@@ -258,7 +258,7 @@ function isMutatingStage(tokens: readonly string[], depth = 0): boolean {
   if (bin === 'tee' || bin === 'sed' || bin === 'xargs') return true;
   if (bin === 'git') return !isReadOnlyGitTokens(tokens);
   if (bin === 'find') {
-    return tokens.some((t) => /^-(delete|exec|execdir|ok|okdir|fprint)/.test(t));
+    return tokens.some((t) => /^-(delete|exec|execdir|ok|okdir|fprint|fls)/.test(t));
   }
   if (bin === 'env') {
     // `env [OPTION]... [NAME=VALUE]... [COMMAND [ARG]...]`: classify the program it runs.

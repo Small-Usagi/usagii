@@ -61,7 +61,7 @@ export function resolveExactContainedPath(
   if (options.forWrite) {
     const missing: string[] = [];
     let cursor = lexicalTarget;
-    while (!existsSync(cursor)) {
+    while (lstatSync(cursor, { throwIfNoEntry: false }) === undefined) {
       const parent = dirname(cursor);
       if (parent === cursor) throw new Error('invalid_path');
       // Host basename: on POSIX a literal `\` (even a leading one) is part of the name.

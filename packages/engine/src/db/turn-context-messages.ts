@@ -111,6 +111,7 @@ export function readTurnContextMessages(
           // ignore malformed payload
         }
       }
+      const emittedExcludedCalls = new Set<string>();
       const rawToolNotes = rawToolEvents
         .map((ev) => {
           let parsed: { callId?: string; toolCallId?: string; title?: string; summary?: string };
@@ -128,7 +129,13 @@ export function readTurnContextMessages(
           const ex =
             pruned.find((e) => e.eventId === ev.event_id) ??
             (cid ? excludedCalls.get(cid) : undefined);
-          if (ex) return pruneStub(ex.tokenSavedEst, ev.seq);
+          if (ex) {
+            if (cid) {
+              if (emittedExcludedCalls.has(cid)) return '';
+              emittedExcludedCalls.add(cid);
+            }
+            return pruneStub(ex.tokenSavedEst, ev.seq);
+          }
           if (!parsed.summary) return '';
           const note = `${parsed.title ? `${parsed.title}: ` : ''}${parsed.summary}`;
           return note.length > 256 ? `${note.slice(0, 255)}…` : note;
@@ -145,11 +152,10 @@ export function readTurnContextMessages(
         toolNotes.unshift(note);
         notesBytes += cost;
       }
-      const body =
-        prunedReply(row.turn_id) ??
-        [toolNotes.length > 0 ? `[Tools: ${toolNotes.join(' | ')}]` : '', reply]
-          .filter(Boolean)
-          .join('\n');
+      const replyBody = prunedReply(row.turn_id) ?? reply;
+      const body = [toolNotes.length > 0 ? `[Tools: ${toolNotes.join(' | ')}]` : '', replyBody]
+        .filter(Boolean)
+        .join('\n');
       if (body.length > 0) {
         context.push({
           role: 'assistant',

@@ -50,6 +50,14 @@ export function getProviderIcon(iconId: string): ProviderIconEntry | null {
   return null;
 }
 
+function urlHostname(raw: string): string {
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return '';
+  }
+}
+
 /** What to look a provider's mark up by: its id or, for a custom endpoint at a service we have a mark for, the host. */
 export function providerIconId(record: {
   readonly providerId: string;
@@ -58,7 +66,7 @@ export function providerIconId(record: {
   if (!record.baseUrl || Object.hasOwn(PROVIDER_ICON_CATALOG, record.providerId)) {
     return record.providerId;
   }
-  const host = URL.parse(record.baseUrl)?.hostname ?? '';
+  const host = urlHostname(record.baseUrl);
   const known = Object.keys(ENDPOINT_ICON_CATALOG).find(
     (name) => host === name || host.endsWith(`.${name}`),
   );

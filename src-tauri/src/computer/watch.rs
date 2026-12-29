@@ -141,6 +141,8 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
         return Ok(());
     }
     let (ready, started) = std::sync::mpsc::channel();
+    let cancelled = std::sync::Arc::new(AtomicBool::new(false));
+    let thread_cancelled = std::sync::Arc::clone(&cancelled);
     std::thread::spawn(move || unsafe {
         let mut hooks = Hooks::set();
         let mut message: MSG = std::mem::zeroed();
@@ -148,11 +150,15 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
         PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let works = hooks.work();
         let tid = GetCurrentThreadId();
-        if works {
-            WATCHER.store(tid, SeqCst);
-        }
-        if ready.send(works).is_err() || !works {
-            let _ = WATCHER.compare_exchange(tid, 0, SeqCst, SeqCst);
+        let claimed = works
+            && !thread_cancelled.load(SeqCst)
+            && WATCHER.compare_exchange(0, tid, SeqCst, SeqCst).is_ok();
+        if !claimed || ready.send(true).is_err() {
+            if claimed {
+                let _ = WATCHER.compare_exchange(tid, 0, SeqCst, SeqCst);
+            } else if !thread_cancelled.load(SeqCst) {
+                let _ = ready.send(false);
+            }
             return;
         }
         SetTimer(std::ptr::null_mut(), 0, TICK_MS, None);
@@ -174,6 +180,7 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
     if started.recv_timeout(Duration::from_secs(3)) == Ok(true) {
         Ok(())
     } else {
+        cancelled.store(true, SeqCst);
         Err("cannot_pause".to_string())
     }
 }

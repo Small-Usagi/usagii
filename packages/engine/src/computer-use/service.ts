@@ -50,10 +50,14 @@ export class ComputerUseService {
       allow: (key) => {
         this.allowed.set(input.threadId, allowed().add(key));
       },
-      knowsAnother: ({ app, path }) =>
-        [...allowed()].some(
-          (key) => key.endsWith(`\\${app.toLowerCase()}.exe`) && !key.endsWith(`:${path}`),
-        ),
+      knowsAnother: ({ app, path }) => {
+        const suffix = `\\${app.toLowerCase()}.exe`;
+        const own = `:${path.toLowerCase()}`;
+        return [...allowed()].some((key) => {
+          const lower = key.toLowerCase();
+          return lower.endsWith(suffix) && !lower.endsWith(own);
+        });
+      },
       take: (who) => {
         this.controller ??= who;
         return this.controller === who;

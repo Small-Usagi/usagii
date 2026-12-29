@@ -44,6 +44,8 @@ interface ItemDetail extends ContextItem {
   readonly events: readonly string[];
   /** Files whose text it holds, as written in the event. */
   readonly paths: readonly string[];
+  /** Exclusion belonging directly to this item (not inherited from a parent prompt). */
+  readonly ownExclusion: ContextExclusion | null;
 }
 
 export interface ContextItemsOptions {
@@ -156,6 +158,7 @@ export function buildContextItems(input: {
         seq: first.seq,
         events,
         paths: item.paths ?? [],
+        ownExclusion: own ?? null,
       });
     };
     const last = members.at(-1)?.payload ?? {};
@@ -283,7 +286,10 @@ export class ContextItems {
       threadId,
       items: items
         .slice(-CONTEXT_ITEM_LIST_CAP)
-        .map(({ seq: _seq, events: _events, paths: _paths, ...item }) => item),
+        .map(
+          ({ seq: _seq, events: _events, paths: _paths, ownExclusion: _ownExclusion, ...item }) =>
+            item,
+        ),
       truncated: items.length > CONTEXT_ITEM_LIST_CAP,
       totalTokens: sum(inContext),
       prunedTokens: pruned('active'),
@@ -316,15 +322,19 @@ export class ContextItems {
       refusalReason,
     });
     if (!item) return refuse('not_found');
-    if (item.compacted && !item.exclusion) return refuse('compacted');
-    if (item.pinned && !input.forceUnpin && !item.exclusion) return refuse('pinned');
-    if (item.rootGoal && !input.confirmRootGoal && !item.exclusion) return refuse('root_goal');
+    if (item.compacted && !item.ownExclusion) return refuse('compacted');
+    if (item.pinned && !input.forceUnpin && !item.ownExclusion) return refuse('pinned');
+    if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
     const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
-    // A message's attachments go with it when the whole message is pruned.
+    // A message's attachments go with it when the whole message is pruned (excluding ones already active).
     const whole = items.filter(
       (i) =>
-        i === item || (partKey === '' && item.kind === 'prompt' && i.events[0] === item.events[0]),
+        i === item ||
+        (partKey === '' &&
+          item.kind === 'prompt' &&
+          i.events[0] === item.events[0] &&
+          i.ownExclusion?.state !== 'active'),
     );
     const itemTokens = whole.reduce((n, i) => n + i.tokens, 0);
     const { warm, prices } = await this.options.cacheState(threadId, rows);
@@ -339,7 +349,7 @@ export class ContextItems {
     });
     const staged = warm && impact.recommendation === 'stage_for_cold' && !input.applyNow;
     // Changing whether a pruned item may be looked up does not change when it goes.
-    const kept = input.applyNow ? undefined : item.exclusion?.state;
+    const kept = input.applyNow ? undefined : item.ownExclusion?.state;
     const state = kept ?? (staged ? 'staged' : 'active');
     const saved = await this.options.worker.contextOp<ContextExclusion>('putContextExclusion', {
       threadId,
@@ -351,7 +361,7 @@ export class ContextItems {
       tokenSavedEst: Math.max(0, itemTokens - stubTokens),
       ...(input.reason ? { reason: input.reason } : {}),
     });
-    if (state === 'active' && item.exclusion?.state !== 'active') {
+    if (state === 'active' && item.ownExclusion?.state !== 'active') {
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
     }
     return {

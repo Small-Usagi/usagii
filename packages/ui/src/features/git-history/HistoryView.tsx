@@ -211,7 +211,9 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
     }
     clearTimeout(intent);
     void props.store.loadDetail(row.id);
-    setOpenId((current) => (current === row.id ? null : row.id));
+    const next = openId() === row.id ? null : row.id;
+    setOpenId(next);
+    if (next === null && props.target === row.id) props.store.setTarget(null);
   };
   const moveFocus = (event: KeyboardEvent): void => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];

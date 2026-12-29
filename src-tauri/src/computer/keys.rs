@@ -82,9 +82,9 @@ pub fn copies(codes: &[u16]) -> bool {
 /// Whether these keys paste the clipboard.
 pub fn pastes(codes: &[u16]) -> bool {
     let (ctrl, shift, alt) = held(codes);
-    !alt && match codes.last() {
+    match codes.last() {
         Some(&key) if key == u16::from(b'V') => ctrl,
-        Some(&VK_INSERT) => shift && !ctrl,
+        Some(&VK_INSERT) => shift && !ctrl && !alt,
         _ => false,
     }
 }
@@ -187,7 +187,7 @@ mod tests {
         for text in ["ctrl+c", "ctrl+x", "ctrl+shift+c", "ctrl+insert", "shift+delete"] {
             assert!(copies(&codes(text)) && !pastes(&codes(text)), "{text}");
         }
-        for text in ["ctrl+v", "ctrl+shift+v", "shift+insert"] {
+        for text in ["ctrl+v", "ctrl+shift+v", "ctrl+alt+v", "ctrl+alt+shift+v", "shift+insert"] {
             assert!(pastes(&codes(text)) && !copies(&codes(text)), "{text}");
         }
         for text in ["c", "v", "alt+v", "delete", "insert", "ctrl+s"] {

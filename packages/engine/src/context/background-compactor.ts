@@ -587,7 +587,10 @@ export class BackgroundCompactor {
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
             const onPartial = this.liveSummaryNotifier(threadId, manual);
-            let llmSummary = latest?.summaryMd ?? '';
+            const priorSummary = (latest?.summaryMd ?? '')
+              .replace(/\n*### Pinned Plan & Decisions \(Verbatim\)[\s\S]*$/, '')
+              .trim();
+            let llmSummary = priorSummary;
             for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
               const prompt = [
                 llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',

@@ -33,6 +33,7 @@ export class ComputerControl {
   /** The last number that was used, for the goodbye. */
   private used: number | null = null;
   private keeping: ReturnType<typeof setInterval> | undefined;
+  private taking: Promise<number> | null = null;
 
   constructor(
     private readonly host: ComputerHost,
@@ -42,8 +43,18 @@ export class ComputerControl {
   /** The number to act with. Takes control first when there is none. */
   async take(signal: AbortSignal): Promise<number> {
     if (this.held !== null) return this.held;
+    if (this.taking) return this.taking;
+    const run = this.armNew(signal).finally(() => {
+      if (this.taking === run) this.taking = null;
+    });
+    this.taking = run;
+    return run;
+  }
+
+  private async armNew(signal: AbortSignal): Promise<number> {
     const keys = await this.stopKeys();
     signal.throwIfAborted();
+    if (this.held !== null) return this.held;
     const lease = nextNumber();
     this.held = lease;
     this.used = lease;
