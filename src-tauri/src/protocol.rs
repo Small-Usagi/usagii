@@ -570,7 +570,7 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 339);
+        assert_eq!(MESSAGE_TYPES.len(), 348);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",
