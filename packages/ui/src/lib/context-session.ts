@@ -6,7 +6,7 @@ import {
   type SwitchReplayMode,
 } from '@usagii/shared';
 import { type Accessor, createSignal } from 'solid-js';
-import type { ContextSessionIpc, PayloadOf } from './engine-ipc';
+import type { ContextItemsIpc, ContextSessionIpc, PayloadOf } from './engine-ipc';
 
 export interface ContextSession {
   readonly settings: Accessor<ContextSettings>;
@@ -30,6 +30,8 @@ export interface ContextSession {
   }) => Promise<SwitchPreflight | null>;
   readonly clearPreflight: () => void;
   readonly compactThread: (threadId: string) => Promise<PayloadOf<'context.compact.result'> | null>;
+  /** Per-item pruning; missing when the engine doesn't offer it. */
+  readonly items?: ContextItemsIpc;
   readonly dispose: () => void;
 }
 
@@ -175,6 +177,7 @@ export function createContextSession(ipc: ContextSessionIpc): ContextSession {
     computePreflight,
     clearPreflight,
     compactThread,
+    ...(ipc.items ? { items: ipc.items } : {}),
     dispose: () => {
       disposed = true;
     },

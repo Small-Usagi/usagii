@@ -629,7 +629,8 @@ describe('Codex-inspired ergonomics & execution UI', () => {
       initialDraftText: '/rewind',
     });
     const confirms: string[] = [];
-    let answer = false;
+    const filesOnly = { scope: 'code', restorePrompt: false, messages: 1 } as const;
+    let answer: typeof filesOnly | null = null;
     const rewinds: Array<{ turnId: string; threadId?: string }> = [];
     const cancels: Array<{ id: string; threadId?: string }> = [];
     const view = render(() => (
@@ -642,7 +643,8 @@ describe('Codex-inspired ergonomics & execution UI', () => {
             confirms.push(turnId);
             return answer;
           }}
-          onRewindTurn={(turnId, threadId) => {
+          onRewindTurn={(turnId, choice, threadId) => {
+            expect(choice).toBe(filesOnly);
             rewinds.push({ turnId, threadId });
             return null;
           }}
@@ -671,7 +673,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     expect(rewinds).toEqual([]);
 
     // Accepted confirm: rewind runs for the thread captured before the confirm.
-    answer = true;
+    answer = filesOnly;
     session.updateCurrentDraft(() => createOrderedDraft('/rewind'));
     fireEvent.click(view.getByRole('button', { name: 'Send' }));
     await waitForCondition(() => rewinds.length === 1);
@@ -752,7 +754,9 @@ describe('ChatWorkspace rewind result toasts', () => {
           session={session}
           inspectorOpen={false}
           hideHeader
-          confirmRewind={() => Promise.resolve(true)}
+          confirmRewind={() =>
+            Promise.resolve({ scope: 'code', restorePrompt: false, messages: 1 })
+          }
           onRewindTurn={() => Promise.resolve(result)}
         />
       </PrimitiveI18nProvider>
@@ -785,7 +789,7 @@ describe('ChatWorkspace rewind result toasts', () => {
     expect(card.classList.contains('border-safety-error-border')).toBe(true);
   });
 
-  test('no checkpoint, or a completed zero-count rewind, reads as "nothing captured"', async () => {
+  test('no checkpoint reads as "nothing captured", a completed zero-count rewind as "nothing changed"', async () => {
     const none = await rewindToast(
       zeroResult({ outcome: 'refused', refusalReason: 'no_checkpoint' }),
       'No brokered file edits were captured',
@@ -794,7 +798,7 @@ describe('ChatWorkspace rewind result toasts', () => {
     cleanup();
     const done = await rewindToast(
       zeroResult({ rewound: true, outcome: 'completed' }),
-      'No brokered file edits were captured',
+      'Your files were already as they were then',
     );
     expect(done.classList.contains('border-border-subtle')).toBe(true);
   });

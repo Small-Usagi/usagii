@@ -235,7 +235,11 @@ describe('rewind', () => {
         env: { ...process.env, GIT_CONFIG_GLOBAL: join(home, 'config'), ...options.env },
         ...(options.stdin === undefined ? {} : { stdin: Buffer.from(options.stdin) }),
       });
-      return { exitCode: res.exitCode ?? -1, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
+      return {
+        exitCode: res.exitCode ?? -1,
+        stdout: String(res.stdout),
+        stderr: String(res.stderr),
+      };
     };
     const { store, manager } = checkpoints({ execGit: withUserConfig });
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
@@ -420,7 +424,11 @@ describe('deleting a thread', () => {
         env: { ...process.env, ...options?.env },
         ...(options?.stdin === undefined ? {} : { stdin: Buffer.from(options.stdin) }),
       });
-      return { exitCode: res.exitCode ?? -1, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
+      return {
+        exitCode: res.exitCode ?? -1,
+        stdout: String(res.stdout),
+        stderr: String(res.stderr),
+      };
     };
     const { db, store, manager } = checkpoints({ execGit: flaky });
     db.run(

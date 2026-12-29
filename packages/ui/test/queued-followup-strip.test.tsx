@@ -186,7 +186,7 @@ describe('QueuedFollowUpStrip & Timeline Rewind trigger', () => {
     expect(rewindButtons[0]?.getAttribute('aria-haspopup')).toBe('dialog');
     if (rewindButtons[0]) fireEvent.click(rewindButtons[0]);
     // Timeline only triggers; ChatWorkspace confirms through ModalHost before rewinding.
-    expect(view.queryByText('Rewind files?')).toBeNull();
+    expect(view.queryByText('Rewind to before this message?')).toBeNull();
     expect(rewound).toEqual(['turn-ckpt']);
 
     expect(view.getByText('Keep GlassPopover compact')).toBeTruthy();

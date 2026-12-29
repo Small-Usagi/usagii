@@ -25,7 +25,7 @@ describe('KeyedMutex', () => {
     await mutex.run('b', async () => void log.push('b1'));
     expect(log).toEqual(['b1']);
     gate.resolve();
-    expect(first).rejects.toThrow('boom');
+    await expect(first).rejects.toThrow('boom');
     await second;
     expect(log).toEqual(['b1', 'a1', 'a2']);
   });

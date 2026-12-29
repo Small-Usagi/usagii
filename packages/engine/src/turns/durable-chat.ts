@@ -1333,7 +1333,6 @@ export type DurableInboundMessage = Extract<
       | 'approval.respond'
       | 'turn.rewind'
       | 'turn.rewind.undo'
-      | 'turn.rewind.undo'
       | 'turn.rewind.symbol'
       | 'queue.list'
       | 'queue.cancel'
