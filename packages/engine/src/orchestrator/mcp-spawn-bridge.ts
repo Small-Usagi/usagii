@@ -25,8 +25,8 @@ import { requestEnginePipe } from './engine-pipe-request';
 import { buildRecallMcpTools, isRecallBridgeTool } from './recall-tool-schemas';
 import { buildSideChatMcpTools } from './sidechat-tool-schemas';
 import { callEngineTextTool, parseTextToolArgs, type TextToolTransport } from './text-tool-bridge';
-declare const USAGII_STANDALONE: boolean;
 
+declare const USAGII_STANDALONE: boolean;
 export const SUBAGENT_BRIDGE_SERVER_NAME = 'usagii-subagents';
 export const SUBAGENT_BRIDGE_PIPE_ENV = 'USAGII_SUBAGENT_PIPE';
 export const SUBAGENT_BRIDGE_TOKEN_ENV = 'USAGII_SUBAGENT_TOKEN';

@@ -63,7 +63,7 @@ export class ThreadRecall {
     if (tool === 'search_artifact') {
       const parsed = searchArtifactArgumentsSchema.safeParse(args);
       if (!parsed.success) {
-        return { ok: false, text: 'Pass artifactId (and optional query or startLine/endLine).' };
+        return { ok: false, text: 'Pass artifactId and query (and optional maxTokens).' };
       }
       const found = await this.worker.contextOp<SearchArtifactResult>('searchArtifact', {
         threadId,

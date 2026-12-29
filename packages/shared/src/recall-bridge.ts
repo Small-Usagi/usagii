@@ -19,9 +19,8 @@ export const recallArgumentsSchema = z.strictObject({
 /** What an agent sends when searching a spilled tool output artifact. */
 export const searchArtifactArgumentsSchema = z.strictObject({
   artifactId: z.string().min(1).max(128),
-  query: z.string().max(1_024).optional(),
-  startLine: z.int().positive().optional(),
-  endLine: z.int().positive().optional(),
+  query: z.string().trim().min(1).max(1_024),
+  maxTokens: z.int().positive().max(800).optional(),
 });
 
 export const RECALL_BRIDGE_MESSAGES = {

@@ -1740,6 +1740,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
         'request_user_form',
         'render_diagram',
         ...SIDECHAT_BRIDGE_TOOL_NAMES,
+        'search_artifact',
       ].join(','),
     );
     const list = results.list as unknown as { result: { tools: Array<{ name: string }> } };
@@ -1748,6 +1749,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
       'request_user_form',
       'render_diagram',
       ...SIDECHAT_BRIDGE_TOOL_NAMES,
+      'search_artifact',
     ]);
     expect(results.diagram?.result).toMatchObject({
       isError: false,
@@ -1896,9 +1898,9 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     const off = await setup();
     await off.send('claude-sonnet-4-5');
     await off.idle();
-    // Subagents off: the bridge still starts, carrying only the always-on side-chat tools.
+    // Subagents off: the bridge still starts, carrying only the always-on side-chat tools + search_artifact.
     expect(bridgeOf(off.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      SIDECHAT_BRIDGE_TOOL_NAMES.join(','),
+      [...SIDECHAT_BRIDGE_TOOL_NAMES, 'search_artifact'].join(','),
     );
 
     const codexTurn = await off.send('deepseek/deepseek-v3', 'codex');
@@ -1916,7 +1918,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     await on.send('claude-sonnet-4-5');
     await on.idle();
     expect(bridgeOf(on.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      ['spawn_subagent', ...SIDECHAT_BRIDGE_TOOL_NAMES].join(','),
+      ['spawn_subagent', ...SIDECHAT_BRIDGE_TOOL_NAMES, 'search_artifact'].join(','),
     );
     await on.send('deepseek/deepseek-v3');
     await on.idle();

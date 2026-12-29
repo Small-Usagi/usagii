@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { TokenCounter } from '../context/tokenizer';
+import { isArtifactRecallBlocked } from '../db/context-exclusion-store';
 import {
   createEphemeralArtifactStore,
   type EphemeralArtifactRecord,
@@ -368,18 +369,20 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
   const artifactId = input.artifactId.trim();
   const query = input.query.trim();
 
+  const fail = (error: string, content: string): SearchArtifactResult => ({
+    ok: false,
+    artifactId,
+    query,
+    matches: [],
+    content,
+    tokens: counter.countTokens(content),
+    truncated: false,
+    elapsedMs: performance.now() - started,
+    error,
+  });
+
   if (!artifactId) {
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: '[search_artifact error: artifactId is required]',
-      tokens: counter.countTokens('[search_artifact error: artifactId is required]'),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'invalid_artifact_id',
-    };
+    return fail('invalid_artifact_id', '[search_artifact error: artifactId is required]');
   }
 
   const store = createEphemeralArtifactStore(input.db);
@@ -387,35 +390,16 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
     artifactId,
     ...(input.threadId ? { threadId: input.threadId } : {}),
   });
-  if (!artifact) {
-    const msg = `[Artifact ${artifactId} not found or already purged.]`;
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: msg,
-      tokens: counter.countTokens(msg),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'artifact_not_found',
-    };
+  if (
+    !artifact ||
+    (input.threadId && isArtifactRecallBlocked(input.db, input.threadId, artifactId))
+  ) {
+    return fail('artifact_not_found', `[Artifact ${artifactId} not found or already purged.]`);
   }
 
   const ftsQuery = buildSafeFtsQuery(query);
   if (!ftsQuery) {
-    const msg = `[search_artifact error: query must contain searchable terms.]`;
-    return {
-      ok: false,
-      artifactId,
-      query,
-      matches: [],
-      content: msg,
-      tokens: counter.countTokens(msg),
-      truncated: false,
-      elapsedMs: performance.now() - started,
-      error: 'invalid_query',
-    };
+    return fail('invalid_query', '[search_artifact error: query must contain searchable terms.]');
   }
 
   let ftsHit: RawFtsArtifactHit | null = null;

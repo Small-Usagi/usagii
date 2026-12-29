@@ -90,24 +90,61 @@ export function readTurnContextMessages(
     }
     if (retainAssistant) {
       const reply = replyOf(row.turn_id);
-      const toolNotes =
-        index > cutoff
+      const replyBytes = Buffer.byteLength(reply, 'utf8');
+      const rawToolEvents =
+        index > cutoff && replyBytes <= 28_000
           ? db
-              .query<{ payload_json: string }, [string, string]>(
-                "SELECT payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind IN ('tool.call', 'tool.update') ORDER BY seq ASC",
+              .query<{ seq: number; event_id: string; payload_json: string }, [string, string]>(
+                "SELECT seq, event_id, payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind IN ('tool.call', 'tool.update') ORDER BY seq ASC",
               )
               .all(threadId, row.turn_id)
-              .map((ev) => {
-                try {
-                  const p = JSON.parse(ev.payload_json) as { title?: string; summary?: string };
-                  return p.summary ? `${p.title ? `${p.title}: ` : ''}${p.summary}` : '';
-                } catch {
-                  return '';
-                }
-              })
-              .filter(Boolean)
-              .slice(-8)
           : [];
+      const excludedCalls = new Map<string, ContextExclusion>();
+      for (const ev of rawToolEvents) {
+        const ex = pruned.find((e) => e.eventId === ev.event_id);
+        if (!ex) continue;
+        try {
+          const p = JSON.parse(ev.payload_json) as { callId?: string; toolCallId?: string };
+          const cid = p.callId ?? p.toolCallId;
+          if (cid) excludedCalls.set(cid, ex);
+        } catch {
+          // ignore malformed payload
+        }
+      }
+      const rawToolNotes = rawToolEvents
+        .map((ev) => {
+          let parsed: { callId?: string; toolCallId?: string; title?: string; summary?: string };
+          try {
+            parsed = JSON.parse(ev.payload_json) as {
+              callId?: string;
+              toolCallId?: string;
+              title?: string;
+              summary?: string;
+            };
+          } catch {
+            return '';
+          }
+          const cid = parsed.callId ?? parsed.toolCallId;
+          const ex =
+            pruned.find((e) => e.eventId === ev.event_id) ??
+            (cid ? excludedCalls.get(cid) : undefined);
+          if (ex) return pruneStub(ex.tokenSavedEst, ev.seq);
+          if (!parsed.summary) return '';
+          const note = `${parsed.title ? `${parsed.title}: ` : ''}${parsed.summary}`;
+          return note.length > 256 ? `${note.slice(0, 255)}…` : note;
+        })
+        .filter(Boolean)
+        .slice(-8);
+      const maxNotesBytes = Math.min(2_048, Math.max(0, 28_000 - replyBytes));
+      const toolNotes: string[] = [];
+      let notesBytes = 0;
+      for (let i = rawToolNotes.length - 1; i >= 0; i -= 1) {
+        const note = rawToolNotes[i] ?? '';
+        const cost = Buffer.byteLength(note, 'utf8') + (toolNotes.length > 0 ? 3 : 0);
+        if (notesBytes + cost > maxNotesBytes) break;
+        toolNotes.unshift(note);
+        notesBytes += cost;
+      }
       const body =
         prunedReply(row.turn_id) ??
         [toolNotes.length > 0 ? `[Tools: ${toolNotes.join(' | ')}]` : '', reply]

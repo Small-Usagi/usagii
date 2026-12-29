@@ -278,29 +278,31 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
 
     saveHandoffPacket(input) {
       const createdAt = now();
-      db.run('DELETE FROM handoff_packet WHERE thread_id = ?1 AND consumed_turn_id IS NULL', [
-        input.threadId,
-      ]);
-      db.run(
-        `INSERT OR REPLACE INTO handoff_packet (
-           packet_id, thread_id, source_route, source_harness_id, target_route, target_harness_id,
-           digest, prefix_hash, selected_count, omitted_count, packet_json, consumed_turn_id, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12)`,
-        [
-          input.packetId,
+      db.transaction(() => {
+        db.run('DELETE FROM handoff_packet WHERE thread_id = ?1 AND consumed_turn_id IS NULL', [
           input.threadId,
-          input.sourceRoute,
-          input.sourceHarnessId,
-          input.targetRoute,
-          input.targetHarnessId,
-          input.digest,
-          input.prefixHash,
-          input.selectedCount,
-          input.omittedCount,
-          input.packetJson,
-          createdAt,
-        ],
-      );
+        ]);
+        db.run(
+          `INSERT OR REPLACE INTO handoff_packet (
+             packet_id, thread_id, source_route, source_harness_id, target_route, target_harness_id,
+             digest, prefix_hash, selected_count, omitted_count, packet_json, consumed_turn_id, created_at
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12)`,
+          [
+            input.packetId,
+            input.threadId,
+            input.sourceRoute,
+            input.sourceHarnessId,
+            input.targetRoute,
+            input.targetHarnessId,
+            input.digest,
+            input.prefixHash,
+            input.selectedCount,
+            input.omittedCount,
+            input.packetJson,
+            createdAt,
+          ],
+        );
+      }).immediate();
       return { ...input, consumedTurnId: null, createdAt };
     },
 

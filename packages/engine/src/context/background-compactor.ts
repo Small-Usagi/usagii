@@ -377,9 +377,13 @@ export class BackgroundCompactor {
     const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
     const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
     // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
-    // while uncompacted history itself is tiny.
+    // while uncompacted history itself is tiny, unless the context window ceiling is reached.
     const minUncompacted = Math.min(threshold, 4_000);
-    if (contextTokens < threshold || (latest !== null && uncompactedTokens < minUncompacted)) {
+    const atCeiling = measurement?.contextWindow !== undefined && contextTokens >= ceiling;
+    if (
+      contextTokens < threshold ||
+      (latest !== null && !atCeiling && uncompactedTokens < minUncompacted)
+    ) {
       return {
         compacted: false,
         stage: 'none',

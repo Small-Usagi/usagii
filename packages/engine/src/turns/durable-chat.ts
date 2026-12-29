@@ -9303,6 +9303,12 @@ export class DurableChatService implements ContextChatDelegate {
       route === 'acp'
         ? await this.contextSettingsIn(projectRoot).catch(() => DEFAULT_CONTEXT_SETTINGS)
         : DEFAULT_CONTEXT_SETTINGS;
+    const includeArtifactSearch =
+      projectSettings.autoSpillToolOutputs ||
+      this.artifactRegistry.isRegistered(threadId) ||
+      (await this.worker
+        .contextOp<number>('countEphemeralArtifacts', { threadId })
+        .catch(() => 0)) > 0;
     const textTools: readonly TextBridgeToolName[] = subagentGate
       ? [
           ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
@@ -9314,7 +9320,7 @@ export class DurableChatService implements ContextChatDelegate {
               if (this.agentSessions.isLive(threadId)) return false;
               return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
             },
-            projectSettings.autoSpillToolOutputs || this.artifactRegistry.isRegistered(threadId),
+            includeArtifactSearch,
           )),
         ]
       : [];

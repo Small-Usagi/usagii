@@ -178,3 +178,21 @@ export function blockedPromptParts(
   }
   return byEvent;
 }
+
+/** True when any event mentioning `artifactId` in `threadId` is covered by a `block_recall` exclusion. */
+export function isArtifactRecallBlocked(
+  db: Database,
+  threadId: string,
+  artifactId: string,
+): boolean {
+  if (!hasExclusions(db)) return false;
+  const row = db
+    .query<{ one: number }, [string, string]>(
+      `SELECT 1 AS one FROM event_log e
+       WHERE e.thread_id = ?1 AND instr(e.payload_json, ?2) > 0
+         AND NOT (${recallAllowedSql(db, 'e')})
+       LIMIT 1`,
+    )
+    .get(threadId, artifactId);
+  return row !== null;
+}

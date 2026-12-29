@@ -679,4 +679,55 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       db.close();
     }
   });
+
+  test('searchArtifact returns artifact_not_found when source tool event has block_recall exclusion', async () => {
+    const db = openMigratedMemoryDb();
+    try {
+      const turnStore = createTurnStore(db, Date.now);
+      const { threadId } = await turnStore.createThread({
+        principalId: 'local-owner',
+        title: 'Blocked Recall Thread',
+        commandId: 'cmd-block-recall',
+      });
+      const started = await turnStore.startTurn({
+        principalId: 'local-owner',
+        threadId,
+        prompt: 'run checks',
+        presetId: 'builder',
+        route: 'acp',
+        commandId: 'cmd-block-turn',
+      });
+      const turnId = started.turnId;
+      const eventId = 'ev-tool-1';
+      const spilled = maybeSpillToolOutput({
+        db,
+        threadId,
+        toolName: 'terminal_exec',
+        rawText: makeLargeLines(300, { index: 100, text: 'secret_deadlock_marker' }),
+        exitCode: 1,
+      });
+      expect(spilled.spilled).toBe(true);
+      const artifactId = spilled.artifactId ?? '';
+      db.run(
+        `INSERT INTO event_log (event_id, thread_id, turn_id, thread_rev, kind, actor_id, preset_id, preset_version, idempotency_key, payload_v, payload_json, created_at)
+         VALUES (?1, ?2, ?3, COALESCE((SELECT MAX(thread_rev) FROM event_log WHERE thread_id = ?2), 0) + 1, 'tool.call', 'builder', 'builder', 1, 'idem-tool-1', 1, ?4, 1)`,
+        [eventId, threadId, turnId, JSON.stringify({ callId: 'c1', output: spilled.output })],
+      );
+      expect(searchArtifact({ db, threadId, artifactId, query: 'secret_deadlock_marker' }).ok).toBe(
+        true,
+      );
+
+      db.run(
+        `INSERT INTO context_exclusions (
+           id, thread_id, event_id, part_key, state, recall_policy, token_saved_est, created_at
+         ) VALUES ('excl-1', ?1, ?2, '', 'active', 'block_recall', 100, 2)`,
+        [threadId, eventId],
+      );
+      const blocked = searchArtifact({ db, threadId, artifactId, query: 'secret_deadlock_marker' });
+      expect(blocked.ok).toBe(false);
+      expect(blocked.error).toBe('artifact_not_found');
+    } finally {
+      db.close();
+    }
+  });
 });
