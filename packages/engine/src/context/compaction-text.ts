@@ -46,6 +46,17 @@ export function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
   return ids;
 }
 
+/** When the kept turns began: spilled output from before this is only referred to by what a summary replaces. */
+export function turnsBeganAt(
+  rows: readonly HandoffSourceRow[],
+  turnIds: readonly string[],
+): number | undefined {
+  const times = rows.flatMap((row) =>
+    row.turnId && turnIds.includes(row.turnId) && row.createdAt !== undefined ? row.createdAt : [],
+  );
+  return times.length > 0 ? times.reduce((a, b) => Math.min(a, b)) : undefined;
+}
+
 export function extractTurnId(itemId: string): string | null {
   const match = /^turn:([^:]+):/.exec(itemId);
   return match?.[1] ?? null;

@@ -11151,6 +11151,7 @@ export class DurableChatService implements ContextChatDelegate {
           await this.worker
             .acpOp('markHandoffConsumed', {
               packetId: input.pendingHandoff.packetId,
+              threadId: input.threadId,
               turnId: input.turnId,
             })
             .catch(() => undefined);

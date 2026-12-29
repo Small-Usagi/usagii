@@ -38,6 +38,7 @@ export interface EphemeralArtifactStore {
     readonly threadId: string;
     readonly toolName: string;
     readonly fullText: string;
+    readonly turnId?: string | null;
   }): EphemeralArtifactRecord | null;
   countForThread(threadId: string): number;
   purgeByThread(input: { readonly threadId: string; readonly optimize?: boolean }): number;
@@ -109,6 +110,7 @@ export function hasEphemeralArtifactsFtsTable(db: Database): boolean {
  * - Stores spilled tool outputs (`>3,000` tokens) scoped strictly to `thread_id` in
  *   `ephemeral_tool_artifacts` with automatic trigger-based FTS5 sync (`ephemeral_tool_artifacts_fts`).
  * - Never performs per-token streaming writes; inserts once per completed oversized tool output.
+ * - A repeated output reuses its artifact only within one turn, because `block_recall` goes by turn.
  * - Purges rows cleanly on thread deletion, compaction reset (`BackgroundCompactor`), or 24h TTL
  *   expiration and runs `PRAGMA optimize` on compaction cleanup to keep the SQLite WAL lean.
  * @consumers `maybeSpillToolOutput`, `searchArtifact`, `ContextStore`, `ThreadOpsStore`,
@@ -215,14 +217,21 @@ export function createEphemeralArtifactStore(
 
     findDuplicate(input) {
       const row = db
-        .query<RawArtifactRow, [string, string, string, number]>(
+        .query<RawArtifactRow, (string | number | null)[]>(
           `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
            FROM ephemeral_tool_artifacts
            WHERE thread_id = ?1 AND tool_name = ?2 AND full_text = ?3 AND created_at >= ?4
+             ${withTurnId ? 'AND turn_id IS ?5' : ''}
            ORDER BY created_at DESC
            LIMIT 1`,
         )
-        .get(input.threadId, input.toolName, input.fullText, nowFn() - EPHEMERAL_ARTIFACT_TTL_MS);
+        .get(
+          input.threadId,
+          input.toolName,
+          input.fullText,
+          nowFn() - EPHEMERAL_ARTIFACT_TTL_MS,
+          ...(withTurnId ? [input.turnId ?? null] : []),
+        );
       if (!row) return null;
       return {
         artifactId: row.artifact_id,
@@ -283,7 +292,7 @@ export function createEphemeralArtifactStore(
             beforeCreatedAt !== undefined
               ? db
                   .query<{ artifact_id: string }, [string, number]>(
-                    'DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1 AND created_at <= ?2 RETURNING artifact_id',
+                    'DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1 AND created_at < ?2 RETURNING artifact_id',
                   )
                   .all(threadId, beforeCreatedAt)
               : db

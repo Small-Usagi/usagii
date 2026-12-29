@@ -179,15 +179,18 @@ export function blockedPromptParts(
   return byEvent;
 }
 
-/** True when the artifact's originating turn has an active `block_recall` exclusion in `threadId`. */
+/**
+ * True when the artifact's originating turn has an active `block_recall` exclusion in `threadId`.
+ * An artifact without a known turn could belong to any item, so any such exclusion blocks it.
+ */
 export function isArtifactRecallBlocked(
   db: Database,
   threadId: string,
   sourceTurnId?: string | null,
 ): boolean {
-  if (!hasExclusions(db) || !sourceTurnId) return false;
+  if (!hasExclusions(db)) return false;
   const row = db
-    .query<{ one: number }, [string, string]>(
+    .query<{ one: number }, [string, string | null]>(
       `SELECT 1 AS one
        FROM context_exclusions x
        JOIN event_log ev ON ev.thread_id = x.thread_id AND ev.event_id = x.event_id
@@ -195,9 +198,9 @@ export function isArtifactRecallBlocked(
          AND x.restored_at IS NULL
          AND x.part_key = ''
          AND x.recall_policy = 'block_recall'
-         AND ev.turn_id = ?2
+         AND (?2 IS NULL OR ev.turn_id = ?2)
        LIMIT 1`,
     )
-    .get(threadId, sourceTurnId);
+    .get(threadId, sourceTurnId ?? null);
   return row !== null;
 }

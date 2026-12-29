@@ -211,11 +211,12 @@ export function maybeSpillToolOutput(input: MaybeSpillToolOutputInput): MaybeSpi
   }
 
   // Re-reading the same output (an ACP agent polling `terminal/output` after exit) reuses the
-  // earlier artifact instead of inserting another copy of the full text.
+  // turn's earlier artifact instead of inserting another copy of the full text.
   const existing = store.findDuplicate({
     threadId: input.threadId,
     toolName: input.toolName,
     fullText: cleaned,
+    turnId: input.turnId,
   });
   const record =
     existing ??

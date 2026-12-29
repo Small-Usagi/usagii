@@ -31,6 +31,7 @@ import {
   extractTurnId,
   groupTurnIds,
   splitTranscript,
+  turnsBeganAt,
 } from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
@@ -646,16 +647,10 @@ export class BackgroundCompactor {
       });
 
       try {
-        const cutoffCreatedAt = targetRows.reduce<number | undefined>(
-          (max, row) =>
-            row.createdAt !== undefined && (max === undefined || row.createdAt > max)
-              ? row.createdAt
-              : max,
-          undefined,
-        );
+        const keptSince = turnsBeganAt(rows, turnIds.slice(-keepRecent));
         await this.options.worker.contextOp('cleanupEphemeralArtifactsOnCompaction', {
           threadId,
-          ...(cutoffCreatedAt !== undefined ? { beforeCreatedAt: cutoffCreatedAt } : {}),
+          ...(keptSince !== undefined ? { beforeCreatedAt: keptSince } : {}),
         });
       } catch {
         // Best-effort cleanup so worker test doubles without artifact ops still pass compaction.

@@ -728,6 +728,28 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       const blocked = searchArtifact({ db, threadId, artifactId, query: 'secret_deadlock_marker' });
       expect(blocked.ok).toBe(false);
       expect(blocked.error).toBe('artifact_not_found');
+
+      // The same output in another turn is that turn's own; one of an unknown turn stays blocked.
+      const spillAgain = (turn?: string) =>
+        maybeSpillToolOutput({
+          db,
+          threadId,
+          ...(turn ? { turnId: turn } : {}),
+          toolName: 'terminal_exec',
+          rawText: makeLargeLines(300, { index: 100, text: 'secret_deadlock_marker' }),
+          exitCode: 1,
+        }).artifactId ?? '';
+      const find = (id: string) =>
+        searchArtifact({ db, threadId, artifactId: id, query: 'secret_deadlock_marker' }).ok;
+      expect(spillAgain(turnId)).toBe(artifactId);
+      const other = spillAgain('another-turn');
+      expect(other).not.toBe(artifactId);
+      expect(find(other)).toBe(true);
+      const unlinked = spillAgain();
+      expect([artifactId, other]).not.toContain(unlinked);
+      expect(find(unlinked)).toBe(false);
+      db.run('UPDATE context_exclusions SET restored_at = 3');
+      expect(find(unlinked)).toBe(true);
     } finally {
       db.close();
     }
