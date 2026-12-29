@@ -744,13 +744,6 @@ export class AcpAdapter implements AdapterContract {
         }
 
         const promptParts: string[] = [];
-        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
-        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
-        if (this.resumeFallbackPrefix) {
-          promptParts.push(this.resumeFallbackPrefix);
-          this.resumeFallbackPrefix = null;
-          this.handoffInjectedForSession = true;
-        }
         const canSkipPromptInstructions =
           this.systemPromptInjectedOnSession &&
           (this.options.systemPrompt === undefined ||
@@ -762,6 +755,13 @@ export class AcpAdapter implements AdapterContract {
           !this.sessionLoaded
         ) {
           promptParts.push(policy.instructions);
+        }
+        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
+        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
+        if (this.resumeFallbackPrefix) {
+          promptParts.push(this.resumeFallbackPrefix);
+          this.resumeFallbackPrefix = null;
+          this.handoffInjectedForSession = true;
         }
         if (policy.handoffPrefix && !this.handoffInjectedForSession) {
           if (!replacedByResumeFallback) promptParts.push(policy.handoffPrefix);

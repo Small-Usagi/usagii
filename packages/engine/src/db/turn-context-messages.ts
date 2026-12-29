@@ -90,10 +90,33 @@ export function readTurnContextMessages(
     }
     if (retainAssistant) {
       const reply = replyOf(row.turn_id);
-      if (reply.length > 0) {
+      const toolNotes =
+        index > cutoff
+          ? db
+              .query<{ payload_json: string }, [string, string]>(
+                "SELECT payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind IN ('tool.call', 'tool.update') ORDER BY seq ASC",
+              )
+              .all(threadId, row.turn_id)
+              .map((ev) => {
+                try {
+                  const p = JSON.parse(ev.payload_json) as { title?: string; summary?: string };
+                  return p.summary ? `${p.title ? `${p.title}: ` : ''}${p.summary}` : '';
+                } catch {
+                  return '';
+                }
+              })
+              .filter(Boolean)
+              .slice(-8)
+          : [];
+      const body =
+        prunedReply(row.turn_id) ??
+        [toolNotes.length > 0 ? `[Tools: ${toolNotes.join(' | ')}]` : '', reply]
+          .filter(Boolean)
+          .join('\n');
+      if (body.length > 0) {
         context.push({
           role: 'assistant',
-          content: prunedReply(row.turn_id) ?? reply,
+          content: body,
           ...(pins.has(`turn:${row.turn_id}:assistant`) ? { pinned: true } : {}),
         });
       }

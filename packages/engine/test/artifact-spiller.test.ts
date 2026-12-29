@@ -648,4 +648,35 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       db.close();
     }
   });
+
+  test('cleanupOnCompaction with beforeCreatedAt preserves artifacts from kept recent turns', () => {
+    const db = openMigratedMemoryDb();
+    try {
+      const nowMs = 2_000_000;
+      const store = createEphemeralArtifactStore(db, () => nowMs);
+      const oldArtifact = store.saveArtifact({
+        threadId: 'thread-cutoff',
+        toolName: 'terminal_exec',
+        fullText: 'old spilled output',
+        tokenCount: 4_000,
+        createdAt: 1_000_000,
+      });
+      const recentArtifact = store.saveArtifact({
+        threadId: 'thread-cutoff',
+        toolName: 'terminal_exec',
+        fullText: 'recent spilled output',
+        tokenCount: 4_000,
+        createdAt: 1_500_000,
+      });
+      const res = store.cleanupOnCompaction({
+        threadId: 'thread-cutoff',
+        beforeCreatedAt: 1_200_000,
+      });
+      expect(res.purgedThread).toBe(1);
+      expect(store.getArtifact({ artifactId: oldArtifact.artifactId })).toBeNull();
+      expect(store.getArtifact({ artifactId: recentArtifact.artifactId })).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
 });

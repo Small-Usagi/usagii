@@ -26,7 +26,12 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
-import { splitTranscript } from './compaction-text';
+import {
+  buildPrunedToolStub,
+  extractTurnId,
+  groupTurnIds,
+  splitTranscript,
+} from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
 import type { TokenCounter } from './tokenizer';
@@ -42,9 +47,6 @@ const AUTO_PREFERRED_MODELS = [
 
 export const DEFAULT_STAGE2_THRESHOLD_TOKENS = 45_000;
 export const DEFAULT_KEEP_RECENT_TURNS = 4;
-
-const PRUNABLE_TOOL_PREFIX_RE =
-  /\b(?:fs_read|rg_search|terminal_exec|read_file|grep|search|shell|bash|terminal)\b/i;
 
 /** Shortest gap between two live summary pushes while a utility model writes the summary. */
 export const LIVE_SUMMARY_INTERVAL_MS = 250;
@@ -158,35 +160,6 @@ export interface BackgroundCompactorOptions {
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
-}
-
-function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
-  const ordered = [...rows].sort((a, b) => {
-    const ai = BigInt(a.seq);
-    const bi = BigInt(b.seq);
-    return ai < bi ? -1 : ai > bi ? 1 : 0;
-  });
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const r of ordered) {
-    if (r.turnId && !seen.has(r.turnId)) {
-      seen.add(r.turnId);
-      ids.push(r.turnId);
-    }
-  }
-  return ids;
-}
-
-function extractTurnId(itemId: string): string | null {
-  const match = /^turn:([^:]+):/.exec(itemId);
-  return match?.[1] ?? null;
-}
-
-function buildPrunedToolStub(item: HandoffReplayItem): string {
-  const arrowIdx = item.text.indexOf(' -> ');
-  const header = (arrowIdx >= 0 ? item.text.slice(0, arrowIdx) : item.text).trim().slice(0, 160);
-  const tag = PRUNABLE_TOOL_PREFIX_RE.exec(header)?.[0]?.toLowerCase() ?? 'tool';
-  return `[pruned ${tag} event_id=${item.seq}: ${header} — recall via recall_thread_history(eventId=${item.seq})]`;
 }
 
 /**
@@ -401,10 +374,12 @@ export class BackgroundCompactor {
         { threadId },
       ),
     ]);
-    const contextTokens =
-      measurement?.contextTokens ??
-      this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
-    if (contextTokens < threshold) {
+    const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
+    const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
+    // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
+    // while uncompacted history itself is tiny.
+    const minUncompacted = Math.min(threshold, 4_000);
+    if (contextTokens < threshold || (latest !== null && uncompactedTokens < minUncompacted)) {
       return {
         compacted: false,
         stage: 'none',
@@ -602,7 +577,7 @@ export class BackgroundCompactor {
                 item.kind !== 'checklist' &&
                 !pins.some((p) => p.target === item.itemId),
             )
-            .map((item) => item.text)
+            .map((item) => `[${item.kind}/${item.role}] ${item.text}`)
             .join('\n');
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
@@ -640,6 +615,16 @@ export class BackgroundCompactor {
       }
 
       const summaryTokens = this.options.tokenCounter.countTokens(summaryMd);
+      if (!manual && summaryTokens >= Math.max(sourceTokens, threadContextTokens ?? 0)) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens,
+          sourceTokens,
+          reason: 'below_threshold',
+        };
+      }
       const checkpointId = `chk-${randomUUID()}`;
       await this.options.worker.contextOp('saveCompactionCheckpoint', {
         id: checkpointId,
@@ -654,8 +639,16 @@ export class BackgroundCompactor {
       });
 
       try {
+        const cutoffCreatedAt = targetRows.reduce<number | undefined>(
+          (max, row) =>
+            row.createdAt !== undefined && (max === undefined || row.createdAt > max)
+              ? row.createdAt
+              : max,
+          undefined,
+        );
         await this.options.worker.contextOp('cleanupEphemeralArtifactsOnCompaction', {
           threadId,
+          ...(cutoffCreatedAt !== undefined ? { beforeCreatedAt: cutoffCreatedAt } : {}),
         });
       } catch {
         // Best-effort cleanup so worker test doubles without artifact ops still pass compaction.

@@ -128,8 +128,10 @@ export function buildContextItems(input: {
       const byPart = (key: string) =>
         input.exclusions.find((e) => events.includes(e.eventId) && e.partKey === key);
       const own = byPart(partKey);
+      const parent = partKey !== '' ? byPart('') : undefined;
       // Pruning a whole message prunes its attachments too; the message counts their tokens.
-      const by = own ?? byPart('');
+      const superseded = parent?.state === 'active';
+      const by = superseded ? parent : (own ?? parent);
       items.push({
         eventId: by?.eventId ?? events[0] ?? '',
         partKey,
@@ -148,7 +150,7 @@ export function buildContextItems(input: {
               id: by.id,
               state: by.state,
               recallPolicy: by.recallPolicy,
-              tokensSaved: own ? by.tokenSavedEst : 0,
+              tokensSaved: own && !superseded ? by.tokenSavedEst : 0,
             }
           : null,
         seq: first.seq,
@@ -287,7 +289,10 @@ export class ContextItems {
       prunedTokens: pruned('active'),
       stagedTokens: pruned('staged'),
       appliedMode: this.appliedMode(threadId),
-      reseedTokens: Math.min(this.options.reseedTokens, sum(inContext) - pruned('active')),
+      reseedTokens: Math.max(
+        0,
+        Math.min(this.options.reseedTokens, sum(inContext) - pruned('active')),
+      ),
     };
   }
 

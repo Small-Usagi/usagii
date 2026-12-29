@@ -154,6 +154,7 @@ export interface ContextStore extends ContextExclusionStore {
   cleanupEphemeralArtifactsOnCompaction(input: {
     readonly threadId: string;
     readonly ttlMs?: number;
+    readonly beforeCreatedAt?: number;
   }): { readonly purgedThread: number; readonly purgedExpired: number };
 }
 
@@ -660,7 +661,6 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     purgeExpiredEphemeralArtifacts(input) {
       return createEphemeralArtifactStore(db, nowFn).purgeExpired(input);
     },
-
     cleanupEphemeralArtifactsOnCompaction(input) {
       return createEphemeralArtifactStore(db, nowFn).cleanupOnCompaction(input);
     },

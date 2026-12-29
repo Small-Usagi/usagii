@@ -44,7 +44,11 @@ export interface EphemeralArtifactStore {
     readonly ttlMs?: number;
     readonly optimize?: boolean;
   }): number;
-  cleanupOnCompaction(input: { readonly threadId: string; readonly ttlMs?: number }): {
+  cleanupOnCompaction(input: {
+    readonly threadId: string;
+    readonly ttlMs?: number;
+    readonly beforeCreatedAt?: number;
+  }): {
     readonly purgedThread: number;
     readonly purgedExpired: number;
   };
@@ -216,18 +220,25 @@ export function createEphemeralArtifactStore(
       return deleted.length;
     },
 
-    cleanupOnCompaction({ threadId, ttlMs }) {
+    cleanupOnCompaction({ threadId, ttlMs, beforeCreatedAt }) {
       if (!hasEphemeralArtifactsTable(db)) {
         return { purgedThread: 0, purgedExpired: 0 };
       }
       const cutoff = nowFn() - (ttlMs ?? EPHEMERAL_ARTIFACT_TTL_MS);
       const result = db
         .transaction(() => {
-          const threadDeleted = db
-            .query<{ artifact_id: string }, [string]>(
-              'DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1 RETURNING artifact_id',
-            )
-            .all(threadId);
+          const threadDeleted =
+            beforeCreatedAt !== undefined
+              ? db
+                  .query<{ artifact_id: string }, [string, number]>(
+                    'DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1 AND created_at <= ?2 RETURNING artifact_id',
+                  )
+                  .all(threadId, beforeCreatedAt)
+              : db
+                  .query<{ artifact_id: string }, [string]>(
+                    'DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1 RETURNING artifact_id',
+                  )
+                  .all(threadId);
           const expiredDeleted = db
             .query<{ artifact_id: string }, [number]>(
               'DELETE FROM ephemeral_tool_artifacts WHERE created_at < ?1 RETURNING artifact_id',

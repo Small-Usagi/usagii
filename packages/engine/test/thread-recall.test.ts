@@ -141,4 +141,36 @@ describe('the chat lookup', () => {
     const allow = { evaluateRules: () => ({ decision: 'allow', rule: null }) } as never;
     expect(bridgeToolAsksItself(`mcp__usagii-subagents__${TOOL}`, allow)).toBe(true);
   });
+
+  test('search_artifact is exposed and dispatched through the same recall bridge', async () => {
+    const calls: unknown[] = [];
+    const handler = createMcpSpawnBridgeHandler(
+      async () => ({ ok: true, status: 'completed', summary: '' }),
+      {
+        tools: ['search_artifact'],
+        textToolTransport: async (request) => {
+          calls.push(request);
+          return { ok: true, text: 'line 42: matched snippet' };
+        },
+      },
+    );
+    const ask = async (method: string, params?: object) =>
+      JSON.parse((await handler(JSON.stringify({ jsonrpc: '2.0', id: 2, method, params }))) ?? '')
+        .result;
+    const { tools } = await ask('tools/list');
+    expect(tools).toMatchObject([{ name: 'search_artifact', inputSchema: { type: 'object' } }]);
+    const call = {
+      name: 'search_artifact',
+      arguments: { artifactId: 'art-1', query: 'deadlock' },
+    };
+    expect(await ask('tools/call', call)).toMatchObject({
+      isError: false,
+      content: [{ text: 'line 42: matched snippet' }],
+    });
+    expect(calls).toEqual([
+      { tool: 'search_artifact', arguments: { artifactId: 'art-1', query: 'deadlock' } },
+    ]);
+    const allow = { evaluateRules: () => ({ decision: 'allow', rule: null }) } as never;
+    expect(bridgeToolAsksItself('mcp__usagii-subagents__search_artifact', allow)).toBe(true);
+  });
 });

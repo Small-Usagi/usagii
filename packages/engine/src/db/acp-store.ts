@@ -278,6 +278,9 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
 
     saveHandoffPacket(input) {
       const createdAt = now();
+      db.run('DELETE FROM handoff_packet WHERE thread_id = ?1 AND consumed_turn_id IS NULL', [
+        input.threadId,
+      ]);
       db.run(
         `INSERT OR REPLACE INTO handoff_packet (
            packet_id, thread_id, source_route, source_harness_id, target_route, target_harness_id,
