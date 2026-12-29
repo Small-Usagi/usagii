@@ -37,7 +37,7 @@ interface FileVersion {
 }
 
 /**
- * @primitive GitHistoryPane (feature view)
+ * The History & Blame pane (feature view).
  * @invariants
  * - History and Blame share one file filter and live in `session.history`, which outlives the pane:
  *   reopening it shows the last state without a request.
