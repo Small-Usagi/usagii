@@ -157,7 +157,9 @@ async function bootstrap(): Promise<() => void> {
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
             inTauri
               ? createTauriFileDrags((event, handler) =>
-                  listen<unknown>(event, (e) => handler(e.payload)),
+                  listen<unknown>(event, (e) => handler(e.payload), {
+                    target: { kind: 'WebviewWindow', label: 'main' },
+                  }),
                 )
               : undefined,
           )}

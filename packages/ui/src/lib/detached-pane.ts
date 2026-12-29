@@ -63,7 +63,11 @@ export function createTauriDetachedWindowPort(deps: TauriDetachedWindowDeps): De
       nextNumber += 1;
       // The Rust side names the window after the number in this address and refuses anything else.
       const opened = deps.openWindow(`about:blank#usagii-detached-pane-${nextNumber}`);
-      return opened ? { label: `${DETACHED_WINDOW_PREFIX}${nextNumber}`, window: opened } : null;
+      if (!opened) return null;
+      const label = `${DETACHED_WINDOW_PREFIX}${nextNumber}`;
+      // Native events name a window by its label; `separateWindowNamed` finds it again.
+      opened.name = label;
+      return { label, window: opened };
     },
     focus: (label) =>
       run(label, async (win) => {

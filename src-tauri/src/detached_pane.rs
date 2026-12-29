@@ -5,18 +5,23 @@
 //!
 //! Invariants:
 //! - Only the exact address the main page uses becomes a detached window; the page picks the number, so it knows
-//!   the label without asking. Any other new-window request keeps WebView2's own behaviour.
+//!   the label without asking. Every other new-window request is refused, as it is for a window without a handler.
 //! - Closing a detached window never destroys it directly: `main` hears `pane:window-close-requested`, takes the
 //!   tabs back, then calls `pane_detach_close`.
 //! - A detached window never outlives the main window or the page that draws it.
 
 use tauri::webview::{Color, NewWindowFeatures, NewWindowResponse};
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri::{
+    AppHandle, DragDropEvent, Emitter, Manager, PhysicalPosition, Url, WebviewUrl,
+    WebviewWindowBuilder, Wry,
+};
 
 pub const DETACHED_WINDOW_PREFIX: &str = "detached-pane-";
 /// Fragment of the `about:blank` address the main page opens; the window number follows.
 const DETACHED_FRAGMENT_PREFIX: &str = "usagii-detached-pane-";
 pub const CLOSE_REQUESTED_EVENT: &str = "pane:window-close-requested";
+/// A file drag over a detached window, for the main page that draws it.
+pub const FILE_DRAG_EVENT: &str = "pane:file-drag";
 pub const MAIN_WINDOW_LABEL: &str = "main";
 
 pub fn is_detached_window_label(label: &str) -> bool {
@@ -40,7 +45,7 @@ pub fn handle_new_window(
     features: NewWindowFeatures,
 ) -> NewWindowResponse<Wry> {
     let Some(label) = label_from_url(url) else {
-        return NewWindowResponse::Allow;
+        return NewWindowResponse::Deny;
     };
     // Hidden until the main page has styled it, so it never flashes an empty page.
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.clone()))
@@ -52,6 +57,9 @@ pub fn handle_new_window(
         .resizable(true)
         .visible(false)
         .background_color(Color(0x11, 0x10, 0x0e, 0xff))
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
         .build();
     match built {
         Ok(window) => NewWindowResponse::Create { window },
@@ -59,6 +67,28 @@ pub fn handle_new_window(
             eprintln!("usagii: could not open a separate pane window: {err}");
             NewWindowResponse::Deny
         }
+    }
+}
+
+/// Passes a file drag over a detached window on to the main page, whose views are the ones drawn there.
+pub fn forward_file_drag(webview: &tauri::Webview, event: &DragDropEvent) {
+    if let Some(payload) = file_drag_payload(webview.label(), event) {
+        let _ = webview.emit_to(MAIN_WINDOW_LABEL, FILE_DRAG_EVENT, payload);
+    }
+}
+
+fn file_drag_payload(label: &str, event: &DragDropEvent) -> Option<serde_json::Value> {
+    let at =
+        |position: &PhysicalPosition<f64>| serde_json::json!({ "x": position.x, "y": position.y });
+    match event {
+        DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => {
+            Some(serde_json::json!({ "window": label, "kind": "over", "position": at(position) }))
+        }
+        DragDropEvent::Drop { paths, position } => Some(serde_json::json!({
+            "window": label, "kind": "drop", "position": at(position), "paths": paths,
+        })),
+        DragDropEvent::Leave => Some(serde_json::json!({ "window": label, "kind": "leave" })),
+        _ => None,
     }
 }
 
@@ -150,6 +180,21 @@ mod tests {
         ] {
             assert_eq!(label(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_file_drag_says_which_window_it_is_over() {
+        let position = PhysicalPosition::new(12.0, 34.0);
+        let over = file_drag_payload("detached-pane-2", &DragDropEvent::Over { position });
+        assert_eq!(
+            over,
+            Some(serde_json::json!({
+                "window": "detached-pane-2", "kind": "over", "position": { "x": 12.0, "y": 34.0 },
+            }))
+        );
+        let paths = vec![std::path::PathBuf::from("C:/a.txt")];
+        let drop = file_drag_payload("detached-pane-2", &DragDropEvent::Drop { paths, position });
+        assert_eq!(drop.expect("payload")["paths"][0], "C:/a.txt");
     }
 
     #[test]

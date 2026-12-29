@@ -221,13 +221,20 @@ pub fn run() {
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {
-            if webview.label() != "main" {
+            let detached = detached_pane::is_detached_window_label(webview.label());
+            let tauri::WebviewEvent::DragDrop(drag) = event else {
+                return;
+            };
+            if !detached && webview.label() != "main" {
                 return;
             }
-            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+            if let tauri::DragDropEvent::Drop { paths, .. } = drag {
                 if let Some(picks) = webview.try_state::<attachment_picker::AttachmentPickState>() {
                     picks.record_drop(paths);
                 }
+            }
+            if detached {
+                detached_pane::forward_file_drag(webview, drag);
             }
         })
         .on_window_event(move |window, event| {

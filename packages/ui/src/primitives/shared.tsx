@@ -298,7 +298,7 @@ export function clampFloatingPopover(panelEl: HTMLElement | null | undefined): v
 
     let ancestor: HTMLElement | null = panelEl.parentElement;
     while (ancestor && ancestor !== ancestor.ownerDocument.body) {
-      const style = window.getComputedStyle(ancestor);
+      const style = ownerWindowOf(ancestor).getComputedStyle(ancestor);
       const clipsX =
         style.overflowX === 'hidden' ||
         style.overflowX === 'clip' ||

@@ -1,6 +1,15 @@
 import { ownerWindowOf } from '../../lib/own-window';
 import { VIEWPORT_FROZEN_ATTR } from '../motion/viewport-freeze';
 
+/**
+ * Makes another window's empty document look and behave like the page's own.
+ *
+ * @primitive document-mirror (`linkDomClasses`, `mirrorDocument`, `restoreShadowStyles`)
+ * @invariants
+ * - Only reads the page's document; every change goes to the other one or to the moved element.
+ * - `mirrorDocument` keeps following the page until `stop`.
+ * @consumers `DetachedWindowHost.tsx`, `PierreFileView`
+ */
 const STYLE_LOAD_TIMEOUT_MS = 2000;
 
 /**

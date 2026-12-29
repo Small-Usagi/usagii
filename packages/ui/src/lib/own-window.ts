@@ -2,7 +2,7 @@
  * Which window an element lives in. The app's one page also draws the panes moved to separate windows, so code that
  * measures a viewport, listens for outside clicks or reads focus must ask the element, not the global `window`.
  *
- * @primitive own-window (`ownerDocumentOf`, `ownerWindowOf`, `activeClipboard`, `copyText`)
+ * @primitive own-window (`ownerDocumentOf`, `ownerWindowOf`, `separateWindowNamed`, `activeClipboard`, `copyText`)
  * @invariants
  * - Without an element, or in the main window, the answers are the page's own `document` and `window`.
  * - Only the focused window may write the clipboard, so `activeClipboard` picks that one.
@@ -26,6 +26,11 @@ export function trackSeparateWindow(target: Window): () => void {
   return () => {
     separateWindows.delete(target);
   };
+}
+
+/** The open separate window with this `name` (its Tauri label), if there is one. */
+export function separateWindowNamed(name: string): Window | undefined {
+  return [...separateWindows].find((target) => target.name === name && !target.closed);
 }
 
 /** The clipboard of the window the user is in, or `undefined` where there is none. */
