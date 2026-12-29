@@ -164,6 +164,7 @@ function canonicalReadPath(filePath: string, worktreeRoot: string | undefined): 
  *   commit after it. `bindContext` also invalidates when the agent session changed or did not resume.
  * - A baseline means "the model received this text". `stageRead` records nothing until `commit()`;
  *   callers commit only after delivery. `read` stages and commits in one step.
+ * - `onContextItemPruned` drops only the baselines of the files a pruned item held.
  * - Coverage: an unchanged `full` baseline satisfies a full read and any range. A ranged baseline
  *   satisfies only the identical range, never a full read or another range.
  * - Files are masked (`maskFileText`) before slicing, hashing, diffing or storing.
@@ -270,6 +271,19 @@ export class SessionReadHashTracker {
       this.threads.delete(threadId);
     } else {
       this.threads.set(threadId, this.newThread(state.stats));
+    }
+  }
+
+  /**
+   * The user pruned `eventId` from the conversation: files whose text it held (absolute
+   * `affectedPaths`) are no longer in context, so their next read is delivered in full again.
+   */
+  onContextItemPruned(threadId: string, _eventId: string, affectedPaths: readonly string[]): void {
+    const state = this.threads.get(threadId);
+    if (!state) return;
+    const gone = new Set(affectedPaths.map((path) => canonicalReadPath(path, undefined)));
+    for (const [key, entry] of [...state.entries]) {
+      if (gone.has(key.slice(0, key.indexOf('\0')))) this.drop(state, entry);
     }
   }
 

@@ -138,6 +138,18 @@ describe('capture', () => {
     expect(text(repo, 'deep/er/3')).toBe('x');
   });
 
+  test('an edit of the same length, made in the second Git wrote its index, is captured', async () => {
+    const repo = repoWith({ 'a.txt': 'a0\n' });
+    await Bun.sleep(1_005 - (Date.now() % 1_000));
+    writeFileSync(join(repo, 'a.txt'), 'a1\n');
+    git(repo, 'add', 'a.txt');
+    writeFileSync(join(repo, 'a.txt'), 'a2\n');
+    await Bun.sleep(1_005 - (Date.now() % 1_000));
+    const { manager } = checkpoints();
+    const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    expect(git(repo, 'show', `${cp?.treeOid}:a.txt`)).toBe('a2\n');
+  });
+
   test('a path that is not a plain id gets no ref', () => {
     for (const id of ['', '../heads/main', 'a b', 'a/b', 'x'.repeat(129), '-é']) {
       expect(checkpointChainRef(id)).toBeNull();
@@ -223,7 +235,7 @@ describe('rewind', () => {
         env: { ...process.env, GIT_CONFIG_GLOBAL: join(home, 'config'), ...options.env },
         ...(options.stdin === undefined ? {} : { stdin: Buffer.from(options.stdin) }),
       });
-      return { exitCode: res.exitCode, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
+      return { exitCode: res.exitCode ?? -1, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
     };
     const { store, manager } = checkpoints({ execGit: withUserConfig });
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
@@ -408,7 +420,7 @@ describe('deleting a thread', () => {
         env: { ...process.env, ...options?.env },
         ...(options?.stdin === undefined ? {} : { stdin: Buffer.from(options.stdin) }),
       });
-      return { exitCode: res.exitCode, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
+      return { exitCode: res.exitCode ?? -1, stdout: `${res.stdout}`, stderr: `${res.stderr}` };
     };
     const { db, store, manager } = checkpoints({ execGit: flaky });
     db.run(

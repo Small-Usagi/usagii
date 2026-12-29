@@ -13,9 +13,10 @@ import { join } from 'node:path';
 import { WorktreeBroker } from '../src/acp/worktree-broker';
 import { createOpenRouterAdapter } from '../src/adapters/openrouter/adapter';
 import {
+  type CheckpointFolders,
   pathPresentOrUnknown,
-  TurnCheckpointStore,
-} from '../src/checkpoints/turn-checkpoint-store';
+} from '../src/checkpoints/checkpoint-folders';
+import { TurnCheckpointStore } from '../src/checkpoints/turn-checkpoint-store';
 import { createTempDirTracker, settle } from './helpers';
 
 const THREAD = 'thread-1';
@@ -794,7 +795,8 @@ describe('an open rewind attempt that cannot be checked', () => {
 
   test('a check that throws outright counts as open', () => {
     const store = new TurnCheckpointStore();
-    (store as unknown as { rewindAttemptPath: () => string }).rewindAttemptPath = () => {
+    const { folders } = store as unknown as { folders: CheckpointFolders };
+    folders.attempt = () => {
       throw new Error('unreadable');
     };
     expect(store.hasOpenRewindAttempt(makeRoot('usagii-ckpt-pending-'), THREAD)).toBe(true);

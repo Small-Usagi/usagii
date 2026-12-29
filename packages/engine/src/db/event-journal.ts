@@ -9,6 +9,7 @@ import {
 import { DbError } from './errors';
 import { detectAutoPin, estimateEventTokens, hasEventMetadataColumns } from './event-metadata';
 import { projectTextRangeByteEnd } from './turn-byte-end';
+import { visibleTurnSql } from './visible-turns';
 
 export interface JournalAppendResult {
   firstSeq: string;
@@ -237,7 +238,13 @@ export class SqliteEventJournal {
     }
   }
 
-  readPage(threadId: string, afterSeq: string | null, limit: number): JournalRow[] {
+  /** `visibleOnly` leaves out turns a conversation rewind hides. */
+  readPage(
+    threadId: string,
+    afterSeq: string | null,
+    limit: number,
+    visibleOnly = false,
+  ): JournalRow[] {
     const cursor = afterSeq === null ? '0' : afterSeq;
     if (
       typeof threadId !== 'string' ||
@@ -254,6 +261,7 @@ export class SqliteEventJournal {
     }
 
     try {
+      const visible = visibleOnly ? visibleTurnSql(this.db, 'turn_id') : '1 = 1';
       const hasMeta = hasEventMetadataColumns(this.db);
       const sql = hasMeta
         ? `SELECT CAST(seq AS TEXT) AS seq, event_id AS eventId, thread_id AS threadId,
@@ -263,7 +271,7 @@ export class SqliteEventJournal {
              created_at AS createdAt, token_count AS tokenCount, is_estimated AS isEstimated,
              is_pinned AS isPinned, pin_kind AS pinKind
            FROM event_log
-           WHERE thread_id = ?1 AND seq > CAST(?2 AS INTEGER)
+           WHERE thread_id = ?1 AND seq > CAST(?2 AS INTEGER) AND ${visible}
            ORDER BY event_log.seq
            LIMIT ?3`
         : `SELECT CAST(seq AS TEXT) AS seq, event_id AS eventId, thread_id AS threadId,
@@ -272,7 +280,7 @@ export class SqliteEventJournal {
              preset_version AS presetVersion, idempotency_key AS idempotencyKey,
              created_at AS createdAt
            FROM event_log
-           WHERE thread_id = ?1 AND seq > CAST(?2 AS INTEGER)
+           WHERE thread_id = ?1 AND seq > CAST(?2 AS INTEGER) AND ${visible}
            ORDER BY event_log.seq
            LIMIT ?3`;
       return this.db

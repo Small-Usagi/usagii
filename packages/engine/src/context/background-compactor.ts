@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   type ChecklistItem,
   COMPACTION_LIVE_SUMMARY_MAX_CHARS,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type CompactionModelSetting,
   type ContextPin,
   type ContextSettings,
@@ -27,6 +26,7 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import { splitTranscript } from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
 import type { TokenCounter } from './tokenizer';
@@ -84,20 +84,6 @@ const HARNESS_PART_CHARS = 200_000;
 const pickedLabel = (choice: Extract<CompactionModelSetting, object>): string =>
   `${choice.harnessId ?? choice.providerId}:${choice.modelId === 'default' ? (choice.harnessId ?? choice.providerId) : choice.modelId}`;
 
-/** Splits at line ends where it can, so every part is at most `max` characters. */
-export function splitTranscript(text: string, max: number): string[] {
-  const parts: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    const line = rest.lastIndexOf('\n', max);
-    const at = line > max / 2 ? line + 1 : max;
-    parts.push(rest.slice(0, at));
-    rest = rest.slice(at);
-  }
-  if (rest.trim().length > 0 || parts.length === 0) parts.push(rest);
-  return parts;
-}
-
 /** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
 export interface CompactionDetails {
   readonly summaryMd: string;
@@ -144,6 +130,8 @@ export interface BackgroundCompactorOptions {
     threadId: string,
     rows: readonly HandoffSourceRow[],
   ) => Promise<readonly TaskProgressRunSnapshot[]>;
+  /** Makes items staged for pruning active; returns how many. Called right before a compaction. */
+  readonly activateStagedExclusions?: (threadId: string) => Promise<number>;
   readonly onCompactionCut?: (threadId: string) => void;
   readonly onCompacted?: (
     threadId: string,
@@ -170,17 +158,6 @@ export interface BackgroundCompactorOptions {
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
-}
-
-/** Cuts a compaction summary to the wire cap on a whole line where it can. */
-export function capCompactionSummary(text: string): { text: string; truncated: boolean } {
-  if (text.length <= COMPACTION_SUMMARY_MAX_CHARS) return { text, truncated: false };
-  const head = text.slice(0, COMPACTION_SUMMARY_MAX_CHARS);
-  const lastBreak = head.lastIndexOf('\n');
-  const cut = lastBreak > COMPACTION_SUMMARY_MAX_CHARS * 0.8 ? head.slice(0, lastBreak) : head;
-  // Never end on a lone high surrogate.
-  const safe = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-  return { text: safe, truncated: true };
 }
 
 function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
@@ -479,7 +456,7 @@ export class BackgroundCompactor {
   private async runCompaction(
     threadId: string,
     settings: ContextSettings,
-    rows: readonly HandoffSourceRow[],
+    readRows: readonly HandoffSourceRow[],
     latest: CompactionCheckpointRecord | null,
     useUtilityModel: boolean,
     forceUtilityIfConfigured = false,
@@ -501,6 +478,7 @@ export class BackgroundCompactor {
     let announced = false;
     let settled: 'done' | 'failed' = 'failed';
     try {
+      let rows = readRows;
       const turnIds = groupTurnIds(rows);
       const keepRecent = DEFAULT_KEEP_RECENT_TURNS;
       if (turnIds.length <= keepRecent) {
@@ -527,6 +505,10 @@ export class BackgroundCompactor {
 
       announced = true;
       this.notifyState(threadId, 'running', manual);
+      // The summary starts a new cache anyway, and must not hold what waits to be pruned.
+      if (await this.options.activateStagedExclusions?.(threadId)) {
+        rows = await this.options.readThreadRows(threadId);
+      }
 
       const checkpointIdx = latest?.upToTurnId ? turnIds.indexOf(latest.upToTurnId) : -1;
       const targetTurnIds = new Set(turnIds.slice(checkpointIdx + 1, turnIds.length - keepRecent));

@@ -23,7 +23,7 @@ import type { OpenRouterFetchResponse } from '../src/adapters/openrouter/adapter
 import { NoopTxcriptCodec } from '../src/adapters/txcript-codec';
 import { DiskBlobStore } from '../src/blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../src/cache/local-cache';
-import { splitTranscript } from '../src/context/background-compactor';
+import { splitTranscript } from '../src/context/compaction-text';
 import { gateMcpServersForTurn } from '../src/context/mcp-gate';
 import { ContextService } from '../src/context/service';
 import { SqliteWorkerClient } from '../src/db/worker-client';

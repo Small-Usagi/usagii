@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { DbError } from './errors';
+import { visibleTurnSql } from './visible-turns';
 
 /** `code` restores files; `both` also hides the conversation from the target turn on. */
 export type StoredRewindScope = 'code' | 'both';
@@ -60,6 +61,8 @@ export interface RewindStore {
     readonly worktreeRoot: string;
     readonly gitRef: string | null;
   }[];
+  /** The turns of `threadId` still in the conversation from `turnId` on, oldest first. */
+  listTurnsFrom(input: { readonly threadId: string; readonly turnId: string }): string[];
   /** Threads marked deleted that still have checkpoints (an earlier clean-up could not finish). */
   listDeletedThreadsWithCheckpoints(): string[];
 }
@@ -73,6 +76,7 @@ export const REWIND_METHODS = [
   'getUnfinishedUndo',
   'pruneUndoCheckpoints',
   'listThreadSnapshots',
+  'listTurnsFrom',
   'listDeletedThreadsWithCheckpoints',
 ] as const satisfies readonly (keyof RewindStore)[];
 
@@ -253,6 +257,17 @@ ORDER BY created_at DESC, rowid DESC LIMIT 1`,
           worktreeRoot: r.worktree_root,
           gitRef: r.git_ref,
         }));
+    },
+    listTurnsFrom({ threadId, turnId }) {
+      if (!hasTable('turn')) return [];
+      return db
+        .query<{ turn_id: string }, [string, string]>(
+          `SELECT turn_id FROM turn WHERE thread_id = ?1 AND ${visibleTurnSql(db, 'turn_id')}
+  AND ordinal >= (SELECT ordinal FROM turn WHERE thread_id = ?1 AND turn_id = ?2)
+ORDER BY ordinal`,
+        )
+        .all(threadId, turnId)
+        .map((r) => r.turn_id);
     },
     listDeletedThreadsWithCheckpoints() {
       if (!hasTable('thread')) return [];

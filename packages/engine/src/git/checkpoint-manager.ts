@@ -4,6 +4,7 @@ import {
   lstatSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -211,38 +212,21 @@ function toPosixRel(p: string): string {
 /**
  * @primitive CheckpointManager
  * @invariants
- * - At most one shadow checkpoint per `(threadId, turnId)`, taken lazily by `ensureCheckpoint`
- *   at the first file-mutating tool of a turn (brokered `fs/write_text_file`, a mutating
- *   `terminal/create`, or a native harness edit/execute permission request). Read-only turns
- *   never reach it, so they cost nothing.
- * - Git roots: `git stash create` (index + tracked edits, never added to `git stash list`), else
- *   `HEAD`, pinned with `update-ref refs/usagii-checkpoints/<threadId>/<turnId>` so it survives
- *   `gc`; no commit is made on any branch and the user's index, HEAD, stash and branches are never
- *   written. Untracked, non-ignored files are captured as blobs (`source = 'untracked'`) within
- *   `CHECKPOINT_UNTRACKED_MAX_FILES` / `_BYTES`; past a cap the capture is marked incomplete and a
- *   rewind then never deletes untracked files. A complete capture also records the paths that exist
- *   but are ignored (v33 listing, ignored dirs collapsed, `CHECKPOINT_IGNORED_MAX_ENTRIES`); without
- *   that listing it counts as incomplete. Capture-time presence is decided from this evidence
- *   (shadow tree, untracked blobs, ignored listing), never from current ignore rules alone.
- * - Non-Git roots (or an unborn `HEAD`): `kind = 'blobs'`, first-touch pre-edit file blobs only
- *   (`capturePreEdit`); terminal side effects there cannot be undone.
- * - `rewindToTurn` restores through a temporary `GIT_INDEX_FILE` (`read-tree HEAD` → `add -A|-u`
- *   → drop capture-time untracked paths → drop removals the capture cannot prove absent →
- *   `read-tree <checkpoint>` into the temporary index → remove only planned removals →
- *   `checkout-index --force` only planned restores), so only planned paths are rewritten, the real
- *   index is untouched, unrelated external edits during `beforeCheckout` survive, and a file that
- *   existed ignored at capture is never deleted; then capture-time
- *   untracked blobs and first-touch blobs are restored — with a complete untracked capture, a path
- *   absent from the target tree is replayed only when the target's own first-touch blob holds it or
- *   it is ignored (`git check-ignore --no-index`, judged after the tree restore, i.e. by the
- *   target's ignore files; fail closed), since a non-ignored path missing from both the tree and the
- *   untracked set was known absent; a first-touch blob (the target's or a later turn's) of a path
- *   the target's capture proves absent is applied as a removal (the file was created after the
- *   target was captured), also when the path is ignored; symbol rewind refuses such a blob as
- *   pre-turn source. A rejected untracked or ignored listing after the ref is pinned only marks the
- *   capture incomplete. Every path is re-contained under the root
- *   (`resolveExactContainedPath`: POSIX roots split on `/` only, missing components taken with the
- *   host `basename`; a `\` in a Git path under a Windows/WSL-UNC root is `unrepresentable_path`).
+ * - At most one `pre_turn` checkpoint per `(threadId, turnId)`. The chat takes it before the turn
+ *   starts; `ensureCheckpoint` returns that one, or takes it at the first file-mutating tool.
+ * - Git roots: `captureWorktreeTree` on an isolated index puts tracked and untracked files in one
+ *   tree. Its commit has the thread's previous snapshot as parent and hangs on the thread's one ref
+ *   ({@link checkpointChainRef}). The user's index, HEAD, stash and branches are never written.
+ *   What was left out (limits, links, nested repositories) and what was ignored is recorded.
+ * - Non-Git roots: `kind = 'blobs'`, first-touch pre-edit file blobs only (`capturePreEdit`);
+ *   terminal side effects there cannot be undone.
+ * - `rewindToTurn` takes a `pre_rewind_undo` snapshot, writes the difference between the files now
+ *   and the target tree (`planRestore`), then the first-touch blobs of paths the tree does not hold.
+ *   A file is deleted only when the target proves it was absent; every path is contained again right
+ *   before it is touched. Snapshots of versions before v47 are restored from their stash commit and
+ *   untracked blobs.
+ * - Only the newest rewind of a thread can be undone (`undoRewind`), until `endUndoWindow`.
+ * - Snapshots and restores of one worktree run one after another (`KeyedMutex`).
  * - Partial rewinds persist progress write-ahead (v31/v32 `CheckpointStore` rewind attempt rows):
  *   the tree step and each path are recorded pending before the filesystem is touched and done
  *   after, so a retry — even after a restart — never replays a completed step, and never replays
@@ -260,9 +244,8 @@ function toPosixRel(p: string): string {
  *   no mutation was released against it (`capturePreEdit*` without `release: false`,
  *   `ensureCheckpoint({ release: true })` or `markReleased`) and no capture is in flight; anything
  *   else keeps it.
- * - The tree restore never deletes the legacy `TurnCheckpointStore` directories
- *   (`**\/.usagii/checkpoints/**`, `**\/.uraura/checkpoints/**` are excluded from the temporary
- *   index), so a mixed rewind can still read legacy snapshots afterwards.
+ * - A rewind never deletes the legacy `TurnCheckpointStore` directories (`**\/.usagii/checkpoints/**`,
+ *   `**\/.uraura/checkpoints/**`), so a mixed rewind can still read legacy snapshots afterwards.
  * - Same-worktree checks (downstream set) compare `canonicalWorktreeKey`s; `coversPath` tells a
  *   caller whether a Git snapshot alone restores a path (legacy/shadow merging).
  * - `rewindSymbol` splices exactly one tree-sitter node (function / class / method / component
@@ -272,8 +255,7 @@ function toPosixRel(p: string): string {
  *   kind family) or a span without exact offsets refuses and writes nothing.
  * - Captures before a brokered write / native permission are provisional (`release: false`) until
  *   the caller commits the mutation (`markReleased`); `gitTopLevel` reports a path's checkout.
- * - Every git call is argv-only through `GitExecFn` (`git.exe` or `wsl.exe -d <distro> --exec`);
- *   WSL env (`GIT_INDEX_FILE`) is passed with `env K=V` inside the distro.
+ * - Every git call is argv-only through `GitExecFn` (`git.exe` or `wsl.exe -d <distro> --exec`).
  * @consumers `DurableChatService` (pre-mutation hooks, `turn.rewind`, `checkpoint.list`),
  *   Subagent `isolated-worktree` runs, Multi-Run + Fusion, Chat-Linked Git Blame,
  *   `packages/engine/test/checkpoints-worktrees.test.ts`,
@@ -886,10 +868,18 @@ export class CheckpointManager {
     readonly worktreeRoot: string;
     readonly paths: readonly string[];
   }): Promise<string | null> {
-    const key = canonicalWorktreeKey(input.worktreeRoot);
-    return this.worktreeLock.run(key, async () => {
-      const target = { ...input, kind: 'blobs' as const };
-      const undo = await this.captureUndo(target, input.targetTurnId, input.paths);
+    // A snapshot is of the whole checkout, while these paths belong to a folder that may lie in it.
+    const top = await this.gitTopLevel(input.worktreeRoot);
+    let { worktreeRoot, paths } = input;
+    if (top && !sameWorktreeRoot(top, worktreeRoot)) {
+      const inside = relative(realpathSync(top), realpathSync(worktreeRoot)).replaceAll(sep, '/');
+      if (inside === '' || inside.startsWith('..')) return null;
+      worktreeRoot = top;
+      paths = paths.map((path) => `${inside}/${path}`);
+    }
+    return this.worktreeLock.run(canonicalWorktreeKey(worktreeRoot), async () => {
+      const target = { threadId: input.threadId, worktreeRoot, kind: 'blobs' as const };
+      const undo = await this.captureUndo(target, input.targetTurnId, paths);
       return undo?.record.checkpointId ?? null;
     });
   }
@@ -897,6 +887,11 @@ export class CheckpointManager {
   /** Deletes the undo snapshot of a rewind that wrote nothing. */
   async discardUndo(checkpointId: string): Promise<void> {
     await this.store.deleteCheckpoint({ checkpointId });
+  }
+
+  /** The turns a conversation rewind to `turnId` takes back, oldest first; empty when unknown. */
+  listTurnsFrom(threadId: string, turnId: string): Promise<string[]> {
+    return this.store.listTurnsFrom({ threadId, turnId });
   }
 
   /** The newest rewind of `threadId` that can still be undone, or `null`. */

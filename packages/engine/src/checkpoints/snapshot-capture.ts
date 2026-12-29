@@ -295,7 +295,7 @@ async function listIgnored(git: HardenedGit): Promise<string[] | null> {
  * - Files behind a filter driver are stored as the bytes on disk, never as the filter's output.
  *   Submodules, nested repositories and links that leave the worktree are never stored.
  * @consumers `CheckpointManager`, `packages/engine/test/snapshot-capture.test.ts`,
- *   `packages/engine/test/snapshot-security.test.ts`
+ *   `packages/engine/test/snapshot-security.integration.test.ts`
  */
 export async function captureWorktreeTree(
   git: HardenedGit,

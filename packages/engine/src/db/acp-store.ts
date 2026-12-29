@@ -90,6 +90,8 @@ export interface AcpStore {
   ): StoredHandoffPacket;
   getLatestPendingHandoff(input: { readonly threadId: string }): StoredHandoffPacket | null;
   markHandoffConsumed(input: { readonly packetId: string; readonly turnId: string }): void;
+  /** Drops replays no turn has used yet: the conversation they were made from has changed. */
+  discardPendingHandoffs(input: { readonly threadId: string }): void;
   upsertCustomHarness(input: CustomAcpHarness): CustomAcpHarness;
   removeCustomHarness(harnessId: string): void;
   listCustomHarnesses(): CustomAcpHarness[];
@@ -348,6 +350,12 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
       db.run('UPDATE handoff_packet SET consumed_turn_id = ?2 WHERE packet_id = ?1', [
         input.packetId,
         input.turnId,
+      ]);
+    },
+
+    discardPendingHandoffs({ threadId }) {
+      db.run('DELETE FROM handoff_packet WHERE thread_id = ?1 AND consumed_turn_id IS NULL', [
+        threadId,
       ]);
     },
 

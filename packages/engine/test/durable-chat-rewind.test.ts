@@ -1460,12 +1460,12 @@ describe('DurableChatService mixed shadow + legacy rewinds & durability', () => 
     let failMark = true;
     const flaky: AsyncCheckpointStore = {
       ...base,
-      markRewound: async (input) => {
+      recordRewind: async (input) => {
         if (failMark) {
           failMark = false;
           throw new Error('disk full');
         }
-        return base.markRewound(input);
+        return base.recordRewind(input);
       },
     };
     const manager = managerOverAsync(flaky);

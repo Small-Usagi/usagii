@@ -165,7 +165,7 @@ function obstacle(root: string, change: TreeChange, deletes: ReadonlySet<string>
  *   beside their target and renamed over it, with the executable bit of the snapshot. In WSL,
  *   where that bit cannot be set through the share, Git writes the planned files itself.
  * - `planRestore` changes nothing; a returned `conflict` means nothing may be applied.
- * @consumers `CheckpointManager`, `packages/engine/test/snapshot-restore.test.ts`
+ * @consumers `CheckpointManager`, `packages/engine/test/snapshot-restore.integration.test.ts`
  */
 export async function planRestore(
   git: HardenedGit,

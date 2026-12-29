@@ -18,12 +18,9 @@ export type {
   AsyncCheckpointStore,
   CheckpointBlobInput,
   CheckpointBlobRecord,
-  CheckpointBlobSource,
-  CheckpointPurpose,
   CheckpointRecord,
   CheckpointRefIntent,
   CheckpointStore,
-  InsertCheckpointInput,
   OpenRewindAttempt,
   RewindProgressRecord,
 } from './checkpoint-types';

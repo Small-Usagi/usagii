@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type GitContext, gitArgv, joinGitPath, normalizeGitPath } from '../git/git-context';
@@ -59,7 +59,11 @@ export interface HardenedGit {
   must(args: readonly string[], options?: HardenedGitRunOptions): Promise<GitExecResult>;
   /** Path of a file in the private temporary directory: as Git sees it and as this process does. */
   tempPath(name: string): { readonly git: string; readonly fs: string };
-  /** Copies the repository's real index (read only) over the isolated one; `false` when absent. */
+  /**
+   * Copies the repository's real index (read only) over the isolated one; `false` when absent. The
+   * copy keeps the original's time: Git re-reads files changed in the second their index was written,
+   * and a newer copy would make it trust their old state.
+   */
   seedFromRealIndex(): Promise<boolean>;
 }
 
@@ -150,8 +154,8 @@ async function allocateTempDir(
  *   filtered environment, time and output limits). In WSL the index lives in the distro's `/tmp`
  *   and no Windows path is passed.
  * - The temporary directory (mode `0700`) is removed when `fn` settles.
- * @consumers `CheckpointManager` (capture, restore, refs), `HandoffCompiler`,
- *   `packages/engine/test/snapshot-security.test.ts`
+ * @consumers `CheckpointManager` (capture, restore, refs),
+ *   `packages/engine/test/snapshot-security.integration.test.ts`
  */
 export async function withHardenedGit<T>(
   input: { readonly execGit: GitExecFn; readonly ctx: GitContext; readonly tempRoot?: string },
@@ -263,13 +267,15 @@ export async function withHardenedGit<T>(
         const real = joinGitPath(ctx, 'index');
         if (ctx.route.env === 'wsl') {
           const res = await execGit(
-            ['wsl.exe', ...buildDistroArgv(ctx.route.distro, ['cp', real, index])],
+            ['wsl.exe', ...buildDistroArgv(ctx.route.distro, ['cp', '-p', real, index])],
             { timeoutMs: SNAPSHOT_GIT_TIMEOUT_MS },
           );
           return res.exitCode === 0;
         }
         try {
+          const { atime, mtimeMs } = statSync(real);
           copyFileSync(real, index);
+          utimesSync(index, atime, Math.floor(mtimeMs / 1000));
           return true;
         } catch {
           return false;
