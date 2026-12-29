@@ -54,10 +54,11 @@ const EXPECTED_HARNESS_IDS = [
   'vtcode',
   'stakpak',
   'jouzu',
+  'crush',
 ] as const;
 
 describe('M3 ACP & M6 harness manifests and enums', () => {
-  test('built-in 44-target manifests default to unavailable/uncertified and own auth exclusively', () => {
+  test('built-in 45-target manifests default to unavailable/uncertified and own auth exclusively', () => {
     expect(BUILTIN_HARNESS_MANIFESTS.map((m) => m.harnessId)).toEqual([...EXPECTED_HARNESS_IDS]);
     for (const m of BUILTIN_HARNESS_MANIFESTS) {
       expect(m.authOwner).toBe('officialBinary');
@@ -111,6 +112,10 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
     expect(manifest('mimo-code').approvalEnv).toEqual({
       MIMOCODE_PERMISSION: '{"edit":"ask","bash":"ask"}',
     });
+    expect(manifest('crush').acpArgs).toEqual(['acp', '--normal']);
+    expect(
+      buildHarnessSessionConfig(manifest('crush').sessionConfig, { permission: 'full' }),
+    ).toEqual([{ configId: 'mode', value: 'normal', sessionMode: true }]);
     for (const id of ['perch', 'command-code', 'autohand', 'glm-acp-agent']) {
       expect(buildHarnessSessionConfig(manifest(id).sessionConfig, { permission: 'full' })).toEqual(
         [{ configId: 'mode', value: 'default', sessionMode: true }],

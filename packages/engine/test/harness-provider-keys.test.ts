@@ -74,12 +74,42 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
   expect(usable('codex')).not.toContain('zai');
   // The same holds for the gateways: only the ones that document the Responses API.
-  const responses = ['bynara', 'apmix', 'deeprelay', 'unorouter', 'anyrouter'];
-  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim'];
+  const responses = [
+    'bynara',
+    'apmix',
+    'deeprelay',
+    'unorouter',
+    'anyrouter',
+    'zdr-router',
+    'orcarouter',
+    'fireworks',
+    'vercel',
+    'vercel-token-pass',
+    'xiaomi-token-plan-cn',
+    'xiaomi-token-plan-sgp',
+    'nanogpt',
+    'zerogpu',
+    'tencent-tokenhub',
+    'tencent-token-plan',
+    'fastrouter',
+    'perplexity',
+    'subq',
+    'wafer',
+    'hyper',
+  ];
+  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim', 'zhipu', 'inferx', 'tencent-coding-plan'];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
   expect(usable('opencode')).toEqual(expect.arrayContaining([...responses, ...chatOnly]));
-  for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
+  for (const id of [
+    'goose',
+    'deepseek-harness',
+    'grok-build',
+    'qwen-code',
+    'junie',
+    'hermes',
+    'crush',
+  ]) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
   // These run on their own account only.
@@ -284,4 +314,25 @@ test('without a login of its own, an installed harness is listed but starts only
   expect(registry.resolveLaunchable('vtcode', undefined, provider('openai')).args).toEqual(['acp']);
   // Autohand has a sign-in of its own, so a key is optional.
   expect(registry.resolveLaunchable('autohand').args).toEqual(['--acp']);
+});
+
+test('Crush gets settings of its own, and adds the /v1 of an Anthropic address itself', () => {
+  const settings = (to: string) => {
+    const { env } = point('crush', provider(to), 'some/model');
+    expect(env.CRUSH_GLOBAL_DATA).toBe(`${env.CRUSH_GLOBAL_CONFIG}/data`);
+    return JSON.parse(readFileSync(join(env.CRUSH_GLOBAL_CONFIG ?? '', 'crush.json'), 'utf8'));
+  };
+  const hyper = settings('hyper');
+  expect(hyper.providers.usagii).toMatchObject({
+    type: 'completions',
+    base_url: 'https://hyper.charm.land/v1',
+    api_key: '$USAGII_ENDPOINT_API_KEY',
+    models: [{ id: 'some/model' }],
+  });
+  // Titles and summaries go to the same key, not to another provider of the user's.
+  expect(hyper.models.small).toEqual({ provider: 'usagii', model: 'some/model' });
+  expect(settings('anthropic').providers.usagii).toMatchObject({
+    type: 'messages',
+    base_url: 'https://api.anthropic.com',
+  });
 });

@@ -28,6 +28,7 @@ import type { LocalCache } from '../cache/local-cache';
 import { DbError } from '../db/errors';
 import type { StoredHarnessCertificationRow } from '../db/provider-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
+import { ADAPTER_MODE_BY_HARNESS } from './adapter-modes';
 import {
   buildDiscoveryHeaders,
   type DiscoveryFetchFn,
@@ -94,53 +95,6 @@ export class ProviderServiceError extends Error {
     this.code = code;
   }
 }
-
-const ADAPTER_MODE_BY_HARNESS: Readonly<Record<string, HarnessRosterEntry['adapterMode']>> = {
-  'gemini-cli': 'acp',
-  opencode: 'acp',
-  'claude-code': 'acp',
-  codex: 'acp',
-  pi: 'acp',
-  'oh-my-pi': 'acp',
-  hermes: 'acp',
-  antigravity: 'acp',
-  'command-code': 'acp',
-  'cursor-agent': 'acp',
-  'copilot-cli': 'acp',
-  'grok-build': 'acp',
-  'kimi-code': 'acp',
-  'qwen-code': 'acp',
-  goose: 'acp',
-  aider: 'acp',
-  'codebuddy-code': 'acp',
-  'factory-droid': 'acp',
-  'mistral-vibe': 'acp',
-  kilo: 'acp',
-  cline: 'acp',
-  'kiro-cli': 'acp',
-  amp: 'acp',
-  qoder: 'acp',
-  devin: 'acp',
-  auggie: 'acp',
-  junie: 'acp',
-  blackbox: 'acp',
-  'deepseek-harness': 'acp',
-  'mimo-code': 'acp',
-  perch: 'acp',
-  fx: 'acp',
-  'muse-code': 'acp',
-  autohand: 'acp',
-  'crow-cli': 'acp',
-  'glm-acp-agent': 'acp',
-  'minimax-code': 'acp',
-  'gitlab-duo': 'acp',
-  bob: 'acp',
-  deepagents: 'acp',
-  poolside: 'acp',
-  vtcode: 'acp',
-  stakpak: 'acp',
-  jouzu: 'acp',
-};
 
 export interface ProviderTestFetchResponse {
   readonly ok: boolean;

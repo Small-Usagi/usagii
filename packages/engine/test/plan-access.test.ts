@@ -45,6 +45,18 @@ describe('sign-in status parsers', () => {
     expect(state(openCodeList(connection('oauth')), 1)).toBe('unknown');
   });
 
+  test('OpenCode: a cloud provider counts with any saved connection', () => {
+    const cloud = { ...OPENAI, anyConnection: true as const };
+    const state = (list: unknown) => parseOpenCodeSignIn(ok(list), cloud);
+    expect(state(openCodeList(connection('key')))).toBe('signed_in');
+    expect(state(openCodeList(connection('external')))).toBe('signed_in');
+    expect(state(openCodeList({ type: 'env', name: 'AZURE_API_KEY' }))).toBe('signed_out');
+    expect(state(openCodeList(connection('key', { status: { status: 'needs_auth' } })))).toBe(
+      'signed_out',
+    );
+    expect(state([])).toBe('signed_out');
+  });
+
   test('Pi: a saved API key is not the plan', () => {
     const state = (body: unknown, exit: number) => parsePiSignIn(ok(body, exit), OPENAI);
     const ready = { status: 'ready', provider: 'openai' };
@@ -118,6 +130,24 @@ describe('PlanAccessService', () => {
     }
     return ok(openCodeList(connection('oauth')));
   };
+
+  test('asks OpenCode once for all of its providers', async () => {
+    const { service, calls, read } = setup((args) =>
+      args[0] === 'models'
+        ? ok('azure/my-gpt\nopenai/gpt-6-sol\n')
+        : ok([{ id: 'azure', name: 'Azure', connections: [connection('key')] }]),
+    );
+    await read('opencode', ['codex']);
+    expect(calls.filter((call) => call.startsWith('auth list'))).toHaveLength(1);
+    expect(await service.isSignedIn('azure', 'opencode')).toBe(true);
+    expect(await service.isSignedIn('databricks', 'opencode')).toBe(false);
+    const access = await service.list(
+      BUILTIN_PROVIDERS.map((p) => (p.providerId === 'azure' ? { ...p, enabled: true } : p)),
+    );
+    expect(access.find((plan) => plan.providerId === 'azure')?.harnesses[0]?.models).toEqual([
+      { modelId: 'azure/my-gpt', displayName: 'my-gpt' },
+    ]);
+  });
 
   test('keeps one state per plan and harness pair', async () => {
     const { service } = setup((args) =>

@@ -3,6 +3,7 @@ import {
   allowedHarnessesForSubscription,
   BUILTIN_HARNESS_MANIFESTS,
   BUILTIN_PROVIDERS,
+  cloudHarness,
   decodeMessage,
   isPlanPartnerModel,
   ownHarnessForSubscription,
@@ -49,8 +50,10 @@ describe('subscription harness allowlist', () => {
     const providers = new Set(BUILTIN_PROVIDERS.map((p) => p.providerId));
     for (const [providerId, entries] of Object.entries(SUBSCRIPTION_HARNESS_ENTRIES)) {
       expect(providers.has(providerId)).toBe(true);
-      expect(entries.filter((e) => e.relation === 'own')).toHaveLength(1);
-      expect(entries[0]?.relation).toBe('own');
+      if (cloudHarness(providerId) === null) {
+        expect(entries.filter((e) => e.relation === 'own')).toHaveLength(1);
+        expect(entries[0]?.relation).toBe('own');
+      }
       for (const entry of entries) {
         expect(manifests.has(entry.harnessId)).toBe(true);
         if (entry.relation !== 'partner') continue;
@@ -58,6 +61,20 @@ describe('subscription harness allowlist', () => {
         expect(entry.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       }
     }
+  });
+
+  test('cloud providers run only in OpenCode, which signs in to them itself', () => {
+    const ids = { azure: 'azure', databricks: 'databricks', bedrock: 'amazon-bedrock' };
+    for (const [providerId, integration] of Object.entries({ ...ids, vertex: 'google-vertex' })) {
+      expect(allowedHarnessesForSubscription(providerId)).toEqual(['opencode']);
+      expect(ownHarnessForSubscription(providerId)).toBeNull();
+      expect(planLockReason(providerId)).toBe('single_harness');
+      const cloud = cloudHarness(providerId);
+      expect(cloud?.signIn.command).toBe(`opencode auth login ${integration}`);
+      expect(cloud && isPlanPartnerModel(cloud.signIn, `${integration}/some.model:v1`)).toBe(true);
+    }
+    expect(cloudHarness('chatgpt-subscription')).toBeNull();
+    expect(cloudHarness('nope')).toBeNull();
   });
 
   test('the reverse lookup returns only the plan that owns the harness', () => {

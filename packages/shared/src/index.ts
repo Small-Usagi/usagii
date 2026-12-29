@@ -1,5 +1,4 @@
 export {
-  ACP_CERTIFIABLE_HARNESS_IDS,
   type ApprovalDecision,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
@@ -292,6 +291,7 @@ export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
+export * from './certifiable-harnesses';
 export * from './composer';
 export * from './computer-abort-keys';
 export {
@@ -763,27 +763,7 @@ export {
   USAGII_CANONICAL_TOOL_IDS,
   type UsagiiCanonicalToolId,
 } from './subagents';
-export {
-  allowedHarnessesForSubscription,
-  isPlanPartnerModel,
-  ownHarnessForSubscription,
-  type PlanAccess,
-  type PlanHarnessAccess,
-  type PlanHarnessEntry,
-  type PlanModel,
-  type PlanPartnerSignIn,
-  type PlanSignInState,
-  planAccessSchema,
-  planHarnessAccessSchema,
-  planHarnessEntries,
-  planLockReason,
-  planModelSchema,
-  planPartner,
-  planSignInStateSchema,
-  SUBSCRIPTION_ALLOWED_HARNESSES,
-  SUBSCRIPTION_HARNESS_ENTRIES,
-  subscriptionProviderForHarness,
-} from './subscription-access';
+export * from './subscription-access';
 export {
   BUILTIN_THEME_IDS,
   BUILTIN_THEMES,

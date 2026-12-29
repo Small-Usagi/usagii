@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 43 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 64 built-in providers, with Bedrock and Vertex usable through OpenCode', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -60,15 +60,39 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'anyrouter',
       'deploy',
       'entrim',
+      'zdr-router',
+      'orcarouter',
+      'fireworks',
+      'zhipu',
+      'vercel',
+      'vercel-token-pass',
+      'inferx',
+      'xiaomi-token-plan-cn',
+      'xiaomi-token-plan-sgp',
+      'nanogpt',
+      'zerogpu',
+      'tencent-tokenhub',
+      'tencent-coding-plan',
+      'tencent-token-plan',
+      'fastrouter',
+      'perplexity',
+      'subq',
+      'wafer',
+      'hyper',
+      'azure',
+      'databricks',
       'bedrock',
       'vertex',
     ]);
-    const bedrock = BUILTIN_PROVIDERS.find((p) => p.providerId === 'bedrock');
-    const vertex = BUILTIN_PROVIDERS.find((p) => p.providerId === 'vertex');
-    expect(bedrock?.available).toBe(false);
-    expect(bedrock?.unavailableReason).toBe('auth_outside_policy');
-    expect(vertex?.available).toBe(false);
-    expect(vertex?.unavailableReason).toBe('auth_outside_policy');
+    for (const id of ['azure', 'databricks', 'bedrock', 'vertex']) {
+      const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
+      expect(provider, id).toMatchObject({
+        accessMode: 'subscription',
+        available: true,
+        enabled: false,
+        useWiths: ['opencode'],
+      });
+    }
   });
 
   test('every provider without a model list ships its models', () => {
