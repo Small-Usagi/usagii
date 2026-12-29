@@ -620,15 +620,15 @@
 }
 
 .ura-index-sheet-body .ura-switch-track {
-  /* Use the full control height for pointer and keyboard focus, while drawing a 20px track. */
+  /* Use the full control height for pointer and keyboard focus, while drawing a 36x20px track. */
   --ura-settings-switch-track-height: 20px;
-  width: var(--ura-control-height);
+  width: 36px;
   height: var(--ura-control-height);
   padding: calc((var(--ura-control-height) - var(--ura-settings-switch-track-height)) / 2) 0;
+  border: 0;
   border-radius: calc(var(--ura-settings-switch-track-height) / 2) / 50%;
   background-clip: content-box;
 }
-
 .ura-index-sheet-body .ura-switch-thumb {
   margin-inline: 2px;
 }

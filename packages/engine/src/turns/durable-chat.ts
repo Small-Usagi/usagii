@@ -225,6 +225,11 @@ import {
 import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
 import {
+  applySubagentEndpoint,
+  resolveSubagentCandidate,
+  withPlanModelOption,
+} from '../orchestrator/subagent-endpoint';
+import {
   buildTurnMcpServersWithSubagentBridge,
   isTurnBridgeAvailable,
   resolveSubagentsEnabled,
@@ -675,16 +680,6 @@ function mayRunUnasked(launch: LaunchResolution, mode: ApprovalMode): boolean {
 /** A harness starts up first and reads a lot, so a summary gets more time than an API call. */
 const HARNESS_SUMMARY_TIMEOUT_MS = 180_000;
 
-function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
-  return {
-    ...launch,
-    manifest: {
-      ...launch.manifest,
-      sessionConfig: { ...launch.manifest.sessionConfig, model: 'model' },
-    },
-  };
-}
-
 /**
  * @primitive subagentProfileRunsHookCommands
  * @invariants True when a subagent profile has hook rules that execute a shell command
@@ -1058,6 +1053,8 @@ interface SubagentParentContext {
   /** Parent turn id (UUID); a dispatch uses a fresh synthetic UUID. */
   readonly turnId: string;
   readonly parentHarnessId: string;
+  readonly parentModelId?: string | null;
+  readonly parentProviderId?: string | null;
   readonly permission: PermissionLevel | null;
   readonly presetId: PresetId;
   readonly worktreeRoot: string;
@@ -1759,6 +1756,8 @@ export class DurableChatService implements ContextChatDelegate {
       readonly threadId: string;
       readonly turnId: string;
       readonly parentHarnessId: string;
+      readonly parentModelId?: string | null;
+      readonly parentProviderId?: string | null;
       readonly permission: PermissionLevel | null;
       readonly presetId: PresetId;
       readonly worktreeRoot: string;
@@ -8104,36 +8103,19 @@ export class DurableChatService implements ContextChatDelegate {
     } catch {
       disabledSubscriptions = 'unreadable';
     }
-    // Primary model, then `fallbackModels` in order; only launchable harnesses are kept.
-    // `'inherit'` (or a legacy `'direct-api'` profile) runs on the parent chat's harness.
-    const resolveCandidate = async (ref: ReturnType<typeof subagentModelCandidates>[number]) => {
-      const inherits = isSubagentInheritHarnessId(ref.harnessId);
-      const harnessId = inherits ? bridge.parentHarnessId : ref.harnessId;
-      // A plan model on a partner harness passes the same gate as a chat turn.
-      if (!inherits && planPartner(ref.providerId, harnessId)) {
-        try {
-          await this.resolvePlanPartner(harnessId, ref.providerId, ref.modelId, bridge.distro);
-          const launch = withPlanModelOption(
-            await this.resolveLaunch(harnessId, undefined, bridge.distro),
-          );
-          return [{ ...ref, inherits, harnessId, launch }];
-        } catch {
-          return [];
-        }
-      }
-      const subProviderId = subscriptionProviderForHarness(harnessId);
-      const blocked =
-        disabledSubscriptions === 'unreadable'
-          ? subProviderId !== null && !isDualAuthProvider(subProviderId)
-          : DurableChatService.isSubscriptionHarnessDisabled(harnessId, disabledSubscriptions);
-      if (blocked) return [];
-      try {
-        const launch = await this.resolveLaunch(harnessId, undefined, bridge.distro);
-        return [{ ...ref, inherits, harnessId, launch }];
-      } catch {
-        return [];
-      }
+    const candidateDeps = {
+      parentHarnessId: bridge.parentHarnessId,
+      parentProviderId: bridge.parentProviderId,
+      distro: bridge.distro,
+      disabledSubscriptions,
+      isDualAuthProvider,
+      isSubscriptionHarnessDisabled: DurableChatService.isSubscriptionHarnessDisabled,
+      resolvePlanPartner: this.resolvePlanPartner.bind(this),
+      resolveEndpoint: this.resolveEndpoint.bind(this),
+      resolveLaunch: this.resolveLaunch.bind(this),
     };
+    const resolveCandidate = (ref: ReturnType<typeof subagentModelCandidates>[number]) =>
+      resolveSubagentCandidate(candidateDeps, ref);
     const childMode = isWriteRole
       ? approvalModeForPermission(bridge.permission, this.approvalMode)
       : 'deny';
@@ -8425,8 +8407,9 @@ export class DurableChatService implements ContextChatDelegate {
           const makeChildAdapter = (candidate: (typeof candidates)[number]): AdapterContract => {
             const effort = candidate.reasoningEffort ?? profile.reasoningEffort;
             const childControls: TurnControls = {
-              modelId:
-                candidate.inherits || candidate.modelId === SUBAGENT_HARNESS_DEFAULT_MODEL_ID
+              modelId: candidate.inherits
+                ? (bridge.parentModelId ?? null)
+                : candidate.modelId === SUBAGENT_HARNESS_DEFAULT_MODEL_ID
                   ? null
                   : candidate.primary
                     ? ctx.route.modelId
@@ -8434,7 +8417,13 @@ export class DurableChatService implements ContextChatDelegate {
               effort: effort === 'default' ? null : effort,
               permission: readOnlyChild ? 'read_only' : bridge.permission,
             };
-            const launch = withTurnArgs(candidate.launch, childControls);
+            const { launch, endpointEnv } = applySubagentEndpoint(
+              withTurnArgs(candidate.launch, childControls),
+              candidate.endpoint,
+              candidate.endpoint ? this.keyStore.get(candidate.endpoint.providerId) : null,
+              childControls,
+              this.endpointFolder,
+            );
             const childMeta = claudeToolRules(
               candidate.launch.manifest.harnessId,
               profile.toolPolicies,
@@ -8449,6 +8438,7 @@ export class DurableChatService implements ContextChatDelegate {
                   approvals: childApprovals,
                   distro: bridge.distro,
                   mcpServers: [],
+                  ...(endpointEnv ? { endpointEnv } : {}),
                 })
               : new AcpAdapter({
                   launch,
@@ -8461,6 +8451,8 @@ export class DurableChatService implements ContextChatDelegate {
                   distro: bridge.distro,
                   mcpServers: [],
                   denyNativeQuestions: true,
+                  ...(endpointEnv ? { endpointEnv } : {}),
+                  ...(this.processRunner ? { processRunner: this.processRunner } : {}),
                   ...(childMeta ? { sessionMeta: childMeta } : {}),
                 });
           };
@@ -9445,6 +9437,12 @@ export class DurableChatService implements ContextChatDelegate {
       isCustom: m.harnessId.startsWith('custom:'),
       supportsModel: m.cliArgs?.model !== undefined || m.sessionConfig?.model !== undefined,
       supportsEffort: m.cliArgs?.effort !== undefined || m.sessionConfig?.effort !== undefined,
+      mcpTools: harnessSupportsMcpTools(m),
+      nativeApprovals: m.capabilities.nativeApprovals,
+      supportsImages: m.capabilities.images,
+      ...(m.capabilities.mcpToolTimeoutMs !== undefined
+        ? { mcpToolTimeoutMs: m.capabilities.mcpToolTimeoutMs }
+        : {}),
       customEndpointStyles: [...endpointReach(m.customEndpoint).styles],
       customEndpointProviders: [...endpointReach(m.customEndpoint).providers],
       ...(m.models ? { models: [...m.models] } : {}),
@@ -9826,6 +9824,8 @@ export class DurableChatService implements ContextChatDelegate {
           threadId: input.threadId,
           turnId: input.turnId,
           parentHarnessId: input.launch.manifest.harnessId,
+          parentModelId: controls?.modelId ?? null,
+          parentProviderId: endpoint?.providerId ?? null,
           permission: controls?.permission ?? null,
           presetId: input.presetId,
           worktreeRoot: root,

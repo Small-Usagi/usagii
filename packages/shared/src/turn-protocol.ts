@@ -537,13 +537,13 @@ export const harnessSummarySchema = z.strictObject({
   verifiedVersion: z.string().min(1).max(64).nullable(),
   enforceableReadOnly: z.boolean(),
   isCustom: z.boolean(),
-  /** True when the harness manifest declares a model CLI flag (Q2). */
   supportsModel: z.boolean(),
-  /** True when the harness manifest declares an effort CLI flag (Q2). */
   supportsEffort: z.boolean(),
-  /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
+  mcpTools: z.boolean().optional(),
+  nativeApprovals: z.boolean().optional(),
+  supportsImages: z.boolean().optional(),
+  mcpToolTimeoutMs: z.number().int().positive().optional(),
   customEndpointStyles: z.array(providerApiStyleSchema).max(4).default([]),
-  /** Single providers it can also use, by id (`endpointReach`). */
   customEndpointProviders: z.array(itemId).max(32).optional(),
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
   /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */

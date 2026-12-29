@@ -83,6 +83,8 @@ export interface SlashCommandRegistry {
   match(text: string): readonly SlashCommandMatch[] | null;
   /** The runnable command a full draft invokes (`/token args…`), or `null`. */
   resolve(text: string): { readonly entry: SlashCommandRegistration; readonly args: string } | null;
+  /** Optional predicate controlling whether a registered entry is currently active. */
+  setFilter(filter: ((entry: SlashCommandRegistration) => boolean) | null): () => void;
   clear(): void;
 }
 
@@ -112,6 +114,7 @@ export function createSlashCommandRegistry(
   initialEntries: readonly SlashCommandRegistration[] = [],
 ): SlashCommandRegistry {
   const entries = new Map<string, SlashCommandRegistration>(initialEntries.map((e) => [e.id, e]));
+  let activeFilter: ((entry: SlashCommandRegistration) => boolean) | null = null;
   const [version, setVersion] = createSignal(0, EXTERNAL_STORE_SIGNAL);
   const bump = (): void => {
     setVersion((v) => (v + 1) % 1_000_000);
@@ -119,7 +122,9 @@ export function createSlashCommandRegistry(
 
   const ordered = (): SlashCommandRegistration[] => {
     version();
-    const list = [...entries.values()];
+    const list = activeFilter
+      ? [...entries.values()].filter((entry) => activeFilter?.(entry) !== false)
+      : [...entries.values()];
     const groupOrder = new Map<string, number>();
     list.forEach((e, i) => {
       if (!groupOrder.has(e.group.id)) groupOrder.set(e.group.id, i);
@@ -148,6 +153,16 @@ export function createSlashCommandRegistry(
       entries.set(entry.id, entry);
       bump();
       return () => removeIfSame(entry);
+    },
+    setFilter(filter) {
+      activeFilter = filter;
+      bump();
+      return () => {
+        if (activeFilter === filter) {
+          activeFilter = null;
+          bump();
+        }
+      };
     },
     registerMany(list) {
       for (const e of list) entries.set(e.id, e);

@@ -3,21 +3,22 @@
  * or changed command is saved there and shows up in the composer's `/` menu.
  */
 import type { JSX } from '@solidjs/web';
-import {
-  type AppCommand,
-  COMMAND_DESCRIPTION_MAX,
-  COMMAND_NAME_PATTERN,
-  COMMAND_PROMPT_MAX,
-  RESERVED_COMMAND_NAMES,
-} from '@usagii/shared';
+import { type AppCommand, COMMAND_DESCRIPTION_MAX, COMMAND_PROMPT_MAX } from '@usagii/shared';
 import { createMemo, createSignal, For, flush, onCleanup, Show } from 'solid-js';
-import type { CatalogKey } from '../../i18n/types';
-import { AppCallError, type AppRpc, useAppRpc } from '../../lib/app-rpc';
+import { type AppRpc, useAppRpc } from '../../lib/app-rpc';
+import { useAppSetting } from '../../lib/app-settings';
 import { USAGII_COMMANDS } from '../../lib/usagii-commands';
 import { Button, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, InlineAlert } from '../../primitives/controls';
 import { SquareTerminal } from '../../primitives/icon';
 import { useLeaveGuard } from '../../primitives/tabs';
+import {
+  type CommandValues,
+  cleanName,
+  codeOf,
+  errorKey,
+  fieldProblems,
+} from './commands/command-validation';
 import { ItemIdentity, ItemOptions, ItemSaveBar, ItemText, onSaveKey } from './shared/ItemEditor';
 import { type GroupChoice, GroupRow, groupChoices, groupItems } from './shared/ItemGroups';
 import { ItemList, ListHead, useSubpage } from './shared/ItemList';
@@ -29,41 +30,6 @@ type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'add' }
   | { readonly kind: 'edit'; readonly name: string };
-
-/** What the user types after the slash, without a leading slash and in lower case. */
-const cleanName = (value: string): string => value.trim().replace(/^\//, '').toLowerCase();
-
-const ERROR_KEYS: Record<string, CatalogKey> = {
-  invalid_name: 'commands.error.invalid_name',
-  reserved_name: 'commands.error.reserved_name',
-  reserved_group: 'commands.error.reserved_group',
-  already_exists: 'commands.error.already_exists',
-  empty_prompt: 'commands.error.empty_prompt',
-  prompt_too_long: 'commands.error.prompt_too_long',
-  description_too_long: 'commands.error.description_too_long',
-  conflict: 'commands.error.conflict',
-  not_found: 'commands.error.not_found',
-};
-
-const errorKey = (code: string): CatalogKey => ERROR_KEYS[code] ?? 'commands.error.failed';
-
-const codeOf = (error: unknown): string => (error instanceof AppCallError ? error.code : 'failed');
-
-/** Whether `value` can be the name of a new command; `except` is the command being renamed. */
-function nameProblem(
-  t: (key: CatalogKey) => string,
-  commands: readonly AppCommand[],
-  value: string,
-  except?: string,
-): string | undefined {
-  const name = cleanName(value);
-  if (!COMMAND_NAME_PATTERN.test(name)) return t('commands.error.invalid_name');
-  if (RESERVED_COMMAND_NAMES.has(name)) return t('commands.error.reserved_name');
-  if (commands.some((command) => command.name === name && command.name !== except)) {
-    return t('commands.error.already_exists');
-  }
-  return undefined;
-}
 
 /** Settings → Commands. */
 export function CommandsPage(): JSX.Element {
@@ -102,6 +68,11 @@ export function CommandsPage(): JSX.Element {
     stopReconnect();
   });
 
+  const setting = useAppSetting('commands');
+  const isOn = (id: string): boolean => setting.value().enabled[id] ?? true;
+  const setOn = (id: string, on: boolean): void => {
+    void setting.save({ enabled: { ...setting.value().enabled, [id]: on } });
+  };
   const back = (): void => {
     setView({ kind: 'list' });
   };
@@ -123,8 +94,10 @@ export function CommandsPage(): JSX.Element {
         name: `/${command.name}`,
         note: command.description || command.template || '',
         glyph: SquareTerminal,
+        on: isOn(command.name),
       }))}
       onOpen={(name) => setView({ kind: 'edit', name })}
+      onSwitch={setOn}
     />
   );
 
@@ -143,6 +116,9 @@ export function CommandsPage(): JSX.Element {
           when={open()}
           fallback={
             <div class="ura-set-sections ura-set-sections-single">
+              <Show when={setting.error()}>
+                <InlineAlert message={t('settingsShared.saveFailed')} />
+              </Show>
               <section class="ura-set-section" aria-labelledby="ura-set-h-usagii-commands">
                 <ListHead
                   id="ura-set-h-usagii-commands"
@@ -152,11 +128,13 @@ export function CommandsPage(): JSX.Element {
                 <ItemList
                   label={t('slash.group.usagii')}
                   items={USAGII_COMMANDS.map((command) => ({
-                    id: command.name,
+                    id: command.id,
                     name: `/${command.name}`,
                     note: t(command.descriptionKey),
                     glyph: SquareTerminal,
+                    on: isOn(command.id),
                   }))}
+                  onSwitch={setOn}
                 />
               </section>
               <For each={sorted().groups} keyed={(group) => group.name}>
@@ -225,29 +203,6 @@ export function CommandsPage(): JSX.Element {
       />
     </Show>
   );
-}
-
-interface CommandValues {
-  readonly name: string;
-  readonly description: string;
-  readonly prompt: string;
-}
-
-/** What is wrong with each field; empty when it can be saved. `except` is the command being edited. */
-function fieldProblems(
-  t: (key: CatalogKey) => string,
-  values: CommandValues,
-  commands: readonly AppCommand[],
-  except?: string,
-): Partial<Record<'name' | 'prompt', string>> {
-  const name = nameProblem(t, commands, values.name, except);
-  const prompt =
-    values.prompt.trim() === ''
-      ? t('commands.error.empty_prompt')
-      : values.prompt.length > COMMAND_PROMPT_MAX
-        ? t('commands.error.prompt_too_long')
-        : undefined;
-  return { ...(name ? { name } : {}), ...(prompt ? { prompt } : {}) };
 }
 
 /** Name, description, group and prompt; adding and editing show the same page. */

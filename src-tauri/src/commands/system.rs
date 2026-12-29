@@ -31,21 +31,6 @@ pub(crate) fn perf_binary_probe(
 pub(crate) async fn open_external(webview: tauri::Webview, url: String) -> Result<(), String> {
     require_main_window(&webview)?;
     preview_com::open_external(&url, |target| {
-        use tauri_plugin_shell::ShellExt;
-        #[cfg(windows)]
-        {
-            webview
-                .shell()
-                .command("explorer")
-                .args([target])
-                .spawn()
-                .map(|_| ())
-                .map_err(|_| "operation_failed".to_string())
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (webview, target);
-            Err("operation_failed".to_string())
-        }
+        crate::host_bridge::shell_open_url(target).map_err(|_| "operation_failed".to_string())
     })
 }

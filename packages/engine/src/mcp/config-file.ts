@@ -170,10 +170,13 @@ export function applyTurnMcpConfigFile(input: {
   readonly mcpServers: readonly AcpMcpServerEntry[] | undefined;
 } {
   const preferHttp = !input.launch.wsl && input.launch.manifest.capabilities.mcpHttp === true;
+  const baseServers = preferHttp
+    ? input.servers?.map((entry) => upgradeRelayEntryToHttp(entry))
+    : input.servers;
   const merged =
     input.toolTurns.length > 0
       ? [
-          ...(input.servers ?? []),
+          ...(baseServers ?? []),
           ...input.toolTurns
             .flatMap((turn) => turn.entries)
             .map((entry) => {
@@ -181,7 +184,7 @@ export function applyTurnMcpConfigFile(input: {
               return input.wslEngine ? entryFromWsl(entry, input.wslEngine) : entry;
             }),
         ]
-      : input.servers;
+      : baseServers;
   const result = materializeTurnMcpConfigFile({
     launch: input.launch,
     servers: merged,
