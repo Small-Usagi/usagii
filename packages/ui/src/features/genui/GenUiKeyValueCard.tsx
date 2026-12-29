@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { parseInlineBadgeSegments, stripInlineBadgeMarkup } from '../../lib/inline-badges';
+import { copyText } from '../../lib/own-window';
 import { Button } from '../../primitives';
 import { Check, Copy } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
@@ -29,15 +30,10 @@ export function GenUiKeyValueCard(props: GenUiKeyValueCardProps): JSX.Element {
     const serialized = props.items
       .map((item) => `${item.k}: ${stripInlineBadgeMarkup(item.v)}`)
       .join('\n');
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(serialized).then(
-        () => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        },
-        () => undefined,
-      );
-    }
+    copyText(serialized, () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   };
 
   return (

@@ -471,4 +471,21 @@ describe('GitHistoryPane', () => {
       process.off('unhandledRejection', note);
     }
   });
+
+  test('coming back to the window it is shown in checks for new commits', async () => {
+    const { view, calls, session } = await openPane();
+    await view.findByText('change number 0');
+    // The first page has landed, so the check below is not folded into it.
+    await waitFor(() => expect(session.history.feed(null)?.commits).toHaveLength(200));
+    const before = calls.log.length;
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').mockImplementation(() => now + 60_000);
+    try {
+      const shownIn = view.container.ownerDocument.defaultView;
+      shownIn?.dispatchEvent(new shownIn.Event('focus'));
+      await waitFor(() => expect(calls.log.length).toBeGreaterThan(before));
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });

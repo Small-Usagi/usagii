@@ -6,6 +6,8 @@ use crate::commands::require_main_window;
 #[cfg(windows)]
 use crate::preview_agent;
 use crate::preview_runtime::{close_preview_tab, PreviewRuntimeState, TabRuntimeState, TAB_CAP};
+#[cfg(windows)]
+use crate::preview_stack;
 use crate::{preview, preview_com, preview_device, preview_ipc, preview_tabs, webview2_bridge};
 
 #[tauri::command]
@@ -106,8 +108,7 @@ pub(crate) async fn tab_switch(
             .collect();
         drop(registry);
         if let Some(preview_wv) = app.get_webview(&tab_id) {
-            let _ = preview_wv.show();
-            preview_tabs::notify_webview_visible(&preview_wv);
+            let _ = preview_stack::show(&preview_wv);
             if let Some((bounds, radii)) = active_clip {
                 preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
             }
@@ -209,8 +210,7 @@ pub(crate) async fn tab_set_visibility(
         if let Some(preview_wv) = app.get_webview(&tab_id) {
             if visible {
                 if !is_swapped {
-                    let _ = preview_wv.show();
-                    preview_tabs::notify_webview_visible(&preview_wv);
+                    let _ = preview_stack::show(&preview_wv);
                     if let Some((bounds, radii)) = clip_info {
                         preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
                     }

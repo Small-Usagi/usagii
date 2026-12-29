@@ -115,7 +115,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `AppLogo` | `primitives/shell/AppLogo.tsx` | `label`, `class?` | usagii lockup SVG filled from `--ura-accent-solid` / `--ura-fg-primary`, so it follows the theme. |
 | `AppWordmark` | `primitives/shell/AppLogo.tsx` | `label`, `class?` | The word from the logo without the emblem; the page sets its width. |
 | `MoonProgress` | `primitives/shell/MoonProgress.tsx` | `value` (0 to 1), `label`, `progress?`, `class?` | The logo's rabbit before a moon that waxes with `value`; with `progress` it is a progress bar. |
-| `WindowControls` | `primitives/shell/WindowControls.tsx` | `labels`, minimize/maximize/close handlers | Native-style titlebar window buttons. |
+| `WindowControls` | `primitives/shell/WindowControls.tsx` | `labels`, `windowLabel?` | Native-style titlebar window buttons. `windowLabel` controls a separate pane window instead of the main one. |
+| `DetachedWindowHost` | `primitives/detached-window/DetachedWindowHost.tsx` | `window`, `title`, `onReady`, `onLost`, `onStartDrag`, `onToggleMaximize` | Draws its children into another OS window with this page's styles and events. |
 | `ActivityRail` | `primitives/rail/ActivityRail.tsx` | `items: ActivityRailActionItem[]`, active state | `56px` vertical icon rail driving `SecondaryDrawerHost`. |
 | `ActivityRailItem` | `primitives/rail/ActivityRailItem.tsx` | `entry: ActivityRailItemEntry` | Single rail slot (internal to rail; not in top barrel). |
 | `SecondaryDrawerHost` | `primitives/rail/SecondaryDrawerHost.tsx` | `DEFAULT=264px`, `MIN=220px`, `MAX=420px`, `drawerRegistry` | Push-sliding left drawer beside `ActivityRail`; horizontal drag-resize. |

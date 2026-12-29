@@ -69,7 +69,6 @@ export {
   type PaneKind,
   type PaneRegistration,
   type PaneRegistry,
-  paneRegistry,
 } from './paneRegistry';
 export {
   createRightPaneRegistry,

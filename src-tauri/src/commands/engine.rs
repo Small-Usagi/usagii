@@ -83,13 +83,21 @@ pub(crate) async fn open_profile_id(
     wait: bool,
 ) -> Result<Option<String>, String> {
     require_main_window(&webview)?;
-    if wait && open_profile::get().is_none() {
+    if wait {
+        wait_for_open_profile(&supervisor).await?;
+    }
+    Ok(open_profile::get())
+}
+
+/// Returns once the engine has said which profile is open, starting it when that hasn't happened.
+pub(crate) async fn wait_for_open_profile(supervisor: &Supervisor) -> Result<(), String> {
+    if open_profile::get().is_none() {
         supervisor
             .attach_or_start()
             .await
             .map_err(|e| e.to_string())?;
     }
-    Ok(open_profile::get())
+    Ok(())
 }
 
 #[tauri::command]

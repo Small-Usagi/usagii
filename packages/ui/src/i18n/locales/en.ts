@@ -79,7 +79,7 @@ export const EN_CATALOG = {
   'shell.split.detachTab': 'Detach tab to window',
   'shell.split.detachPane': 'Detach pane to window',
   'shell.split.detachFailed': 'Could not open a window for this pane.',
-  'shell.split.reattach': 'Re-attach to main window',
+  'shell.split.reattach': 'Bring back to main window',
   'shell.split.newTabChip': 'New tab',
   'shell.split.newTabTitle': 'Open in this pane',
   'shell.split.launcher.browserDesc': 'Inspect live local previews and tabs',
@@ -101,6 +101,7 @@ export const EN_CATALOG = {
   'shell.window.maximize': 'Maximize',
   'shell.window.restore': 'Restore',
   'shell.window.close': 'Close window',
+  'shell.window.closeDetached': 'Close and bring the tabs back',
   'shell.error.engineAttach':
     "Couldn't start the Usagii engine. Chat, settings and the browser preview won't work until it starts.",
   'shell.split.expand': 'Expand panel',
@@ -2080,6 +2081,10 @@ export const EN_CATALOG = {
   'hotkeys.action.browserForward': 'Forward',
   'hotkeys.action.browserStopOrCloseFind': 'Stop or close find',
   'hotkeys.action.detachedCloseTab': 'Close detached tab',
+  'hotkeys.action.detachedNewTab': 'New detached tab',
+  'hotkeys.action.detachedReopenTab': 'Reopen detached tab',
+  'hotkeys.action.detachedNextTab': 'Next detached tab',
+  'hotkeys.action.detachedPrevTab': 'Previous detached tab',
   'shell.settings.general': 'General',
   'settings.description.general': 'Startup, language, and how the chat reads and responds.',
   'settings.sectionTabs': '{page} sections',
@@ -2177,4 +2182,9 @@ export const EN_CATALOG = {
   'hotkeys.description.browserStopOrCloseFind':
     'Stop a loading page. Otherwise, close the find bar.',
   'hotkeys.description.detachedCloseTab': 'Closes the tab in a window you pulled out.',
+  'hotkeys.description.detachedNewTab': 'Opens a new tab in a window you pulled out.',
+  'hotkeys.description.detachedReopenTab':
+    'Opens the kind of tab you closed last in that window again.',
+  'hotkeys.description.detachedNextTab': 'Switches to the tab on the right in that window.',
+  'hotkeys.description.detachedPrevTab': 'Switches to the tab on the left in that window.',
 } as const satisfies Record<string, string>;

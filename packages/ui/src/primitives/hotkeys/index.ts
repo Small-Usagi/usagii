@@ -10,7 +10,7 @@
  * - IME composition safety (`isComposing`, `keyCode === 229`, `key === 'Process'`) is enforced
  *   by the underlying `@tanstack/hotkeys` normalizer and `ignoreInputs: 'auto'` defaults.
  * @consumers `packages/ui/src/registries/appHotkeys.ts`, `<ModalHost />`, `AppShell.tsx`,
- *   `DetachedPaneShell.tsx`, `<CommandPalette />`, `<KeybindingsSettingsPanel />`,
+ *   `DetachedPanes.tsx`, `<CommandPalette />`, `<KeybindingsSettingsPanel />`,
  *   `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`, `<BrowserOverflowMenu />`,
  *   `<ModelEffortCapsule />`, `<AppShellHotkeys />`
  */

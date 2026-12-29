@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { GitDiffFile } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { GitCommitDetail, GitHistoryStore } from '../../lib/git-history-store';
+import { copyText } from '../../lib/own-window';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
 import { IconButton } from '../../primitives/controls/IconButton';
@@ -31,10 +32,7 @@ export function CopySha(props: { readonly oid: string; readonly shortOid: string
         size="xs"
         icon={<Copy class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
         onClick={() => {
-          void navigator.clipboard
-            ?.writeText(props.oid)
-            .then(() => toast.success(t('git.history.copiedSha')))
-            .catch(() => undefined);
+          copyText(props.oid, () => toast.success(t('git.history.copiedSha')));
         }}
       />
     </span>

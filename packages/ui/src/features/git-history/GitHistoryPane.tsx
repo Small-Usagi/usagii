@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { GitBlame, GitCommitEntry } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { formatAge } from '../../lib/commit-text';
+import { ownerWindowOf, windowMoves } from '../../lib/own-window';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Input } from '../../primitives/controls/Input';
 import { PillButton } from '../../primitives/controls/PillButton';
@@ -61,6 +62,7 @@ function withPicked(
 export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const store = props.session.history;
+  const [paneEl, setPaneEl] = createSignal<HTMLElement>();
   const [query, setQuery] = createSignal('');
   const [scrolled, setScrolled] = createSignal(false);
   const [settled, setSettled] = createSignal(true);
@@ -107,16 +109,19 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
     },
   );
   createEffect(
-    () => undefined,
-    () => {
+    // The pane may have moved to a separate window, which has a focus of its own.
+    () => [windowMoves(), paneEl()] as const,
+    ([, el]) => {
+      const view = ownerWindowOf(el);
       let checked = Date.now();
       const check = (): void => {
-        if (document.visibilityState === 'hidden' || Date.now() - checked < REVALIDATE_MS) return;
+        if (view.document.visibilityState === 'hidden' || Date.now() - checked < REVALIDATE_MS)
+          return;
         checked = Date.now();
         void store.ensureFeed(file());
       };
-      window.addEventListener('focus', check);
-      return () => window.removeEventListener('focus', check);
+      view.addEventListener('focus', check);
+      return () => view.removeEventListener('focus', check);
     },
   );
 
@@ -354,7 +359,7 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
   );
 
   return (
-    <div data-git-section="history" class="ura-history-pane">
+    <div ref={setPaneEl} data-git-section="history" class="ura-history-pane">
       <h1 class="sr-only">{t('git.tabs.history')}</h1>
       <Show
         when={repo()}

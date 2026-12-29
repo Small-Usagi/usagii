@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, flush, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
@@ -285,11 +286,12 @@ export function Menu(props: MenuProps): JSX.Element {
       const handleWindowBlur = (): void => {
         closeMenu(false);
       };
-      document.addEventListener('pointerdown', handlePointerDown);
-      window.addEventListener('blur', handleWindowBlur);
+      const view = ownerWindowOf(rootEl);
+      view.document.addEventListener('pointerdown', handlePointerDown);
+      view.addEventListener('blur', handleWindowBlur);
       return () => {
-        document.removeEventListener('pointerdown', handlePointerDown);
-        window.removeEventListener('blur', handleWindowBlur);
+        view.document.removeEventListener('pointerdown', handlePointerDown);
+        view.removeEventListener('blur', handleWindowBlur);
       };
     },
   );

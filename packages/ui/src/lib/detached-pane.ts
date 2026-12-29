@@ -1,159 +1,104 @@
-import type { PaneTabState } from '../primitives/split-pane/PaneContainer';
-import type { PaneKind } from '../registries/paneRegistry';
+/**
+ * Opening and controlling the OS windows that hold panes moved out of the main window.
+ *
+ * @primitive DetachedWindowPort
+ * @invariants
+ * - `open` answers at once: a refused window is known before any tab leaves its pane.
+ * - The new window shares this page's JavaScript; only native window calls go through Tauri.
+ * - A window asks to be closed (`onCloseRequested`) and stays until `close` is called for its label.
+ * @consumers `createDetachedPanes.ts`, `DetachedPanes.tsx`, `index.tsx`
+ */
+export const CLOSE_REQUESTED_EVENT = 'pane:window-close-requested' as const;
+export const DETACHED_WINDOW_PREFIX = 'detached-pane-' as const;
+/** The main window's label, which `focus` takes too. */
+export const MAIN_WINDOW_LABEL = 'main' as const;
 
-export const REATTACH_REQUEST_EVENT = 'pane:reattach-request' as const;
-export const REATTACH_ACK_EVENT = 'pane:reattach-ack' as const;
-
-/** Serializable tab descriptor transferred across main <-> detached OS windows. */
-export interface DetachedTabPayload {
-  readonly id: string;
-  readonly kind: PaneKind;
-  readonly title?: string;
-  readonly meta?: Readonly<Record<string, unknown>>;
+/** Whether `paneId` is a pane in a window of its own; such a pane uses its window's label as its id. */
+export function isDetachedPaneId(paneId: string): boolean {
+  return paneId.startsWith(DETACHED_WINDOW_PREFIX);
 }
 
-/** Initial payload loaded by a secondary detached pane window. */
-export interface DetachedWindowPayload {
-  readonly windowLabel: string;
-  readonly tabs: readonly DetachedTabPayload[];
-  readonly activeTabId: string | null;
+export interface DetachedWindow {
+  /** Tauri window label. */
+  readonly label: string;
+  /** The page's handle to it, for drawing. */
+  readonly window: Window;
 }
 
-/** Re-attach request emitted by a detached window to `main`. */
-export interface ReattachRequestPayload {
-  readonly requestId: string;
-  readonly windowLabel: string;
-  readonly tabs: readonly DetachedTabPayload[];
-  readonly activeTabId: string | null;
+export interface DetachedWindowPort {
+  /** Opens an empty, still hidden window; `null` when it was refused. */
+  open(): DetachedWindow | null;
+  /** Reveals a window once it has something to show, or brings it to the front. */
+  focus(label: string): void;
+  close(label: string): void;
+  startDragging(label: string): void;
+  toggleMaximize(label: string): void;
+  onCloseRequested(handler: (label: string) => void): () => void;
 }
 
-/** Acknowledgement emitted by `main` back to the detached window before close. */
-export interface ReattachAckPayload {
-  readonly requestId: string;
-  readonly windowLabel: string;
-  readonly ok: boolean;
-  readonly targetPaneId?: string | null;
+interface NativeWindow {
+  show(): Promise<void>;
+  unminimize(): Promise<void>;
+  setFocus(): Promise<void>;
+  startDragging(): Promise<void>;
+  toggleMaximize(): Promise<void>;
 }
 
-/** Injectable IPC port for detaching & re-attaching panes (Tauri v2 or in-memory test double). */
-export interface DetachedPaneIpcPort {
-  spawnDetachedWindow(input: {
-    readonly tabs: readonly DetachedTabPayload[];
-    readonly activeTabId: string | null;
-    readonly title?: string;
-  }): Promise<string>;
-  getDetachedPayload(windowLabel: string): Promise<DetachedWindowPayload | null>;
-  requestReattach(payload: ReattachRequestPayload): Promise<void>;
-  acknowledgeReattach(ack: ReattachAckPayload): Promise<void>;
-  closeDetachedWindow(windowLabel: string): Promise<void>;
-  listenReattachRequest(handler: (payload: ReattachRequestPayload) => void): Promise<() => void>;
-  listenReattachAck(handler: (ack: ReattachAckPayload) => void): Promise<() => void>;
+export interface TauriDetachedWindowDeps {
+  readonly invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  readonly listen: (event: string, handler: (payload: unknown) => void) => Promise<() => void>;
+  readonly nativeWindow: (label: string) => Promise<NativeWindow | null>;
+  readonly openWindow: (url: string) => Window | null;
 }
 
-/** Serializes live pane tabs for cross-window handoff (preserving threadId, ptyId, or url/title). */
-export function serializeTabsForDetach(tabs: readonly PaneTabState[]): DetachedTabPayload[] {
-  return tabs.map((tab) => ({
-    id: tab.id,
-    kind: tab.kind,
-    ...(tab.title !== undefined ? { title: tab.title } : {}),
-    ...(tab.meta !== undefined ? { meta: { ...tab.meta } } : {}),
-  }));
-}
-
-/** Creates a Tauri v2 backed {@link DetachedPaneIpcPort}. */
-export function createTauriDetachedPaneIpc(
-  invokeFn: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>,
-  listenFn?: <T>(event: string, handler: (payload: T) => void) => Promise<() => void>,
-): DetachedPaneIpcPort {
+/** Creates the Tauri-backed {@link DetachedWindowPort}. */
+export function createTauriDetachedWindowPort(deps: TauriDetachedWindowDeps): DetachedWindowPort {
+  let nextNumber = 0;
+  const run = (label: string, action: (win: NativeWindow) => Promise<unknown>): void => {
+    void deps
+      .nativeWindow(label)
+      .then((win) => win && action(win))
+      .catch((error: unknown) => console.warn(`window '${label}' did not respond`, error));
+  };
   return {
-    spawnDetachedWindow: ({ tabs, activeTabId, title }) =>
-      invokeFn<string>('pane_detach_spawn', {
-        tabs,
-        activeTabId,
-        title,
-      }),
-    getDetachedPayload: (windowLabel) =>
-      invokeFn<DetachedWindowPayload | null>('pane_detach_get_payload', { windowLabel }),
-    requestReattach: (payload) =>
-      invokeFn<void>('pane_reattach_request', {
-        requestId: payload.requestId,
-        windowLabel: payload.windowLabel,
-        tabs: payload.tabs,
-        activeTabId: payload.activeTabId,
-      }),
-    acknowledgeReattach: (ack) =>
-      invokeFn<void>('pane_reattach_ack', {
-        requestId: ack.requestId,
-        windowLabel: ack.windowLabel,
-        ok: ack.ok,
-        targetPaneId: ack.targetPaneId ?? null,
-      }),
-    closeDetachedWindow: (windowLabel) => invokeFn<void>('pane_detach_close', { windowLabel }),
-    listenReattachRequest: async (handler) => {
-      if (!listenFn) return () => {};
-      return listenFn<ReattachRequestPayload>(REATTACH_REQUEST_EVENT, handler);
+    open() {
+      nextNumber += 1;
+      // The Rust side names the window after the number in this address and refuses anything else.
+      const opened = deps.openWindow(`about:blank#usagii-detached-pane-${nextNumber}`);
+      if (!opened) return null;
+      const label = `${DETACHED_WINDOW_PREFIX}${nextNumber}`;
+      // Native events name a window by its label; `separateWindowNamed` finds it again.
+      opened.name = label;
+      return { label, window: opened };
     },
-    listenReattachAck: async (handler) => {
-      if (!listenFn) return () => {};
-      return listenFn<ReattachAckPayload>(REATTACH_ACK_EVENT, handler);
+    focus: (label) =>
+      run(label, async (win) => {
+        await win.show();
+        await win.unminimize();
+        await win.setFocus();
+      }),
+    close: (label) => {
+      void deps
+        .invoke('pane_detach_close', { windowLabel: label })
+        .catch((error: unknown) => console.warn(`window '${label}' could not be closed`, error));
+    },
+    startDragging: (label) => run(label, (win) => win.startDragging()),
+    toggleMaximize: (label) => run(label, (win) => win.toggleMaximize()),
+    onCloseRequested(handler) {
+      let stopped = false;
+      let unlisten: (() => void) | undefined;
+      void deps
+        .listen(CLOSE_REQUESTED_EVENT, (label) => {
+          if (!stopped && typeof label === 'string') handler(label);
+        })
+        .then((off) => {
+          if (stopped) off();
+          else unlisten = off;
+        });
+      return () => {
+        stopped = true;
+        unlisten?.();
+      };
     },
   };
-}
-
-let reattachSeq = 0;
-
-/**
- * Runs the Ack-Before-Close re-attach handshake from a detached window:
- * 1. Subscribes to `pane:reattach-ack` for a fresh `requestId`.
- * 2. Sends `pane_reattach_request` to `main`.
- * 3. Waits for `ack.ok === true` (with a safety timeout).
- * 4. Only after receiving `ok === true`, closes the detached window.
- */
-export async function performAckBeforeCloseReattach(input: {
-  readonly ipc: DetachedPaneIpcPort;
-  readonly windowLabel: string;
-  readonly tabs: readonly PaneTabState[];
-  readonly activeTabId: string | null;
-  readonly timeoutMs?: number;
-}): Promise<{ readonly ok: boolean; readonly targetPaneId?: string | null }> {
-  const { ipc, windowLabel, tabs, activeTabId, timeoutMs = 4000 } = input;
-  if (tabs.length === 0) {
-    await ipc.closeDetachedWindow(windowLabel);
-    return { ok: true };
-  }
-  reattachSeq += 1;
-  const requestId = `reattach-${windowLabel}-${Date.now()}-${reattachSeq}`;
-
-  let unlisten: (() => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    let resolveAck: (ack: ReattachAckPayload | null) => void = () => {};
-    const ackPromise = new Promise<ReattachAckPayload | null>((resolve) => {
-      resolveAck = resolve;
-    });
-    // Subscribe before sending: an ack that beats the listener would be lost, and `main` would already hold
-    // the tabs while this window stays open.
-    unlisten = await ipc.listenReattachAck((ack) => {
-      if (ack.requestId !== requestId || ack.windowLabel !== windowLabel) return;
-      resolveAck(ack);
-    });
-    timer = setTimeout(() => resolveAck(null), timeoutMs);
-
-    await ipc.requestReattach({
-      requestId,
-      windowLabel,
-      tabs: serializeTabsForDetach(tabs),
-      activeTabId,
-    });
-
-    const ack = await ackPromise;
-    if (ack?.ok) {
-      await ipc.closeDetachedWindow(windowLabel);
-      return { ok: true, targetPaneId: ack.targetPaneId };
-    }
-    return { ok: false };
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    unlisten?.();
-  }
 }
