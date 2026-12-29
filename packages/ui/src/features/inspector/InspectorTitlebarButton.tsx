@@ -15,6 +15,7 @@ export interface InspectorTitlebarButtonProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
   readonly onOpenGit?: () => void;
+  readonly onOpenHistory?: () => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -76,6 +77,10 @@ export function InspectorTitlebarButton(props: InspectorTitlebarButtonProps): JS
               onOpenGit={() => {
                 setOpen(false);
                 props.onOpenGit?.();
+              }}
+              onOpenHistory={() => {
+                setOpen(false);
+                props.onOpenHistory?.();
               }}
               subagentRuns={props.subagentRuns}
               subagentProfiles={props.subagentProfiles}

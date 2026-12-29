@@ -28,8 +28,9 @@
 @import "./context-menus.css";
 @import "./project-inspector.css";
 @import "./inspector-changes.css";
+@import "./git-history.css";
+@import "./git-blame.css";
 @import "./background-tasks.css";
-@import "./progress-stack.css";
 @import "./context-xray.css";
 @import "./layout-hosts.css";
 @import "./pane-launcher.css";
@@ -65,4 +66,3 @@
 @import "./automation-builder.css";
 @import "./automation-when.css";
 @import "./automation-advanced.css";
-@import "./automation-builder-foot.css";

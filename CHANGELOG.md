@@ -21,6 +21,17 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
   them and asks for your account details in the terminal.
 
+### Better
+
+- **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
+  changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
+- **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
+  In both, a branch shows as a small icon; point at it for the name.
+
+### Fixed
+
+- **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
+
 ## 0.1.0-beta.3 - 2026-12-27
 
 ### New

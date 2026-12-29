@@ -378,6 +378,7 @@ export {
   type WorktreeInfo,
   worktreeInfoSchema,
 } from './git';
+export * from './git-history-protocol';
 export {
   DEFAULT_HOTKEY_SETTINGS,
   HOTKEY_SETTINGS_MAX_OVERRIDES,
@@ -408,15 +409,11 @@ export {
   externalAppCategorySchema,
   externalAppEntrySchema,
   externalAppIdSchema,
-  type GitBlameLine,
-  type GitCommitEntry,
   type GitDiffFile,
   type GitDiffHunk,
   type GitDiffLine,
   type GitStatusEntry,
   type GitWorktreeInfo,
-  gitBlameLineSchema,
-  gitCommitEntrySchema,
   gitDiffFileSchema,
   gitDiffHunkSchema,
   gitDiffLineSchema,

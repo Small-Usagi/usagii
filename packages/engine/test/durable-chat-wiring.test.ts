@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Message, serializeUserTurnEnvelope } from '@usagii/shared';
@@ -16,7 +16,7 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
-import { createTempDirTracker } from './helpers/temp-dir';
+import { cleanupTempDirs, createTempDirTracker } from './helpers/temp-dir';
 import { waitFor as waitForCondition } from './helpers/timing';
 
 /** End-to-end wiring of extension hooks, rewind capture and durable queued follow-ups. */
@@ -105,10 +105,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
 
   afterEach(async () => {
     while (workers.length > 0) await workers.pop()?.close();
-    while (dirs.length > 0) {
-      const dir = dirs.pop();
-      if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-    }
+    cleanupTempDirs(dirs);
   });
 
   async function setup(
@@ -450,7 +447,8 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       ]);
     }
     release();
-    await waitFor(() => idle(chat), 'turn 2 idle');
+    // The promoted follow-up runs next; ending the test earlier would delete its files while it works.
+    await waitFor(() => captured.length === 3 && idle(chat), 'follow-up finished');
     unsub();
   });
 

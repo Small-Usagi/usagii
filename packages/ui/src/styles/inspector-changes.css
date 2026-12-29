@@ -145,8 +145,6 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding-bottom: 10px;
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
 .ura-ctx-project-identity {

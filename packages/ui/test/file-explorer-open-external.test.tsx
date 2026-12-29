@@ -31,7 +31,7 @@ function makeSession(options: {
     }),
     openExplorerDir: async () => {},
     openExplorerFile: async () => {},
-    loadBlame: async () => {},
+    history: { openBlame: async () => {} },
     externalApps: () => options.apps,
     defaultExternalAppId: () => options.defaultAppId,
     loadExternalApps: async () => {},

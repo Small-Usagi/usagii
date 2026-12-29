@@ -517,8 +517,9 @@ describe('bringing chats in', () => {
 describe('import on the app channel', () => {
   function setup(home: string, chats: readonly FoundChat[]) {
     const path = join(home, 'profile.db');
-    const first = new Database(path, { strict: true });
-    runMigrations(first, MIGRATIONS);
+    // Migrated in memory and written once: on a busy disk, committing every migration takes seconds.
+    const first = openProfile();
+    writeFileSync(path, first.serialize());
     first.close();
     const router = new AppRouter();
     const events: { topic: string; data: Record<string, unknown> }[] = [];

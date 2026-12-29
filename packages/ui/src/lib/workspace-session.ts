@@ -2,13 +2,13 @@ import type {
   ExplorerEntry,
   ExternalAppEntry,
   ExternalAppId,
-  GitBlameLine,
   GitCommitEntry,
   GitDiffFile,
   ProjectRecord,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { AppearanceIpcError, type PayloadOf, type WorkspaceSessionIpc } from './engine-ipc';
+import { createGitHistoryStore, type GitHistoryStore } from './git-history-store';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
 /** What a project selection came to; see `WorkspaceSession.selectProject`. */
@@ -40,8 +40,8 @@ export interface WorkspaceSession {
   readonly indexVersion: Accessor<string | null>;
   readonly staleWarning: Accessor<boolean>;
   readonly commits: Accessor<readonly GitCommitEntry[]>;
-  readonly blameFile: Accessor<string | null>;
-  readonly blameLines: Accessor<readonly GitBlameLine[]>;
+  /** Paged log, commit details and blame behind the History & Blame pane. */
+  readonly history: GitHistoryStore;
   readonly externalApps?: Accessor<readonly ExternalAppEntry[]>;
   readonly defaultExternalAppId?: Accessor<ExternalAppId | null>;
   readonly errorCode: Accessor<string | null>;
@@ -127,7 +127,6 @@ export interface WorkspaceSession {
     expectedBranch?: string,
   ) => Promise<boolean>;
   readonly loadLog: (filePath?: string) => Promise<void>;
-  readonly loadBlame: (filePath: string) => Promise<void>;
   readonly dispose: () => void;
 }
 
@@ -183,8 +182,6 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
   const [indexVersion, setIndexVersion] = createSyncedSignal<string | null>(null);
   const [staleWarning, setStaleWarning] = createSyncedSignal(false);
   const [commits, setCommits] = createSyncedSignal<readonly GitCommitEntry[]>([]);
-  const [blameFile, setBlameFile] = createSyncedSignal<string | null>(null);
-  const [blameLines, setBlameLines] = createSyncedSignal<readonly GitBlameLine[]>([]);
   const [externalApps, setExternalApps] = createSyncedSignal<readonly ExternalAppEntry[]>([]);
   const [defaultExternalAppId, setDefaultExternalAppId] = createSyncedSignal<ExternalAppId | null>(
     null,
@@ -211,6 +208,15 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     return proj?.distro ?? undefined;
   };
 
+  const history = createGitHistoryStore({
+    ipc,
+    repoPath: activeWorktreePath,
+    distro: activeDistro,
+    headOid: () => gitStatus()?.headOid,
+    statusStamp: gitStatus,
+    seed: commits,
+  });
+
   const captureError = (err: unknown): void => {
     if (err instanceof AppearanceIpcError) {
       setErrorCode(err.code);
@@ -229,7 +235,10 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     latestListing.clear();
     clearListingError();
     // Another checkout's branches must not be offered here; the branch menus load their own on open.
-    if (next !== activeWorktreePath()) setBranches([]);
+    if (next !== activeWorktreePath()) {
+      setBranches([]);
+      history.reset();
+    }
     setActiveProjectId(projectId);
     setActiveWorktreePath(next);
     setExplorerRelPath('');
@@ -239,8 +248,6 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     setLoadingDiffFiles(emptyDict<boolean>());
     setFailedDiffFiles(emptyDict<boolean>());
     setStaleWarning(false);
-    setBlameFile(null);
-    setBlameLines([]);
   };
 
   const refreshWorktree = async (
@@ -286,7 +293,7 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
       const [statusRes, diffRes, logRes] = await Promise.all([
         ipc.getGitStatus(repoPath, distro),
         ipc.getGitDiff({ repoPath, staged, summaryOnly: true, distro }),
-        ipc.getGitLog({ repoPath, limit: 50, distro }),
+        ipc.getGitLog({ repoPath, limit: 50, distro }).catch(() => null),
       ]);
       if (disposed || request !== summaryRequest || repoPath !== activeWorktreePath()) return;
       withoutSyncFlush(() => {
@@ -298,7 +305,7 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
         setLoadingDiffFiles(emptyDict<boolean>());
         setFailedDiffFiles(emptyDict<boolean>());
         setIndexVersion(diffRes.indexVersion);
-        setCommits(logRes.commits);
+        if (logRes) setCommits(logRes.commits);
       });
       syncFlush();
     } catch (err) {
@@ -833,29 +840,6 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     }
   };
 
-  // A blame reply is applied only during the checkout visit it was requested in: one that lands
-  // after the project was removed or another checkout opened would show the old file's lines.
-  const loadBlame = async (filePath: string): Promise<void> => {
-    const repoPath = activeWorktreePath();
-    if (!repoPath) return;
-    const visit = worktreeVisit;
-    const isCurrentVisit = (): boolean => !disposed && visit === worktreeVisit;
-    try {
-      setErrorCode(null);
-      const res = await ipc.getGitBlame({
-        repoPath,
-        filePath,
-        ...(activeDistro() ? { distro: activeDistro() } : {}),
-      });
-      if (isCurrentVisit()) {
-        setBlameFile(res.filePath);
-        setBlameLines(res.lines);
-      }
-    } catch (err) {
-      if (isCurrentVisit()) captureError(err);
-    }
-  };
-
   const loadExternalApps = async (): Promise<void> => {
     if (externalAppsLoaded || !ipc.listExternalApps) return;
     externalAppsLoaded = true;
@@ -924,8 +908,7 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     indexVersion,
     staleWarning,
     commits,
-    blameFile,
-    blameLines,
+    history,
     externalApps,
     defaultExternalAppId,
     errorCode,
@@ -952,7 +935,6 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
     createBranch,
     syncGit,
     loadLog,
-    loadBlame,
     dispose,
   };
 }
