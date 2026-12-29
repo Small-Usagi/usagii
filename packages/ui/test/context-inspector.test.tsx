@@ -155,6 +155,21 @@ describe('ContextInspectorPane', () => {
     ]);
   });
 
+  test('a pruned item that a summary replaced has one lookup control and no undo', async () => {
+    const { view, row, calls } = open([
+      item('Old log', { compacted: true, exclusion: excluded('active') }),
+      item('Old talk', { compacted: true }),
+    ]);
+    await waitFor(() => row('Old log'));
+    const names = view.getAllByRole('button').map((button) => button.textContent);
+    expect(names.filter((name) => name === 'Block Lookup')).toHaveLength(1);
+    expect(within(row('Old talk')).queryAllByRole('button')).toEqual([]);
+    expect(within(row('Old log')).queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Block Lookup' }));
+    await waitFor(() => within(row('Old log')).getByText('Lookup blocked'));
+    expect(calls).toMatchObject([['exclude', { recallPolicy: 'block_recall' }]]);
+  });
+
   test('a staged item says what it avoids and can be pruned at once', async () => {
     const { view, row, calls, answer } = open([item('Old file')]);
     await waitFor(() => row('Old file'));

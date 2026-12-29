@@ -68,6 +68,29 @@ describe('the chat lookup', () => {
     expect(live.agentTurns.map(offered)).toEqual([false, false, true, true]);
   });
 
+  test('is offered after the chat moved to another folder, not after setting the same one', async () => {
+    const { live, sendWith, threadId } = await chat();
+    const move = (rootPath: string) =>
+      live.ask('thread.worktree.set', { threadId, rootPath }, 'thread.worktree.result');
+    // The engine takes Windows folders only; elsewhere the name is enough.
+    const make = (name: string) =>
+      process.platform === 'win32' ? temps.make(`usagii-recall-${name}-`) : `C:\\recall\\${name}`;
+    const folder = make('a');
+    await move(folder);
+    await live.send('the password hint is walrus');
+    await move(folder);
+    await live.send('and again');
+    await move(make('b'));
+    const [found] = await sendWith('go on', [{ query: 'walrus' }]);
+    expect(live.agentTurns.map(offered)).toEqual([false, false, true]);
+    expect(live.agentTurns.map((turn) => turn.resumeSessionId)).toEqual([
+      undefined,
+      'session-1',
+      undefined,
+    ]);
+    expect(found?.text).toContain('the password hint is walrus');
+  });
+
   test('another agent finds what the first one was told, with secrets masked', async () => {
     const { live, sendWith } = await chat();
     const key = `sk-ant-api03-${'a1B2c3D4'.repeat(12)}`;

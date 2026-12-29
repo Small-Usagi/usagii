@@ -6155,14 +6155,21 @@ export class DurableChatService implements ContextChatDelegate {
             afterSeq: null,
             limit: 1,
           });
+          const before = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+            threadId,
+          });
           saved = await this.worker.acpOp<WorktreeBinding>('setThreadWorktree', {
             threadId,
             rootPath,
             envKind: spec.kind,
             distro: spec.distro ?? null,
           });
-          this.agentSessions.markOutOfDate(threadId);
-          this.harnessPool.clearThread(threadId);
+          // A session belongs to one folder: in another one the next message starts a new session.
+          if (saved.rootPath !== (before?.rootPath ?? this.defaultWorktreeRoot)) {
+            this.agentSessions.markOutOfDate(threadId);
+            this.agentSessions.endCurrent(threadId);
+            this.harnessPool.clearThread(threadId);
+          }
         } finally {
           this.rebindingThreads.delete(threadId);
         }
