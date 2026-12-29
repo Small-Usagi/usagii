@@ -275,11 +275,13 @@ fn act(args: &Value) -> Result<Value, String> {
             tell_acting();
             target.bring_to_front(allowed)?;
             input::hands_off()?;
+            let (copy_clipboard, user_activity) =
+                (unsafe { GetClipboardSequenceNumber() }, watch::user_activity_count());
             input::press(&codes, &ready)?;
             if copies(&codes) {
                 std::thread::sleep(Duration::from_millis(SETTLE_MS));
                 let after = unsafe { GetClipboardSequenceNumber() };
-                if after != clipboard && !watch::user_active() {
+                if after != copy_clipboard && watch::user_activity_count() == user_activity {
                     AGENT_COPY.store(after, SeqCst);
                 }
             }

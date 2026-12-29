@@ -327,20 +327,21 @@ export class ContextItems {
     if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
     const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
-    // A message's attachments go with it when the whole message is pruned (excluding ones already active).
+    // A message's attachments go with it when the whole message is pruned. Count already-active
+    // attachments out of cache economics (incremental), but keep them in `tokenSavedEst` because
+    // `buildContextItems` suppresses child estimates once the parent prompt is active.
     const whole = items.filter(
       (i) =>
-        i === item ||
-        (partKey === '' &&
-          item.kind === 'prompt' &&
-          i.events[0] === item.events[0] &&
-          i.ownExclusion?.state !== 'active'),
+        i === item || (partKey === '' && item.kind === 'prompt' && i.events[0] === item.events[0]),
     );
-    const itemTokens = whole.reduce((n, i) => n + i.tokens, 0);
+    const wholeTokens = whole.reduce((n, i) => n + i.tokens, 0);
+    const incrementalTokens = whole
+      .filter((i) => i === item || i.ownExclusion?.state !== 'active')
+      .reduce((n, i) => n + i.tokens, 0);
     const { warm, prices } = await this.options.cacheState(threadId, rows);
     const impact = evaluatePruneCacheImpact({
-      itemTokens,
-      suffixTokens: this.reReadTokens(threadId, items, item, itemTokens),
+      itemTokens: incrementalTokens,
+      suffixTokens: this.reReadTokens(threadId, items, item, incrementalTokens),
       expectedRemainingTurns: EXPECTED_REMAINING_TURNS,
       cacheWarm: warm,
       cacheReadMultiplier: prices.read,
@@ -358,7 +359,7 @@ export class ContextItems {
       state,
       recallPolicy: input.recallPolicy,
       unpinned: input.forceUnpin && item.pinned,
-      tokenSavedEst: Math.max(0, itemTokens - stubTokens),
+      tokenSavedEst: Math.max(0, wholeTokens - stubTokens),
       ...(input.reason ? { reason: input.reason } : {}),
     });
     if (state === 'active' && item.ownExclusion?.state !== 'active') {

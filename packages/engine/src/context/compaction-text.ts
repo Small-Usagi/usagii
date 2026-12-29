@@ -68,3 +68,32 @@ export function buildPrunedToolStub(item: HandoffReplayItem): string {
   const tag = PRUNABLE_TOOL_PREFIX_RE.exec(header)?.[0]?.toLowerCase() ?? 'tool';
   return `[pruned ${tag} event_id=${item.seq}: ${header} — recall via recall_thread_history(eventId=${item.seq})]`;
 }
+
+export const PINNED_VERBATIM_HEADING = '### Pinned Plan & Decisions (Verbatim)';
+const PINNED_VERBATIM_ITEM_RE = /^- \[[^\n\]]+ event_id=[^\n\]]+\] /;
+const SUBSEQUENT_HEADING_RE = /^#{1,3} /m;
+
+/**
+ * Removes only a trailing generated `### Pinned Plan & Decisions (Verbatim)` section appended by
+ * compaction, leaving inline quotations and earlier checkpoint sections (including AST / diff
+ * sections emitted after them by `snapshot-builder`) intact.
+ */
+export function stripTrailingPinnedSection(summaryMd: string): string {
+  const trimmed = summaryMd.trimEnd();
+  const blockMarker = `\n\n${PINNED_VERBATIM_HEADING}\n`;
+  let start = -1;
+  let bodyStart = -1;
+  if (trimmed.startsWith(`${PINNED_VERBATIM_HEADING}\n`)) {
+    start = 0;
+    bodyStart = PINNED_VERBATIM_HEADING.length + 1;
+  }
+  const lastBlock = trimmed.lastIndexOf(blockMarker);
+  if (lastBlock >= 0) {
+    start = lastBlock;
+    bodyStart = lastBlock + blockMarker.length;
+  }
+  if (start < 0) return trimmed;
+  const body = trimmed.slice(bodyStart);
+  if (!PINNED_VERBATIM_ITEM_RE.test(body) || SUBSEQUENT_HEADING_RE.test(body)) return trimmed;
+  return trimmed.slice(0, start).trimEnd();
+}

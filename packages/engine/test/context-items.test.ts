@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ContextItem } from '@usagii/shared';
+import { type ContextItem, serializeUserTurnEnvelope } from '@usagii/shared';
 import type { AdapterEvent } from '../src/adapters/contract';
 import { createContextExclusionStore } from '../src/db/context-exclusion-store';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
@@ -298,5 +298,34 @@ describe('context items', () => {
     expect(states()).toEqual([0, 1]);
     await live.manager.undoRewind(threadId);
     expect(states()).toEqual([1, 1]);
+  });
+
+  test('excluding a whole prompt after an attachment keeps cumulative savings in list totals', async () => {
+    const { live, contextItems, threadId, find, exclude } = await chat();
+    const prompt = serializeUserTurnEnvelope({
+      pills: [
+        {
+          prefix: '!',
+          kind: 'file',
+          ref: '!file:src/big.ts',
+          content: 'export const x = 1;\n'.repeat(200),
+        },
+      ],
+      prompt: 'review this attached file carefully',
+    });
+    await live.send(prompt);
+    const attachment = await find({ partKey: 'ref:0' });
+    const parent = await find({ eventId: attachment.eventId, partKey: '' });
+    await exclude(attachment, { applyNow: true });
+    const afterChild = await contextItems.list(threadId);
+    expect(afterChild.prunedTokens).toBeGreaterThan(0);
+
+    await exclude(parent, { applyNow: true });
+    const afterParent = await contextItems.list(threadId);
+    expect(afterParent.prunedTokens).toBeGreaterThan(afterChild.prunedTokens);
+    expect(afterParent.reseedTokens).toBeLessThan(afterChild.reseedTokens);
+    expect(afterParent.reseedTokens).toBe(
+      Math.max(0, afterParent.totalTokens - afterParent.prunedTokens),
+    );
   });
 });

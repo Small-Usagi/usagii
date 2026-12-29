@@ -30,7 +30,9 @@ import {
   buildPrunedToolStub,
   extractTurnId,
   groupTurnIds,
+  PINNED_VERBATIM_HEADING,
   splitTranscript,
+  stripTrailingPinnedSection,
   turnsBeganAt,
 } from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
@@ -547,7 +549,7 @@ export class BackgroundCompactor {
 
       const pinnedVerbatimSection =
         stage1.preservedPinnedItems.length > 0
-          ? `### Pinned Plan & Decisions (Verbatim)\n${stage1.preservedPinnedItems
+          ? `${PINNED_VERBATIM_HEADING}\n${stage1.preservedPinnedItems
               .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
               .join('\n')}`
           : '';
@@ -587,10 +589,7 @@ export class BackgroundCompactor {
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
             const onPartial = this.liveSummaryNotifier(threadId, manual);
-            const priorSummary = (latest?.summaryMd ?? '')
-              .replace(/\n*### Pinned Plan & Decisions \(Verbatim\)[\s\S]*$/, '')
-              .trim();
-            let llmSummary = priorSummary;
+            let llmSummary = stripTrailingPinnedSection(latest?.summaryMd ?? '');
             for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
               const prompt = [
                 llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
