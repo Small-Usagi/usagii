@@ -180,7 +180,7 @@
   "src-tauri/src/preview_com.rs": 2004,
   "src-tauri/src/preview_devtools_dock.rs": 670,
   "src-tauri/src/preview_events.rs": 729,
-  "src-tauri/src/preview_tabs.rs": 834,
+  "src-tauri/src/preview_tabs.rs": 813,
   "src-tauri/src/supervisor.rs": 917,
-  "src-tauri/src/webview2_bridge.rs": 902
+  "src-tauri/src/webview2_bridge.rs": 895
 }

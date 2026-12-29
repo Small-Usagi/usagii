@@ -31,6 +31,7 @@ pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_ipc;
 mod preview_runtime;
+mod preview_stack;
 pub mod preview_tabs;
 pub mod private_key;
 pub mod profile_switch;
