@@ -15,6 +15,7 @@ import { TokenCounter } from '../src/context/tokenizer';
 import { createContextStore } from '../src/db/context-store';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
+import { fakeSwitchGit } from './helpers/fake-switch-git';
 
 describe('Phase 2: AST Symbol Ledger & Semantic Snapshot Builder', () => {
   test('extractFileOutline parses TypeScript, Rust, Python, and Go symbols with exact line spans', async () => {
@@ -200,7 +201,7 @@ describe('Phase 2: AST Symbol Ledger & Semantic Snapshot Builder', () => {
           { itemId: 'c2', label: 'Wire HandoffCompiler', checked: false, revision: 0 },
         ],
         worktreeRoot: dir,
-        gitExec: async () => ({ exitCode: 0, stdout: mockDiff, stderr: '' }),
+        gitExec: fakeSwitchGit({ diff: { exitCode: 0, stdout: mockDiff, stderr: '' } }),
         astLedger: ledger,
         localCache: cache,
         tokenCounter: counter,

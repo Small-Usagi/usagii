@@ -15,6 +15,7 @@ import {
   configEnv,
   type HardenedGit,
   NO_HOOKS_CONFIG,
+  resolveGitContext,
   sweepWslSnapshotTempDirs,
   withHardenedGit,
 } from '../checkpoints/hardened-git';
@@ -2369,17 +2370,7 @@ export class CheckpointManager {
     } catch {
       return null;
     }
-    const res = await this.git(route, ['rev-parse', '--show-toplevel', '--absolute-git-dir'], {
-      env: READ_ENV,
-    }).catch(() => null);
-    if (res?.exitCode !== 0) return null;
-    const [gitTop, gitDir] = res.stdout.split(/\r?\n/).map((l) => l.trim());
-    if (!gitTop || !gitDir) return null;
-    const bin = route.command[0] ?? 'git';
-    const topRoute: GitRoute = { ...route, command: [bin, '-C', gitTop] };
-    const fsTop =
-      route.env === 'wsl' ? toWslUnc(route.distro, gitTop) : safeRealpath(normalize(gitTop));
-    return { route, topRoute, gitTop, fsTop, gitDir };
+    return resolveGitContext(this.execGit, route);
   }
 
   private git(
