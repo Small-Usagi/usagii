@@ -298,6 +298,27 @@ describe('ProvidersPage', () => {
     }
   });
 
+  test('More lists the local providers too, with a filter for them', async () => {
+    const local = record({
+      providerId: 'ollama',
+      displayName: 'Ollama',
+      accessMode: 'local',
+      hasKey: false,
+    });
+    const groq = record({ providerId: 'groq', displayName: 'Groq', hasKey: false });
+    const page = mount([OPENAI, groq, local]);
+    await settle();
+    await page.click('button', 'Add provider');
+    expect(page.text()).toContain('On this computer');
+    await page.click('button', 'More');
+    expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
+    expect(page.view.getByRole('button', { name: /^Groq/ })).toBeTruthy();
+    expect(page.view.queryByRole('button', { name: /^OpenAI/ })).toBeNull();
+    await page.click('button', 'Local');
+    expect(page.view.getByRole('button', { name: /^Ollama/ })).toBeTruthy();
+    expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
+  });
+
   test('a cloud provider connects through OpenCode, which is told which one', async () => {
     const opencode = {
       manifest: {

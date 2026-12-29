@@ -22,8 +22,7 @@ import { createCards } from '../shared/cards';
 import { rowIcon } from '../shared/SettingsRows';
 import { type Account, accountName, hasSubscription, offerLabel, toAccount } from './provider-data';
 
-const ALL_FILTERS = ['all', 'subscription', 'key', 'local'] as const;
-const MORE_FILTERS = ['all', 'subscription', 'key'] as const;
+const FILTERS = ['all', 'subscription', 'key', 'local'] as const;
 const ALL_GROUPS = ['popular', 'more', 'local'] as const;
 const TOP_GROUPS = ['popular', 'local'] as const;
 
@@ -40,6 +39,9 @@ function groupOf(account: Account): (typeof ALL_GROUPS)[number] {
   if (account.kind === 'local') return 'local';
   return POPULAR_PROVIDER_IDS.includes(account.id) ? 'popular' : 'more';
 }
+
+/** "More" lists everything but the popular ones; the local ones also have their own group on the first page. */
+const inMore = (account: Account): boolean => groupOf(account) !== 'popular';
 
 function useCatalogueCards(props: {
   readonly session: ProviderSession;
@@ -95,9 +97,7 @@ export function BrowseProviders(props: {
     ),
   );
   const moreCount = createMemo(
-    () =>
-      CATALOGUE.filter((account) => props.known.has(account.id) && groupOf(account) === 'more')
-        .length,
+    () => CATALOGUE.filter((account) => props.known.has(account.id) && inMore(account)).length,
   );
   const cardOf = useCatalogueCards(props);
   const inGroup = (group: string) => hits().filter((account) => groupOf(account) === group);
@@ -117,7 +117,7 @@ export function BrowseProviders(props: {
     <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('providersPage.browse.filter')}
-        tabs={ALL_FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
+        tabs={FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
         value={filter()}
         onChange={setFilter}
         tools={
@@ -205,7 +205,7 @@ export function MoreProviders(props: {
     CATALOGUE.filter(
       (account) =>
         props.known.has(account.id) &&
-        groupOf(account) === 'more' &&
+        inMore(account) &&
         matches(account.record, query()) &&
         matchesFilter(account, filter()),
     ),
@@ -216,7 +216,7 @@ export function MoreProviders(props: {
     <div class="ura-set-appearance">
       <SectionTabs
         ariaLabel={t('providersPage.browse.filter')}
-        tabs={MORE_FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
+        tabs={FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
         value={filter()}
         onChange={setFilter}
         tools={

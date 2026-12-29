@@ -974,7 +974,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope(
     'provider.roster',
     z.strictObject({
-      providers: z.array(providerRecordSchema).max(128),
+      providers: z.array(providerRecordSchema).max(256),
       models: z.array(modelRouteRecordSchema).max(2048),
       harnesses: z.array(harnessRosterEntrySchema).max(64),
     }),

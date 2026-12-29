@@ -105,6 +105,12 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'deepinfra',
     'martllm',
     'baidu',
+    'routerplus',
+    'open-design',
+    'kilo',
+    'commandcode',
+    'opencode-zen',
+    'xiaomi',
   ];
   const chatOnly = [
     'shisa',
@@ -130,6 +136,9 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'runware',
     'baidu-cn',
     'jatevo',
+    'synthetic',
+    'cline-pass',
+    'nous',
   ];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
@@ -147,8 +156,9 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
   // These run on their own account only.
-  for (const id of ['cursor-agent', 'amp', 'factory-droid', 'devin'])
-    expect(usable(id)).toEqual([]);
+  for (const id of ['cursor-agent', 'auggie', 'kiro-cli', 'devin']) expect(usable(id)).toEqual([]);
+  // Command Code's key also works in other harnesses.
+  expect(usable('command-code')).toEqual(['commandcode']);
   for (const id of HARNESS_ONLY_PROVIDER_IDS) {
     const takers = BUILTIN_HARNESS_MANIFESTS.filter((m) => usable(m.harnessId).includes(id));
     expect(takers.map((m) => m.harnessId)).toEqual([...providerBindingsOf(provider(id))]);

@@ -1,3 +1,5 @@
+import { HARNESS_MAKER_PROVIDERS } from './harness-providers';
+
 /** Providers whose API has no model list: the models that ship with Usagii stay. */
 export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'gitlab',
@@ -18,6 +20,14 @@ export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'runware',
   'jatevo',
   'baidu',
+  'open-design',
+  'cline-pass',
+  'workbuddy',
+  'workbuddy-cn',
+  'factory',
+  'amp',
+  'qoder',
+  'junie',
 ]);
 
 /** Providers with no known address that says whether a key works; the first message shows it. */
@@ -40,6 +50,11 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'ollama-cloud',
   'huggingface',
   'deepinfra',
+  'kilo',
+  'synthetic',
+  'commandcode',
+  'opencode-zen',
+  'nous',
   // No model list to ask.
   'agnes',
   'agentrouter',
@@ -50,6 +65,14 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'runware',
   'jatevo',
   'baidu',
+  'open-design',
+  'cline-pass',
+  'workbuddy',
+  'workbuddy-cn',
+  'factory',
+  'amp',
+  'qoder',
+  'junie',
 ]);
 
 const keyProvider = <T extends object>(provider: T) => ({
@@ -431,4 +454,24 @@ export const GATEWAY_PROVIDERS = [
     baseUrl: 'https://qianfan.baidubce.com/v2',
     modelsEndpoint: '/v2/models',
   },
+  {
+    providerId: 'routerplus',
+    displayName: 'RouterPlus',
+    baseUrl: 'https://api.routerplus.com/v1',
+    modelsEndpoint: '/v1/models',
+  },
+  {
+    // It documents no model list.
+    providerId: 'open-design',
+    displayName: 'OpenDesign',
+    baseUrl: 'https://amr-link.open-design.ai/v1',
+    modelsEndpoint: '/v1/models',
+  },
+  {
+    providerId: 'synthetic',
+    displayName: 'Synthetic',
+    baseUrl: 'https://api.synthetic.new/openai/v1',
+    modelsEndpoint: '/openai/v1/models',
+  },
+  ...HARNESS_MAKER_PROVIDERS,
 ].map((provider) => keyProvider({ ...provider, accountAlias: `${provider.displayName} API` }));

@@ -192,10 +192,23 @@ const MUSE_ELSEWHERE: EndpointRecipe = {
   args: ['-c', 'endpoint_transport.base_url="{apiUrl}"', '-c', 'endpoint_transport.auth="bearer"'],
 };
 
+/** The vendor's own key, for a harness that picks the model itself. */
+const ownKey = (providerId: string, env: EndpointRecipe['env']): CustomEndpointMapping => ({
+  styles: [],
+  providers: { [providerId]: { env } },
+});
+
+/** A key of the CodeBuddy account, which WorkBuddy shares. Unlike another vendor's key it needs no address. */
+const codeBuddyAccount = (site: Record<string, string> = {}): EndpointRecipe => ({
+  env: { CODEBUDDY_API_KEY: '{apiKey}', ...site },
+  args: ['--model', '{model}'],
+});
+
 /**
  * @primitive HARNESS_KEY_RECIPES
  * @invariants How harnesses with a sign-in of their own are pointed at a provider's key. The key is an extra: without a
- * provider they start as before. Each recipe was run with the real program and a stand-in API.
+ * provider they start as before. Each recipe was run with the real program and a stand-in API, except the vendors' own
+ * keys for CodeBuddy, Junie, Command Code, Factory Droid, Amp and Qoder: those come from their documentation.
  * @consumers `BUILTIN_HARNESS_MANIFESTS`
  */
 export const HARNESS_KEY_RECIPES = {
@@ -285,6 +298,10 @@ export const HARNESS_KEY_RECIPES = {
         args: ['--model', '{model}'],
       },
     },
+    providers: {
+      workbuddy: codeBuddyAccount(),
+      'workbuddy-cn': codeBuddyAccount({ CODEBUDDY_INTERNET_ENVIRONMENT: 'internal' }),
+    },
   },
   'mistral-vibe': byStyle({
     openai: vibe('openai', '{apiUrl}'),
@@ -299,11 +316,14 @@ export const HARNESS_KEY_RECIPES = {
   }),
   kilo: openCodeFork('KILO_CONFIG'),
   cline: byStyle({ openai: cline('openai-compatible'), anthropic: cline('anthropic') }),
-  junie: byStyle({
-    openai: junie('OpenAICompletion', '{chatUrl}'),
-    'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
-    anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
-  }),
+  junie: {
+    ...byStyle({
+      openai: junie('OpenAICompletion', '{chatUrl}'),
+      'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
+      anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
+    }),
+    providers: { junie: { env: { JUNIE_API_KEY: '{apiKey}' } } },
+  },
   'deepseek-harness': {
     ...piFormats(deepSeekHarness),
     providers: {
@@ -319,4 +339,23 @@ export const HARNESS_KEY_RECIPES = {
     ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),
     providers: { muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } } },
   },
+  // GitLab checks the token itself; Duo picks the model.
+  'gitlab-duo': ownKey('gitlab', {
+    GITLAB_TOKEN: '{apiKey}',
+    GITLAB_BASE_URL: '{baseUrl}',
+    GITLAB_URL: '{baseUrl}',
+  }),
+  // Command Code's API and its harness take the same key and the same model names.
+  'command-code': {
+    styles: [],
+    providers: {
+      commandcode: {
+        env: { COMMAND_CODE_API_KEY: '{apiKey}' },
+        modelOption: { configId: 'model', value: '{model}' },
+      },
+    },
+  },
+  'factory-droid': ownKey('factory', { FACTORY_API_KEY: '{apiKey}' }),
+  amp: ownKey('amp', { AMP_API_KEY: '{apiKey}' }),
+  qoder: ownKey('qoder', { QODER_PERSONAL_ACCESS_TOKEN: '{apiKey}' }),
 } satisfies Record<string, CustomEndpointMapping>;

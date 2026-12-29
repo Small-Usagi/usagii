@@ -190,6 +190,17 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **MartLLM** is a marketplace: third-party sellers and providers answer the requests and receive what is sent. A new key uses verified providers only. If a model can't call tools, MartLLM may answer with another one.
   - **Jatevo** serves DeepSeek V4.1 Flash, without or with thinking. It sends requests on to inference providers that it doesn't name.
   - **Ollama Cloud** is the hosted service; **Ollama** stays the one on your computer.
+- **RouterPlus, OpenDesign and Synthetic** take a key too.
+  - **OpenDesign** needs a paid plan or wallet credit; a free account's key can't call the API. It documents no model list, so its models ship with Usagii. Claude is left out, because OpenDesign serves it only in Anthropic's format.
+- **Services of companies that make a harness.** Their keys work in other harnesses as well:
+  - **Kilo Gateway** also spends a Kilo Pass.
+  - **ClinePass** is Cline's plan. Its models come from Cline's documentation.
+  - **Command Code** takes its key in most harnesses and in Command Code itself. Its GOAT, Pro and Max plans answer only the coding tools it knows, such as Claude Code, Codex, OpenCode, Kilo, Goose, Crush, Oh My Pi, MiMo Code and DeepSeek Harness. Its Go plan has no API.
+  - **OpenCode Zen**'s free models work only in OpenCode.
+  - **Xiaomi MiMo** is pay as you go; its keys differ from Token Plan keys.
+  - **Nous Portal** bills a key by use, apart from what a plan includes.
+- **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, **Qoder** and **Junie** work in their own harness, which picks the model.
+- RouterPlus and Xiaomi MiMo check a key when it is saved. The other entries of the three points above are saved without a test.
 - **Services with an address per country.** A key works only in the country it was made in.
   - **Alibaba Qwen:** Singapore (the entry without a country), China, US and Hong Kong. Frankfurt and Tokyo have only an address with your workspace id in it, so add those as a custom endpoint.
   - **Alibaba Coding Plan:** international and China. Alibaba allows it only in coding tools.
@@ -205,7 +216,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 
 | Harness | Providers it takes | Good to know |
 | :--- | :--- | :--- |
-| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, MartLLM, Baidu Qianfan outside China, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
+| Codex | Every provider with the OpenAI Responses API: OpenAI, OpenRouter, xAI, Groq, DeepSeek, Moonshot AI, Kimi Coding Plan, MiniMax, Alibaba Qwen, NaraRouter, APMix, Deeprelay, UnoRouter, AnyRouter, ZDR Router, OrcaRouter, Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Xiaomi Token Plan, NanoGPT, Herogpu, Tencent TokenHub, Tencent Token Plan, FastRouter, Perplexity, SubQ, Wafer, Charm Hyper, Agnes AI, Alibaba Qwen (China and Hong Kong), CoralBricks, DigitalOcean, Modal, DeepInfra, MartLLM, Baidu Qianfan outside China, RouterPlus, OpenDesign, Kilo Gateway, Command Code, OpenCode Zen, Xiaomi MiMo, Ollama, LM Studio | Chat Completions endpoints never worked in Codex and are no longer offered |
 | Crow CLI, Poolside | Every OpenAI-style provider | |
 | VT Code | OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Z.ai, MiniMax, Ollama, LM Studio | Over ACP it refuses xAI, Mistral and Meta |
 | Stakpak | Stakpak, Anthropic, OpenAI | OpenAI models only when their name contains `gpt` |
@@ -217,11 +228,13 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | Autohand Code | Autohand | Also works with its own sign-in |
 | Pi, Oh My Pi, Goose, Kilo, MiMo Code, Cline, Copilot CLI, Mistral Vibe, Qwen Code, Junie, Hermes, Grok Build, DeepSeek Harness, Step Code | Every OpenAI-style and Anthropic-style provider | Pi, Hermes, Grok Build (except with an xAI key) and DeepSeek Harness (except with a DeepSeek key) don't load the user's own settings in these chats. Hermes starts slowly and installs a package on the first message to an Anthropic-style provider; that message fails |
 | Kimi Code | Every OpenAI-style and Anthropic-style provider | |
-| CodeBuddy | Every OpenAI-style provider | |
+| CodeBuddy | Every OpenAI-style provider, WorkBuddy | |
+| Command Code | Command Code | Also works with its own sign-in |
+| Factory Droid, Amp, Qoder | Factory, Amp and Qoder, each its own | Also work with their own sign-in; the harness picks the model |
 | Muse Code | Meta, and the same as Codex | Only speaks OpenAI's Responses API |
 | Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |
 
-Autohand Code and everything below it keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Amp, Factory Droid, Command Code, Qoder, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
+Autohand Code and everything below it keep their **Sign in** button; the key is an extra (`packages/shared/src/harness-key-recipes.ts`). Cursor, Devin, Auggie, Kiro, Perch and Antigravity only run on their own account, and fx is untested, so they take no key.
 
 The others have no **Sign in** button and need a provider, also when you signed in to them in a terminal before. The manifest says so with `requiresVendorLogin`; the check then reports `auth_required` with `endpointOnly`. Subagents that inherit the chat's harness don't get its provider, so they can't run on these yet, the same as Claude Code with only a key.
 

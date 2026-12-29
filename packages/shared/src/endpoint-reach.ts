@@ -6,6 +6,12 @@ export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'bob',
   'stakpak',
   'autohand',
+  'workbuddy',
+  'workbuddy-cn',
+  'factory',
+  'amp',
+  'qoder',
+  'junie',
 ]);
 
 /** Built-in providers whose documentation offers OpenAI's Responses API next to Chat Completions, at the same address. */
@@ -49,6 +55,12 @@ const RESPONSES_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'deepinfra',
   'martllm',
   'baidu',
+  'routerplus',
+  'open-design',
+  'kilo',
+  'commandcode',
+  'opencode-zen',
+  'xiaomi',
   'ollama',
   'lmstudio',
 ]);

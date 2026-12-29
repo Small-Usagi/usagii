@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 90 built-in providers, with the cloud ones in OpenCode only', () => {
+  test('ships all 105 built-in providers, with the cloud ones in OpenCode only', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -104,6 +104,21 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'jatevo',
       'baidu',
       'baidu-cn',
+      'routerplus',
+      'open-design',
+      'synthetic',
+      'kilo',
+      'cline-pass',
+      'commandcode',
+      'opencode-zen',
+      'xiaomi',
+      'nous',
+      'workbuddy',
+      'workbuddy-cn',
+      'factory',
+      'amp',
+      'qoder',
+      'junie',
       'cloudflare-ai-gateway',
       'azure',
       'databricks',

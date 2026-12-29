@@ -18,6 +18,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Baidu Qianfan, Runware, Neuralwatt, LongCat, CoralBricks, MartLLM, Jatevo, Agnes AI or AgentRouter.
 - **Alibaba and StepFun by country.** Alibaba Qwen also works with keys from China, the US and Hong Kong, and its Coding
   Plan, StepFun and StepFun's Step Plan each have an international and a China entry.
+- **RouterPlus, OpenDesign, Synthetic and Kilo Pass.** Add a key for any of them. A Kilo Pass works through Kilo Gateway.
+- **Keys from the makers of coding agents.** Add a key for ClinePass, Command Code, OpenCode Zen, Xiaomi MiMo or Nous
+  Portal and use it in other agents too. WorkBuddy keys work in CodeBuddy, and Factory, Amp, Qoder and Junie keys in
+  their own agent.
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
   them and asks for your account details in the terminal.
 
@@ -25,6 +29,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
+- **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
 - **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
   In both, a branch shows as a small icon; point at it for the name.
 

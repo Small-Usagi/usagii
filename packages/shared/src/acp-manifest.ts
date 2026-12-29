@@ -789,6 +789,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
       readOnly: { configId: 'mode', value: 'plan', normalValue: 'default', sessionMode: true },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['command-code'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1148,6 +1149,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       model: 'model',
       readOnly: { configId: 'mode', value: 'normal', normalValue: 'normal' },
     },
+    customEndpoint: HARNESS_KEY_RECIPES['factory-droid'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1349,6 +1351,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       capabilityTestDate: null,
     },
     sessionConfig: { model: 'model' },
+    customEndpoint: HARNESS_KEY_RECIPES.amp,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -1383,6 +1386,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.qoder,
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
@@ -2003,19 +2007,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       verifiedVersion: null,
       capabilityTestDate: null,
     },
-    // GitLab checks the token itself; Duo picks the model.
-    customEndpoint: {
-      styles: [],
-      providers: {
-        gitlab: {
-          env: {
-            GITLAB_TOKEN: '{apiKey}',
-            GITLAB_BASE_URL: '{baseUrl}',
-            GITLAB_URL: '{baseUrl}',
-          },
-        },
-      },
-    },
+    customEndpoint: HARNESS_KEY_RECIPES['gitlab-duo'],
   }),
   harnessManifestSchema.parse({
     manifestVersion: 1,
