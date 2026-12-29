@@ -1421,7 +1421,7 @@ describe('PR #6 round 2/3 — checkpoint-manager', () => {
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('edited\n');
   });
 
-  test('#5 Git paths with a literal backslash: preserved on POSIX, capture incomplete on Windows', async () => {
+  test('#5 Git paths with a literal backslash: preserved on POSIX, recorded as skipped on Windows', async () => {
     const repo = makeRepo();
     const store = freshStore();
     if (process.platform === 'win32') {
@@ -1443,7 +1443,13 @@ describe('PR #6 round 2/3 — checkpoint-manager', () => {
         worktreeRoot: repo,
       });
       expect(cp?.kind).toBe('git');
-      expect(cp?.untrackedComplete).toBe(false);
+      // Not storable here, but known: a rewind leaves it alone and can still remove new files.
+      expect(store.getCheckpointSkippedPaths({ checkpointId: cp?.checkpointId ?? '' })).toEqual([
+        { path: 'dir\\name.txt', reason: 'unrepresentable_path' },
+      ]);
+      expect(git(repo, 'ls-tree', '-r', '--name-only', cp?.treeOid ?? '')).not.toContain(
+        'name.txt',
+      );
       expect(store.listBlobs({ checkpointId: cp?.checkpointId ?? '' })).toEqual([]);
     } else {
       writeFileSync(join(repo, 'dir\\name.txt'), 'literal\n');

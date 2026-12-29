@@ -40,6 +40,24 @@ async function threeTurns(root: string) {
 }
 
 describe('rewinding files and conversation', () => {
+  test('the conversation on its own is refused and changes nothing', async () => {
+    const root = repoWith({ 'a.txt': 'a0\n' });
+    const { live, second } = await threeTurns(root);
+    const before = await live.rows();
+    const result = await live.ask(
+      'turn.rewind',
+      { threadId: live.threadId, turnId: second, scope: 'conversation' },
+      'turn.rewind.result',
+    );
+    expect(result).toMatchObject({
+      rewound: false,
+      outcome: 'refused',
+      refusalReason: 'scope_not_supported',
+    });
+    expect(text(root, 'a.txt')).toBe('a2\n');
+    expect(await live.rows()).toEqual(before);
+  });
+
   test('every turn has a snapshot from before it, also one that changed nothing', async () => {
     const root = repoWith({ 'a.txt': 'a0\n' });
     const { live, first, second, third } = await threeTurns(root);

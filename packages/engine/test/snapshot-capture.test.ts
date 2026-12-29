@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import type { HardenedGit } from '../src/checkpoints/hardened-git';
 import {
   boundSkipped,
+  captureWorktreeTree,
   MAX_SKIPPED_ENTRIES,
   type SkippedPath,
   symlinkStaysInside,
@@ -92,4 +94,26 @@ describe('parseRawDiff', () => {
       submodules: ['sub'],
     });
   });
+});
+
+test('an untracked path Windows cannot name is recorded as skipped, never dropped', async () => {
+  const oid = 'c'.repeat(40);
+  const added: string[] = [];
+  const run = async (args: readonly string[], options?: { readonly stdin?: string }) => {
+    if (args[0] === 'update-index') added.push(options?.stdin ?? '');
+    const others = args.includes('--others') && !args.includes('--ignored');
+    const stdout = others ? 'dir\\name.txt\0' : args[0] === 'write-tree' ? `${oid}\n` : '';
+    return { exitCode: 0, stdout, stderr: '' };
+  };
+  const git = {
+    ctx: { fsTop: 'C:\\repo' },
+    filterDrivers: [],
+    seedFromRealIndex: async () => true,
+    run,
+    must: run,
+  } as unknown as HardenedGit;
+  const taken = await captureWorktreeTree(git);
+  expect(taken.skipped).toEqual([{ path: 'dir\\name.txt', reason: 'unrepresentable_path' }]);
+  expect(taken.ignored).toEqual([]);
+  expect(added).toEqual([]);
 });

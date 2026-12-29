@@ -477,7 +477,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       expect(reply.payload.removedFiles).toEqual([]);
       expect(reply.payload.removedCount).toBe(1);
       expect(reply.payload.truncated).toBe(true);
-      expect(reply.payload.scope).toBe('code');
+      expect(reply.payload.scope).toBe('both');
     }
   });
 
@@ -860,9 +860,20 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
     expect(refused.refusalReason).toBe('no_checkpoint');
   });
 
-  test('turn.rewind never forwards the conversation scope (code is always restored)', async () => {
+  test('turn.rewind restores code by default and refuses the conversation on its own', async () => {
     const { chat } = await setup([{}]);
     const threadId = await newThread(chat);
+    const turnId = '11111111-1111-4111-8111-111111111111';
+    // Hiding messages while the files stay as they are is not offered: a refusal, never a success
+    // claim for something that did not happen.
+    const refused = await chat.handleCommand(
+      cmd('turn.rewind', { threadId, turnId, scope: 'conversation' }),
+    );
+    expect(refused).toMatchObject({
+      type: 'turn.rewind.result',
+      payload: { rewound: false, outcome: 'refused', refusalReason: 'scope_not_supported' },
+    });
+
     const scopes: unknown[] = [];
     (chat as unknown as { rewindThreadFromTurn: unknown }).rewindThreadFromTurn = async (input: {
       scope?: string;
@@ -873,18 +884,13 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
         restoredFiles: ['src/a.ts'],
         removedFiles: [],
         skippedFiles: [],
-        scope: 'code',
+        scope: input.scope,
         turnsIncluded: 1,
       };
     };
-    await chat.handleCommand(
-      cmd('turn.rewind', {
-        threadId,
-        turnId: '11111111-1111-4111-8111-111111111111',
-        scope: 'conversation',
-      }),
-    );
-    expect(scopes).toEqual(['code']);
+    await chat.handleCommand(cmd('turn.rewind', { threadId, turnId }));
+    await chat.handleCommand(cmd('turn.rewind', { threadId, turnId, scope: 'both' }));
+    expect(scopes).toEqual(['code', 'both']);
   });
 });
 
