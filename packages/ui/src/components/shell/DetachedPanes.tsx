@@ -3,7 +3,7 @@
  *
  * @invariants
  * - Tab shortcuts act on the window they are pressed in.
- * - App-wide ones (`MAIN_WINDOW_HOTKEY_IDS`) bring the main window to the front and run there.
+ * - App-wide ones (`TERMINAL_PASSTHROUGH_HOTKEY_IDS`) bring the main window to the front and run there.
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
@@ -32,7 +32,7 @@ import {
   appHotkeys,
   findPressedHotkey,
   HOTKEY_SCOPES,
-  MAIN_WINDOW_HOTKEY_IDS,
+  TERMINAL_PASSTHROUGH_HOTKEY_IDS,
 } from '../../registries/appHotkeys';
 import type { DetachedPane, DetachedPanesController } from './createDetachedPanes';
 
@@ -92,7 +92,7 @@ function DetachedPaneWindow(
     (hotkeys) => {
       const onKeyDown = (event: KeyboardEvent): void => {
         if (event.defaultPrevented) return;
-        const pressed = findPressedHotkey(event, MAIN_WINDOW_HOTKEY_IDS, hotkeys);
+        const pressed = findPressedHotkey(event, TERMINAL_PASSTHROUGH_HOTKEY_IDS, hotkeys);
         if (!pressed) return;
         event.preventDefault();
         if (event.repeat) return;

@@ -299,6 +299,9 @@ export const APP_HOTKEY_DESCRIPTION_I18N: Readonly<Record<UsagiiHotkeyId, Catalo
 /**
  * Manifest IDs that should pass through a focused `@xterm/xterm` terminal so app chrome
  * shortcuts work while shell keys (`Ctrl+C`, `Ctrl+D`, `Ctrl+L`, `Ctrl+R`, etc.) stay PTY-owned.
+ *
+ * They act on the main window wherever they are pressed: a separate window brings the main one to the front and
+ * runs them there. Browser and composer shortcuts are left out, since they would act on something unseen.
  */
 export const TERMINAL_PASSTHROUGH_HOTKEY_IDS: readonly UsagiiHotkeyId[] = [
   'palette.toggle',
@@ -310,12 +313,6 @@ export const TERMINAL_PASSTHROUGH_HOTKEY_IDS: readonly UsagiiHotkeyId[] = [
   'layout.toggleSplitExpand',
   'thread.new',
 ];
-
-/**
- * Shortcuts that act on the main window wherever they are pressed: a separate window brings the main one to the
- * front and runs them there. Browser and composer shortcuts are left out, since they would act on something unseen.
- */
-export const MAIN_WINDOW_HOTKEY_IDS = TERMINAL_PASSTHROUGH_HOTKEY_IDS;
 
 /** Tab shortcuts a terminal in a separate window gives up; its shell keeps `Ctrl+W`, which deletes a word. */
 const DETACHED_TERMINAL_PASSTHROUGH_IDS: readonly UsagiiHotkeyId[] = [
