@@ -6,7 +6,6 @@ import type { JSX } from '@solidjs/web';
 import {
   BUILTIN_PROVIDERS,
   matchesProviderSearch,
-  POPULAR_PROVIDER_IDS,
   type ProviderRecord,
   providerBindingsOf,
   unifiedApiPeerId,
@@ -26,13 +25,14 @@ import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
-import { Badge, Button, Switch, usePrimitiveTranslate } from '../../primitives';
+import { Switch, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { createFlipList } from '../../primitives/motion';
-import { SectionTabs, useIndexSubpage } from '../../primitives/tabs';
+import { useIndexSubpage } from '../../primitives/tabs';
 import { endpointError } from '../CustomEndpoints';
 import { ProviderLogo } from '../ProvidersPanel';
+import { BrowseProviders, MoreProviders } from './providers/BrowseProviders';
 import { ProviderDetail } from './providers/ProviderDetail';
 import { EndpointForm, type EndpointTemplate, endpointTemplate } from './providers/ProviderForms';
 import {
@@ -43,9 +43,7 @@ import {
   canDuplicate,
   connectionLabel,
   harnessName,
-  hasSubscription,
   keyHarnesses,
-  offerLabel,
   planConnected,
   statusLine,
   toAccount,
@@ -79,11 +77,13 @@ function writeSet(key: string, ids: ReadonlySet<string>): void {
 type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'browse' }
+  | { readonly kind: 'more' }
   | { readonly kind: 'custom'; readonly template?: EndpointTemplate; readonly back: View }
   | { readonly kind: 'provider'; readonly id: string; readonly back: View };
 
 const LIST: View = { kind: 'list' };
 const BROWSE: View = { kind: 'browse' };
+const MORE: View = { kind: 'more' };
 
 export interface ProvidersPageProps {
   readonly session: ProviderSession;
@@ -212,18 +212,19 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
   const templateOf = (account: Account) => endpointTemplate(session, account, mine());
 
   /** Picking a vendor again adds another account, when its API can be used a second time. */
-  const openFromCatalogue = (id: string): void => {
+  const openFromCatalogue = (id: string, from: View = BROWSE): void => {
     const account = accountById(id);
     if (account && isMine(account) && canDuplicate(account) && account.record.hasKey) {
-      setView({ kind: 'custom', template: templateOf(account), back: BROWSE });
+      setView({ kind: 'custom', template: templateOf(account), back: from });
       return;
     }
-    setView({ kind: 'provider', id, back: BROWSE });
+    setView({ kind: 'provider', id, back: from });
   };
 
   const announce = useIndexSubpage();
   const titleOf = (target: View): string | undefined => {
     if (target.kind === 'browse') return t('providersPage.add');
+    if (target.kind === 'more') return t('providersPage.browse.more');
     if (target.kind === 'custom') return target.template?.name ?? t('providersPage.custom.title');
     if (target.kind === 'provider') {
       const account = accountById(target.id);
@@ -236,10 +237,10 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
       const current = view();
       const title = titleOf(current);
       if (title === undefined) return null;
-      const back = 'back' in current ? current.back : LIST;
+      const back = current.kind === 'more' ? BROWSE : 'back' in current ? current.back : LIST;
       const account = current.kind === 'provider' ? accountById(current.id) : undefined;
       const description =
-        current.kind === 'browse'
+        current.kind === 'browse' || current.kind === 'more'
           ? t('providersPage.browse.info')
           : current.kind === 'custom'
             ? current.template
@@ -297,8 +298,18 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
           session={session}
           known={new Set(accounts().map((account) => account.id))}
           accounts={(id) => mineWith(mine(), id)}
-          onOpen={openFromCatalogue}
+          onOpen={(id) => openFromCatalogue(id, BROWSE)}
+          onMore={() => setView(MORE)}
           onCustom={() => setView({ kind: 'custom', back: BROWSE })}
+        />
+      </Match>
+      <Match when={view().kind === 'more'}>
+        <MoreProviders
+          session={session}
+          known={new Set(accounts().map((account) => account.id))}
+          accounts={(id) => mineWith(mine(), id)}
+          onOpen={(id) => openFromCatalogue(id, MORE)}
+          onCustom={() => setView({ kind: 'custom', back: MORE })}
         />
       </Match>
       <Match when={view().kind === 'custom' && (view() as Extract<View, { kind: 'custom' }>)}>
@@ -507,120 +518,3 @@ function ProviderList(props: {
 }
 
 /* ---------- Add provider ---------- */
-
-const FILTERS = ['all', 'subscription', 'key', 'local'] as const;
-const GROUPS = ['popular', 'more', 'local'] as const;
-
-const CATALOGUE: readonly Account[] = BUILTIN_PROVIDERS.filter(
-  // A vendor's plan and API records are one entry.
-  (record) => record.available && unifiedApiPeerId(record.providerId) === null,
-).map((record) => toAccount(record, BUILTIN_PROVIDERS));
-
-function groupOf(account: Account): (typeof GROUPS)[number] {
-  if (account.kind === 'local') return 'local';
-  return POPULAR_PROVIDER_IDS.includes(account.id) ? 'popular' : 'more';
-}
-
-function BrowseProviders(props: {
-  readonly session: ProviderSession;
-  readonly known: ReadonlySet<string>;
-  readonly accounts: (id: string) => number;
-  readonly onOpen: (id: string) => void;
-  readonly onCustom: () => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const [filter, setFilter] = createSignal<string>('all');
-  const [query, setQuery] = createSignal('');
-  const filtering = () => filter() !== 'all' || query().trim() !== '';
-  const hits = createMemo(() =>
-    CATALOGUE.filter((account) => {
-      if (!props.known.has(account.id) || !matches(account.record, query())) return false;
-      if (filter() === 'subscription') return hasSubscription(account);
-      if (filter() === 'key') return account.acceptsKey;
-      return filter() === 'all' || account.kind === 'local';
-    }),
-  );
-  const cardOf = createCards<Account>(
-    (account) => account.id,
-    (account) => ({
-      id: account.id,
-      label: accountName(account.record),
-      get description() {
-        return offerLabel(t, props.session, account);
-      },
-      leading: () => <ProviderLogo record={account.record} />,
-      trailing: () => (
-        <Show when={props.accounts(account.id) > 0}>
-          <Badge>
-            {props.accounts(account.id) === 1
-              ? t('providersPage.browse.added')
-              : t('providersPage.browse.addedCount', { count: props.accounts(account.id) })}
-          </Badge>
-        </Show>
-      ),
-    }),
-  );
-  const inGroup = (group: string) => hits().filter((account) => groupOf(account) === group);
-  const cards = (group: string) =>
-    (group === 'popular'
-      ? inGroup(group).sort(
-          (a, b) => POPULAR_PROVIDER_IDS.indexOf(a.id) - POPULAR_PROVIDER_IDS.indexOf(b.id),
-        )
-      : inGroup(group)
-    ).map(cardOf);
-  const groups = createMemo(() => GROUPS.filter((group) => inGroup(group).length > 0));
-  const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
-  return (
-    <div class="ura-set-appearance">
-      <SectionTabs
-        ariaLabel={t('providersPage.browse.filter')}
-        tabs={FILTERS.map((id) => ({ id, label: t(`providersPage.filter.${id}`) }))}
-        value={filter()}
-        onChange={setFilter}
-        tools={
-          <ExpandingSearch label={t('providersPage.search')} value={query()} onInput={setQuery} />
-        }
-      />
-      <div ref={flip} class="ura-set-sections ura-set-cards">
-        <For
-          each={groups()}
-          fallback={
-            <div class="ura-set-kb-empty">
-              <p>{t('providersPage.browse.none')}</p>
-              <Button variant="secondary" onClick={() => props.onCustom()}>
-                {t('providersPage.custom.setUp')}
-              </Button>
-            </div>
-          }
-        >
-          {(group) => (
-            <section
-              class="ura-set-section"
-              aria-label={t(`providersPage.browse.${group}`)}
-              data-flip-item=""
-            >
-              <h3 class="ura-set-section-title">{t(`providersPage.browse.${group}`)}</h3>
-              <ActionCardGrid
-                ariaLabel={t(`providersPage.browse.${group}`)}
-                animated
-                density="tall"
-                items={cards(group)}
-                leadingAction={
-                  group === 'popular' && !filtering()
-                    ? {
-                        label: t('providersPage.custom.title'),
-                        description: t('providersPage.custom.short'),
-                        ariaLabel: t('providersPage.custom.title'),
-                        onClick: () => props.onCustom(),
-                      }
-                    : undefined
-                }
-                onOpen={(id) => props.onOpen(id)}
-              />
-            </section>
-          )}
-        </For>
-      </div>
-    </div>
-  );
-}

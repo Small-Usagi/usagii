@@ -1,15 +1,12 @@
 /**
  * Settings hub state, unsaved-changes leave guard, and `SettingsRegistry` builder.
- *
- * Registers all 21 lazy-loaded Settings pages under their semantic groups, manages active section
- * navigation, and coordinates the leave guard and idle settings-page preloading.
- *
  * @consumers `AppShell.tsx`, `registerShellModals.tsx`
  */
 import { chatPermission } from '@usagii/shared';
 import { createEffect, createSignal, Show } from 'solid-js';
 import type { DesktopSettingsPort } from '../../lib/desktop-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
+import { openInBrowser } from '../../lib/open-in-browser';
 import { createProjectSettings } from '../../lib/project-settings';
 import {
   AboutPage,
@@ -157,9 +154,8 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     if (settingsOpen() && settingsGuard) settingsGuard.requestLeave(proceed);
     else proceed();
   };
-  const openSettingsOn = (target: SettingsTab): void => {
-    // Open: a guarded jump that also leaves a sub-page of the same section (e.g. Add provider from Providers / X).
-    if (settingsOpen() && settingsGuard) settingsGuard.goToSection(target);
+  const openSettingsOn = (target: SettingsTab, entryId?: string): void => {
+    if (settingsOpen() && settingsGuard) settingsGuard.goToSection(target, entryId);
     else if (settingsOpen()) setSettingsTab(target);
     else {
       setSettingsTab(target);
@@ -220,9 +216,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
     },
   } as const;
 
-  const openInBrowser = (url: string): void => {
-    if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
-  };
+  const openLink = (url: string): Promise<boolean> => openInBrowser(previewIpc, url);
 
   const settingsRegistry = createSettingsRegistry<SettingsTab>([
     {
@@ -505,7 +499,11 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <Monitor class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
-      component: () => <ComputerPage />,
+      component: () => (
+        <ComputerPage
+          onOpenKeybindings={() => openSettingsOn('keybindings', 'keybindings.computer.abort')}
+        />
+      ),
       get entries() {
         return [
           { id: 'computer.enabled', label: i18n.t('computer.on.label') },
@@ -627,6 +625,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
         <HarnessesPage
           session={providerSession}
           chat={chatSession}
+          openLink={openLink}
           onOpenProvider={openProviderPage}
           onRunCommand={runHarnessCommandInTerminal}
           installs={harnessInstalls}
@@ -813,7 +812,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <LayoutGrid class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <IntegrationsPage openLink={openInBrowser} />,
+      component: () => <IntegrationsPage openLink={openLink} />,
     },
     {
       id: 'mcp',
@@ -825,7 +824,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       },
       icon: () => <McpServer class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <McpPage openLink={openInBrowser} />,
+      component: () => <McpPage openLink={openLink} />,
     },
     {
       id: 'skills',

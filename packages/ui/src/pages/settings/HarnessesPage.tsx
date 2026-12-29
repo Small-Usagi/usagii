@@ -5,8 +5,8 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
+  BUILTIN_HARNESS_MANIFESTS,
   type CustomAcpHarness,
-  customAcpHarnessSchema,
   type HarnessInstall,
   type HarnessRosterEntry,
   type ProviderRecord,
@@ -32,24 +32,23 @@ import {
   Download,
   ExternalLink,
   GripVertical,
-  Pencil,
   RefreshCw,
-  SlidersHorizontal,
   SquareTerminal,
-  Terminal,
   Trash2,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
 import { HarnessSetupGuide, setupDescription } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
+import { CustomForm } from './harnesses/CustomHarnessForm';
+import { HarnessDetailPage } from './harnesses/HarnessDetailPage';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
 import { createListDrag } from './shared/list-drag';
-import { FieldRow, rowIcon } from './shared/SettingsRows';
+import { rowIcon } from './shared/SettingsRows';
 import { ListSkeleton } from './shared/Skeletons';
 
-type View = 'list' | 'install' | 'custom' | 'guide';
+type View = 'list' | 'install' | 'custom' | 'guide' | 'detail';
 
 const PAGES: Record<'install' | 'custom', { title: CatalogKey; description: CatalogKey }> = {
   install: {
@@ -127,6 +126,7 @@ export interface HarnessesPageProps {
   readonly session: ProviderSession;
   readonly chat: ChatSession;
   readonly installs: HarnessInstalls;
+  readonly openLink?: (url: string) => void | Promise<boolean | void>;
   readonly onOpenProvider?: (providerId: string) => void;
   /** `distro`: run it inside WSL. */
   readonly onRunCommand?: (command: string, distro?: string) => void;
@@ -138,11 +138,11 @@ export interface HarnessesPageProps {
 export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [view, setView] = createSignal<View>('list');
-  /** What the guide is about, and the distro picked on the install page, so going back keeps it. */
+  /** What the guide or detail page is about, and the distro picked on the install page. */
   const [guide, setGuide] = createSignal({ id: '', name: '', distro: ON_WINDOWS });
   const inWsl = (): boolean => WSL_GUIDES.has(guide().id);
   const back = (): void => {
-    setView(view() === 'guide' ? 'install' : 'list');
+    setView(view() === 'guide' || view() === 'detail' ? 'install' : 'list');
   };
   const browse = (): void => {
     setGuide({ id: '', name: '', distro: ON_WINDOWS });
@@ -151,6 +151,13 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
   useSubpage(
     () => {
       const current = view();
+      if (current === 'detail') {
+        return {
+          title: guide().name,
+          parentLabel: t('harnessesPage.install.title'),
+          description: t('harnessesPage.install.description'),
+        };
+      }
       if (current === 'guide') {
         return {
           title: t(inWsl() ? 'harnessesPage.guide.title' : 'harnessesPage.setup.title', {
@@ -194,16 +201,21 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
     }
     for (const harness of props.chat.harnesses()) {
       if (list.some((row) => row.id === harness.harnessId)) continue;
+      const manifest = BUILTIN_HARNESS_MANIFESTS.find((m) => m.harnessId === harness.harnessId);
       list.push({
         id: harness.harnessId,
         name: harness.displayName,
         installed: harness.availability === 'available',
-        command: harness.harnessId,
-        args: '',
+        command:
+          manifest?.executableCandidates.win32[0] ??
+          manifest?.executableCandidates.wsl[0] ??
+          harness.harnessId,
+        args: manifest?.acpArgs.join(' ') ?? '',
         version: '',
         custom: harness.harnessId.startsWith('custom:'),
-        usesKeys: false,
-        wslOnly: false,
+        usesKeys: manifest ? runsOnKeysOnly(manifest) : false,
+        wslOnly: manifest ? manifest.executableCandidates.win32.length === 0 : false,
+        ...(manifest?.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
         statusKind: harness.availability === 'available' ? 'ready' : 'sign_in',
       });
     }
@@ -275,6 +287,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           onInstall={() => props.installs.install(id)}
           onCancelInstall={() => props.installs.cancel(id)}
           onRunCommand={props.onRunCommand}
+          openLink={props.openLink}
           onRemove={() => remove(id)}
         />
       )}
@@ -289,37 +302,61 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           when={view() === 'install'}
           fallback={
             <Show
-              when={view() === 'guide'}
+              when={view() === 'detail'}
               fallback={
-                <CustomForm
-                  rows={rows()}
-                  onAdd={props.onAddCustomHarness}
-                  onDone={back}
-                  onCancel={back}
-                />
+                <Show
+                  when={view() === 'guide'}
+                  fallback={
+                    <CustomForm
+                      rows={rows()}
+                      onAdd={props.onAddCustomHarness}
+                      onDone={back}
+                      onCancel={back}
+                    />
+                  }
+                >
+                  <Show
+                    when={inWsl()}
+                    fallback={
+                      <HarnessSetupGuide
+                        harnessId={guide().id}
+                        name={guide().name}
+                        entry={props.session
+                          .harnesses()
+                          .find((entry) => entry.manifest.harnessId === guide().id)}
+                        onRunCommand={props.onRunCommand}
+                      />
+                    }
+                  >
+                    <HarnessWslGuide
+                      harnessId={guide().id}
+                      name={guide().name}
+                      harness={props.chat
+                        .harnesses()
+                        .find((entry) => entry.harnessId === guide().id)}
+                      distros={distrosOf(props.chat.harnesses())}
+                      distro={guide().distro}
+                      onRunCommand={props.onRunCommand}
+                    />
+                  </Show>
+                </Show>
               }
             >
-              <Show
-                when={inWsl()}
-                fallback={
-                  <HarnessSetupGuide
-                    harnessId={guide().id}
-                    name={guide().name}
-                    entry={props.session
-                      .harnesses()
-                      .find((entry) => entry.manifest.harnessId === guide().id)}
+              <Show when={rowById().get(guide().id)}>
+                {(row) => (
+                  <HarnessDetailPage
+                    row={row()}
+                    summary={props.chat.harnesses().find((entry) => entry.harnessId === row().id)}
+                    distro={guide().distro}
+                    installs={props.installs}
+                    openLink={props.openLink}
+                    onGuide={(next, distro) => {
+                      setGuide({ id: next.id, name: next.name, distro });
+                      setView('guide');
+                    }}
                     onRunCommand={props.onRunCommand}
                   />
-                }
-              >
-                <HarnessWslGuide
-                  harnessId={guide().id}
-                  name={guide().name}
-                  harness={props.chat.harnesses().find((entry) => entry.harnessId === guide().id)}
-                  distros={distrosOf(props.chat.harnesses())}
-                  distro={guide().distro}
-                  onRunCommand={props.onRunCommand}
-                />
+                )}
               </Show>
             </Show>
           }
@@ -329,6 +366,10 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
             installs={props.installs}
             inWsl={props.chat.harnesses()}
             startAt={untrack(guide).distro}
+            onOpenDetail={(row, distro) => {
+              setGuide({ id: row.id, name: row.name, distro });
+              setView('detail');
+            }}
             onGuide={(row, distro) => {
               setGuide({ id: row.id, name: row.name, distro });
               setView('guide');
@@ -475,6 +516,7 @@ function HarnessItem(props: {
   readonly onInstall: () => void;
   readonly onCancelInstall: () => void;
   readonly onRunCommand?: (command: string) => void;
+  readonly openLink?: (url: string) => void | Promise<boolean | void>;
   readonly onDrag?: (pointerY: number) => void;
   readonly onStep?: (by: -1 | 1) => void;
   readonly onRemove: () => void;
@@ -688,6 +730,11 @@ function HarnessItem(props: {
                         target="_blank"
                         rel="noreferrer"
                         aria-label={t('harnessesPage.websiteAria', { name: row().name })}
+                        onClick={(event) => {
+                          if (!props.openLink) return;
+                          event.preventDefault();
+                          void props.openLink(url());
+                        }}
                       >
                         {new URL(url()).host.replace(/^www\./, '')}
                         <ExternalLink class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
@@ -737,110 +784,5 @@ function HarnessItem(props: {
         </Collapse>
       </div>
     </li>
-  );
-}
-
-function CustomForm(props: {
-  readonly rows: readonly HarnessRow[];
-  readonly onAdd?: (harness: CustomAcpHarness) => Promise<void>;
-  readonly onDone: () => void;
-  readonly onCancel: () => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const [name, setName] = createSignal('');
-  const [command, setCommand] = createSignal('');
-  const [args, setArgs] = createSignal('');
-  const [tried, setTried] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<CatalogKey | null>(null);
-  const submit = async (): Promise<void> => {
-    setTried(true);
-    if (name().trim() === '' || command().trim() === '' || busy()) return;
-    const slug =
-      name()
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'agent';
-    let id = `custom:${slug}`;
-    let seq = 2;
-    while (props.rows.some((row) => row.id === id)) {
-      id = `custom:${slug}-${seq}`;
-      seq += 1;
-    }
-    const parsed = customAcpHarnessSchema.safeParse({
-      harnessId: id,
-      displayName: name().trim(),
-      command: command().trim(),
-      args: args().trim().split(/\s+/).filter(Boolean),
-      envAllowlist: [],
-    });
-    if (!parsed.success) {
-      setError('harnessesPage.custom.invalid');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await props.onAdd?.(parsed.data);
-      props.onDone();
-    } catch {
-      setError('harnessesPage.custom.failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
-      <PropertyGroup label={t('harnessesPage.custom.title')}>
-        <FieldRow
-          label={t('harnessesPage.custom.name.label')}
-          description={t('harnessesPage.custom.name.info')}
-          settingId="harnesses.custom.name"
-          glyph={Pencil}
-          value=""
-          placeholder={t('harnessesPage.custom.name.placeholder')}
-          error={
-            tried() && name().trim() === '' ? t('harnessesPage.custom.name.missing') : undefined
-          }
-          onSave={() => undefined}
-          onDraft={setName}
-        />
-        <FieldRow
-          label={t('harnessesPage.custom.command.label')}
-          description={t('harnessesPage.custom.command.info')}
-          settingId="harnesses.custom.command"
-          glyph={Terminal}
-          monospace
-          value=""
-          placeholder={t('harnessesPage.custom.command.placeholder')}
-          error={
-            tried() && command().trim() === ''
-              ? t('harnessesPage.custom.command.missing')
-              : undefined
-          }
-          onSave={() => undefined}
-          onDraft={setCommand}
-        />
-        <FieldRow
-          label={t('harnessesPage.custom.args.label')}
-          description={t('harnessesPage.custom.args.info')}
-          settingId="harnesses.custom.args"
-          glyph={SlidersHorizontal}
-          monospace
-          value=""
-          placeholder={t('harnessesPage.custom.args.placeholder')}
-          onSave={() => undefined}
-          onDraft={setArgs}
-        />
-      </PropertyGroup>
-      <Show when={error()}>{(key) => <InlineAlert message={t(key())} />}</Show>
-      <footer class="ura-set-kb-footer">
-        <p class="ura-set-kb-footer-status" role="status" />
-        <Button variant="primary" loading={busy()} onClick={() => void submit()}>
-          {t('harnessesPage.custom.add')}
-        </Button>
-      </footer>
-    </div>
   );
 }

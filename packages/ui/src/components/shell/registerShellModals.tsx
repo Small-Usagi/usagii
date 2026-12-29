@@ -170,12 +170,14 @@ export function registerShellModals(args: RegisterShellModalsArgs) {
               onSwitchHarnessModel: () => openSettingsOn('providers'),
               // Compaction runs as the context action, never as chat text. Verify has no action
               // of its own yet, so it is not offered.
-              onCompactContext: chatSession.activeThreadId()
-                ? () => {
-                    const threadId = chatSession.activeThreadId();
-                    if (threadId) void contextSession.compactThread(threadId);
-                  }
-                : undefined,
+              onCompactContext:
+                chatSession.activeThreadId() &&
+                (sessions.appSettings.setting('commands').value().enabled.compact ?? true)
+                  ? () => {
+                      const threadId = chatSession.activeThreadId();
+                      if (threadId) void contextSession.compactThread(threadId);
+                    }
+                  : undefined,
               onStopAll: () =>
                 void appRpc.call('computer.stopEverything', {}).catch(() => undefined),
               threads: chatSession
