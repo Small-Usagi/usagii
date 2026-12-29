@@ -57,6 +57,7 @@ export interface MaybeSpillToolOutputInput {
   readonly db?: Database;
   readonly store?: EphemeralArtifactStore;
   readonly threadId: string;
+  readonly turnId?: string;
   readonly toolName: string;
   readonly rawText: string;
   readonly exitCode?: number | null;
@@ -220,6 +221,7 @@ export function maybeSpillToolOutput(input: MaybeSpillToolOutputInput): MaybeSpi
     existing ??
     store.saveArtifact({
       threadId: input.threadId,
+      turnId: input.turnId,
       toolName: input.toolName,
       fullText: cleaned,
       tokenCount: totalTokens,
@@ -392,7 +394,7 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
   });
   if (
     !artifact ||
-    (input.threadId && isArtifactRecallBlocked(input.db, input.threadId, artifactId))
+    (input.threadId && isArtifactRecallBlocked(input.db, input.threadId, artifact.turnId))
   ) {
     return fail('artifact_not_found', `[Artifact ${artifactId} not found or already purged.]`);
   }

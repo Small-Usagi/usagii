@@ -6,6 +6,7 @@ export const EPHEMERAL_ARTIFACT_TTL_MS = 24 * 60 * 60 * 1000;
 export interface EphemeralArtifactRecord {
   readonly artifactId: string;
   readonly threadId: string;
+  readonly turnId?: string | null;
   readonly toolName: string;
   readonly fullText: string;
   readonly tokenCount: number;
@@ -15,6 +16,7 @@ export interface EphemeralArtifactRecord {
 export interface SaveEphemeralArtifactInput {
   readonly artifactId?: string;
   readonly threadId: string;
+  readonly turnId?: string | null;
   readonly toolName: string;
   readonly fullText: string;
   readonly tokenCount: number;
@@ -57,10 +59,22 @@ export interface EphemeralArtifactStore {
 interface RawArtifactRow {
   artifact_id: string;
   thread_id: string;
+  turn_id?: string | null;
   tool_name: string;
   full_text: string;
   token_count: number;
   created_at: number;
+}
+
+function hasTurnIdColumn(db: Database): boolean {
+  try {
+    return db
+      .query<{ name: string }, []>('PRAGMA table_info(ephemeral_tool_artifacts)')
+      .all()
+      .some((col) => col.name === 'turn_id');
+  } catch {
+    return false;
+  }
 }
 
 export function hasEphemeralArtifactsTable(db: Database): boolean {
@@ -104,6 +118,7 @@ export function createEphemeralArtifactStore(
   db: Database,
   nowFn: () => number = Date.now,
 ): EphemeralArtifactStore {
+  const withTurnId = hasTurnIdColumn(db);
   const runOptimize = (): void => {
     try {
       db.run('PRAGMA optimize');
@@ -117,14 +132,32 @@ export function createEphemeralArtifactStore(
       const artifactId = input.artifactId ?? `art_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
       const createdAt = input.createdAt ?? nowFn();
       const tokenCount = Math.max(0, Math.floor(input.tokenCount));
-      db.query(
-        `INSERT INTO ephemeral_tool_artifacts (
-           artifact_id, thread_id, tool_name, full_text, token_count, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-      ).run(artifactId, input.threadId, input.toolName, input.fullText, tokenCount, createdAt);
+      const turnId = input.turnId ?? null;
+      if (withTurnId) {
+        db.query(
+          `INSERT INTO ephemeral_tool_artifacts (
+             artifact_id, thread_id, turn_id, tool_name, full_text, token_count, created_at
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+        ).run(
+          artifactId,
+          input.threadId,
+          turnId,
+          input.toolName,
+          input.fullText,
+          tokenCount,
+          createdAt,
+        );
+      } else {
+        db.query(
+          `INSERT INTO ephemeral_tool_artifacts (
+             artifact_id, thread_id, tool_name, full_text, token_count, created_at
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+        ).run(artifactId, input.threadId, input.toolName, input.fullText, tokenCount, createdAt);
+      }
       return {
         artifactId,
         threadId: input.threadId,
+        ...(turnId !== null ? { turnId } : {}),
         toolName: input.toolName,
         fullText: input.fullText,
         tokenCount,
@@ -133,27 +166,46 @@ export function createEphemeralArtifactStore(
     },
 
     getArtifact(input) {
-      const row = input.threadId
-        ? db
-            .query<RawArtifactRow, [string, string]>(
-              `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
-               FROM ephemeral_tool_artifacts
-               WHERE artifact_id = ?1 AND thread_id = ?2
-               LIMIT 1`,
-            )
-            .get(input.artifactId, input.threadId)
-        : db
-            .query<RawArtifactRow, [string]>(
-              `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
-               FROM ephemeral_tool_artifacts
-               WHERE artifact_id = ?1
-               LIMIT 1`,
-            )
-            .get(input.artifactId);
+      const row = withTurnId
+        ? input.threadId
+          ? db
+              .query<RawArtifactRow, [string, string]>(
+                `SELECT artifact_id, thread_id, turn_id, tool_name, full_text, token_count, created_at
+                 FROM ephemeral_tool_artifacts
+                 WHERE artifact_id = ?1 AND thread_id = ?2
+                 LIMIT 1`,
+              )
+              .get(input.artifactId, input.threadId)
+          : db
+              .query<RawArtifactRow, [string]>(
+                `SELECT artifact_id, thread_id, turn_id, tool_name, full_text, token_count, created_at
+                 FROM ephemeral_tool_artifacts
+                 WHERE artifact_id = ?1
+                 LIMIT 1`,
+              )
+              .get(input.artifactId)
+        : input.threadId
+          ? db
+              .query<RawArtifactRow, [string, string]>(
+                `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
+                 FROM ephemeral_tool_artifacts
+                 WHERE artifact_id = ?1 AND thread_id = ?2
+                 LIMIT 1`,
+              )
+              .get(input.artifactId, input.threadId)
+          : db
+              .query<RawArtifactRow, [string]>(
+                `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
+                 FROM ephemeral_tool_artifacts
+                 WHERE artifact_id = ?1
+                 LIMIT 1`,
+              )
+              .get(input.artifactId);
       if (!row) return null;
       return {
         artifactId: row.artifact_id,
         threadId: row.thread_id,
+        ...(row.turn_id !== undefined ? { turnId: row.turn_id } : {}),
         toolName: row.tool_name,
         fullText: row.full_text,
         tokenCount: row.token_count,

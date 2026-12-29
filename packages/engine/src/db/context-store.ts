@@ -129,6 +129,7 @@ export interface ContextStore extends ContextExclusionStore {
   }): RecallThreadHistoryResult;
   spillToolOutput(input: {
     readonly threadId: string;
+    readonly turnId?: string;
     readonly toolName: string;
     readonly rawText: string;
     readonly exitCode?: number | null;
@@ -631,6 +632,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
       const result = maybeSpillToolOutput({
         store,
         threadId: input.threadId,
+        turnId: input.turnId,
         toolName: input.toolName,
         rawText: input.rawText,
         exitCode: input.exitCode,

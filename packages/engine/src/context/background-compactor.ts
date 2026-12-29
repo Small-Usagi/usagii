@@ -619,7 +619,10 @@ export class BackgroundCompactor {
       }
 
       const summaryTokens = this.options.tokenCounter.countTokens(summaryMd);
-      if (!manual && summaryTokens >= Math.max(sourceTokens, threadContextTokens ?? 0)) {
+      const replaced = latest
+        ? latest.tokenCount + sourceTokens
+        : Math.max(sourceTokens, threadContextTokens ?? 0);
+      if (!manual && summaryTokens >= replaced) {
         return {
           compacted: false,
           stage: 'none',

@@ -1886,6 +1886,7 @@ export class DurableChatService implements ContextChatDelegate {
       readChecklist: (tid, rows) => this.loadLatestChecklist(tid, rows),
       activateStagedExclusions: (tid) => this.contextItems.activateStaged(tid),
       onCompactionCut: (tid) => {
+        this.agentSessions.endCurrent(tid);
         this.agentSessions.markOutOfDate(tid);
         this.harnessPool.clearThread(tid);
         void this.worker.acpOp('discardPendingHandoffs', { threadId: tid }).catch(() => undefined);
@@ -10088,7 +10089,11 @@ export class DurableChatService implements ContextChatDelegate {
                   spillToolOutput: async (spillInput) => {
                     const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
                       'spillToolOutput',
-                      { ...spillInput, enabled: contextSettings.autoSpillToolOutputs },
+                      {
+                        ...spillInput,
+                        turnId: input.turnId,
+                        enabled: contextSettings.autoSpillToolOutputs,
+                      },
                     );
                     if (res.spilled) this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
                     return res;

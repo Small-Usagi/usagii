@@ -702,16 +702,18 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       const spilled = maybeSpillToolOutput({
         db,
         threadId,
+        turnId,
         toolName: 'terminal_exec',
         rawText: makeLargeLines(300, { index: 100, text: 'secret_deadlock_marker' }),
         exitCode: 1,
       });
       expect(spilled.spilled).toBe(true);
       const artifactId = spilled.artifactId ?? '';
+      // Even when tool.call persists no output/artifactId, turn_id links the artifact for block_recall.
       db.run(
         `INSERT INTO event_log (event_id, thread_id, turn_id, thread_rev, kind, actor_id, preset_id, preset_version, idempotency_key, payload_v, payload_json, created_at)
          VALUES (?1, ?2, ?3, COALESCE((SELECT MAX(thread_rev) FROM event_log WHERE thread_id = ?2), 0) + 1, 'tool.call', 'builder', 'builder', 1, 'idem-tool-1', 1, ?4, 1)`,
-        [eventId, threadId, turnId, JSON.stringify({ callId: 'c1', output: spilled.output })],
+        [eventId, threadId, turnId, JSON.stringify({ callId: 'c1', title: 'terminal_exec' })],
       );
       expect(searchArtifact({ db, threadId, artifactId, query: 'secret_deadlock_marker' }).ok).toBe(
         true,

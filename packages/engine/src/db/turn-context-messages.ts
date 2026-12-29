@@ -95,7 +95,7 @@ export function readTurnContextMessages(
         index > cutoff && replyBytes <= 28_000
           ? db
               .query<{ seq: number; event_id: string; payload_json: string }, [string, string]>(
-                "SELECT seq, event_id, payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind IN ('tool.call', 'tool.update') ORDER BY seq ASC",
+                `SELECT seq, ${pruned.length > 0 ? 'event_id' : "'' AS event_id"}, payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind IN ('tool.call', 'tool.update') ORDER BY seq ASC`,
               )
               .all(threadId, row.turn_id)
           : [];
