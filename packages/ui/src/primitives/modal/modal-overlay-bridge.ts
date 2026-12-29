@@ -162,7 +162,7 @@ export function getOverlappingPopoverCutouts(
   }
   const cutouts: PopoverCutoutRect[] = [];
   for (const el of popoverElements.keys()) {
-    if (!el.isConnected) continue;
+    if (!el.isConnected || el.ownerDocument !== document) continue;
     const box = computePopoverBounds(el);
     if (!box) continue;
     const overlaps =
@@ -198,7 +198,7 @@ export function doesAnyPopoverOverlapRect(
   if (!targetRect) return false;
   const targetZero = targetRect.width <= 0 && targetRect.height <= 0;
   for (const el of popoverElements.keys()) {
-    if (!el.isConnected) continue;
+    if (!el.isConnected || el.ownerDocument !== document) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 && rect.height <= 0) {
       if (targetZero) return true;

@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { Copy, Minus, Square, X } from '../icon';
 import { markHostWindowMinimizing, setHostWindowMinimized } from '../motion/viewport-freeze';
 
@@ -12,6 +12,8 @@ export interface WindowControlsLabels {
 
 export interface WindowControlsProps {
   readonly labels: WindowControlsLabels;
+  /** Label of the separate window to control; the main window when left out. */
+  readonly windowLabel?: string;
 }
 
 interface AppWindow {
@@ -24,9 +26,10 @@ interface AppWindow {
 }
 
 /** Loaded lazily so tests and plain-browser dev never touch Tauri internals until needed. */
-async function currentWindow(): Promise<AppWindow | null> {
+async function resolveWindow(label: string | undefined): Promise<AppWindow | null> {
   try {
     const mod = await import('@tauri-apps/api/window');
+    if (label !== undefined) return (await mod.Window.getByLabel(label)) as AppWindow | null;
     return mod.getCurrentWindow() as unknown as AppWindow;
   } catch {
     return null;
@@ -44,15 +47,17 @@ const CLOSE_CLASS = `${BUTTON_CLASS} hover:bg-safety-error-solid hover:text-safe
  * - Frameless desktop window chrome controls (minimize, maximize/restore, close) sized to the standard `md` (`32px`) square chrome metric (`w-control-height h-control-height`, `rounded-control`).
  * - Lazily loads `@tauri-apps/api/window` so web dev and tests run without Tauri runtime dependencies.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `AppShell.tsx` titlebar trailing chrome
+ * @consumers `AppShell.tsx` titlebar trailing chrome, `DetachedPanes.tsx`
  */
 export function WindowControls(props: WindowControlsProps): JSX.Element {
   const [maximized, setMaximized] = createSignal(false);
   let unlisten: (() => void) | undefined;
   let disposed = false;
+  // Fixed for the life of the controls: they sit inside that window.
+  const label = untrack(() => props.windowLabel);
 
   const run = (action: (win: AppWindow) => Promise<void>) => {
-    void currentWindow().then(async (win) => {
+    void resolveWindow(label).then(async (win) => {
       if (win) {
         try {
           await action(win);
@@ -66,7 +71,7 @@ export function WindowControls(props: WindowControlsProps): JSX.Element {
   createEffect(
     () => undefined,
     () => {
-      void currentWindow().then(async (win) => {
+      void resolveWindow(label).then(async (win) => {
         if (!win || disposed) return;
         try {
           const sync = async () => {
@@ -97,12 +102,13 @@ export function WindowControls(props: WindowControlsProps): JSX.Element {
         title={props.labels.minimize}
         class={BUTTON_CLASS}
         onClick={() => {
-          markHostWindowMinimizing();
+          const isMain = label === undefined;
+          if (isMain) markHostWindowMinimizing();
           run(async (w) => {
             try {
               await w.minimize();
             } catch (err) {
-              setHostWindowMinimized(false);
+              if (isMain) setHostWindowMinimized(false);
               throw err;
             }
           });

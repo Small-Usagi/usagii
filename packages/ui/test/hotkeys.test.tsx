@@ -312,5 +312,17 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
     expect(isXtermAppShortcutPassthrough(mk('l'))).toBe(false);
     expect(isXtermAppShortcutPassthrough(mk('r'))).toBe(false);
     expect(isXtermAppShortcutPassthrough(mk('z'))).toBe(false);
+
+    // A terminal in a separate window gives up the tab keys too, except the shell's own Ctrl+W.
+    const from = (doc: Document, key: string): boolean => {
+      const event = mk(key);
+      doc.body.dispatchEvent(event);
+      return isXtermAppShortcutPassthrough(event);
+    };
+    const separate = document.implementation.createHTMLDocument('separate window');
+    expect(from(document, 't')).toBe(false);
+    expect(from(separate, 't')).toBe(true);
+    expect(from(separate, 'Tab')).toBe(true);
+    expect(from(separate, 'w')).toBe(false);
   });
 });

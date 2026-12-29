@@ -258,9 +258,10 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                         : 'chat.composer.model.addFavorite',
                       { model: model.displayName },
                     )}
-                    onClick={() => {
+                    onClick={({ currentTarget }) => {
                       // Removing a star from Favorites may remove the focused row immediately.
-                      if (props.favorite) document.getElementById(`${id}-head`)?.focus();
+                      if (props.favorite)
+                        currentTarget.ownerDocument.getElementById(`${id}-head`)?.focus();
                       props.onFavorite(model);
                     }}
                   >

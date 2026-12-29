@@ -6,6 +6,7 @@ import type {
   HydratedContextHandoff,
   HydratedTurn,
 } from '../../../lib/chat-session';
+import { copyText } from '../../../lib/own-window';
 import { PillButton } from '../../../primitives/controls/PillButton';
 import { DashedLine } from '../../../primitives/display/DashedOutline';
 import {
@@ -207,16 +208,12 @@ function createCopy(text: () => string): {
     clearTimeout(timer);
   });
   const copy = () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(text()).then(
-      () => {
-        if (!alive) return;
-        setCopied(true);
-        clearTimeout(timer);
-        timer = setTimeout(() => setCopied(false), 1800);
-      },
-      () => undefined,
-    );
+    copyText(text(), () => {
+      if (!alive) return;
+      setCopied(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setCopied(false), 1800);
+    });
   };
   return { copied, copy };
 }

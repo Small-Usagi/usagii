@@ -10,7 +10,8 @@
 //!    from Chromium while the WebView2 is still visible.
 //! 4. **Clean `SetIsVisible` Swap (`webview2_bridge_set_visible`):** Toggles
 //!    `ICoreWebView2Controller::SetIsVisible(visible)` under monotonic generation fencing after the
-//!    UI's 2-`rAF` barrier has painted `<canvas>` (or before clearing `<canvas>` on restore).
+//!    UI's 2-`rAF` barrier has painted `<canvas>` (or before clearing `<canvas>` on restore), and moves the
+//!    view's window behind the shell (`preview_stack.rs`) so clicks reach the menu or modal drawn there.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -657,9 +658,7 @@ fn restore_webview_fire_and_forget(webview: &tauri::Webview) -> Result<(), Strin
         .with_webview(move |platform| {
             // SAFETY: UI STA thread inside `with_webview`.
             unsafe {
-                let controller = platform.controller();
-                let _ = controller.SetIsVisible(true);
-                let _ = controller.NotifyParentWindowPositionChanged();
+                let _ = crate::preview_stack::set_shown(&platform.controller(), true);
             }
         })
         .map_err(|_| "operation_failed".to_string())
@@ -859,15 +858,9 @@ pub async fn webview2_bridge_set_visible(
                     return Ok(false);
                 }
                 unsafe {
-                    let controller = platform.controller();
-                    controller
-                        .SetIsVisible(visible)
-                        .map_err(|_| "set_visible_failed".to_string())?;
+                    crate::preview_stack::set_shown(&platform.controller(), visible)?;
                     if visible {
-                        let completed =
-                            state.finish_restore(&swap_surface, &target_label, generation);
-                        let _ = controller.NotifyParentWindowPositionChanged();
-                        return Ok(completed);
+                        return Ok(state.finish_restore(&swap_surface, &target_label, generation));
                     }
                     Ok(true)
                 }

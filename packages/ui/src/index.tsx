@@ -12,12 +12,11 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
 import { AppShell } from './AppShell';
-import { DetachedPaneShell } from './DetachedPaneShell';
 import { resolveLocale } from './i18n/catalog';
 import { createAppCloseBridge } from './lib/app-close';
 import { createAppRpc } from './lib/app-rpc';
 import { createDesktopSettingsPort } from './lib/desktop-settings';
-import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
+import { createTauriDetachedWindowPort } from './lib/detached-pane';
 import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
@@ -25,7 +24,6 @@ import { createTauriPreviewIpc } from './lib/preview-ipc';
 import { openProfileStorage, storageProfile } from './lib/profile-storage';
 import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
 import { installSpringTokens } from './primitives/motion/springs';
-import { paneRegistry } from './registries';
 import './styles/index.css';
 
 const rootEl = document.getElementById('root');
@@ -56,35 +54,24 @@ const isComponentKitFixture =
     window.location.href.startsWith('usagii://fixture/component-kit') ||
     window.location.pathname === '/fixture/component-kit');
 
-const detachedWindowLabel =
-  typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('detached')
-    : null;
-
-/**
- * Detaching panes to OS windows stays off until a detached window can host real views. Today it cannot:
- * its webview has no Tauri capability (`capabilities/default.json` covers `main` only, so `listen` and the
- * window controls are denied), it gets no engine IPC, and it would resolve tabs through the empty
- * `paneRegistry` singleton instead of the shell's registrations. With no port, `AppShell` offers no detach
- * action at all, so nothing can strand a tab in a blank window.
- */
-const DETACHED_PANES_ENABLED = false;
-
-const detachedPaneIpc = inTauri
-  ? createTauriDetachedPaneIpc(
-      (cmd, args) => invoke(cmd, args),
-      (event, handler) => listen<unknown>(event, (e) => handler(e.payload as never)),
-    )
+/** Panes in windows of their own; this page draws them, so windows left from an earlier load are closed first. */
+const detachedWindows = inTauri
+  ? createTauriDetachedWindowPort({
+      invoke: (cmd, args) => invoke(cmd, args),
+      listen: (event, handler) => listen<unknown>(event, (e) => handler(e.payload)),
+      nativeWindow: async (label) =>
+        (await import('@tauri-apps/api/window')).Window.getByLabel(label),
+      openWindow: (url) => window.open(url),
+    })
   : undefined;
+if (inTauri) void invoke('pane_detach_close').catch(() => undefined);
 
 /** The UI side of the close handshake: registered work (pending deletes) finishes, then Rust is told. */
-const appClose = detachedWindowLabel
-  ? undefined
-  : createAppCloseBridge({
-      listen: inTauri ? (event, handler) => listen(event, () => handler()) : undefined,
-      ack: inTauri ? () => invoke('app_close_flush_ack') : undefined,
-      target: window,
-    });
+const appClose = createAppCloseBridge({
+  listen: inTauri ? (event, handler) => listen(event, () => handler()) : undefined,
+  ack: inTauri ? () => invoke('app_close_flush_ack') : undefined,
+  target: window,
+});
 
 /** Unconfirmed session deletes, kept across launches; storage that can't be reached only loses that. */
 const pendingDeleteStore = (() => {
@@ -117,7 +104,7 @@ function clearBootShell(): void {
  * waits for the engine here; a switch reloads the window when the engine is already up.
  */
 async function openStoredProfile(): Promise<void> {
-  if (!inTauri || detachedWindowLabel) return;
+  if (!inTauri) return;
   try {
     const wait = storageProfile(localStorage) !== undefined;
     const profileId = await invoke<string | null>('open_profile_id', { wait });
@@ -129,25 +116,6 @@ async function openStoredProfile(): Promise<void> {
 
 async function bootstrap(): Promise<() => void> {
   await openStoredProfile();
-  if (detachedWindowLabel && detachedPaneIpc) {
-    const payload: DetachedWindowPayload | null = await detachedPaneIpc
-      .getDetachedPayload(detachedWindowLabel)
-      .catch(() => null);
-    clearBootShell();
-    return render(
-      () => (
-        <DetachedPaneShell
-          windowLabel={detachedWindowLabel}
-          initialTabs={payload?.tabs ?? [{ id: 'detached-empty', kind: 'new-tab' }]}
-          initialActiveTabId={payload?.activeTabId ?? payload?.tabs[0]?.id ?? 'detached-empty'}
-          registry={paneRegistry}
-          ipc={detachedPaneIpc}
-        />
-      ),
-      root,
-    );
-  }
-
   clearBootShell();
   return render(
     () =>
@@ -172,7 +140,7 @@ async function bootstrap(): Promise<() => void> {
               : undefined
           }
           previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
-          detachedPaneIpc={DETACHED_PANES_ENABLED ? detachedPaneIpc : undefined}
+          detachedWindows={detachedWindows}
           appRpc={createAppRpc(
             (cmd, args) => invoke(cmd, args),
             inTauri
@@ -189,7 +157,9 @@ async function bootstrap(): Promise<() => void> {
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
             inTauri
               ? createTauriFileDrags((event, handler) =>
-                  listen<unknown>(event, (e) => handler(e.payload)),
+                  listen<unknown>(event, (e) => handler(e.payload), {
+                    target: { kind: 'WebviewWindow', label: 'main' },
+                  }),
                 )
               : undefined,
           )}
@@ -208,7 +178,7 @@ void bootstrap().then((fn) => {
   dispose = fn;
 });
 
-if (inTauri && !detachedWindowLabel) {
+if (inTauri) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       // The shell reveals the window only once the engine is attached too ("no engine = no shell").
@@ -220,6 +190,6 @@ if (inTauri && !detachedWindowLabel) {
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     dispose?.();
-    appClose?.dispose();
+    appClose.dispose();
   });
 }

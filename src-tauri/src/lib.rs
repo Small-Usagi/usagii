@@ -31,6 +31,7 @@ pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_ipc;
 mod preview_runtime;
+mod preview_stack;
 pub mod preview_tabs;
 pub mod private_key;
 pub mod profile_switch;
@@ -142,7 +143,6 @@ pub fn run() {
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
         .manage(MainWindowMinimizedState::default())
-        .manage(detached_pane::DetachedPaneState::default())
         .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -213,10 +213,6 @@ pub fn run() {
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_background_color,
-            detached_pane::pane_detach_spawn,
-            detached_pane::pane_detach_get_payload,
-            detached_pane::pane_reattach_request,
-            detached_pane::pane_reattach_ack,
             detached_pane::pane_detach_close,
             control_pill::control_pill_watch,
             control_pill::control_pill_size,
@@ -225,13 +221,20 @@ pub fn run() {
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {
-            if webview.label() != "main" {
+            let detached = detached_pane::is_detached_window_label(webview.label());
+            let tauri::WebviewEvent::DragDrop(drag) = event else {
+                return;
+            };
+            if !detached && webview.label() != "main" {
                 return;
             }
-            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+            if let tauri::DragDropEvent::Drop { paths, .. } = drag {
                 if let Some(picks) = webview.try_state::<attachment_picker::AttachmentPickState>() {
                     picks.record_drop(paths);
                 }
+            }
+            if detached {
+                detached_pane::forward_file_drag(webview, drag);
             }
         })
         .on_window_event(move |window, event| {

@@ -41,7 +41,7 @@ export function CommandPopover(props: CommandPopoverProps): JSX.Element {
         queueMicrotask(() => {
           if (props.open) inputEl?.focus();
         });
-      } else if (wasOpen && surfaceEl?.contains(document.activeElement)) {
+      } else if (wasOpen && surfaceEl?.contains(surfaceEl.ownerDocument.activeElement)) {
         const anchor = props.anchorEl?.();
         if (anchor instanceof HTMLElement) anchor.focus();
       }

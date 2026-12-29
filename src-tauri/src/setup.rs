@@ -10,8 +10,8 @@ use crate::preview_runtime::{TabRuntimeState, TAB_CAP};
 use crate::supervisor::Supervisor;
 use crate::tray::build_tray;
 use crate::{
-    attention, desktop_settings, host_bridge, hotkey, preview_com, preview_events, preview_tabs,
-    secrets, supervisor, window_state,
+    attention, desktop_settings, detached_pane, host_bridge, hotkey, preview_com, preview_events,
+    preview_tabs, secrets, supervisor, window_state,
 };
 
 /// What the setup hook needs from `run()`.
@@ -20,6 +20,26 @@ pub(crate) struct SetupContext {
     pub(crate) supervisor: Supervisor,
     pub(crate) tray_supervisor: Supervisor,
     pub(crate) abort_relay: AhpRelay,
+}
+
+/// Creates `main` from its `tauri.conf.json` entry (`"create": false`): only a window built in code can answer the
+/// page's `window.open`, which is how a pane moves to a window of its own.
+fn create_main_window(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == detached_pane::MAIN_WINDOW_LABEL)
+        .cloned()
+        .ok_or("tauri.conf.json has no main window")?;
+    let handle = app.handle().clone();
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .on_new_window(move |url, features| {
+            detached_pane::handle_new_window(&handle, &url, features)
+        })
+        .build()?;
+    Ok(())
 }
 
 /// Runs once before the window is shown. A new boot step that must come before anything else, such as a
@@ -34,6 +54,7 @@ pub(crate) fn run(
         tray_supervisor,
         abort_relay,
     } = context;
+    create_main_window(app)?;
     let identifier = app.config().identifier.clone();
     let vault_root = secrets::resolve_data_root(
         &identifier,

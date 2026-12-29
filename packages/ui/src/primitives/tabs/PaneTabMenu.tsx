@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { CopyX, PanelLeftDashed, PanelRightDashed, Share05, X } from '../icon';
+import { CopyX, CornerDownLeft, PanelLeftDashed, PanelRightDashed, Share05, X } from '../icon';
 import { GlassPopover } from '../overlay/GlassPopover';
 import { POPOVER_ITEM_BASE_CLASS, usePrimitiveTranslate } from '../shared';
 
@@ -17,6 +17,8 @@ export interface PaneTabMenuActions {
   /** `undefined`: the tab never moves between panes, so the row is left out. */
   readonly moveTarget?: (tabId: string) => PaneTabMoveTarget | undefined;
   readonly onMoveTab?: (tabId: string) => void;
+  /** `false` leaves the tab's detach row out; without it every tab can be detached. */
+  readonly canDetachTab?: (tabId: string) => boolean;
   readonly onCloseAllTabs?: () => void;
 }
 
@@ -31,6 +33,8 @@ export interface PaneTabMenuProps {
   readonly detachLabel?: string;
   readonly actions?: PaneTabMenuActions;
   readonly onDetachTab?: (tabId: string) => void;
+  /** Only in a separate window: sends the tab back to the main one. */
+  readonly onReattachTab?: (tabId: string) => void;
   readonly onCloseTab: (tabId: string) => void;
   readonly onDismiss: () => void;
 }
@@ -131,8 +135,19 @@ export function PaneTabMenu(props: PaneTabMenuProps): JSX.Element {
           onSelect: (tabId) => props.onDetachTab?.(tabId),
         })}
       </Show>
+      <Show when={props.onReattachTab}>
+        {row({
+          action: 'reattach',
+          icon: () => <CornerDownLeft class={ICON_CLASS} aria-hidden="true" />,
+          label: () => t('shell.split.reattach'),
+          onSelect: (tabId) => props.onReattachTab?.(tabId),
+        })}
+      </Show>
       <Show
-        when={(move() || props.onDetachTab) && (props.closable || props.actions?.onCloseAllTabs)}
+        when={
+          (move() || props.onDetachTab || props.onReattachTab) &&
+          (props.closable || props.actions?.onCloseAllTabs)
+        }
       >
         <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
       </Show>

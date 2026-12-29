@@ -27,6 +27,7 @@ import { buildSideChatMcpTools } from './sidechat-tool-schemas';
 import { callEngineTextTool, parseTextToolArgs, type TextToolTransport } from './text-tool-bridge';
 
 declare const USAGII_STANDALONE: boolean;
+
 export const SUBAGENT_BRIDGE_SERVER_NAME = 'usagii-subagents';
 export const SUBAGENT_BRIDGE_PIPE_ENV = 'USAGII_SUBAGENT_PIPE';
 export const SUBAGENT_BRIDGE_TOKEN_ENV = 'USAGII_SUBAGENT_TOKEN';
@@ -61,7 +62,6 @@ const CANONICAL_BRIDGE_TOOLS: readonly BridgeToolName[] = [
 ];
 const GENUI_TOOL_SET: ReadonlySet<string> = new Set(GENUI_BRIDGE_TOOL_NAMES);
 const SIDECHAT_TOOL_SET: ReadonlySet<string> = new Set(SIDECHAT_BRIDGE_TOOL_NAMES);
-
 const BROWSER_TOOL_SET: ReadonlySet<string> = new Set(BROWSER_BRIDGE_TOOL_NAMES);
 
 export function isBrowserBridgeTool(name: unknown): name is BrowserBridgeToolName {
