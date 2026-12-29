@@ -238,7 +238,6 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
   return (
     <SmartScrollArea
       class="flex-1 min-h-0"
-      viewportClass="ura-history-viewport"
       viewportRef={setScrollEl}
       ariaLabel={t('git.history.tab')}
       watch={() => virtualizer.getTotalSize()}
@@ -246,14 +245,17 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
     >
       <Show when={rows().length > 0 || props.feed?.loadingMore} fallback={empty()}>
         <div
-          class="ura-history-list"
+          class="ura-history-list ura-history-track"
           style={{
-            height: `${virtualizer.getTotalSize()}px`,
+            '--ura-track-size': `${virtualizer.getTotalSize()}px`,
             '--ura-commit-gutter': `${commitGutterWidth(lanes()?.laneCount ?? 1)}px`,
           }}
         >
           {/* Rows sit in normal flow after one offset, so an opening commit pushes the rest without script. */}
-          <div style={{ transform: `translateY(${slice()[0]?.start ?? 0}px)` }}>
+          <div
+            class="ura-history-track-rows"
+            style={{ '--ura-track-start': `${slice()[0]?.start ?? 0}px` }}
+          >
             <For each={slice()} keyed={(item) => item.key}>
               {(item) => {
                 const row = createMemo(() => rows()[item().index]);

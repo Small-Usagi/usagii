@@ -173,7 +173,7 @@ export function BlameView(props: BlameViewProps): JSX.Element {
     <>
       <SmartScrollArea
         class="flex-1 min-h-0"
-        viewportClass="ura-blame-viewport"
+        viewportClass="overflow-x-auto"
         viewportRef={setScrollEl}
         ariaLabel={props.blame.filePath}
         watch={() => virtualizer.getTotalSize()}
@@ -183,18 +183,19 @@ export function BlameView(props: BlameViewProps): JSX.Element {
         }}
       >
         <div
-          class="ura-blame-list"
+          class="ura-blame-list ura-history-track"
           data-stale={props.stale ? 'true' : undefined}
           aria-busy={props.stale ? 'true' : undefined}
           style={{
-            height: `${virtualizer.getTotalSize()}px`,
+            '--ura-track-size': `${virtualizer.getTotalSize()}px`,
             '--ura-blame-columns': String(columns()),
           }}
           onPointerOver={hover}
           onPointerLeave={() => setHovered(null)}
         >
           <div
-            style={{ transform: `translateY(${virtualizer.getVirtualItems()[0]?.start ?? 0}px)` }}
+            class="ura-history-track-rows"
+            style={{ '--ura-track-start': `${virtualizer.getVirtualItems()[0]?.start ?? 0}px` }}
           >
             <For each={virtualizer.getVirtualItems()} keyed={(item) => item.key}>
               {(item) => {
@@ -242,19 +243,20 @@ export function BlameView(props: BlameViewProps): JSX.Element {
         role="dialog"
         ariaLabel={t('git.blame.commitDetails')}
         width="md"
-        class="ura-blame-card"
       >
-        <Show when={shown()}>
-          {(commit) => (
-            <BlameCard
-              commit={commit()}
-              lines={ownedLines()}
-              before={props.before(commit().oid)}
-              onShowCommit={props.onShowCommit}
-              onClose={closeCard}
-            />
-          )}
-        </Show>
+        <div class="ura-blame-card">
+          <Show when={shown()}>
+            {(commit) => (
+              <BlameCard
+                commit={commit()}
+                lines={ownedLines()}
+                before={props.before(commit().oid)}
+                onShowCommit={props.onShowCommit}
+                onClose={closeCard}
+              />
+            )}
+          </Show>
+        </div>
       </GlassPopover>
     </>
   );

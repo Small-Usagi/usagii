@@ -6,7 +6,7 @@ import type { CatalogKey } from '../i18n/types';
 import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
-import { Input, SegmentedControl, Select } from '../primitives';
+import { SegmentedControl, Select } from '../primitives';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
 import { PillButton } from '../primitives/controls/PillButton';
@@ -239,11 +239,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
       return () => io.disconnect();
     },
   );
-
-  const activeProject = createMemo(() => {
-    const pid = props.session.activeProjectId();
-    return props.session.projects().find((p) => p.projectId === pid) ?? null;
-  });
 
   const currentBranch = createMemo(() => props.session.gitStatus()?.branch ?? 'HEAD');
   const aheadCount = createMemo(() => props.session.gitStatus()?.aheadBehind?.ahead ?? 0);

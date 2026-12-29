@@ -197,14 +197,11 @@ export function CommitDetail(props: {
           {body()}
         </p>
         <Show when={longBody()}>
-          <PillButton
-            size="xs"
-            variant="ghost"
-            class="ura-history-body-more"
-            onClick={() => setFullBody((value) => !value)}
-          >
-            {t(fullBody() ? 'git.history.lessMessage' : 'git.history.fullMessage')}
-          </PillButton>
+          <div class="ura-history-body-more">
+            <PillButton size="xs" variant="ghost" onClick={() => setFullBody((value) => !value)}>
+              {t(fullBody() ? 'git.history.lessMessage' : 'git.history.fullMessage')}
+            </PillButton>
+          </div>
         </Show>
       </Show>
       <div class="ura-history-facts">

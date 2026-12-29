@@ -1,4 +1,25 @@
 /* The Blame half of the History & Blame pane, with the StepScrubber and BlameRow primitives. */
+/* Position of the virtual lists in both views. Not inherited, so scrolling does not restyle every row. */
+@property --ura-track-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --ura-track-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.ura-history-track {
+  height: var(--ura-track-size);
+}
+
+.ura-history-track-rows {
+  transform: translateY(var(--ura-track-start));
+}
+
 /* StepScrubber */
 .ura-scrubber {
   display: flex;
@@ -111,10 +132,6 @@
 }
 
 /* BlameRow */
-.ura-blame-viewport {
-  overflow-x: auto;
-}
-
 .ura-blame-list {
   --ura-blame-who: 212px;
   min-width: max(100%, calc(var(--ura-blame-who) + 82px + var(--ura-blame-columns, 0) * 1ch));

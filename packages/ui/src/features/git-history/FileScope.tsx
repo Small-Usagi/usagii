@@ -138,33 +138,34 @@ export function FileScope(props: {
         ariaLabel={t('git.history.chooseFile')}
         padding="compact"
         width="md"
-        class="ura-history-picker"
       >
-        <Show when={props.searchFiles}>
-          <Input
-            label={t('git.history.findFile')}
-            hideLabel
-            value={query()}
-            placeholder={t('git.history.findFile')}
-            autocomplete="off"
-            onInput={setQuery}
-            inputRef={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
-          />
-        </Show>
-        <Show when={props.allowAll && !query().trim()}>
-          <UnstyledButton
-            variant="history-row"
-            aria-pressed={props.file === null ? 'true' : 'false'}
-            onClick={() => pick(null)}
-          >
-            <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="ura-history-file-name">{t('git.history.allFiles')}</span>
-          </UnstyledButton>
-        </Show>
-        <FileChoices paths={choices()} selected={props.file} onPick={pick} />
-        <Show when={query().trim() && choices().length === 0 && settled()}>
-          <p class="ura-history-note">{t('git.history.noFileMatch')}</p>
-        </Show>
+        <div class="ura-history-picker">
+          <Show when={props.searchFiles}>
+            <Input
+              label={t('git.history.findFile')}
+              hideLabel
+              value={query()}
+              placeholder={t('git.history.findFile')}
+              autocomplete="off"
+              onInput={setQuery}
+              inputRef={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
+            />
+          </Show>
+          <Show when={props.allowAll && !query().trim()}>
+            <UnstyledButton
+              variant="history-row"
+              aria-pressed={props.file === null ? 'true' : 'false'}
+              onClick={() => pick(null)}
+            >
+              <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              <span class="ura-history-file-name">{t('git.history.allFiles')}</span>
+            </UnstyledButton>
+          </Show>
+          <FileChoices paths={choices()} selected={props.file} onPick={pick} />
+          <Show when={query().trim() && choices().length === 0 && settled()}>
+            <p class="ura-history-note">{t('git.history.noFileMatch')}</p>
+          </Show>
+        </div>
       </GlassPopover>
     </div>
   );

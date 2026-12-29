@@ -73,8 +73,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ura-history-viewport {
-  padding: 2px 6px 0;
+.ura-history-list {
+  margin: 2px 6px 0;
 }
 
 .ura-history-mark {
