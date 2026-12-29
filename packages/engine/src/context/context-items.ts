@@ -313,7 +313,7 @@ export class ContextItems {
     if (!item) return refuse('not_found');
     if (item.compacted) return refuse('compacted');
     if (item.pinned && !input.forceUnpin) return refuse('pinned');
-    if (item.rootGoal && !input.confirmRootGoal) return refuse('root_goal');
+    if (item.rootGoal && !input.confirmRootGoal && !item.exclusion) return refuse('root_goal');
 
     const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
     // A message's attachments go with it when the whole message is pruned.
@@ -333,8 +333,9 @@ export class ContextItems {
       stubTokens,
     });
     const staged = warm && impact.recommendation === 'stage_for_cold' && !input.applyNow;
-    // An item that is active already is not staged again by pruning it a second time.
-    const state = staged && item.exclusion?.state !== 'active' ? 'staged' : 'active';
+    // Changing whether a pruned item may be looked up does not change when it goes.
+    const kept = input.applyNow ? undefined : item.exclusion?.state;
+    const state = kept ?? (staged ? 'staged' : 'active');
     const saved = await this.options.worker.contextOp<ContextExclusion>('putContextExclusion', {
       threadId,
       eventId: item.eventId,
