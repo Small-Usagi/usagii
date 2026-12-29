@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { CONTEXT_EXCLUSION_MESSAGES } from './context-exclusions';
+import { RECALL_BRIDGE_MESSAGES } from './recall-bridge';
 
 export * from './context-exclusions';
+export * from './recall-bridge';
 
 const PROTOCOL_VERSION = 1 as const;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -113,6 +115,8 @@ export const CONTEXT_MESSAGE_TYPES = [
   'context.exclusion.result',
   'context.reseed',
   'context.reseed.result',
+  'context.recall.call',
+  'context.recall.result',
 ] as const;
 
 export const contextMessageSchema = z.discriminatedUnion('type', [
@@ -156,5 +160,7 @@ export const contextMessageSchema = z.discriminatedUnion('type', [
   envelope('context.exclusion.result', CONTEXT_EXCLUSION_MESSAGES['context.exclusion.result']),
   envelope('context.reseed', CONTEXT_EXCLUSION_MESSAGES['context.reseed']),
   envelope('context.reseed.result', CONTEXT_EXCLUSION_MESSAGES['context.reseed.result']),
+  envelope('context.recall.call', RECALL_BRIDGE_MESSAGES['context.recall.call']),
+  envelope('context.recall.result', RECALL_BRIDGE_MESSAGES['context.recall.result']),
 ]);
 export type ContextMessage = z.infer<typeof contextMessageSchema>;

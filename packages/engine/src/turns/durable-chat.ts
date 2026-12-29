@@ -10,7 +10,6 @@ import {
   type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
-  type AutomationBridgeToolName,
   type AutoVerifyResultPayload,
   acceptsProvider,
   BROWSER_BRIDGE_TOOL_NAMES,
@@ -143,6 +142,7 @@ import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-ga
 import { cachePricesFor } from '../context/prune-economics';
 import type { ContextChatDelegate } from '../context/service';
 import { buildSessionRecap, WorktreeStatusReader } from '../context/session-recap';
+import { ThreadRecall } from '../context/thread-recall';
 import { inferProviderFamily, TokenCounter } from '../context/tokenizer';
 import { hostReadableRoot } from '../context/worktree-files';
 import type { StoredHandoffPacket, WorktreeBinding } from '../db/acp-store';
@@ -217,6 +217,7 @@ import {
   type SideChatBridgeReply,
   type SideChatBridgeToolName,
 } from '../orchestrator/mcp-spawn-bridge';
+import { isRecallBridgeTool } from '../orchestrator/recall-tool-schemas';
 import {
   importRepoAgents,
   RepoAgentImportError,
@@ -239,6 +240,11 @@ import {
   stripGenUiBlocksFromSubagentOutput,
   subagentModelCandidates,
 } from '../orchestrator/subagent-orchestrator';
+import type {
+  TextBridgeToolName,
+  TextToolReply,
+  TextToolRequest,
+} from '../orchestrator/text-tool-bridge';
 import {
   isFileWriteTool,
   isParentOnlyBrowserTool,
@@ -280,11 +286,7 @@ import {
   type SearchArtifactResult,
 } from '../tools/artifact-spiller';
 import { SessionReadHashTracker } from '../tools/read-hashes';
-import {
-  RECALL_THREAD_HISTORY_TOOL_NAME,
-  RecallHistoryRegistry,
-  type RecallThreadHistoryResult,
-} from '../tools/recall-history';
+import { RECALL_THREAD_HISTORY_TOOL_NAME, RecallHistoryRegistry } from '../tools/recall-history';
 import { SubagentClaimPathError, SubagentFileClaimConflictError } from '../workers/file-claims';
 import { workerLeaseClientIfSupported } from '../workers/lease-client';
 import { classifyPath, toWslUnc } from '../wsl/paths';
@@ -1364,6 +1366,7 @@ export type DurableInboundMessage = Extract<
       | 'sidechat.bridge.call'
       | 'browser.bridge.call'
       | 'automations.bridge.call'
+      | 'context.recall.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1432,6 +1435,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'sidechat.bridge.call',
   'browser.bridge.call',
   'automations.bridge.call',
+  'context.recall.call',
   'mock_preview.server.get',
 ]);
 
@@ -1714,6 +1718,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  private readonly threadRecall: ThreadRecall;
   readonly backgroundCommands = new BackgroundCommands();
   private readonly artifactRegistry: EphemeralArtifactRegistry;
   private readonly readHashTracker: SessionReadHashTracker;
@@ -1771,7 +1776,7 @@ export class DurableChatService implements ContextChatDelegate {
       readonly blockedRoles: readonly string[];
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
-      readonly automationTools?: readonly AutomationBridgeToolName[];
+      readonly textTools: readonly TextBridgeToolName[];
       readonly browser?: {
         readonly tools: ReadonlySet<BrowserBridgeToolName>;
         readonly signal: AbortSignal;
@@ -1866,6 +1871,7 @@ export class DurableChatService implements ContextChatDelegate {
         ...(snapshotTemp ? { tempRoot: snapshotTemp } : {}),
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
+    this.threadRecall = new ThreadRecall(this.worker, this.recallHistoryRegistry);
     this.artifactRegistry = new EphemeralArtifactRegistry();
     this.readHashTracker = options.readHashTracker ?? new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
@@ -6867,8 +6873,13 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'automations.bridge.call': {
-        const payload = await this.handleAutomationBridgeCall(msg.payload);
+        const payload = await this.handleTextToolCall(msg.payload);
         return { v: PROTOCOL_VERSION, id: msg.id, type: 'automations.bridge.result', payload };
+      }
+
+      case 'context.recall.call': {
+        const payload = await this.handleTextToolCall(msg.payload);
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'context.recall.result', payload };
       }
 
       case 'subagent.dispatch': {
@@ -7247,23 +7258,22 @@ export class DurableChatService implements ContextChatDelegate {
     );
   }
 
-  private async handleAutomationBridgeCall(input: {
-    readonly token: string;
-    readonly tool: AutomationBridgeToolName;
-    readonly arguments: Record<string, unknown>;
-  }): Promise<{ ok: boolean; text: string }> {
+  private async handleTextToolCall(
+    input: TextToolRequest & { readonly token: string },
+  ): Promise<TextToolReply> {
+    const { tool } = input;
     const session = this.subagentBridgeSessions.get(input.token);
-    if (!this.automations || !session?.automationTools?.includes(input.tool)) {
-      return { ok: false, text: `${input.tool} is not available for this turn.` };
-    }
+    const unavailable = { ok: false, text: `${tool} is not available for this turn.` };
+    if (!session?.textTools.includes(tool)) return unavailable;
     const { threadId, turnId } = session;
     const hooked = await this.applyToolCallHooks(threadId, {
       callId: `mcp-${randomUUID()}`,
-      name: input.tool,
-      arguments: input.arguments,
+      name: tool,
+      arguments: { ...input.arguments },
     });
     if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
-    return this.automations.callTool({ threadId, turnId }, input.tool, hooked.arguments);
+    if (isRecallBridgeTool(tool)) return this.threadRecall.call(threadId, hooked.arguments);
+    return this.automations?.callTool({ threadId, turnId }, tool, hooked.arguments) ?? unavailable;
   }
 
   /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */
@@ -9118,7 +9128,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
-    readonly automationTools?: readonly AutomationBridgeToolName[];
+    readonly textTools?: readonly TextBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9342,9 +9352,17 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
-    const automationTools = subagentGate
-      ? await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])
-      : undefined;
+    const textTools: readonly TextBridgeToolName[] = subagentGate
+      ? [
+          ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
+          ...(await this.threadRecall.tools(threadId, async () => {
+            if (pendingHandoff ?? contextCheckpoint) return true;
+            const at = { principalId: this.principalId, threadId };
+            if (this.agentSessions.isLive(threadId)) return false;
+            return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
+          })),
+        ]
+      : [];
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
@@ -9378,7 +9396,7 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools, automationTools } : {}),
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools, textTools } : {}),
     };
   }
 
@@ -9674,7 +9692,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
-    readonly automationTools?: readonly AutomationBridgeToolName[];
+    readonly textTools?: readonly TextBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9801,7 +9819,7 @@ export class DurableChatService implements ContextChatDelegate {
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
-        automationTools: input.automationTools ?? [],
+        textTools: input.textTools ?? [],
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
@@ -9838,7 +9856,7 @@ export class DurableChatService implements ContextChatDelegate {
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
           ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
-          automationTools: input.automationTools ?? [],
+          textTools: input.textTools ?? [],
           ...(browserTools.length > 0
             ? { browser: { tools: new Set(browserTools), signal: turnAbort.signal } }
             : {}),
@@ -10673,28 +10691,7 @@ export class DurableChatService implements ContextChatDelegate {
                     }
                     const effectiveArgs = hooked.rewritten ? hooked.arguments : parsedArgs;
                     if (toolName === RECALL_THREAD_HISTORY_TOOL_NAME) {
-                      const query =
-                        typeof effectiveArgs.query === 'string' ? effectiveArgs.query : undefined;
-                      const eventId =
-                        typeof effectiveArgs.eventId === 'number' &&
-                        Number.isSafeInteger(effectiveArgs.eventId)
-                          ? effectiveArgs.eventId
-                          : undefined;
-                      const recalled = await this.worker.contextOp<RecallThreadHistoryResult>(
-                        'recallThreadHistory',
-                        {
-                          threadId: input.threadId,
-                          ...(query !== undefined ? { query } : {}),
-                          ...(eventId !== undefined ? { eventId } : {}),
-                        },
-                      );
-                      return {
-                        ok: recalled.ok,
-                        content: recalled.content,
-                        tokens: recalled.tokens,
-                        truncated: recalled.truncated,
-                        hitCount: recalled.hits.length,
-                      };
+                      return this.threadRecall.call(input.threadId, effectiveArgs);
                     }
                     if (toolName === SEARCH_ARTIFACT_TOOL_NAME) {
                       const artifactId =
