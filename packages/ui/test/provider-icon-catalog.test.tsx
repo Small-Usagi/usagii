@@ -9,7 +9,11 @@ import {
   HARNESS_ICON_CATALOG,
   wslCommand,
 } from '../src/lib/harness-icon-catalog';
-import { getProviderIcon, PROVIDER_ICON_CATALOG } from '../src/lib/provider-icon-catalog';
+import {
+  getProviderIcon,
+  PROVIDER_ICON_CATALOG,
+  providerIconId,
+} from '../src/lib/provider-icon-catalog';
 
 const ASSET_DIR = fileURLToPath(new URL('../src/assets/provider-icons/', import.meta.url));
 const PROVENANCE_PATH = `${ASSET_DIR}PROVENANCE.md`;
@@ -66,6 +70,16 @@ describe('provider icon catalog', () => {
       'xiaomi-token-plan-sgp',
       'tencent-coding-plan',
       'tencent-token-plan',
+      'alibaba-cn',
+      'alibaba-us',
+      'alibaba-hk',
+      'alibaba-coding-plan',
+      'alibaba-coding-plan-cn',
+      'ollama-cloud',
+      'stepfun-cn',
+      'stepfun-step-plan',
+      'stepfun-step-plan-cn',
+      'baidu-cn',
     ]);
     expect(PROVIDER_ICON_CATALOG.shisa?.assetPath).toBe('jouzu.svg');
     expect(PROVIDER_ICON_CATALOG['vercel-token-pass']?.assetPath).toBe('vercel.svg');
@@ -73,10 +87,31 @@ describe('provider icon catalog', () => {
     expect(PROVIDER_ICON_CATALOG['xiaomi-token-plan-sgp']?.assetPath).toBe('xiaomimimo.svg');
     expect(PROVIDER_ICON_CATALOG['tencent-coding-plan']?.assetPath).toBe('tencentcloud.svg');
     expect(PROVIDER_ICON_CATALOG['tencent-token-plan']?.assetPath).toBe('tencent-tokenhub.svg');
+    expect(PROVIDER_ICON_CATALOG['alibaba-coding-plan-cn']?.assetPath).toBe('qwen.svg');
+    expect(PROVIDER_ICON_CATALOG['ollama-cloud']?.assetPath).toBe('ollama.svg');
+    expect(PROVIDER_ICON_CATALOG['stepfun-step-plan']?.assetPath).toBe('stepfun.svg');
+    expect(PROVIDER_ICON_CATALOG['baidu-cn']?.assetPath).toBe('baidu.svg');
     for (const { providerId } of BUILTIN_PROVIDERS) {
       if (mapped.has(providerId)) continue;
       expect(PROVIDER_ICON_CATALOG[providerId]?.assetPath).toBe(`${providerId}.svg`);
     }
+  });
+
+  test('a custom endpoint shows the mark of a service it is at, and only that one', () => {
+    const at = (baseUrl: string, providerId = 'custom:mine') =>
+      providerIconId({ providerId, baseUrl });
+    expect(at('https://agent-router.net/aggregate/openai/v1')).toBe('agent-router.net');
+    expect(at('https://api.agent-router.net/v1')).toBe('agent-router.net');
+    expect(getProviderIcon('agent-router.net')?.assetPath).toBe('agent-router-net.svg');
+    for (const other of [
+      'https://not-agent-router.net/v1',
+      'https://agentrouter.org/v1',
+      'nonsense',
+    ]) {
+      expect(at(other)).toBe('custom:mine');
+    }
+    expect(at('https://agent-router.net/v1', 'openai')).toBe('openai');
+    expect(getProviderIcon('custom:mine')).toBeNull();
   });
 
   test('every entry names an asset file that exists, has a provenance row and a tint', () => {

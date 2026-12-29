@@ -29,6 +29,18 @@ const MODELS_DEV: IconUpstream = {
   copyright: '(c) 2025 models.dev',
 };
 
+/** Later fetches of the same two repositories. */
+const MODELS_DEV_DEC_28: IconUpstream = {
+  ...MODELS_DEV,
+  commit: 'ce0c0b67b5b24b4bcc6135172adbc001757dcafa',
+  fetchedAt: '2026-12-28',
+};
+export const LOBE_DEC_28: IconUpstream = {
+  ...LOBE_ICONS,
+  commit: 'c71762f85b4eb965f369de91a1063cd5cebbd623',
+  fetchedAt: '2026-12-28',
+};
+
 const HEROGPU: IconUpstream = {
   kind: 'vendor',
   name: 'Herogpu',
@@ -47,6 +59,16 @@ const mark = (
   upstream: IconUpstream,
   owner = label,
 ): IconManifestEntry => ({ id, kind: 'provider', file: `${id}.svg`, label, tint, owner, upstream });
+
+/** A provider that shows another entry's file. */
+const sharedMark = (
+  id: string,
+  label: string,
+  tint: string,
+  upstream: IconUpstream,
+  owner: string,
+  file: string,
+): IconManifestEntry => ({ ...mark(id, label, tint, upstream, owner), file });
 
 /** Marks of the gateway presets that come before the vendors with a harness of their own in `BUILTIN_PROVIDERS`. */
 export const GATEWAY_PRESET_ICONS: readonly IconManifestEntry[] = [
@@ -134,7 +156,108 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
   mark('wafer', 'Wafer', '#e6e6e6', LOBE_ICONS),
   // The H of the word mark; the whole word can't be read at this size.
   mark('hyper', 'Charm Hyper', '#ff60ff', MODELS_DEV, 'Charm'),
-  // The first two `CLOUD_PROVIDERS`; Bedrock and Vertex come next in the manifest.
+  mark('nvidia', 'NVIDIA', '#76b900', LOBE_DEC_28),
+  mark('agnes', 'Agnes AI', '#e6e6e6', LOBE_DEC_28),
+  mark('agentrouter', 'AgentRouter', '#e6e6e6', MODELS_DEV_DEC_28),
+  sharedMark(
+    'alibaba-cn',
+    'Alibaba Qwen (China)',
+    '#615ced',
+    LOBE_ICONS,
+    'Alibaba Qwen',
+    'qwen.svg',
+  ),
+  sharedMark('alibaba-us', 'Alibaba Qwen (US)', '#615ced', LOBE_ICONS, 'Alibaba Qwen', 'qwen.svg'),
+  sharedMark(
+    'alibaba-hk',
+    'Alibaba Qwen (Hong Kong)',
+    '#615ced',
+    LOBE_ICONS,
+    'Alibaba Qwen',
+    'qwen.svg',
+  ),
+  sharedMark(
+    'alibaba-coding-plan',
+    'Alibaba Coding Plan',
+    '#615ced',
+    LOBE_ICONS,
+    'Alibaba Qwen',
+    'qwen.svg',
+  ),
+  sharedMark(
+    'alibaba-coding-plan-cn',
+    'Alibaba Coding Plan (China)',
+    '#615ced',
+    LOBE_ICONS,
+    'Alibaba Qwen',
+    'qwen.svg',
+  ),
+  mark('coralbricks', 'CoralBricks', '#ff7f6b', MODELS_DEV_DEC_28),
+  mark('digitalocean', 'DigitalOcean', '#0080ff', LOBE_DEC_28),
+  mark('longcat', 'LongCat', '#29e154', LOBE_DEC_28, 'Meituan'),
+  mark('modal', 'Modal', '#7fee64', MODELS_DEV_DEC_28),
+  mark('neuralwatt', 'Neuralwatt', '#e6e6e6', MODELS_DEV_DEC_28),
+  sharedMark('ollama-cloud', 'Ollama Cloud', '#e6e6e6', LOBE_ICONS, 'Ollama', 'ollama.svg'),
+  mark('stepfun', 'StepFun', '#3d7bff', LOBE_DEC_28, 'StepFun'),
+  sharedMark('stepfun-cn', 'StepFun (China)', '#3d7bff', LOBE_DEC_28, 'StepFun', 'stepfun.svg'),
+  sharedMark(
+    'stepfun-step-plan',
+    'StepFun Step Plan',
+    '#3d7bff',
+    LOBE_DEC_28,
+    'StepFun',
+    'stepfun.svg',
+  ),
+  sharedMark(
+    'stepfun-step-plan-cn',
+    'StepFun Step Plan (China)',
+    '#3d7bff',
+    LOBE_DEC_28,
+    'StepFun',
+    'stepfun.svg',
+  ),
+  mark('huggingface', 'Hugging Face', '#ffd21e', LOBE_DEC_28),
+  mark(
+    'runware',
+    'Runware',
+    '#b0ff9d',
+    site('Runware', 'https://runware.ai/about', 'the mark in the page footer', '2026-12-28'),
+  ),
+  mark('deepinfra', 'DeepInfra', '#5b7cfa', LOBE_DEC_28),
+  mark(
+    'martllm',
+    'MartLLM',
+    '#e51d2e',
+    site('MartLLM', 'https://cyxoio.com/', 'the mark in the page header', '2026-12-28'),
+  ),
+  mark(
+    'jatevo',
+    'Jatevo',
+    '#e6e6e6',
+    site('Jatevo', 'https://jatevo.ai/', 'the mark in the header of its guides', '2026-12-29'),
+  ),
+  mark('baidu', 'Baidu Qianfan', '#5468ff', LOBE_DEC_28, 'Baidu'),
+  sharedMark('baidu-cn', 'Baidu Qianfan (China)', '#5468ff', LOBE_DEC_28, 'Baidu', 'baidu.svg'),
+  // The first three `CLOUD_PROVIDERS`; Bedrock and Vertex come next in the manifest.
+  mark('cloudflare-ai-gateway', 'Cloudflare AI Gateway', '#f38020', LOBE_DEC_28, 'Cloudflare'),
   mark('azure', 'Azure', '#0078d4', LOBE_ICONS, 'Microsoft'),
   mark('databricks', 'Databricks', '#ff3621', MODELS_DEV),
+];
+
+/** Services that Usagii doesn't list, for users who add them as a custom endpoint. The id is the address's host. */
+export const ENDPOINT_ICONS: readonly IconManifestEntry[] = [
+  {
+    id: 'agent-router.net',
+    kind: 'endpoint',
+    file: 'agent-router-net.svg',
+    label: 'Agent Router',
+    tint: '#3b82f6',
+    owner: 'Agent Router',
+    upstream: site(
+      'Agent Router',
+      'https://agent-router.net/',
+      'the mark in the page header',
+      '2026-12-28',
+    ),
+  },
 ];

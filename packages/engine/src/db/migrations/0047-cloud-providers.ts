@@ -25,7 +25,7 @@ export const m0047CloudProviders: Migration = {
        WHERE provider_id IN ('bedrock', 'vertex') AND kind = 'builtin'`,
     );
     db.run(
-      "DELETE FROM provider_config WHERE provider_id IN ('azure', 'databricks') AND kind = 'builtin'",
+      "DELETE FROM provider_config WHERE provider_id IN ('azure', 'databricks', 'cloudflare-ai-gateway') AND kind = 'builtin'",
     );
   },
 };

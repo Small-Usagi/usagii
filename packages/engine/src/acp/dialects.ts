@@ -255,10 +255,26 @@ const JOUZU_ACP_DIALECT: AcpDialect = {
     ),
 };
 
+/** Step Code says it in the message, and names no model at all while nothing is set up. */
+const STEP_CODE_ACP_DIALECT: AcpDialect = {
+  ...dialectWith('step-code', {
+    auth: extendSignals(BASE_AUTH_SIGNALS, {
+      messages: [{ pattern: /\bNo API key (?:found )?for |\bNo models? (?:available|selected)\b/ }],
+    }),
+  }),
+  isSignedOut: (options) =>
+    Array.isArray(options) &&
+    options.some(
+      (option: { id?: unknown; currentValue?: unknown } | null) =>
+        option?.id === 'model' && option.currentValue === '',
+    ),
+};
+
 /** Agents whose sign-in or limit errors the neutral signals miss; from vendor source or `stablyai/orca`. */
 const EXTRA_DIALECTS: ReadonlyMap<string, AcpDialect> = new Map(
   [
     JOUZU_ACP_DIALECT,
+    STEP_CODE_ACP_DIALECT,
     dialectWith('oh-my-pi', NO_KEY_SIGNALS),
     dialectWith('auggie', NO_KEY_SIGNALS),
     // `vibe/acp/exceptions.py`: both codes have one meaning each.

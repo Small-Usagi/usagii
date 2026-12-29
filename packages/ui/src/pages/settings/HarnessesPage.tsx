@@ -41,7 +41,7 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { BrowseHarnesses, countText, distrosOf, ON_WINDOWS } from './BrowseHarnesses';
-import { HarnessSetupGuide } from './HarnessSetupGuide';
+import { HarnessSetupGuide, setupDescription } from './HarnessSetupGuide';
 import { HarnessWslGuide, WSL_GUIDES } from './HarnessWslGuide';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 import { ListHead, useSubpage } from './shared/ItemList';
@@ -157,7 +157,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
             name: guide().name,
           }),
           description: t(
-            inWsl() ? 'harnessesPage.guide.description' : 'harnessesPage.setup.description',
+            inWsl() ? 'harnessesPage.guide.description' : setupDescription(guide().id),
           ),
         };
       }

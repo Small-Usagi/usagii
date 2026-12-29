@@ -1,14 +1,11 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
+import { CLOUD_PROVIDERS } from './cloud-providers';
+import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import {
-  CLOUD_PROVIDERS,
-  GATEWAY_MODELS,
-  GATEWAY_PROVIDERS,
-  KIMI_AND_QWEN_PROVIDERS,
-  PROVIDER_SEARCH_ALIASES,
-} from './provider-catalog';
+import { GATEWAY_PROVIDERS, KIMI_AND_QWEN_PROVIDERS } from './provider-catalog';
+import { PROVIDER_SEARCH_ALIASES } from './provider-search-aliases';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 

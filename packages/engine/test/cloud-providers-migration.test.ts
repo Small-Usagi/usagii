@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
+import { BUILTIN_PROVIDERS } from '@usagii/shared';
 import { runMigrations } from '../src/db/migrations';
 import { m0047CloudProviders } from '../src/db/migrations/0047-cloud-providers';
 import { MIGRATIONS } from '../src/db/migrations/index';
@@ -41,7 +42,13 @@ test('v47 hands the stored Bedrock and Vertex rows to OpenCode, still switched o
   }
   expect(rows(db).find((row) => row.id === 'other')).toEqual(before);
 
+  // The cloud providers that only exist since v47 go again.
+  const known = (rows(db).map((row) => row.id) as string[]).sort();
+  for (const provider of BUILTIN_PROVIDERS.filter((p) => p.compatibility === 'cloud-iam')) {
+    if (!known.includes(provider.providerId)) add(provider.providerId, 'builtin');
+  }
   m0047CloudProviders.down(db);
+  expect(rows(db).map((row) => row.id)).toEqual(known);
   expect(rows(db).find((row) => row.id === 'vertex')).toMatchObject({
     mode: 'cloud_iam_unavailable',
     available: 0,

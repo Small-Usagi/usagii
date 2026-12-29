@@ -92,6 +92,11 @@ const ACCOUNT_ENV: Readonly<Record<string, (place: AccountPlace) => Env>> = {
     CRUSH_GLOBAL_CONFIG: place.join(place.dir, 'crush', 'config'),
     CRUSH_GLOBAL_DATA: place.join(place.dir, 'crush', 'data'),
   }),
+  'step-code': (place) => ({
+    ...privateHome(place),
+    // Its sign-in is saved beside this folder.
+    STEP_CODING_AGENT_DIR: place.join(place.dir, 'step-code', 'agent'),
+  }),
   cline: (place) => ({
     ...privateHome(place),
     CLINE_DIR: place.join(place.dir, 'cline'),

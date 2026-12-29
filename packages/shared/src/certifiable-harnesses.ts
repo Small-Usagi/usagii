@@ -45,4 +45,5 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'stakpak',
   'jouzu',
   'crush',
+  'step-code',
 ]);

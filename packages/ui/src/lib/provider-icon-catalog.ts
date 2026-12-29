@@ -22,23 +22,54 @@ function toProviderIconEntry(entry: IconManifestEntry): ProviderIconEntry {
   };
 }
 
-/**
- * Keyed by the shared `BUILTIN_PROVIDERS` ids, derived from the provider entries of
- * `assets/provider-icons/manifest.ts`. Unknown and custom endpoints have no entry; the UI shows its
- * generic Plug glyph for them instead.
- */
-export const PROVIDER_ICON_CATALOG: Readonly<Record<string, ProviderIconEntry>> =
+const catalogOf = (kind: IconManifestEntry['kind']): Record<string, ProviderIconEntry> =>
   Object.fromEntries(
-    ICON_MANIFEST.filter((entry) => entry.kind === 'provider').map((entry) => [
+    ICON_MANIFEST.filter((entry) => entry.kind === kind).map((entry) => [
       entry.id,
       toProviderIconEntry(entry),
     ]),
   );
 
-export function getProviderIcon(providerId: string): ProviderIconEntry | null {
-  return Object.hasOwn(PROVIDER_ICON_CATALOG, providerId)
-    ? (PROVIDER_ICON_CATALOG[providerId] ?? null)
-    : null;
+/**
+ * Keyed by the shared `BUILTIN_PROVIDERS` ids, derived from the provider entries of
+ * `assets/provider-icons/manifest.ts`. Unknown and custom endpoints have no entry; the UI shows its
+ * generic Plug glyph for them, unless `ENDPOINT_ICON_CATALOG` knows their host.
+ */
+export const PROVIDER_ICON_CATALOG: Readonly<Record<string, ProviderIconEntry>> =
+  catalogOf('provider');
+
+/** Marks for custom endpoints, by host name. */
+export const ENDPOINT_ICON_CATALOG: Readonly<Record<string, ProviderIconEntry>> =
+  catalogOf('endpoint');
+
+/** By a provider id, or by what `providerIconId` returned. */
+export function getProviderIcon(iconId: string): ProviderIconEntry | null {
+  for (const catalog of [PROVIDER_ICON_CATALOG, ENDPOINT_ICON_CATALOG]) {
+    if (Object.hasOwn(catalog, iconId)) return catalog[iconId] ?? null;
+  }
+  return null;
+}
+
+/** What to look a provider's mark up by: its id or, for a custom endpoint at a service we have a mark for, the host. */
+export function providerIconId(record: {
+  readonly providerId: string;
+  readonly baseUrl?: string | null;
+}): string {
+  if (!record.baseUrl || Object.hasOwn(PROVIDER_ICON_CATALOG, record.providerId)) {
+    return record.providerId;
+  }
+  const host = URL.parse(record.baseUrl)?.hostname ?? '';
+  const known = Object.keys(ENDPOINT_ICON_CATALOG).find(
+    (name) => host === name || host.endsWith(`.${name}`),
+  );
+  return known ?? record.providerId;
+}
+
+/** The mark of a provider record, custom endpoints included. */
+export function getRecordIcon(
+  record: Parameters<typeof providerIconId>[0],
+): ProviderIconEntry | null {
+  return getProviderIcon(providerIconId(record));
 }
 
 /** Hosted URL of any bundled SVG icon asset, from the Vite glob in `assets/provider-icons/urls.ts`. */

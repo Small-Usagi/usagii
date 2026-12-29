@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { CRUSH_MANIFEST } from './crush-manifest';
 import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
-import { JOUZU_MANIFEST } from './jouzu-manifest';
 import {
   harnessCliArgsSchema,
   harnessModelSchema,
   harnessSessionConfigSchema,
   MAX_HARNESS_MODELS,
 } from './model-controls';
+import { VENDOR_MANIFESTS } from './vendor-manifests';
 
 const HARNESS_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
 const CUSTOM_HARNESS_ID_RE = /^custom:[a-z0-9][a-z0-9._-]{0,47}$/;
@@ -2246,6 +2245,5 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
     },
   }),
-  harnessManifestSchema.parse(JOUZU_MANIFEST),
-  harnessManifestSchema.parse(CRUSH_MANIFEST),
+  ...VENDOR_MANIFESTS.map((manifest) => harnessManifestSchema.parse(manifest)),
 ];

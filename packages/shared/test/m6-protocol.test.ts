@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 64 built-in providers, with Bedrock and Vertex usable through OpenCode', () => {
+  test('ships all 90 built-in providers, with the cloud ones in OpenCode only', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -79,12 +79,38 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'subq',
       'wafer',
       'hyper',
+      'nvidia',
+      'agnes',
+      'agentrouter',
+      'alibaba-cn',
+      'alibaba-us',
+      'alibaba-hk',
+      'alibaba-coding-plan',
+      'alibaba-coding-plan-cn',
+      'coralbricks',
+      'digitalocean',
+      'longcat',
+      'modal',
+      'neuralwatt',
+      'ollama-cloud',
+      'stepfun',
+      'stepfun-cn',
+      'stepfun-step-plan',
+      'stepfun-step-plan-cn',
+      'huggingface',
+      'runware',
+      'deepinfra',
+      'martllm',
+      'jatevo',
+      'baidu',
+      'baidu-cn',
+      'cloudflare-ai-gateway',
       'azure',
       'databricks',
       'bedrock',
       'vertex',
     ]);
-    for (const id of ['azure', 'databricks', 'bedrock', 'vertex']) {
+    for (const id of ['cloudflare-ai-gateway', 'azure', 'databricks', 'bedrock', 'vertex']) {
       const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
       expect(provider, id).toMatchObject({
         accessMode: 'subscription',

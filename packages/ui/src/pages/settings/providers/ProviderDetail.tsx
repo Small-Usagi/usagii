@@ -13,7 +13,7 @@ import { SignInNote } from '../../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { wslCommand } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
-import { getProviderIcon } from '../../../lib/provider-icon-catalog';
+import { getRecordIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { Button, Switch, usePrimitiveTranslate } from '../../../primitives';
 import { InlineAlert } from '../../../primitives/controls/InlineAlert';
@@ -65,7 +65,7 @@ const CHECKS = 36;
 /** The vendor's mark in the same tile every other setting row uses. */
 function ProviderTile(props: { readonly record: ProviderRecord }): JSX.Element {
   return (
-    <Show when={getProviderIcon(props.record.providerId)} fallback={rowIcon(Plug)}>
+    <Show when={getRecordIcon(props.record)} fallback={rowIcon(Plug)}>
       <span class="ura-set-row-icon">
         <ProviderLogo record={props.record} compact />
       </span>

@@ -11,7 +11,7 @@ const byStyle = (recipes: ByStyle) => ({
   byStyle: recipes,
 });
 
-/** Pi's names for the formats. Oh My Pi and DeepSeek Harness are built on the same library. */
+/** Pi's names for the formats. Oh My Pi, DeepSeek Harness and Step Code are built on the same library. */
 const piFormats = (recipe: (api: string, url: string) => EndpointRecipe) =>
   byStyle({
     openai: recipe('openai-completions', '{apiUrl}'),
@@ -177,6 +177,16 @@ const deepSeekHarness = (api: string, url: string): EndpointRecipe => ({
   modelOption: { configId: 'model', value: '["usagii","{model}"]' },
 });
 
+/** Its settings sit beside the agent folder, not in it. Over ACP its chats always stay under that folder. */
+const stepCode = (api: string, url: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', STEP_CODING_AGENT_DIR: '{folder}/agent' },
+  file: {
+    name: 'models.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","baseUrl":${url},"api":${quoted(api)},"apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
+  },
+  modelOption: { configId: 'model', value: '["usagii","{model}"]' },
+});
+
 const MUSE_ELSEWHERE: EndpointRecipe = {
   env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' },
   args: ['-c', 'endpoint_transport.base_url="{apiUrl}"', '-c', 'endpoint_transport.auth="bearer"'],
@@ -303,6 +313,7 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
+  'step-code': piFormats(stepCode),
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
     ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),

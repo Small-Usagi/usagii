@@ -45,3 +45,18 @@ describe('Kiro, installed by its own installer', () => {
     expect(asked[0]).toEqual(['whoami', '--format', 'json']);
   });
 });
+
+test('Step Code is found where its installer puts it, and no other harness is looked for there', () => {
+  const path = 'C:\\Users\\me\\.stepcode\\bin\\step.exe';
+  const find = (harnessId: string) =>
+    resolveWindowsCliShim('step.exe', {
+      harnessId,
+      platform: 'win32',
+      userHome: 'C:\\Users\\me',
+      baseEnv: {},
+      whichFn: () => null,
+      existsFn: (file) => file === path,
+    })?.binaryPath;
+  expect(find('step-code')).toBe(path);
+  expect(find('codex')).toBeUndefined();
+});

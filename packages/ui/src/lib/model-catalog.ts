@@ -12,6 +12,7 @@ import {
   subscriptionProviderForHarness,
 } from '@usagii/shared';
 import type { ComposerTarget, HarnessPickerPreferences } from './composer-preferences';
+import { providerIconId } from './provider-icon-catalog';
 
 export interface CatalogModel extends HarnessModel {
   readonly favorite: boolean;
@@ -20,6 +21,8 @@ export interface CatalogModel extends HarnessModel {
   readonly reasoningEffort: ModelCapabilityState;
   /** Set on rows that belong to a custom endpoint; send it with the turn (D7). */
   readonly providerId?: string;
+  /** For the provider's mark, where it isn't `providerId` (`providerIconId`). */
+  readonly iconId?: string;
   /** True when this endpoint row cannot be used until a key is set (Settings ? Providers). */
   readonly needsKey?: boolean;
 }
@@ -200,6 +203,7 @@ function endpointModels(
         displayName: model.displayName ?? model.modelId,
         provider: provider.displayName,
         providerId: provider.providerId,
+        iconId: providerIconId(provider),
         needsKey,
         favorite: favorite(model.modelId),
         reasoningEffort:

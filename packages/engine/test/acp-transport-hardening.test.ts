@@ -171,6 +171,12 @@ describe('1. per-dialect auth and quota classification', () => {
     expect(jouzu.isSignedOut?.(onModel('unknown/unknown'))).toBe(true);
     expect(jouzu.isSignedOut?.(onModel('shisa/shisa-v3'))).toBe(false);
     expect(jouzu.isSignedOut?.(undefined)).toBe(false);
+    // Step Code names no model at all then.
+    const step = dialectForHarness('step-code');
+    expect(step.isAuthRequired(rpc(-32603, 'Internal error: No model selected.'))).toBe(true);
+    expect(step.isAuthRequired(rpc(-32603, 'Internal error: Overloaded'))).toBe(false);
+    expect(step.isSignedOut?.(onModel(''))).toBe(true);
+    expect(step.isSignedOut?.(onModel('["step","step-3.7"]'))).toBe(false);
     const vibe = dialectForHarness('mistral-vibe');
     expect(vibe.isAuthRequired(rpc(-32000, 'Missing Mistral key'))).toBe(true);
     expect(vibe.classifyFailure(rpc(-31001, 'Slow down')).kind).toBe('rate_limit');
