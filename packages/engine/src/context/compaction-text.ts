@@ -70,14 +70,17 @@ export function buildPrunedToolStub(item: HandoffReplayItem): string {
 }
 
 export const PINNED_VERBATIM_HEADING = '### Pinned Plan & Decisions (Verbatim)';
-const PINNED_VERBATIM_ITEM_RE = /^- \[[^\n\]]+ event_id=[^\n\]]+\] /;
+const PINNED_VERBATIM_ITEM_RE = /^- \[[^\n\]]+ event_id=[^\n\]]+\](?: |$)/;
 const SUBSEQUENT_HEADING_RE = /^#{1,3} /m;
 
 /** Formats preserved pinned items into the trailing verbatim block appended to compaction checkpoints. */
 export function formatPinnedVerbatimSection(items: readonly HandoffReplayItem[]): string {
   if (items.length === 0) return '';
   return `${PINNED_VERBATIM_HEADING}\n${items
-    .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
+    .map((item) => {
+      const body = item.text.trimEnd().replace(/\r?\n/g, '\n  ');
+      return `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${body}`;
+    })
     .join('\n')}`;
 }
 
@@ -98,10 +101,17 @@ export function formatUnpinnedTranscript(
     .join('\n');
 }
 
+function isIndentedPinnedBlock(body: string): boolean {
+  const lines = body.split('\n');
+  if (lines.length === 0 || !PINNED_VERBATIM_ITEM_RE.test(lines[0] ?? '')) return false;
+  return lines.every((line) => PINNED_VERBATIM_ITEM_RE.test(line) || line.startsWith('  '));
+}
+
 /**
  * Removes only a trailing generated `### Pinned Plan & Decisions (Verbatim)` section appended by
  * compaction, leaving inline quotations and earlier checkpoint sections (including AST / diff
- * sections emitted after them by `snapshot-builder`) intact.
+ * sections emitted after them by `snapshot-builder`) intact. Handles both indented continuation
+ * blocks and legacy unindented checkpoints.
  */
 export function stripTrailingPinnedSection(summaryMd: string): string {
   const trimmed = summaryMd.trimEnd();
@@ -119,6 +129,9 @@ export function stripTrailingPinnedSection(summaryMd: string): string {
   }
   if (start < 0) return trimmed;
   const body = trimmed.slice(bodyStart);
-  if (!PINNED_VERBATIM_ITEM_RE.test(body) || SUBSEQUENT_HEADING_RE.test(body)) return trimmed;
-  return trimmed.slice(0, start).trimEnd();
+  if (isIndentedPinnedBlock(body)) return trimmed.slice(0, start).trimEnd();
+  if (PINNED_VERBATIM_ITEM_RE.test(body) && !SUBSEQUENT_HEADING_RE.test(body)) {
+    return trimmed.slice(0, start).trimEnd();
+  }
+  return trimmed;
 }

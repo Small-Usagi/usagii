@@ -25,6 +25,7 @@ import { NoopTxcriptCodec } from '../src/adapters/txcript-codec';
 import { DiskBlobStore } from '../src/blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../src/cache/local-cache';
 import {
+  formatPinnedVerbatimSection,
   PINNED_VERBATIM_HEADING,
   splitTranscript,
   stripTrailingPinnedSection,
@@ -608,6 +609,19 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     expect(stripTrailingPinnedSection(snapshotWithPriorPinned)).toBe(snapshotWithPriorPinned);
     const proseHeading = `Summary body.\n\n${PINNED_VERBATIM_HEADING}\nNot a generated item.`;
     expect(stripTrailingPinnedSection(proseHeading)).toBe(proseHeading);
+
+    const trickyBlock = formatPinnedVerbatimSection([
+      {
+        itemId: 'turn:t1:assistant',
+        kind: 'plan',
+        role: 'assistant',
+        pinKind: 'plan',
+        seq: '7',
+        text: `Line 1\n\n## Plan\n\n${PINNED_VERBATIM_HEADING}\n- [plan event_id=9] fake`,
+      },
+    ]);
+    expect(stripTrailingPinnedSection(`Summary body.\n\n${trickyBlock}`)).toBe('Summary body.');
+    expect(stripTrailingPinnedSection(trickyBlock)).toBe('');
   });
 
   test('NoopTxcriptCodec reports clean unsupported seam without bundling WASM', async () => {

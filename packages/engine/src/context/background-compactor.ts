@@ -531,6 +531,7 @@ export class BackgroundCompactor {
         this.options.readTaskProgressRuns?.(threadId, rows),
       ]);
 
+      const priorSummary = latest ? stripTrailingPinnedSection(latest.summaryMd) : '';
       const snap = await this.snapshotBuilder.build({
         threadId,
         turnId: cutoffTurnId,
@@ -541,7 +542,7 @@ export class BackgroundCompactor {
         taskProgressRuns,
         worktreeRoot,
         astLedger: this.options.astLedger,
-        latestCheckpoint: latest,
+        latestCheckpoint: latest ? { ...latest, summaryMd: priorSummary } : null,
         localCache: this.options.localCache,
         tokenCounter: this.options.tokenCounter,
         targetFamily: 'openai',
@@ -590,7 +591,7 @@ export class BackgroundCompactor {
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
             const onPartial = this.liveSummaryNotifier(threadId, manual);
-            let llmSummary = stripTrailingPinnedSection(latest?.summaryMd ?? '');
+            let llmSummary = priorSummary;
             for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
               const prompt = [
                 llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
