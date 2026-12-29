@@ -6,6 +6,7 @@ pub mod attention;
 pub mod clipboard_guard;
 mod commands;
 pub mod computer;
+pub mod control_pill;
 pub mod desktop_settings;
 pub mod detached_pane;
 mod engine_boot;
@@ -85,7 +86,6 @@ pub fn run() {
         supervisor = supervisor.with_legacy_lock_name(user::legacy_lock_name_for_sid(&sid));
     }
     let close_supervisor = supervisor.clone();
-    let abort_supervisor = supervisor.clone();
     let tray_supervisor = supervisor.clone();
     let setup_supervisor = supervisor.clone();
     let setup_dev_instance = dev_instance.clone();
@@ -100,21 +100,9 @@ pub fn run() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |_app, _shortcut, event| {
+                .with_handler(|_app, _shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        // First, and without waiting for the engine: an agent may be typing in another app.
-                        computer::stop_everything();
-                        let sup = abort_supervisor.clone();
-                        let relay = abort_relay.clone();
-                        tauri::async_runtime::spawn(async move {
-                            // Fast path: AHP aborts never queue behind the v1 supervisor mutex.
-                            if relay.is_connected().await {
-                                relay.abort_running().await;
-                            }
-                            // Backstop: v1 abort.all covers turns AHP has not observed. On a connection of
-                            // its own, so stopping neither waits for nor holds up the window's requests.
-                            let _ = sup.request_side_frame(hotkey::ABORT_ALL_FRAME).await;
-                        });
+                        hotkey::stop_keys_pressed();
                     }
                 })
                 .build(),
@@ -129,6 +117,7 @@ pub fn run() {
                     dev_instance: setup_dev_instance,
                     supervisor: setup_supervisor,
                     tray_supervisor,
+                    abort_relay,
                 },
             )
         })
@@ -228,7 +217,11 @@ pub fn run() {
             detached_pane::pane_detach_get_payload,
             detached_pane::pane_reattach_request,
             detached_pane::pane_reattach_ack,
-            detached_pane::pane_detach_close
+            detached_pane::pane_detach_close,
+            control_pill::control_pill_watch,
+            control_pill::control_pill_size,
+            control_pill::control_pill_go_on,
+            control_pill::control_pill_stop
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {

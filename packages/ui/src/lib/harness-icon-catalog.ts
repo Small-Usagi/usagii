@@ -306,6 +306,10 @@ const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'mistral-vibe': { connect: 'vibe-acp.cmd --setup' },
 };
 
+/** The same command on Usagii's own copy, with the extension so Git Bash finds the command file too. */
+export const ownCopyCommand = (command?: string): string | undefined =>
+  command?.replace(/^\S+/, '$&.cmd');
+
 /** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */
 export function getHarnessCliCommands(harnessId: string, ownCopy = false): HarnessCliCommands {
   const key = canonicalHarnessIconId(harnessId);
@@ -314,7 +318,10 @@ export function getHarnessCliCommands(harnessId: string, ownCopy = false): Harne
     : {};
   if (!ownCopy) return commands;
   const adapter = Object.hasOwn(ADAPTER_COMMANDS, key) ? ADAPTER_COMMANDS[key] : undefined;
-  // With the extension, so Git Bash finds the command file too.
-  const own = (command?: string) => command?.replace(/^\S+/, '$&.cmd');
-  return adapter ?? { connect: own(commands.connect), disconnect: own(commands.disconnect) };
+  return (
+    adapter ?? {
+      connect: ownCopyCommand(commands.connect),
+      disconnect: ownCopyCommand(commands.disconnect),
+    }
+  );
 }

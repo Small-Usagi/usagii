@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import solid from '@solidjs/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
@@ -10,9 +11,17 @@ const port = Number(process.env.VITE_PORT ?? 1420);
 // the time a page takes to draw. Off unless asked for: `SOLID_TRACKS=1 bun run dev`.
 const performanceTracks = process.env.SOLID_TRACKS === '1';
 
+const page = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
+
 export default defineConfig({
   plugins: [tailwindcss(), solid({ performanceTracks })],
   clearScreen: false,
   server: { port, strictPort: true },
-  build: { target: 'chrome120' },
+  build: {
+    target: 'chrome120',
+    // The app, and the small window over other apps while an agent controls the computer.
+    rollupOptions: {
+      input: { main: page('index.html'), 'control-pill': page('control-pill.html') },
+    },
+  },
 });

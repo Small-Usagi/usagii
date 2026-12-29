@@ -131,6 +131,8 @@ Jouzu uses its own sign-in and models: run `jouzu`, then `/login`. It refuses a 
 
 Crush 1.2.1 was run on Linux with the settings Usagii launches it with and a stand-in API, in all three API formats: a chat that used a tool after a yes, one that didn't after a no, a chosen model, and the sign-in message while nothing is set up. It listed Azure and Bedrock models from its own settings. Not proven: a chat in Usagii's window, a real key or sign-in, Vertex past its missing Google sign-in, and Windows.
 
+With a provider's key, Usagii tells Crush that the model holds 128,000 tokens and answers with at most 8,192, whatever the model is. So Crush sums up a long chat earlier than a bigger model needs. Models set up in Crush itself keep their own limits.
+
 Crush also runs on what is set up in Crush itself: run `crush` and pick a provider. Its models then show in the model picker, **Azure**, **Amazon Bedrock** (Claude models) and **Google Vertex AI** included; for those, `AZURE_OPENAI_API_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `AWS_PROFILE`, `AWS_REGION`, `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION` are passed on, but no variable with a key. It has no Databricks entry of its own. `CRUSH_DISABLE_METRICS` and `DO_NOT_TRACK` are passed on too.
 
 Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.

@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, flush, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, flush, Show } from 'solid-js';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
@@ -19,6 +19,7 @@ import {
   createFormatForDisplay,
   createHotkeyRecorder,
   resolveHotkeys,
+  splitKeys,
   useCustomHotkeys,
 } from '../primitives/hotkeys';
 import {
@@ -31,6 +32,7 @@ import {
   ExpandPane,
   ExternalLink,
   Globe,
+  Hand,
   History,
   PanelLeft,
   PanelRight,
@@ -52,8 +54,10 @@ import {
   APP_HOTKEY_GROUP_I18N,
   APP_HOTKEY_GROUP_ORDER,
   APP_HOTKEY_I18N,
+  SYSTEM_HOTKEY_IDS,
   type UsagiiHotkeyId,
 } from '../registries/appHotkeys';
+import { createSystemKeys, type SystemKeysProblem } from './settings/shared/createSystemKeys';
 
 export interface KeybindingsSettingsPanelProps {
   readonly store: HotkeySettingsStore;
@@ -83,10 +87,8 @@ const GLYPHS: Record<UsagiiHotkeyId, typeof Sun> = {
   'browser.back': ArrowLeft,
   'browser.forward': ArrowRight,
   'browser.stopOrCloseFind': Square,
+  'computer.abort': Hand,
 };
-
-/** `Ctrl+Shift+F` to its keys; a trailing `+` is the plus key itself. */
-const splitKeys = (chord: string): string[] => chord.split(/\+(?!$)/);
 
 /** The default keys to check for clashes: the main chord, without alternates such as F5. */
 function primaryBinding(entry: AppHotkey) {
@@ -94,6 +96,15 @@ function primaryBinding(entry: AppHotkey) {
   if (binding && typeof binding === 'object' && 'default' in binding)
     return binding.default ?? null;
   return binding as Exclude<typeof binding, { default?: unknown }>;
+}
+
+const isSystem = (id: UsagiiHotkeyId): boolean => SYSTEM_HOTKEY_IDS.includes(id);
+
+/** Why the keys that were just recorded can't be used, and what they were. */
+interface Refused {
+  readonly id: UsagiiHotkeyId;
+  readonly problem: SystemKeysProblem;
+  readonly keys: string;
 }
 
 interface Clash {
@@ -110,6 +121,8 @@ interface Clash {
  *   with `data-setting-id="keybindings.<id>"` on each row for SettingsRegistry search.
  * - The keys are the control: click them to record, Backspace to unset, Escape to cancel. A clash
  *   (`findConflicts`) is settled in the row it happened in, and nothing is saved until then.
+ * - A shortcut the desktop host claims (`SYSTEM_HOTKEY_IDS`) can't be unset, and its new keys are tried with
+ *   Windows first; the row says why they can't be had.
  * - Persists overrides strictly through `HotkeySettingsStore` (SQLite `hotkeys.settings.*`,
  *   never `localStorage`) via `<HotkeysProvider onCustomHotkeysChange={...} />`.
  */
@@ -127,7 +140,9 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
   const format = createFormatForDisplay();
   const [recordingId, setRecordingId] = createSignal<UsagiiHotkeyId | null>(null);
   const [clash, setClash] = createSignal<Clash | null>(null);
+  const [refused, setRefused] = createSignal<Refused | null>(null);
   const [query, setQuery] = createSignal('');
+  const system = createSystemKeys(() => recordingId() !== null);
   const locked = (): boolean => !props.store.hydrated();
 
   const chordsOf = (binding: AppHotkey['hotkey']): string[] =>
@@ -138,8 +153,35 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
           format(entry as Parameters<typeof format>[0]).replace('\u21E5', 'Tab'),
         );
 
+  let checkSeq = 0;
+  createEffect(
+    () => undefined,
+    () => () => {
+      checkSeq += 1;
+    },
+  );
+
+  /** Asks Windows first where the desktop host has to claim the keys. */
+  const tryApply = (...args: Parameters<typeof settle>): void => {
+    const [id, binding] = args;
+    const seq = ++checkSeq;
+    if (!isSystem(id)) {
+      settle(...args);
+      return;
+    }
+    void system.check(binding).then((problem) => {
+      // The user went on to something else in the meantime.
+      if (seq !== checkSeq || recordingId() !== null || clash()) return;
+      if (problem) {
+        const keys = listOf('disjunction', chordsOf(binding as AppHotkey['hotkey']));
+        setRefused({ id, problem, keys });
+      } else settle(...args);
+      flush();
+    });
+  };
+
   /** Applies a binding, or parks it as a clash when another shortcut already owns the keys. */
-  const tryApply = (
+  const settle = (
     id: UsagiiHotkeyId,
     binding: Parameters<typeof custom.findConflicts>[1],
     context: Parameters<typeof custom.findConflicts>[2],
@@ -168,15 +210,17 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
     onClear: () => {
       const id = recordingId();
       setRecordingId(null);
-      if (id) custom.setCustomHotkey(id, null);
+      if (id && !isSystem(id)) custom.setCustomHotkey(id, null);
     },
     onCancel: () => setRecordingId(null),
   });
 
   const toggleRecording = (id: UsagiiHotkeyId): void => {
+    checkSeq += 1;
     const same = recordingId() === id;
     recorder.cancelRecording();
     setClash(null);
+    setRefused(null);
     if (same) return;
     setRecordingId(id);
     recorder.startRecording();
@@ -281,8 +325,10 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
                   resetAfterMs={1200}
                   disabled={locked() || changed() === 0}
                   onConfirm={() => {
+                    checkSeq += 1;
                     recorder.cancelRecording();
                     setClash(null);
+                    setRefused(null);
                     custom.resetCustomHotkeys();
                   }}
                 />
@@ -302,6 +348,16 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
       const current = clash();
       return current?.id === id() ? current : null;
     };
+    /** The line under the name: what is going on in this row, or what the shortcut does. */
+    const note = (): string => {
+      if (recording()) {
+        return t(`settings.keybindings.recordHint${isSystem(id()) ? 'Keep' : ''}`);
+      }
+      const no = refused();
+      return no?.id === id()
+        ? t(`settings.keybindings.problem.${no.problem}`, { keys: no.keys })
+        : t(APP_HOTKEY_DESCRIPTION_I18N[id()]);
+    };
     const resetText = (): string =>
       t('settings.keybindings.resetTo', {
         keys: listOf(
@@ -312,8 +368,14 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
     const reset = (): void => {
       const target = id();
       const primary = primaryBinding(item().appHotkey);
-      if (primary === null) custom.resetCustomHotkey(target);
-      else tryApply(target, primary, undefined, () => custom.resetCustomHotkey(target));
+      setClash(null);
+      setRefused(null);
+      if (primary === null) {
+        checkSeq += 1;
+        custom.resetCustomHotkey(target);
+      } else {
+        tryApply(target, primary, undefined, () => custom.resetCustomHotkey(target));
+      }
     };
     return (
       <PropertyRow
@@ -324,9 +386,11 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
           <span role="status">
             <Show
               when={rowClash()}
-              fallback={t(
-                recording() ? 'settings.keybindings.recordHint' : APP_HOTKEY_DESCRIPTION_I18N[id()],
-              )}
+              fallback={
+                <span class={refused()?.id === id() ? 'ura-keybindings-clash' : undefined}>
+                  {note()}
+                </span>
+              }
             >
               {(current) => (
                 <span class="ura-keybindings-clash">
@@ -334,6 +398,9 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
                     keys: current().keys,
                     name: listOf('conjunction', current().others.map(labelOf)),
                   })}
+                  {current().others.some(isSystem)
+                    ? ` ${t('settings.keybindings.needed', { name: labelOf(id()) })}`
+                    : ''}
                 </span>
               )}
             </Show>
@@ -409,9 +476,11 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
               <Button variant="ghost" onClick={() => setClash(null)}>
                 {t('settings.keybindings.cancel')}
               </Button>
-              <Button variant="secondary" onClick={() => replace(current())}>
-                {t('settings.keybindings.replace')}
-              </Button>
+              <Show when={!current().others.some(isSystem)}>
+                <Button variant="secondary" onClick={() => replace(current())}>
+                  {t('settings.keybindings.replace')}
+                </Button>
+              </Show>
             </>
           )}
         </Show>

@@ -11,6 +11,7 @@ export {
   resolveBrowserMenuTier,
 } from './browser-menu-router';
 export { readComputedBrowserMenuTheme } from './browser-menu-theme';
+export { ComputerControlPill } from './ComputerControlPill';
 export { type CanvasFramePresenter, createCanvasFramePresenter } from './canvas-presenter';
 export {
   activeWebViewDragFreezeGeneration,
