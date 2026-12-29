@@ -212,6 +212,16 @@ export class HarnessPool {
     return true;
   }
 
+  /** Evicts all warm harness sessions for `threadId`. */
+  clearThread(threadId: string): number {
+    const map = this.byThread.get(threadId);
+    if (!map) return 0;
+    const evicted = [...map.values()];
+    this.byThread.delete(threadId);
+    for (const session of evicted) this.notifyEvict(session);
+    return evicted.length;
+  }
+
   /** Lists active warm sessions for `threadId` in LRU order (oldest first). */
   listWarm(threadId: string): readonly WarmHarnessSession[] {
     this.pruneExpired(threadId);

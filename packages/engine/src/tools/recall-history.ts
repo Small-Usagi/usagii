@@ -109,11 +109,16 @@ function summarizeEventPayload(kind: string, payloadJson: string): string {
     const parsed = JSON.parse(payloadJson) as Record<string, unknown>;
     if (typeof parsed.prompt === 'string') return parsed.prompt;
     if (typeof parsed.text === 'string') return parsed.text;
+    const output =
+      typeof parsed.output === 'string' && parsed.output.trim().length > 0
+        ? `\n${parsed.output.slice(0, 4_000)}`
+        : '';
     if (typeof parsed.summary === 'string') {
       const title = typeof parsed.title === 'string' ? `${parsed.title}: ` : '';
-      return `${title}${parsed.summary}`;
+      return `${title}${parsed.summary}${output}`;
     }
-    if (typeof parsed.title === 'string') return parsed.title;
+    if (typeof parsed.title === 'string') return `${parsed.title}${output}`;
+    if (output) return `${kind}${output}`;
     return `${kind} ${payloadJson}`;
   } catch {
     return payloadJson;

@@ -68,6 +68,29 @@ describe('the chat lookup', () => {
     expect(live.agentTurns.map(offered)).toEqual([false, false, true, true]);
   });
 
+  test('is offered after the chat moved to another folder, not after setting the same one', async () => {
+    const { live, sendWith, threadId } = await chat();
+    const move = (rootPath: string) =>
+      live.ask('thread.worktree.set', { threadId, rootPath }, 'thread.worktree.result');
+    // The engine takes Windows folders only; elsewhere the name is enough.
+    const make = (name: string) =>
+      process.platform === 'win32' ? temps.make(`usagii-recall-${name}-`) : `C:\\recall\\${name}`;
+    const folder = make('a');
+    await move(folder);
+    await live.send('the password hint is walrus');
+    await move(folder);
+    await live.send('and again');
+    await move(make('b'));
+    const [found] = await sendWith('go on', [{ query: 'walrus' }]);
+    expect(live.agentTurns.map(offered)).toEqual([false, false, true]);
+    expect(live.agentTurns.map((turn) => turn.resumeSessionId)).toEqual([
+      undefined,
+      'session-1',
+      undefined,
+    ]);
+    expect(found?.text).toContain('the password hint is walrus');
+  });
+
   test('another agent finds what the first one was told, with secrets masked', async () => {
     const { live, sendWith } = await chat();
     const key = `sk-ant-api03-${'a1B2c3D4'.repeat(12)}`;
@@ -140,5 +163,37 @@ describe('the chat lookup', () => {
     expect(calls).toEqual([{ tool: TOOL, arguments: { query: 'walrus' } }]);
     const allow = { evaluateRules: () => ({ decision: 'allow', rule: null }) } as never;
     expect(bridgeToolAsksItself(`mcp__usagii-subagents__${TOOL}`, allow)).toBe(true);
+  });
+
+  test('search_artifact is exposed and dispatched through the same recall bridge', async () => {
+    const calls: unknown[] = [];
+    const handler = createMcpSpawnBridgeHandler(
+      async () => ({ ok: true, status: 'completed', summary: '' }),
+      {
+        tools: ['search_artifact'],
+        textToolTransport: async (request) => {
+          calls.push(request);
+          return { ok: true, text: 'line 42: matched snippet' };
+        },
+      },
+    );
+    const ask = async (method: string, params?: object) =>
+      JSON.parse((await handler(JSON.stringify({ jsonrpc: '2.0', id: 2, method, params }))) ?? '')
+        .result;
+    const { tools } = await ask('tools/list');
+    expect(tools).toMatchObject([{ name: 'search_artifact', inputSchema: { type: 'object' } }]);
+    const call = {
+      name: 'search_artifact',
+      arguments: { artifactId: 'art-1', query: 'deadlock' },
+    };
+    expect(await ask('tools/call', call)).toMatchObject({
+      isError: false,
+      content: [{ text: 'line 42: matched snippet' }],
+    });
+    expect(calls).toEqual([
+      { tool: 'search_artifact', arguments: { artifactId: 'art-1', query: 'deadlock' } },
+    ]);
+    const allow = { evaluateRules: () => ({ decision: 'allow', rule: null }) } as never;
+    expect(bridgeToolAsksItself('mcp__usagii-subagents__search_artifact', allow)).toBe(true);
   });
 });

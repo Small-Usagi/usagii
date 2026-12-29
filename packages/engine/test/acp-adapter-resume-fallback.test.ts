@@ -203,4 +203,34 @@ describe('AcpAdapter onResumeFallback (D5)', () => {
       await adapter.dispose();
     }
   });
+
+  test('promptSent tells a stop while the session was opening from a delivered prompt', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-acp-sent-'));
+    tempDirs.push(dir);
+    let stopWhileOpening = true;
+    const adapter: AcpAdapter = new AcpAdapter({
+      launch: makeMockLaunch(),
+      dialect: {
+        ...OPENCODE_ACP_DIALECT,
+        // Asked once the session is open and before its prompt.
+        isSignedOut: () => {
+          if (stopWhileOpening) void adapter.requestStop();
+          return false;
+        },
+      },
+      worktreeRoot: dir,
+      threadId: 'thread-sent',
+      approvals: new ApprovalPolicyEngine({ defaultMode: 'ask' }),
+      baseEnv: { ...process.env, MOCK_ACP_MODE: 'standard' },
+    } as AcpAdapterOptions);
+    try {
+      expect(await runOnePrompt(adapter, 'never sent')).toBe('');
+      expect(adapter.promptSent).toBe(false);
+      stopWhileOpening = false;
+      expect(await runOnePrompt(adapter, 'hello')).toBe('MockReply:hello');
+      expect(adapter.promptSent).toBe(true);
+    } finally {
+      await adapter.dispose();
+    }
+  });
 });
