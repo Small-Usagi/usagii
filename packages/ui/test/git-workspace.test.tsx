@@ -173,15 +173,17 @@ function createStatefulWorkspaceIpc() {
       return {
         repoPath: input.repoPath,
         filePath: input.filePath,
-        lines: [
+        commits: [
           {
-            lineNumber: 1,
             oid: 'abcdef1234567890',
             author: 'Alice',
+            dateIso: '2026-11-22T10:00:00Z',
             summary: 'Initial',
-            text: 'export const version = 1;',
           },
         ],
+        spans: [{ commit: 0, lines: 1 }],
+        lines: ['export const version = 1;'],
+        truncated: false,
       };
     },
     openTerminal: noop.openTerminal,
@@ -305,7 +307,14 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
         case 'git.log':
           return reply('git.log.result', { repoPath: 'C:\\repo', commits: [] });
         case 'git.blame':
-          return reply('git.blame.result', { repoPath: 'C:\\repo', filePath: 'a.ts', lines: [] });
+          return reply('git.blame.result', {
+            repoPath: 'C:\\repo',
+            filePath: 'a.ts',
+            commits: [],
+            spans: [],
+            lines: [],
+            truncated: false,
+          });
         case 'terminal.open':
           return reply('terminal.opened', {
             terminalId: 'pty-1',
@@ -547,13 +556,18 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     fireEvent.click(view.getByRole('button', { name: 'Blame' }));
     await waitFor(() => expect(ws.calls.blame).toBe(1));
     await flush();
-    expect(view.getByText('Blame: src/index.ts')).toBeTruthy();
-    const historyPane = document.querySelector<HTMLElement>('[data-git-section="history"]');
-    expect(historyPane).not.toBeNull();
-    if (historyPane) {
-      expect(within(historyPane).getByText('Initial commit')).toBeTruthy();
-      expect(within(historyPane).queryByRole('button', { name: /Initial commit/ })).toBeNull();
-    }
+    // It lands in the Blame view of that file; switching to History keeps the file.
+    const historyPane = (await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-git-section="history"]');
+      expect(el).not.toBeNull();
+      return el;
+    })) as HTMLElement;
+    const history = within(historyPane);
+    expect(await history.findByRole('button', { name: /^Alice, Initial/ })).toBeTruthy();
+    fireEvent.click(history.getByText('History'));
+    await flush();
+    expect(await history.findByRole('button', { name: /Initial commit/ })).toBeTruthy();
+    expect(history.getByRole('button', { name: 'Show all files' })).toBeTruthy();
 
     // Open Git Changes as a right-pane tab: files start collapsed (lazy), expand to inspect Split view, stale recovery, staging, and commit.
     const addTabBtn = view.container.querySelector<HTMLButtonElement>(

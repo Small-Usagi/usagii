@@ -6,6 +6,7 @@ import { createNoopWorkspaceIpc } from '../src/AppShell';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { GenUiCodeSnippet } from '../src/features/genui/GenUiCodeSnippet';
 import {
+  getActiveSyntaxTheme,
   resetActiveSyntaxThemeForTests,
   setActiveSyntaxThemeFromResolved,
 } from '../src/lib/syntax-theme';
@@ -14,6 +15,7 @@ import { GitWorkspace } from '../src/pages/GitWorkspace';
 import { MarkdownStream } from '../src/primitives/markdown';
 import { type PaneColumnState, PaneContainer } from '../src/primitives/split-pane/PaneContainer';
 import { resetShikiTokenCacheForTests } from '../src/primitives/worker';
+import { tokenizeCodeWithShiki } from '../src/primitives/worker/renderWorker';
 import { createPaneRegistry } from '../src/registries/paneRegistry';
 
 async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -147,6 +149,26 @@ describe('Theme-reactive Shiki syntax highlighting across previews, markdown, sn
     expect(block?.getAttribute('data-syntax-theme')).toContain('usagii-custom-vscode-neon-custom');
   });
 
+  test('the highlighter loads grammars itself inside a worker', async () => {
+    const scope = globalThis as { WorkerGlobalScope?: unknown };
+    const before = scope.WorkerGlobalScope;
+    // What `@pierre/diffs` checks to tell that it runs in a worker.
+    class Scope {
+      static [Symbol.hasInstance](): boolean {
+        return true;
+      }
+    }
+    scope.WorkerGlobalScope = Scope;
+    try {
+      // A language no other test loads, so its grammar has to be resolved here.
+      const lines = await tokenizeCodeWithShiki('SELECT 1 FROM t;', 'sql', getActiveSyntaxTheme());
+      expect(lines[0]?.some((token) => token.color !== undefined)).toBe(true);
+    } finally {
+      if (before === undefined) delete scope.WorkerGlobalScope;
+      else scope.WorkerGlobalScope = before;
+    }
+  });
+
   test('GenUiCodeSnippet emits structured Shiki tokens and updates reactively on theme switch', async () => {
     const view = render(() => (
       <GenUiCodeSnippet
@@ -245,7 +267,7 @@ describe('Theme-reactive Shiki syntax highlighting across previews, markdown, sn
         kind: 'git',
         label: 'Git',
         allowMultiple: false,
-        component: () => <GitWorkspace section="changes" session={session} />,
+        component: () => <GitWorkspace session={session} />,
       },
       {
         kind: 'file-explorer',

@@ -312,7 +312,14 @@ function createKitGitIpc(options: { readonly clean?: boolean } = {}): WorkspaceS
       return { repoPath: input.repoPath, commits: [...log] };
     },
     async getGitBlame(input) {
-      return { repoPath: input.repoPath, filePath: input.filePath, lines: [] };
+      return {
+        repoPath: input.repoPath,
+        filePath: input.filePath,
+        commits: [],
+        spans: [],
+        lines: [],
+        truncated: false,
+      };
     },
   };
 }
@@ -347,7 +354,6 @@ function ChangesPaneDemo(props: {
       {frame(
         <div class="flex-1 min-w-0 flex flex-col">
           <GitWorkspace
-            section="changes"
             session={session}
             confirmRevertFile={async () => true}
             onAskDiffReference={(ref) => setNote(`Adds ${ref} to the composer`)}
@@ -381,12 +387,6 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
           'Supplies git status, the diff of each file (loaded when it opens), hunk staging, commits, branches and sync.',
       },
       {
-        name: 'section',
-        type: "'changes' | 'history'",
-        defaultValue: "'changes'",
-        description: 'Changes is this pane; history shows the commit graph of the same worktree.',
-      },
-      {
         name: 'confirmRevertFile',
         type: '(path: string) => Promise<boolean>',
         description:
@@ -398,9 +398,9 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
         description: 'Ask to fix and line comments hand a diff reference to the composer.',
       },
       {
-        name: 'onOpenFilePreview / onOpenChanges',
-        type: 'handlers',
-        description: 'Open the file preview pane, or this pane from History.',
+        name: 'onOpenFilePreview',
+        type: '(relPath: string) => void',
+        description: 'Opens the file preview pane.',
       },
     ],
     guidelines: {

@@ -1246,7 +1246,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                   radius="row"
                   icon={<History class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                   onClick={() => {
-                    void props.session.loadBlame(file().relPath);
+                    void props.session.history.openBlame(file().relPath.replaceAll('\\', '/'));
                     props.onOpenHistory?.(file().relPath);
                   }}
                 />

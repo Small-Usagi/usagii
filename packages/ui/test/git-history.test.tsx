@@ -1,0 +1,238 @@
+import './setup-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import type { GitCommitEntry, ProjectRecord } from '@usagii/shared';
+import { GitHistoryPane } from '../src/features/git-history';
+import { createI18n } from '../src/i18n/catalog';
+import type { PayloadOf, WorkspaceSessionIpc } from '../src/lib/engine-ipc';
+import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
+import { createWorkspaceSession } from '../src/lib/workspace-session';
+import { projectThrow, rubberBand } from '../src/primitives/controls/StepScrubber';
+import { layoutCommitLanes } from '../src/primitives/display/commit-lanes';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
+
+afterEach(() => cleanup());
+
+const oidOf = (n: number): string => n.toString(16).padStart(40, 'a');
+const TOTAL = 450;
+const LOG: readonly GitCommitEntry[] = Array.from({ length: TOTAL }, (_, i) => ({
+  oid: oidOf(i),
+  shortOid: oidOf(i).slice(-8),
+  author: i % 2 ? 'Li' : 'Claude',
+  dateIso: '2026-01-01T00:00:00Z',
+  subject: `change number ${i}`,
+  parents: i + 1 < TOTAL ? [oidOf(i + 1)] : [],
+}));
+const FILE_LOG = LOG.slice(0, 3);
+
+const project: ProjectRecord = {
+  projectId: 'p',
+  name: 'Repo',
+  rootPath: 'C:\\repo',
+  defaultBranch: 'main',
+  distro: null,
+} as unknown as ProjectRecord;
+
+function makeIpc(over: Partial<WorkspaceSessionIpc> = {}) {
+  const calls = {
+    log: [] as PayloadOf<'git.log'>[],
+    blame: [] as PayloadOf<'git.blame'>[],
+    show: [] as PayloadOf<'git.show'>[],
+  };
+  const ipc: WorkspaceSessionIpc = {
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: [project], activeProjectId: 'p' };
+    },
+    async getGitLog(input) {
+      calls.log.push(input);
+      const all = input.filePath ? FILE_LOG : LOG;
+      const from = input.skip ?? 0;
+      const commits = all.slice(from, from + (input.limit ?? 50));
+      return { repoPath: input.repoPath, commits, hasMore: from + commits.length < all.length };
+    },
+    async getGitBlame(input) {
+      calls.blame.push(input);
+      return {
+        repoPath: input.repoPath,
+        filePath: input.filePath,
+        commits: [
+          { oid: oidOf(0), author: 'Claude', dateIso: '2026-01-02T00:00:00Z', summary: 'newest' },
+          { oid: oidOf(2), author: 'Li', dateIso: '2025-01-01T00:00:00Z', summary: 'oldest' },
+        ],
+        spans: [
+          { commit: 1, lines: 2 },
+          { commit: 0, lines: 998 },
+        ],
+        lines: Array.from({ length: 1000 }, (_, i) => `${input.rev ? 'old' : 'now'} line ${i}`),
+        truncated: false,
+      };
+    },
+    async getGitCommit(input) {
+      calls.show.push(input);
+      return {
+        repoPath: input.repoPath,
+        oid: input.oid,
+        body: input.filePath ? '' : 'Because reasons.',
+        files: [
+          {
+            oldPath: 'src/a.ts',
+            newPath: 'src/a.ts',
+            status: 'modified',
+            isBinary: false,
+            addedCount: 1,
+            removedCount: 0,
+            hunks: input.filePath
+              ? [
+                  {
+                    hunkId: 'h',
+                    header: '@@ -1 +1 @@',
+                    oldStart: 1,
+                    oldLines: 0,
+                    newStart: 1,
+                    newLines: 1,
+                    patch: '',
+                    lines: [{ kind: 'add', text: 'brand new line', newLine: 1 }],
+                  },
+                ]
+              : [],
+          },
+        ],
+        fileCount: 1,
+        addedCount: 1,
+        removedCount: 0,
+        truncated: false,
+      } as unknown as PayloadOf<'git.show.result'>;
+    },
+    ...over,
+  };
+  return { ipc, calls };
+}
+
+async function openPane(over: Partial<WorkspaceSessionIpc> = {}) {
+  const { ipc, calls } = makeIpc(over);
+  const session = createWorkspaceSession(ipc);
+  await session.load();
+  const mount = () =>
+    render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <GitHistoryPane session={session} />
+      </PrimitiveI18nProvider>
+    ));
+  return { session, calls, mount, view: mount() };
+}
+
+describe('commit lanes', () => {
+  test('a merge opens a lane that closes at the shared parent', () => {
+    const { rows, laneCount } = layoutCommitLanes([
+      { id: 'm', parents: ['a', 'b'] },
+      { id: 'b', parents: ['base'] },
+      { id: 'a', parents: ['base'] },
+      { id: 'base' },
+    ]);
+    expect(laneCount).toBe(2);
+    expect(rows[0]).toEqual({ at: 0, into: [], out: [0, 1], pass: [], after: [0, 1] });
+    expect(rows[1]).toEqual({ at: 1, into: [1], out: [1], pass: [0], after: [0, 1] });
+    expect(rows[3]).toEqual({ at: 0, into: [0, 1], out: [], pass: [], after: [] });
+  });
+});
+
+describe('step scrubber physics', () => {
+  test('a throw carries on in its direction and a pull past the end resists', () => {
+    expect(projectThrow(10)).toBeCloseTo(0.99, 2);
+    expect(rubberBand(2, 4, 50)).toBe(2);
+    const pulled = rubberBand(6, 4, 50);
+    expect(pulled).toBeGreaterThan(4);
+    expect(pulled).toBeLessThan(5);
+  });
+});
+
+describe('GitHistoryPane', () => {
+  test('mounts only the visible rows and pages from a fixed commit', async () => {
+    const { view, calls, session } = await openPane();
+    expect(await view.findByText('change number 0')).toBeTruthy();
+    await waitFor(() => expect(session.history.feed(null)?.hasMore).toBe(true));
+    expect(document.querySelectorAll('.ura-commit-row').length).toBeLessThan(60);
+    await session.history.loadMore(null);
+    await session.history.loadMore(null);
+    expect(session.history.feed(null)?.commits).toHaveLength(TOTAL);
+    expect(session.history.feed(null)?.hasMore).toBe(false);
+    expect(calls.log.at(-1)).toMatchObject({ skip: 400, rev: oidOf(0) });
+  });
+
+  test('a commit opens in place, its file diff loads on demand, and both load once', async () => {
+    const { view, calls } = await openPane();
+    const row = await view.findByRole('button', { name: /change number 0/ });
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(row);
+    expect(await view.findByText('Because reasons.')).toBeTruthy();
+    expect(calls.show).toHaveLength(1);
+    fireEvent.click(view.getByRole('button', { name: /a\.ts/ }));
+    expect(await view.findByText('brand new line')).toBeTruthy();
+    expect(calls.show).toHaveLength(2);
+    fireEvent.click(row);
+    fireEvent.click(row);
+    expect(calls.show).toHaveLength(2);
+  });
+
+  test('search reads on through older pages and can be cleared', async () => {
+    const { view, session } = await openPane();
+    await view.findByText('change number 0');
+    fireEvent.input(view.getByPlaceholderText('Search message, author or SHA'), {
+      target: { value: 'number 449' },
+    });
+    await waitFor(() => expect(document.querySelectorAll('.ura-commit-row')).toHaveLength(1));
+    expect(session.history.feed(null)?.commits).toHaveLength(TOTAL);
+    fireEvent.input(view.getByPlaceholderText('Search message, author or SHA'), {
+      target: { value: 'nothing like this' },
+    });
+    fireEvent.click(await view.findByRole('button', { name: 'Clear search' }));
+    expect(await view.findByText('change number 0')).toBeTruthy();
+  });
+
+  test('blame mounts a slice, steps through versions and prefetches the neighbour', async () => {
+    const { view, calls, session } = await openPane();
+    void session.history.openBlame('src/a.ts');
+    expect(await view.findByRole('button', { name: /^Li, oldest/ })).toBeTruthy();
+    expect(document.querySelectorAll('.ura-blame-row').length).toBeLessThan(120);
+    const slider = view.getByRole('slider', { name: 'File version' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('3');
+    await waitFor(() => expect(calls.blame.map((c) => c.rev)).toEqual([undefined, oidOf(1)]));
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    // The version was already here: it shows without a second request for it.
+    expect(await view.findByText('old line 0')).toBeTruthy();
+    expect(calls.blame.filter((c) => c.rev === oidOf(1))).toHaveLength(1);
+    expect(slider.getAttribute('aria-valuenow')).toBe('2');
+  });
+
+  test('a blamed line leads to its commit in History', async () => {
+    const { view, session } = await openPane();
+    void session.history.openBlame('src/a.ts');
+    fireEvent.click(await view.findByRole('button', { name: /^Li, oldest/ }));
+    fireEvent.click(await view.findByRole('button', { name: 'Show in history' }));
+    const row = await view.findByRole('button', { name: /change number 2/ });
+    await waitFor(() => expect(row.getAttribute('aria-expanded')).toBe('true'));
+  });
+
+  test('reopening the pane shows the last list at once', async () => {
+    const { view, mount, session } = await openPane();
+    await view.findByText('change number 0');
+    await waitFor(() => expect(session.history.feed(null)?.rev).toBe(oidOf(0)));
+    view.unmount();
+    expect(mount().getByText('change number 0')).toBeTruthy();
+  });
+
+  test('a log that cannot be read offers another try', async () => {
+    let fail = true;
+    const { view } = await openPane({
+      async getGitLog(input) {
+        if (fail) throw new Error('no');
+        return { repoPath: input.repoPath, commits: [...FILE_LOG], hasMore: false };
+      },
+    });
+    const retry = await view.findByRole('button', { name: 'Try again' });
+    fail = false;
+    fireEvent.click(retry);
+    expect(await view.findByText('change number 1')).toBeTruthy();
+  });
+});

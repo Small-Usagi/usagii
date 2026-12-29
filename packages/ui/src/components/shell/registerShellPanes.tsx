@@ -50,6 +50,7 @@ import type { ShellSessions } from './createShellSessions';
 import {
   LazyBrowserPreviewPanel,
   LazyFileExplorerPane,
+  LazyGitHistoryPane,
   LazyGitWorkspace,
   LazySideChatPane,
   LazySubagentSideChatPane,
@@ -146,6 +147,21 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     workspaceDrag,
   } = shellLayout;
 
+  const gitChangesView = (): JSX.Element => (
+    <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
+      <LazyGitWorkspace
+        session={workspaceSession}
+        confirmRevertFile={confirmRevertFile}
+        onAskDiffReference={(ref, commentId) => {
+          chatSession.updateCurrentDraft((prev) =>
+            commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+          );
+        }}
+        onOpenFilePreview={openFileInRightSplit}
+      />
+    </Loading>
+  );
+
   const shellDrawerRegistry = createDrawerRegistry([
     {
       id: 'threads',
@@ -233,21 +249,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       // persisted `leftPanel: 'git'` layout still renders instead of "Unregistered drawer".
       hideFromRail: true,
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      component: () => (
-        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="changes"
-            session={workspaceSession}
-            confirmRevertFile={confirmRevertFile}
-            onAskDiffReference={(ref, commentId) => {
-              chatSession.updateCurrentDraft((prev) =>
-                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
-              );
-            }}
-            onOpenFilePreview={openFileInRightSplit}
-          />
-        </Loading>
-      ),
+      component: gitChangesView,
     },
   ]);
 
@@ -535,21 +537,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       label: i18n.t('git.tabs.changes'),
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
-      component: () => (
-        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="changes"
-            session={workspaceSession}
-            confirmRevertFile={confirmRevertFile}
-            onAskDiffReference={(ref, commentId) => {
-              chatSession.updateCurrentDraft((prev) =>
-                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
-              );
-            }}
-            onOpenFilePreview={openFileInRightSplit}
-          />
-        </Loading>
-      ),
+      component: gitChangesView,
     },
     {
       kind: 'git-history',
@@ -558,9 +546,14 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       allowMultiple: false,
       component: () => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-          <LazyGitWorkspace
-            section="history"
+          <LazyGitHistoryPane
             session={workspaceSession}
+            searchFiles={(query) =>
+              sessions.instructionTags.searchFiles(
+                query,
+                workspaceSession.activeWorktreePath() ?? undefined,
+              )
+            }
             onOpenChanges={() => openSplitPane('git')}
           />
         </Loading>

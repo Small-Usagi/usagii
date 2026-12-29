@@ -656,7 +656,7 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         "Use it to show a branch's recent commits with their refs and diff stats.",
-        'Use the inline variant inside chat blocks and the full one in the Git pane.',
+        'Use the inline variant inside chat blocks and the full one in panels. Long histories use CommitRow.',
       ],
       avoid: [
         'Feeding it hundreds of commits at once; page or trim the history first.',

@@ -106,6 +106,8 @@ pub const MESSAGE_TYPES: [&str; 350] = [
     "git.log.result",
     "git.blame",
     "git.blame.result",
+    "git.show",
+    "git.show.result",
     "git.branches",
     "git.branches.result",
     "git.branch.action",

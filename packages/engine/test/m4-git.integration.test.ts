@@ -117,13 +117,14 @@ describe('M4 GitService on a real git repo (integration: spawns git.exe)', () =>
     expect(committed.applied).toBe(true);
     expect(committed.oid).toMatch(/^[0-9a-f]{40}$/);
 
-    const log = await git.getLog({ repoPath: dir, limit: 10, filePath: 'app.txt' });
+    const { commits: log } = await git.getLog({ repoPath: dir, limit: 10, filePath: 'app.txt' });
     expect(log.length).toBe(2);
     expect(log[0]?.subject).toBe('Apply edited lines');
 
     const blame = await git.getBlame({ repoPath: dir, filePath: 'app.txt' });
-    expect(blame.length).toBe(25);
-    expect(blame[1]?.text).toBe('line-2-edited');
+    expect(blame.lines.length).toBe(25);
+    expect(blame.spans.reduce((sum, span) => sum + span.lines, 0)).toBe(25);
+    expect(blame.lines[1]).toBe('line-2-edited');
 
     let badWorktreeCode = '';
     try {
@@ -152,12 +153,14 @@ describe('M4 GitService on a real git repo (integration: spawns git.exe)', () =>
     await runRealGit(dir, ['stash', 'push', '-m', 'Stash only']);
 
     const git = new GitService();
-    const commits = await git.getLog({ repoPath: dir });
+    const { commits } = await git.getLog({ repoPath: dir });
     expect(commits.map((commit) => commit.subject)).toEqual(['Main branch only', 'Initial commit']);
     expect(commits[0]?.parents).toEqual([initialOid]);
     expect(commits[0]?.refs).toContain('main');
 
     await runRealGit(dir, ['switch', '--detach', initialOid]);
-    expect((await git.getLog({ repoPath: dir })).map((commit) => commit.oid)).toEqual([initialOid]);
+    expect((await git.getLog({ repoPath: dir })).commits.map((commit) => commit.oid)).toEqual([
+      initialOid,
+    ]);
   });
 });

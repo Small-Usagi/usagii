@@ -1,0 +1,428 @@
+import type { JSX } from '@solidjs/web';
+import type { GitBlame } from '@usagii/shared';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import type { WorkspaceSession } from '../../lib/workspace-session';
+import { Input } from '../../primitives/controls/Input';
+import { PillButton } from '../../primitives/controls/PillButton';
+import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { StepScrubber } from '../../primitives/controls/StepScrubber';
+import { EmptyState } from '../../primitives/display';
+import { FolderOpen, History } from '../../primitives/icon';
+import { usePrimitiveTranslate } from '../../primitives/shared';
+import { BlameView } from './BlameView';
+import { FileChoices, FileScope, type SearchFiles } from './FileScope';
+import { formatAge } from './format';
+import { filterCommits, HistoryView } from './HistoryView';
+
+export interface GitHistoryPaneProps {
+  readonly session: WorkspaceSession;
+  readonly searchFiles?: SearchFiles;
+  readonly onOpenChanges?: () => void;
+}
+
+/** While dragging, a version is only read once the handle rests on it this long. */
+const VERSION_REST_MS = 60;
+const SUGGESTIONS_MAX = 8;
+/** Coming back to the window checks for commits made elsewhere, at most this often. */
+const REVALIDATE_MS = 5000;
+
+interface FileVersion {
+  /** `null` is the working tree, including changes that are not committed. */
+  readonly rev: string | null;
+  /** The commit this version is named after; `null` for uncommitted changes. */
+  readonly oid: string | null;
+  readonly subject: string;
+  readonly author: string;
+  readonly age: string;
+}
+
+/**
+ * @primitive GitHistoryPane (feature view)
+ * @invariants
+ * - History and Blame share one file filter and live in `session.history`, which outlives the pane:
+ *   reopening it shows the last state without a request.
+ * - Work follows the reader: rows and lines are virtual, pages load ahead of the scroll, a commit
+ *   loads when the pointer rests on it, and the versions beside the shown one load when idle.
+ * - What is on screen stays until its replacement is ready; loading never blanks the pane.
+ * @consumers `registerShellPanes` (`git-history` pane)
+ */
+export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const store = props.session.history;
+  const [query, setQuery] = createSignal('');
+  const [scrolled, setScrolled] = createSignal(false);
+  const [target, setTarget] = createSignal<string | null>(null);
+  /** Version picked for a file; the newest one until something is picked. */
+  const [picked, setPicked] = createSignal<{ readonly file: string; readonly oid: string } | null>(
+    null,
+  );
+  const [settled, setSettled] = createSignal(true);
+  const [lastBlame, setLastBlame] = createSignal<GitBlame | null>(null);
+
+  const file = store.file;
+  const repo = props.session.activeWorktreePath;
+  const feed = createMemo(() => store.feed(file()));
+  const headOid = createMemo(() => props.session.gitStatus()?.headOid ?? null);
+  const dirty = createMemo(
+    () => props.session.gitStatus()?.entries.some((entry) => entry.path === file()) ?? false,
+  );
+  const uncommitted = createMemo(() => {
+    const diff = props.session.diffFiles();
+    return {
+      files: props.session.gitStatus()?.entries.length ?? 0,
+      added: diff.reduce((sum, f) => sum + f.addedCount, 0),
+      removed: diff.reduce((sum, f) => sum + f.removedCount, 0),
+    };
+  });
+  const suggestions = createMemo(() => {
+    const previewed = props.session.previewFile()?.relPath;
+    const changed = props.session.gitStatus()?.entries ?? [];
+    return [
+      ...new Set([
+        ...(file() ? [file() ?? ''] : []),
+        ...(previewed ? [previewed.replaceAll('\\', '/')] : []),
+        ...changed
+          .filter((e) => e.worktreeStatus !== 'D' && !e.path.endsWith('/'))
+          .map((e) => e.path),
+      ]),
+    ].slice(0, SUGGESTIONS_MAX);
+  });
+
+  // The list shown last appears at once; this only checks whether something newer exists.
+  createEffect(
+    () => [repo(), file(), headOid()] as const,
+    ([path, filePath]) => {
+      if (path) void store.ensureFeed(filePath);
+    },
+  );
+  createEffect(
+    () => undefined,
+    () => {
+      let checked = Date.now();
+      const check = (): void => {
+        if (document.visibilityState === 'hidden' || Date.now() - checked < REVALIDATE_MS) return;
+        checked = Date.now();
+        void store.ensureFeed(file());
+      };
+      window.addEventListener('focus', check);
+      return () => window.removeEventListener('focus', check);
+    },
+  );
+
+  // Another view or file starts at its top, so the bar's scroll shadow starts over.
+  createEffect(
+    () => [store.lens(), file()] as const,
+    () => {
+      setScrolled(false);
+    },
+  );
+
+  const versions = createMemo((): readonly FileVersion[] => {
+    if (!file()) return [];
+    const commits = feed()?.commits ?? [];
+    const list = commits
+      .map(
+        (commit, i): FileVersion => ({
+          // The newest version is the file as it is now, which is already loaded.
+          rev: i === 0 && !dirty() ? null : commit.oid,
+          oid: commit.oid,
+          subject: commit.subject,
+          author: commit.author,
+          age: formatAge(commit.dateIso),
+        }),
+      )
+      .reverse();
+    if (dirty()) {
+      list.push({
+        rev: null,
+        oid: null,
+        subject: t('git.blame.uncommittedVersion'),
+        author: '',
+        age: '',
+      });
+    }
+    return list;
+  });
+  const versionIndex = createMemo(() => {
+    const choice = picked();
+    const at = choice?.file === file() ? versions().findIndex((v) => v.oid === choice?.oid) : -1;
+    return at === -1 ? Math.max(0, versions().length - 1) : at;
+  });
+  const version = createMemo(() => versions()[versionIndex()]);
+  const rev = createMemo(() => version()?.rev ?? null);
+  const entry = createMemo(() => {
+    const path = file();
+    return path ? store.blame(path, rev()) : undefined;
+  });
+
+  createEffect(
+    () =>
+      store.lens() === 'blame' && file()
+        ? { path: file() ?? '', rev: rev(), settled: settled(), stamp: props.session.gitStatus() }
+        : null,
+    (want) => {
+      if (!want) return;
+      if (want.settled) {
+        void store.loadBlame(want.path, want.rev);
+        return;
+      }
+      const timer = setTimeout(() => void store.loadBlame(want.path, want.rev), VERSION_REST_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+  // Neighbours next, so one step either way is instant.
+  createEffect(
+    () => {
+      const path = file();
+      if (store.lens() !== 'blame' || !path || !settled() || !entry()?.value) return null;
+      const near = [versions()[versionIndex() - 1], versions()[versionIndex() + 1]];
+      return { path, revs: near.filter((v) => v !== undefined).map((v) => v.rev) };
+    },
+    (next) => {
+      if (!next) return;
+      const timer = setTimeout(() => {
+        for (const near of next.revs) void store.loadBlame(next.path, near);
+      }, VERSION_REST_MS * 2);
+      return () => clearTimeout(timer);
+    },
+  );
+  createEffect(
+    () => entry()?.value,
+    (value) => {
+      if (value) setLastBlame(value);
+    },
+  );
+  /** The wanted version, else the last one shown of the same file. */
+  const blame = createMemo(() => {
+    const ready = entry()?.value;
+    if (ready) return ready;
+    const last = lastBlame();
+    return last?.filePath === file() && last?.repoPath === repo() ? last : null;
+  });
+
+  const pickVersion = (index: number, isSettled = true): void => {
+    const path = file();
+    const next = versions()[index];
+    if (!path || !next) return;
+    setPicked(next.oid && index < versions().length - 1 ? { file: path, oid: next.oid } : null);
+    setSettled(isSettled);
+  };
+  const chooseFile = (path: string | null): void => {
+    setTarget(null);
+    setPicked(null);
+    store.setFile(path);
+  };
+  const openBlameAt = (path: string, oid: string): void => {
+    setPicked({ file: path, oid });
+    setSettled(true);
+    store.setFile(path);
+    store.setLens('blame');
+  };
+  const matching = createMemo(() => filterCommits(feed()?.commits ?? [], query()).length);
+
+  const historyBody = (): JSX.Element => (
+    <Show
+      when={feed() && feed()?.status !== 'loading'}
+      fallback={<LoadingRows label={t('git.history.loading')} />}
+    >
+      <Show
+        when={feed()?.status !== 'error'}
+        fallback={
+          <EmptyState
+            title={t('git.history.loadFailed')}
+            description={t('git.history.loadFailedHint')}
+            action={
+              <PillButton
+                size="sm"
+                variant="secondary"
+                onClick={() => void store.ensureFeed(file())}
+              >
+                {t('git.explorer.retryFolder')}
+              </PillButton>
+            }
+          />
+        }
+      >
+        <HistoryView
+          store={store}
+          feed={feed()}
+          query={query()}
+          uncommitted={uncommitted()}
+          target={target()}
+          onScrolled={setScrolled}
+          onClearQuery={() => setQuery('')}
+          onOpenChanges={props.onOpenChanges}
+          onBlame={openBlameAt}
+        />
+      </Show>
+    </Show>
+  );
+
+  const blameBody = (): JSX.Element => (
+    <Show
+      when={file()}
+      fallback={
+        <EmptyState
+          title={t('git.blame.emptyTitle')}
+          description={t('git.blame.emptyHint')}
+          action={<FileChoices paths={suggestions()} onPick={chooseFile} />}
+        />
+      }
+    >
+      <Show
+        when={entry()?.status !== 'error'}
+        fallback={
+          <EmptyState
+            title={t('git.blame.failed')}
+            description={t('git.blame.failedHint')}
+            action={
+              <PillButton
+                size="sm"
+                variant="secondary"
+                onClick={() => void store.loadBlame(file() ?? '', rev())}
+              >
+                {t('git.explorer.retryFolder')}
+              </PillButton>
+            }
+          />
+        }
+      >
+        <Show when={blame()} fallback={<LoadingRows label={t('git.history.loading')} />}>
+          {(value) => (
+            <BlameView
+              store={store}
+              blame={value()}
+              stale={!entry()?.value}
+              versionOid={version()?.oid ?? null}
+              settled={settled()}
+              onScrolled={setScrolled}
+              onShowCommit={(oid) => {
+                setQuery('');
+                setTarget(oid);
+                store.setLens('history');
+              }}
+              before={(oid) => {
+                const at = versions().findIndex((v) => v.oid === oid);
+                return at > 0 ? () => pickVersion(at - 1) : undefined;
+              }}
+            />
+          )}
+        </Show>
+      </Show>
+    </Show>
+  );
+
+  return (
+    <div data-git-section="history" class="ura-history-pane">
+      <h1 class="sr-only">{t('git.tabs.history')}</h1>
+      <Show
+        when={repo()}
+        fallback={
+          <EmptyState
+            icon={<FolderOpen class="stroke-icon w-5 h-5" />}
+            description={t('git.project.empty')}
+          />
+        }
+      >
+        <div class="ura-history-bar" data-scrolled={scrolled() ? 'true' : 'false'}>
+          <div class="ura-history-bar-row">
+            <SegmentedControl
+              ariaLabel={t('git.tabs.history')}
+              compact
+              options={[
+                { value: 'history', label: t('git.history.tab') },
+                { value: 'blame', label: t('git.explorer.blame') },
+              ]}
+              value={store.lens()}
+              onChange={(lens) => {
+                setTarget(null);
+                store.setLens(lens);
+              }}
+            />
+            <FileScope
+              file={file()}
+              allowAll={store.lens() === 'history'}
+              suggestions={suggestions()}
+              searchFiles={props.searchFiles}
+              onPick={chooseFile}
+            />
+          </div>
+          <Show
+            when={store.lens() === 'history'}
+            fallback={
+              <Show when={versions().length > 0 && version()}>
+                {(current) => (
+                  <>
+                    <StepScrubber
+                      count={versions().length}
+                      index={versionIndex()}
+                      ariaLabel={t('git.blame.version')}
+                      valueText={`${current().subject}, ${current().age}`}
+                      previousLabel={t('git.blame.olderVersion')}
+                      nextLabel={t('git.blame.newerVersion')}
+                      onChange={pickVersion}
+                    />
+                    <div class="ura-history-version">
+                      <span class="ura-history-version-tag">
+                        {versionIndex() === versions().length - 1
+                          ? t('git.blame.latest')
+                          : current().age}
+                      </span>
+                      <span class="ura-history-version-subject">{current().subject}</span>
+                      <span class="ura-history-version-author">{current().author}</span>
+                      <span class="ura-history-version-count">
+                        {t('git.blame.position', {
+                          index: versionIndex() + 1,
+                          total: versions().length,
+                        })}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </Show>
+            }
+          >
+            <div class="ura-history-search">
+              <Input
+                id="git-history-filter"
+                type="search"
+                label={t('git.history.searchPlaceholder')}
+                hideLabel
+                clearable
+                value={query()}
+                placeholder={t('git.history.searchPlaceholder')}
+                spellcheck={false}
+                autocomplete="off"
+                onInput={(value) => {
+                  setTarget(null);
+                  setQuery(value);
+                }}
+              />
+              <span class="ura-history-total" aria-live="polite">
+                {matching() === 1 && !feed()?.hasMore
+                  ? t('git.history.oneCommit')
+                  : t('git.history.commitCount', {
+                      count: `${matching()}${feed()?.hasMore ? '+' : ''}`,
+                    })}
+              </span>
+            </div>
+          </Show>
+        </div>
+        <Show when={store.lens() === 'history'} fallback={blameBody()}>
+          {historyBody()}
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+const SKELETON_ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+function LoadingRows(props: { readonly label: string }): JSX.Element {
+  return (
+    <div class="ura-history-loading" role="status" aria-label={props.label}>
+      <For each={SKELETON_ROWS}>{() => <span class="ura-history-loading-row" />}</For>
+      <History class="sr-only" aria-hidden="true" />
+    </div>
+  );
+}

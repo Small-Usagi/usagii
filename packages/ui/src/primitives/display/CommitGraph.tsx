@@ -278,7 +278,7 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  * - Optional per-item `laneHint` (clamped to `0..MAX_LANES - 1`) claims that lane when it is free
  *   (`1` = the blue `--ura-status-info-fg` worktree lane); when a hinted commit's first parent is
  *   unhinted and lane 0 is free, the parent continues on lane 0 so the branch visibly merges back.
- * @consumers `GitWorkspace`, `InspectorContent`, `ChatInlineBlocks` (`git-graph` inline block).
+ * @consumers `ProjectTimeline`, `InspectorContent`, `ChatInlineBlocks` (`git-graph` inline block).
  */
 export function CommitGraph(props: CommitGraphProps): JSX.Element {
   const isInline = () => props.variant === 'inline';
