@@ -26,9 +26,9 @@ export interface CommitRowProps {
   /** The whole title as text, shown on hover where the row may cut it off. */
   readonly hint?: string;
   readonly meta?: JSX.Element;
-  /** A branch or tag name: a label, or in a dense row an icon in the lane colour that names it on hover. */
+  /** A branch or tag name, shown as an icon in the lane colour that names it on hover. */
   readonly tag?: string;
-  /** For a narrow card: closer lanes, and no room given to long names. */
+  /** For a narrow card: closer lanes and less padding. */
   readonly dense?: boolean;
   readonly trailing?: JSX.Element;
   readonly open?: boolean;
@@ -116,7 +116,7 @@ function LaneGraph(props: {
  */
 export function CommitRow(props: CommitRowProps): JSX.Element {
   const branchIcon = (): JSX.Element => (
-    <Show when={props.dense && props.tag}>
+    <Show when={props.tag}>
       {(tag) => (
         <span class="ura-commit-branch" data-lane={laneColor(props.lanes?.at ?? 0)} title={tag()}>
           <GitBranch class="stroke-icon" aria-hidden="true" />
@@ -152,13 +152,6 @@ export function CommitRow(props: CommitRowProps): JSX.Element {
           <span class="ura-commit-title">
             <span class="ura-commit-subject">{props.title}</span>
             <Show when={!props.meta}>{branchIcon()}</Show>
-            <Show when={!props.dense && props.tag}>
-              {(tag) => (
-                <span class="ura-commit-tag" title={tag()}>
-                  {tag()}
-                </span>
-              )}
-            </Show>
           </span>
           <Show when={props.meta}>
             <span class="ura-commit-meta">

@@ -354,7 +354,6 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
                                 shortOid={commit().shortOid}
                                 dateIso={commit().dateIso}
                                 subject={commit().subject}
-                                tagged={(commit().refs?.length ?? 0) > 0}
                                 onBlame={props.onBlame}
                               />
                             )}

@@ -19,7 +19,6 @@ const BODY_CLAMP_CHARS = 260;
 /** Subjects up to these lengths fit the row in any pane, and in a wide one. */
 const SUBJECT_FITS = 36;
 const SUBJECT_FITS_WIDE = 64;
-const TAG_CHARS = 20;
 
 export function CopySha(props: { readonly oid: string; readonly shortOid: string }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -183,8 +182,6 @@ export function CommitDetail(props: {
   readonly shortOid: string;
   readonly dateIso: string;
   readonly subject: string;
-  /** The row shows a branch or tag label, which leaves less room for the subject. */
-  readonly tagged: boolean;
   readonly onBlame: (filePath: string, oid: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -199,7 +196,7 @@ export function CommitDetail(props: {
   );
   const body = createMemo(() => unwrapBody(entry()?.value?.body ?? ''));
   const subjectRoom = (): 'wide' | 'none' | undefined => {
-    const length = props.subject.length + (props.tagged ? TAG_CHARS : 0);
+    const length = props.subject.length;
     if (length <= SUBJECT_FITS) return undefined;
     return length <= SUBJECT_FITS_WIDE ? 'wide' : 'none';
   };

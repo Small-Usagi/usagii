@@ -323,6 +323,21 @@ describe('GitHistoryPane', () => {
     await waitFor(() => expect(row().getAttribute('aria-expanded')).toBe('true'));
   });
 
+  test('a branch shows as an icon that names it, not as a long label', async () => {
+    const { view } = await openPane({
+      async getGitLog(input) {
+        const tip = {
+          ...(LOG[0] as GitCommitEntry),
+          refs: ['origin/feat/long-name', 'feat/long-name'],
+        };
+        return { repoPath: input.repoPath, commits: [tip], hasMore: false };
+      },
+    });
+    await view.findByText('change number 0');
+    const icons = view.container.querySelectorAll('.ura-commit-branch');
+    expect([...icons].map((icon) => icon.getAttribute('title'))).toEqual(['feat/long-name']);
+  });
+
   test('choosing another file in Blame replaces the old one', async () => {
     const { view, session } = await openPane();
     void session.history.openBlame('src/a.ts');

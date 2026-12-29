@@ -222,10 +222,14 @@ export const gitHistoryDocs: readonly ComponentDocEntry[] = [
         description: 'This row of layoutCommitLanes. Leave it out in a filtered list.',
       },
       {
+        name: 'tag',
+        type: 'string',
+        description: 'A branch or tag, shown as an icon in the lane colour that names it on hover.',
+      },
+      {
         name: 'dense',
         type: 'boolean',
-        description:
-          'For a narrow card: closer lanes, and a branch as an icon that names it on hover.',
+        description: 'For a narrow card: closer lanes and less padding.',
       },
       {
         name: 'onIntent',
