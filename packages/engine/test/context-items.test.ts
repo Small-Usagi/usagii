@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ContextItem } from '@usagii/shared';
 import type { AdapterEvent } from '../src/adapters/contract';
+import { createContextExclusionStore } from '../src/db/context-exclusion-store';
 import { SessionReadHashTracker } from '../src/tools/read-hashes';
 import { recallThreadHistory } from '../src/tools/recall-history';
 import { liveChat } from './helpers/live-chat';
@@ -186,6 +187,33 @@ describe('context items', () => {
       .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
       .get(tool.eventId) ?? { seq: 0 };
     expect(recallThreadHistory({ db: live.db, threadId, eventId: seq }).hits).toHaveLength(0);
+  });
+
+  test('recall shows none of a message whose blocked attachment it cannot find', async () => {
+    const { live, threadId, find } = await chat();
+    const { eventId, label } = await find({ kind: 'prompt' });
+    const { seq } = live.db
+      .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
+      .get(eventId) ?? { seq: 0 };
+    const recall = () => recallThreadHistory({ db: live.db, threadId, eventId: seq }).content;
+    expect(recall()).toContain(label);
+    const store = createContextExclusionStore(live.db, () => 1);
+    const block = (tokenSavedEst: number) =>
+      store.putContextExclusion({
+        threadId,
+        eventId,
+        partKey: 'ref:0',
+        state: 'active',
+        recallPolicy: 'block_recall',
+        unpinned: false,
+        tokenSavedEst,
+      });
+    block(5);
+    // Pruning it again keeps one row, with the newer estimate.
+    expect(block(9).tokenSavedEst).toBe(9);
+    expect(store.listContextExclusions({ threadId })).toHaveLength(1);
+    expect(recall()).not.toContain(label);
+    expect(recall()).toContain('~9 tokens omitted');
   });
 
   test('a file read again after its item was pruned is sent in full', async () => {

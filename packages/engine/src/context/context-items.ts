@@ -201,7 +201,7 @@ export function buildContextItems(input: {
       const output = Math.max(0, ...all.map((p) => outputTokens(p, countTokens)));
       const paths = [...new Set(all.flatMap((p) => (Array.isArray(p.paths) ? p.paths : [])))];
       const tokens = countTokens(shown) + output;
-      const id = String(first.payloadJson && members[0]?.payload.toolCallId);
+      const id = String(members[0]?.payload.toolCallId ?? '');
       add('tool', { label: field('title'), tokens, paths: paths.map(String) }, `tool:${id}`);
     }
   }
@@ -318,7 +318,8 @@ export class ContextItems {
     const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
     // A message's attachments go with it when the whole message is pruned.
     const whole = items.filter(
-      (i) => i === item || (partKey === '' && item.kind === 'prompt' && i.events === item.events),
+      (i) =>
+        i === item || (partKey === '' && item.kind === 'prompt' && i.events[0] === item.events[0]),
     );
     const itemTokens = whole.reduce((n, i) => n + i.tokens, 0);
     const { warm, prices } = await this.options.cacheState(threadId, rows);

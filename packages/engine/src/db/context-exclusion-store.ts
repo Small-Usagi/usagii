@@ -98,7 +98,7 @@ export function createContextExclusionStore(
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
 ON CONFLICT(thread_id, event_id, part_key) WHERE restored_at IS NULL DO UPDATE SET
   state = excluded.state, recall_policy = excluded.recall_policy, unpinned = excluded.unpinned,
-  reason = excluded.reason
+  token_saved_est = excluded.token_saved_est, reason = excluded.reason
 RETURNING *`,
         )
         .get(

@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import { prunePrompt } from '../context/exclusions';
+import { type ContextExclusion, promptParts, prunePrompt, pruneStub } from '../context/exclusions';
 import { TokenCounter } from '../context/tokenizer';
 import { blockedPromptParts, recallAllowedSql } from '../db/context-exclusion-store';
 import { visibleTurnSql } from '../db/visible-turns';
@@ -121,6 +121,25 @@ function summarizeEventPayload(kind: string, payloadJson: string): string {
   }
 }
 
+/**
+ * A message without its blocked parts. Fails closed: when a blocked attachment is not where it
+ * should be in the text, none of the message is shown.
+ */
+function withoutBlocked(
+  prompt: string,
+  seq: number,
+  blocked: readonly Pick<ContextExclusion, 'partKey' | 'tokenSavedEst'>[],
+): string {
+  const found = new Set(promptParts(prompt).map((part) => part.key));
+  // Pictures (`image:`) are never in the text.
+  const lost = blocked.some((b) => b.partKey.startsWith('ref:') && !found.has(b.partKey));
+  if (!lost) return prunePrompt(prompt, String(seq), blocked);
+  return pruneStub(
+    blocked.reduce((sum, b) => sum + b.tokenSavedEst, 0),
+    seq,
+  );
+}
+
 function truncateToMaxTokens(text: string, maxTokens: number, counter: TokenCounter): string {
   if (counter.countTokens(text) <= maxTokens) return text;
   let lo = 0;
@@ -144,7 +163,7 @@ function truncateToMaxTokens(text: string, maxTokens: number, counter: TokenCoun
  * - Caps returned payload strictly at `<= 800` `gpt-tokenizer` tokens (never blows out the active window).
  * - Supports full Unicode (including non-Latin scripts) in FTS5 and escapes `%`/`_`/`\` in LIKE fallback.
  * - Leaves out turns a rewind took back and items the user pruned with `block_recall`; a blocked part
- *   of a message is replaced by its stub.
+ *   of a message is replaced by its stub, or the whole message when that part can't be found in it.
  * - Read-only query against the append-only journal; never mutates rows or leaks cross-thread events.
  * @consumers `RecallHistoryRegistry`, `DurableChatService`, `context-handoff.test.ts`
  */
@@ -222,7 +241,7 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
   for (const row of rows) {
     const parts = blockedParts.get(row.event_id);
     const summary = summarizeEventPayload(row.kind, row.payload_json);
-    const rawExcerpt = parts ? prunePrompt(summary, String(row.seq), parts) : summary;
+    const rawExcerpt = parts ? withoutBlocked(summary, row.seq, parts) : summary;
     const prefix = `[event_id=${row.seq} kind=${row.kind}${row.turn_id ? ` turn=${row.turn_id}` : ''}] `;
     const fullLine = `${prefix}${rawExcerpt}`;
     const lineTokens = counter.countTokens(fullLine);
