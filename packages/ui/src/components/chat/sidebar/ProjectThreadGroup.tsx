@@ -1,9 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import type { ProjectSharing, ThreadListItem } from '@usagii/shared';
+import type { ProjectSharing } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
+  Archive,
   ChevronRight,
+  Copy,
   Ellipsis,
   Folder,
   FolderOpen,
@@ -12,10 +14,12 @@ import {
   Folders,
   GitBranch,
   Globe,
+  MarkDone,
+  Pencil,
   PenLine,
   Plus,
 } from '../../../primitives/icon';
-import { Collapse, createFlipList } from '../../../primitives/motion';
+import { Collapse } from '../../../primitives/motion';
 import {
   ContextMenu,
   ContextMenuGroup,
@@ -35,7 +39,6 @@ export interface ProjectThreadGroupProps {
   readonly projectId: string;
   readonly projectName: string;
   readonly showActive: boolean;
-  readonly threads: readonly ThreadListItem[];
   readonly canCreateThread: boolean;
   readonly creatingProjectThread?: boolean;
   /** Whether the project's sessions show. The pane owns this so a moved project stays as it was. */
@@ -59,18 +62,26 @@ export interface ProjectThreadGroupProps {
   readonly onShare?: (share: ProjectSharing) => void;
   /** Shows "New folder" first in the menu, when given. */
   readonly onNewFolder?: () => void;
+  /** Shows "Edit project" in the menu, when given: opens the project's settings. */
+  readonly onEdit?: () => void;
+  /** Shows "Open in Explorer" in the menu, when given. */
+  readonly onReveal?: () => void;
+  /** Shows "Copy path" in the menu, when given. */
+  readonly onCopyPath?: () => void;
+  /** Shows "Mark all sessions as done" in the menu, when given; off while there is none to mark. */
+  readonly onMarkAllDone?: () => void;
+  readonly canMarkAllDone?: boolean;
+  /** Shows "Archive all sessions" in the menu, when given; off while there is none to archive. */
+  readonly onArchiveAll?: () => void;
+  readonly canArchiveAll?: boolean;
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
-  /** The project's unsent new sessions (`DraftRow`s), shown above its sessions. */
-  readonly drafts?: JSX.Element;
-  /**
-   * Whether the project holds any session, draft or folder; without either it shows the dashed
-   * "New session in …" row. Defaults to `threads.length > 0`.
-   */
-  readonly hasContent?: boolean;
+  /** Whether the project holds any session, draft or folder; without either it shows the dashed "New session in …" row. */
+  readonly hasContent: boolean;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
-  readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
+  /** The project's sessions that are in no folder (a `LimitedThreadList`). */
+  readonly children: JSX.Element;
 }
 
 const SHARE_CHOICES: readonly ProjectSharing[] = ['nothing', 'project', 'sessions'];
@@ -78,14 +89,12 @@ const SHARE_CHOICES: readonly ProjectSharing[] = ['nothing', 'project', 'session
 /**
  * Collapsible sidebar block for one project: header with worktree, new-session and ••• actions,
  * then its sessions. The header is a drag source (`data-sb-drag="project"`) and the block a drop
- * target for sessions; the session list animates moves with `createFlipList`.
+ * target for sessions.
  */
 export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const projectGroupId = createUniqueId();
-  const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
-  const hasContent = (): boolean => props.hasContent ?? props.threads.length > 0;
   const canShare = (): boolean => props.sharing !== undefined && props.onShare !== undefined;
   const sharedLabel = (): string =>
     t(
@@ -93,10 +102,14 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         ? 'chat.threads.projectSharedSessions'
         : 'chat.threads.projectShared',
     );
+  const hasFolderActions = (): boolean =>
+    Boolean(props.onNewFolder || props.onEdit || props.onReveal || props.onCopyPath);
+  const hasBulkActions = (): boolean => Boolean(props.onMarkAllDone || props.onArchiveAll);
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
     props.onRemoveProject !== undefined ||
-    props.onNewFolder !== undefined ||
+    hasFolderActions() ||
+    hasBulkActions() ||
     canShare();
   const menuItem = (run: () => void) => () => {
     props.onCloseMenu();
@@ -153,7 +166,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             props.onSelectProject();
             if (props.showActive) props.onToggleOpen();
           }}
-          class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
+          class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
         >
           <Show when={!props.showActive}>
             <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
@@ -221,6 +234,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           </div>
         </div>
         <ContextMenu
+          class="is-tall"
           open={props.menuOpen}
           onClose={() => props.onCloseMenu()}
           ariaLabel={t('chat.threads.projectMore', { project: props.projectName })}
@@ -233,11 +247,35 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             >
               {t('chat.threads.newFolder')}
             </ContextMenuItem>
-            <Show when={props.moveTargets.length > 0}>
-              <ContextMenuSeparator />
-            </Show>
+          </Show>
+          <Show when={props.onEdit}>
+            <ContextMenuItem
+              icon={<Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onEdit?.())}
+            >
+              {t('chat.threads.editProject')}
+            </ContextMenuItem>
+          </Show>
+          <Show when={props.onReveal}>
+            <ContextMenuItem
+              icon={<FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onReveal?.())}
+            >
+              {t('chat.threads.openInExplorer')}
+            </ContextMenuItem>
+          </Show>
+          <Show when={props.onCopyPath}>
+            <ContextMenuItem
+              icon={<Copy class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onCopyPath?.())}
+            >
+              {t('chat.threads.copyPath')}
+            </ContextMenuItem>
           </Show>
           <Show when={props.moveTargets.length > 0}>
+            <Show when={hasFolderActions()}>
+              <ContextMenuSeparator />
+            </Show>
             <ContextMenuSub
               menuOpen={props.menuOpen}
               label={t('chat.threads.moveTo')}
@@ -261,8 +299,31 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
               </For>
             </ContextMenuSub>
           </Show>
+          <Show when={hasBulkActions()}>
+            <Show when={props.moveTargets.length > 0 || hasFolderActions()}>
+              <ContextMenuSeparator />
+            </Show>
+            <Show when={props.onMarkAllDone}>
+              <ContextMenuItem
+                disabled={!props.canMarkAllDone}
+                icon={<MarkDone class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                onSelect={menuItem(() => props.onMarkAllDone?.())}
+              >
+                {t('chat.threads.markAllDone')}
+              </ContextMenuItem>
+            </Show>
+            <Show when={props.onArchiveAll}>
+              <ContextMenuItem
+                disabled={!props.canArchiveAll}
+                icon={<Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                onSelect={menuItem(() => props.onArchiveAll?.())}
+              >
+                {t('chat.threads.archiveAll')}
+              </ContextMenuItem>
+            </Show>
+          </Show>
           <Show when={canShare()}>
-            <Show when={props.moveTargets.length > 0 || props.onNewFolder}>
+            <Show when={props.moveTargets.length > 0 || hasFolderActions() || hasBulkActions()}>
               <ContextMenuSeparator />
             </Show>
             <ContextMenuGroup heading={t('chat.threads.shareProject')}>
@@ -281,7 +342,11 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             </ContextMenuGroup>
           </Show>
           <Show when={props.onRemoveProject}>
-            <Show when={props.moveTargets.length > 0 || props.onNewFolder || canShare()}>
+            <Show
+              when={
+                props.moveTargets.length > 0 || hasFolderActions() || hasBulkActions() || canShare()
+              }
+            >
               <ContextMenuSeparator />
             </Show>
             <ContextMenuItem
@@ -297,12 +362,9 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
       <Collapse id={projectGroupId} open={props.showActive && props.open}>
         <div class="ura-sidebar-group-body">
           {props.folders}
-          <ul class="ura-thread-list" ref={flipRef}>
-            {props.drafts}
-            <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
-          </ul>
+          {props.children}
           {/* An empty project offers its own first session instead of an empty gap. */}
-          <Show when={!hasContent() && props.canCreateThread}>
+          <Show when={!props.hasContent && props.canCreateThread}>
             <button
               type="button"
               data-sidebar-new-row="true"

@@ -8,6 +8,7 @@ import type { DesktopSettingsPort } from '../../lib/desktop-settings';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { openInBrowser } from '../../lib/open-in-browser';
 import { createProjectSettings } from '../../lib/project-settings';
+import { onProjectSettingsRequest } from '../../lib/project-settings-request';
 import {
   AboutPage,
   AgentsPage,
@@ -60,29 +61,7 @@ import {
 import { createSettingsRegistry, usageMeterRegistry } from '../../registries';
 import { APP_HOTKEY_I18N, APP_HOTKEY_IDS } from '../../registries/appHotkeys';
 import type { ShellSessions } from './createShellSessions';
-
-export type SettingsTab =
-  | 'profiles'
-  | 'notifications'
-  | 'computer'
-  | 'agents'
-  | 'integrations'
-  | 'mcp'
-  | 'skills'
-  | 'commands'
-  | 'plugins'
-  | 'general'
-  | 'appearance'
-  | 'keybindings'
-  | 'browser'
-  | 'project'
-  | 'providers'
-  | 'harnesses'
-  | 'context'
-  | 'subagents'
-  | 'usage'
-  | 'recovery'
-  | 'about';
+import type { SettingsTab } from './settings-tabs';
 
 export interface PendingSettingsLeave {
   readonly proceed: () => void;
@@ -162,6 +141,7 @@ export function registerShellSettings(args: RegisterShellSettingsArgs) {
       setSettingsOpen(true);
     }
   };
+  onProjectSettingsRequest(() => openSettingsOn('project'));
   const openProviderPage = (providerId: string): void => {
     setPendingProviderId(providerId);
     setSettingsTab('providers');

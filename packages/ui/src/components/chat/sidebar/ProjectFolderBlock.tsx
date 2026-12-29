@@ -1,11 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import type { ThreadListItem } from '@usagii/shared';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createUniqueId, Show } from 'solid-js';
 import { focusField } from '../../../lib/focus-field';
 import { isIMECompositionEvent } from '../../../lib/ime';
 import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import { ChevronRight, Ellipsis, Pencil, ProjectFolder, Trash2 } from '../../../primitives/icon';
-import { Collapse, createFlipList } from '../../../primitives/motion';
+import { Collapse } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
 
@@ -13,7 +12,7 @@ export interface ProjectFolderBlockProps {
   readonly folderId: string;
   readonly projectId: string;
   readonly name: string;
-  readonly threads: readonly ThreadListItem[];
+  readonly empty: boolean;
   readonly open: boolean;
   readonly onToggleOpen: () => void;
   readonly renaming: boolean;
@@ -26,7 +25,8 @@ export interface ProjectFolderBlockProps {
   readonly onToggleMenu: () => void;
   readonly onCloseMenu: () => void;
   readonly onDelete: () => void;
-  readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
+  /** Its sessions (a `LimitedThreadList`). */
+  readonly children: JSX.Element;
 }
 
 /**
@@ -36,7 +36,6 @@ export interface ProjectFolderBlockProps {
 export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const bodyId = createUniqueId();
-  const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
 
   return (
@@ -82,7 +81,7 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
               onClick={() => props.onToggleOpen()}
               onDblClick={() => props.onStartRename()}
               tabindex={-1}
-              class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
+              class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
             >
               <span class="truncate">{props.name}</span>
             </button>
@@ -161,9 +160,9 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
         </ContextMenu>
       </div>
       <Collapse id={bodyId} open={props.open}>
-        <div class="ura-sidebar-group-body">
+        <div class="ura-sidebar-group-body is-nested">
           <Show
-            when={props.threads.length > 0}
+            when={!props.empty}
             fallback={
               <p class="ura-sidebar-folder-empty">
                 <DashedOutline />
@@ -171,9 +170,7 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
               </p>
             }
           >
-            <ul class="ura-thread-list" ref={flipRef}>
-              <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
-            </ul>
+            {props.children}
           </Show>
         </div>
       </Collapse>

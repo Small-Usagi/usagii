@@ -27,7 +27,8 @@ import {
   LazyImportDialog,
   LazySettingsScope,
 } from './lazyShellViews';
-import type { SettingsTab, ShellSettingsController } from './registerShellSettings';
+import type { ShellSettingsController } from './registerShellSettings';
+import type { SettingsTab } from './settings-tabs';
 
 // Stable entries: ModalHost keys its stack by reference, so a fresh object would remount Settings (and drop the
 // very draft the confirm protects) whenever the confirm opens or closes.

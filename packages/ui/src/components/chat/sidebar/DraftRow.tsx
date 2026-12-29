@@ -16,7 +16,7 @@ export interface DraftRowProps {
 
 /**
  * An unsent new session in the sessions list: a session row with an italic title and a quiet pencil
- * mark ("Draft session" on hover) at its right. It has no
+ * mark ("Draft session" on hover) where a session shows its status. It has no
  * menu and can't be dragged, because no session exists yet; erasing the message removes the row.
  */
 export function DraftRow(props: DraftRowProps): JSX.Element {
@@ -35,6 +35,14 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
         onClick={() => props.onSelect()}
         class="ura-thread-row-main"
       >
+        <span
+          class="ura-thread-row-lead ura-thread-draft-mark"
+          role="img"
+          aria-label={t('chat.threads.draftSession')}
+          title={t('chat.threads.draftSession')}
+        >
+          <Pencil class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+        </span>
         <span class="ura-thread-row-text">
           <Show when={props.project}>
             {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
@@ -55,14 +63,6 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
           >
             <span class="ura-thread-row-preview-text">{t('chat.threads.draftNotSent')}</span>
           </span>
-        </span>{' '}
-        <span
-          class="ura-thread-draft-mark"
-          role="img"
-          aria-label={t('chat.threads.draftSession')}
-          title={t('chat.threads.draftSession')}
-        >
-          <Pencil class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
         </span>
       </button>
     </li>

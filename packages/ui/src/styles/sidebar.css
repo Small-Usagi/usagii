@@ -3,12 +3,6 @@
   min-block-size: var(--ura-control-height);
 }
 
-.ura-sidebar-title {
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-secondary);
-}
-
 .ura-sidebar-group {
   position: relative;
   display: flex;
@@ -103,11 +97,8 @@
 }
 
 .ura-sidebar-kbd {
-  padding: 0 5px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: 5px;
   font-family: var(--ura-font-ui);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -135,7 +126,7 @@
 .ura-sidebar-new-row {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
+  gap: 9px;
   inline-size: 100%;
   min-block-size: 30px;
   margin: 0;
@@ -276,23 +267,20 @@
   font-size: var(--ura-type-caption);
 }
 
-/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. Top-level
-   blocks sit 6px apart so each project reads as its own block; rows inside keep 2px. */
+/* The pinned and Workspace sections, the top-level blocks (groups and loose projects) and a group's
+   projects: 10px apart, so each reads as its own block; rows inside keep 2px. */
+.ura-sidebar-sections,
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-
-.ura-sidebar-tree {
-  gap: var(--ura-space-1_5);
+  gap: var(--ura-space-2_5);
 }
 
 .ura-sidebar-folder-empty {
   margin: 0;
-  padding: var(--ura-space-1_5) var(--ura-space-2);
+  padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) 31px;
   border: var(--ura-hairline) solid transparent;
   --ura-dash-color: var(--ura-border-subtle);
   position: relative;
@@ -386,18 +374,18 @@ aside[data-dragging] * {
 
 .ura-sidebar-group-header {
   width: 100%;
-  min-block-size: 26px;
-  padding: 2px 6px;
+  min-block-size: 28px;
+  padding: 2px 4px;
   border: 0;
   border-radius: var(--ura-radius-control);
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ura-space-1_5);
+  gap: var(--ura-space-1);
   font-size: var(--ura-type-caption);
   font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
   cursor: pointer;
   transition:
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
@@ -415,9 +403,21 @@ aside[data-dragging] * {
 }
 
 .ura-sidebar-project-header {
-  padding-inline-start: 2px;
-  padding-inline-end: 4px;
   cursor: default;
+}
+
+/* The name takes the header's color, so the whole header brightens on hover. */
+.ura-sidebar-group-name {
+  color: inherit;
+}
+
+/* This header is one button: its icon sits in the 24px box the others give theirs. */
+.ura-sidebar-pinned-header {
+  justify-content: flex-start;
+}
+
+.ura-sidebar-pinned-header .ura-sidebar-swap {
+  margin-inline: 5px;
 }
 
 .ura-sidebar-group-toggle,
@@ -539,12 +539,16 @@ aside[data-dragging] * {
   opacity: 1;
 }
 
-/* No guide line, and only a small step in per level, so nested sessions keep their width. */
+/* A project's sessions take its full width: their names line up with its name, their status marks with its
+   icon. Only what a group or a folder holds steps in. */
 .ura-sidebar-group-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-inline-start: var(--ura-space-2);
+}
+
+.ura-sidebar-group-body.is-nested {
+  margin-inline-start: var(--ura-space-3);
 }
 
 /* Thread rows: an <li> holding the open-thread button and the ••• menu button as siblings.
@@ -561,6 +565,7 @@ aside[data-dragging] * {
 }
 
 .ura-thread-row {
+  position: relative;
   width: 100%;
   min-block-size: 32px;
   min-inline-size: 0;
@@ -603,7 +608,7 @@ aside[data-dragging] * {
   min-inline-size: 0;
   display: flex;
   align-items: center;
-  padding: 2px 0 2px 8px;
+  padding: 2px 0 2px 31px;
 }
 
 .ura-thread-row-main {
@@ -622,8 +627,8 @@ aside[data-dragging] * {
   align-items: center;
   gap: var(--ura-space-1);
   min-inline-size: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 17px;
 }
 
 /* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
@@ -632,22 +637,26 @@ aside[data-dragging] * {
   flex: 1 1 auto;
   flex-direction: column;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
   min-inline-size: 0;
 }
 
 .ura-thread-row[data-two-line="true"] {
-  min-block-size: 42px;
+  min-block-size: 44px;
 }
 
 /* By date: the project name above the session name, so the row reads project, name, branch. */
 .ura-thread-row[data-three-line="true"] {
-  min-block-size: 56px;
+  min-block-size: 58px;
+}
+
+.ura-thread-row[data-three-line="true"] .ura-thread-row-trail {
+  margin-block-start: -3px;
 }
 
 .ura-thread-row-project {
-  font-size: 10.5px;
-  line-height: 1.3;
+  font-size: 11px;
+  line-height: 13px;
   color: var(--ura-fg-muted);
 }
 
@@ -657,7 +666,7 @@ aside[data-dragging] * {
   gap: var(--ura-space-1);
   min-inline-size: 0;
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 14px;
   color: var(--ura-fg-muted);
 }
 
@@ -677,8 +686,11 @@ aside[data-dragging] * {
   mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
+/* On the name's line, so the age reads with the name and the second line keeps its width. */
 .ura-thread-row-trail {
   display: inline-flex;
+  align-self: flex-start;
+  padding-block-start: 1px;
   align-items: center;
   gap: var(--ura-space-1);
   flex-shrink: 0;
@@ -729,14 +741,18 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
-/* A session's subagents, in an <li> after its row: one small step in, 28px rows. The <li>
+/* A session's subagents, in an <li> after its row: 28px rows whose icons line up with its name. The <li>
    leaves the list entirely while closed, so it adds no gap. */
 .ura-thread-subagents:has(> [hidden]) {
   display: none;
 }
 
 .ura-thread-subagent-list {
-  margin-inline-start: var(--ura-space-2);
+  margin-inline-start: var(--ura-space-6);
+}
+
+.ura-thread-subagent-row > .ura-thread-row-main {
+  padding-inline-start: 7px;
 }
 
 .ura-thread-row.ura-thread-subagent-row {
@@ -765,20 +781,6 @@ aside[data-dragging] * {
   white-space: nowrap;
 }
 
-/* An unsent new session: a session row whose trailing slot reads "Draft". */
-.ura-thread-row.ura-thread-draft-row {
-  padding-inline-end: var(--ura-space-2);
-}
-
-.ura-thread-draft-mark {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  margin-inline-start: var(--ura-space-1_5);
-  color: var(--ura-fg-muted);
-}
-
 .ura-thread-subagent-mark {
   display: inline-flex;
   align-items: center;
@@ -805,29 +807,17 @@ aside[data-dragging] * {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  min-inline-size: var(--ura-space-6);
+  min-inline-size: 32px;
   block-size: var(--ura-space-6);
 }
 
 .ura-thread-age {
   position: absolute;
   inset-inline-end: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-muted);
   white-space: nowrap;
-  pointer-events: none;
-  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-thread-running-indicator {
-  position: absolute;
-  inset-inline-end: 0;
-  inline-size: var(--ura-space-6);
-  block-size: var(--ura-space-6);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   pointer-events: none;
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
@@ -863,10 +853,7 @@ aside[data-dragging] * {
 
 .ura-thread-row:hover .ura-thread-age,
 .ura-thread-row:focus-within .ura-thread-age,
-.ura-thread-row[data-menu-open="true"] .ura-thread-age,
-.ura-thread-row:hover .ura-thread-running-indicator,
-.ura-thread-row:focus-within .ura-thread-running-indicator,
-.ura-thread-row[data-menu-open="true"] .ura-thread-running-indicator {
+.ura-thread-row[data-menu-open="true"] .ura-thread-age {
   opacity: 0;
 }
 

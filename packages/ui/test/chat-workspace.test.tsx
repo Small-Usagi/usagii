@@ -1060,8 +1060,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
     expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
-    // Explorer Settings holds the sort under a "Sort by" heading; close it after.
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    // Session settings holds the sort under a "Sort by" heading; close it after.
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
     await flush();
     const sortGroup = view.getByRole('group', { name: 'Sort by' });
     expect(
@@ -1079,7 +1079,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         .getAttribute('aria-checked'),
     ).toBe('true');
     fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.

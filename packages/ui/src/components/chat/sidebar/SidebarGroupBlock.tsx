@@ -91,7 +91,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               onClick={() => props.onToggleOpen()}
               onDblClick={() => props.onStartRename()}
               tabindex={-1}
-              class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-heading text-fg-primary cursor-pointer"
+              class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
             >
               <span class="truncate">{props.name}</span>
             </button>
@@ -117,7 +117,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
                   props.onCancelRename();
                 }
               }}
-              class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-heading`}
+              class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-label`}
             />
           </span>
         </Show>
@@ -170,7 +170,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
         </ContextMenu>
       </div>
       <Collapse id={bodyId} open={props.open}>
-        <div class="ura-sidebar-group-body">
+        <div class="ura-sidebar-group-body is-nested">
           <div class="ura-sidebar-folder-list" ref={flipRef}>
             {props.children}
           </div>

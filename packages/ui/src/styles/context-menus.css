@@ -17,6 +17,11 @@
 }
 
 /* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+/* A long fixed menu shows all its rows where the window has room, instead of scrolling at 360px. */
+.ura-context-menu.is-tall {
+  max-height: none;
+}
+
 .ura-context-menu.ura-context-menu-has-footer {
   overflow: hidden;
 }

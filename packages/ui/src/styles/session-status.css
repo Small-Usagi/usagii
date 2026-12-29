@@ -1,16 +1,26 @@
-/* Session list right-side status indicators (requires attention, complete, error) and
-   attention hover popover content. Surface glass, radius, and bloom belong to GlassPopover. */
+/* A session's status mark, the "Show more" row and the hover card of the sessions pane.
+   The card's glass, radius and bloom belong to GlassPopover. */
 
-.ura-thread-status-indicator {
+/* The 32px column under the project's icon. Clicks go through to the row's button. */
+.ura-thread-row-lead {
   position: absolute;
-  inset-inline-end: 0;
-  inline-size: var(--ura-space-6);
-  block-size: var(--ura-space-6);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  inset-block: 0;
+  inset-inline-start: -1px;
+  inline-size: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ura-fg-muted);
   pointer-events: none;
-  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-thread-status-indicator,
+.ura-thread-running-indicator {
+  position: relative;
+  inline-size: 14px;
+  block-size: 14px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
 .ura-thread-status-indicator[data-status="needs_input"] {
@@ -51,85 +61,209 @@
   }
 }
 
-.ura-thread-row:hover .ura-thread-status-indicator,
-.ura-thread-row:focus-within .ura-thread-status-indicator,
-.ura-thread-row[data-menu-open="true"] .ura-thread-status-indicator {
-  opacity: 0;
-}
-
-.ura-attention-popover {
-  max-inline-size: 280px;
-}
-
-.ura-attention-popover-body {
+/* "Show 5 more" / "Show less" at the end of a list cut to the Sessions per list setting. */
+.ura-thread-lists {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1_5);
-  padding: var(--ura-space-1);
+  gap: 2px;
 }
 
-.ura-attention-popover-head {
+.ura-sidebar-more {
   display: flex;
   align-items: center;
+  inline-size: 100%;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-more:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-more:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-more-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 32px;
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-sidebar-more-icon[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+/* The list fades out under the tool row as it scrolls: nothing at the top, full after 28px. */
+.ura-sidebar-scroll {
+  timeline-scope: --ura-sidebar-scroll;
+}
+
+.ura-sidebar-scroll > .ura-scrollbar-viewport {
+  scroll-timeline: --ura-sidebar-scroll block;
+}
+
+.ura-sidebar-scroll::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  block-size: 28px;
+  background: linear-gradient(
+    var(--ura-bg-subtle),
+    color-mix(in srgb, var(--ura-bg-subtle) 70%, transparent) 40%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  animation: ura-sidebar-fade-in linear both;
+  animation-timeline: --ura-sidebar-scroll;
+  animation-range: 0 28px;
+}
+
+@keyframes ura-sidebar-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ura-session-card {
+  inline-size: 292px;
+}
+
+.ura-session-card-body {
+  display: grid;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-1_5);
+  white-space: normal;
+}
+
+.ura-session-card-head,
+.ura-session-card-status,
+.ura-session-card-fact {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.ura-session-card-head {
   justify-content: space-between;
+  gap: var(--ura-space-2);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-session-card-status {
+  gap: var(--ura-space-1_5);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-session-card-status[data-status="needs_input"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-session-card-status[data-status="running"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-session-card-status[data-status="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-session-card-status:is([data-status="error"], [data-status="needs_review"]) {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-session-card-title,
+.ura-session-card-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ura-session-card-title {
+  -webkit-line-clamp: 3;
+  font-size: 14px;
+  font-weight: var(--ura-heading-weight);
+  line-height: 19px;
+  color: var(--ura-fg-primary);
+  text-wrap: balance;
+}
+
+.ura-session-card-text {
+  -webkit-line-clamp: 4;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-session-card-text.is-code {
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-hover);
+  font-family: var(--ura-font-code);
+  font-size: 11.5px;
+}
+
+.ura-session-card-facts {
+  display: grid;
+  gap: 5px;
+  margin-block-start: var(--ura-space-1);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-session-card-fact {
   gap: var(--ura-space-2);
 }
 
-.ura-attention-popover-badge {
+.ura-session-card-diff,
+.ura-session-card-pr-state {
   display: inline-flex;
-  align-items: center;
+  flex-shrink: 0;
   gap: var(--ura-space-1);
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ura-safety-warning-fg);
-  background: var(--ura-safety-warning-bg);
-  border: var(--ura-hairline) solid
-    color-mix(in srgb, var(--ura-safety-warning-border) 45%, transparent);
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 
-.ura-attention-popover-count {
-  font-size: 11px;
-  color: var(--ura-fg-muted);
-  white-space: nowrap;
-}
-
-.ura-attention-popover-title {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--ura-fg-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-}
-
-.ura-attention-popover-detail {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
+.ura-session-card-pr {
+  flex-shrink: 0;
+  font-weight: var(--ura-label-weight);
   color: var(--ura-fg-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
 }
 
-.ura-attention-popover-detail.is-code {
-  font-family: var(--ura-font-code);
-  font-size: 11.5px;
-  padding: var(--ura-space-1) var(--ura-space-2);
-  border-radius: var(--ura-radius-row);
-  background: color-mix(in srgb, var(--ura-fg-primary) 5%, transparent);
+.ura-session-card-diff [data-tone="added"],
+.ura-session-card-fact[data-pr="open"] :is(svg, .ura-session-card-pr-state) {
+  color: var(--ura-status-success-fg);
 }
 
-.ura-attention-popover-foot {
-  margin: 0;
-  font-size: 11px;
-  color: var(--ura-fg-muted);
+.ura-session-card-diff [data-tone="removed"],
+.ura-session-card-fact[data-pr="closed"] :is(svg, .ura-session-card-pr-state) {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-session-card-fact[data-pr="merged"] :is(svg, .ura-session-card-pr-state) {
+  color: var(--ura-role-violet-fg);
 }

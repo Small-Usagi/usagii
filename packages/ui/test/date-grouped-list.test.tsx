@@ -25,7 +25,7 @@ test('sessions move from Today to Yesterday when the window returns after midnig
         oldestFirst={false}
         drafts={() => null}
         hasDrafts={false}
-        renderRow={(item) => <li>{item.title}</li>}
+        renderList={(items) => <p>{items.map((item) => item.title).join()}</p>}
         now={() => now}
       />
     </PrimitiveI18nProvider>

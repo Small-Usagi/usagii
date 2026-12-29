@@ -154,7 +154,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     expect(view.getByText('Idle Thread')).toBeTruthy();
   });
 
-  test('ThreadSidebar replaces timestamp with a spinner-only running indicator when active', () => {
+  test('ThreadSidebar marks a running session with a spinner before its name and keeps its age', () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const threads: ThreadListItem[] = [
       {
@@ -203,10 +203,10 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     for (const activeRow of [liveRow, statusRunningRow]) {
       expect(activeRow).toBeTruthy();
       expect(
-        activeRow?.querySelector('.ura-thread-trail-slot .ura-thread-running-spinner'),
+        activeRow?.querySelector('.ura-thread-row-lead .ura-thread-running-spinner'),
       ).toBeTruthy();
       expect(activeRow?.querySelector('.ura-thread-status-dot')).toBeNull();
-      expect(activeRow?.querySelector('.ura-thread-age')).toBeNull();
+      expect(activeRow?.querySelector('.ura-thread-age')).toBeTruthy();
       expect(activeRow?.textContent).not.toContain('Running');
       expect(
         activeRow

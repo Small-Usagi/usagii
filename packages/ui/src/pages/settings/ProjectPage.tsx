@@ -38,6 +38,7 @@ import { useAppSetting } from '../../lib/app-settings';
 import type { ContextSession } from '../../lib/context-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
+import { createPickedProject } from '../../lib/project-settings-request';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button, SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../../primitives';
@@ -158,14 +159,10 @@ function NoProject(props: Pick<ProjectPageProps, 'workspace' | 'pickDirectory'>)
 /** Settings › Project. */
 export function ProjectPage(props: ProjectPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [picked, setPicked] = createSignal<string | null>(null);
+  const [picked, setPicked] = createPickedProject();
   const project = createMemo(() => {
-    const all = props.projects();
-    return (
-      all.find((item) => item.projectId === picked()) ??
-      all.find((item) => item.projectId === props.activeProjectId()) ??
-      all[0]
-    );
+    const byId = (id: string | null) => props.projects().find((item) => item.projectId === id);
+    return byId(picked()) ?? byId(props.activeProjectId()) ?? props.projects()[0];
   });
   const rootPath = createMemo(() => project()?.rootPath);
   return (

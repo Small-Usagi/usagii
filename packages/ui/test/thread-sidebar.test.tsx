@@ -277,7 +277,7 @@ describe('ThreadSidebar redesign', () => {
     flush();
     // The empty project's "New session in site" row gives way to the draft.
     expect(site()?.querySelector('[data-sidebar-new-row]')).toBeNull();
-    const row = getByRole('button', { name: 'Fix the Draft Session' });
+    const row = getByRole('button', { name: 'Draft Session Fix the' });
     expect(site()?.contains(row)).toBe(true);
     // The title is italic, and a pencil with a "Draft Session" hover label takes the old word's place.
     expect(row.querySelector('.ura-thread-row-title')?.classList.contains('italic')).toBe(true);
@@ -916,11 +916,11 @@ describe('ThreadSidebar sort menu and new session', () => {
   beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   afterEach(() => cleanup());
 
-  test('Explorer Settings holds the sort under a Sort by heading, kept between visits', async () => {
+  test('Session settings holds the sort under a Sort by heading, kept between visits', async () => {
     const view = renderSidebar();
     expect(view.queryByRole('button', { name: 'Session sort' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const group = view.getByRole('group', { name: 'Sort by' });
     const radios = [...group.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
@@ -950,8 +950,8 @@ describe('ThreadSidebar sort menu and new session', () => {
   test('the chosen sort is read back on the next visit', async () => {
     window.localStorage.setItem('usagii.threadSort', 'oldest');
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Session settings' }));
     expect(view.getByRole('menuitemradio', { name: 'Oldest' }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -1152,8 +1152,8 @@ describe('sidebar display mode', () => {
   test('One project shows one project at a time with a picker in the footer', async () => {
     const view = renderSidebar();
     expect(view.queryByRole('button', { name: /Project to show/ })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session settings' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     expect(
       view.getByRole('menuitemradio', { name: 'All projects' }).getAttribute('aria-checked'),
@@ -1187,8 +1187,8 @@ describe('ThreadSidebar header search', () => {
     expect(field).toBeTruthy();
     expect(field.closest('.ura-sidebar-header')).toBeTruthy();
     expect(view.queryByRole('heading', { name: 'Sessions' })).toBeNull();
-    // Search sits left of Explorer Settings.
-    const settings = view.getByRole('button', { name: 'Explorer Settings' });
+    // Search sits left of Session settings.
+    const settings = view.getByRole('button', { name: 'Session settings' });
     expect(field.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.keyDown(field, { key: 'Escape' });
     flush();
@@ -1229,9 +1229,9 @@ describe('ThreadSidebar By date view', () => {
     window.localStorage.removeItem('usagii.sidebarDisplayMode');
   });
 
-  test('Explorer Settings names the three views; By date lists sessions under day headings', async () => {
+  test('Session settings names the three views; By date lists sessions under day headings', async () => {
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Explorer Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session settings' }));
     const group = await waitFor(() => view.getByRole('group', { name: 'Display mode' }));
     const names = [...group.querySelectorAll('[role="menuitemradio"]')].map(
       (el) => el.querySelector('.ura-context-menu-label')?.textContent,
