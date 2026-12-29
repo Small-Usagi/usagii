@@ -1,5 +1,5 @@
 import './setup-dom';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, ProjectRecord } from '@usagii/shared';
 import { GitHistoryPane } from '../src/features/git-history';
@@ -10,6 +10,7 @@ import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
 import { projectThrow, rubberBand } from '../src/primitives/controls/StepScrubber';
 import { layoutCommitLanes } from '../src/primitives/display/commit-lanes';
+import { toast } from '../src/primitives/overlay/GlassToastHost';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 
 afterEach(() => cleanup());
@@ -389,5 +390,55 @@ describe('GitHistoryPane', () => {
     answer();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(session.history.version()?.commit.oid).toBe(oidOf(1));
+  });
+
+  test('a file history still loads when the HEAD Git status saw is gone', async () => {
+    const { ipc } = makeIpc();
+    const status = await ipc.getGitStatus('C:\\repo');
+    const session = createWorkspaceSession({
+      ...ipc,
+      getGitStatus: async () => ({ ...status, headOid: oidOf(999) }),
+      async getGitLog(input) {
+        if (input.rev === oidOf(999)) throw new Error('bad object');
+        return ipc.getGitLog(input);
+      },
+    });
+    await session.load();
+    await session.history.ensureFeed('src/a.ts');
+    expect(session.history.feed('src/a.ts')).toMatchObject({ status: 'ready', rev: oidOf(0) });
+  });
+
+  test('a failed "file before this" is quiet on the card and reported when asked for', async () => {
+    const unhandled: unknown[] = [];
+    const note = (error: unknown): void => {
+      unhandled.push(error);
+    };
+    process.on('unhandledRejection', note);
+    const base = makeIpc().ipc;
+    const { view, session } = await openPane({
+      async getGitLog(input) {
+        if (input.rev === oidOf(301)) throw new Error('no');
+        return base.getGitLog(input);
+      },
+      async getGitBlame(input) {
+        const blame = await base.getGitBlame(input);
+        const previous = { oid: oidOf(301), filePath: 'src/a.ts' };
+        return { ...blame, commits: blame.commits.map((commit) => ({ ...commit, previous })) };
+      },
+    });
+    const errors = spyOn(toast, 'error').mockImplementation(() => 0);
+    try {
+      void session.history.openBlame('src/a.ts');
+      fireEvent.click(await view.findByRole('button', { name: /^Li, oldest/ }));
+      const before = await view.findByRole('button', { name: 'View file before this' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+      expect(errors).not.toHaveBeenCalled();
+      fireEvent.click(before);
+      await waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
+    } finally {
+      errors.mockRestore();
+      process.off('unhandledRejection', note);
+    }
   });
 });

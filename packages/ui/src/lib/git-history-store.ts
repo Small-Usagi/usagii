@@ -156,7 +156,8 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
         // The one Git status last saw is nearly always still right, so both are read at once.
         const known = filePath ? (deps.headOid() ?? undefined) : undefined;
         const [guess, tip] = await Promise.all([
-          !filePath || known ? readFirst(known) : undefined,
+          // After a history rewrite the known HEAD may be gone; the fresh one below still works.
+          known ? readFirst(known).catch(() => undefined) : filePath ? undefined : readFirst(),
           filePath ? deps.ipc.getGitLog({ ...target(), limit: 1 }) : undefined,
         ]);
         const head = tip?.commits[0]?.oid ?? known;

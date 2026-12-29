@@ -225,7 +225,12 @@ export function BlameView(props: BlameViewProps): JSX.Element {
                       if (commit && !isUncommitted(commit.oid)) {
                         void props.store.loadDetail(commit.oid);
                         const before = commit.previous;
-                        if (before) void props.store.lastChange(before.filePath, before.oid);
+                        if (before) {
+                          // Only a head start: opening that version asks again and reports a failure.
+                          props.store
+                            .lastChange(before.filePath, before.oid)
+                            .catch(() => undefined);
+                        }
                       }
                     }}
                   />
