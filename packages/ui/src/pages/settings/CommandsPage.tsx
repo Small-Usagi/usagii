@@ -3,7 +3,7 @@
  * or changed command is saved there and shows up in the composer's `/` menu.
  */
 import type { JSX } from '@solidjs/web';
-import { type AppCommand, COMMAND_DESCRIPTION_MAX, COMMAND_PROMPT_MAX } from '@usagii/shared';
+import { type AppCommand, COMMAND_DESCRIPTION_MAX } from '@usagii/shared';
 import { createMemo, createSignal, For, flush, onCleanup, Show } from 'solid-js';
 import { type AppRpc, useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';

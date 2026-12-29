@@ -25,7 +25,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
-import { Button, Switch, usePrimitiveTranslate } from '../../primitives';
+import { Switch, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch } from '../../primitives/controls';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { createFlipList } from '../../primitives/motion';
@@ -43,9 +43,7 @@ import {
   canDuplicate,
   connectionLabel,
   harnessName,
-  hasSubscription,
   keyHarnesses,
-  offerLabel,
   planConnected,
   statusLine,
   toAccount,

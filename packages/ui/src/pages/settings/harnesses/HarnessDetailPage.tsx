@@ -8,7 +8,7 @@ import {
   type HarnessSummary,
   harnessSupportsMcpTools,
 } from '@usagii/shared';
-import { Match, Show, Switch as Switcher } from 'solid-js';
+import { For, Match, Show, Switch as Switcher } from 'solid-js';
 import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
 import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { Badge, Button, usePrimitiveTranslate } from '../../../primitives';
@@ -176,9 +176,9 @@ export function HarnessDetailPage(props: {
 
           <PropertyRow label={t('mcp.tools.title')} leading={rowIcon(ShieldCheck)}>
             <div class="flex flex-wrap justify-end gap-1.5">
-              {capabilityChips().map((chip) => (
-                <Badge>{chip}</Badge>
-              ))}
+              <For each={capabilityChips()} keyed={false}>
+                {(chip) => <Badge>{chip()}</Badge>}
+              </For>
             </div>
           </PropertyRow>
         </PropertyGroup>
