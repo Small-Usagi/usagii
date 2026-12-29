@@ -27,7 +27,10 @@ function rosterEntry(
     manifest: {
       harnessId: id,
       displayName: name,
-      executableCandidates: { win32: id === 'fx' ? [] : [`${id}.exe`], wsl: [id] },
+      executableCandidates: {
+        win32: id === 'fx' ? [] : [`${id}.exe`],
+        wsl: id === 'aider' ? [] : [id],
+      },
       acpArgs: ['--acp'],
       certification: {
         state,
@@ -43,6 +46,7 @@ function rosterEntry(
       vendorDocsUrl: `https://example.com/${id}`,
       capabilities: { modelSelection: true, enforceableReadOnly: true },
       models: [],
+      ...(id === 'aider' ? { requiresVendorLogin: true, customEndpoint: {} } : {}),
     },
     binaryPath: state !== 'not_installed' ? `C:\\bin\\${id}.exe` : null,
   } as unknown as HarnessRosterEntry;
@@ -226,7 +230,7 @@ describe('HarnessesPage', () => {
     expect(text).toContain('Installed, version 0.0.21');
     expect(text).not.toContain('My agent');
     expect(page.view.queryByRole('button', { name: 'Install fx' })).toBeNull();
-    // Usagii can't use Aider, so it doesn't offer it.
+    // Usagii can't use Aider there, so it doesn't offer it.
     expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
     fireEvent.click(page.view.getByRole('button', { name: 'Install Hermes' }));
     fireEvent.click(page.view.getByRole('button', { name: 'Install Codex' }));
@@ -235,7 +239,7 @@ describe('HarnessesPage', () => {
     expect(page.view.container.textContent).toContain('You have a project in Ubuntu.');
     fireEvent.click(page.view.getByRole('button', { name: 'Sign in to fx' }));
     expect(page.commands).toEqual([
-      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'`,
+      `"\${SHELL:-/bin/sh}" -lic 'curl -fsSL https://hermesagent.com/install.sh | bash'`,
       `"\${SHELL:-/bin/sh}" -lic 'npm install -g @agentclientprotocol/codex-acp @openai/codex'`,
       `"\${SHELL:-/bin/sh}" -lic 'fx login'`,
     ]);
@@ -343,6 +347,41 @@ describe('HarnessesPage', () => {
     expect(page.commands[0]).toEndWith('; step login"');
   });
 
+  test("Hermes: Set up runs Hermes's installer, which opens its own setup", async () => {
+    const page = mount([], true, false, [
+      rosterEntry('hermes', 'Nous Hermes Agent', 'not_installed', {}),
+    ]);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Nous Hermes Agent' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('then opens its setup.');
+    expect(page.view.container.textContent).not.toContain('beta');
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Nous Hermes Agent' }));
+    expect(page.commands).toEqual([
+      `powershell -NoProfile -Command "iex (irm 'https://hermesagent.com/install.ps1')"`,
+    ]);
+  });
+
+  test('Aider: Set up uses uv when there is one, and asks for a key instead of a sign-in', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Aider' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('Aider has no account of its own.');
+    expect(page.view.queryByRole('button', { name: 'Sign in to Aider' })).toBeNull();
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Aider' }));
+    expect(page.commands[0]).toStartWith(
+      'powershell -NoProfile -ExecutionPolicy ByPass -Command "',
+    );
+    expect(page.commands[0]).toEndWith(
+      `if (Get-Command uv -ErrorAction SilentlyContinue) { uv tool install --force --python python3.12 --with pip aider-chat@latest } else { irm 'https://aider.chat/install.ps1' | iex }"`,
+    );
+  });
+
   test('keeps Sign in for a harness that also takes keys, and leaves it out for one that needs a key', async () => {
     const signedOut = (id: string, name: string) => {
       const entry = rosterEntry(id, name, 'broken', { blocker: 'auth_required' });
@@ -384,13 +423,16 @@ describe('HarnessesPage', () => {
   });
 
   test('offers only what works in Usagii, and replaces a broken copy', async () => {
-    const page = mount();
+    const page = mount([], true, false, [
+      rosterEntry('cursor-agent', 'Cursor', 'not_installed'),
+      rosterEntry('unknown', 'Unknown', 'not_installed'),
+    ]);
     await settle();
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
     await settle();
-    expect(page.view.queryByRole('button', { name: 'Install Hermes' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Cursor' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't install this one");
-    expect(page.view.queryByRole('button', { name: 'Install Aider' })).toBeNull();
+    expect(page.view.queryByRole('button', { name: 'Install Unknown' })).toBeNull();
     expect(page.view.container.textContent).toContain("Usagii can't use this one yet.");
     fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
     expect(page.engine.calls).toEqual(['install:goose']);

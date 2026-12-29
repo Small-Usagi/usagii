@@ -2,7 +2,7 @@ import type { IconManifestEntry } from './entry';
 import { type IconUpstream, JOUZU, LOBE_ICONS } from './upstreams';
 
 /** A vendor's own mark, redrawn as one-color SVG from the page that shows it. */
-const site = (
+export const site = (
   name: string,
   repo: string,
   path = 'home page mark',
@@ -52,7 +52,7 @@ const HEROGPU: IconUpstream = {
   copyright: '(c) 2026 ZeroGPU',
 };
 
-const mark = (
+export const mark = (
   id: string,
   label: string,
   tint: string,
@@ -61,7 +61,7 @@ const mark = (
 ): IconManifestEntry => ({ id, kind: 'provider', file: `${id}.svg`, label, tint, owner, upstream });
 
 /** A provider that shows another entry's file. */
-const sharedMark = (
+export const sharedMark = (
   id: string,
   label: string,
   tint: string,

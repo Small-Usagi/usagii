@@ -1,6 +1,6 @@
 /** Settings → Harnesses → Browse → Set up: a harness that comes with its own Windows installer. */
 import type { JSX } from '@solidjs/web';
-import type { HarnessRosterEntry } from '@usagii/shared';
+import { type HarnessRosterEntry, runsOnKeysOnly } from '@usagii/shared';
 import { createMemo, Show } from 'solid-js';
 import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
 import { Button, usePrimitiveTranslate } from '../../primitives';
@@ -10,9 +10,13 @@ import { GuideStep } from './shared/GuideStep';
 /** By harness: about how much its installer downloads, in MB; `null` where that was not measured. */
 export const SETUP_GUIDES: Readonly<Record<string, number | null>> = {
   'kiro-cli': 450,
-  // Its Windows version is a beta, which the guide says.
   'step-code': null,
+  hermes: null,
+  aider: null,
 };
+
+/** Installers whose vendor calls the Windows version a beta, which the guide says. */
+const BETA_INSTALLERS: ReadonlySet<string> = new Set(['step-code']);
 
 /** Harnesses whose own check tells whether they are signed in. */
 export const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
@@ -45,6 +49,11 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
       minimum: manifest?.minimumVersion ?? '',
     };
   });
+  /** It has no account of its own, so a provider's key takes the place of a sign-in. */
+  const needsKey = () => {
+    const manifest = props.entry?.manifest;
+    return manifest ? runsOnKeysOnly(manifest) : false;
+  };
   const installText = (): string => {
     const { installed, outdated, version, minimum } = found();
     if (installed) {
@@ -56,7 +65,13 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
     const size = SETUP_GUIDES[props.harnessId];
     return size
       ? t('harnessesPage.setup.install.info', { size: `${size} MB` })
-      : t('harnessesPage.setup.install.beta');
+      : t(
+          needsKey()
+            ? 'harnessesPage.setup.install.only'
+            : BETA_INSTALLERS.has(props.harnessId)
+              ? 'harnessesPage.setup.install.beta'
+              : 'harnessesPage.setup.install.plain',
+        );
   };
   const run = (command: string | undefined): void => {
     if (command) props.onRunCommand?.(command);
@@ -85,19 +100,22 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
           </Show>
         </PropertyRow>
         <PropertyRow
-          label={t('harnessesPage.signIn')}
+          label={t(needsKey() ? 'harnessesPage.setup.key' : 'harnessesPage.signIn')}
           description={t(
-            found().signedIn
-              ? 'harnessesPage.setup.signedIn'
-              : found().installed
-                ? REPORTS_SIGN_IN.has(props.harnessId)
-                  ? 'harnessesPage.setup.signIn.info'
-                  : 'harnessesPage.setup.signIn.orKey'
-                : 'harnessesPage.setup.signIn.next',
+            needsKey()
+              ? 'harnessesPage.setup.key.info'
+              : found().signedIn
+                ? 'harnessesPage.setup.signedIn'
+                : found().installed
+                  ? REPORTS_SIGN_IN.has(props.harnessId)
+                    ? 'harnessesPage.setup.signIn.info'
+                    : 'harnessesPage.setup.signIn.orKey'
+                  : 'harnessesPage.setup.signIn.next',
+            { name: props.name },
           )}
           leading={<GuideStep number={2} done={found().signedIn} />}
         >
-          <Show when={found().installed && !found().signedIn}>
+          <Show when={found().installed && !found().signedIn && !needsKey()}>
             <Button
               variant="primary"
               ariaLabel={t('harnessesPage.signInAria', { name: props.name })}

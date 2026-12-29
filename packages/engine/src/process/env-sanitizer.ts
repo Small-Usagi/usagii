@@ -171,6 +171,13 @@ export function resolveWindowsCliShim(
     if (existsFn(installed)) return checkHit(installed);
   }
 
+  if (options.harnessId === 'hermes' && platform === 'win32') {
+    const local = options.baseEnv?.LOCALAPPDATA ?? joinPath(home, 'AppData', 'Local');
+    const root = options.baseEnv?.HERMES_HOME ?? joinPath(local, 'hermes');
+    const installed = joinPath(root, 'bin', candidate);
+    if (existsFn(installed)) return checkHit(installed);
+  }
+
   // Its installer's folders. The PATH it sets only reaches programs started later, and Usagii already runs.
   if (options.harnessId === 'kiro-cli' && platform === 'win32') {
     const local = options.baseEnv?.LOCALAPPDATA ?? joinPath(home, 'AppData', 'Local');

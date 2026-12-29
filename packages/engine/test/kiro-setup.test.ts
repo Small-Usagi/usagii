@@ -60,3 +60,20 @@ test('Step Code is found where its installer puts it, and no other harness is lo
   expect(find('step-code')).toBe(path);
   expect(find('codex')).toBeUndefined();
 });
+
+test('Hermes is found where its installer puts it, also when that folder was moved', () => {
+  const find = (file: string, more: Record<string, string> = {}, harnessId = 'hermes') =>
+    resolveWindowsCliShim('hermes.exe', {
+      harnessId,
+      platform: 'win32',
+      userHome: 'C:\\Users\\me',
+      baseEnv: { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local', ...more },
+      whichFn: () => null,
+      existsFn: (path) => path === file,
+    })?.binaryPath;
+  const usual = 'C:\\Users\\me\\AppData\\Local\\hermes\\bin\\hermes.exe';
+  expect(find(usual)).toBe(usual);
+  expect(find(usual, {}, 'codex')).toBeUndefined();
+  const moved = 'D:\\hermes\\bin\\hermes.exe';
+  expect(find(moved, { HERMES_HOME: 'D:\\hermes' })).toBe(moved);
+});
