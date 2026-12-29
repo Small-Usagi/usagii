@@ -42,14 +42,14 @@ export const gitRelativePathSchema = utf8Bytes(1, 1024).refine(
 );
 
 /**
- * `git`: a shadow tree (`git stash create`, else `HEAD`) pinned under `CHECKPOINT_REF_PREFIX`,
- * plus blobs for untracked files. `blobs`: a non-Git root, pre-edit file blobs only.
+ * `git`: a commit of the whole working tree on the thread's own ref under `CHECKPOINT_REF_PREFIX`
+ * (older rows: `git stash create` plus blobs for untracked files). `blobs`: a non-Git root, pre-edit file blobs only.
  */
 export const checkpointKindSchema = z.enum(['git', 'blobs']);
 export type CheckpointKind = z.infer<typeof checkpointKindSchema>;
 
-/** Full-turn restore or AST-scoped single-symbol splice. */
-export const rewindModeSchema = z.enum(['turn', 'symbol']);
+/** Full-turn restore, AST-scoped single-symbol splice, or taking the last restore back. */
+export const rewindModeSchema = z.enum(['turn', 'symbol', 'undo']);
 export type RewindMode = z.infer<typeof rewindModeSchema>;
 
 export const turnCheckpointSchema = z.strictObject({

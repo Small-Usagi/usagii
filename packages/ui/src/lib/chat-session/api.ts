@@ -9,7 +9,6 @@ import type {
   PermissionLevel,
   QueuedFollowUpItem,
   ReasoningEffort,
-  RewindScope,
   SearchHitItem,
   SendQueueMode,
   SwitchReplayMode,
@@ -211,9 +210,11 @@ export interface ChatSession extends ChatReadModel {
    */
   readonly rewindTurn: (
     turnId: string,
-    scope?: RewindScope,
+    options?: Pick<PayloadOf<'turn.rewind'>, 'scope' | 'restorePromptToComposer'>,
     threadId?: string,
   ) => Promise<PayloadOf<'turn.rewind.result'> | null>;
+  /** Takes the thread's newest rewind back. Optional for test doubles. */
+  readonly undoRewind?: (threadId: string) => Promise<PayloadOf<'turn.rewind.undo.result'> | null>;
   readonly listQueue: (threadId?: string) => Promise<readonly QueuedFollowUpItem[]>;
   /**
    * Resolves false when the item was already gone (dispatched/cancelled) or the call failed.

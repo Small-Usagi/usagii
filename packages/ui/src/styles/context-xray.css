@@ -147,3 +147,134 @@
   height: 16px;
   flex: none;
 }
+
+/* The Context Inspector pane: every item of the context, with its own prune control. */
+.ura-prune {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  background-color: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+}
+/* The pane on its own, outside a split column (the component kit). */
+.ura-prune-card {
+  height: 620px;
+}
+.ura-prune-foot .ura-prune-note {
+  color: var(--ura-fg-secondary);
+}
+.ura-prune-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+}
+.ura-prune-head-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  font-variant-numeric: tabular-nums;
+}
+.ura-prune-total {
+  font-size: var(--ura-type-title);
+  font-weight: 600;
+}
+.ura-prune-note,
+.ura-prune-older {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+.ura-prune-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ura-space-2);
+  overflow-y: auto;
+}
+.ura-prune-older {
+  margin: var(--ura-space-1) var(--ura-space-2);
+}
+.ura-prune-turn {
+  margin: var(--ura-space-3) var(--ura-space-2) var(--ura-space-1);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+}
+.ura-prune-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ura-prune-item {
+  display: grid;
+  grid-template-columns: var(--ura-space-4) minmax(0, 1fr) auto 52px;
+  align-items: center;
+  column-gap: var(--ura-space-2);
+  min-height: 36px;
+  padding: var(--ura-space-1) var(--ura-space-1) var(--ura-space-1) var(--ura-space-2);
+  border-radius: 8px;
+}
+.ura-prune-item[data-part] {
+  padding-inline-start: var(--ura-space-6);
+}
+.ura-prune-item:hover,
+.ura-prune-item:focus-within {
+  background-color: var(--ura-element-fill-rest);
+}
+.ura-prune-item > :nth-child(4) {
+  justify-self: end;
+}
+.ura-prune-icon {
+  display: flex;
+  color: var(--ura-fg-muted);
+}
+.ura-prune-label {
+  overflow: hidden;
+  font-size: var(--ura-type-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ura-prune-tokens {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.ura-prune-item[data-state="compacted"] .ura-prune-label {
+  color: var(--ura-fg-muted);
+}
+.ura-prune-item[data-state="active"] .ura-prune-label {
+  color: var(--ura-fg-muted);
+  text-decoration: line-through;
+}
+.ura-prune-sub {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding-bottom: var(--ura-space-1);
+}
+@media (hover: hover) {
+  .ura-prune-control {
+    opacity: 0;
+  }
+  .ura-prune-item:hover .ura-prune-control,
+  .ura-prune-item:focus-within .ura-prune-control {
+    opacity: 1;
+  }
+}
+.ura-prune-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-top: 1px solid var(--ura-border-subtle);
+}
+
+.ura-xray-items {
+  align-self: flex-start;
+}

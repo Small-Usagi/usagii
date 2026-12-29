@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { CONTEXT_EXCLUSION_MESSAGES } from './context-exclusions';
+
+export * from './context-exclusions';
 
 const PROTOCOL_VERSION = 1 as const;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -103,6 +106,13 @@ export const CONTEXT_MESSAGE_TYPES = [
   'context.switch.preflight.result',
   'context.compact.run',
   'context.compact.result',
+  'context.items.list',
+  'context.items.list.result',
+  'context.item.exclude',
+  'context.item.restore',
+  'context.exclusion.result',
+  'context.reseed',
+  'context.reseed.result',
 ] as const;
 
 export const contextMessageSchema = z.discriminatedUnion('type', [
@@ -139,5 +149,12 @@ export const contextMessageSchema = z.discriminatedUnion('type', [
       reason: z.string().min(1).max(128).optional(),
     }),
   ),
+  envelope('context.items.list', CONTEXT_EXCLUSION_MESSAGES['context.items.list']),
+  envelope('context.items.list.result', CONTEXT_EXCLUSION_MESSAGES['context.items.list.result']),
+  envelope('context.item.exclude', CONTEXT_EXCLUSION_MESSAGES['context.item.exclude']),
+  envelope('context.item.restore', CONTEXT_EXCLUSION_MESSAGES['context.item.restore']),
+  envelope('context.exclusion.result', CONTEXT_EXCLUSION_MESSAGES['context.exclusion.result']),
+  envelope('context.reseed', CONTEXT_EXCLUSION_MESSAGES['context.reseed']),
+  envelope('context.reseed.result', CONTEXT_EXCLUSION_MESSAGES['context.reseed.result']),
 ]);
 export type ContextMessage = z.infer<typeof contextMessageSchema>;

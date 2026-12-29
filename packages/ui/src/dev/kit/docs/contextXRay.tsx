@@ -46,6 +46,7 @@ function ContextXRayDemo() {
     onCompact: compact,
     canCompact: counts().messages > 4_000,
     compacting: compacting(),
+    onOpenInspector: () => undefined,
     estimated: true,
   });
   const panel =
@@ -144,6 +145,11 @@ export const contextXRayDocs: readonly ComponentDocEntry[] = [
         name: 'onCompact',
         type: '() => void',
         description: 'Optional. The same compaction as /compact; with canCompact and compacting.',
+      },
+      {
+        name: 'onOpenInspector',
+        type: '() => void',
+        description: 'Optional. See Every Item, which opens the Context Inspector.',
       },
       {
         name: 'ComposerContextRing onClick / bare',

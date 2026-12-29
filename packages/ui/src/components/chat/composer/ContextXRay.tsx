@@ -1,10 +1,15 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
-import { StackedProgressBar, type StackedProgressSegment } from '../../../primitives';
+import { PillButton, StackedProgressBar, type StackedProgressSegment } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls/IconButton';
 import { Badge } from '../../../primitives/display/Badge';
-import { AiContentGenerator, ExpandParagraph, ListCollapse } from '../../../primitives/icon';
+import {
+  AiContentGenerator,
+  ExpandParagraph,
+  ListCollapse,
+  PanelRight,
+} from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
 import { ComposerPopover } from './ComposerPopover';
@@ -31,6 +36,8 @@ export interface ContextXRayPanelProps {
   readonly onCompact?: () => void;
   readonly canCompact?: boolean;
   readonly compacting?: boolean;
+  /** Opens the list of every item. Left out, the button is hidden. */
+  readonly onOpenInspector?: (() => void) | undefined;
   /** True while the counts are local estimates the provider hasn't confirmed yet. */
   readonly estimated?: boolean;
 }
@@ -180,6 +187,17 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
           />
         </div>
       </div>
+      <Show when={props.onOpenInspector}>
+        <PillButton
+          size="sm"
+          variant="ghost"
+          class="ura-xray-items"
+          leadingIcon={<PanelRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
+          onClick={() => props.onOpenInspector?.()}
+        >
+          {t('chat.composer.xray.items')}
+        </PillButton>
+      </Show>
     </div>
   );
 }

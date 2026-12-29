@@ -477,7 +477,7 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       expect(reply.payload.removedFiles).toEqual([]);
       expect(reply.payload.removedCount).toBe(1);
       expect(reply.payload.truncated).toBe(true);
-      expect(reply.payload.scope).toBe('code');
+      expect(reply.payload.scope).toBe('both');
     }
   });
 
@@ -860,9 +860,20 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
     expect(refused.refusalReason).toBe('no_checkpoint');
   });
 
-  test('turn.rewind never forwards the conversation scope (code is always restored)', async () => {
+  test('turn.rewind restores code by default and refuses the conversation on its own', async () => {
     const { chat } = await setup([{}]);
     const threadId = await newThread(chat);
+    const turnId = '11111111-1111-4111-8111-111111111111';
+    // Hiding messages while the files stay as they are is not offered: a refusal, never a success
+    // claim for something that did not happen.
+    const refused = await chat.handleCommand(
+      cmd('turn.rewind', { threadId, turnId, scope: 'conversation' }),
+    );
+    expect(refused).toMatchObject({
+      type: 'turn.rewind.result',
+      payload: { rewound: false, outcome: 'refused', refusalReason: 'scope_not_supported' },
+    });
+
     const scopes: unknown[] = [];
     (chat as unknown as { rewindThreadFromTurn: unknown }).rewindThreadFromTurn = async (input: {
       scope?: string;
@@ -873,18 +884,13 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
         restoredFiles: ['src/a.ts'],
         removedFiles: [],
         skippedFiles: [],
-        scope: 'code',
+        scope: input.scope,
         turnsIncluded: 1,
       };
     };
-    await chat.handleCommand(
-      cmd('turn.rewind', {
-        threadId,
-        turnId: '11111111-1111-4111-8111-111111111111',
-        scope: 'conversation',
-      }),
-    );
-    expect(scopes).toEqual(['code']);
+    await chat.handleCommand(cmd('turn.rewind', { threadId, turnId }));
+    await chat.handleCommand(cmd('turn.rewind', { threadId, turnId, scope: 'both' }));
+    expect(scopes).toEqual(['code', 'both']);
   });
 });
 
@@ -983,7 +989,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
     priv.deferredQueueThreads.add(THREAD);
     const reply = await sendStub(chat, 'cmd-1');
     expect(reply.type).toBe('error');
-    for (let i = 0; i < 50 && turnCalls.length < 2; i += 1) await Bun.sleep(5);
+    await waitFor(() => turnCalls.length >= 2, 'the deferred follow-up');
     expect(turnCalls).toEqual(['startTurn', 'startTurn']);
     expect(priv.deferredQueueThreads.has(THREAD)).toBe(false);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
@@ -1012,7 +1018,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
           : { type: 'thread.accepted', payload: {} };
       };
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && sends.length < 2; i += 1) await Bun.sleep(5);
+    await waitFor(() => sends.length >= 2, 'the re-dispatched send');
     expect(sends).toHaveLength(2);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
   });
@@ -1500,9 +1506,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
       metadata: { payload },
     });
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && launched.length === 0; i += 1) {
-      await Bun.sleep(5);
-    }
+    await waitFor(() => launched.length > 0, 'the retried launch');
     expect(startPrompts).toEqual(['next #1', 'next #1']);
     expect(launched).toEqual([T1]);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
@@ -1540,9 +1544,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
       metadata: { payload },
     });
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && finished.length === 0; i += 1) {
-      await Bun.sleep(5);
-    }
+    await waitFor(() => finished.length > 0, 'the retired turn');
     expect(starts).toBe(2);
     expect(launched).toEqual([]);
     expect(finished).toHaveLength(1);

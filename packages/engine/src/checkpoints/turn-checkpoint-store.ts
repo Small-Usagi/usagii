@@ -9,18 +9,23 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import type { RewindScope } from '@usagii/shared';
 import { resolveContainedPath } from '../acp/worktree-broker';
+import {
+  type CheckpointFolderOptions,
+  CheckpointFolders,
+  pathPresentOrUnknown,
+  sanitizeSegment,
+} from './checkpoint-folders';
 
 /**
  * @primitive TurnCheckpointStore
  * @invariants
- * - Stores content-addressed pre-edit file snapshots keyed by `(threadId, turnId)` inside `<worktreeRoot>/.usagii/checkpoints` (or explicit `storageDir`).
- * - Legacy read fallback: without an explicit `storageDir`, manifests and blobs missing under `.usagii/checkpoints` are read from the pre-rename `<worktreeRoot>/.uraura/checkpoints`; writes always go to `.usagii`. The legacy tree is never modified or moved.
+ * - Stores content-addressed pre-edit file snapshots keyed by `(threadId, turnId)` in a folder per worktree under `storageRoot` (app data). Without it: `<worktreeRoot>/.usagii/checkpoints`, or one explicit `storageDir`.
+ * - Legacy read fallback: without an explicit `storageDir`, manifests and blobs missing under `.usagii/checkpoints` are read from the pre-rename `<worktreeRoot>/.uraura/checkpoints`; writes always go to the first location. The legacy tree is never modified or moved.
  * - First-touch-per-turn invariant: only the initial pre-turn state of each file is captured during a turn so `/rewind` restores the exact pre-turn bytes even across multiple edits.
  * - Never mutates Git history or unrelated dirty working-tree files.
  * - Rewinding a turn-created file that has since become a directory or symlink never follows the link or deletes the directory: it is reported in `skippedFiles` (`now_a_directory` / `now_a_symlink`).
@@ -96,18 +101,8 @@ interface RewindAttemptFile {
   pendingPaths?: string[];
 }
 
-function sanitizeSegment(raw: string): string {
-  const cleaned = raw.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 128) || 'default';
-  if (cleaned === raw && raw !== '.' && raw !== '..') return cleaned;
-  // Lossy sanitising (`a/b` vs `a_b`) must not collide: suffix a short hash of the original.
-  const hash = new Bun.CryptoHasher('sha256').update(raw).digest('hex').slice(0, 8);
-  return `${cleaned.slice(0, 119)}-${hash}`;
-}
-
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
-/** Current checkpoint root first (all writes), then the pre-rename root (read-only fallback). */
-const CHECKPOINT_DIR_SEGMENTS = ['.usagii', '.uraura'] as const;
 /** Most paths a `rewind_attempt_reset` result lists (matches `CheckpointManager`). */
 const REWIND_RESET_MAX_FILES = 200;
 
@@ -136,25 +131,10 @@ function writeAtomic(targetPath: string, data: string | Uint8Array): void {
 }
 
 export class TurnCheckpointStore {
-  private readonly storageDir?: string;
+  private readonly folders: CheckpointFolders;
 
-  constructor(options: { readonly storageDir?: string } = {}) {
-    this.storageDir = options.storageDir;
-  }
-
-  /** Write location: always `<worktreeRoot>/.usagii/checkpoints` (or the explicit `storageDir`). */
-  private resolveBaseDir(worktreeRoot: string): string {
-    return this.storageDir ?? join(worktreeRoot, CHECKPOINT_DIR_SEGMENTS[0], 'checkpoints');
-  }
-
-  /**
-   * Read locations in priority order: the current `.usagii/checkpoints`, then the pre-rename
-   * `.uraura/checkpoints` so turns recorded before the rename can still be rewound. An explicit
-   * `storageDir` has no legacy fallback.
-   */
-  private readBaseDirs(worktreeRoot: string): readonly string[] {
-    if (this.storageDir) return [this.storageDir];
-    return CHECKPOINT_DIR_SEGMENTS.map((segment) => join(worktreeRoot, segment, 'checkpoints'));
+  constructor(options: CheckpointFolderOptions = {}) {
+    this.folders = new CheckpointFolders(options);
   }
 
   private manifestRelPath(threadId: string, turnId: string): string {
@@ -162,13 +142,13 @@ export class TurnCheckpointStore {
   }
 
   private manifestPath(worktreeRoot: string, threadId: string, turnId: string): string {
-    return join(this.resolveBaseDir(worktreeRoot), this.manifestRelPath(threadId, turnId));
+    return join(this.folders.write(worktreeRoot), this.manifestRelPath(threadId, turnId));
   }
 
   /** First existing manifest for the turn across the read locations, or null. */
   private findManifestFile(worktreeRoot: string, threadId: string, turnId: string): string | null {
     const rel = this.manifestRelPath(threadId, turnId);
-    for (const base of this.readBaseDirs(worktreeRoot)) {
+    for (const base of this.folders.read(worktreeRoot)) {
       const file = join(base, rel);
       if (existsSync(file)) return file;
     }
@@ -183,13 +163,13 @@ export class TurnCheckpointStore {
 
   private blobPath(worktreeRoot: string, sha256: string): string {
     this.assertDigest(sha256);
-    return join(this.resolveBaseDir(worktreeRoot), 'blobs', sha256);
+    return join(this.folders.write(worktreeRoot), 'blobs', sha256);
   }
 
   /** Bytes of the first blob matching `sha256` across the read locations, or null. */
   private readBlob(worktreeRoot: string, sha256: string): Buffer | null {
     this.assertDigest(sha256);
-    for (const base of this.readBaseDirs(worktreeRoot)) {
+    for (const base of this.folders.read(worktreeRoot)) {
       const blob = join(base, 'blobs', sha256);
       if (!existsSync(blob)) continue;
       const bytes = readFileSync(blob);
@@ -672,14 +652,6 @@ export class TurnCheckpointStore {
     };
   }
 
-  private rewindAttemptPath(worktreeRoot: string, threadId: string): string {
-    return join(this.resolveBaseDir(worktreeRoot), 'rewinds', `${sanitizeSegment(threadId)}.json`);
-  }
-
-  private rewindAttemptJournalPath(worktreeRoot: string, threadId: string): string {
-    return join(this.resolveBaseDir(worktreeRoot), 'rewinds', `${sanitizeSegment(threadId)}.jsonl`);
-  }
-
   /**
    * True when `worktreeRoot` has an unfinished legacy rewind attempt on disk (for `threadId` if
    * provided, or for any thread in `worktreeRoot` if omitted). Fails closed on unreadable dir.
@@ -687,11 +659,15 @@ export class TurnCheckpointStore {
   hasOpenRewindAttempt(worktreeRoot: string, threadId?: string): boolean {
     try {
       if (threadId !== undefined) {
-        return pathPresentOrUnknown(this.rewindAttemptPath(worktreeRoot, threadId));
+        return pathPresentOrUnknown(this.folders.attempt(worktreeRoot, threadId));
       }
-      const dir = join(this.resolveBaseDir(worktreeRoot), 'rewinds');
-      if (!pathPresentOrUnknown(dir)) return false;
-      return readdirSync(dir).some((entry) => entry.endsWith('.json'));
+      return this.folders
+        .attempts(worktreeRoot)
+        .map((base) => join(base, 'rewinds'))
+        .some(
+          (dir) =>
+            pathPresentOrUnknown(dir) && readdirSync(dir).some((entry) => entry.endsWith('.json')),
+        );
     } catch {
       return true;
     }
@@ -736,7 +712,7 @@ export class TurnCheckpointStore {
     worktreeRoot: string,
     threadId: string,
   ): RewindAttemptFile | null | 'unreadable' {
-    const file = this.rewindAttemptPath(worktreeRoot, threadId);
+    const file = this.folders.attempt(worktreeRoot, threadId);
     if (!existsSync(file)) return null;
     try {
       const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<RewindAttemptFile>;
@@ -757,7 +733,7 @@ export class TurnCheckpointStore {
       }
       const completed = new Set<string>(raw.completedPaths);
       const pending = new Set<string>(raw.pendingPaths ?? []);
-      const journal = this.rewindAttemptJournalPath(worktreeRoot, threadId);
+      const journal = this.folders.attempt(worktreeRoot, threadId, '.jsonl');
       if (existsSync(journal)) {
         const lines = readFileSync(journal, 'utf8').split('\n');
         for (const line of lines) {
@@ -799,7 +775,7 @@ export class TurnCheckpointStore {
   }
 
   private saveRewindAttempt(worktreeRoot: string, attempt: RewindAttemptFile): void {
-    writeAtomic(this.rewindAttemptPath(worktreeRoot, attempt.threadId), JSON.stringify(attempt));
+    writeAtomic(this.folders.attempt(worktreeRoot, attempt.threadId), JSON.stringify(attempt));
   }
 
   private appendRewindStep(
@@ -809,7 +785,7 @@ export class TurnCheckpointStore {
     relPath: string,
     attemptId?: string,
   ): void {
-    const file = this.rewindAttemptJournalPath(worktreeRoot, threadId);
+    const file = this.folders.attempt(worktreeRoot, threadId, '.jsonl');
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(
       file,
@@ -824,7 +800,7 @@ export class TurnCheckpointStore {
    * attempt id and must be removed before a new header is published (see `rewindFromTurn`).
    */
   private clearRewindAttempt(worktreeRoot: string, threadId: string): void {
-    rmSync(this.rewindAttemptPath(worktreeRoot, threadId), { force: true });
+    rmSync(this.folders.attempt(worktreeRoot, threadId), { force: true });
     try {
       this.removeRewindJournal(worktreeRoot, threadId);
     } catch {
@@ -834,7 +810,7 @@ export class TurnCheckpointStore {
 
   /** Unlinks the attempt's step journal (throws on failure). */
   private removeRewindJournal(worktreeRoot: string, threadId: string): void {
-    rmSync(this.rewindAttemptJournalPath(worktreeRoot, threadId), { force: true });
+    rmSync(this.folders.attempt(worktreeRoot, threadId, '.jsonl'), { force: true });
   }
 
   /**
@@ -844,7 +820,7 @@ export class TurnCheckpointStore {
   listTurnCheckpoints(threadId: string, worktreeRoot: string): readonly TurnCheckpointManifest[] {
     const seen = new Set<string>();
     const out: TurnCheckpointManifest[] = [];
-    for (const base of this.readBaseDirs(worktreeRoot)) {
+    for (const base of this.folders.read(worktreeRoot)) {
       const dir = join(base, 'turns', sanitizeSegment(threadId));
       if (!existsSync(dir)) continue;
       for (const entry of readdirSync(dir)) {
@@ -858,37 +834,5 @@ export class TurnCheckpointStore {
       }
     }
     return out.sort((a, b) => a.createdAt - b.createdAt);
-  }
-}
-
-/**
- * Error codes that leave a path's state unknown (the location is there but could not be read), so a
- * rewind attempt there may still be open. Any other failure (missing path, missing parent, a drive
- * or share that is not reachable) counts as absent, as `existsSync` does.
- */
-const UNKNOWN_STAT_CODES: ReadonlySet<string> = new Set([
-  'EACCES',
-  'EPERM',
-  'EIO',
-  'ELOOP',
-  'EMFILE',
-  'ENFILE',
-  'EBUSY',
-]);
-
-/**
- * True when `path` exists or cannot be checked. `existsSync` reports false for a path it may not
- * read, so an unreadable attempt would look absent; here a permission or I/O failure is not.
- */
-export function pathPresentOrUnknown(
-  path: string,
-  stat: (path: string) => unknown = statSync,
-): boolean {
-  try {
-    stat(path);
-    return true;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException | undefined)?.code;
-    return code !== undefined && UNKNOWN_STAT_CODES.has(code);
   }
 }

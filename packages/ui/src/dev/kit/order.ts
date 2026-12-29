@@ -23,6 +23,7 @@ export const KIT_PAGE_ORDER: readonly string[] = [
   'model-picker',
   'composer-context-ring',
   'context-xray',
+  'context-inspector',
   'composer-inline-editor',
   'composer-trigger-popover',
   'composer-attach-menu',
@@ -31,6 +32,7 @@ export const KIT_PAGE_ORDER: readonly string[] = [
   'queued-follow-up-strip',
   'pending-steers-list',
   'draft-target-bar',
+  'rewind',
   // Chat Timeline: what a turn shows, then the markers between turns.
   'thought-block',
   'tool-calls-block',

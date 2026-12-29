@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { encode } from 'gpt-tokenizer';
+import type { HandoffSourceRow } from '../acp/handoff';
 
 const TEXT_ENCODING = { disallowedSpecial: new Set<string>() };
 
@@ -256,4 +257,20 @@ export function detectAutoPin(input: {
   }
 
   return { isPinned: 0, pinKind: null };
+}
+
+/** The pin of a stored row, or the one its content gets by itself. */
+export function resolveRowPin(
+  row: Pick<HandoffSourceRow, 'isPinned' | 'pinKind' | 'kind' | 'presetId'>,
+  payload: Record<string, unknown>,
+): { readonly isPinned: boolean; readonly pinKind: string | null } {
+  if (row.isPinned === true) {
+    return { isPinned: true, pinKind: row.pinKind ?? 'plan' };
+  }
+  const detected = detectAutoPin({
+    kind: row.kind,
+    presetId: row.presetId,
+    payload,
+  });
+  return { isPinned: detected.isPinned === 1, pinKind: detected.pinKind };
 }

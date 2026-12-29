@@ -8,6 +8,8 @@ import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
 import { parseRowsIntoTurns } from '../src/lib/chat-session';
 import { latestContextUsage } from '../src/lib/context-rows';
 import type { ContextSession } from '../src/lib/context-session';
+import type { ContextItemsIpc } from '../src/lib/engine-ipc';
+import { createOrderedDraft } from '../src/lib/ordered-draft';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 
 const T1 = '00000000-0000-4000-8000-0000000000c1';
@@ -96,7 +98,7 @@ describe('ComposerContextMeter', () => {
       <ComposerContextMeter
         session={stub.session}
         contextSession={stub.contextSession}
-        draftChars={() => 0}
+        draft={createOrderedDraft()}
       />
     ));
     const ring = view.getByRole('button', { name: 'Context: 34% (68.5k / 200k)' });
@@ -117,10 +119,29 @@ describe('ComposerContextMeter', () => {
       <ComposerContextMeter
         session={stub.session}
         contextSession={stub.contextSession}
-        draftChars={() => 4_000}
+        draft={createOrderedDraft('x'.repeat(4_000))}
       />
     ));
     fireEvent.click(view.getByRole('button', { name: 'Context: 1% (1k / 200k)' }));
     expect(document.body.textContent).toContain('Estimated');
+  });
+
+  test('See Every Item closes the card and opens the Context Inspector', () => {
+    const stub = stubSession([]);
+    let opened = 0;
+    const view = render(() => (
+      <ComposerContextMeter
+        session={stub.session}
+        contextSession={{ ...stub.contextSession, items: {} as ContextItemsIpc }}
+        onOpenInspector={() => {
+          opened += 1;
+        }}
+      />
+    ));
+    const ring = view.getByRole('button', { name: 'Context: 0% (0 / 200k)' });
+    fireEvent.click(ring);
+    fireEvent.click(view.getByRole('button', { name: 'See Every Item' }));
+    expect(opened).toBe(1);
+    expect(ring.getAttribute('aria-expanded')).toBe('false');
   });
 });
