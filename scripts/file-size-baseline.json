@@ -148,7 +148,7 @@
   "packages/ui/src/primitives/overlay/OverlayBoundsRegistry.ts": 591,
   "packages/ui/src/primitives/overlay/PopoverPortal.tsx": 695,
   "packages/ui/src/primitives/shared.tsx": 898,
-  "packages/ui/src/primitives/split-pane/PaneContainer.tsx": 523,
+  "packages/ui/src/primitives/split-pane/PaneContainer.tsx": 509,
   "packages/ui/src/primitives/tabs/IndexTabsHost.tsx": 649,
   "packages/ui/src/primitives/webview-surface/WebView2Surface.tsx": 541,
   "packages/ui/src/styles/chat-transcript.css": 1415,

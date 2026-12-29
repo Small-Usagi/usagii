@@ -2035,6 +2035,10 @@ export const EN_CATALOG = {
   'hotkeys.action.browserForward': 'Forward',
   'hotkeys.action.browserStopOrCloseFind': 'Stop or close find',
   'hotkeys.action.detachedCloseTab': 'Close detached tab',
+  'hotkeys.action.detachedNewTab': 'New detached tab',
+  'hotkeys.action.detachedReopenTab': 'Reopen detached tab',
+  'hotkeys.action.detachedNextTab': 'Next detached tab',
+  'hotkeys.action.detachedPrevTab': 'Previous detached tab',
   'shell.settings.general': 'General',
   'settings.description.general': 'Startup, language, and how the chat reads and responds.',
   'settings.sectionTabs': '{page} sections',
@@ -2132,4 +2136,9 @@ export const EN_CATALOG = {
   'hotkeys.description.browserStopOrCloseFind':
     'Stop a loading page. Otherwise, close the find bar.',
   'hotkeys.description.detachedCloseTab': 'Closes the tab in a window you pulled out.',
+  'hotkeys.description.detachedNewTab': 'Opens a new tab in a window you pulled out.',
+  'hotkeys.description.detachedReopenTab':
+    'Opens the kind of tab you closed last in that window again.',
+  'hotkeys.description.detachedNextTab': 'Switches to the tab on the right in that window.',
+  'hotkeys.description.detachedPrevTab': 'Switches to the tab on the left in that window.',
 } as const satisfies Record<string, string>;

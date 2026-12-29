@@ -2068,6 +2068,10 @@ export const JA_CATALOG = {
   'hotkeys.action.browserForward': '進む',
   'hotkeys.action.browserStopOrCloseFind': '読み込み停止 / 検索を閉じる',
   'hotkeys.action.detachedCloseTab': '切り離したタブを閉じる',
+  'hotkeys.action.detachedNewTab': '切り離したウィンドウで新しいタブ',
+  'hotkeys.action.detachedReopenTab': '切り離したウィンドウのタブを再度開く',
+  'hotkeys.action.detachedNextTab': '切り離したウィンドウの次のタブ',
+  'hotkeys.action.detachedPrevTab': '切り離したウィンドウの前のタブ',
   'shell.settings.general': '一般',
   'settings.description.general': '起動、言語と時刻、チャットの表示と応答の方法。',
   'settings.sectionTabs': '{page}のセクション',
@@ -2169,4 +2173,9 @@ export const JA_CATALOG = {
   'hotkeys.description.browserStopOrCloseFind':
     '読み込み中のページを止めます。それ以外では検索バーを閉じます。',
   'hotkeys.description.detachedCloseTab': '切り離したウィンドウのタブを閉じます。',
+  'hotkeys.description.detachedNewTab': '切り離したウィンドウで新しいタブを開きます。',
+  'hotkeys.description.detachedReopenTab':
+    'そのウィンドウで最後に閉じたタブと同じ種類のタブを開きます。',
+  'hotkeys.description.detachedNextTab': 'そのウィンドウで右のタブに切り替えます。',
+  'hotkeys.description.detachedPrevTab': 'そのウィンドウで左のタブに切り替えます。',
 } as const satisfies Record<CatalogKey, string>;

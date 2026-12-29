@@ -268,5 +268,6 @@ export function isXtermAppShortcutPassthrough(event: KeyboardEvent): boolean {
   const published = getHotkeyManager().appHotkeys.state?.appHotkeys as
     | Readonly<Record<UsagiiHotkeyId, AppHotkey>>
     | undefined;
-  return isTerminalPassthroughHotkey(event, published ?? appHotkeys);
+  const detached = event.target instanceof Node && event.target.ownerDocument !== document;
+  return isTerminalPassthroughHotkey(event, published ?? appHotkeys, undefined, detached);
 }

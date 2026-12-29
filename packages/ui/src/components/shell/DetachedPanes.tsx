@@ -1,11 +1,15 @@
 /**
- * Draws every pane that lives in a window of its own.
+ * Draws every pane that lives in a window of its own, and owns the shortcuts pressed there.
  *
+ * @invariants
+ * - Tab shortcuts act on the window they are pressed in.
+ * - App-wide ones (`MAIN_WINDOW_HOTKEY_IDS`) bring the main window to the front and run there.
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
-import { For, onCleanup, untrack } from 'solid-js';
+import { createEffect, For, onCleanup, untrack } from 'solid-js';
 import type { createI18n } from '../../i18n/catalog';
+import { MAIN_WINDOW_LABEL } from '../../lib/detached-pane';
 import {
   createWorkspaceDragController,
   DETACHED_PANE_POLICY,
@@ -15,10 +19,21 @@ import {
   WindowControls,
   WorkspaceDragOverlay,
 } from '../../primitives';
-import { HotkeyScope } from '../../primitives/hotkeys';
+import {
+  createHotkeys,
+  defineHotkey,
+  HotkeyScope,
+  triggerAppHotkey,
+  useOptionalAppHotkeys,
+} from '../../primitives/hotkeys';
 import { GlobalGlassTooltip } from '../../primitives/shared';
 import type { PaneRegistry } from '../../registries';
-import { HOTKEY_SCOPES } from '../../registries/appHotkeys';
+import {
+  appHotkeys,
+  findPressedHotkey,
+  HOTKEY_SCOPES,
+  MAIN_WINDOW_HOTKEY_IDS,
+} from '../../registries/appHotkeys';
 import type { DetachedPane, DetachedPanesController } from './createDetachedPanes';
 
 export interface DetachedPanesProps {
@@ -44,6 +59,50 @@ function DetachedPaneWindow(
   const { id, window: target } = untrack(() => props.pane);
   const detached = untrack(() => props.detached);
   const t = props.i18n.t;
+
+  createHotkeys(
+    [
+      defineHotkey({
+        hotkey: appHotkeys['detached.newTab'],
+        callback: () => detached.spawnTab(id, 'new-tab'),
+      }),
+      defineHotkey({
+        hotkey: appHotkeys['detached.reopenTab'],
+        callback: () =>
+          detached.reopenTab(id, (kind) => props.registry.get(kind)?.allowMultiple === false),
+      }),
+      defineHotkey({
+        hotkey: appHotkeys['detached.nextTab'],
+        callback: () => detached.cycleTab(id, 1),
+      }),
+      defineHotkey({
+        hotkey: appHotkeys['detached.prevTab'],
+        callback: () => detached.cycleTab(id, -1),
+      }),
+      defineHotkey({
+        hotkey: appHotkeys['detached.closeTab'],
+        callback: () => detached.closeTab(id, props.pane.activeTabId),
+      }),
+    ],
+    { target: target.document },
+  );
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  createEffect(
+    () => effectiveHotkeys(),
+    (hotkeys) => {
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.defaultPrevented) return;
+        const pressed = findPressedHotkey(event, MAIN_WINDOW_HOTKEY_IDS, hotkeys);
+        if (!pressed) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        detached.port?.focus(MAIN_WINDOW_LABEL);
+        triggerAppHotkey(pressed);
+      };
+      target.document.addEventListener('keydown', onKeyDown);
+      return () => target.document.removeEventListener('keydown', onKeyDown);
+    },
+  );
 
   const title = (): string => {
     const active = props.pane.tabs.find((tab) => tab.id === props.pane.activeTabId);

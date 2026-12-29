@@ -58,6 +58,8 @@ export interface DetachedPanesDeps {
 export function createDetachedPanes(deps: DetachedPanesDeps) {
   const { port } = deps;
   const [panes, setPanes] = createSyncedSignal<readonly DetachedPane[]>([]);
+  /** Kind and place of the tabs closed in each window, oldest first, for as long as the window is open. */
+  const closedTabs = new Map<string, { readonly kind: PaneKind; readonly at: number }[]>();
 
   const find = (paneId: string): DetachedPane | undefined =>
     panes().find((pane) => pane.id === paneId);
@@ -112,6 +114,7 @@ export function createDetachedPanes(deps: DetachedPanesDeps) {
   };
 
   const removeWindow = (paneId: string): void => {
+    closedTabs.delete(paneId);
     setPanes((prev) => prev.filter((pane) => pane.id !== paneId));
     port?.close(paneId);
   };
@@ -150,6 +153,12 @@ export function createDetachedPanes(deps: DetachedPanesDeps) {
   };
 
   const closeTab = (paneId: string, tabId: string): void => {
+    const tabs = find(paneId)?.tabs ?? [];
+    const at = tabs.findIndex((tab) => tab.id === tabId);
+    const kind = tabs[at]?.kind;
+    if (kind && kind !== 'new-tab') {
+      closedTabs.set(paneId, [...(closedTabs.get(paneId) ?? []), { kind, at }]);
+    }
     deps.disposeTabState(tabId);
     dropTabs(paneId, [tabId]);
   };
@@ -195,6 +204,29 @@ export function createDetachedPanes(deps: DetachedPanesDeps) {
     spawnTab: (paneId: string, kind: PaneKind): void => {
       const id = deps.nextTabId();
       update(paneId, (pane) => ({ ...pane, tabs: [...pane.tabs, { id, kind }], activeTabId: id }));
+    },
+    /** Opens the kind of tab closed last in this window again, as a new view: closing ended the old one. */
+    reopenTab: (paneId: string, isSingleInstance: (kind: PaneKind) => boolean): void => {
+      const closed = closedTabs.get(paneId)?.pop();
+      if (!closed) return;
+      const { kind, at } = closed;
+      const existing = isSingleInstance(kind)
+        ? find(paneId)?.tabs.find((tab) => tab.kind === kind)
+        : undefined;
+      const id = existing?.id ?? deps.nextTabId();
+      update(paneId, (pane) => ({
+        ...pane,
+        tabs: existing ? pane.tabs : pane.tabs.toSpliced(at, 0, { id, kind }),
+        activeTabId: id,
+      }));
+    },
+    /** Selects the tab `delta` places further, around the ends. */
+    cycleTab: (paneId: string, delta: 1 | -1): void => {
+      update(paneId, (pane) => {
+        const at = pane.tabs.findIndex((tab) => tab.id === pane.activeTabId);
+        const next = pane.tabs[(at + delta + pane.tabs.length) % pane.tabs.length];
+        return next ? { ...pane, activeTabId: next.id } : pane;
+      });
     },
     reorderTab: (paneId: string, tabId: string, insertIndex: number): void => {
       update(paneId, (pane) => ({ ...pane, tabs: reorderTabList(pane.tabs, tabId, insertIndex) }));
