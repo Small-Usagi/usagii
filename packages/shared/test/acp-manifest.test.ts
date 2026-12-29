@@ -91,6 +91,7 @@ describe('M3 ACP & M6 harness manifests and enums', () => {
       'vtcode',
       'stakpak',
       'jouzu',
+      'aider',
     ]);
 
     // These would otherwise start in a mode that runs tools by itself, whatever the chat's level is.

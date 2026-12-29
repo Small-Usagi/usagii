@@ -59,7 +59,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **Qwen Code** (`qwen-code`)
 - **CommandCode** (`command-code`): `command-code acp` (1.93.0 or newer)
 - **Block Goose** (`goose`)
-- **Aider** (`aider`)
+- **Aider** (`aider`): `aider --message-file` through Usagii's own ACP bridge (only in chats with full access; needs a provider's key)
 - **Tencent CodeBuddy Code** (`codebuddy-code`, aliases `codebuddy`, `workbuddy`): `codebuddy --acp`
 - **Factory Droid** (`factory-droid`): `droid exec --output-format acp` (0.236.0 or newer)
 - **Mistral Vibe** (`mistral-vibe`, alias `vibe`): `vibe-acp`
@@ -71,7 +71,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 - **Devin** (`devin`): `devin acp --process-model in-process`
 - **Augment Auggie** (`auggie`): `auggie --acp` with `--permission <tool>:ask-user` for `bash`, `edit` and `write`
 - **JetBrains Junie** (`junie`): `junie --acp=true` (only in chats with full access)
-- **Blackbox CLI** (`blackbox`): `blackbox --experimental-acp`
+- **Blackbox CLI** (`blackbox`): `blackbox --experimental-acp --approval-mode default`
 - **DeepSeek Harness** (`deepseek-harness`, alias `dsh`): `dsh --profile acp`
 - **MiMo Code** (`mimo-code`, alias `mimo`): `mimo acp`
 - **Perch AI** (`perch`): `perch acp`
@@ -93,7 +93,7 @@ Manifests for the following official CLIs are built into `packages/shared/src/ac
 
 Each harness starts unverified until Usagii probes your local environment (Windows `PATH` or WSL2) in **Settings → Harnesses**, checking executable presence, version compatibility, and declared capabilities (`observableTurnEnd`, `toolIntents`, `enforceableReadOnly`, `modelSelection`, `sessionLoad`, `images`, `usage`, `nativeApprovals`, `mcpTools`).
 
-> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/certifiable-harnesses.ts`) plus `custom:<id>` harnesses can become available. Two built-ins are not in that set and cannot be launched: `aider` (no ACP of its own; the bridges other apps use never ask before editing) and `blackbox` (its documented Windows installer no longer exists, and its npm package was last updated in January 2026). The probe reports `route_undocumented` for them only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
+> **Probing does not unlock a harness.** Only IDs in `ACP_CERTIFIABLE_HARNESS_IDS` (`packages/shared/src/certifiable-harnesses.ts`) plus `custom:<id>` harnesses can become available. Every built-in is in that set. For one that is not, the probe reports `route_undocumented`, but only when the earlier checks pass; a missing binary, an unsupported version or required sign-in is reported first as `binary_not_found`, `version_unsupported` or `auth_required`.
 
 ### Asking Before Tools Run
 
@@ -103,6 +103,7 @@ Many CLIs approve their own tools by default. Usagii starts each one in the mode
 | :--- | :--- |
 | Claude Code, CodeBuddy, Kimi Code, Qwen Code | Session mode `default` |
 | Goose | Session mode `approve` |
+| Blackbox CLI | `--approval-mode default` |
 | Hermes | New sessions ask before edits; commands follow the user's Hermes profile |
 | Mistral Vibe | Session mode `ask` |
 | Factory Droid | Session mode `normal` |
@@ -139,9 +140,23 @@ Crush also runs on what is set up in Crush itself: run `crush` and pick a provid
 
 Step Code is set up from its source and its documentation; the program has not been run with Usagii. It uses its own sign-in and models (`step login`), or a key from **Settings → Providers**. It refuses a chat that brings MCP servers, so its chats have no subagents, browser tools or MCP servers from Usagii; servers set up in Step Code itself still work. Its text arrives in whole blocks. StepFun calls its Windows version a beta and recommends WSL. Other programs are called `step` too; Usagii takes only one that answers over ACP.
 
-Usagii can't install `cursor-agent` and `hermes`; they work once installed by hand.
+Blackbox CLI is installed from Blackbox's npm package, last updated in January 2026. It uses what `blackbox configure` saved, or a **Blackbox AI** key from **Settings → Providers**. It was set up from the package's code; the program has not been run with Usagii.
+
+Usagii can't install `cursor-agent`; it works once installed by hand.
+
+`hermes` has **Set up**: it runs Hermes's PowerShell installer in a terminal, which ends with Hermes's own setup. Usagii finds it in `%LOCALAPPDATA%\hermes\bin` without a restart. The installer was read, not run.
 
 `kiro-cli` only has a Windows installer, so it can't live in Usagii's own folder. **Set up** on its row in **Settings → Harnesses → Browse** (`HarnessSetupGuide.tsx`, `SETUP_GUIDES`) runs Kiro's own install script in a terminal and then `kiro-cli login`. Usagii finds it in its install folders without a restart, reads the sign-in from `kiro-cli whoami`, and offers the same script as an update below 3.1.0. Kiro updates itself; users remove it in Windows. This was tested with stand-in programs, not with a real Kiro.
+
+`aider` has **Set up** as well: it installs Aider with uv when the user has uv, and otherwise runs Aider's PowerShell installer. Usagii finds it in `%USERPROFILE%\.local\bin` without a restart. The installer was not run.
+
+Aider has no ACP, so Usagii's engine speaks it (`packages/engine/src/bridges`) and runs Aider once for every message. The bridge was tried with Aider 0.86.2 on Linux against a stand-in API. In these chats:
+
+- Aider edits files without asking, so they need full access. It runs no shell commands and commits nothing.
+- It has no account of its own. A chat runs on a key from **Settings → Providers**, also when the project's `.env` holds another key or address.
+- The conversation is kept in Aider's own history file, in the temporary folder.
+- Its cache is left out of git through the repository's `.git/info/exclude`; no `.gitignore` is changed.
+- There are no subagents, browser tools or MCP servers from Usagii, and no pictures. Aider inside WSL is not supported.
 
 `step-code` has **Set up** too: it runs StepFun's PowerShell installer in a terminal and then `step login`. Usagii finds it in `%USERPROFILE%\.stepcode\bin` without a restart. Usagii doesn't ask it whether it is signed in, because it also works with a key or with models set up in Step Code. The installer was read, not run.
 
@@ -200,7 +215,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **OpenCode Zen**'s free models work only in OpenCode.
   - **Xiaomi MiMo** is pay as you go; its keys differ from Token Plan keys.
   - **Nous Portal** bills a key by use, apart from what a plan includes.
-- **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, **Qoder** and **Junie** work in their own harness, which picks the model.
+- **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, **Qoder** and **Junie** work in their own harness, which picks the model. A **Blackbox AI** key works in Blackbox CLI.
 - **Accounts that sign in through their harness:** Kiro, Devin, Augment Code (Auggie) and Perch AI. **Sign in** on their page opens the harness's own sign-in in the terminal. Switching one off also stops its harness. fx has no account of its own: `fx login` connects Vercel AI Gateway, Google, ChatGPT or Grok.
 - RouterPlus, Numes and Xiaomi MiMo check a key when it is saved. The other entries of the key points above are saved without a test.
 - **Services with an address per country.** A key works only in the country it was made in.
@@ -232,6 +247,8 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 | Kimi Code | Every OpenAI-style and Anthropic-style provider | |
 | CodeBuddy | Every OpenAI-style provider, WorkBuddy | |
 | Command Code | Command Code | Also works with its own sign-in |
+| Aider | Every OpenAI-style and Anthropic-style provider | Needs a key; the user's own `.aider.conf.yml` still applies |
+| Blackbox CLI | Blackbox AI | Also works with what `blackbox configure` saved |
 | Factory Droid, Amp, Qoder | Factory, Amp and Qoder, each its own | Also work with their own sign-in; the harness picks the model |
 | Muse Code | Meta, and the same as Codex | Only speaks OpenAI's Responses API |
 | Gemini CLI | Google | Only speaks Google's own API. Has a home folder of its own in these chats, because a saved Google sign-in would win over the key |

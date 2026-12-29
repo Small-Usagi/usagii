@@ -90,6 +90,14 @@ export const HARNESS_MAKER_PROVIDERS = [
     useWith: 'junie',
     useWiths: ['junie'],
   },
+  {
+    providerId: 'blackbox',
+    displayName: 'Blackbox AI',
+    baseUrl: 'https://api.blackbox.ai',
+    modelsEndpoint: '/v1/models',
+    useWith: 'blackbox',
+    useWiths: ['blackbox'],
+  },
 ];
 
 /**

@@ -56,7 +56,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | azure.svg                 | icons/azure.svg                      | azure                                                                                               |
 | baidu.svg                 | icons/baidu.svg                      | baidu, baidu-cn                                                                                     |
 | bedrock.svg               | icons/bedrock.svg                    | bedrock                                                                                             |
-| blackbox.svg              | favicon.svg                          | blackbox                                                                                            |
+| blackbox.svg              | favicon.svg                          | blackbox, blackbox                                                                                  |
 | bob.svg                   | bob/icon.svg                         | bob, bob                                                                                            |
 | bynara.svg                | home page mark                       | bynara                                                                                              |
 | ccode.svg                 | home page mark                       | ccode                                                                                               |

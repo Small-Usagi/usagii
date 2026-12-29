@@ -255,6 +255,16 @@ test('each harness gets the provider the way it reads it', () => {
   expect(
     point('deepagents', custom('anthropic', 'https://x.example/v1')).env.ANTHROPIC_BASE_URL,
   ).toBe('https://x.example');
+  // Aider reads the project's `.env` over its environment: our file and `--set-env` come after it.
+  const aider = point('aider', custom('anthropic', 'https://x.example/v1'), 'claude-x');
+  const [, file = ''] = aider.launch.args;
+  expect(aider.launch.args).toEqual([
+    ...['--env-file', file, '--model', 'anthropic/claude-x'],
+    ...['--set-env', 'ANTHROPIC_API_BASE=https://x.example'],
+    ...['--set-env', 'ANTHROPIC_BASE_URL=https://x.example'],
+  ]);
+  expect(readFileSync(file, 'utf8')).toBe('ANTHROPIC_API_KEY=${USAGII_ENDPOINT_API_KEY}\n');
+  expect(aider.env).toEqual({ USAGII_ENDPOINT_API_KEY: KEY });
   const minimax = point('minimax-code', provider('minimax'), 'MiniMax-M3').launch;
   expect(minimax.sessionConfig).toEqual([{ configId: 'model', value: 'minimax/MiniMax-M3' }]);
   expect(minimax.manifest.savedLoginMethod).toBe('minimax-code-api-key-global');
@@ -392,5 +402,24 @@ test('Step Code reads its settings beside its agent folder, never the ones the u
     api: 'openai-completions',
     apiKey: '$USAGII_ENDPOINT_API_KEY',
     models: [{ id: 'some/model' }],
+  });
+});
+
+test('Blackbox takes its own key, at its own address and whatever provider was picked in it', () => {
+  expect(usable('blackbox')).toEqual(['blackbox']);
+  const { launch, env } = point('blackbox', provider('blackbox'), 'blackboxai/some/model');
+  expect(env.BLACKBOX_API_KEY).toBe(KEY);
+  expect(env.BLACKBOX_API_BASE_URL).toBe('https://api.blackbox.ai');
+  expect(launch.args).toEqual([
+    '--experimental-acp',
+    '--approval-mode',
+    'default',
+    '--model',
+    'blackboxai/some/model',
+  ]);
+  const settings = JSON.parse(readFileSync(env.BLACKBOX_CODE_SYSTEM_SETTINGS_PATH ?? '', 'utf8'));
+  expect(settings.security.auth).toEqual({
+    selectedType: 'blackbox-api',
+    selectedProvider: 'blackbox',
   });
 });

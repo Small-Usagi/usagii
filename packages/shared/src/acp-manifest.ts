@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BLACKBOX_MANIFEST } from './blackbox-manifest';
 import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
 import {
   harnessCliArgsSchema,
@@ -229,7 +230,8 @@ export const harnessManifestSchema = z.strictObject({
   executableCandidates: z.strictObject({
     /** Empty for a harness without a Windows build; it then runs only in projects inside WSL. */
     win32: z.array(z.string().min(1).max(256)).max(8),
-    wsl: z.array(z.string().min(1).max(256)).min(1).max(8),
+    /** Empty for one that runs only on Windows itself. */
+    wsl: z.array(z.string().min(1).max(256)).max(8),
   }),
   /**
    * Args that start the ACP (or vendor dialect) server. May be empty for dedicated ACP adapter
@@ -688,7 +690,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     // 0.23.0 made ACP work again (stablyai/orca).
     minimumVersion: '0.23.0',
     executableCandidates: {
-      win32: ['hermes.exe', 'hermes'],
+      win32: ['hermes.exe', 'hermes.cmd', 'hermes'],
       wsl: ['hermes'],
     },
     acpArgs: ['acp'],
@@ -1034,32 +1036,37 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     harnessId: 'aider',
     displayName: 'Aider',
     vendorDocsUrl: 'https://aider.chat/docs',
-    productIdentity: 'Aider Official CLI (ACP stdio)',
+    productIdentity: 'Aider Official CLI (through Usagii)',
     minimumVersion: '0.80.0',
     executableCandidates: {
       win32: ['aider.exe', 'aider'],
-      wsl: ['aider'],
+      wsl: [],
     },
-    acpArgs: ['--acp'],
+    // Usagii's engine speaks ACP for it (`packages/engine/src/bridges`).
+    acpArgs: [],
     envAllowlist: [],
     authOwner: 'officialBinary',
+    // It has no sign-in: a chat runs on a provider's key.
+    requiresVendorLogin: true,
     capabilities: {
       observableTurnEnd: true,
       toolIntents: false,
       enforceableReadOnly: false,
       modelSelection: true,
       systemPrefixControl: false,
-      sessionLoad: false,
+      sessionLoad: true,
       images: false,
-      usage: true,
+      usage: false,
       nativeApprovals: false,
+      mcpTools: false,
     },
     certification: {
       state: 'unavailable',
-      blocker: 'route_undocumented',
+      blocker: 'uncertified_build',
       verifiedVersion: null,
       capabilityTestDate: null,
     },
+    customEndpoint: HARNESS_KEY_RECIPES.aider,
   }),
   // ACP registry roster additions (launch commands from https://agentclientprotocol.com/registry
   // and each vendor's docs, 2026-12-06). All start route_undocumented with conservative capability
@@ -1520,40 +1527,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     sessionConfig: { model: 'model' },
     customEndpoint: HARNESS_KEY_RECIPES.junie,
   }),
-  harnessManifestSchema.parse({
-    manifestVersion: 1,
-    harnessId: 'blackbox',
-    displayName: 'Blackbox CLI',
-    vendorDocsUrl: 'https://docs.blackbox.ai/features/blackbox-cli/acp-integration',
-    productIdentity: 'BLACKBOX AI Official CLI (ACP stdio)',
-    minimumVersion: '0.1.0',
-    executableCandidates: {
-      // TODO(verify): Windows executable name from the PowerShell installer (`blackbox.exe` assumed).
-      win32: ['blackbox.exe', 'blackbox.cmd', 'blackbox'],
-      wsl: ['blackbox'],
-    },
-    acpArgs: ['--experimental-acp'],
-    envAllowlist: [],
-    authOwner: 'officialBinary',
-    capabilities: {
-      observableTurnEnd: false,
-      toolIntents: false,
-      enforceableReadOnly: false,
-      modelSelection: false,
-      systemPrefixControl: false,
-      sessionLoad: false,
-      images: false,
-      usage: false,
-      nativeApprovals: false,
-      // TODO(verify): Blackbox session mcpServers support and its MCP tool timeout.
-    },
-    certification: {
-      state: 'unavailable',
-      blocker: 'route_undocumented',
-      verifiedVersion: null,
-      capabilityTestDate: null,
-    },
-  }),
+  harnessManifestSchema.parse(BLACKBOX_MANIFEST),
   harnessManifestSchema.parse({
     manifestVersion: 1,
     harnessId: 'deepseek-harness',

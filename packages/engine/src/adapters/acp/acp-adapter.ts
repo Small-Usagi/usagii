@@ -32,6 +32,7 @@ import {
   type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import { launchProgram } from '../../bridges/launch';
 import type { AcpMcpServerEntry } from '../../context/mcp-gate';
 import { formatAcpMcpServer } from '../../mcp/config-file';
 import { forwardToWsl } from '../../process/cli-env';
@@ -1159,10 +1160,11 @@ export class AcpAdapter implements AdapterContract {
     Object.assign(env, approvalEnv);
 
     let proc: ChildProcess;
+    const [command, args] = launchProgram(this.options.launch);
     const spec = buildWorktreeSpawnSpec({
       worktreeRoot: this.options.worktreeRoot,
-      command: this.options.launch.binaryPath,
-      args: this.options.launch.args,
+      command,
+      args,
       distro: this.options.distro,
     });
     requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
@@ -1180,8 +1182,8 @@ export class AcpAdapter implements AdapterContract {
     if (this.options.processRunner) {
       const managed = this.options.processRunner.spawnManaged({
         worktreeRoot: this.options.worktreeRoot,
-        command: this.options.launch.binaryPath,
-        args: this.options.launch.args,
+        command,
+        args,
         env,
         distro: this.options.distro,
         label: `acp:${this.options.launch.manifest.harnessId}`,

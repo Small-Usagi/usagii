@@ -3,7 +3,11 @@
  * button installs, signs in or opens the guide.
  */
 import type { JSX } from '@solidjs/web';
-import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessSummary } from '@usagii/shared';
+import {
+  ACP_CERTIFIABLE_HARNESS_IDS,
+  BUILTIN_HARNESS_MANIFESTS,
+  type HarnessSummary,
+} from '@usagii/shared';
 import { createMemo, createSignal, Match, Show, Switch as Switcher, untrack } from 'solid-js';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../lib/HarnessLogo';
@@ -246,6 +250,13 @@ export function BrowseHarnesses(props: {
   );
 }
 
+/** Harnesses that work only on Windows itself. */
+const NEVER_IN_WSL: ReadonlySet<string> = new Set(
+  BUILTIN_HARNESS_MANIFESTS.filter((m) => m.executableCandidates.wsl.length === 0).map(
+    (m) => m.harnessId,
+  ),
+);
+
 /** Harnesses inside one distro. The vendor's own command runs in a terminal there, where the user sees all of it. */
 function WslCards(props: {
   readonly distro: string;
@@ -264,7 +275,7 @@ function WslCards(props: {
       .map((row) => {
         const harness = props.harnesses.find((entry) => entry.harnessId === row.id);
         const there = harness?.wsl?.find((entry) => entry.distro === props.distro);
-        const usable = ACP_CERTIFIABLE_HARNESS_IDS.has(row.id);
+        const usable = ACP_CERTIFIABLE_HARNESS_IDS.has(row.id) && !NEVER_IN_WSL.has(row.id);
         const signedOut = there?.blocker === 'auth_required';
         const works = there?.availability === 'available' || signedOut;
         const commands = getWslHarnessCommands(row.id);

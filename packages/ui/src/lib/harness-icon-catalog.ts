@@ -86,8 +86,8 @@ export interface HarnessCliCommands {
 }
 
 /** Works from every Windows shell, so it has no `$` or double quotes inside. */
-function inPowerShell(script: string): string {
-  return `powershell -NoProfile -Command "${script}"`;
+function inPowerShell(script: string, options = ''): string {
+  return `powershell -NoProfile ${options}-Command "${script}"`;
 }
 
 /** Usagii's terminals keep the PATH Usagii started with, which misses a program installed since. */
@@ -165,11 +165,16 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'goose configure',
   },
   hermes: {
-    connect: 'hermes model',
+    // Its installer ends with Hermes's own setup, where a provider and model are picked.
+    install: inPowerShell(`iex (irm 'https://hermesagent.com/install.ps1')`),
+    connect: inPowerShell(`${NEW_PATH}; hermes model`),
   },
   aider: {
-    install: 'pip install aider-chat',
-    connect: 'aider',
+    // Aider's own two ways: uv when the user has it, else its installer, which brings uv along.
+    install: inPowerShell(
+      `${NEW_PATH}; if (Get-Command uv -ErrorAction SilentlyContinue) { uv tool install --force --python python3.12 --with pip aider-chat@latest } else { irm 'https://aider.chat/install.ps1' | iex }`,
+      '-ExecutionPolicy ByPass ',
+    ),
   },
   'codebuddy-code': {
     install: 'npm install -g @tencent-ai/codebuddy-code',
@@ -223,6 +228,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'junie',
   },
   blackbox: {
+    install: 'npm install -g @blackbox_ai/blackbox-cli',
     connect: 'blackbox configure',
   },
   'deepseek-harness': {
@@ -275,7 +281,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   'kimi-code': 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
   goose:
     'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash',
-  hermes: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
+  hermes: 'curl -fsSL https://hermesagent.com/install.sh | bash',
   'mistral-vibe': 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
   'kiro-cli': 'curl -fsSL https://cli.kiro.dev/install | bash',
   'step-code': 'curl -fsSL https://static-openapi.stepfun.com/stepcode/install.sh | bash',
@@ -293,6 +299,7 @@ export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
   if (key === 'kiro-cli') {
     return { install, connect: 'kiro-cli login', disconnect: 'kiro-cli logout' };
   }
+  if (key === 'hermes') return { install, connect: 'hermes model' };
   if (key === 'step-code') return { install, connect: 'step login', disconnect: 'step logout' };
   return { ...commands, install };
 }

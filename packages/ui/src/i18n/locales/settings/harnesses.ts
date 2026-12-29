@@ -21,6 +21,12 @@ export const harnessesPageText = {
     'harnessesPage.setUp': 'Set up',
     'harnessesPage.setup.row': 'Has its own installer. About {size}.',
     'harnessesPage.setup.rowPlain': 'Has its own installer.',
+    'harnessesPage.setup.install.only': "Runs the vendor's installer in a terminal.",
+    'harnessesPage.setup.key': 'Add a key',
+    'harnessesPage.setup.key.info':
+      '{name} has no account of its own. Add a key in Model providers, then pick its model.',
+    'harnessesPage.setup.install.plain':
+      "Runs the vendor's installer in a terminal, then opens its setup.",
     'harnessesPage.setup.install.beta':
       "Runs the vendor's installer in a terminal, then opens the sign-in. Its Windows version is a beta.",
     'harnessesPage.setup.signIn.orKey':
@@ -166,6 +172,12 @@ export const harnessesPageText = {
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '専用のインストーラーがあります。約 {size}。',
     'harnessesPage.setup.rowPlain': '専用のインストーラーがあります。',
+    'harnessesPage.setup.install.only': 'ターミナルで公式インストーラーを実行します。',
+    'harnessesPage.setup.key': 'キーを追加',
+    'harnessesPage.setup.key.info':
+      '{name} には専用のアカウントがありません。「モデルプロバイダー」でキーを追加し、そのモデルを選んでください。',
+    'harnessesPage.setup.install.plain':
+      'ターミナルで公式インストーラーを実行したあと、初期設定を開きます。',
     'harnessesPage.setup.install.beta':
       'ターミナルで公式インストーラーを実行したあと、サインインを開きます。Windows 版はベータ版です。',
     'harnessesPage.setup.signIn.orKey':
@@ -316,6 +328,11 @@ export const harnessesPageText = {
     'harnessesPage.setUp': '设置',
     'harnessesPage.setup.row': '有自己的安装程序。约 {size}。',
     'harnessesPage.setup.rowPlain': '有自己的安装程序。',
+    'harnessesPage.setup.install.only': '在终端中运行官方安装程序。',
+    'harnessesPage.setup.key': '添加密钥',
+    'harnessesPage.setup.key.info':
+      '{name} 没有自己的账户。请在“模型提供商”中添加密钥，然后选择其模型。',
+    'harnessesPage.setup.install.plain': '在终端中运行官方安装程序，然后打开其设置。',
     'harnessesPage.setup.install.beta':
       '在终端中运行官方安装程序，然后打开登录。其 Windows 版本为测试版。',
     'harnessesPage.setup.signIn.orKey':
@@ -454,6 +471,11 @@ export const harnessesPageText = {
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '有自己的安裝程式。約 {size}。',
     'harnessesPage.setup.rowPlain': '有自己的安裝程式。',
+    'harnessesPage.setup.install.only': '在終端機中執行官方安裝程式。',
+    'harnessesPage.setup.key': '新增金鑰',
+    'harnessesPage.setup.key.info':
+      '{name} 沒有自己的帳號。請在「模型供應商」中新增金鑰，然後選擇其模型。',
+    'harnessesPage.setup.install.plain': '在終端機中執行官方安裝程式，然後開啟其設定。',
     'harnessesPage.setup.install.beta':
       '在終端機中執行官方安裝程式，然後開啟登入。其 Windows 版本為測試版。',
     'harnessesPage.setup.signIn.orKey':

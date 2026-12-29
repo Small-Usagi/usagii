@@ -21,6 +21,7 @@ import { EngineSecretStore } from './app/secrets';
 import { AppSettingsService } from './app/settings';
 import { SettingsTools } from './app/settings-tools';
 import { DiskBlobStore } from './blobs/disk-store';
+import { runAiderBridge } from './bridges/aider';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
@@ -77,14 +78,9 @@ async function main(): Promise<void> {
     console.log(ENGINE_VERSION);
     return;
   }
-  if (args.mcpSpawnBridge) {
-    await runMcpSpawnBridge();
-    return;
-  }
-  if (args.mcpRelay) {
-    await runMcpRelay();
-    return;
-  }
+  if (args.mcpSpawnBridge) return runMcpSpawnBridge();
+  if (args.mcpRelay) return runMcpRelay();
+  if (args.aiderAcp) return runAiderBridge({ command: args.aiderAcp });
 
   const pipeName = args.pipeName ?? readEnvWithLegacy('USAGII_PIPE_NAME');
   if (!pipeName) {

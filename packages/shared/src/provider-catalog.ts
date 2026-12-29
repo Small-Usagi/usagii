@@ -29,6 +29,7 @@ export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'amp',
   'qoder',
   'junie',
+  'blackbox',
 ]);
 
 /** Providers with no known address that says whether a key works; the first message shows it. */
@@ -74,6 +75,7 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'amp',
   'qoder',
   'junie',
+  'blackbox',
 ]);
 
 const keyProvider = <T extends object>(provider: T) => ({

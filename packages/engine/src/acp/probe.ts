@@ -4,6 +4,7 @@ import {
   type HarnessBlockerCode,
   type HarnessManifest,
 } from '@usagii/shared';
+import { acpProgram } from '../bridges/launch';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
 import { harnessEnv } from '../profiles/harness-accounts';
@@ -311,8 +312,7 @@ export async function probeInstalledHarnesses(
     (manifest: HarnessManifest): Handshake =>
     (path, args, timeoutMs) =>
       acpHandshake(
-        path,
-        args,
+        ...acpProgram(manifest.harnessId, path, args),
         { ...manifest.defaultEnv, ...harnessEnv(baseEnv, manifest.harnessId) },
         timeoutMs,
       );

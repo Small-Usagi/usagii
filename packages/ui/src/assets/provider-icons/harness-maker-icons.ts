@@ -1,6 +1,6 @@
 import type { IconManifestEntry } from './entry';
 import { LOBE_DEC_28, mark, sharedMark, site } from './gateway-icons';
-import { ACP_REGISTRY, LOBE_ICONS, PERCH_SITE } from './upstreams';
+import { ACP_REGISTRY, BLACKBOX_SITE, LOBE_ICONS, PERCH_SITE } from './upstreams';
 
 /** Marks of the last providers of `GATEWAY_PROVIDERS`, in its order: four gateways, then `HARNESS_MAKER_PROVIDERS` and `HARNESS_ACCOUNT_PROVIDERS`. */
 export const HARNESS_MAKER_ICONS: readonly IconManifestEntry[] = [
@@ -75,6 +75,7 @@ export const HARNESS_MAKER_ICONS: readonly IconManifestEntry[] = [
   sharedMark('amp', 'Amp', '#f34e3f', LOBE_ICONS, 'Amp', 'amp.svg'),
   sharedMark('qoder', 'Qoder', '#2adb5c', LOBE_ICONS, 'Qoder', 'qoder.svg'),
   sharedMark('junie', 'JetBrains Junie', '#47e054', LOBE_ICONS, 'JetBrains', 'junie.svg'),
+  sharedMark('blackbox', 'Blackbox AI', '#e6e6e6', BLACKBOX_SITE, 'Blackbox AI', 'blackbox.svg'),
   sharedMark('kiro', 'Kiro', '#9046ff', LOBE_ICONS, 'Amazon Web Services', 'kiro.svg'),
   sharedMark('devin', 'Devin', '#21c19a', LOBE_ICONS, 'Cognition', 'devin.svg'),
   sharedMark('augment', 'Augment Code', '#e6e6e6', ACP_REGISTRY, 'Augment Code', 'auggie.svg'),

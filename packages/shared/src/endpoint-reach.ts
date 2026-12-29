@@ -12,6 +12,7 @@ export const HARNESS_ONLY_PROVIDER_IDS: ReadonlySet<string> = new Set([
   'amp',
   'qoder',
   'junie',
+  'blackbox',
 ]);
 
 /** Built-in providers whose documentation offers OpenAI's Responses API next to Chat Completions, at the same address. */

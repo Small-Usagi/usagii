@@ -149,6 +149,11 @@ export const GATEWAY_MODELS: readonly (readonly [string, string, string, number 
   ['workbuddy-cn', 'glm-5.3-flash', 'GLM 5.3 Flash', 1_000_000],
   ['workbuddy-cn', 'kimi-k3-2', 'Kimi K3', 1_000_000],
   ['workbuddy-cn', 'minimax-m3-pay', 'MiniMax M3', 512_000],
+  ['blackbox', 'blackboxai/anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5', null],
+  ['blackbox', 'blackboxai/anthropic/claude-opus-4.5', 'Claude Opus 4.5', null],
+  ['blackbox', 'blackboxai/anthropic/claude-haiku-4.5', 'Claude Haiku 4.5', null],
+  ['blackbox', 'blackboxai/google/gemini-2.5-flash', 'Gemini 2.5 Flash', null],
+  ['blackbox', 'blackboxai/minimax/minimax-m2.1', 'MiniMax M2.1', null],
   // Their harness picks the model; the entry makes them pickable.
   ['factory', 'default', 'Factory Droid default', null],
   ['amp', 'default', 'Amp default', null],
