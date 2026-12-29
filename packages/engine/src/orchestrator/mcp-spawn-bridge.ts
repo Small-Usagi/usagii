@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import net from 'node:net';
 import { resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
@@ -7,11 +6,11 @@ import {
   type AutomationBridgeToolName,
   BROWSER_BRIDGE_TOOL_NAMES,
   type BrowserBridgeToolName,
-  decodeMessage,
-  encodeMessage,
   GENUI_BRIDGE_TOOL_NAMES,
   type Message,
   PROTOCOL_VERSION,
+  RECALL_BRIDGE_TOOL_NAMES,
+  type RecallBridgeToolName,
   SIDECHAT_BRIDGE_TOOL_NAMES,
   SIDECHAT_QUOTE_MAX_BYTES,
 } from '@usagii/shared';
@@ -20,16 +19,12 @@ import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import { buildGenUiMcpTools } from '../genui/semantic-tool-schemas';
 import { ENGINE_VERSION } from '../hello';
 import type { BrowserToolReply } from '../preview/browser-agent-service';
-import {
-  type AutomationBridgeReply,
-  type AutomationBridgeRequest,
-  type AutomationBridgeTransport,
-  buildAutomationMcpTools,
-  isAutomationBridgeTool,
-} from './automation-bridge';
+import { buildAutomationMcpTools, isAutomationBridgeTool } from './automation-bridge';
 import { buildBrowserMcpTools } from './browser-tool-schemas';
+import { requestEnginePipe } from './engine-pipe-request';
+import { buildRecallMcpTools, isRecallBridgeTool } from './recall-tool-schemas';
 import { buildSideChatMcpTools } from './sidechat-tool-schemas';
-
+import { callEngineTextTool, parseTextToolArgs, type TextToolTransport } from './text-tool-bridge';
 declare const USAGII_STANDALONE: boolean;
 
 export const SUBAGENT_BRIDGE_SERVER_NAME = 'usagii-subagents';
@@ -49,6 +44,7 @@ export type BridgeToolName =
   | GenUiBridgeToolName
   | SideChatBridgeToolName
   | AutomationBridgeToolName
+  | RecallBridgeToolName
   | BrowserBridgeToolName;
 /** The GenUI tools the bridge can serve, in catalog order. */
 export const GENUI_BRIDGE_MCP_TOOL_NAMES: readonly GenUiBridgeToolName[] = GENUI_BRIDGE_TOOL_NAMES;
@@ -60,6 +56,7 @@ const CANONICAL_BRIDGE_TOOLS: readonly BridgeToolName[] = [
   ...GENUI_BRIDGE_TOOL_NAMES,
   ...SIDECHAT_BRIDGE_TOOL_NAMES,
   ...AUTOMATION_BRIDGE_TOOL_NAMES,
+  ...RECALL_BRIDGE_TOOL_NAMES,
   ...BROWSER_BRIDGE_TOOL_NAMES,
 ];
 const GENUI_TOOL_SET: ReadonlySet<string> = new Set(GENUI_BRIDGE_TOOL_NAMES);
@@ -288,110 +285,6 @@ export function buildSpawnBridgeMcpEntry(input: {
 }
 
 /**
- * Sends one authenticated frame over a fresh engine pipe connection and resolves with the first
- * reply whose id matches (`accept` maps it; `undefined` keeps waiting), ignoring unsolicited
- * broadcasts (`subagent.update`, `ui_spec_patch`, `queue.updated`, ...). The connection is
- * destroyed on settle; `signal` destroys it early (the engine sees the close and cancels).
- */
-function requestEnginePipe<T>(input: {
-  readonly pipeName: string;
-  readonly message: Message;
-  readonly accept: (msg: Message) => T | undefined;
-  readonly timeoutMs?: number;
-  readonly timeoutMessage?: string;
-  readonly closedMessage: string;
-  readonly signal?: AbortSignal;
-  readonly onAbort?: () => T;
-}): Promise<T> {
-  const wire = `${encodeMessage(input.message)}\n`;
-  return new Promise<T>((resolveReply, rejectReply) => {
-    let settled = false;
-    const socket = net.createConnection(input.pipeName);
-    const timer =
-      input.timeoutMs !== undefined
-        ? setTimeout(() => {
-            finishError(new Error(input.timeoutMessage ?? 'engine pipe request timed out'));
-          }, input.timeoutMs)
-        : undefined;
-
-    const onSignal = (): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (input.onAbort) resolveReply(input.onAbort());
-      else rejectReply(new Error('engine pipe request aborted'));
-    };
-
-    const cleanup = (): void => {
-      if (timer) clearTimeout(timer);
-      input.signal?.removeEventListener('abort', onSignal);
-      socket.removeAllListeners();
-      socket.destroy();
-    };
-
-    const finishOk = (reply: T): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolveReply(reply);
-    };
-
-    const finishError = (err: Error): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      rejectReply(err);
-    };
-
-    if (input.signal?.aborted) {
-      onSignal();
-      return;
-    }
-    input.signal?.addEventListener('abort', onSignal, { once: true });
-
-    socket.on('connect', () => {
-      socket.write(wire);
-    });
-
-    const chunks: Buffer[] = [];
-    socket.on('data', (chunk) => {
-      const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
-      chunks.push(bytes);
-      if (!bytes.includes(0x0a)) return;
-      let merged = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks);
-      chunks.length = 0;
-      let nl = merged.indexOf(0x0a);
-      while (nl !== -1) {
-        const line = merged.subarray(0, nl).toString('utf8').trim();
-        merged = merged.subarray(nl + 1);
-        if (line.length > 0) {
-          let msg: Message | undefined;
-          try {
-            msg = decodeMessage(line);
-          } catch {
-            msg = undefined;
-          }
-          if (msg !== undefined && msg.id === input.message.id) {
-            const mapped = input.accept(msg);
-            if (mapped !== undefined) {
-              finishOk(mapped);
-              return;
-            }
-          }
-        }
-        nl = merged.indexOf(0x0a);
-      }
-      if (merged.length > 0) chunks.push(merged);
-    });
-
-    socket.on('error', (err) => finishError(err));
-    socket.on('close', () => {
-      if (!settled) finishError(new Error(input.closedMessage));
-    });
-  });
-}
-
-/**
  * Sends a single authenticated `subagent.spawn` RPC over the engine's named pipe and waits for
  * its matching `subagent.spawn.result` (or `error`), ignoring any unsolicited push broadcasts
  * emitted while the worker runs.
@@ -537,31 +430,6 @@ export async function callEngineBrowserPipe(input: {
   });
 }
 
-/** Sends one authenticated `automations.bridge.call` over the engine pipe. */
-function callEngineAutomationPipe(input: {
-  readonly pipeName: string;
-  readonly token: string;
-  readonly request: AutomationBridgeRequest;
-}): Promise<AutomationBridgeReply> {
-  const { tool, arguments: args } = input.request;
-  return requestEnginePipe<AutomationBridgeReply>({
-    pipeName: input.pipeName,
-    message: {
-      v: PROTOCOL_VERSION,
-      id: `ab-${randomUUID().slice(0, 24)}`,
-      type: 'automations.bridge.call',
-      payload: { token: input.token, tool, arguments: { ...args } },
-    },
-    timeoutMs: 30_000,
-    timeoutMessage: `${tool} timed out`,
-    closedMessage: 'engine pipe closed before automations.bridge.result',
-    accept: (msg) => {
-      if (msg.type === 'automations.bridge.result') return msg.payload;
-      return msg.type === 'error' ? { ok: false, text: msg.payload.message } : undefined;
-    },
-  });
-}
-
 interface JsonRpcRequest {
   readonly jsonrpc?: unknown;
   readonly id?: string | number | null;
@@ -699,7 +567,8 @@ export interface McpSpawnBridgeHandlerOptions {
   readonly genUiTransport?: GenUiBridgeTransport;
   /** Transport for the side-chat / subagent-pane tools. */
   readonly sideChatTransport?: SideChatBridgeTransport;
-  readonly automationTransport?: AutomationBridgeTransport;
+  /** Transport for the automation tools and the chat lookup. */
+  readonly textToolTransport?: TextToolTransport;
   /** Transport for the browser tools. */
   readonly browserTransport?: BrowserBridgeTransport;
   /** Out-of-band line writer for `notifications/progress` (serialized by `runMcpSpawnBridge`). */
@@ -767,7 +636,8 @@ function idKey(id: unknown): string {
  * GenUI tools (`ask_user_choice`, `request_user_form`, `render_diagram`, schemas shared with
  * `catalog-compiler.ts` through `buildGenUiMcpTools`) via `genUiTransport`, and side-chat / pane
  * tools (`open_side_chat`, `send_side_chat`, `open_subagent_pane`) via
- * `sideChatTransport`, and the browser tools via `browserTransport` (a screenshot is returned as MCP
+ * `sideChatTransport`, the automation tools and `recall_thread_history` via `textToolTransport`,
+ * and the browser tools via `browserTransport` (a screenshot is returned as MCP
  * image content). No other engine tools,
  * resources or prompts; unknown methods/tools are rejected without echoing input. GenUI results
  * are text content holding the answer JSON (`structuredContent` mirrors it); cancelled/refused
@@ -792,6 +662,7 @@ export function createMcpSpawnBridgeHandler(
     ...buildGenUiMcpTools(enabled.filter(isGenUiBridgeTool)),
     ...buildSideChatMcpTools(enabled.filter(isSideChatBridgeTool)),
     ...buildAutomationMcpTools(enabled.filter(isAutomationBridgeTool)),
+    ...buildRecallMcpTools(enabled.filter(isRecallBridgeTool)),
     ...buildBrowserMcpTools(enabled.filter(isBrowserBridgeTool)),
   ];
   const unknownToolMessage =
@@ -972,10 +843,11 @@ export function createMcpSpawnBridgeHandler(
             return toolTextResult(id, true, message);
           }
         }
-        if (isAutomationBridgeTool(name)) {
-          const args = (params?.arguments ?? {}) as Record<string, unknown>;
+        if (isAutomationBridgeTool(name) || isRecallBridgeTool(name)) {
+          const args = parseTextToolArgs(params?.arguments);
+          if (!args) return toolTextResult(id, true, `Invalid arguments for ${name}.`);
           try {
-            const reply = await options?.automationTransport?.({ tool: name, arguments: args });
+            const reply = await options?.textToolTransport?.({ tool: name, arguments: args });
             return toolTextResult(id, !reply?.ok, reply?.text ?? `${name} is unavailable.`);
           } catch (err) {
             return toolTextResult(id, true, err instanceof Error ? err.message : `${name} failed`);
@@ -1094,11 +966,8 @@ export async function runMcpSpawnBridge(options?: {
           return (request) => callEngineSideChatPipe({ pipeName, token, request });
         })()
       : undefined);
-  const automationTransport: AutomationBridgeTransport | undefined = tools.some(
-    isAutomationBridgeTool,
-  )
-    ? (request) => callEngineAutomationPipe({ ...resolvePipeAuth(), request })
-    : undefined;
+  const textToolTransport: TextToolTransport = (request) =>
+    callEngineTextTool({ ...resolvePipeAuth(), request });
   const browserTransport: BrowserBridgeTransport | undefined =
     options?.browserTransport ??
     (tools.some(isBrowserBridgeTool)
@@ -1133,7 +1002,7 @@ export async function runMcpSpawnBridge(options?: {
       tools,
       ...(genUiTransport ? { genUiTransport } : {}),
       ...(sideChatTransport ? { sideChatTransport } : {}),
-      ...(automationTransport ? { automationTransport } : {}),
+      textToolTransport,
       ...(browserTransport ? { browserTransport } : {}),
       notify: writeLine,
       signal: lifetime.signal,

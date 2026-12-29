@@ -189,6 +189,29 @@ describe('context items', () => {
     expect(recallThreadHistory({ db: live.db, threadId, eventId: seq }).hits).toHaveLength(0);
   });
 
+  test('blocking the lookup of a pruned item changes nothing else about it', async () => {
+    const { live, threadId, contextItems, find, exclude } = await chat();
+    // The first message needs a confirmation to be pruned, and none to be blocked after that.
+    const goal = await find({ rootGoal: true });
+    await exclude(goal, { confirmRootGoal: true, applyNow: true });
+    expect(await exclude(goal, { recallPolicy: 'block_recall' })).toMatchObject({
+      outcome: 'excluded',
+      state: 'active',
+    });
+    const store = createContextExclusionStore(live.db, () => 1);
+    const { eventId, partKey } = await find({ kind: 'reply' });
+    const staged = { threadId, eventId, partKey, state: 'staged', tokenSavedEst: 5 } as const;
+    store.putContextExclusion({ ...staged, recallPolicy: 'allow_recall', unpinned: true });
+    await contextItems.exclude({
+      ...{ threadId, eventId, partKey, recallPolicy: 'block_recall' },
+      ...{ forceUnpin: false, confirmRootGoal: false, applyNow: false },
+    });
+    expect(store.listContextExclusions({ threadId })).toMatchObject([
+      { eventId, state: 'staged', recallPolicy: 'block_recall', unpinned: true },
+      { eventId: goal.eventId, recallPolicy: 'block_recall' },
+    ]);
+  });
+
   test('recall shows none of a message whose blocked attachment it cannot find', async () => {
     const { live, threadId, find } = await chat();
     const { eventId, label } = await find({ kind: 'prompt' });

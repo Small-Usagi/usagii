@@ -53,9 +53,8 @@ function demoEngine(): ContextItemsIpc {
   let items = ITEMS;
   let stale = false;
   const put = (eventId: string, exclusion: ContextItem['exclusion']): void => {
-    if ([exclusion, items.find((i) => i.eventId === eventId)?.exclusion].some(isActive)) {
-      stale = true;
-    }
+    const before = items.find((i) => i.eventId === eventId)?.exclusion;
+    if (isActive(before) !== isActive(exclusion)) stale = true;
     items = items.map((i) => (i.eventId === eventId ? { ...i, exclusion } : i));
   };
   const isActive = (exclusion: ContextItem['exclusion'] | undefined): boolean =>
@@ -75,12 +74,12 @@ function demoEngine(): ContextItemsIpc {
   };
   return {
     listItems: () => Promise.resolve(list()),
-    excludeItem: ({ threadId, eventId, partKey, applyNow }) => {
-      const tokens = items.find((i) => i.eventId === eventId)?.tokens ?? 0;
+    excludeItem: ({ threadId, eventId, partKey, applyNow, recallPolicy }) => {
+      const { tokens = 0, exclusion = null } = items.find((i) => i.eventId === eventId) ?? {};
       const net = tokens - STUB - 1.15 * RESEED_TOKENS;
-      const state = net > 0 || applyNow ? 'active' : 'staged';
+      const state = applyNow || net > 0 ? 'active' : (exclusion?.state ?? 'staged');
       const tokensSaved = Math.max(0, tokens - STUB);
-      put(eventId, { id: eventId, state, recallPolicy: 'allow_recall', tokensSaved });
+      put(eventId, { id: eventId, state, recallPolicy, tokensSaved });
       return Promise.resolve({
         threadId,
         eventId,
@@ -133,7 +132,7 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The side pane behind See Every Item in the context card. It lists what the agent is sent, message by message, with the tokens of each item, and takes single items out with [×]. Undo brings one back. The chat itself doesn't change.",
+      "The side pane behind See Every Item in the context card. It lists what the agent is sent, message by message, with the tokens of each item, and takes single items out with [×]. Undo brings one back. Block Lookup keeps the agent from searching the chat for a pruned item. The chat itself doesn't change.",
     guidelines: {
       doUse: [
         'Show the state the engine reports: pruned, staged for a cold start, or still remembered by a running agent.',

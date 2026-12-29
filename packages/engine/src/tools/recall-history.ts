@@ -10,31 +10,30 @@ export const RECALL_THREAD_HISTORY_MAX_TOKENS = 800;
 
 /**
  * Frozen tool schema for `recall_thread_history`.
- * Omitted from fresh threads (0 schema tokens) and dynamically registered only after
- * `BackgroundCompactor` executes its first cut or `HandoffCompiler` performs a cross-harness switch.
+ * Left out of fresh threads (0 schema tokens); `ThreadRecall` says from when a chat's agent gets it.
  */
-export const RECALL_THREAD_HISTORY_TOOL_SCHEMA: SemanticUiTool = Object.freeze({
+export const RECALL_THREAD_HISTORY_TOOL_SCHEMA = Object.freeze({
   type: 'function' as const,
   function: Object.freeze({
     name: RECALL_THREAD_HISTORY_TOOL_NAME,
     description:
-      'Recall pruned or earlier thread history from SQLite by full-text query or exact eventId (<=800 tokens).',
+      'Looks up earlier parts of this chat that are no longer in your context, by words or by the event_id a stub names (<=800 tokens).',
     parameters: Object.freeze({
       type: 'object' as const,
       properties: Object.freeze({
         query: Object.freeze({
           type: 'string',
-          description: 'Full-text search query over earlier thread events.',
+          description: 'Words to look for.',
         }),
         eventId: Object.freeze({
           type: 'integer',
-          description: 'Exact SQLite event sequence ID referenced by a pruned pointer stub.',
+          description: 'The event_id from a stub.',
         }),
       }),
       additionalProperties: false,
     }),
   }),
-});
+}) satisfies SemanticUiTool;
 
 export interface RecallThreadHistoryInput {
   readonly db: Database;
