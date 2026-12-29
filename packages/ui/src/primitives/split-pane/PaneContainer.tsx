@@ -1,10 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { appHotkeys } from '../../registries/appHotkeys';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
-import { useOwnerDocument } from '../detached-window';
-import { createHotkey } from '../hotkeys';
 import { type MotionHandle, motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
@@ -114,7 +111,7 @@ export interface PaneContainerProps {
  * - `primary`: `hideTabBarWhenSingle: true` hides the 36px `<PaneTabBar />` when only 1 `'chat'` tab is open and reveals it when a 2nd or non-chat tab opens; `collapseWhenEmpty: false` keeps the primary column mounted even if emptied.
  * - `bottom`: dedicated bottom utility tray (`canDetach: false`, `collapseWhenEmpty: true`), renders active view's `headerActions` in `<PaneTabBar />` trailing slot and optional `floatingAccessory` above the top-right edge.
  * - `auxiliary`: strictly 1D horizontal column (the host caps it at `MAX_RIGHT_PANES = 2`), animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
- * - `detached`: `canDetach: false`, `collapseWhenEmpty: true`, its tab strip moves the window, a tab's menu can send it back, and it supports `Ctrl+W` active tab dismissal.
+ * - `detached`: `canDetach: false`, `collapseWhenEmpty: true`, its tab strip moves the window, and a tab's menu can send it back; its shortcuts belong to `DetachedPanes`.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
  * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting; the `hidden` prop parks the whole pane (failed/closed split host) the same way so native WebView2 views never clip or stay visible.
  * - `folded` shrinks an auxiliary column to zero width and then parks it (`display: none`, `inert`, views `hidden`); unfolding grows the same mounted column back.
@@ -124,7 +121,6 @@ export interface PaneContainerProps {
 export function PaneContainer(props: PaneContainerProps): JSX.Element {
   const deferred = createDeferredAfterLayoutMotion();
   const views = usePaneViewKeeper();
-  const ownerDoc = useOwnerDocument();
 
   const policy = createMemo<PaneSlotPolicy>(() => props.policy ?? AUXILIARY_PANE_POLICY);
 
@@ -174,16 +170,6 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         });
       });
     },
-  );
-
-  // Detached windows support Mod+W to close the active tab via the canonical appHotkeys manifest.
-  createHotkey(
-    appHotkeys['detached.closeTab'],
-    () => {
-      const tabId = activeTab()?.id;
-      if (tabId) props.onCloseTab(props.pane.id, tabId);
-    },
-    () => ({ enabled: policy().role === 'detached' && Boolean(activeTab()?.id), target: ownerDoc }),
   );
 
   const tabItems = createMemo<readonly PaneTabItem[]>(() =>
@@ -281,10 +267,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     const overlay = Boolean(props.overlay);
     const fused = Boolean(props.fused);
     const classes = ['min-w-0 min-h-0 flex flex-col overflow-hidden'];
-    if (role === 'primary' || role === 'detached') {
-      classes.push('flex-1');
-      if (props.paneClass) classes.push(props.paneClass);
-    } else if (role === 'bottom') {
+    if (role === 'primary' || role === 'detached' || role === 'bottom') {
       classes.push('flex-1');
       if (props.paneClass) classes.push(props.paneClass);
     } else if (fused) {
@@ -494,6 +477,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                       tab: () => props.pane.tabs.find((item) => item.id === aliveId),
                       hidden: isHidden,
                       onClose: () => props.onCloseTab(props.pane.id, aliveId),
+                      onLeave: () => setAliveTabIds((ids) => ids.filter((id) => id !== aliveId)),
                     });
                     return (
                       <div

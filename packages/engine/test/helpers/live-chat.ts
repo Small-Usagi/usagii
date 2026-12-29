@@ -28,6 +28,7 @@ export interface AgentTurn {
   readonly context: TurnPolicy['context'];
   readonly resumeSessionId: string | undefined;
   readonly sessionId: string;
+  readonly mcpServers: TurnPolicy['mcpServers'];
 }
 
 type AgentScript = (turn: TurnInput) => AdapterEvent[] | Promise<AdapterEvent[]>;
@@ -101,6 +102,7 @@ export async function liveChat(
             context: policy.context,
             resumeSessionId: input.resumeSessionId,
             sessionId,
+            mcpServers: policy.mcpServers,
           });
           yield* await state.script(turn);
           yield { kind: 'text', text: `reply to ${turn.prompt}`, tokenIndex: 0 };

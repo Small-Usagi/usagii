@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
+import { safeRealpath } from '../git/contained-path';
 import { type GitContext, gitArgv, joinGitPath, normalizeGitPath } from '../git/git-context';
 import type { GitExecFn, GitExecResult } from '../git/service';
+import type { GitRoute } from '../git/which-git';
 import { buildDistroArgv } from '../wsl/cli';
 import { toWslUnc } from '../wsl/paths';
 
@@ -39,6 +41,8 @@ export interface HardenedGitRunOptions {
   readonly stdin?: string;
   /** Extra variables of this one call. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Keep the first this many bytes of output (`truncated`) where more would fail the command. */
+  readonly truncateAtBytes?: number;
 }
 
 /** Thrown when a snapshot command fails; carries the Git subcommand only, never output. */
@@ -98,6 +102,29 @@ export const NO_HOOKS_CONFIG: readonly (readonly [string, string])[] = [
   ['core.hooksPath', '/dev/null'],
 ];
 
+/**
+ * The checkout `route` points into; `null` when Git finds none. The user's own config decides
+ * whether the folder is trusted, and the repository's hooks and monitor are not started.
+ */
+export async function resolveGitContext(
+  execGit: GitExecFn,
+  route: GitRoute,
+): Promise<GitContext | null> {
+  const env = { ...configEnv(NO_HOOKS_CONFIG), GIT_OPTIONAL_LOCKS: '0' };
+  const res = await execGit(
+    gitArgv(route, ['rev-parse', '--show-toplevel', '--absolute-git-dir'], env),
+    { timeoutMs: SNAPSHOT_GIT_TIMEOUT_MS, ...(route.env === 'windows' ? { env } : {}) },
+  ).catch(() => null);
+  if (res?.exitCode !== 0) return null;
+  const [gitTop, gitDir] = res.stdout.split(/\r?\n/).map((l) => l.trim());
+  if (!gitTop || !gitDir) return null;
+  const bin = route.command[0] ?? 'git';
+  const topRoute: GitRoute = { ...route, command: [bin, '-C', gitTop] };
+  const fsTop =
+    route.env === 'wsl' ? toWslUnc(route.distro, gitTop) : safeRealpath(normalize(gitTop));
+  return { route, topRoute, gitTop, fsTop, gitDir };
+}
+
 async function allocateTempDir(
   execGit: GitExecFn,
   ctx: GitContext,
@@ -154,7 +181,7 @@ async function allocateTempDir(
  *   filtered environment, time and output limits). In WSL the index lives in the distro's `/tmp`
  *   and no Windows path is passed.
  * - The temporary directory (mode `0700`) is removed when `fn` settles.
- * @consumers `CheckpointManager` (capture, restore, refs),
+ * @consumers `CheckpointManager` (capture, restore, refs), `withSwitchGit`,
  *   `packages/engine/test/snapshot-security.integration.test.ts`
  */
 export async function withHardenedGit<T>(
@@ -239,7 +266,8 @@ export async function withHardenedGit<T>(
       const env = { ...baseEnv, ...options.env };
       return execGit(gitArgv(ctx.topRoute, args, env), {
         timeoutMs: SNAPSHOT_GIT_TIMEOUT_MS,
-        maxOutputBytes: SNAPSHOT_MAX_OUTPUT_BYTES,
+        maxOutputBytes: options.truncateAtBytes ?? SNAPSHOT_MAX_OUTPUT_BYTES,
+        ...(options.truncateAtBytes !== undefined ? { truncateOverflow: true } : {}),
         ...(ctx.route.env === 'windows' ? { env } : {}),
         ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       });

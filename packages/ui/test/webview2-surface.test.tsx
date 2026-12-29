@@ -2,8 +2,10 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
+import { trackSeparateWindow } from '../src/lib/own-window';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import {
+  getSurfaceIntersection,
   registerOverlayBounds,
   resetOverlayBoundsRegistry,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
@@ -144,11 +146,33 @@ describe('WebView2Surface (SwapStateMachine + ActiveWebViewRects)', () => {
       // Focusing the window again would blur it for a moment and close the menu that is opening.
       expect(await parkWithFocus(true)).toBe(false);
       expect(await parkWithFocus(false)).toBe(true);
+      // Nor when the user is in a separate window: that would pull them out of it.
+      const separate = { closed: false, document: { hasFocus: () => true } } as unknown as Window;
+      const untrack = trackSeparateWindow(separate);
+      expect(await parkWithFocus(false)).toBe(false);
+      untrack();
     } finally {
       Reflect.deleteProperty(document, 'hasFocus');
       if (prevTauri === undefined) Reflect.deleteProperty(win, '__TAURI_INTERNALS__');
       else win.__TAURI_INTERNALS__ = prevTauri;
     }
+  });
+
+  test('ignores a menu in a separate window that sits at the same coordinates', () => {
+    const rect = (left: number, top: number, right: number, bottom: number): DOMRect =>
+      ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect;
+    const menuIn = (doc: Document): HTMLElement => {
+      const menu = doc.createElement('div');
+      doc.body.append(menu);
+      menu.getBoundingClientRect = () => rect(10, 10, 110, 110);
+      return menu;
+    };
+    const page = rect(0, 0, 400, 300);
+    const other = document.implementation.createHTMLDocument('separate window');
+    registerOverlayBounds({ kind: 'popover', element: menuIn(other) });
+    expect(getSurfaceIntersection(page).active).toBe(false);
+    registerOverlayBounds({ kind: 'popover', element: menuIn(document) });
+    expect(getSurfaceIntersection(page).intersectingIds.size).toBe(1);
   });
 
   test('parks on full-screen modal registration and cleans up on modal close', async () => {

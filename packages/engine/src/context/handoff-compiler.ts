@@ -25,6 +25,7 @@ import {
 } from '../acp/handoff';
 import type { ContextMessage } from '../adapters/contract';
 import type { LocalCache } from '../cache/local-cache';
+import { captureSwitchBase, diffSinceSwitch, type SwitchGitInput } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import {
   assembleStaticSystemPrefix,
@@ -32,7 +33,6 @@ import {
   type GenUiCatalogBundle,
 } from '../genui/catalog-compiler';
 import { defaultGitExec, type GitExecFn } from '../git/service';
-import { gitArgvFor } from '../git/which-git';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
@@ -276,87 +276,40 @@ function isPreflightInput(input: CompileSwitchInput): boolean {
 }
 
 /**
- * Records the base a round-trip delta is diffed against. `git stash create` writes a commit of
- * the current index + working tree (tracked files) without touching the stash list, index or
- * files, so uncommitted edits made *before* the switch are part of the base and edits made
- * *after* it show up in the delta. A clean tree prints nothing, so fall back to `HEAD`.
+ * Changes since the switch base (committed + uncommitted tracked edits), plus the names of
+ * untracked files. Returns `null` when git cannot produce it, so the caller falls back to a full
+ * snapshot instead of an empty delta.
  */
-async function resolveSwitchBaseSha(input: {
-  readonly worktreeRoot?: string;
-  readonly distro?: string;
-  readonly gitExec: GitExecFn;
-}): Promise<string | null> {
-  if (!input.worktreeRoot) return null;
-  const firstLineSha = (stdout: string): string | null =>
-    normalizeSha(stdout.trim().split('\n')[0]);
-  try {
-    const git = gitArgvFor(input.worktreeRoot, input.distro);
-    const stash = await input.gitExec([...git, 'stash', 'create'], { timeoutMs: 2_000 });
-    const stashSha = stash.exitCode === 0 ? firstLineSha(stash.stdout) : null;
-    if (stashSha) return stashSha;
-    const head = await input.gitExec([...git, 'rev-parse', 'HEAD'], { timeoutMs: 2_000 });
-    return head.exitCode === 0 ? firstLineSha(head.stdout) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Changes since the switch base: `git diff <base> --` compares the base with the *working tree*
- * (committed + uncommitted tracked edits), plus the names of untracked files. Returns `null` when
- * git cannot produce it, so the caller falls back to a full snapshot instead of an empty delta.
- */
-async function runDeltaGitDiff(input: {
-  readonly worktreeRoot?: string;
-  readonly distro?: string;
-  readonly preSwitchSha: string;
-  readonly gitExec: GitExecFn;
-}): Promise<string | null> {
+async function renderSwitchDelta(
+  input: SwitchGitInput & { readonly preSwitchSha: string },
+): Promise<string | null> {
   const base = normalizeSha(input.preSwitchSha);
-  if (!input.worktreeRoot || !base) return null;
-  try {
-    const git = gitArgvFor(input.worktreeRoot, input.distro);
-    const res = await input.gitExec(
-      [...git, 'diff', '-U3', '--no-color', '--no-ext-diff', '--no-textconv', base, '--'],
-      { timeoutMs: 2_500, maxOutputBytes: WARM_DELTA_DIFF_MAX_BYTES, truncateOverflow: true },
+  if (!base) return null;
+  const delta = await diffSinceSwitch({ ...input, base, maxBytes: WARM_DELTA_DIFF_MAX_BYTES });
+  if (!delta) return null;
+  const parts: string[] = [];
+  const diff = delta.text.trim();
+  if (diff) parts.push(diff);
+  if (delta.truncated) {
+    parts.push(
+      `[diff truncated at ${WARM_DELTA_DIFF_MAX_BYTES / 1024} KB; run \`git diff ${base}\` for the rest]`,
     );
-    if (res.exitCode !== 0) return null;
-    const parts: string[] = [];
-    const diff = res.stdout.trim();
-    if (diff) parts.push(diff);
-    if (res.truncated) {
-      parts.push(
-        `[diff truncated at ${WARM_DELTA_DIFF_MAX_BYTES / 1024} KB; run \`git diff ${base}\` for the rest]`,
-      );
-    }
-    const untracked = await input
-      .gitExec([...git, 'ls-files', '--others', '--exclude-standard', '-z'], {
-        timeoutMs: 2_000,
-        maxOutputBytes: 64 * 1024,
-        truncateOverflow: true,
-      })
-      .catch(() => null);
-    if (untracked && untracked.exitCode === 0) {
-      const names = untracked.stdout.split('\0').filter((name) => name.length > 0);
-      if (names.length > 0) {
-        const shown = names.slice(0, WARM_DELTA_MAX_UNTRACKED);
-        const more = names.length - shown.length;
-        parts.push(
-          `Untracked files (may predate the switch):\n${shown.map((n) => `- ${n}`).join('\n')}${more > 0 ? `\n- ... and ${more} more` : ''}`,
-        );
-      }
-    }
-    return redactSensitiveText(parts.join('\n\n'));
-  } catch {
-    return null;
   }
+  if (delta.untracked.length > 0) {
+    const shown = delta.untracked.slice(0, WARM_DELTA_MAX_UNTRACKED);
+    const more = delta.untracked.length - shown.length;
+    parts.push(
+      `Untracked files (may predate the switch):\n${shown.map((n) => `- ${n}`).join('\n')}${more > 0 ? `\n- ... and ${more} more` : ''}`,
+    );
+  }
+  return redactSensitiveText(parts.join('\n\n'));
 }
 
 /** @primitive HandoffCompiler
  * @invariants
  * - Same-provider switches preserve the frozen static system prefix (`AGENTS.md` -> active `SKILL.md` -> frozen GenUI macro catalog) byte-for-byte with zero replay overhead.
- * - Cross-harness switches (`A -> B`) compile `<2k`-token zero-LLM `SemanticSnapshot` packets (with `Do Not Retry` negative constraints), strip unpinned MCP schemas (keeping only pinned servers; see `gateMcpServersForTurn`), and record `A` warm in `HarnessPool` with a switch base from `git stash create` (falls back to `HEAD`), so `A`'s own uncommitted edits are part of the base.
- * - Round-trip switches (`A -> B -> A`) targeting a still-warm session in `HarnessPool` (`maxWarm = 2`) inject only `git diff <base> --` (working tree vs base, truncated at 48 KB with a visible marker, plus untracked file names) + `B`'s `<=300`-token summary so `A`'s server-side prompt cache stays intact. If git cannot produce the delta, the switch falls back to the lean snapshot replay instead of an empty delta.
+ * - Cross-harness switches (`A -> B`) compile `<2k`-token zero-LLM `SemanticSnapshot` packets (with `Do Not Retry` negative constraints), strip unpinned MCP schemas (keeping only pinned servers; see `gateMcpServersForTurn`), and record `A` warm in `HarnessPool` with a switch base from `captureSwitchBase` (`HEAD` when nothing is uncommitted), so `A`'s own uncommitted edits are part of the base.
+ * - Round-trip switches (`A -> B -> A`) targeting a still-warm session in `HarnessPool` (`maxWarm = 2`) inject only `diffSinceSwitch` (tracked files vs base, truncated at 48 KB with a visible marker, plus untracked file names) + `B`'s `<=300`-token summary so `A`'s server-side prompt cache stays intact. If git cannot produce the delta, the switch falls back to the lean snapshot replay instead of an empty delta.
  * - Switch bases are validated git object names (7-64 hex chars, so SHA-256 repos work) before they are stored.
  * - Compiles on the same thread are serialised, so two concurrent switches cannot both claim one warm session; `preflight` is read-only and never touches pool LRU order or records switches.
  * - `compileThreadSlice` (`#thread` teleport) masks the title and every visible message with `maskSecretsWithPlaceholders` and then `redactSensitiveText` before truncating, so quoted passphrases, cookie lists and key blocks never reach the destination thread.
@@ -796,7 +749,7 @@ export class HandoffCompiler {
         ? input.deltaDiffText !== undefined
           ? redactSensitiveText(input.deltaDiffText).trim()
           : warmTarget.preSwitchSha
-            ? await runDeltaGitDiff({
+            ? await renderSwitchDelta({
                 worktreeRoot: input.worktreeRoot,
                 distro: input.distro,
                 preSwitchSha: warmTarget.preSwitchSha,
@@ -861,7 +814,7 @@ export class HandoffCompiler {
         const currentSha =
           input.preSwitchSha !== undefined
             ? normalizeSha(input.preSwitchSha)
-            : await resolveSwitchBaseSha({
+            : await captureSwitchBase({
                 worktreeRoot: input.worktreeRoot,
                 distro: input.distro,
                 gitExec,
@@ -1051,7 +1004,7 @@ export class HandoffCompiler {
       recordedPreSwitchSha =
         input.preSwitchSha !== undefined
           ? normalizeSha(input.preSwitchSha)
-          : await resolveSwitchBaseSha({
+          : await captureSwitchBase({
               worktreeRoot: input.worktreeRoot,
               distro: input.distro,
               gitExec,

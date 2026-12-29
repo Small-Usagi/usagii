@@ -5,10 +5,12 @@ import { formatXRayTokens } from '../../components/chat/composer/ContextXRay';
 import { Badge, Button, IconButton } from '../../primitives';
 import {
   Brain,
+  EyeOff,
   FileText,
   Image,
   ListCollapse,
   MessageSquare,
+  Search,
   Sparkles,
   Terminal,
   X,
@@ -42,7 +44,8 @@ export interface ContextItemRowProps {
  * @feature ContextItemRow
  * @invariants One item of the context: what it is, its tokens and `[×]`, or Undo once pruned. A
  * pinned item and the chat's first message ask first, in the row. An item a compaction replaced has
- * no control. The control shows on hover and focus with a mouse, and always on touch.
+ * no control. The control shows on hover and focus with a mouse, and always on touch. A pruned item
+ * says when the agent may not look it up, and lets the user block or allow that.
  * @consumers `ContextInspectorPane`
  */
 export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
@@ -55,6 +58,34 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
     if (props.item.pinned || props.item.rootGoal) props.onAsk(true);
     else props.onPrune();
   };
+  const blocked = () => props.item.exclusion?.recallPolicy === 'block_recall';
+  const Lookup = (): JSX.Element => (
+    <>
+      <Show when={blocked()}>
+        <Badge tone="neutral" showIcon={false}>
+          {t('context.inspector.lookupBlocked')}
+        </Badge>
+      </Show>
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={props.disabled}
+        dataTooltip={t(
+          blocked() ? 'context.inspector.allowTooltip' : 'context.inspector.blockTooltip',
+        )}
+        leadingIcon={
+          <Dynamic
+            component={blocked() ? Search : EyeOff}
+            class="stroke-icon w-4 h-4"
+            aria-hidden="true"
+          />
+        }
+        onClick={() => props.onPrune({ recallPolicy: blocked() ? 'allow_recall' : 'block_recall' })}
+      >
+        {t(blocked() ? 'context.inspector.allowLookup' : 'context.inspector.blockLookup')}
+      </Button>
+    </>
+  );
   return (
     <li
       class="ura-prune-item"
@@ -93,6 +124,9 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
       <Show when={props.item.compacted}>
         <div class="ura-prune-sub">
           <span class="ura-prune-note">{t('context.inspector.compacted')}</span>
+          <Show when={!props.withMessage && props.item.exclusion}>
+            <Lookup />
+          </Show>
         </div>
       </Show>
       <Show when={!props.withMessage && state() === 'active'}>
@@ -102,6 +136,7 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
               tokens: formatXRayTokens(props.item.exclusion?.tokensSaved ?? 0),
             })}
           </Badge>
+          <Lookup />
         </div>
       </Show>
       <Show when={!props.withMessage && state() === 'staged'}>
@@ -119,6 +154,7 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
           >
             {t('context.inspector.pruneNow')}
           </Button>
+          <Lookup />
         </div>
       </Show>
       <Show when={props.asking && !state()}>

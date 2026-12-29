@@ -6,20 +6,6 @@ import {
 
 const NAMES: ReadonlySet<string> = new Set(AUTOMATION_BRIDGE_TOOL_NAMES);
 
-export interface AutomationBridgeRequest {
-  readonly tool: AutomationBridgeToolName;
-  readonly arguments: Readonly<Record<string, unknown>>;
-}
-
-export interface AutomationBridgeReply {
-  readonly ok: boolean;
-  readonly text: string;
-}
-
-export type AutomationBridgeTransport = (
-  request: AutomationBridgeRequest,
-) => Promise<AutomationBridgeReply>;
-
 export function isAutomationBridgeTool(name: unknown): name is AutomationBridgeToolName {
   return typeof name === 'string' && NAMES.has(name);
 }

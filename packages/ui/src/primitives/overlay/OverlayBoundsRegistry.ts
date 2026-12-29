@@ -116,7 +116,7 @@ function readAnimatingState(el: HTMLElement): boolean {
 }
 
 function rectFromElement(el: HTMLElement): OverlayCutoutRect | null {
-  if (!el.isConnected) return null;
+  if (!el.isConnected || el.ownerDocument !== document) return null;
   const radius = readBorderRadiusPx(el);
   const bloomSource = isMotionBloomElement(el) ? el : null;
   const transformOrigin = bloomSource
@@ -255,6 +255,7 @@ function syncIntersectingAttributes(): void {
  * - Reports post-Floating-UI resting bounds alongside computed `borderRadius`, `transformOrigin`, and active `animating` state so `<WebView2Surface />` can apply `1px`-inward-inset rounded cutouts (`overflow: hidden`) and synchronized `--ura-ease-spring-soft` scale/opacity transitions without corner bleed.
  * - Overlays opting into JS origin bloom (`data-motion-bloom="true"`) report their actual inline/computed `transformOrigin` before the placement fallback and expose `bloomSource`, so `<WebView2Surface />` mirrors the bloom's rendered frame via `sampleOverlayBloomFrame` instead of running its own timeline; bounds stay the resting rect for native registration.
  * - Maintains `data-webview-intersecting="true"` (`box-shadow: none`, `var(--ura-border-subtle)`) and `data-webview-pending="true"` during initial Frame 0 handoff so intersecting popovers open already blurred at `24px` from frame 1.
+ * - Native views live in the main window, so an overlay in a separate window never covers one, whatever its coordinates.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `<WebView2Surface />`, `<ModalHost />`, `<ModalShell />`, `<GlassPopover />`, `<GlassMenu />`, `<Select />`, `<Menu />`
  */
@@ -530,13 +531,8 @@ export function getSurfaceIntersection(
 
   for (const entry of overlays.values()) {
     if (entry.kind === 'modal') {
-      if (entry.element) {
-        const box = rectFromElement(entry.element);
-        if (!box || !hasValidRect || (surfaceRect && rectsIntersect(box, surfaceRect, marginPx))) {
-          hasModal = true;
-          intersectingIds.add(entry.id);
-        }
-      } else {
+      const box = entry.element && rectFromElement(entry.element);
+      if (!box || !hasValidRect || (surfaceRect && rectsIntersect(box, surfaceRect, marginPx))) {
         hasModal = true;
         intersectingIds.add(entry.id);
       }

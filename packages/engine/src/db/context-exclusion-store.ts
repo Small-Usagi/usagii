@@ -40,7 +40,7 @@ interface ExclusionKey {
 export interface ContextExclusionStore {
   /** The thread's live exclusions, oldest first. */
   listContextExclusions(input: { readonly threadId: string }): ContextExclusion[];
-  /** Prunes an item, or changes how it is pruned when it already is. */
+  /** Prunes an item, or changes how it is pruned when it already is; an unpinned item stays so. */
   putContextExclusion(
     input: ExclusionKey & {
       readonly state: ContextExclusionState;
@@ -97,7 +97,8 @@ export function createContextExclusionStore(
   unpinned, token_saved_est, reason, created_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
 ON CONFLICT(thread_id, event_id, part_key) WHERE restored_at IS NULL DO UPDATE SET
-  state = excluded.state, recall_policy = excluded.recall_policy, unpinned = excluded.unpinned,
+  state = excluded.state, recall_policy = excluded.recall_policy,
+  unpinned = max(unpinned, excluded.unpinned),
   token_saved_est = excluded.token_saved_est, reason = excluded.reason
 RETURNING *`,
         )

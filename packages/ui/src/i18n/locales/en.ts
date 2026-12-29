@@ -1753,6 +1753,11 @@ export const EN_CATALOG = {
   'context.inspector.staged': 'Staged — avoids {tokens}-tok cache bust',
   'context.inspector.stagedOnly': 'Staged for the next cold start',
   'context.inspector.pruneNow': 'Prune Now Anyway',
+  'context.inspector.blockLookup': 'Block Lookup',
+  'context.inspector.blockTooltip': 'The agent can still search for this item',
+  'context.inspector.allowLookup': 'Allow Lookup',
+  'context.inspector.allowTooltip': 'Let the agent find this item again',
+  'context.inspector.lookupBlocked': 'Lookup blocked',
   'context.inspector.compacted': 'In the summary',
   'context.inspector.goal': 'This message says what the chat is for.',
   'context.inspector.goalPrune': 'Prune It Anyway',
@@ -2035,6 +2040,10 @@ export const EN_CATALOG = {
   'hotkeys.action.browserForward': 'Forward',
   'hotkeys.action.browserStopOrCloseFind': 'Stop or close find',
   'hotkeys.action.detachedCloseTab': 'Close detached tab',
+  'hotkeys.action.detachedNewTab': 'New detached tab',
+  'hotkeys.action.detachedReopenTab': 'Reopen detached tab',
+  'hotkeys.action.detachedNextTab': 'Next detached tab',
+  'hotkeys.action.detachedPrevTab': 'Previous detached tab',
   'shell.settings.general': 'General',
   'settings.description.general': 'Startup, language, and how the chat reads and responds.',
   'settings.sectionTabs': '{page} sections',
@@ -2132,4 +2141,9 @@ export const EN_CATALOG = {
   'hotkeys.description.browserStopOrCloseFind':
     'Stop a loading page. Otherwise, close the find bar.',
   'hotkeys.description.detachedCloseTab': 'Closes the tab in a window you pulled out.',
+  'hotkeys.description.detachedNewTab': 'Opens a new tab in a window you pulled out.',
+  'hotkeys.description.detachedReopenTab':
+    'Opens the kind of tab you closed last in that window again.',
+  'hotkeys.description.detachedNextTab': 'Switches to the tab on the right in that window.',
+  'hotkeys.description.detachedPrevTab': 'Switches to the tab on the left in that window.',
 } as const satisfies Record<string, string>;

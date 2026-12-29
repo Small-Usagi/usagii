@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { ownerWindowOf } from '../../lib/own-window';
+import { ownerWindowOf, windowMoves } from '../../lib/own-window';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
@@ -146,7 +146,9 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
     },
   );
 
-  createEffect(isOpen, (openNow) => {
+  // `windowMoves`: an anchor that changed windows needs its listeners there.
+  const dismissal = () => [isOpen(), windowMoves()] as const;
+  createEffect(dismissal, ([openNow]) => {
     if (!openNow) return undefined;
     const view = ownerWindowOf(props.anchorEl?.() ?? panelEl());
     const doc = view.document;

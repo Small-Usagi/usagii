@@ -57,7 +57,7 @@ function open(start: readonly ContextItem[]) {
       calls.push(['exclude', input]);
       if (answer.outcome === 'excluded') {
         const state = input.applyNow ? 'active' : (answer.state ?? 'active');
-        set(input.eventId, excluded(state));
+        set(input.eventId, { ...excluded(state), recallPolicy: input.recallPolicy });
         if (state === 'active') appliedMode = 'pending_reseed';
       }
       return { ...input, ...answer } as PayloadOf<'context.exclusion.result'>;
@@ -133,6 +133,26 @@ describe('ContextInspectorPane', () => {
     fireEvent.click(within(row('Big log')).getByRole('button', { name: 'Undo' }));
     await waitFor(() => view.getByRole('button', { name: 'Prune Big log' }));
     expect(calls.map(([name]) => name)).toEqual(['exclude', 'reseed', 'restore']);
+  });
+
+  test('blocks and allows looking up a pruned item, and pruning it now keeps the choice', async () => {
+    const { view, row, calls, answer } = open([item('Old file')]);
+    await waitFor(() => row('Old file'));
+    expect(view.queryByRole('button', { name: 'Block Lookup' })).toBeNull();
+    answer({ state: 'staged' });
+    fireEvent.click(view.getByRole('button', { name: 'Prune Old file' }));
+    fireEvent.click(await view.findByRole('button', { name: 'Block Lookup' }));
+    await waitFor(() => within(row('Old file')).getByText('Lookup blocked'));
+    fireEvent.click(view.getByRole('button', { name: 'Prune Now Anyway' }));
+    await waitFor(() => within(row('Old file')).getByText('Saves ~980 tok'));
+    fireEvent.click(view.getByRole('button', { name: 'Allow Lookup' }));
+    await waitFor(() => expect(view.queryByText('Lookup blocked')).toBeNull());
+    expect(calls.map(([, input]) => (input as { recallPolicy: string }).recallPolicy)).toEqual([
+      'allow_recall',
+      'block_recall',
+      'block_recall',
+      'allow_recall',
+    ]);
   });
 
   test('a staged item says what it avoids and can be pruned at once', async () => {

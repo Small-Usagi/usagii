@@ -102,16 +102,15 @@ const RELAY_SCRIPT = `(() => {
   }, true);
 })();`;
 
-/** Manifest ids whose scope is the composer: a key typed in the preview page never reaches them. */
-const COMPOSER_SCOPED_IDS: ReadonlySet<string> = new Set(
+/**
+ * Manifest ids of the composer and of separate windows: a key typed in the preview page never belongs to them, even
+ * when the browser shortcut with the same default keys was rebound or removed.
+ */
+const NOT_RELAYED_IDS: ReadonlySet<string> = new Set(
   Object.entries(appHotkeys)
-    .filter(([, entry]) => entry.scope === HOTKEY_SCOPES.composer)
+    .filter(([, { scope }]) => scope === HOTKEY_SCOPES.composer || scope === HOTKEY_SCOPES.detached)
     .map(([id]) => id),
 );
-
-function isComposerScoped(id: string): boolean {
-  return COMPOSER_SCOPED_IDS.has(id);
-}
 
 /**
  * Dispatcher for app chords relayed from the native preview page. Keys typed in the shell DOM are
@@ -307,8 +306,7 @@ export function createBrowserShortcuts(options: {
         metaKey: Boolean(key.metaKey),
       });
       for (const [entryId, entry] of Object.entries(store.appHotkeys)) {
-        // A key typed in the preview page never belongs to the composer (Mod+T is the browser's).
-        if (isComposerScoped(entryId)) continue;
+        if (NOT_RELAYED_IDS.has(entryId)) continue;
         if (entry && matchesAppHotkey(synthetic, entry)) {
           return triggerAppHotkey(entryId, synthetic);
         }

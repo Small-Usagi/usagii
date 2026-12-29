@@ -6,8 +6,8 @@ import type { PreviewTabSnapshot } from '@usagii/shared';
 import { AppShellHotkeys } from '../src/components/shell/AppShellHotkeys';
 import { createBrowserShortcuts } from '../src/lib/browser-shortcuts';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
-import { createHotkey, HotkeysProvider } from '../src/primitives/hotkeys';
-import { appHotkeys } from '../src/registries/appHotkeys';
+import { createHotkey, HotkeyScope, HotkeysProvider } from '../src/primitives/hotkeys';
+import { appHotkeys, type UsagiiCustomHotkeys } from '../src/registries/appHotkeys';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 type Keystroke = KeyboardEventInit & { key: string };
@@ -35,7 +35,9 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function setup(options: { browserActive?: boolean } = {}) {
+async function setup(
+  options: { browserActive?: boolean; customHotkeys?: UsagiiCustomHotkeys } = {},
+) {
   const fake = createRecordingPreviewTabIpc(({ cmd, args }) => {
     if (cmd === 'tab_list') return { tabs: [snapshot(1), snapshot(2)], activeTabId: 'preview-1' };
     if (cmd === 'tab_open') return { ...snapshot(3), url: args?.url };
@@ -64,10 +66,12 @@ async function setup(options: { browserActive?: boolean } = {}) {
       findOpen = false;
     }),
     effort: mock(() => {}),
+    detachedClose: mock(() => {}),
   };
   const ownsNewTabKey = (target: EventTarget | null): boolean =>
     target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]'));
   const browserActive = options.browserActive ?? true;
+  const separateWindow = document.implementation.createHTMLDocument('separate window');
 
   const shortcuts = createBrowserShortcuts({
     session,
@@ -81,7 +85,12 @@ async function setup(options: { browserActive?: boolean } = {}) {
   cleanup.push(shortcuts.dispose);
 
   const { unmount } = render(() => (
-    <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={{ platform: 'windows' }}>
+    <HotkeysProvider
+      appHotkeys={appHotkeys}
+      customHotkeys={options.customHotkeys}
+      defaultOptions={{ platform: 'windows' }}
+    >
+      <HotkeyScope scope="detached" enabled />
       <AppShellHotkeys
         engineReconnecting={() => false}
         onToggleCommandPalette={spies.palette}
@@ -107,6 +116,10 @@ async function setup(options: { browserActive?: boolean } = {}) {
           if (ownsNewTabKey(event.target)) return;
           spies.effort();
         });
+        // A separate window is open, with its own Mod+W.
+        createHotkey(appHotkeys['detached.closeTab'], spies.detachedClose, () => ({
+          target: separateWindow,
+        }));
         return (
           <>
             <textarea data-testid="composer" />
@@ -189,6 +202,14 @@ describe('Ctrl+T ownership between the composer and the browser preview', () => 
     expect(relay(ctrl('T', true))).toBe(true);
     expect(reopen).toHaveBeenCalledTimes(1);
   });
+});
+
+test('a relayed key whose browser shortcut was removed does nothing in a separate window', async () => {
+  const { session, spies, relay } = await setup({ customHotkeys: { 'browser.closeTab': null } });
+  const close = spyOn(session, 'closeTab');
+  expect(relay(ctrl('w'))).toBe(false);
+  expect(spies.detachedClose).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
 });
 
 test('relayed browser and layout chords dispatch through the live registrations', async () => {

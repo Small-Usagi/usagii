@@ -10,6 +10,8 @@
  */
 export const CLOSE_REQUESTED_EVENT = 'pane:window-close-requested' as const;
 export const DETACHED_WINDOW_PREFIX = 'detached-pane-' as const;
+/** The main window's label, which `focus` takes too. */
+export const MAIN_WINDOW_LABEL = 'main' as const;
 
 /** Whether `paneId` is a pane in a window of its own; such a pane uses its window's label as its id. */
 export function isDetachedPaneId(paneId: string): boolean {

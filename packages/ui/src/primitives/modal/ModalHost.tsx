@@ -125,7 +125,8 @@ export function ModalHost(props: ModalHostProps): JSX.Element {
                       >
                         <HotkeyScope
                           scope={`modal:${id}`}
-                          exclusive={{ allow: ['palette'] }}
+                          // A dialog covers the main window only: separate windows keep their tab shortcuts.
+                          exclusive={{ allow: ['palette', 'detached'] }}
                           enabled={open()}
                         >
                           <ErrorBoundaryCard name={reg.title} layout="surface">
