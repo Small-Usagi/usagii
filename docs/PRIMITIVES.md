@@ -397,7 +397,7 @@ repository. History is topologically ordered and includes only commits reachable
 from the worktree's `HEAD` (optionally filtered to `filePath`), excluding
 stash and unrelated branch commits outside that history. It defaults to 50
 commits with a limit clamped to 1–200. Empty
-output or a nonzero Git exit yields no commits. Parent OIDs and normalized ref labels
+output, or a repository without a first commit, yields no commits; any other Git failure rejects. Parent OIDs and normalized ref labels
 come from `%P` and `%D`; the service removes `HEAD ->` and `tag:` prefixes,
 drops bare `HEAD` and `/HEAD` labels, caps each list at 16, and omits empty
 lists. **Consumers:** `packages/engine/src/workspace/service.ts` calls `getLog`

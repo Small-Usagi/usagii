@@ -345,4 +345,49 @@ describe('GitHistoryPane', () => {
     await waitFor(() => expect(session.history.file()).toBeNull());
     await waitFor(() => expect(session.history.feed(null)?.commits.length).toBe(400));
   });
+
+  test('a file history is read from HEAD as it is now, not as Git status last saw it', async () => {
+    const { ipc, calls } = makeIpc();
+    const status = await ipc.getGitStatus('C:\\repo');
+    const session = createWorkspaceSession({
+      ...ipc,
+      getGitStatus: async () => ({ ...status, headOid: oidOf(5) }),
+    });
+    await session.load();
+    await session.history.ensureFeed('src/a.ts');
+    expect(calls.log.filter((call) => call.filePath).map((call) => call.rev)).toEqual([
+      oidOf(5),
+      oidOf(0),
+    ]);
+    expect(session.history.feed('src/a.ts')?.rev).toBe(oidOf(0));
+  });
+
+  test('a late "file before this" does not replace a version picked meanwhile', async () => {
+    let answer = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const base = makeIpc().ipc;
+    const { view, session } = await openPane({
+      async getGitLog(input) {
+        if (input.rev === oidOf(301)) await held;
+        return base.getGitLog(input);
+      },
+      async getGitBlame(input) {
+        const blame = await base.getGitBlame(input);
+        const previous = { oid: oidOf(301), filePath: 'src/a.ts' };
+        return { ...blame, commits: blame.commits.map((commit) => ({ ...commit, previous })) };
+      },
+    });
+    void session.history.openBlame('src/a.ts');
+    fireEvent.click(await view.findByRole('button', { name: /^Li, oldest/ }));
+    fireEvent.click(await view.findByRole('button', { name: 'View file before this' }));
+    fireEvent.keyDown(await view.findByRole('slider', { name: 'File version' }), {
+      key: 'ArrowLeft',
+    });
+    expect(session.history.version()?.commit.oid).toBe(oidOf(1));
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(session.history.version()?.commit.oid).toBe(oidOf(1));
+  });
 });

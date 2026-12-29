@@ -8,6 +8,7 @@ import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { StepScrubber } from '../../primitives/controls/StepScrubber';
 import { EmptyState } from '../../primitives/display';
 import { FolderOpen, History } from '../../primitives/icon';
+import { toast } from '../../primitives/overlay/GlassToastHost';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { BlameView, type GitFileBefore } from './BlameView';
 import { FileChoices, FileScope, type SearchFiles } from './FileScope';
@@ -239,10 +240,19 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
     store.setLens('blame');
   };
   const showBefore = async (previous: GitFileBefore): Promise<void> => {
-    const from = file();
-    const commit = await store.lastChange(previous.filePath, previous.oid);
-    // Something else was chosen while Git was answering.
-    if (commit && file() === from) showVersion(previous.filePath, commit);
+    const place = () => [repo(), store.lens(), file(), store.version()];
+    const from = place();
+    // Something else may be chosen while Git is answering; the reader stays there.
+    const stayed = () => place().every((value, i) => value === from[i]);
+    try {
+      const commit = await store.lastChange(previous.filePath, previous.oid);
+      if (commit && stayed()) showVersion(previous.filePath, commit);
+    } catch {
+      if (!stayed()) return;
+      toast.error(t('git.blame.failed'), t('git.explorer.retryFolder'), () => {
+        if (stayed()) void showBefore(previous);
+      });
+    }
   };
   const matching = createMemo(() => filterCommits(feed()?.commits ?? [], query()).length);
 

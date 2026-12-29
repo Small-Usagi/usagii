@@ -10,9 +10,10 @@ export function unquoteGitPath(raw: string): string {
   const body = raw.slice(1, -1);
   const bytes: number[] = [];
   for (let i = 0; i < body.length; i += 1) {
-    const ch = body[i] as string;
+    const ch = String.fromCodePoint(body.codePointAt(i) ?? 0);
     if (ch !== '\\') {
       bytes.push(...Buffer.from(ch, 'utf8'));
+      i += ch.length - 1;
       continue;
     }
     const next = body[i + 1] ?? '';

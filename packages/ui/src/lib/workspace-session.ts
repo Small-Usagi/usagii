@@ -293,7 +293,7 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
       const [statusRes, diffRes, logRes] = await Promise.all([
         ipc.getGitStatus(repoPath, distro),
         ipc.getGitDiff({ repoPath, staged, summaryOnly: true, distro }),
-        ipc.getGitLog({ repoPath, limit: 50, distro }),
+        ipc.getGitLog({ repoPath, limit: 50, distro }).catch(() => null),
       ]);
       if (disposed || request !== summaryRequest || repoPath !== activeWorktreePath()) return;
       withoutSyncFlush(() => {
@@ -305,7 +305,7 @@ export function createWorkspaceSession(ipc: WorkspaceSessionIpc): WorkspaceSessi
         setLoadingDiffFiles(emptyDict<boolean>());
         setFailedDiffFiles(emptyDict<boolean>());
         setIndexVersion(diffRes.indexVersion);
-        setCommits(logRes.commits);
+        if (logRes) setCommits(logRes.commits);
       });
       syncFlush();
     } catch (err) {

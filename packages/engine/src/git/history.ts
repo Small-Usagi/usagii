@@ -34,6 +34,7 @@ export type GitBlameData = Pick<GitBlame, 'commits' | 'spans' | 'lines' | 'trunc
 
 const BLAME_TEXT_MAX_CHARS = 4 * 1024 * 1024;
 const LINE_MAX_CHARS = 65_536;
+const PATH_MAX_BYTES = 1024;
 const BODY_MAX_CHARS = 16_384;
 /** A longer patch is cut at a hunk boundary: nobody reads it inline, and it would stall the pane. */
 const PATCH_LINES_MAX = 3000;
@@ -105,21 +106,24 @@ export async function readGitLog(
 ): Promise<GitLogPage> {
   const limit = Math.min(GIT_LOG_PAGE_MAX, Math.max(1, input.limit ?? 50));
   // One commit past the page answers "is there more?" without a second, full-history count.
-  const res = await run(
-    [
-      'log',
-      '--topo-order',
-      input.rev ?? 'HEAD',
-      '-n',
-      String(limit + 1),
-      ...(input.skip ? [`--skip=${input.skip}`] : []),
-      '--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D%x1e',
-      '--',
-      ...(input.filePath ? [literal(input.filePath)] : []),
-    ],
-    { allowNonZero: true },
-  );
-  if (res.exitCode !== 0) return { commits: [], hasMore: false };
+  const args = [
+    'log',
+    '--topo-order',
+    input.rev ?? 'HEAD',
+    '-n',
+    String(limit + 1),
+    ...(input.skip ? [`--skip=${input.skip}`] : []),
+    '--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D%x1e',
+    '--',
+    ...(input.filePath ? [literal(input.filePath)] : []),
+  ];
+  let res = await run(args, { allowNonZero: true });
+  if (res.exitCode !== 0) {
+    // Only a repository without a first commit has an empty history; any other failure is one.
+    const head = await run(['rev-parse', '--verify', '--quiet', 'HEAD'], { allowNonZero: true });
+    if (head.exitCode === 1 && !input.rev) return { commits: [], hasMore: false };
+    res = await run(args);
+  }
   const commits = parseLog(res.stdout);
   return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
 }
@@ -185,7 +189,8 @@ export function parsePorcelainBlame(raw: string): GitBlameData {
     } else if (row.startsWith('previous ')) {
       const previous = /^previous ([0-9a-f]{40,64}) (.+)$/.exec(row);
       const filePath = unquoteGitPath(previous?.[2] ?? '');
-      if (previous?.[1] && filePath) {
+      // A path too long for the reply is left out: a cut one would name another file.
+      if (previous?.[1] && filePath && Buffer.byteLength(filePath) <= PATH_MAX_BYTES) {
         commits[current] = { ...commit, previous: { oid: previous[1], filePath } };
       }
     }

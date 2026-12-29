@@ -33,7 +33,7 @@ export interface GitHistoryStore {
   /** `null` is the newest version. */
   readonly version: Accessor<GitFileVersionChoice | null>;
   readonly setVersion: (choice: GitFileVersionChoice | null) => void;
-  /** The commit that last changed the file as of `rev`; `undefined` when it cannot be told. */
+  /** The commit that last changed the file as of `rev`; rejects when Git could not be asked. */
   readonly lastChange: (filePath: string, rev: string) => Promise<GitCommitEntry | undefined>;
   readonly feed: (filePath: string | null) => GitHistoryFeed | undefined;
   /** Shows what is cached at once and checks for newer commits behind it. */
@@ -150,13 +150,17 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
         });
       }
       try {
-        const head = deps.headOid() ?? undefined;
-        // A file's newest commit is not HEAD, so its first page is pinned to where paging starts.
-        const first = await deps.ipc.getGitLog({
-          ...where,
-          limit: GIT_LOG_PAGE_MAX,
-          ...(filePath && head ? { rev: head } : {}),
-        });
+        const readFirst = (at?: string) =>
+          deps.ipc.getGitLog({ ...where, limit: GIT_LOG_PAGE_MAX, ...(at ? { rev: at } : {}) });
+        // A file's newest commit is not HEAD, so its pages are pinned to the HEAD of this moment.
+        // The one Git status last saw is nearly always still right, so both are read at once.
+        const known = filePath ? (deps.headOid() ?? undefined) : undefined;
+        const [guess, tip] = await Promise.all([
+          !filePath || known ? readFirst(known) : undefined,
+          filePath ? deps.ipc.getGitLog({ ...target(), limit: 1 }) : undefined,
+        ]);
+        const head = tip?.commits[0]?.oid ?? known;
+        const first = guess && head === known ? guess : await readFirst(head);
         const shown = feeds().get(key);
         const rev = filePath ? head : first.commits[0]?.oid;
         if (shown?.rev && sameStart(shown.commits, first.commits)) {
@@ -257,7 +261,9 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
         const page = await deps.ipc.getGitLog({ ...target(), filePath, rev, limit: 1 });
         return page.commits[0];
       });
-      return lastChanges.read(key)?.value;
+      const entry = lastChanges.read(key);
+      if (entry?.status === 'error') throw new Error('git.log failed');
+      return entry?.value;
     },
     feed: (filePath) => feeds().get(keyOf('log', filePath ?? '')),
     ensureFeed,

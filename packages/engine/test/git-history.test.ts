@@ -68,6 +68,24 @@ describe('git history readers', () => {
     expect(blame.commits[0]?.previous).toEqual({ oid: B, filePath: '日.ts' });
   });
 
+  test('a quoted name keeps its emoji, and a path too long for the reply is left out', () => {
+    const previous = (name: string) =>
+      parsePorcelainBlame(`${A} 1 1 1\nprevious ${B} ${name}\n\tx\n`).commits[0]?.previous;
+    expect(previous('"\u{1F600}\\tx.ts"')?.filePath).toBe('\u{1F600}\tx.ts');
+    expect(previous('é'.repeat(513))).toBeUndefined();
+  });
+
+  test('a log that fails is an error, but a repository without commits is just empty', async () => {
+    const read = (headExit: number) =>
+      readGitLog(async (args, options) => {
+        if (args[0] === 'rev-parse') return { exitCode: headExit, stdout: '' };
+        if (!options?.allowNonZero) throw new Error('git failed');
+        return { exitCode: 128, stdout: '' };
+      }, {});
+    expect(await read(1)).toEqual({ commits: [], hasMore: false });
+    await expect(read(0)).rejects.toThrow('git failed');
+  });
+
   test('a patch keeps to the wire limits and to the path that was asked for', async () => {
     const patch = async (body: string) =>
       readGitCommit(
