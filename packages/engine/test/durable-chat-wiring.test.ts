@@ -989,7 +989,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
     priv.deferredQueueThreads.add(THREAD);
     const reply = await sendStub(chat, 'cmd-1');
     expect(reply.type).toBe('error');
-    for (let i = 0; i < 50 && turnCalls.length < 2; i += 1) await Bun.sleep(5);
+    await waitFor(() => turnCalls.length >= 2, 'the deferred follow-up');
     expect(turnCalls).toEqual(['startTurn', 'startTurn']);
     expect(priv.deferredQueueThreads.has(THREAD)).toBe(false);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
@@ -1018,7 +1018,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
           : { type: 'thread.accepted', payload: {} };
       };
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && sends.length < 2; i += 1) await Bun.sleep(5);
+    await waitFor(() => sends.length >= 2, 'the re-dispatched send');
     expect(sends).toHaveLength(2);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
   });
@@ -1506,9 +1506,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
       metadata: { payload },
     });
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && launched.length === 0; i += 1) {
-      await Bun.sleep(5);
-    }
+    await waitFor(() => launched.length > 0, 'the retried launch');
     expect(startPrompts).toEqual(['next #1', 'next #1']);
     expect(launched).toEqual([T1]);
     expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
@@ -1546,9 +1544,7 @@ describe('DurableChatService replay, queue dispatch & admission regressions', ()
       metadata: { payload },
     });
     priv.dispatchNextQueuedTurn(THREAD);
-    for (let i = 0; i < 50 && finished.length === 0; i += 1) {
-      await Bun.sleep(5);
-    }
+    await waitFor(() => finished.length > 0, 'the retired turn');
     expect(starts).toBe(2);
     expect(launched).toEqual([]);
     expect(finished).toHaveLength(1);
