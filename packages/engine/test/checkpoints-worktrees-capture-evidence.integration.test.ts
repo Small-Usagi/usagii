@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -31,7 +32,7 @@ import { MIGRATIONS } from '../src/db/migrations/index';
 import {
   CHECKPOINT_TOUCHED_MAX_BYTES,
   CheckpointManager,
-  checkpointRefName,
+  checkpointChainRef,
 } from '../src/git/checkpoint-manager';
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
@@ -318,7 +319,9 @@ describe('capture-time evidence (round 9)', () => {
     const rew = await manager.rewindToTurn(THREAD, T1);
     expect(rew.rewound).toBe(true);
     expect(existsSync(join(repo, 'big.bin'))).toBe(true);
-    expect(existsSync(join(repo, 'huge-new.bin'))).toBe(false);
+    // Too large for the undo snapshot: a deletion could not be undone, so it stays and is reported.
+    expect(existsSync(join(repo, 'huge-new.bin'))).toBe(true);
+    expect(rew.preservedFiles).toEqual({ 'huge-new.bin': 'not_captured_now' });
   });
 
   test('strict coversPath throws on a failed Git probe instead of reporting "not covered"', async () => {
@@ -522,7 +525,7 @@ describe('capture-time evidence & checkpoint races (migrated regressions)', () =
     const repo = makeRepo({ 'a.txt': 'a0\n' });
     writeFileSync(join(repo, 'a.txt'), 'dirty\n');
     const store = freshStore();
-    const ref = checkpointRefName(THREAD, T1);
+    const ref = checkpointChainRef(THREAD) as string;
     const head = git(repo, 'rev-parse', 'HEAD').trim();
     // Simulate a previous interrupted capture or failed discard whose ref is still locked.
     store.recordRefIntent({
@@ -584,11 +587,11 @@ describe('capture-time evidence & checkpoint races (migrated regressions)', () =
     expect(readFileSync(join(repo, 'local.env'), 'utf8')).toBe('secret-v0\n');
   });
 
-  test('an untracked symlink to an in-worktree file is not captured as a regular file', async () => {
+  test('an untracked symlink to an in-worktree file is captured as a link, never as its target', async () => {
     const repo = makeRepo({ 'a.txt': 'a0\n' });
     const link = join(repo, 'alias.txt');
     try {
-      symlinkSync(join(repo, 'a.txt'), link);
+      symlinkSync('a.txt', link);
     } catch {
       // File symlinks require Developer Mode or elevation on Windows.
       return;
@@ -597,10 +600,11 @@ describe('capture-time evidence & checkpoint races (migrated regressions)', () =
     const manager = managerOver(store);
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
     expect(cp?.kind).toBe('git');
-    expect(cp?.untrackedComplete).toBe(false);
-    expect(
-      store.listBlobs({ checkpointId: cp?.checkpointId ?? '' }).map((b) => b.relPath),
-    ).not.toContain('alias.txt');
+    expect(cp?.untrackedComplete).toBe(true);
+    expect(git(repo, 'ls-tree', cp?.treeOid ?? '', 'alias.txt')).toStartWith('120000 blob');
+    rmSync(link);
+    expect((await manager.rewindToTurn(THREAD, T1)).rewound).toBe(true);
+    expect(readlinkSync(link)).toBe('a.txt');
   });
 
   test('a directory with an untracked file created during beforeCheckout refuses the rewind instead of deleting it', async () => {
@@ -688,7 +692,7 @@ describe('capture-time evidence & checkpoint races (migrated regressions)', () =
     expect(readFileSync(join(repo, 'Foo.txt'), 'utf8')).toBe('original\n');
   });
 
-  test('capture runs git stash create on a temporary index copy so .git/index bytes never change', async () => {
+  test('capture works on a temporary index copy so .git/index bytes never change', async () => {
     const repo = makeRepo({ 'a.txt': 'a0\n', 'b.txt': 'b0\n' });
     // Stage a change AND make a.txt stat-dirty (different mtime, identical bytes).
     writeFileSync(join(repo, 'b.txt'), 'b-staged\n');

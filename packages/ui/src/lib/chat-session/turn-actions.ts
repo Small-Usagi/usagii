@@ -135,16 +135,27 @@ export function createTurnActions(deps: {
     }
   };
 
-  const rewindTurn: ChatSession['rewindTurn'] = async (turnId, scope, threadId) => {
+  const rewindTurn: ChatSession['rewindTurn'] = async (turnId, options, threadId) => {
     const tid = threadId ?? activeThreadId();
     if (!tid || !ipc.rewindTurn) return null;
     try {
       setErrorCode(null);
-      return await ipc.rewindTurn({
-        threadId: tid,
-        turnId,
-        ...(scope ? { scope } : {}),
-      });
+      const result = await ipc.rewindTurn({ threadId: tid, turnId, ...options });
+      if (result.rewound && result.scope === 'both') await hydrateThread(tid, true);
+      return result;
+    } catch (err) {
+      captureError(err);
+      return null;
+    }
+  };
+
+  const undoRewind = async (threadId: string) => {
+    if (!ipc.undoRewind) return null;
+    try {
+      setErrorCode(null);
+      const result = await ipc.undoRewind(threadId);
+      if (result.undone && result.scope === 'both') await hydrateThread(threadId, true);
+      return result;
     } catch (err) {
       captureError(err);
       return null;
@@ -353,6 +364,7 @@ export function createTurnActions(deps: {
     refreshApprovals,
     setThreadWorktree,
     rewindTurn,
+    undoRewind,
     stopActiveTurn,
     retryTurn,
     splitFromTurn,

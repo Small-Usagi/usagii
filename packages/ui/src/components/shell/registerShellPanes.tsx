@@ -11,7 +11,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
-import { InspectorContent } from '../../features/inspector';
+import { ContextInspectorPane } from '../../features/context-inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
@@ -103,6 +103,9 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     confirmRevertFile,
     confirmRewind,
     checkpointTurnIds,
+    rewindTurn,
+    rewindUndo,
+    undoRewind,
     activeSessionTitle,
     creatingProjectThread,
     handleCreateProjectThread,
@@ -287,9 +290,12 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         onSendMidStream={chatSession.sendMidStream}
         onPromoteQueuedToSteer={chatSession.promoteQueued}
         onCancelQueued={chatSession.cancelQueued}
-        onRewindTurn={(turnId, threadId) => chatSession.rewindTurn(turnId, undefined, threadId)}
+        onRewindTurn={rewindTurn}
         confirmRewind={confirmRewind}
         checkpointTurnIds={checkpointTurnIds()}
+        rewindUndo={rewindUndo()}
+        onUndoRewind={undoRewind}
+        onOpenContextInspector={() => openSplitPane('context-inspector')}
         followStreaming={appearanceSession.state().settings.followStreaming}
         collapseLongUserMessages={appearanceSession.state().settings.collapseLongUserMessages}
         stickyUserHeader={appearanceSession.state().settings.stickyUserHeader}
@@ -587,24 +593,17 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     },
     {
       kind: 'context-inspector',
-      label: i18n.t('chat.inspector.heading'),
+      label: i18n.t('context.inspector.title'),
       icon: () => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
       component: () => (
-        <div class="h-full overflow-y-auto scrollbar-ura p-3">
-          <InspectorContent
-            session={chatSession}
-            workspaceSession={workspaceSession}
-            onOpenGit={() => openSplitPane('git')}
-            onOpenHistory={() => openSplitPane('git-history')}
-            subagentRuns={activeSubagentRuns()}
-            subagentProfiles={subagentSettings.settings().profiles}
-            activeSubagentSideChatId={activeSubagentSideChatId()}
-            onOpenSubagentSideChat={openSubagentSideChat}
-            onAbortSubagent={handleAbortSubagent}
-            onRetrySubagent={handleRetrySubagent}
-          />
-        </div>
+        <ContextInspectorPane
+          chat={{
+            threadId: chatSession.activeThreadId,
+            turns: () => chatSession.activeThread()?.turns ?? [],
+          }}
+          contextSession={contextSession}
+        />
       ),
     },
     {

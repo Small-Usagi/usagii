@@ -246,6 +246,7 @@ export function createChatSession(
     sendCurrentDraft: sending.sendCurrentDraft,
     sendMidStream: sending.sendMidStream,
     rewindTurn: actions.rewindTurn,
+    undoRewind: actions.undoRewind,
     listQueue: queue.listQueue,
     cancelQueued: queue.cancelQueued,
     promoteQueued: queue.promoteQueued,

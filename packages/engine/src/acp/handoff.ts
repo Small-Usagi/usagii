@@ -4,7 +4,7 @@
  */
 
 import type { ContextMessage } from '../adapters/contract';
-import { detectAutoPin } from '../db/event-metadata';
+import { resolveRowPin } from '../db/event-metadata';
 
 export const DEFAULT_HANDOFF_BUDGET_BYTES = 16_000;
 const MIN_HANDOFF_BUDGET_BYTES = 1_024;
@@ -22,6 +22,9 @@ export interface HandoffReplayItem {
 }
 
 export interface HandoffSourceRow {
+  /** Permanent text id, the key of a context exclusion. */
+  readonly eventId?: string;
+  readonly createdAt?: number;
   readonly seq: string;
   readonly turnId: string | null;
   readonly kind: string;
@@ -78,21 +81,6 @@ export function clampHandoffBudget(raw?: number): number {
     return DEFAULT_HANDOFF_BUDGET_BYTES;
   }
   return Math.max(MIN_HANDOFF_BUDGET_BYTES, Math.min(MAX_HANDOFF_BUDGET_BYTES, Math.floor(raw)));
-}
-
-function resolveRowPin(
-  row: HandoffSourceRow,
-  payload: Record<string, unknown>,
-): { readonly isPinned: boolean; readonly pinKind: string | null } {
-  if (row.isPinned === true) {
-    return { isPinned: true, pinKind: row.pinKind ?? 'plan' };
-  }
-  const detected = detectAutoPin({
-    kind: row.kind,
-    presetId: row.presetId,
-    payload,
-  });
-  return { isPinned: detected.isPinned === 1, pinKind: detected.pinKind };
 }
 
 /** Extracts verbatim replay items from SQLite journal rows in canonical `seq` order. */

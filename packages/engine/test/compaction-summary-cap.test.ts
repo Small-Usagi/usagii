@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { COMPACTION_SUMMARY_MAX_CHARS } from '@usagii/shared';
-import { capCompactionSummary } from '../src/context/background-compactor';
+import { capCompactionSummary } from '../src/context/compaction-text';
 
 describe('capCompactionSummary', () => {
   test('keeps a summary under the cap as is', () => {

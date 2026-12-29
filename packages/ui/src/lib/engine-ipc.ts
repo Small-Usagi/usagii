@@ -1,6 +1,7 @@
 import type { Message } from '@usagii/shared';
 import type { AppearanceSessionIpc } from './appearance-session';
 import { type ChatSessionIpc, createChatIpc } from './engine-ipc/chat';
+import type { ContextItemsIpc } from './engine-ipc/context-items';
 import { createDailyDriverIpc, type DailyDriverIpc } from './engine-ipc/daily-driver';
 import {
   createPlatformIpc,
@@ -52,6 +53,7 @@ export {
   AppearanceIpcError,
   type AttachedInfo,
   type ChatSessionIpc,
+  type ContextItemsIpc,
   type ContextSessionIpc,
   createPushFrameBus,
   createRecentIdSet,

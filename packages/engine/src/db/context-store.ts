@@ -18,7 +18,9 @@ import {
   searchArtifact,
 } from '../tools/artifact-spiller';
 import { type RecallThreadHistoryResult, recallThreadHistory } from '../tools/recall-history';
+import { type ContextExclusionStore, createContextExclusionStore } from './context-exclusion-store';
 import { createEphemeralArtifactStore } from './ephemeral-artifact-store';
+import { visibleTurnSql } from './visible-turns';
 
 export interface TurnTokenUsageRecord {
   readonly turnId: string;
@@ -49,7 +51,7 @@ export interface CacheGetResult {
   readonly tokensSaved: number;
 }
 
-export interface ContextStore {
+export interface ContextStore extends ContextExclusionStore {
   listContextPins(input: { readonly threadId: string }): ContextPin[];
   saveContextPin(input: ContextPin): void;
   saveSemanticSnapshot(input: SemanticSnapshot): void;
@@ -202,6 +204,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
   };
 
   return {
+    ...createContextExclusionStore(db, nowFn),
     listContextPins({ threadId }) {
       if (hasPinKindColumn()) {
         return db
@@ -466,6 +469,8 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     },
 
     getLatestCompactionCheckpoint(input) {
+      // A summary up to a rewound turn holds what the rewind took out of the conversation.
+      const visible = visibleTurnSql(db, 'up_to_turn_id');
       const withEventId = hasUpToEventIdColumn();
       const row = db
         .query<
@@ -482,17 +487,12 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
           },
           [string]
         >(
-          withEventId
-            ? `SELECT id, thread_id, up_to_turn_id, up_to_event_id, summary_md, token_count, source_tokens, model_used, created_at
-               FROM compaction_checkpoints
-               WHERE thread_id = ?1
-               ORDER BY created_at DESC, id DESC
-               LIMIT 1`
-            : `SELECT id, thread_id, up_to_turn_id, summary_md, token_count, source_tokens, model_used, created_at
-               FROM compaction_checkpoints
-               WHERE thread_id = ?1
-               ORDER BY created_at DESC, id DESC
-               LIMIT 1`,
+          `SELECT id, thread_id, up_to_turn_id, ${withEventId ? 'up_to_event_id, ' : ''}summary_md,
+                  token_count, source_tokens, model_used, created_at
+             FROM compaction_checkpoints
+            WHERE thread_id = ?1 AND ${visible}
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1`,
         )
         .get(input.threadId);
       if (!row) return null;
