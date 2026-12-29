@@ -44,13 +44,6 @@ export interface CommitGraphProps {
   /** Optional right-aligned header action (e.g. `Open Git` pill in inline chat blocks). */
   readonly headerAction?: JSX.Element;
   readonly onSelectCommit?: (id: string) => void;
-  /** Inline rows only: put the short id at the end of the second line instead of after the refs. */
-  readonly shaAtEnd?: boolean;
-  /**
-   * Inline rows only: one line per commit (subject and age) with no branch tag, short id or author
-   * line, on shorter rows. The hover card still lists them.
-   */
-  readonly oneLineRows?: boolean;
   readonly footer?: JSX.Element;
   readonly class?: string;
 }
@@ -82,8 +75,6 @@ const HOVER_CLOSE_MS = 110;
 
 const ROW_HEIGHT = 30;
 const INLINE_ROW_HEIGHT = 48;
-/** Inline rows with `oneLineRows`: subject and age only. */
-const INLINE_ONE_LINE_ROW_HEIGHT = 32;
 const LANE_SPACING = 14;
 const LEFT_PAD = 10;
 const MAX_LANES = 5;
@@ -278,13 +269,11 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  * - Optional per-item `laneHint` (clamped to `0..MAX_LANES - 1`) claims that lane when it is free
  *   (`1` = the blue `--ura-status-info-fg` worktree lane); when a hinted commit's first parent is
  *   unhinted and lane 0 is free, the parent continues on lane 0 so the branch visibly merges back.
- * @consumers `ProjectTimeline`, `InspectorContent`, `ChatInlineBlocks` (`git-graph` inline block).
+ * @consumers `ChatInlineBlocks` (`git-graph` inline block).
  */
 export function CommitGraph(props: CommitGraphProps): JSX.Element {
   const isInline = () => props.variant === 'inline';
-  const oneLine = () => isInline() && props.oneLineRows === true;
-  const rowHeight = () =>
-    oneLine() ? INLINE_ONE_LINE_ROW_HEIGHT : isInline() ? INLINE_ROW_HEIGHT : ROW_HEIGHT;
+  const rowHeight = () => (isInline() ? INLINE_ROW_HEIGHT : ROW_HEIGHT);
   const layout = createMemo(() => layoutCommitGraph(props.items));
   const svgWidth = () => LEFT_PAD * 2 + Math.max(0, layout().laneCount - 1) * LANE_SPACING;
   const svgHeight = () => Math.max(rowHeight(), layout().nodes.length * rowHeight());
@@ -375,7 +364,6 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
       class={cn('ura-cg-card', props.class)}
       data-compact={props.compact ? 'true' : 'false'}
       data-variant={props.variant ?? 'default'}
-      data-one-line={oneLine() ? 'true' : undefined}
     >
       <Show when={props.title || props.statusLabel || props.headerAction}>
         <div class="ura-cg-header">
@@ -464,12 +452,11 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                 node.item.deletions !== undefined;
               /** False for a one-line row (uncommitted changes), so its label centres on the dot. */
               const hasBottomLine = () =>
-                !oneLine() &&
-                (refs().length > 0 ||
-                  Boolean(node.item.badge) ||
-                  Boolean(node.item.shortId) ||
-                  Boolean(node.item.author) ||
-                  hasDiffStats());
+                refs().length > 0 ||
+                Boolean(node.item.badge) ||
+                Boolean(node.item.shortId) ||
+                Boolean(node.item.author) ||
+                hasDiffStats();
               return (
                 <li
                   class="ura-cg-row-wrap"
@@ -557,34 +544,27 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                               <Show when={node.item.badge}>
                                 {(badge) => <span class="ura-cg-badge">{badge()}</span>}
                               </Show>
-                              <Show when={!props.shaAtEnd}>
-                                <span class="ura-cg-sha">{node.item.shortId}</span>
-                              </Show>
+                              <span class="ura-cg-sha">{node.item.shortId}</span>
                             </span>
                             <span class="ura-cg-inline-stats">
-                              <Show when={props.shaAtEnd && !hasDiffStats()}>
-                                <span class="ura-cg-sha">{node.item.shortId}</span>
-                              </Show>
-                              <Show when={!props.shaAtEnd || hasDiffStats()} fallback={null}>
-                                <Show
-                                  when={hasDiffStats()}
-                                  fallback={
-                                    <Show when={node.item.author}>
-                                      {(author) => <span class="ura-cg-author">{author()}</span>}
-                                    </Show>
-                                  }
-                                >
-                                  <Show when={node.item.filesChanged !== undefined}>
-                                    <span class="ura-cg-files">
-                                      {`${node.item.filesChanged} ${node.item.filesChanged === 1 ? 'file' : 'files'}`}
-                                    </span>
+                              <Show
+                                when={hasDiffStats()}
+                                fallback={
+                                  <Show when={node.item.author}>
+                                    {(author) => <span class="ura-cg-author">{author()}</span>}
                                   </Show>
-                                  <Show when={node.item.additions !== undefined}>
-                                    <span class="ura-cg-stat-add">{`+${node.item.additions}`}</span>
-                                  </Show>
-                                  <Show when={node.item.deletions !== undefined}>
-                                    <span class="ura-cg-stat-del">{`−${node.item.deletions}`}</span>
-                                  </Show>
+                                }
+                              >
+                                <Show when={node.item.filesChanged !== undefined}>
+                                  <span class="ura-cg-files">
+                                    {`${node.item.filesChanged} ${node.item.filesChanged === 1 ? 'file' : 'files'}`}
+                                  </span>
+                                </Show>
+                                <Show when={node.item.additions !== undefined}>
+                                  <span class="ura-cg-stat-add">{`+${node.item.additions}`}</span>
+                                </Show>
+                                <Show when={node.item.deletions !== undefined}>
+                                  <span class="ura-cg-stat-del">{`−${node.item.deletions}`}</span>
                                 </Show>
                               </Show>
                             </span>

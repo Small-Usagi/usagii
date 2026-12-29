@@ -114,9 +114,13 @@
   cursor: pointer;
 }
 
-.ura-commit-row[data-kind="merge"] > .ura-commit-head,
-.ura-commit-row[data-kind="work"] > .ura-commit-head {
+.ura-commit-row:not([data-kind="commit"]) > .ura-commit-head {
   height: 30px;
+}
+
+.ura-commit-row[data-dense] > .ura-commit-head {
+  gap: 8px;
+  padding: 0 6px 0 calc(var(--ura-commit-gutter, 22px) + 3px);
 }
 
 .ura-commit-head:hover {
@@ -144,33 +148,23 @@
   pointer-events: none;
 }
 
-.ura-commit-lane,
-.ura-commit-dot,
-.ura-commit-rail {
+.ura-commit-row [data-lane] {
   --ura-commit-color: var(--ura-accent-solid);
 }
 
-.ura-commit-lane[data-lane="1"],
-.ura-commit-dot[data-lane="1"],
-.ura-commit-rail[data-lane="1"] {
+.ura-commit-row [data-lane="1"] {
   --ura-commit-color: var(--ura-role-sky-dot);
 }
 
-.ura-commit-lane[data-lane="2"],
-.ura-commit-dot[data-lane="2"],
-.ura-commit-rail[data-lane="2"] {
+.ura-commit-row [data-lane="2"] {
   --ura-commit-color: var(--ura-role-emerald-dot);
 }
 
-.ura-commit-lane[data-lane="3"],
-.ura-commit-dot[data-lane="3"],
-.ura-commit-rail[data-lane="3"] {
+.ura-commit-row [data-lane="3"] {
   --ura-commit-color: var(--ura-role-violet-dot);
 }
 
-.ura-commit-lane[data-lane="4"],
-.ura-commit-dot[data-lane="4"],
-.ura-commit-rail[data-lane="4"] {
+.ura-commit-row [data-lane="4"] {
   --ura-commit-color: var(--ura-border-strong);
 }
 
@@ -182,12 +176,12 @@
 
 .ura-commit-dot {
   fill: var(--ura-commit-color);
-  stroke: var(--ura-bg-canvas);
+  stroke: var(--ura-commit-surface, var(--ura-bg-canvas));
   stroke-width: 2;
 }
 
 .ura-commit-dot[data-kind="work"] {
-  fill: var(--ura-bg-canvas);
+  fill: var(--ura-commit-surface, var(--ura-bg-canvas));
   stroke: var(--ura-commit-color);
   stroke-width: 1.5;
 }
@@ -235,6 +229,17 @@
 
 .ura-commit-meta code {
   font-family: var(--ura-font-code);
+}
+
+.ura-commit-branch {
+  display: inline-flex;
+  flex: none;
+  color: var(--ura-commit-color);
+}
+
+.ura-commit-branch svg {
+  width: 12px;
+  height: 12px;
 }
 
 .ura-commit-tag {

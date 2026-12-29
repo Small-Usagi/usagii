@@ -308,6 +308,21 @@ describe('GitHistoryPane', () => {
     expect(await view.findByText('now line 0')).toBeTruthy();
   });
 
+  test('a commit opened from elsewhere unfolds, past a search, and again after it was closed', async () => {
+    const { view, session } = await openPane();
+    await view.findByText('change number 0');
+    fireEvent.input(view.getByPlaceholderText('Search message, author or SHA'), {
+      target: { value: 'number 9' },
+    });
+    session.history.openCommit(oidOf(3));
+    const row = () => view.getByRole('button', { name: /^change number 3 / });
+    await waitFor(() => expect(row().getAttribute('aria-expanded')).toBe('true'));
+    fireEvent.click(row());
+    await waitFor(() => expect(row().getAttribute('aria-expanded')).toBe('false'));
+    session.history.openCommit(oidOf(3));
+    await waitFor(() => expect(row().getAttribute('aria-expanded')).toBe('true'));
+  });
+
   test('choosing another file in Blame replaces the old one', async () => {
     const { view, session } = await openPane();
     void session.history.openBlame('src/a.ts');

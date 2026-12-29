@@ -44,7 +44,7 @@ const openLanes = (lanes: readonly (string | null)[]): number[] => {
  * - One pass over the list, one self-contained row per commit: a virtual list can draw any slice, and
  *   rows may have different heights (`<CommitGraph />` draws one SVG with a fixed row height).
  * - A parent beyond the end of the list keeps its lane open, so the next page continues the line.
- * @consumers `<CommitRow />` lists (`features/git-history`)
+ * @consumers `<CommitRow />` lists (`features/git-history`, `ProjectTimeline`)
  */
 export function layoutCommitLanes(
   commits: readonly { readonly id: string; readonly parents?: readonly string[] }[],

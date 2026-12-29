@@ -57,6 +57,7 @@ export interface ChatWorkspaceProps {
   /** "Where you left off" facts for the open session. */
   readonly recap?: SessionRecapStore;
   readonly onOpenGit?: () => void;
+  readonly onOpenHistory?: () => void;
   readonly onDeleteThread?: (threadId: string, projectId: string | null, title: string) => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
@@ -447,6 +448,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
         workspaceSession={props.workspaceSession}
         open={props.inspectorOpen}
         onOpenGit={props.onOpenGit}
+        onOpenHistory={props.onOpenHistory}
         draftNote={props.draftNote}
         subagentRuns={props.subagentRuns}
         subagentProfiles={props.subagentProfiles}

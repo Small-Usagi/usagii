@@ -212,13 +212,20 @@ export const gitHistoryDocs: readonly ComponentDocEntry[] = [
     props: [
       {
         name: 'kind',
-        type: "'commit' | 'merge' | 'work'",
-        description: 'Merges and the working tree take a shorter, quieter row.',
+        type: "'commit' | 'line' | 'merge' | 'work'",
+        description:
+          'Merges and the working tree take a shorter, quieter row; line is a commit on one line.',
       },
       {
         name: 'lanes',
         type: 'CommitLaneRow',
         description: 'This row of layoutCommitLanes. Leave it out in a filtered list.',
+      },
+      {
+        name: 'dense',
+        type: 'boolean',
+        description:
+          'For a narrow card: closer lanes, and a branch as an icon that names it on hover.',
       },
       {
         name: 'onIntent',
@@ -228,7 +235,7 @@ export const gitHistoryDocs: readonly ComponentDocEntry[] = [
     ],
     guidelines: {
       doUse: ['Lay out lanes once for the whole list, then pass each row its own entry.'],
-      avoid: ['Do not use it for a short finished list in a card; CommitGraph does that.'],
+      avoid: ['Do not use it in chat blocks; CommitGraph has their header and diff counts.'],
     },
     playground: () => <CommitRowsDemo />,
     keywords: ['git', 'commit', 'history', 'graph', 'lanes'],

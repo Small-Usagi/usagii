@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { GitBlame, GitBlameCommit } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { formatAge } from '../../lib/commit-text';
 import type { GitHistoryStore } from '../../lib/git-history-store';
 import { inferSyntaxLanguageFromPath, type SyntaxTokenLine } from '../../lib/syntax-theme';
 import { useShikiTokenLines } from '../../primitives/code';
@@ -11,7 +12,7 @@ import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
 import { CopySha } from './CommitDetail';
-import { authorTone, formatAge, formatFullDate, isUncommitted } from './format';
+import { authorTone, formatFullDate, isUncommitted } from './format';
 import { listViewport } from './list-viewport';
 
 export type GitFileBefore = NonNullable<GitBlameCommit['previous']>;

@@ -25,6 +25,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
+- **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
+  Branches show as a small icon; point at it for the name.
 
 ### Fixed
 

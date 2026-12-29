@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { GitCommitEntry } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { formatAge, mergedBranch, primaryRef } from '../../lib/commit-text';
 import type { GitHistoryFeed, GitHistoryStore } from '../../lib/git-history-store';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -16,7 +17,6 @@ import { History } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
 import { CommitDetail } from './CommitDetail';
-import { formatAge, mergedBranch } from './format';
 import { listViewport } from './list-viewport';
 
 /** Rows left below the viewport when the next page is asked for: about two fast flicks. */
@@ -403,9 +403,4 @@ function UncommittedLabel(props: Pick<HistoryViewProps, 'uncommitted'>): JSX.Ele
         : t('git.history.uncommitted', { count: props.uncommitted.files })}
     </>
   );
-}
-
-/** A local branch stands for its remote copy; one label per row keeps subjects readable. */
-export function primaryRef(refs: readonly string[] | undefined): string | undefined {
-  return refs?.find((ref) => !ref.startsWith('origin/')) ?? refs?.[0];
 }

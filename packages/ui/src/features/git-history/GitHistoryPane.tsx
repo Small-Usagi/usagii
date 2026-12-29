@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { GitBlame, GitCommitEntry } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { formatAge } from '../../lib/commit-text';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Input } from '../../primitives/controls/Input';
 import { PillButton } from '../../primitives/controls/PillButton';
@@ -12,7 +13,6 @@ import { toast } from '../../primitives/overlay/GlassToastHost';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { BlameView, type GitFileBefore } from './BlameView';
 import { FileChoices, FileScope, type SearchFiles } from './FileScope';
-import { formatAge } from './format';
 import { filterCommits, HistoryView } from './HistoryView';
 
 export interface GitHistoryPaneProps {
@@ -63,11 +63,10 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
   const store = props.session.history;
   const [query, setQuery] = createSignal('');
   const [scrolled, setScrolled] = createSignal(false);
-  const [target, setTarget] = createSignal<string | null>(null);
   const [settled, setSettled] = createSignal(true);
   const [lastBlame, setLastBlame] = createSignal<GitBlame | null>(null);
 
-  const file = store.file;
+  const { file, target, setTarget } = store;
   const picked = createMemo(() => {
     const choice = store.version();
     return choice?.file === file() ? choice?.commit : undefined;
@@ -120,6 +119,11 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
       return () => window.removeEventListener('focus', check);
     },
   );
+
+  // A commit asked for from elsewhere must not be hidden by a search.
+  createEffect(target, (oid) => {
+    if (oid !== null) setQuery('');
+  });
 
   // Another view or file starts at its top, so the bar's scroll shadow starts over.
   createEffect(
@@ -338,7 +342,6 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
               settled={settled()}
               onScrolled={setScrolled}
               onShowCommit={(oid) => {
-                setQuery('');
                 setTarget(oid);
                 store.setLens('history');
               }}

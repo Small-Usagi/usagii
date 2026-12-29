@@ -46,6 +46,11 @@ export interface GitHistoryStore {
   /** `rev: null` is the working tree, uncommitted lines included. */
   readonly blame: (filePath: string, rev: string | null) => AsyncEntry<GitBlame> | undefined;
   readonly loadBlame: (filePath: string, rev: string | null) => Promise<void>;
+  /** The commit History opens and scrolls to, until another file or view is chosen. */
+  readonly target: Accessor<string | null>;
+  readonly setTarget: (oid: string | null) => void;
+  /** Opens the History view of the whole repository on a commit. */
+  readonly openCommit: (oid: string) => void;
   /** Opens the Blame view on a file and starts everything it needs in parallel. */
   readonly openBlame: (filePath: string) => Promise<void>;
   /** Another checkout is shown: forget the chosen file (the caches are keyed by checkout). */
@@ -89,6 +94,7 @@ function sameStart(a: readonly GitCommitEntry[], b: readonly GitCommitEntry[]): 
 export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
   const [lens, setLens] = createSyncedSignal<'history' | 'blame'>('history');
   const [file, setFile] = createSyncedSignal<string | null>(null);
+  const [target, setTarget] = createSyncedSignal<string | null>(null);
   const [version, setVersion] = createSyncedSignal<GitFileVersionChoice | null>(null);
   const [feeds, setFeeds] = createSyncedSignal<ReadonlyMap<string, GitHistoryFeed>>(new Map());
   const details = createAsyncLru<GitCommitDetail>(200);
@@ -110,7 +116,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
 
   const keyOf = (...parts: readonly string[]): string =>
     [deps.repoPath() ?? '', ...parts].join('\u0000');
-  const target = () => {
+  const checkout = () => {
     const distro = deps.distro();
     return { repoPath: deps.repoPath() ?? '', ...(distro ? { distro } : {}) };
   };
@@ -138,7 +144,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     if (!deps.repoPath()) return;
     const key = keyOf('log', filePath ?? '');
     await once(key, async () => {
-      const where = { ...target(), ...(filePath ? { filePath } : {}) };
+      const where = { ...checkout(), ...(filePath ? { filePath } : {}) };
       const seed = filePath ? [] : deps.seed();
       const start = feeds().get(key);
       if (!start || start.status === 'error') {
@@ -158,7 +164,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
         const [guess, tip] = await Promise.all([
           // After a history rewrite the known HEAD may be gone; the fresh one below still works.
           known ? readFirst(known).catch(() => undefined) : filePath ? undefined : readFirst(),
-          filePath ? deps.ipc.getGitLog({ ...target(), limit: 1 }) : undefined,
+          filePath ? deps.ipc.getGitLog({ ...checkout(), limit: 1 }) : undefined,
         ]);
         const head = tip?.commits[0]?.oid ?? known;
         const first = guess && head === known ? guess : await readFirst(head);
@@ -207,7 +213,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     let page: PayloadOf<'git.log.result'> | undefined;
     try {
       page = await deps.ipc.getGitLog({
-        ...target(),
+        ...checkout(),
         ...(filePath ? { filePath } : {}),
         limit: GIT_LOG_PAGE_MAX,
         skip: feed.commits.length,
@@ -237,7 +243,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     paths?: { readonly filePath: string; readonly oldFilePath?: string },
   ): Promise<GitCommitDetail> => {
     if (!deps.ipc.getGitCommit) throw new Error('git.show unavailable');
-    return deps.ipc.getGitCommit({ ...target(), oid, ...paths });
+    return deps.ipc.getGitCommit({ ...checkout(), oid, ...paths });
   };
 
   const blameKey = (filePath: string, rev: string | null): string =>
@@ -245,7 +251,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
   const loadBlame = (filePath: string, rev: string | null): Promise<void> =>
     deps.repoPath()
       ? blames.load(blameKey(filePath, rev), () =>
-          deps.ipc.getGitBlame({ ...target(), filePath, ...(rev ? { rev } : {}) }),
+          deps.ipc.getGitBlame({ ...checkout(), filePath, ...(rev ? { rev } : {}) }),
         )
       : Promise.resolve();
 
@@ -259,7 +265,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     async lastChange(filePath, rev) {
       const key = keyOf('last', filePath, rev);
       await lastChanges.load(key, async () => {
-        const page = await deps.ipc.getGitLog({ ...target(), filePath, rev, limit: 1 });
+        const page = await deps.ipc.getGitLog({ ...checkout(), filePath, rev, limit: 1 });
         return page.commits[0];
       });
       const entry = lastChanges.read(key);
@@ -281,6 +287,16 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
       ),
     blame: (filePath, rev) => blames.read(blameKey(filePath, rev)),
     loadBlame,
+    target,
+    setTarget,
+    openCommit(oid) {
+      setFile(null);
+      setLens('history');
+      // Through null, so the same commit opens again after the reader closed it.
+      setTarget(null);
+      setTarget(oid);
+      void details.load(keyOf(oid), () => readCommit(oid));
+    },
     async openBlame(filePath) {
       // The file may have been edited since Git status was read. First, so views that react to the
       // next lines ask for the same new entry.
@@ -291,6 +307,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
       await Promise.all([ensureFeed(filePath), loadBlame(filePath, null)]);
     },
     reset() {
+      setTarget(null);
       setVersion(null);
       setFile(null);
     },

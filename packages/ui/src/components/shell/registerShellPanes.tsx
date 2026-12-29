@@ -116,7 +116,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     mockPreviewController,
     activeSubagentRuns,
     handleAbortSubagent,
-    handleRetrySubagent,
     shortcutLabelFor,
   } = sessions;
 
@@ -298,6 +297,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         rewindUndo={rewindUndo()}
         onUndoRewind={undoRewind}
         onOpenContextInspector={() => openSplitPane('context-inspector')}
+        onOpenHistory={() => openSplitPane('git-history')}
         followStreaming={appearanceSession.state().settings.followStreaming}
         collapseLongUserMessages={appearanceSession.state().settings.collapseLongUserMessages}
         stickyUserHeader={appearanceSession.state().settings.stickyUserHeader}
@@ -315,7 +315,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         activeSubagentSideChatId={activeSubagentSideChatId()}
         onOpenSubagentSideChat={openSubagentSideChat}
         onAbortSubagent={handleAbortSubagent}
-        onRetrySubagent={handleRetrySubagent}
+        onRetrySubagent={sessions.handleRetrySubagent}
         mockPreviewBaseUrl={mockPreviewController.baseUrl()}
         mockPreviewReceiptsForTurn={(turnId) => {
           const tid = chatSession.activeThreadId();
@@ -527,7 +527,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               void chatSession.respondToApproval(requestId, decision);
             }}
             onAbort={handleAbortSubagent}
-            onRetry={handleRetrySubagent}
+            onRetry={sessions.handleRetrySubagent}
           />
         </Loading>
       ),

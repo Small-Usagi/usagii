@@ -246,7 +246,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         devServerStore={sessions.devServerStore}
                         chatSession={sessions.chatSession}
                         workspaceSession={sessions.workspaceSession}
-                        onOpenGit={() => shellLayout.openSplitPane('git')}
+                        onOpenPane={shellLayout.openSplitPane}
                         subagentRuns={sessions.activeSubagentRuns()}
                         subagentProfiles={sessions.subagentSettings.settings().profiles}
                         activeSubagentSideChatId={shellLayout.activeSubagentSideChatId()}
