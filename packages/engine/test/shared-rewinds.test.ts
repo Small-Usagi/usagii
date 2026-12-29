@@ -13,7 +13,20 @@ import { createTurnStore } from '../src/db/turn-store';
 import { createTempDirTracker } from './helpers/temp-dir';
 
 const temps = createTempDirTracker();
-afterEach(() => temps.cleanup());
+const databases: Database[] = [];
+afterEach(() => {
+  for (const db of databases.splice(0)) db.close();
+  temps.cleanup();
+});
+
+/** A file database that never waits for the disk: about 150 migrations and writes run here. */
+function openFile(path: string): Database {
+  const db = new Database(path, { create: true, strict: true });
+  databases.push(db);
+  db.run('PRAGMA journal_mode = MEMORY');
+  db.run('PRAGMA synchronous = OFF');
+  return db;
+}
 
 const OWNER = 'principal-1';
 
@@ -23,7 +36,7 @@ function profiles() {
   const project = join(dir, 'project');
   mkdirSync(project);
   const sharedPath = join(dir, 'shared.db');
-  const shared = new Database(sharedPath, { create: true, strict: true });
+  const shared = openFile(sharedPath);
   runMigrations(shared, MIGRATIONS);
   shared.close();
   let last = 1_000;
@@ -33,10 +46,12 @@ function profiles() {
     const sharedBlobsDir = join(dir, 'blobs');
     mkdirSync(blobsDir);
     mkdirSync(sharedBlobsDir, { recursive: true });
-    const db = new Database(join(dir, `${me}.db`), { create: true, strict: true });
+    const db = openFile(join(dir, `${me}.db`));
     db.run('PRAGMA foreign_keys = ON');
     runMigrations(db, MIGRATIONS);
     db.query('ATTACH DATABASE ?1 AS shared').run(sharedPath);
+    db.run('PRAGMA shared.journal_mode = MEMORY');
+    db.run('PRAGMA shared.synchronous = OFF');
     db.query(
       `INSERT INTO project (project_id, name, root_path, env_kind, distro, default_branch, created_at, updated_at)
        VALUES (?1, 'p', ?2, 'windows', NULL, 'main', 1, 1)`,
@@ -143,6 +158,4 @@ test('a rewind and a pruned item reach the other profile, and so does taking the
   expect(shown(b)).toEqual(['turn 1', 'turn 2']);
   expect(b.context.listContextExclusions({ threadId })).toEqual([]);
   expect(a.sessions.toPush()).toEqual([]);
-  a.db.close();
-  b.db.close();
 });
