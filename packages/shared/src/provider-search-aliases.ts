@@ -81,6 +81,7 @@ export const PROVIDER_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>
   runware: ['run ware'],
   deepinfra: ['deep infra'],
   martllm: ['mart llm', 'cyxoio', 'uberllm'],
+  jatevo: ['jtvo', 'deepseek'],
   baidu: ['qianfan', 'ernie', 'wenxin'],
   'baidu-cn': ['qianfan', 'ernie', 'wenxin', '千帆', '文心'],
   'cloudflare-ai-gateway': ['cf', 'workers ai'],

@@ -129,6 +129,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'huggingface',
     'runware',
     'baidu-cn',
+    'jatevo',
   ];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);

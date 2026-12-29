@@ -91,6 +91,8 @@ export const GATEWAY_MODELS: readonly (readonly [string, string, string, number]
   ['runware', 'xai:grok@4.7', 'Grok 4.7', 500_000],
   ['runware', 'xai:grok@4.3', 'Grok 4.3', 1_000_000],
   ['runware', 'alibaba:qwen@4-max', 'Qwen4 Max', 1_000_000],
+  ['jatevo', 'deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214 Standard', 1_048_576],
+  ['jatevo', 'deepseek-v4.1-flash-1214-thinking', 'DeepSeek V4.1 Flash 1214 Thinking', 1_048_576],
   ['baidu', 'deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash 1017', 1_000_000],
   ['baidu', 'deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', 1_000_000],
   ['baidu', 'deepseek-v4-pro-0813', 'DeepSeek V4 Pro 0813', 1_000_000],

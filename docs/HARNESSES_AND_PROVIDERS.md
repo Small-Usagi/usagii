@@ -180,19 +180,20 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **Tencent Coding Plan** is no longer sold; the entry is for keys that still run, and it offers only Tencent's **Auto** model. Tencent allows its **Token Plan** in AI tools only and may block a key used by scripts.
   - **Perplexity** is its Orchestrator API, which has many makers' models and tools. The Sonar API can't call tools.
   - A key is saved without a test for Vercel, NanoGPT, Herogpu, FastRouter, Wafer, Charm Hyper and the Tencent plans: they have no address that checks one.
-- **Vendor clouds and model hosts:** NVIDIA, Agnes AI, AgentRouter, CoralBricks, DigitalOcean, LongCat, Modal, Neuralwatt, Ollama Cloud, Hugging Face, Runware, DeepInfra and MartLLM take a key too. What differs:
+- **Vendor clouds and model hosts:** NVIDIA, Agnes AI, AgentRouter, CoralBricks, DigitalOcean, LongCat, Modal, Neuralwatt, Ollama Cloud, Hugging Face, Runware, DeepInfra, MartLLM and Jatevo take a key too. What differs:
   - **AgentRouter** (agentrouter.org) accepts only coding tools that it has approved, such as OpenCode; others can be refused. Its docs could not be read, so the models that ship with Usagii come from models.dev. Agent Router at agent-router.net is another service and is not on the list; a custom endpoint with its address shows its mark.
   - **Modal** is its shared models (US West). The key is a proxy token: the token id, a period and the token secret (`wk-….ws-…`). An endpoint you deployed yourself is a custom endpoint.
   - **Hugging Face** needs a token with the "Make calls to Inference Providers" permission.
   - **Runware** ships with the models that take tools over Chat Completions. OpenAI's models are left out: Runware takes tools for some of them only over the Responses API.
   - **MartLLM** is a marketplace: third-party sellers and providers answer the requests and receive what is sent. A new key uses verified providers only. If a model can't call tools, MartLLM may answer with another one.
+  - **Jatevo** serves DeepSeek V4.1 Flash, without or with thinking. It sends requests on to inference providers that it doesn't name.
   - **Ollama Cloud** is the hosted service; **Ollama** stays the one on your computer.
 - **Services with an address per country.** A key works only in the country it was made in.
   - **Alibaba Qwen:** Singapore (the entry without a country), China, US and Hong Kong. Frankfurt and Tokyo have only an address with your workspace id in it, so add those as a custom endpoint.
   - **Alibaba Coding Plan:** international and China. Alibaba allows it only in coding tools.
   - **StepFun** and **StepFun Step Plan:** international and China each.
   - **Baidu Qianfan:** international and China.
-- Agnes AI, AgentRouter, Runware, Baidu Qianfan outside China, and the Alibaba and StepFun plans have no documented model list, so they ship with their models and a key is saved without a test. NVIDIA, Neuralwatt, Ollama Cloud, Hugging Face and DeepInfra list their models without a key, so theirs is not tested either.
+- Agnes AI, AgentRouter, Runware, Jatevo, Baidu Qianfan outside China, and the Alibaba and StepFun plans have no documented model list, so they ship with their models and a key is saved without a test. NVIDIA, Neuralwatt, Ollama Cloud, Hugging Face and DeepInfra list their models without a key, so theirs is not tested either.
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI** run only in OpenCode, which connects to them and keeps their credentials. **Sign in** on their page opens `opencode auth login` in the terminal for that provider, and the models are the ones OpenCode lists. Usagii only asks OpenCode whether the provider has a saved connection.
   - **Cloudflare AI Gateway:** an API token. OpenCode also asks for your account id and gateway id.
   - **Azure:** a resource name and key, or the Azure CLI's sign-in. The models are your deployments.

@@ -16,6 +16,7 @@ export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'stepfun-step-plan',
   'stepfun-step-plan-cn',
   'runware',
+  'jatevo',
   'baidu',
 ]);
 
@@ -47,6 +48,7 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'stepfun-step-plan',
   'stepfun-step-plan-cn',
   'runware',
+  'jatevo',
   'baidu',
 ]);
 
@@ -407,6 +409,13 @@ export const GATEWAY_PROVIDERS = [
     providerId: 'martllm',
     displayName: 'MartLLM',
     baseUrl: 'https://api.martllm.com/v1',
+    modelsEndpoint: '/v1/models',
+  },
+  {
+    // It passes requests on to other inference providers. Its docs show no model list.
+    providerId: 'jatevo',
+    displayName: 'Jatevo',
+    baseUrl: 'https://jatevo.ai/v1',
     modelsEndpoint: '/v1/models',
   },
   {

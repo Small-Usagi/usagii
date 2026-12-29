@@ -230,6 +230,12 @@ export const GATEWAY_ICONS: readonly IconManifestEntry[] = [
     '#e51d2e',
     site('MartLLM', 'https://cyxoio.com/', 'the mark in the page header', '2026-12-28'),
   ),
+  mark(
+    'jatevo',
+    'Jatevo',
+    '#e6e6e6',
+    site('Jatevo', 'https://jatevo.ai/', 'the mark in the header of its guides', '2026-12-29'),
+  ),
   mark('baidu', 'Baidu Qianfan', '#5468ff', LOBE_DEC_28, 'Baidu'),
   sharedMark('baidu-cn', 'Baidu Qianfan (China)', '#5468ff', LOBE_DEC_28, 'Baidu', 'baidu.svg'),
   // The first three `CLOUD_PROVIDERS`; Bedrock and Vertex come next in the manifest.
