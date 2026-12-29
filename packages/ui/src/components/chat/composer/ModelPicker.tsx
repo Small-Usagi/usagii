@@ -9,6 +9,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { ownerWindowOf } from '../../../lib/own-window';
 import { FloatingScrollbar } from '../../../primitives';
 import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
@@ -170,10 +171,9 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     const row = arrow.parentElement ?? arrow;
     const surface = arrow.closest('.ura-cmp-picker') ?? row;
     const surfaceRight = surface.getBoundingClientRect().right;
-    // Beside the picker when there is room; otherwise drop under the arrow, where the pointer can
-    // reach it without crossing the other rows.
-    const roomRight = window.innerWidth - surfaceRight - LEVELS_GAP_PX - LEVELS_EDGE_PX;
-    const side = roomRight >= levelsWidth(arrow) ? 'right' : 'down';
+    // Beside the picker when there is room; else under the arrow, reachable without crossing other rows.
+    const room = ownerWindowOf(surface).innerWidth - surfaceRight - LEVELS_GAP_PX - LEVELS_EDGE_PX;
+    const side = room >= levelsWidth(arrow) ? 'right' : 'down';
     const offset =
       side === 'right'
         ? Math.max(0, surfaceRight - row.getBoundingClientRect().right) + LEVELS_GAP_PX

@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { ownerDocumentOf } from '../../lib/own-window';
 import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from '../shared';
 import { createPopoverBloom, PopoverPortal } from './PopoverPortal';
 
@@ -98,9 +99,10 @@ export function Tooltip(props: TooltipProps): JSX.Element {
         setOpen(false);
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
+    const doc = ownerDocumentOf(anchorEl());
+    doc.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      doc.removeEventListener('keydown', handleKeyDown);
     };
   });
 

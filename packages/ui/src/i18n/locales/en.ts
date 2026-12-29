@@ -79,7 +79,7 @@ export const EN_CATALOG = {
   'shell.split.detachTab': 'Detach tab to window',
   'shell.split.detachPane': 'Detach pane to window',
   'shell.split.detachFailed': 'Could not open a window for this pane.',
-  'shell.split.reattach': 'Re-attach to main window',
+  'shell.split.reattach': 'Bring back to main window',
   'shell.split.newTabChip': 'New tab',
   'shell.split.newTabTitle': 'Open in this pane',
   'shell.split.launcher.browserDesc': 'Inspect live local previews and tabs',
@@ -101,6 +101,7 @@ export const EN_CATALOG = {
   'shell.window.maximize': 'Maximize',
   'shell.window.restore': 'Restore',
   'shell.window.close': 'Close window',
+  'shell.window.closeDetached': 'Close and bring the tabs back',
   'shell.error.engineAttach':
     "Couldn't start the Usagii engine. Chat, settings and the browser preview won't work until it starts.",
   'shell.split.expand': 'Expand panel',

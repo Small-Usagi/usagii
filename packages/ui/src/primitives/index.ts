@@ -16,6 +16,7 @@ export * from './bottom-drawer';
 // 4. Form & Interactive Controls
 export * from './command';
 export * from './controls';
+export * from './detached-window';
 // 3. Stream & Content Containers
 export * from './display';
 export * from './editor';

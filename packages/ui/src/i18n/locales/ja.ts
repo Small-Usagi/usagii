@@ -104,6 +104,7 @@ export const JA_CATALOG = {
   'shell.window.maximize': '最大化',
   'shell.window.restore': '元に戻す',
   'shell.window.close': 'ウィンドウを閉じる',
+  'shell.window.closeDetached': '閉じてタブを元に戻す',
   'shell.error.engineAttach':
     'Usagii エンジンを起動できませんでした。起動するまで、チャット・設定・ブラウザプレビューは使えません。',
   'shell.split.expand': 'パネルを全体表示',

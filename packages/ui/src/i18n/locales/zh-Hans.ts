@@ -78,7 +78,7 @@ export const ZH_HANS_CATALOG = {
   'shell.split.detachTab': '将标签页分离到新窗口',
   'shell.split.detachPane': '将窗格分离到新窗口',
   'shell.split.detachFailed': '无法为此窗格打开窗口。',
-  'shell.split.reattach': '重新附加到主窗口',
+  'shell.split.reattach': '移回主窗口',
   'shell.split.newTabChip': '新标签页',
   'shell.split.newTabTitle': '在此面板打开',
   'shell.split.launcher.browserDesc': '查看本地实时预览与标签页',
@@ -100,6 +100,7 @@ export const ZH_HANS_CATALOG = {
   'shell.window.maximize': '最大化',
   'shell.window.restore': '还原',
   'shell.window.close': '关闭窗口',
+  'shell.window.closeDetached': '关闭并移回标签页',
   'shell.error.engineAttach':
     '无法启动 Usagii 引擎。在引擎启动之前，对话、设置和浏览器预览都无法使用。',
   'shell.split.expand': '展开面板',

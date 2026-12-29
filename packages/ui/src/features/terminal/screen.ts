@@ -1,3 +1,4 @@
+import { activeClipboard } from '../../lib/own-window';
 import { isModKey } from '../../lib/platform';
 import { type AppHotkey, getHotkeyManager } from '../../primitives/hotkeys';
 import {
@@ -123,6 +124,7 @@ export const createXtermScreen: ScreenFactory = async (options) => {
   const host = document.createElement('div');
   host.className = 'ura-terminal-screen';
   let opened = false;
+  let openedIn: Document | undefined;
   let visible = false;
   let disposed = false;
   let webglAddon: DisposableAddon | null = null;
@@ -173,19 +175,29 @@ export const createXtermScreen: ScreenFactory = async (options) => {
       });
   };
 
+  /** Tells xterm which window it is in now: it measures, focuses and draws through that window. */
+  const followWindow = (): void => {
+    if (!opened || openedIn === host.ownerDocument) return;
+    openedIn = host.ownerDocument;
+    term.open(host);
+  };
+
   const screen: TerminalScreen = {
     attach(container) {
       if (host.parentElement !== container) container.append(host);
       if (!opened) {
         term.open(host);
         opened = true;
+        openedIn = host.ownerDocument;
       }
+      followWindow();
       if (visible) {
         ensureWebgl();
       }
     },
     fit() {
       if (!opened || host.clientWidth === 0 || host.clientHeight === 0) return null;
+      followWindow();
       const dims = fitAddon.proposeDimensions();
       if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) return null;
       fitAddon.fit();
@@ -211,6 +223,7 @@ export const createXtermScreen: ScreenFactory = async (options) => {
       if (visible === nextVisible) return;
       visible = nextVisible;
       if (visible) {
+        followWindow();
         ensureWebgl();
       } else {
         disposeWebgl();
@@ -230,7 +243,7 @@ export const createXtermScreen: ScreenFactory = async (options) => {
     const mod = isModKey(event);
     // Copy with a selection (Ctrl+C / Cmd+C); any other Ctrl+C still interrupts the shell.
     if (mod && !event.altKey && event.key.toLowerCase() === 'c' && term.hasSelection()) {
-      void navigator.clipboard?.writeText(term.getSelection());
+      void activeClipboard()?.writeText(term.getSelection());
       term.clearSelection();
       event.preventDefault();
       return false;

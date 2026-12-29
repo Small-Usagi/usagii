@@ -34,6 +34,11 @@ export {
   PRIMARY_PANE_POLICY,
 } from './pane-slot-policy';
 export {
+  createPaneViewKeeper,
+  type PaneViewKeeper,
+  PaneViewKeeperProvider,
+} from './pane-view-keeper';
+export {
   MAX_RIGHT_PANES,
   RIGHT_PANE_REVEAL_VAR,
   RightSplitHost,

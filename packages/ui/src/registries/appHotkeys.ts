@@ -44,7 +44,7 @@ export type HotkeyScopeId = (typeof HOTKEY_SCOPES)[keyof typeof HOTKEY_SCOPES];
  *   `APP_HOTKEY_GROUP_I18N` across `en`, `ja`, `zh-Hans`, and `zh-Hant`.
  * - Removed ids (such as `composer.inlineShell`) are tolerated in saved overrides:
  *   `createHotkeySettings` drops any id missing from this manifest.
- * @consumers `AppShell.tsx`, `AppShellHotkeys.tsx`, `DetachedPaneShell.tsx`, `CommandPalette.tsx`,
+ * @consumers `AppShell.tsx`, `AppShellHotkeys.tsx`, `DetachedPanes.tsx`, `CommandPalette.tsx`,
  *   `KeybindingsSettingsPanel.tsx`, `BrowserOverflowMenu.tsx`, `features/terminal/screen.ts`,
  *   `lib/browser-shortcuts.ts`, `lib/hotkey-settings.ts`, `packages/ui/test/hotkeys.test.tsx`
  */

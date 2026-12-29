@@ -9,7 +9,7 @@
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
-import { createMemo, Loading, onCleanup, Show } from 'solid-js';
+import { createMemo, Loading, onCleanup, Show, untrack } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
 import { InspectorContent } from '../../features/inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
@@ -18,7 +18,7 @@ import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import type { ShellIpcInput } from '../../lib/noop-ipc';
 import { insertTextAt, updateDiffComment } from '../../lib/ordered-draft';
-import { MAIN_PANE_UNSUPPORTED_KINDS, parseLauncherUrl } from '../../lib/workspace-panes';
+import { paneAcceptsKind, parseLauncherUrl } from '../../lib/workspace-panes';
 import { ChatWorkspace } from '../../pages/ChatWorkspace';
 import { isModalOverlayActive, PaneLauncher } from '../../primitives';
 import {
@@ -333,23 +333,23 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
   /**
    * One Side chat tab: its own side thread, plus the passage it quotes when "By the way…" opened it.
    * The store is read once per mount, so a retained exit-animating pane never re-creates a store for a
-   * closed tab id (a moved tab remounts under its new id and finds the transferred store).
+   * closed tab id. The id itself is read live: a tab moved to another window gets a new one.
    */
-  const renderSideChatTab = (tabId: string): JSX.Element => {
-    const store = sideChatLifecycle.getSideChatStore(tabId);
+  const renderSideChatTab = (pane: { readonly tabId: string }): JSX.Element => {
+    const store = sideChatLifecycle.getSideChatStore(untrack(() => pane.tabId));
     return (
       <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
         <LazySideChatPane
           store={store}
-          anchor={sideChatLifecycle.sideChatAnchor(tabId)}
+          anchor={sideChatLifecycle.sideChatAnchor(pane.tabId)}
           session={chatSession}
           workspaceSession={workspaceSession}
           pickFile={args.pickFile}
           models={composerModels}
           selection={sideChatLifecycle.sideThreadSelection}
-          onPromote={() => void sideChatLifecycle.promoteSideChatThread(tabId)}
-          onClear={() => sideChatLifecycle.clearSideChatThread(tabId)}
-          onRemoveQuote={() => sideChatLifecycle.removeSideChatQuote(tabId)}
+          onPromote={() => void sideChatLifecycle.promoteSideChatThread(pane.tabId)}
+          onClear={() => sideChatLifecycle.clearSideChatThread(pane.tabId)}
+          onRemoveQuote={() => sideChatLifecycle.removeSideChatQuote(pane.tabId)}
         />
       </Loading>
     );
@@ -365,7 +365,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       allowMultiple: true,
       heavy: false,
       component: (paneProps) => (
-        <Show when={paneProps.paneId === 'main'} fallback={renderSideChatTab(paneProps.tabId)}>
+        <Show when={paneProps.paneId === 'main'} fallback={renderSideChatTab(paneProps)}>
           {renderMainChatWorkspace()}
         </Show>
       ),
@@ -494,7 +494,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       },
       icon: () => <MessageSquare class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
-      component: (paneProps) => renderSideChatTab(paneProps.tabId),
+      component: (paneProps) => renderSideChatTab(paneProps),
     },
     {
       kind: 'subagent-chat',
@@ -627,7 +627,6 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       icon: () => <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
       component: (paneProps) => {
-        const isMain = () => paneProps.paneId === 'main';
         const open = (kind: RightPaneKind, url?: string): void =>
           handleReplaceNewTab(paneProps.paneId, paneProps.tabId, kind, {
             url,
@@ -678,16 +677,16 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
               onSelect: () => open('git-history'),
             },
           ];
-          return isMain()
-            ? all.filter((entry) => !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.id as 'preview'))
-            : all;
+          return all.filter((entry) =>
+            paneAcceptsKind(paneProps.paneId, entry.id as RightPaneKind),
+          );
         };
         return (
           <PaneLauncher
             title={i18n.t('shell.split.newTabTitle')}
             items={items()}
             resolveQueryAction={
-              isMain()
+              !paneAcceptsKind(paneProps.paneId, 'preview')
                 ? undefined
                 : (query) => {
                     const url = parseLauncherUrl(query);

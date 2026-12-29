@@ -78,7 +78,7 @@ export const ZH_HANT_CATALOG = {
   'shell.split.detachTab': '將分頁分離到新視窗',
   'shell.split.detachPane': '將窗格分離到新視窗',
   'shell.split.detachFailed': '無法為此窗格開啟視窗。',
-  'shell.split.reattach': '重新附加到主視窗',
+  'shell.split.reattach': '移回主視窗',
   'shell.split.newTabChip': '新分頁',
   'shell.split.newTabTitle': '在此面板開啟',
   'shell.split.launcher.browserDesc': '檢視本地即時預覽與分頁',
@@ -100,6 +100,7 @@ export const ZH_HANT_CATALOG = {
   'shell.window.maximize': '最大化',
   'shell.window.restore': '還原',
   'shell.window.close': '關閉視窗',
+  'shell.window.closeDetached': '關閉並移回分頁',
   'shell.error.engineAttach':
     '無法啟動 Usagii 引擎。在引擎啟動之前，對話、設定和瀏覽器預覽都無法使用。',
   'shell.split.expand': '展開面板',

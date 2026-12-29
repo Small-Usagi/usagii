@@ -142,7 +142,6 @@ pub fn run() {
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
         .manage(MainWindowMinimizedState::default())
-        .manage(detached_pane::DetachedPaneState::default())
         .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -213,10 +212,6 @@ pub fn run() {
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_background_color,
-            detached_pane::pane_detach_spawn,
-            detached_pane::pane_detach_get_payload,
-            detached_pane::pane_reattach_request,
-            detached_pane::pane_reattach_ack,
             detached_pane::pane_detach_close,
             control_pill::control_pill_watch,
             control_pill::control_pill_size,

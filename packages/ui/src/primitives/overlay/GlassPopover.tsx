@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 import {
   notifyPopoverGeometryChanged,
   registerPopoverOverlayElement,
@@ -147,7 +148,8 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
 
   createEffect(isOpen, (openNow) => {
     if (!openNow) return undefined;
-    if (typeof document === 'undefined') return undefined;
+    const view = ownerWindowOf(props.anchorEl?.() ?? panelEl());
+    const doc = view.document;
 
     const handlePointerDown = (event: PointerEvent): void => {
       const target = event.target;
@@ -175,13 +177,13 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       props.onClose();
     };
 
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('blur', handleWindowBlur);
+    doc.addEventListener('pointerdown', handlePointerDown);
+    doc.addEventListener('keydown', handleKeyDown);
+    view.addEventListener('blur', handleWindowBlur);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('blur', handleWindowBlur);
+      doc.removeEventListener('pointerdown', handlePointerDown);
+      doc.removeEventListener('keydown', handleKeyDown);
+      view.removeEventListener('blur', handleWindowBlur);
     };
   });
 

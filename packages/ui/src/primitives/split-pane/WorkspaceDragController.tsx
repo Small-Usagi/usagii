@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../../lib/sync-signal';
 import { beginWebViewDragFreeze, endWebViewDragFreeze } from '../webview-surface/drag-freeze';
 import type { PaneSlotRole } from './pane-slot-policy';
@@ -322,16 +323,18 @@ export function createWorkspaceDragController(
           ? event.target
           : null;
 
+    // A pane in a separate window is dragged and measured in that window.
+    const view = ownerWindowOf(captureTarget);
     let activated = false;
     let generation = 0;
 
     const resolveAt = (clientX: number, clientY: number): WorkspaceDropTarget | null => {
       const panes = options.resolveCandidates
         ? options.resolveCandidates()
-        : collectDomDropPaneCandidates();
+        : collectDomDropPaneCandidates(view.document);
       const viewport =
-        typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0
-          ? { width: window.innerWidth, height: window.innerHeight }
+        view.innerWidth > 0 && view.innerHeight > 0
+          ? { width: view.innerWidth, height: view.innerHeight }
           : undefined;
       return resolveWorkspaceDropTarget({
         clientX,
@@ -408,17 +411,17 @@ export function createWorkspaceDragController(
       }
     };
 
-    window.addEventListener('pointermove', handlePointerMove, { passive: false });
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerCancel);
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    view.addEventListener('pointermove', handlePointerMove, { passive: false });
+    view.addEventListener('pointerup', handlePointerUp);
+    view.addEventListener('pointercancel', handlePointerCancel);
+    view.addEventListener('keydown', handleKeyDown, { capture: true });
     captureTarget?.addEventListener('lostpointercapture', handleLostCapture);
 
     activeCleanup = () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerCancel);
-      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+      view.removeEventListener('pointermove', handlePointerMove);
+      view.removeEventListener('pointerup', handlePointerUp);
+      view.removeEventListener('pointercancel', handlePointerCancel);
+      view.removeEventListener('keydown', handleKeyDown, { capture: true });
       captureTarget?.removeEventListener('lostpointercapture', handleLostCapture);
       try {
         if (captureTarget?.hasPointerCapture?.(pointerId)) {

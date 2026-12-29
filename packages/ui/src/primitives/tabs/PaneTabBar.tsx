@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { FadeTruncate } from '../controls/FadeTruncate';
-import { CornerDownLeft, PanelRightClose, Plus, Share05, X } from '../icon';
+import { PanelRightClose, Plus, Share05, X } from '../icon';
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
 import { POPOVER_ITEM_BASE_CLASS, usePrimitiveTranslate } from '../shared';
@@ -44,18 +44,17 @@ export interface PaneTabBarProps {
   readonly onCollapsePane?: () => void;
   readonly onDetachTab?: (tabId: string) => void;
   readonly onDetachPane?: () => void;
-  readonly onReattachWindow?: () => void;
+  readonly onReattachTab?: (tabId: string) => void;
   readonly onTabPointerDown?: (tabId: string, event: PointerEvent) => void;
   readonly canDetach?: boolean;
-  readonly isDetached?: boolean;
   readonly addLabel?: string;
   readonly closeTabLabel?: string;
   readonly detachTabLabel?: string;
   readonly detachPaneLabel?: string;
-  readonly reattachLabel?: string;
   readonly trailing?: JSX.Element;
   readonly dataSplitHeader?: boolean;
-  readonly tauriDragRegion?: boolean;
+  /** Empty strip space moves the window (`<DetachedWindowHost />` listens for it). */
+  readonly windowDragRegion?: boolean;
   readonly hideDivider?: boolean;
   readonly hideSingleTab?: boolean;
 }
@@ -72,7 +71,7 @@ const ACTION_ICON_BTN_CLASS =
  * - The `+` button is its own FLIP item on the track, so it glides with the tabs as they come and go.
  * - FLIP motion keys tabs by `id`; closable tabs overlay a focusable close button on the icon slot and support middle-click dismissal.
  * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` menu. Pointer entry on a tab, an enabled menu row, or the single-entry `+` calls `onPreload`.
- * - Pane-level actions (`Detach`, `Re-attach`, `Collapse`) are trailing icon buttons; right-click on a tab opens `<PaneTabMenu />`.
+ * - Pane-level actions (`Detach`, `Collapse`) are trailing icon buttons; right-click on a tab opens `<PaneTabMenu />`.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
 export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
@@ -98,11 +97,12 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
 
   const showTabList = (): boolean => !(props.hideSingleTab && props.tabs.length <= 1);
   const canShowDetachPane = (): boolean => Boolean(props.canDetach && props.onDetachPane);
-  const canShowDetachTab = (): boolean => Boolean(props.canDetach && props.onDetachTab);
-  const canShowReattach = (): boolean => Boolean(props.isDetached && props.onReattachWindow);
+  const canShowDetachTab = (tabId: string): boolean =>
+    Boolean(props.canDetach && props.onDetachTab) && props.tabMenu?.canDetachTab?.(tabId) !== false;
   const hasTabMenu = (tab: PaneTabItem): boolean =>
     tab.closable !== false ||
-    canShowDetachTab() ||
+    canShowDetachTab(tab.id) ||
+    Boolean(props.onReattachTab) ||
     Boolean(props.tabMenu?.onMoveTab && props.tabMenu.moveTarget?.(tab.id) !== undefined) ||
     Boolean(props.tabMenu?.onCloseAllTabs);
 
@@ -125,7 +125,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
     <header
       data-pane-tab-bar="true"
       data-split-header={props.dataSplitHeader ? 'true' : undefined}
-      data-tauri-drag-region={props.tauriDragRegion ? true : undefined}
+      data-window-drag-region={props.windowDragRegion ? true : undefined}
       class={cn(
         'ura-pane-tab-bar pr-1.5 flex items-center justify-between gap-1 shrink-0 select-none',
         !props.hideDivider && 'ura-divider-b',
@@ -133,7 +133,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
     >
       <div
         ref={trackFlipRef}
-        data-tauri-drag-region={props.tauriDragRegion ? true : undefined}
+        data-window-drag-region={props.windowDragRegion ? true : undefined}
         class="ura-pane-tab-track relative flex-1 min-w-0 h-full flex items-center gap-1"
       >
         <Show
@@ -312,21 +312,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
       <div class="flex items-center gap-1 shrink-0">
         {props.trailing}
 
-        <Show when={canShowReattach()}>
-          <button
-            type="button"
-            data-reattach-window-trigger="true"
-            data-press-mode="glyph"
-            data-icon-size="16"
-            aria-label={props.reattachLabel ?? 'Re-attach to Main Window'}
-            title={props.reattachLabel ?? 'Re-attach to Main Window'}
-            onClick={() => props.onReattachWindow?.()}
-            class={ACTION_ICON_BTN_CLASS}
-          >
-            <CornerDownLeft class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
-          </button>
-        </Show>
-
         <Show when={canShowDetachPane()}>
           <button
             type="button"
@@ -370,7 +355,8 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               closeLabel={props.closeTabLabel}
               detachLabel={props.detachTabLabel}
               actions={props.tabMenu}
-              onDetachTab={canShowDetachTab() ? props.onDetachTab : undefined}
+              onDetachTab={canShowDetachTab(state().tabId) ? props.onDetachTab : undefined}
+              onReattachTab={props.onReattachTab}
               onCloseTab={props.onCloseTab}
               onDismiss={() => setTabMenuState(null)}
             />
