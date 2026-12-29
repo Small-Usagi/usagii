@@ -3,6 +3,18 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Better
+
+- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
+  Names line up with their project, and the status sits before the name, so the time always shows. Search now slides
+  open and closed, and the list fades at the top as you scroll.
+- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
+  waiting for.
+- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
+  mark or archive all its sessions at once.
+
 ## 0.1.0 - 2026-12-29
 
 ### New
@@ -23,13 +35,6 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### Better
 
-- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
-  Names line up with their project, and the status sits before the name, so the time always shows. Search now slides
-  open and closed, and the list fades at the top as you scroll.
-- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
-  waiting for.
-- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
-  mark or archive all its sessions at once.
 - **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
   changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
 - **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
