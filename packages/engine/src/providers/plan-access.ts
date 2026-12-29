@@ -347,8 +347,8 @@ export class PlanAccessService {
   }
 
   /**
-   * The own CLI's state follows the harness probe. Only a harness that requires the vendor login
-   * proves the plan by being available; the others report nothing about it.
+   * The own CLI's state follows the harness probe: signed in when its status command said so. OpenCode's
+   * command only says that it holds a sign-in for some provider, so it proves no plan.
    */
   private ownSignIn(harnessId: string): PlanSignInState {
     const manifest = this.registry.getManifest(harnessId);
@@ -356,9 +356,9 @@ export class PlanAccessService {
     if (manifest.certification.blocker === 'auth_required') {
       return this.registry.isEndpointOnly(harnessId) ? 'unknown' : 'signed_out';
     }
-    return manifest.requiresVendorLogin === true && manifest.certification.state === 'available'
-      ? 'signed_in'
-      : 'unknown';
+    if (manifest.certification.state !== 'available') return 'unknown';
+    const confirmed = harnessId !== 'opencode' && this.registry.isSignedIn(harnessId);
+    return manifest.requiresVendorLogin === true || confirmed ? 'signed_in' : 'unknown';
   }
 }
 

@@ -6,6 +6,7 @@ import {
   planAccessSchema,
 } from '@usagii/shared';
 import type { CliCommandResult } from '../src/acp/probe';
+import { probeInstalledHarnesses } from '../src/acp/probe';
 import { HarnessRegistry } from '../src/acp/registry';
 import {
   PlanAccessService,
@@ -216,6 +217,29 @@ describe('PlanAccessService', () => {
     expect((await read('opencode', ['codex'])).signIn).toBe('signed_in');
     loggedIn = false;
     expect((await read('opencode', ['codex'], { refresh: true })).signIn).toBe('signed_out');
+  });
+
+  test("a harness's own plan follows its status command, and OpenCode's proves none", async () => {
+    const registry = new HarnessRegistry();
+    const installed = ['kiro-cli', 'opencode', 'devin'];
+    const probe = (kiro: 'authenticated' | 'unknown') =>
+      probeInstalledHarnesses(registry, {
+        resolveBinary: (_candidate, id) => (installed.includes(id) ? `C:\\bin\\${id}.exe` : null),
+        runVersion: async () => '99.0.0',
+        checkAuth: async (id) =>
+          id === 'kiro-cli' ? kiro : id === 'opencode' ? 'authenticated' : 'unknown',
+      });
+    const service = new PlanAccessService({ registry, runCli: async () => null });
+    const state = async (providerId: string) => {
+      const list = await service.list(BUILTIN_PROVIDERS, { refresh: true });
+      return list.find((plan) => plan.providerId === providerId)?.harnesses[0]?.signIn;
+    };
+    await probe('authenticated');
+    expect(await state('kiro')).toBe('signed_in');
+    expect(await state('opencode-go')).toBe('unknown');
+    expect(await state('devin')).toBe('unknown');
+    await probe('unknown');
+    expect(await state('kiro')).toBe('unknown');
   });
 
   test('an abandoned sign-in times out', async () => {

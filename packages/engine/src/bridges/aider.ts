@@ -183,6 +183,8 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
         env: {
           ...process.env,
           ...repository.env,
+          // Without a terminal it would break its lines, long file names too, after 80 characters.
+          COLUMNS: '10000',
           PYTHONUNBUFFERED: '1',
           PYTHONUTF8: '1',
           PYTHONIOENCODING: 'utf-8',

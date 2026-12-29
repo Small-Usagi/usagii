@@ -10,12 +10,11 @@ const NOT_THE_ANSWER = [
   'Restored previous conversation history.',
   'Tokens:',
   'Cost:',
-  'Warning: Input is not a terminal',
   'Update git name with:',
   'Update git email with:',
-  // It could not refresh its list of model prices.
-  "HTTPSConnectionPool(host='raw.githubusercontent.com'",
 ];
+/** It could not refresh its list of model prices. Its history does not mention this one. */
+const NO_PRICES = "HTTPSConnectionPool(host='raw.githubusercontent.com'";
 const ADDED_FILE = /^(?:Added .+ to the chat\.?|.+: file (?:is )?already in the chat.*)$/;
 const EDITED = /^Applied edit to (.+)$/;
 /** It names a file on a line of its own when it takes the file into the chat. */
@@ -23,7 +22,7 @@ const ONE_WORD = /^\S+$/;
 /** Only a line that may still turn into one of the lines above waits for its end. */
 const mayBeSpecial = (start: string): boolean =>
   ONE_WORD.test(start) ||
-  [...NOT_THE_ANSWER, 'Added ', 'Applied edit to ', 'litellm.'].some(
+  [...NOT_THE_ANSWER, NO_PRICES, 'Added ', 'Applied edit to ', 'litellm.'].some(
     (text) => text.startsWith(start) || start.startsWith(text),
   );
 
@@ -38,7 +37,7 @@ export interface AiderOutputHandlers {
  * @primitive AiderOutput
  * @invariants
  * - Turns what `aider --no-pretty` prints into the answer's text and the files it changed. Its banner, model names and
- *   token counts are left out.
+ *   token counts are left out, but only when `isOwnNote` confirms that Aider wrote the line: an answer may hold the same.
  * - Text passes on as it arrives, except a line that starts like one Aider writes itself: that one waits for its end.
  * - `error` holds the last line in which its model library reported a failure. Aider still exits with 0 then.
  * @consumers `runAiderBridge`
@@ -57,7 +56,8 @@ export class AiderOutput {
     for (const part of chunk.replaceAll('\r', '').split(/(?<=\n)/)) {
       this.line += part;
       if (this.line.endsWith('\n')) this.endLine();
-      else if (this.streaming || (this.line && !mayBeSpecial(this.line))) {
+      // Spaces alone wait: they may be the indentation of the first line.
+      else if (this.streaming || (this.line.trim() && !mayBeSpecial(this.line))) {
         this.text(this.line);
         this.line = '';
         this.streaming = true;
@@ -76,11 +76,15 @@ export class AiderOutput {
     this.line = '';
     this.streaming = false;
     if (whole) {
-      if (NOT_THE_ANSWER.some((start) => text.startsWith(start)) || ADDED_FILE.test(text)) return;
-      if (ONE_WORD.test(text) && this.handlers.isOwnNote(text)) return;
+      if (text.startsWith(NO_PRICES)) return;
       const edited = EDITED.exec(text)?.[1];
-      if (edited) {
-        this.handlers.onEdit(edited);
+      const special =
+        edited !== undefined ||
+        ONE_WORD.test(text) ||
+        ADDED_FILE.test(text) ||
+        NOT_THE_ANSWER.some((start) => text.startsWith(start));
+      if (special && this.handlers.isOwnNote(text)) {
+        if (edited) this.handlers.onEdit(edited);
         return;
       }
       if (text.startsWith('litellm.')) this.error = text;

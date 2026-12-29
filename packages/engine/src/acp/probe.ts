@@ -324,9 +324,8 @@ export async function probeInstalledHarnesses(
     (options.runVersion ? async () => 'unknown' : createDefaultCheckAuth(baseEnv));
   const today = (options.todayIso ?? (() => new Date().toISOString().slice(0, 10)))();
 
-  const manifests = registry.list();
   return Promise.all(
-    manifests.map(async (manifest): Promise<ProbeOutcome> => {
+    registry.list().map(async (manifest): Promise<ProbeOutcome> => {
       const handshake = handshakeFor(manifest);
       let acpAnswer: AcpAnswer | null = null;
       const runAcpVersion =
@@ -446,6 +445,7 @@ export async function probeInstalledHarnesses(
       }
 
       const authState = await checkAuth(manifest.harnessId, resolvedPath);
+      registry.setSignedIn(manifest.harnessId, authState === 'authenticated');
       // An adapter for a vendor-owned login is certified only on a confirmed vendor CLI login.
       if (
         authState === 'auth_required' ||
