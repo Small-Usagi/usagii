@@ -108,10 +108,14 @@ export function StepScrubber(props: StepScrubberProps): JSX.Element {
     springTo(goal, startVelocity);
   };
 
+  let shownEnd = 0;
   // A step chosen elsewhere (a link, another file) moves the handle too.
   createEffect(
     () => ({ index: props.index, end: last() }),
-    ({ index }) => {
+    ({ index, end }) => {
+      // More steps on one side: the handle glides from where it is, not from the same step number.
+      if (shownEnd > 0 && end !== shownEnd) position = (position / shownEnd) * end;
+      shownEnd = end;
       if (grab || (index === reported && frame)) return;
       const jump = reported === 0 && position === 0;
       reported = index;
@@ -132,7 +136,8 @@ export function StepScrubber(props: StepScrubberProps): JSX.Element {
 
   const pointerStep = (event: PointerEvent): number => {
     const left = track?.getBoundingClientRect().left ?? 0;
-    return (event.clientX - left) / Math.max(1, stepPx());
+    const px = stepPx();
+    return px > 0 ? (event.clientX - left) / px : position;
   };
   const follow = (event: PointerEvent): void => {
     position = rubberBand(pointerStep(event) - (grab?.offset ?? 0), last(), stepPx());

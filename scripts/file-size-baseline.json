@@ -37,7 +37,7 @@
   "packages/engine/src/genui/stream-parser.ts": 760,
   "packages/engine/src/git/checkpoint-manager.ts": 2525,
   "packages/engine/src/git/explorer.ts": 715,
-  "packages/engine/src/git/service.ts": 1176,
+  "packages/engine/src/git/service.ts": 1141,
   "packages/engine/src/git/worktree-manager.ts": 538,
   "packages/engine/src/harness-install/installer.ts": 712,
   "packages/engine/src/import/chat-sources.ts": 579,

@@ -1,4 +1,15 @@
 /* The Blame half of the History & Blame pane, with the StepScrubber and BlameRow primitives. */
+/* File menu */
+.ura-history-picker {
+  white-space: normal;
+}
+
+.ura-history-choices {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
 /* Position of the virtual lists in both views. Not inherited, so scrolling does not restyle every row. */
 @property --ura-track-size {
   syntax: "<length>";
@@ -324,6 +335,13 @@ button.ura-blame-owner:focus-visible {
 
   .ura-blame-summary,
   .ura-history-version-author {
+    display: none;
+  }
+}
+
+@container (min-width: 640px) {
+  /* The row above already shows all of it. */
+  .ura-history-subject[data-fits="wide"] {
     display: none;
   }
 }

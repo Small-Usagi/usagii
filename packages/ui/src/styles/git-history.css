@@ -270,6 +270,14 @@
 }
 
 /* Commit details */
+.ura-history-subject {
+  max-width: 68ch;
+  margin: 0 10px 6px 0;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .ura-history-body {
   max-width: 68ch;
   margin: 0 10px 8px 0;
@@ -479,15 +487,4 @@
 
 .ura-history-loading-row:nth-child(even)::before {
   width: 44%;
-}
-
-/* File menu */
-.ura-history-picker {
-  white-space: normal;
-}
-
-.ura-history-choices {
-  display: flex;
-  flex-direction: column;
-  margin-top: 4px;
 }

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, ProjectRecord } from '@usagii/shared';
 import { GitHistoryPane } from '../src/features/git-history';
 import { createI18n } from '../src/i18n/catalog';
+import { createAsyncLru } from '../src/lib/async-lru';
 import type { PayloadOf, WorkspaceSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
@@ -147,6 +148,16 @@ describe('step scrubber physics', () => {
   });
 });
 
+test('failed loads count towards the cache limit', async () => {
+  const cache = createAsyncLru<string>(2);
+  for (const key of ['a', 'b', 'c', 'd']) {
+    await cache.load(key, async () => {
+      throw new Error('no');
+    });
+  }
+  expect(['a', 'b', 'c', 'd'].filter((key) => cache.read(key))).toEqual(['c', 'd']);
+});
+
 describe('GitHistoryPane', () => {
   test('mounts only the visible rows and pages from a fixed commit', async () => {
     const { view, calls, session } = await openPane();
@@ -234,5 +245,104 @@ describe('GitHistoryPane', () => {
     fail = false;
     fireEvent.click(retry);
     expect(await view.findByText('change number 1')).toBeTruthy();
+  });
+
+  test('an older page that failed can be asked for again', async () => {
+    let fail = true;
+    const { view, session } = await openPane({
+      async getGitLog(input) {
+        const from = input.skip ?? 0;
+        if (from > 0 && fail) throw new Error('no');
+        return {
+          repoPath: input.repoPath,
+          commits: LOG.slice(from, from + (input.limit ?? 50)),
+          hasMore: from + (input.limit ?? 50) < TOTAL,
+        };
+      },
+    });
+    await view.findByText('change number 0');
+    await session.history.loadMore(null);
+    expect(session.history.feed(null)).toMatchObject({ hasMore: true, moreFailed: true });
+    fail = false;
+    await session.history.ensureFeed(null);
+    expect(session.history.feed(null)?.moreFailed).toBe(false);
+    await session.history.loadMore(null);
+    expect(session.history.feed(null)?.commits).toHaveLength(400);
+  });
+
+  test('a search without a match can still go further back', async () => {
+    const endless = Array.from({ length: 2400 }, (_, i) => ({
+      ...(LOG[0] as GitCommitEntry),
+      oid: oidOf(i),
+      subject: `change number ${i}`,
+    }));
+    const { view, session } = await openPane({
+      async getGitLog(input) {
+        const from = input.skip ?? 0;
+        const commits = endless.slice(from, from + (input.limit ?? 50));
+        return { repoPath: input.repoPath, commits, hasMore: from + commits.length < 2400 };
+      },
+    });
+    await view.findByText('change number 0');
+    fireEvent.input(view.getByPlaceholderText('Search message, author or SHA'), {
+      target: { value: 'number 2350' },
+    });
+    const older = await view.findByRole('button', { name: 'Search older commits' });
+    expect(session.history.feed(null)?.commits).toHaveLength(2000);
+    fireEvent.click(older);
+    await waitFor(() => expect(session.history.feed(null)?.commits).toHaveLength(2200));
+  });
+
+  test('Blame on a commit the file list lacks shows that commit, not the newest file', async () => {
+    const { view, calls, session } = await openPane();
+    await view.findByText('change number 0');
+    fireEvent.click(await view.findByRole('button', { name: /change number 9 / }));
+    await view.findByRole('button', { name: /a\.ts/ });
+    fireEvent.click(view.getAllByRole('button', { name: 'Blame' }).at(-1) as HTMLElement);
+    expect(await view.findByText('old line 0')).toBeTruthy();
+    expect(calls.blame.some((call) => call.rev === oidOf(9))).toBe(true);
+    expect(session.history.version()?.commit.oid).toBe(oidOf(9));
+    // Opening the file from elsewhere asks for the file as it is now, read again.
+    void session.history.openBlame('src/a.ts');
+    expect(await view.findByText('now line 0')).toBeTruthy();
+  });
+
+  test('choosing another file in Blame replaces the old one', async () => {
+    const { view, session } = await openPane();
+    void session.history.openBlame('src/a.ts');
+    expect(await view.findByText('now line 0')).toBeTruthy();
+    void session.history.openBlame('src/b.ts');
+    await waitFor(() => expect(view.getByRole('region', { name: 'src/b.ts' })).toBeTruthy());
+  });
+
+  test('a blamed commit from before a rename is found in the whole history', async () => {
+    const { view, session } = await openPane({
+      async getGitBlame(input) {
+        return {
+          repoPath: input.repoPath,
+          filePath: input.filePath,
+          commits: [
+            {
+              oid: oidOf(300),
+              author: 'Li',
+              dateIso: '2025-01-01T00:00:00Z',
+              summary: 'before rename',
+              previous: { oid: oidOf(301), filePath: 'src/old.ts' },
+            },
+          ],
+          spans: [{ commit: 0, lines: 1 }],
+          lines: ['x'],
+          truncated: false,
+        };
+      },
+    });
+    void session.history.openBlame('src/a.ts');
+    fireEvent.click(await view.findByRole('button', { name: /^Li, before rename/ }));
+    fireEvent.click(await view.findByRole('button', { name: 'View file before this' }));
+    await waitFor(() => expect(session.history.file()).toBe('src/old.ts'));
+    fireEvent.click(await view.findByRole('button', { name: /^Li, before rename/ }));
+    fireEvent.click(await view.findByRole('button', { name: 'Show in history' }));
+    await waitFor(() => expect(session.history.file()).toBeNull());
+    await waitFor(() => expect(session.history.feed(null)?.commits.length).toBe(400));
   });
 });

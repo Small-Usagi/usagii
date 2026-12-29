@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { GitDiffFile } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import type { GitHistoryStore } from '../../lib/git-history-store';
+import type { GitCommitDetail, GitHistoryStore } from '../../lib/git-history-store';
 import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
 import { IconButton } from '../../primitives/controls/IconButton';
@@ -16,6 +16,10 @@ import { formatFullDate, splitPath, unwrapBody } from './format';
 const PATCH_LINES_STEP = 200;
 const FILES_STEP = 12;
 const BODY_CLAMP_CHARS = 260;
+/** Subjects up to these lengths fit the row in any pane, and in a wide one. */
+const SUBJECT_FITS = 36;
+const SUBJECT_FITS_WIDE = 64;
+const TAG_CHARS = 20;
 
 export function CopySha(props: { readonly oid: string; readonly shortOid: string }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -100,6 +104,8 @@ function CommitFile(props: {
   const [open, setOpen] = createSignal(false);
   const path = createMemo(() => splitPath(props.file.newPath));
   const patch = createMemo(() => props.store.patch(props.oid, props.file.newPath));
+  // Many hovered files can push this patch out of the cache while it is on screen.
+  const shownPatch = createMemo<GitCommitDetail | undefined>((prev) => patch()?.value ?? prev);
   const prefetch = (): void => {
     if (props.file.isBinary) return;
     void props.store.loadPatch(props.oid, props.file.newPath, props.file.oldPath);
@@ -147,11 +153,11 @@ function CommitFile(props: {
           fallback={<p class="ura-history-note">{t('git.history.noTextDiff')}</p>}
         >
           <Show
-            when={patch()?.status !== 'error'}
+            when={shownPatch() || patch()?.status !== 'error'}
             fallback={<p class="ura-history-note">{t('git.history.detailFailed')}</p>}
           >
             <Show
-              when={patch()?.value}
+              when={shownPatch()}
               fallback={<div class="ura-history-patch ura-history-skeleton" aria-busy="true" />}
             >
               {(value) => (
@@ -176,6 +182,9 @@ export function CommitDetail(props: {
   readonly oid: string;
   readonly shortOid: string;
   readonly dateIso: string;
+  readonly subject: string;
+  /** The row shows a branch or tag label, which leaves less room for the subject. */
+  readonly tagged: boolean;
   readonly onBlame: (filePath: string, oid: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -189,9 +198,21 @@ export function CommitDetail(props: {
     },
   );
   const body = createMemo(() => unwrapBody(entry()?.value?.body ?? ''));
+  const subjectRoom = (): 'wide' | 'none' | undefined => {
+    const length = props.subject.length + (props.tagged ? TAG_CHARS : 0);
+    if (length <= SUBJECT_FITS) return undefined;
+    return length <= SUBJECT_FITS_WIDE ? 'wide' : 'none';
+  };
   const longBody = () => body().length > BODY_CLAMP_CHARS || body().split('\n').length > 4;
   return (
     <>
+      <Show when={subjectRoom()}>
+        {(room) => (
+          <p class="ura-history-subject" data-fits={room()}>
+            {props.subject}
+          </p>
+        )}
+      </Show>
       <Show when={body()}>
         <p class="ura-history-body" data-clamped={longBody() && !fullBody() ? 'true' : undefined}>
           {body()}

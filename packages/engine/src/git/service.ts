@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { GitDiffFile, GitStatusEntry, GitWorktreeInfo } from '@usagii/shared';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
-import { parseUnifiedDiff } from './diff-parser';
+import { parseUnifiedDiff, unquoteGitPath } from './diff-parser';
 import {
   type GitBlameData,
   type GitCommitDetail,
@@ -251,41 +251,6 @@ function spawnCappedProcess(
       proc.stdin?.end();
     }
   });
-}
-
-/** Unquotes a git C-style quoted path (`"a/sp ace\"q"`); returns plain paths unchanged. */
-function unquoteGitPath(raw: string): string {
-  if (!raw.startsWith('"') || !raw.endsWith('"') || raw.length < 2) return raw;
-  const body = raw.slice(1, -1);
-  const bytes: number[] = [];
-  for (let i = 0; i < body.length; i += 1) {
-    const ch = body[i] as string;
-    if (ch !== '\\') {
-      bytes.push(...Buffer.from(ch, 'utf8'));
-      continue;
-    }
-    const next = body[i + 1] ?? '';
-    const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
-    if (octal) {
-      bytes.push(Number.parseInt(octal[0], 8));
-      i += 3;
-      continue;
-    }
-    const map: Record<string, number> = {
-      n: 10,
-      t: 9,
-      r: 13,
-      '"': 34,
-      '\\': 92,
-      a: 7,
-      b: 8,
-      f: 12,
-      v: 11,
-    };
-    bytes.push(map[next] ?? next.charCodeAt(0));
-    i += 1;
-  }
-  return Buffer.from(bytes).toString('utf8');
 }
 
 const SAFE_PATCH_MODES = new Set(['100644', '100755']);

@@ -15,6 +15,12 @@ describe('kit git history pages', () => {
     });
   }
 
+  test('the pane shows the sample commits', async () => {
+    const page = gitHistoryDocs.find((doc) => doc.id === 'git-history-pane');
+    const view = render(() => page?.playground());
+    expect(await view.findByText('docs: explain the greeting')).toBeTruthy();
+  });
+
   test('a commit row opens onto its details', async () => {
     const page = gitHistoryDocs.find((doc) => doc.id === 'commit-row');
     const view = render(() => page?.playground());

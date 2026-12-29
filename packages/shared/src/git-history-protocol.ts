@@ -50,6 +50,8 @@ export const gitBlameCommitSchema = z.strictObject({
   author: utf8Bytes(0, 512),
   dateIso: z.string().max(64),
   summary: utf8Bytes(0, 2048),
+  /** The file before this commit, which may have had another name; absent when the commit added it. */
+  previous: z.strictObject({ oid: commitOid, filePath: utf8Bytes(1, 1024) }).optional(),
 });
 export type GitBlameCommit = z.infer<typeof gitBlameCommitSchema>;
 

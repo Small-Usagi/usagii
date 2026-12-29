@@ -14,6 +14,8 @@ import { CopySha } from './CommitDetail';
 import { authorTone, formatAge, formatFullDate, isUncommitted } from './format';
 import { listViewport } from './list-viewport';
 
+export type GitFileBefore = NonNullable<GitBlameCommit['previous']>;
+
 export interface BlameViewProps {
   readonly store: GitHistoryStore;
   readonly blame: GitBlame;
@@ -25,8 +27,8 @@ export interface BlameViewProps {
   readonly settled: boolean;
   readonly onScrolled: (scrolled: boolean) => void;
   readonly onShowCommit: (oid: string) => void;
-  /** The version just before `oid`, or `undefined` when it is the first one. */
-  readonly before: (oid: string) => (() => void) | undefined;
+  /** Shows the file as it was before a commit. */
+  readonly onShowBefore: (previous: GitFileBefore) => void;
 }
 
 /** Owner index of every line, and the first line of each run. */
@@ -220,8 +222,11 @@ export function BlameView(props: BlameViewProps): JSX.Element {
                       setShownOwner(owner);
                       setCard({ owner, anchor });
                       const commit = props.blame.commits[owner];
-                      if (commit && !isUncommitted(commit.oid))
+                      if (commit && !isUncommitted(commit.oid)) {
                         void props.store.loadDetail(commit.oid);
+                        const before = commit.previous;
+                        if (before) void props.store.lastChange(before.filePath, before.oid);
+                      }
                     }}
                   />
                 );
@@ -250,7 +255,7 @@ export function BlameView(props: BlameViewProps): JSX.Element {
               <BlameCard
                 commit={commit()}
                 lines={ownedLines()}
-                before={props.before(commit().oid)}
+                onShowBefore={props.onShowBefore}
                 onShowCommit={props.onShowCommit}
                 onClose={closeCard}
               />
@@ -266,7 +271,7 @@ export function BlameView(props: BlameViewProps): JSX.Element {
 function BlameCard(props: {
   readonly commit: GitBlameCommit;
   readonly lines: number;
-  readonly before?: () => void;
+  readonly onShowBefore: (previous: GitFileBefore) => void;
   readonly onShowCommit: (oid: string) => void;
   readonly onClose: () => void;
 }): JSX.Element {
@@ -302,14 +307,14 @@ function BlameCard(props: {
         >
           {t('git.blame.showInHistory')}
         </PillButton>
-        <Show when={props.before !== undefined}>
+        <Show when={props.commit.previous}>
           <PillButton
             size="sm"
             variant="secondary"
             onClick={() => {
-              const goBefore = props.before;
+              const before = props.commit.previous;
               props.onClose();
-              goBefore?.();
+              if (before) props.onShowBefore(before);
             }}
           >
             {t('git.blame.viewBefore')}

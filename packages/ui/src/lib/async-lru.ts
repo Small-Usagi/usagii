@@ -42,18 +42,21 @@ export function createAsyncLru<V>(max: number): AsyncLru<V> {
       const slot = { entry: { status: 'loading' } as AsyncEntry<V>, promise: Promise.resolve() };
       entries.delete(key);
       entries.set(key, slot);
+      const evict = (): void => {
+        for (const [oldKey, old] of entries) {
+          if (entries.size <= max) break;
+          if (old !== slot && old.entry.status !== 'loading') entries.delete(oldKey);
+        }
+        changed();
+      };
       slot.promise = fetcher().then(
         (value) => {
           slot.entry = { status: 'ready', value };
-          for (const [oldKey, old] of entries) {
-            if (entries.size <= max) break;
-            if (old !== slot && old.entry.status !== 'loading') entries.delete(oldKey);
-          }
-          changed();
+          evict();
         },
         () => {
           slot.entry = { status: 'error' };
-          changed();
+          evict();
         },
       );
       changed();

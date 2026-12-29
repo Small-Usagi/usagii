@@ -51,6 +51,43 @@ describe('git history readers', () => {
     expect(blame.truncated).toBe(true);
   });
 
+  test('an owner past the line cap is not added, so the reply stays within its limits', () => {
+    const raw = Array.from(
+      { length: 20_001 },
+      (_, i) => `${i.toString(16).padStart(40, '0')} 1 ${i + 1} 1\n\tx\n`,
+    ).join('');
+    const blame = parsePorcelainBlame(raw);
+    expect(blame.commits).toHaveLength(20_000);
+    expect(blame.truncated).toBe(true);
+  });
+
+  test('blame tells which file a commit replaced, unquoting its name', () => {
+    const blame = parsePorcelainBlame(
+      `${A} 1 1 1\nsummary s\nprevious ${B} "\\346\\227\\245.ts"\nfilename b.ts\n\tx\n`,
+    );
+    expect(blame.commits[0]?.previous).toEqual({ oid: B, filePath: '日.ts' });
+  });
+
+  test('a patch keeps to the wire limits and to the path that was asked for', async () => {
+    const patch = async (body: string) =>
+      readGitCommit(
+        async () => ({
+          exitCode: 0,
+          stdout: `diff --git "a/\\346\\227\\245.ts" "b/\\346\\227\\245.ts"\n--- "a/\\346\\227\\245.ts"\n+++ "b/\\346\\227\\245.ts"\n${body}`,
+        }),
+        { oid: A, filePath: '日.ts' },
+      );
+    const many = await patch(
+      Array.from({ length: 550 }, (_, i) => `@@ -${i + 1} +${i + 1} @@\n-a\n+b\n`).join(''),
+    );
+    expect(many.files[0]?.newPath).toBe('日.ts');
+    expect(many.files[0]?.hunks).toHaveLength(512);
+    expect(many.truncated).toBe(true);
+    const long = await patch(`@@ -0,0 +1 @@\n+${'x'.repeat(65_537)}\n`);
+    expect(long.files[0]?.hunks[0]?.lines[0]?.text).toHaveLength(65_536);
+    expect(long.truncated).toBe(true);
+  });
+
   test('a commit summary reads statuses, renames, binaries and totals from one output', () => {
     const raw = [
       '\n:1 1 a b M',

@@ -8,7 +8,7 @@ import {
   type GitCommitEntry,
   type GitDiffFile,
 } from '@usagii/shared';
-import { parseUnifiedDiff } from './diff-parser';
+import { parseUnifiedDiff, unquoteGitPath } from './diff-parser';
 
 /** Runs one Git command in the repository a caller already resolved. */
 export type GitHistoryRun = (
@@ -37,6 +37,8 @@ const LINE_MAX_CHARS = 65_536;
 const BODY_MAX_CHARS = 16_384;
 /** A longer patch is cut at a hunk boundary: nobody reads it inline, and it would stall the pane. */
 const PATCH_LINES_MAX = 3000;
+/** Most hunks `gitDiffFileSchema` accepts for one file. */
+const PATCH_HUNKS_MAX = 512;
 
 const literal = (path: string): string => `:(literal)${path}`;
 
@@ -161,6 +163,8 @@ export function parsePorcelainBlame(raw: string): GitBlameData {
       if (known !== undefined) {
         current = known;
       } else {
+        // An owner past the line cap would have no line, and one more than the reply may hold.
+        if (lines.length >= GIT_BLAME_LINES_MAX) return { commits, spans, lines, truncated: true };
         current = commits.length;
         indexByOid.set(oid, current);
         commits.push({ oid, author: '', dateIso: '', summary: '' });
@@ -178,6 +182,12 @@ export function parsePorcelainBlame(raw: string): GitBlameData {
       }
     } else if (row.startsWith('summary ')) {
       commits[current] = { ...commit, summary: clipUtf8(row.slice(8).trim(), 512) };
+    } else if (row.startsWith('previous ')) {
+      const previous = /^previous ([0-9a-f]{40,64}) (.+)$/.exec(row);
+      const filePath = unquoteGitPath(previous?.[2] ?? '');
+      if (previous?.[1] && filePath) {
+        commits[current] = { ...commit, previous: { oid: previous[1], filePath } };
+      }
     }
   }
   return { commits, spans, lines, truncated: false };
@@ -252,18 +262,25 @@ export function parseCommitSummary(raw: string): Omit<GitCommitDetail, 'body'> {
   return { files, fileCount, addedCount, removedCount, truncated: fileCount > files.length };
 }
 
-/** Keeps whole hunks up to {@link PATCH_LINES_MAX}, without the raw patch text the viewer never reads. */
+/** Keeps whole hunks within the patch limits, without the raw patch text the viewer never reads. */
 function trimPatch(file: GitDiffFile): { readonly file: GitDiffFile; readonly truncated: boolean } {
   const hunks: GitDiffFile['hunks'] = [];
   let count = 0;
+  let clipped = false;
   for (const hunk of file.hunks) {
+    if (hunks.length >= PATCH_HUNKS_MAX) break;
     if (hunks.length > 0 && count + hunk.lines.length > PATCH_LINES_MAX) break;
     count += hunk.lines.length;
-    hunks.push({ ...hunk, patch: '', lines: hunk.lines.slice(0, PATCH_LINES_MAX) });
+    const lines = hunk.lines.slice(0, PATCH_LINES_MAX).map((line) => {
+      if (line.text.length <= LINE_MAX_CHARS) return line;
+      clipped = true;
+      return { ...line, text: line.text.slice(0, LINE_MAX_CHARS) };
+    });
+    hunks.push({ ...hunk, patch: '', lines });
   }
   const kept = hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0);
   const total = file.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0);
-  return { file: { ...file, hunks }, truncated: kept < total };
+  return { file: { ...file, hunks }, truncated: clipped || kept < total };
 }
 
 export async function readGitCommit(
@@ -276,8 +293,18 @@ export async function readGitCommit(
     const paths = new Set([input.oldFilePath ?? input.filePath, input.filePath]);
     const res = await run([...show, '--format=', input.oid, '--', ...[...paths].map(literal)]);
     const parsed = parseUnifiedDiff(res.stdout);
-    const found = parsed.find((file) => file.newPath === input.filePath) ?? parsed[0];
-    const patch = found ? trimPatch(found) : undefined;
+    const found =
+      parsed.find((file) => file.newPath === input.filePath) ??
+      parsed.find((file) => file.status !== 'deleted') ??
+      parsed[0];
+    // Git quotes unusual names in a patch header; the caller already has them as they are.
+    const patch = found
+      ? trimPatch({
+          ...found,
+          oldPath: input.oldFilePath ?? input.filePath,
+          newPath: input.filePath,
+        })
+      : undefined;
     return {
       body: '',
       files: patch ? [patch.file] : [],

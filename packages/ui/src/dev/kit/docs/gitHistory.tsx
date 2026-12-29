@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { GitCommitEntry } from '@usagii/shared';
 import { createSignal, For, onCleanup } from 'solid-js';
 import { GitHistoryPane } from '../../../features/git-history';
+import type { PayloadOf } from '../../../lib/engine-ipc';
 import { createNoopWorkspaceIpc } from '../../../lib/noop-ipc';
 import { createWorkspaceSession } from '../../../lib/workspace-session';
 import { BlameRow } from '../../../primitives/code/BlameRow';
@@ -39,8 +40,16 @@ const LINES = [
 ] as const;
 
 function HistoryPaneDemo(): JSX.Element {
+  const projects = {
+    projects: [
+      { projectId: 'kit', name: 'usagii', rootPath: REPO, defaultBranch: 'dev', distro: null },
+    ],
+    activeProjectId: 'kit',
+  } as unknown as PayloadOf<'project.list.result'>;
   const session = createWorkspaceSession({
     ...createNoopWorkspaceIpc(),
+    importProject: async () => projects,
+    listProjects: async () => projects,
     getGitStatus: async (repoPath) => ({
       repoPath,
       envKind: 'windows',

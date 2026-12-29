@@ -12,8 +12,16 @@ export interface GitHistoryFeed {
   readonly status: 'loading' | 'ready' | 'error';
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
+  /** The last older page could not be read: stop asking on scroll, but offer another try. */
+  readonly moreFailed?: boolean;
   /** Where paging starts, so a commit made meanwhile cannot shift the next page. */
   readonly rev?: string;
+}
+
+/** A version of a file picked in Blame. */
+export interface GitFileVersionChoice {
+  readonly file: string;
+  readonly commit: GitCommitEntry;
 }
 
 export interface GitHistoryStore {
@@ -22,6 +30,11 @@ export interface GitHistoryStore {
   /** The file both views are about; `null` is the whole repository. */
   readonly file: Accessor<string | null>;
   readonly setFile: (filePath: string | null) => void;
+  /** `null` is the newest version. */
+  readonly version: Accessor<GitFileVersionChoice | null>;
+  readonly setVersion: (choice: GitFileVersionChoice | null) => void;
+  /** The commit that last changed the file as of `rev`; `undefined` when it cannot be told. */
+  readonly lastChange: (filePath: string, rev: string) => Promise<GitCommitEntry | undefined>;
   readonly feed: (filePath: string | null) => GitHistoryFeed | undefined;
   /** Shows what is cached at once and checks for newer commits behind it. */
   readonly ensureFeed: (filePath: string | null) => Promise<void>;
@@ -76,10 +89,12 @@ function sameStart(a: readonly GitCommitEntry[], b: readonly GitCommitEntry[]): 
 export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
   const [lens, setLens] = createSyncedSignal<'history' | 'blame'>('history');
   const [file, setFile] = createSyncedSignal<string | null>(null);
+  const [version, setVersion] = createSyncedSignal<GitFileVersionChoice | null>(null);
   const [feeds, setFeeds] = createSyncedSignal<ReadonlyMap<string, GitHistoryFeed>>(new Map());
   const details = createAsyncLru<GitCommitDetail>(200);
   const patches = createAsyncLru<GitCommitDetail>(80);
   const blames = createAsyncLru<GitBlame>(40);
+  const lastChanges = createAsyncLru<GitCommitEntry | undefined>(200);
   const inFlight = new Map<string, Promise<void>>();
 
   let stamp: object | null = null;
@@ -136,10 +151,18 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
       }
       try {
         const head = deps.headOid() ?? undefined;
-        const first = await deps.ipc.getGitLog({ ...where, limit: GIT_LOG_PAGE_MAX });
+        // A file's newest commit is not HEAD, so its first page is pinned to where paging starts.
+        const first = await deps.ipc.getGitLog({
+          ...where,
+          limit: GIT_LOG_PAGE_MAX,
+          ...(filePath && head ? { rev: head } : {}),
+        });
         const shown = feeds().get(key);
         const rev = filePath ? head : first.commits[0]?.oid;
-        if (shown?.rev && sameStart(shown.commits, first.commits)) return;
+        if (shown?.rev && sameStart(shown.commits, first.commits)) {
+          if (shown.moreFailed) writeFeed(key, { ...shown, moreFailed: false });
+          return;
+        }
         let commits: readonly GitCommitEntry[] = first.commits;
         let hasMore = first.hasMore ?? false;
         const wanted = Math.min(
@@ -176,7 +199,7 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     const feed = feeds().get(key);
     if (feed?.status !== 'ready' || !feed.hasMore || feed.loadingMore) return;
     writeFeed(key, { ...feed, loadingMore: true });
-    let page: Partial<PayloadOf<'git.log.result'>> = {};
+    let page: PayloadOf<'git.log.result'> | undefined;
     try {
       page = await deps.ipc.getGitLog({
         ...target(),
@@ -186,16 +209,21 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
         ...(feed.rev ? { rev: feed.rev } : {}),
       });
     } catch {
-      // Stop asking on scroll; the next visit checks again.
+      // Handled below: the page stays `undefined`.
     }
     // The list was read again meanwhile: this page belongs to the old one.
     const shown = feeds().get(key);
     if (!shown?.loadingMore || shown.rev !== feed.rev) return;
-    const older = page.commits ?? [];
+    if (!page) {
+      writeFeed(key, { ...feed, moreFailed: true });
+      return;
+    }
+    const older = page.commits;
     writeFeed(key, {
       ...feed,
       commits: [...feed.commits, ...older],
       hasMore: (page.hasMore ?? false) && older.length > 0,
+      moreFailed: false,
     });
   };
 
@@ -221,6 +249,16 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     setLens,
     file,
     setFile,
+    version,
+    setVersion,
+    async lastChange(filePath, rev) {
+      const key = keyOf('last', filePath, rev);
+      await lastChanges.load(key, async () => {
+        const page = await deps.ipc.getGitLog({ ...target(), filePath, rev, limit: 1 });
+        return page.commits[0];
+      });
+      return lastChanges.read(key)?.value;
+    },
     feed: (filePath) => feeds().get(keyOf('log', filePath ?? '')),
     ensureFeed,
     loadMore,
@@ -237,11 +275,16 @@ export function createGitHistoryStore(deps: GitHistoryDeps): GitHistoryStore {
     blame: (filePath, rev) => blames.read(blameKey(filePath, rev)),
     loadBlame,
     async openBlame(filePath) {
+      // The file may have been edited since Git status was read. First, so views that react to the
+      // next lines ask for the same new entry.
+      stampCount = worktreeStamp() + 1;
+      setVersion(null);
       setFile(filePath);
       setLens('blame');
       await Promise.all([ensureFeed(filePath), loadBlame(filePath, null)]);
     },
     reset() {
+      setVersion(null);
       setFile(null);
     },
   };

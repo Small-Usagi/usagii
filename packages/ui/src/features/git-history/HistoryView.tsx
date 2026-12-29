@@ -23,6 +23,8 @@ import { listViewport } from './list-viewport';
 const LOAD_AHEAD_ROWS = 60;
 /** A search reads this far back on its own; older commits wait for a click. */
 const SEARCH_AUTO_MAX = 2000;
+/** How far back a commit named by a blamed line is looked for. */
+const TARGET_AUTO_MAX = 20_000;
 /** Resting on a row this long counts as interest; a pointer passing over does not. */
 const INTENT_MS = 70;
 const WORK_ID = 'worktree';
@@ -143,11 +145,27 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
     return rows()[(remembered ?? items[0])?.index ?? 0]?.id;
   });
 
+  const missing = createMemo(
+    () => props.target !== null && !rows().some((row) => row.id === props.target),
+  );
+  // A commit from before a rename is not in the file's own list, but it is in the whole one.
+  createEffect(
+    () =>
+      missing() &&
+      props.store.file() !== null &&
+      props.feed?.status === 'ready' &&
+      !props.feed.hasMore,
+    (elsewhere) => {
+      if (elsewhere) props.store.setFile(null);
+    },
+  );
+
   // Reads ahead of the scroll, and keeps reading while a search has not filled the list yet.
   createEffect(
     () => {
       const feed = props.feed;
-      if (!feed?.hasMore || feed.loadingMore) return false;
+      if (!feed?.hasMore || feed.loadingMore || feed.moreFailed) return false;
+      if (missing() && feed.commits.length < TARGET_AUTO_MAX) return true;
       if (searching() && feed.commits.length >= SEARCH_AUTO_MAX) return false;
       return (slice().at(-1)?.index ?? 0) >= rows().length - LOAD_AHEAD_ROWS;
     },
@@ -335,6 +353,8 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
                                 oid={commit().oid}
                                 shortOid={commit().shortOid}
                                 dateIso={commit().dateIso}
+                                subject={commit().subject}
+                                tagged={(commit().refs?.length ?? 0) > 0}
                                 onBlame={props.onBlame}
                               />
                             )}
@@ -348,22 +368,22 @@ export function HistoryView(props: HistoryViewProps): JSX.Element {
             </For>
           </div>
         </div>
-        <Show when={props.feed?.hasMore}>
-          <div class="ura-history-foot" aria-live="polite">
-            <Show
-              when={searching() && !props.feed?.loadingMore}
-              fallback={t('git.history.loadingOlder')}
+      </Show>
+      <Show when={props.feed?.hasMore}>
+        <div class="ura-history-foot" aria-live="polite">
+          <Show
+            when={(searching() || props.feed?.moreFailed) && !props.feed?.loadingMore}
+            fallback={t('git.history.loadingOlder')}
+          >
+            <PillButton
+              size="xs"
+              variant="secondary"
+              onClick={() => void props.store.loadMore(props.store.file())}
             >
-              <PillButton
-                size="xs"
-                variant="secondary"
-                onClick={() => void props.store.loadMore(props.store.file())}
-              >
-                {t('git.history.searchOlder')}
-              </PillButton>
-            </Show>
-          </div>
-        </Show>
+              {t(props.feed?.moreFailed ? 'git.explorer.retryFolder' : 'git.history.searchOlder')}
+            </PillButton>
+          </Show>
+        </div>
       </Show>
     </SmartScrollArea>
   );

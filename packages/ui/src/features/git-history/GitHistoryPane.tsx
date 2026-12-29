@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import type { GitBlame } from '@usagii/shared';
+import type { GitBlame, GitCommitEntry } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Input } from '../../primitives/controls/Input';
@@ -9,7 +9,7 @@ import { StepScrubber } from '../../primitives/controls/StepScrubber';
 import { EmptyState } from '../../primitives/display';
 import { FolderOpen, History } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { BlameView } from './BlameView';
+import { BlameView, type GitFileBefore } from './BlameView';
 import { FileChoices, FileScope, type SearchFiles } from './FileScope';
 import { formatAge } from './format';
 import { filterCommits, HistoryView } from './HistoryView';
@@ -30,10 +30,21 @@ interface FileVersion {
   /** `null` is the working tree, including changes that are not committed. */
   readonly rev: string | null;
   /** The commit this version is named after; `null` for uncommitted changes. */
-  readonly oid: string | null;
-  readonly subject: string;
-  readonly author: string;
-  readonly age: string;
+  readonly commit: GitCommitEntry | null;
+}
+
+/** Older versions are read once the shown one is this close to the oldest one loaded. */
+const LOAD_AHEAD_VERSIONS = 10;
+
+/** Adds the picked commit where its date puts it: a merge, or one on a page not loaded yet. */
+function withPicked(
+  commits: readonly GitCommitEntry[],
+  picked: GitCommitEntry | undefined,
+): readonly GitCommitEntry[] {
+  if (!picked || commits.some((commit) => commit.oid === picked.oid)) return commits;
+  const time = Date.parse(picked.dateIso);
+  const at = commits.findIndex((commit) => Date.parse(commit.dateIso) <= time);
+  return at === -1 ? [...commits, picked] : [...commits.slice(0, at), picked, ...commits.slice(at)];
 }
 
 /**
@@ -52,14 +63,14 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
   const [query, setQuery] = createSignal('');
   const [scrolled, setScrolled] = createSignal(false);
   const [target, setTarget] = createSignal<string | null>(null);
-  /** Version picked for a file; the newest one until something is picked. */
-  const [picked, setPicked] = createSignal<{ readonly file: string; readonly oid: string } | null>(
-    null,
-  );
   const [settled, setSettled] = createSignal(true);
   const [lastBlame, setLastBlame] = createSignal<GitBlame | null>(null);
 
   const file = store.file;
+  const picked = createMemo(() => {
+    const choice = store.version();
+    return choice?.file === file() ? choice?.commit : undefined;
+  });
   const repo = props.session.activeWorktreePath;
   const feed = createMemo(() => store.feed(file()));
   const headOid = createMemo(() => props.session.gitStatus()?.headOid ?? null);
@@ -120,32 +131,21 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
   const versions = createMemo((): readonly FileVersion[] => {
     if (!file()) return [];
     const commits = feed()?.commits ?? [];
-    const list = commits
+    const list = withPicked(commits, picked())
       .map(
-        (commit, i): FileVersion => ({
+        (commit): FileVersion => ({
           // The newest version is the file as it is now, which is already loaded.
-          rev: i === 0 && !dirty() ? null : commit.oid,
-          oid: commit.oid,
-          subject: commit.subject,
-          author: commit.author,
-          age: formatAge(commit.dateIso),
+          rev: commit.oid === commits[0]?.oid && !dirty() ? null : commit.oid,
+          commit,
         }),
       )
       .reverse();
-    if (dirty()) {
-      list.push({
-        rev: null,
-        oid: null,
-        subject: t('git.blame.uncommittedVersion'),
-        author: '',
-        age: '',
-      });
-    }
+    if (dirty()) list.push({ rev: null, commit: null });
     return list;
   });
   const versionIndex = createMemo(() => {
-    const choice = picked();
-    const at = choice?.file === file() ? versions().findIndex((v) => v.oid === choice?.oid) : -1;
+    const oid = picked()?.oid;
+    const at = oid ? versions().findIndex((v) => v.commit?.oid === oid) : -1;
     return at === -1 ? Math.max(0, versions().length - 1) : at;
   });
   const version = createMemo(() => versions()[versionIndex()]);
@@ -168,6 +168,17 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
       }
       const timer = setTimeout(() => void store.loadBlame(want.path, want.rev), VERSION_REST_MS);
       return () => clearTimeout(timer);
+    },
+  );
+  createEffect(
+    () => {
+      const shown = feed();
+      if (store.lens() !== 'blame' || !settled() || !file()) return false;
+      if (!shown?.hasMore || shown.loadingMore || shown.moreFailed) return false;
+      return versionIndex() < LOAD_AHEAD_VERSIONS;
+    },
+    (near) => {
+      if (near) void store.loadMore(file());
     },
   );
   // Neighbours next, so one step either way is instant.
@@ -200,25 +211,45 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
     return last?.filePath === file() && last?.repoPath === repo() ? last : null;
   });
 
+  // The closing view still reads its blame once after another file is chosen.
+  const heldBlame = createMemo<GitBlame | null>((prev) => blame() ?? prev ?? null);
+
   const pickVersion = (index: number, isSettled = true): void => {
     const path = file();
     const next = versions()[index];
     if (!path || !next) return;
-    setPicked(next.oid && index < versions().length - 1 ? { file: path, oid: next.oid } : null);
+    store.setVersion(
+      next.commit && index < versions().length - 1 ? { file: path, commit: next.commit } : null,
+    );
     setSettled(isSettled);
   };
   const chooseFile = (path: string | null): void => {
     setTarget(null);
-    setPicked(null);
+    store.setVersion(null);
+    store.setFile(path);
+  };
+  const showVersion = (path: string, commit: GitCommitEntry | undefined): void => {
+    store.setVersion(commit ? { file: path, commit } : null);
+    setSettled(true);
     store.setFile(path);
   };
   const openBlameAt = (path: string, oid: string): void => {
-    setPicked({ file: path, oid });
-    setSettled(true);
-    store.setFile(path);
+    const commit = feed()?.commits.find((entry) => entry.oid === oid);
+    showVersion(path, commit);
     store.setLens('blame');
   };
+  const showBefore = async (previous: GitFileBefore): Promise<void> => {
+    const from = file();
+    const commit = await store.lastChange(previous.filePath, previous.oid);
+    // Something else was chosen while Git was answering.
+    if (commit && file() === from) showVersion(previous.filePath, commit);
+  };
   const matching = createMemo(() => filterCommits(feed()?.commits ?? [], query()).length);
+
+  const subjectOf = (shown: FileVersion): string =>
+    shown.commit?.subject ?? t('git.blame.uncommittedVersion');
+  const ageOf = (shown: FileVersion): string =>
+    shown.commit ? formatAge(shown.commit.dateIso) : '';
 
   const historyBody = (): JSX.Element => (
     <Show
@@ -291,9 +322,9 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
           {(value) => (
             <BlameView
               store={store}
-              blame={value()}
+              blame={heldBlame() ?? value()}
               stale={!entry()?.value}
-              versionOid={version()?.oid ?? null}
+              versionOid={version()?.commit?.oid ?? null}
               settled={settled()}
               onScrolled={setScrolled}
               onShowCommit={(oid) => {
@@ -301,10 +332,7 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
                 setTarget(oid);
                 store.setLens('history');
               }}
-              before={(oid) => {
-                const at = versions().findIndex((v) => v.oid === oid);
-                return at > 0 ? () => pickVersion(at - 1) : undefined;
-              }}
+              onShowBefore={(previous) => void showBefore(previous)}
             />
           )}
         </Show>
@@ -357,7 +385,7 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
                       count={versions().length}
                       index={versionIndex()}
                       ariaLabel={t('git.blame.version')}
-                      valueText={`${current().subject}, ${current().age}`}
+                      valueText={`${subjectOf(current())}, ${ageOf(current())}`}
                       previousLabel={t('git.blame.olderVersion')}
                       nextLabel={t('git.blame.newerVersion')}
                       onChange={pickVersion}
@@ -366,14 +394,16 @@ export function GitHistoryPane(props: GitHistoryPaneProps): JSX.Element {
                       <span class="ura-history-version-tag">
                         {versionIndex() === versions().length - 1
                           ? t('git.blame.latest')
-                          : current().age}
+                          : ageOf(current())}
                       </span>
-                      <span class="ura-history-version-subject">{current().subject}</span>
-                      <span class="ura-history-version-author">{current().author}</span>
+                      <span class="ura-history-version-subject">{subjectOf(current())}</span>
+                      <span class="ura-history-version-author">
+                        {current().commit?.author ?? ''}
+                      </span>
                       <span class="ura-history-version-count">
                         {t('git.blame.position', {
                           index: versionIndex() + 1,
-                          total: versions().length,
+                          total: `${versions().length}${feed()?.hasMore ? '+' : ''}`,
                         })}
                       </span>
                     </div>

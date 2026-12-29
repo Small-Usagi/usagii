@@ -81,7 +81,13 @@ export function FileScope(props: {
     const needle = query().trim().toLowerCase();
     if (!needle) return props.suggestions;
     const local = props.suggestions.filter((path) => path.toLowerCase().includes(needle));
-    return [...new Set([...local, ...(found()?.paths ?? [])])].slice(0, RESULTS_MAX);
+    const last = found();
+    // Until the reply for this text is here, keep only earlier results that still fit it.
+    const searched =
+      last?.query === query().trim()
+        ? last.paths
+        : (last?.paths.filter((path) => path.toLowerCase().includes(needle)) ?? []);
+    return [...new Set([...local, ...searched])].slice(0, RESULTS_MAX);
   });
   const settled = () => !props.searchFiles || found()?.query === query().trim();
   const close = (): void => {
