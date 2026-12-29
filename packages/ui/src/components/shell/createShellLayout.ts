@@ -652,9 +652,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       } else {
         // These tabs are gone for good; a view that came back unseen from a separate window has no pane to end it.
         const extras = untrack(() => [...primaryExtraTabs(), ...(extraRightPane()?.tabs ?? [])]);
-        for (const id of [untrack(primaryRootTabId), ...extras.map((tab) => tab.id)]) {
-          paneViews.drop(id);
-        }
+        paneViews.drop(untrack(primaryRootTabId));
+        for (const tab of extras) paneViews.drop(tab.id);
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
         setRightPanesCollapsed(false);

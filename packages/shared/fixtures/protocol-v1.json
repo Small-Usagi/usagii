@@ -199,6 +199,8 @@
     "context.exclusion.result",
     "context.reseed",
     "context.reseed.result",
+    "context.recall.call",
+    "context.recall.result",
     "tools.optional.probe",
     "tools.optional.install",
     "tools.optional.state",

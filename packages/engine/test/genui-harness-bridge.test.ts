@@ -14,6 +14,7 @@ import {
   harnessAllowsBlockingMcpTools,
   harnessSupportsMcpTools,
   type Message,
+  RECALL_BRIDGE_TOOL_NAMES,
   SIDECHAT_BRIDGE_TOOL_NAMES,
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
@@ -1907,7 +1908,8 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
       degradedReason: 'acp_guided_tools_unbridged',
     });
     expect(bridgeOf(off.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      ['render_diagram', ...SIDECHAT_BRIDGE_TOOL_NAMES].join(','),
+      // This agent keeps no session, so its second message starts without the chat: the lookup is there.
+      ['render_diagram', ...SIDECHAT_BRIDGE_TOOL_NAMES, ...RECALL_BRIDGE_TOOL_NAMES].join(','),
     );
 
     const on = await setup({ envOverride: true });
@@ -1925,6 +1927,7 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
         'request_user_form',
         'render_diagram',
         ...SIDECHAT_BRIDGE_TOOL_NAMES,
+        ...RECALL_BRIDGE_TOOL_NAMES,
       ].join(','),
     );
   });

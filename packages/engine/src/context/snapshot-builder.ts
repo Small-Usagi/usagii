@@ -6,6 +6,7 @@ import type {
 } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { LocalCache } from '../cache/local-cache';
+import { diffFromHead } from '../checkpoints/switch-git';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import { parseUnifiedDiff } from '../git/diff-parser';
 import { defaultGitExec, type GitExecFn } from '../git/service';
@@ -211,26 +212,12 @@ async function runAnnotatedGitDiff(input: {
     return { diffText: '', diffHash: null };
   }
   try {
-    const argv = [
-      ...gitArgvFor(input.worktreeRoot, input.distro),
-      'diff',
-      '-U3',
-      '--no-color',
-      '--no-ext-diff',
-      '--no-textconv',
-      'HEAD',
-      '--',
-    ];
-    const res = await input.gitExec(argv, {
-      timeoutMs: 2_500,
-      maxOutputBytes: SNAPSHOT_DIFF_MAX_BYTES,
-      truncateOverflow: true,
-    });
-    if (res.exitCode !== 0 || !res.stdout.trim()) {
+    const res = await diffFromHead({ ...input, maxBytes: SNAPSHOT_DIFF_MAX_BYTES });
+    if (!res?.text.trim()) {
       return { diffText: '', diffHash: null };
     }
-    // With `truncateOverflow` the head is already cut at a line boundary.
-    const rawDiff = res.stdout;
+    // A cut diff already ends at a line boundary.
+    const rawDiff = res.text;
     const truncatedNote = res.truncated
       ? `(diff truncated at ${SNAPSHOT_DIFF_MAX_BYTES / 1024} KB; later files are not listed)`
       : '';

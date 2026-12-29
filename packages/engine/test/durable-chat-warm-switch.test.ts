@@ -21,6 +21,7 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { fakeSwitchGit } from './helpers/fake-switch-git';
 import { waitIdle } from './helpers/timing';
 
 interface CapturedLaunch {
@@ -106,33 +107,19 @@ function payloadOf<T extends Message['type']>(msg: Message, type: T): PayloadOf<
   return Reflect.get(msg, 'payload') as PayloadOf<T>;
 }
 
-function fakeGit(opts: { readonly failDiff?: boolean } = {}) {
-  return async (argv: readonly string[]) => {
-    if (argv.includes('stash') && argv.includes('create')) {
-      return { exitCode: 0, stdout: 'deadbeef00000000000000000000000000000001\n', stderr: '' };
-    }
-    if (argv.includes('rev-parse') && argv.includes('--abbrev-ref')) {
-      return { exitCode: 0, stdout: 'main\n', stderr: '' };
-    }
-    if (argv.includes('rev-parse')) {
-      return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
-    }
-    if (argv.includes('ls-files')) {
-      return { exitCode: 0, stdout: '', stderr: '' };
-    }
-    if (argv.includes('diff')) {
-      if (opts.failDiff) {
-        return { exitCode: 128, stdout: '', stderr: 'fatal: bad revision' };
-      }
-      return {
-        exitCode: 0,
-        stdout: 'diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n',
-        stderr: '',
-      };
-    }
-    return { exitCode: 0, stdout: '', stderr: '' };
-  };
-}
+/** Its fake diff fails like Git does for a base that is gone. */
+const switchGit = (failDiff = false) =>
+  fakeSwitchGit({
+    head: 'a'.repeat(40),
+    dirtyCommit: 'deadbeef00000000000000000000000000000001',
+    diff: failDiff
+      ? { exitCode: 128, stdout: '', stderr: 'fatal: bad revision' }
+      : {
+          exitCode: 0,
+          stdout: 'diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n',
+          stderr: '',
+        },
+  });
 
 describe('DurableChatService warm-session round trip and fallbacks (R1-R3)', () => {
   const dirs: string[] = [];
@@ -173,7 +160,7 @@ describe('DurableChatService warm-session round trip and fallbacks (R1-R3)', () 
       registry,
       defaultWorktreeRoot: dir,
       harnessPool: pool,
-      handoffGitExec: fakeGit({ failDiff: options.failDiff }),
+      handoffGitExec: switchGit(options.failDiff),
       acpAdapterFactory: (input: {
         readonly launch: LaunchResolution;
         readonly threadId: string;
