@@ -267,10 +267,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     const overlay = Boolean(props.overlay);
     const fused = Boolean(props.fused);
     const classes = ['min-w-0 min-h-0 flex flex-col overflow-hidden'];
-    if (role === 'primary' || role === 'detached') {
-      classes.push('flex-1');
-      if (props.paneClass) classes.push(props.paneClass);
-    } else if (role === 'bottom') {
+    if (role === 'primary' || role === 'detached' || role === 'bottom') {
       classes.push('flex-1');
       if (props.paneClass) classes.push(props.paneClass);
     } else if (fused) {
@@ -480,6 +477,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                       tab: () => props.pane.tabs.find((item) => item.id === aliveId),
                       hidden: isHidden,
                       onClose: () => props.onCloseTab(props.pane.id, aliveId),
+                      onLeave: () => setAliveTabIds((ids) => ids.filter((id) => id !== aliveId)),
                     });
                     return (
                       <div

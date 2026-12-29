@@ -159,6 +159,10 @@ export function createDetachedPanes(deps: DetachedPanesDeps) {
     if (kind && kind !== 'new-tab') {
       closedTabs.set(paneId, [...(closedTabs.get(paneId) ?? []), { kind, at }]);
     }
+    endTab(paneId, tabId);
+  };
+
+  const endTab = (paneId: string, tabId: string): void => {
     deps.disposeTabState(tabId);
     dropTabs(paneId, [tabId]);
   };
@@ -198,6 +202,8 @@ export function createDetachedPanes(deps: DetachedPanesDeps) {
       update(paneId, (pane) => ({ ...pane, activeTabId: tabId }));
     },
     closeTab,
+    /** Ends a tab the user did not close, such as a side chat that became a session: there is nothing to reopen. */
+    endTab,
     closeAllTabs: (paneId: string): void => {
       for (const tab of find(paneId)?.tabs ?? []) closeTab(paneId, tab.id);
     },

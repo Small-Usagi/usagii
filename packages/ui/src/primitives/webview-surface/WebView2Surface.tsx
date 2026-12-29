@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { appHasFocus } from '../../lib/own-window';
 import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../motion/animate';
 import {
   getSurfaceIntersection,
@@ -210,7 +211,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     // Above every generation an earlier mount or document sent for this surface id.
     firstGeneration: Date.now() * 1000,
     lendKeys: () => {
-      if (!isTauriRuntime() || document.hasFocus()) return;
+      if (!isTauriRuntime() || appHasFocus()) return;
       void import('@tauri-apps/api/core')
         .then(({ invoke }) => invoke('preview_focus', { target: 'main' }))
         .catch(() => undefined);
@@ -257,9 +258,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
         )
         .catch(() => undefined);
     },
-    setCanvasVisible: (visible) => {
-      setCanvasVisible(visible);
-    },
+    setCanvasVisible: (visible) => void setCanvasVisible(visible),
     clearCanvas: () => {
       presenter?.clear();
     },

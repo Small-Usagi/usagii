@@ -12,6 +12,7 @@ import {
 } from '../src/lib/detached-pane';
 import {
   createPaneViewKeeper,
+  GlassPopover,
   ModalHost,
   type PaneColumnState,
   PaneContainer,
@@ -19,7 +20,11 @@ import {
   PaneViewKeeperProvider,
 } from '../src/primitives';
 import { createHotkey, HotkeyScope, HotkeysProvider } from '../src/primitives/hotkeys';
-import { appHotkeys, isTerminalPassthroughHotkey } from '../src/registries/appHotkeys';
+import {
+  appHotkeys,
+  isTerminalPassthroughHotkey,
+  type UsagiiCustomHotkeys,
+} from '../src/registries/appHotkeys';
 import { createModalRegistry } from '../src/registries/modalRegistry';
 import { createPaneRegistry } from '../src/registries/paneRegistry';
 
@@ -44,7 +49,11 @@ async function settle(): Promise<void> {
 
 function setup(
   initial: PaneColumnState,
-  options: { readonly refuse?: boolean; readonly dialog?: boolean } = {},
+  options: {
+    readonly refuse?: boolean;
+    readonly dialog?: boolean;
+    readonly customHotkeys?: UsagiiCustomHotkeys;
+  } = {},
 ) {
   const mounted: string[] = [];
   const disposed: string[] = [];
@@ -78,6 +87,28 @@ function setup(
       },
     })),
   );
+  registry.register({
+    kind: 'side-chat',
+    label: 'side-chat',
+    allowMultiple: true,
+    heavy: false,
+    component: () => {
+      const [anchor, setAnchor] = createSignal<HTMLElement>();
+      const [open, setOpen] = createSignal(true);
+      return (
+        <div ref={setAnchor}>
+          <GlassPopover
+            open={open()}
+            onClose={() => setOpen(false)}
+            anchorEl={anchor}
+            dismissOnWindowBlur={false}
+          >
+            <span data-suggestions="true" />
+          </GlassPopover>
+        </div>
+      );
+    },
+  });
 
   const port: DetachedWindowPort = {
     open: () => {
@@ -113,9 +144,11 @@ function setup(
     },
   ]);
   function MainShortcut() {
-    createHotkey(appHotkeys['palette.toggle'], () => {
+    const run = () => {
       mainRuns += 1;
-    });
+    };
+    createHotkey(appHotkeys['palette.toggle'], run);
+    createHotkey(appHotkeys['layout.toggleSidebar'], run);
     return null;
   }
 
@@ -145,7 +178,7 @@ function setup(
       },
     });
     return (
-      <HotkeysProvider appHotkeys={appHotkeys}>
+      <HotkeysProvider appHotkeys={appHotkeys} customHotkeys={options.customHotkeys}>
         <MainShortcut />
         <HotkeyScope scope="palette" enabled />
         {options.dialog && (
@@ -308,6 +341,30 @@ describe('separate pane windows', () => {
     expect(app.disposed).toEqual([]);
   });
 
+  it('takes an open popover along, and outside clicks there still close it', async () => {
+    const app = setup({
+      id: 'primary',
+      tabs: [{ id: 'a', kind: 'side-chat' }, GIT],
+      activeTabId: 'a',
+    });
+    const suggestions = (body: HTMLElement) => body.querySelector('[data-suggestions]');
+    await settle();
+    expect(suggestions(document.body)).not.toBeNull();
+
+    app.detached.detachTab('primary', 'a');
+    await settle();
+    expect(suggestions(document.body)).toBeNull();
+    const body = app.body();
+    expect(suggestions(body)).not.toBeNull();
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    expect(suggestions(body)).not.toBeNull();
+    body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    expect(suggestions(body)).toBeNull();
+  });
+
   it('has the X as the only way to close it, and a tab menu that sends one tab back', async () => {
     const app = setup({ id: 'primary', tabs: [TERMINAL, GIT], activeTabId: 'a' });
     await settle();
@@ -424,6 +481,45 @@ describe('shortcuts in a separate window', () => {
     await settle();
     press(app.body(), 't');
     expect(kinds(app)).toEqual(['terminal', 'new-tab']);
+    // The dialog blocks this one in the main window, so there is no reason to go there.
+    press(app.body(), 'b');
+    expect(app.mainRuns()).toBe(0);
+    expect(app.focused).toEqual(['detached-pane-1']);
+  });
+
+  it('leaves a character typed into a field alone when a shortcut was rebound to it', async () => {
+    const app = setup(
+      { id: 'primary', tabs: [TERMINAL], activeTabId: 'a' },
+      { customHotkeys: { 'palette.toggle': 'J' } },
+    );
+    await settle();
+    app.detached.detachTab('primary', 'a');
+    await settle();
+    const body = app.body();
+    const input = body.querySelector('input');
+    if (!input) throw new Error('no input');
+    expect(press(input, 'j', { ctrlKey: false }).defaultPrevented).toBe(false);
+    expect(app.mainRuns()).toBe(0);
+    press(body, 'k');
+    expect(app.mainRuns()).toBe(0);
+    press(body, 'j', { ctrlKey: false });
+    expect(app.mainRuns()).toBe(1);
+    app.askToClose('detached-pane-1');
+    await settle();
+    press(body, 'j', { ctrlKey: false });
+    expect(app.mainRuns()).toBe(1);
+  });
+
+  it('has nothing to reopen after a tab the user did not close', async () => {
+    const app = setup({ id: 'primary', tabs: [TERMINAL, GIT], activeTabId: 'a' });
+    await settle();
+    app.detached.detachPane('primary');
+    await settle();
+    app.detached.endTab('detached-pane-1', 'moved-1');
+    await settle();
+    expect(app.ended).toEqual(['moved-1']);
+    press(app.body(), 'T', { shiftKey: true });
+    expect(kinds(app)).toEqual(['git']);
   });
 
   it('lets a terminal give up the tab keys only in a separate window', () => {

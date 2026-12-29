@@ -4,7 +4,10 @@ import type { ContextItemsIpc, PayloadOf } from '../../lib/engine-ipc';
 
 type ItemsList = PayloadOf<'context.items.list.result'>;
 export type PruneOptions = Partial<
-  Pick<PayloadOf<'context.item.exclude'>, 'forceUnpin' | 'confirmRootGoal' | 'applyNow'>
+  Pick<
+    PayloadOf<'context.item.exclude'>,
+    'forceUnpin' | 'confirmRootGoal' | 'applyNow' | 'recallPolicy'
+  >
 >;
 
 export const itemKey = (item: Pick<ContextItem, 'eventId' | 'partKey'>): string =>
@@ -92,13 +95,14 @@ export function createContextItemsStore(deps: {
     applied,
     bust: (item: ContextItem): number | undefined => busts().get(itemKey(item)),
     retry: () => read(untrack(deps.threadId)),
-    prune: ({ eventId, partKey }: ContextItem, options: PruneOptions = {}) =>
+    /** Prunes an item, or changes how a pruned one is pruned: what `options` leaves out stays. */
+    prune: ({ eventId, partKey, exclusion }: ContextItem, options: PruneOptions = {}) =>
       change(async (ipc, threadId) => {
         const result = await ipc.excludeItem({
           threadId,
           eventId,
           partKey,
-          recallPolicy: 'allow_recall',
+          recallPolicy: exclusion?.recallPolicy ?? 'allow_recall',
           forceUnpin: false,
           confirmRootGoal: false,
           applyNow: false,

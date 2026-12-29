@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { AUTOMATION_BRIDGE_TOOL_NAMES, GENUI_BRIDGE_TOOL_NAMES } from '@usagii/shared';
+import {
+  AUTOMATION_BRIDGE_TOOL_NAMES,
+  GENUI_BRIDGE_TOOL_NAMES,
+  RECALL_BRIDGE_TOOL_NAMES,
+} from '@usagii/shared';
 import type { ApprovalPolicyEngine, ApprovalResolution } from '../acp/approvals';
 import { SUBAGENT_BRIDGE_SERVER_NAME } from './mcp-spawn-bridge';
 
@@ -12,6 +16,7 @@ const ASKS_ITSELF: ReadonlySet<string> = new Set([
   SPAWN_TOOL,
   ...GENUI_BRIDGE_TOOL_NAMES,
   ...AUTOMATION_BRIDGE_TOOL_NAMES,
+  ...RECALL_BRIDGE_TOOL_NAMES,
 ]);
 
 type BridgeRules = Pick<ApprovalPolicyEngine, 'evaluateRules'>;
@@ -27,7 +32,8 @@ function ruleFor(rules: BridgeRules, tool: string) {
  * @primitive bridgeToolAsksItself
  * @invariants True only when a harness's permission request names a `usagii-subagents` tool that needs no card of
  *   its own: `spawn_subagent` (see {@link approveSubagentSpawn}) and the question tools, whose question is the card,
- *   and the automation tools, which only list rules or put up a card of their own.
+ *   and the automation tools, which only list rules or put up a card of their own, and the lookup in the agent's own
+ *   chat, which only reads.
  *   Side chat and browser tools have no gate behind them, so they keep the harness's request. A rule that denies the
  *   tool, or asks for a question tool by name, is left to the normal approval path.
  * @consumers `DurableChatService.launchTurnExecution`, `packages/engine/test/subagent-spawn-approval.test.ts`

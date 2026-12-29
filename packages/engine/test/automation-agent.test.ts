@@ -438,7 +438,7 @@ describe('both ways in', () => {
       async () => ({ ok: true, status: 'completed', summary: '' }),
       {
         tools: ['automations_list', 'automations_propose'],
-        automationTransport: async (request) => {
+        textToolTransport: async (request) => {
           calls.push(request);
           return { ok: false, text: 'rule: Needed for this operation.' };
         },

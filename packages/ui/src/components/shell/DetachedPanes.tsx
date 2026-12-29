@@ -52,6 +52,13 @@ export function DetachedPanes(props: DetachedPanesProps): JSX.Element {
   );
 }
 
+/** A character meant for a text field, which a shortcut rebound to a plain key must not take. */
+function typesIntoField(event: KeyboardEvent): boolean {
+  if (event.key.length !== 1 || event.ctrlKey || event.metaKey) return false;
+  const field = 'input, textarea, select, [contenteditable="true"], [role="textbox"]';
+  return event.target instanceof Element && event.target.closest(field) !== null;
+}
+
 function DetachedPaneWindow(
   props: DetachedPanesProps & { readonly pane: DetachedPane },
 ): JSX.Element {
@@ -91,13 +98,13 @@ function DetachedPaneWindow(
     () => effectiveHotkeys(),
     (hotkeys) => {
       const onKeyDown = (event: KeyboardEvent): void => {
-        if (event.defaultPrevented) return;
+        if (event.defaultPrevented || typesIntoField(event)) return;
         const pressed = findPressedHotkey(event, TERMINAL_PASSTHROUGH_HOTKEY_IDS, hotkeys);
         if (!pressed) return;
         event.preventDefault();
         if (event.repeat) return;
-        detached.port?.focus(MAIN_WINDOW_LABEL);
-        triggerAppHotkey(pressed);
+        // Nothing runs while a dialog covers the main window; the user stays where they are then.
+        if (triggerAppHotkey(pressed)) detached.port?.focus(MAIN_WINDOW_LABEL);
       };
       target.document.addEventListener('keydown', onKeyDown);
       return () => target.document.removeEventListener('keydown', onKeyDown);

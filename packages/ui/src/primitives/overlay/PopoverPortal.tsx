@@ -10,7 +10,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { ownerWindowOf } from '../../lib/own-window';
+import { ownerWindowOf, windowMoves } from '../../lib/own-window';
 import {
   animateOriginBloom,
   animateOriginDropdown,
@@ -426,6 +426,7 @@ function syncAnchoredPopoverPosition(
  * - Opt-in `glide`: while the surface stays shown, a new anchor (or a size change that moves it) slides the panel
  *   from its drawn spot with a `soft` spring on the CSS `translate`, which composes with the bloom's `transform`;
  *   the first placement, scrolling and window resizes never glide, and reduced/instant motion snaps.
+ * - An open surface follows its anchor when a pane moves to another window: it mounts again in that document.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas; grace-handles `0x0` HappyDOM test environments.
  * @consumers `<GlassPopover />`, `<GlassMenu />`, `<Menu />`, `<Select />`, `<BrowserOverflowMenu />`, `<BrowserToolbar />`, `<ComposerPopover />` (`ModelPicker`, `EffortPopover`, `IconPillMenu`); `placement="left"`: `<SubagentInspectorCard />` step tooltips via `<GlassPopover />`
  */
@@ -468,6 +469,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
   const mountNode = (): Element | ShadowRoot | undefined => {
     if (!shown()) return undefined;
     if (props.mount) return props.mount;
+    windowMoves();
     const liveOrigin = props.anchorEl?.() ?? markerEl;
     if (liveOrigin?.isConnected) {
       return resolvePortalMount(undefined, liveOrigin) as Element | ShadowRoot;
@@ -554,9 +556,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
       const ro =
         typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => updateNow(glide)) : null;
       ro?.observe(panel);
-      if (anchor) {
-        ro?.observe(anchor);
-      }
+      if (anchor) ro?.observe(anchor);
 
       const onViewportChange = (): void => updateNow(false);
       const onScroll = (ev: Event): void => {
