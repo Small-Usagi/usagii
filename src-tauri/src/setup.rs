@@ -1,7 +1,8 @@
-//! The Tauri setup hook: managed state, tray, engine event sinks, abort hotkey and engine start.
+//! The Tauri setup hook: managed state, tray, engine event sinks, the stop keys and engine start.
 
 use tauri::Manager;
 
+use crate::ahp_relay::AhpRelay;
 use crate::engine_boot::spawn_engine_lifecycle;
 #[cfg(windows)]
 use crate::preview_agent;
@@ -18,6 +19,7 @@ pub(crate) struct SetupContext {
     pub(crate) dev_instance: Option<String>,
     pub(crate) supervisor: Supervisor,
     pub(crate) tray_supervisor: Supervisor,
+    pub(crate) abort_relay: AhpRelay,
 }
 
 /// Runs once before the window is shown. A new boot step that must come before anything else, such as a
@@ -30,8 +32,8 @@ pub(crate) fn run(
         dev_instance: setup_dev_instance,
         supervisor: setup_supervisor,
         tray_supervisor,
+        abort_relay,
     } = context;
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let identifier = app.config().identifier.clone();
     let vault_root = secrets::resolve_data_root(
         &identifier,
@@ -114,15 +116,22 @@ pub(crate) fn run(
             )
         }));
     }
-    if let Err(err) = app
-        .global_shortcut()
-        .register(hotkey::DEFAULT_ABORT_SHORTCUT)
-    {
-        eprintln!(
-            "usagii: abort hotkey registration conflict ({}): {err}",
-            hotkey::DEFAULT_ABORT_SHORTCUT
-        );
-    }
+    let abort_supervisor = setup_supervisor.clone();
+    hotkey::set_up(
+        Box::new(hotkey::PluginRegistrar(app.handle().clone())),
+        Box::new(move || {
+            let (sup, relay) = (abort_supervisor.clone(), abort_relay.clone());
+            tauri::async_runtime::spawn(async move {
+                // Fast path: AHP aborts never queue behind the v1 supervisor mutex.
+                if relay.is_connected().await {
+                    relay.abort_running().await;
+                }
+                // Backstop: v1 abort.all covers turns AHP has not observed. On a connection of
+                // its own, so stopping neither waits for nor holds up the window's requests.
+                let _ = sup.request_side_frame(hotkey::ABORT_ALL_FRAME).await;
+            });
+        }),
+    );
     // The window stays hidden until the engine is attached and UI paints (see ShellGate).
     // Preview environment pre-warm runs ~1000ms after first paint inside ShellGate.
     spawn_engine_lifecycle(app.handle().clone(), setup_supervisor.clone());

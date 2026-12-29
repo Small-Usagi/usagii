@@ -12,7 +12,6 @@ import {
   type McpVendor,
   mcpSlug,
   mcpStoredServerSchema,
-  type SettingsChange,
 } from '@usagii/shared';
 import type { ProjectOverridesService } from '../app/project-overrides';
 import { AppError } from '../app/router';
@@ -21,11 +20,14 @@ import type { AppSettingsService, AppStoreWorker } from '../app/settings';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import { hostReadableRoot } from '../context/worktree-files';
 import type { ProcessRunner } from '../process/process-runner';
+import type { McpAsk } from './ask';
 import { connectMcp, type McpConnection, McpError } from './connection';
 import { githubToken } from './github-cli';
 import { type SignInAttempt, type SignInStore, savedSignIn, startSignIn } from './oauth';
 import { type McpRelayServer, type McpRelaySession, mcpRelayEntry } from './relay';
 import { rpcSession } from './rpc-session';
+
+export type { McpAsk } from './ask';
 
 const STORE_KEY = 'mcp.server';
 /** A server nobody used for this long is stopped; the next call starts it again. */
@@ -42,18 +44,6 @@ const RESERVED_SLUGS = new Set([
 ]);
 
 /** What a chat's turn decides about one tool call. */
-export interface McpAsk {
-  /** `mcp__<server>__<tool>`: what permission rules and "allow in this chat" go by. */
-  readonly toolKey: string;
-  readonly title: string;
-  /** Ask even when the chat allows everything. */
-  readonly force: boolean;
-  /** Changes nothing, so it may also be asked for in a read-only chat. */
-  readonly reads?: boolean;
-  /** Shown on the card instead of the title when it is about Usagii's own settings. */
-  readonly change?: SettingsChange;
-}
-
 export interface McpTurnInput {
   readonly root: string | null;
   /** The WSL distro `root` is in. */

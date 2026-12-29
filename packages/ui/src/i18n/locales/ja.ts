@@ -878,6 +878,7 @@ export const JA_CATALOG = {
   'palette.toggleTerminal': 'ターミナルの表示切り替え',
   'palette.toggleTheme': 'ライト／ダークを切り替え',
   'palette.openSettings': '設定',
+  'palette.stopAllDetail': '実行中のすべてのエージェント',
   'palette.splitRight': '右に分割',
   'palette.paneLimit': '{count} 個のペインを表示中',
   'palette.hint.navigate': '移動',
@@ -2065,6 +2066,14 @@ export const JA_CATALOG = {
   'settings.keybindings.searchPlaceholder': '名前またはキーで検索',
   'settings.keybindings.searchEmpty': '「{query}」に一致するショートカットはありません。',
   'settings.keybindings.recordHint': 'Backspace で解除、Escape でキャンセルします。',
+  'settings.keybindings.recordHintKeep': 'Escape でキャンセルします。',
+  'settings.keybindings.needed':
+    'このショートカットには必ずキーが必要なため、「{name}」では使えません。',
+  'settings.keybindings.problem.too_simple':
+    '{keys} は誤って押しやすいキーです。Ctrl、Alt、Shift のうち 2 つを組み合わせてください。',
+  'settings.keybindings.problem.reserved': '{keys} は Windows が使用しています。',
+  'settings.keybindings.problem.unsupported': '{keys} は他のアプリからは使えません。',
+  'settings.keybindings.problem.taken': '{keys} は別のプログラムが使用しています。',
   'settings.keybindings.recordingFor': '「{name}」の新しいキーを押してください',
   'settings.keybindings.change': '「{name}」を変更、現在は {keys}',
   'settings.keybindings.or': 'または',

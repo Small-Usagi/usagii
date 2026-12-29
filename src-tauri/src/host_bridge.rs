@@ -201,12 +201,9 @@ fn open_folder(args: &Value) -> Result<Value, String> {
 /// Visible programs with an open window, one entry per executable, for computer use app rules.
 #[cfg(windows)]
 fn list_open_windows() -> Vec<Value> {
-    let mut apps = std::collections::BTreeMap::new();
-    for window in crate::computer::open_windows() {
-        apps.entry(window.app).or_insert(window.name);
-    }
-    apps.into_iter()
-        .map(|(id, name)| json!({ "id": id, "name": name }))
+    crate::computer::open_programs()
+        .into_iter()
+        .map(|(id, name, path)| json!({ "id": id, "name": name, "path": path }))
         .collect()
 }
 

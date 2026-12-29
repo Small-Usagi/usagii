@@ -31,7 +31,12 @@
     },
     "packages/ui": {
       // `src/index.tsx` also reaches the `?dev=kit` pages and the render worker.
-      "entry": ["src/index.tsx!", "scripts/*.ts", "test/**/*.test.{ts,tsx}"],
+      "entry": [
+        "src/index.tsx!",
+        "src/control-pill.tsx!",
+        "scripts/*.ts",
+        "test/**/*.test.{ts,tsx}"
+      ],
       "project": ["src/**/*.{ts,tsx,css}!", "scripts/**/*.ts", "test/**/*.{ts,tsx}"],
       // Resolved by name in `test/setup-dom.ts`.
       "ignoreDependencies": ["@babel/preset-typescript"]

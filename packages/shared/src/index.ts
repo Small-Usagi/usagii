@@ -124,15 +124,7 @@ export {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from './app/commands';
-export {
-  COMPUTER_APP_POLICIES,
-  COMPUTER_SETTINGS_DEFAULTS,
-  type ComputerAppPolicy,
-  type ComputerAppRule,
-  type ComputerSettings,
-  computerAppRuleSchema,
-  computerSettingsSchema,
-} from './app/computer';
+export * from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
   SAVED_DRAFTS_MAX,
@@ -301,6 +293,7 @@ export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
 export * from './composer';
+export * from './computer-abort-keys';
 export {
   type UiaActionKind,
   type UiaActionResult,
