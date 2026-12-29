@@ -625,9 +625,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const toggleInspector = (): void => {
     const opening = !inspectorOpen();
     layout.setInspectorOpen(opening);
-    if (opening && visibleRightPanes().length > 0) {
-      setRightPanesCollapsed(true);
-    }
+    if (opening && visibleRightPanes().length > 0) setRightPanesCollapsed(true);
   };
 
   // Session setters flush synchronously, so they run in the apply phase, never in a tracked callback.
@@ -652,6 +650,11 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       if (open) {
         setPrimaryActiveTabId(primaryRootTabId());
       } else {
+        // These tabs are gone for good; a view that came back unseen from a separate window has no pane to end it.
+        const extras = untrack(() => [...primaryExtraTabs(), ...(extraRightPane()?.tabs ?? [])]);
+        for (const id of [untrack(primaryRootTabId), ...extras.map((tab) => tab.id)]) {
+          paneViews.drop(id);
+        }
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
         setRightPanesCollapsed(false);
@@ -821,9 +824,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     setExtraRightPane((prev) => {
       if (!prev || prev.id !== paneId) return prev;
       const nextTabs = prev.tabs.filter((t) => t.id !== tabId);
-      if (nextTabs.length === 0) {
-        return null;
-      }
+      if (nextTabs.length === 0) return null;
       return {
         ...prev,
         tabs: nextTabs,
@@ -1180,8 +1181,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       setActivePaneId('main');
       return;
     }
+    setRightPanesCollapsed(false);
     if (isPrimaryPane(targetPaneId)) {
-      setRightPanesCollapsed(false);
       setPrimaryExtraTabs((prev) => [...prev, ...incoming]);
       setPrimaryActiveTabId(activateTabId ?? incoming[0]?.id ?? primaryActiveTabId());
       setActivePaneId(targetPaneId);

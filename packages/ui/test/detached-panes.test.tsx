@@ -12,6 +12,7 @@ import {
 } from '../src/lib/detached-pane';
 import {
   createPaneViewKeeper,
+  GlassPopover,
   type PaneColumnState,
   PaneContainer,
   type PaneTabState,
@@ -70,6 +71,28 @@ function setup(initial: PaneColumnState, options: { readonly refuse?: boolean } 
       },
     })),
   );
+  registry.register({
+    kind: 'side-chat',
+    label: 'side-chat',
+    allowMultiple: true,
+    heavy: false,
+    component: () => {
+      const [anchor, setAnchor] = createSignal<HTMLElement>();
+      const [open, setOpen] = createSignal(true);
+      return (
+        <div ref={setAnchor}>
+          <GlassPopover
+            open={open()}
+            onClose={() => setOpen(false)}
+            anchorEl={anchor}
+            dismissOnWindowBlur={false}
+          >
+            <span data-suggestions="true" />
+          </GlassPopover>
+        </div>
+      );
+    },
+  });
 
   const port: DetachedWindowPort = {
     open: () => {
@@ -270,6 +293,30 @@ describe('separate pane windows', () => {
     await settle();
     expect(app.root.querySelector('[data-view="a"]')).toBe(view as HTMLElement);
     expect(app.disposed).toEqual([]);
+  });
+
+  it('takes an open popover along, and outside clicks there still close it', async () => {
+    const app = setup({
+      id: 'primary',
+      tabs: [{ id: 'a', kind: 'side-chat' }, GIT],
+      activeTabId: 'a',
+    });
+    const suggestions = (body: HTMLElement) => body.querySelector('[data-suggestions]');
+    await settle();
+    expect(suggestions(document.body)).not.toBeNull();
+
+    app.detached.detachTab('primary', 'a');
+    await settle();
+    expect(suggestions(document.body)).toBeNull();
+    const body = app.body();
+    expect(suggestions(body)).not.toBeNull();
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    expect(suggestions(body)).not.toBeNull();
+    body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    expect(suggestions(body)).toBeNull();
   });
 
   it('has the X as the only way to close it, and a tab menu that sends one tab back', async () => {

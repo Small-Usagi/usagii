@@ -12,6 +12,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { noteWindowMove } from '../../lib/own-window';
 import { EXTERNAL_STORE_SIGNAL } from '../../lib/sync-signal';
 import type { PaneRegistry } from '../../registries/paneRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
@@ -27,6 +28,8 @@ export interface PaneViewPlace {
   readonly tab: () => PaneTabState | undefined;
   readonly hidden: () => boolean;
   readonly onClose: () => void;
+  /** The view was handed over: this pane's slot is empty now, and showing the same tab id again needs a new view. */
+  readonly onLeave?: () => void;
 }
 
 interface PaneView {
@@ -75,6 +78,7 @@ function captureScroll(root: HTMLElement): () => void {
  * - Each tab's view runs in its own root under the keeper's owner, and its element is only placed into a pane. A
  *   normal close, eviction or unmount disposes it with the pane; after `handOver` it survives the pane instead.
  * - A moved view keeps its component state, DOM and scroll offsets, also across windows.
+ * - The pane a view leaves drops its slot (`onLeave`), so a later tab with the same id gets a view of its own.
  * - A view on its way keeps its last tab and is `hidden()` until a pane takes it.
  * @consumers `<PaneContainer />`, `createDetachedPanes.ts`
  */
@@ -154,6 +158,7 @@ export function createPaneViewKeeper(): PaneViewKeeper {
           view.restoreScroll?.();
           view.restoreScroll = undefined;
           document.dispatchEvent(new CustomEvent(PANE_VIEW_MOVED_EVENT, { detail: view.el }));
+          noteWindowMove();
         },
       );
       onCleanup(() => {
@@ -169,7 +174,7 @@ export function createPaneViewKeeper(): PaneViewKeeper {
     handOver(fromTabId, toTabId) {
       const view = shown.get(fromTabId) ?? travelling.get(fromTabId);
       if (!view) return;
-      const { registry, paneId, tab } = view.place();
+      const { registry, paneId, tab, onLeave } = view.place();
       const lastTab = tab();
       const lastPaneId = paneId();
       if (!lastTab) return;
@@ -186,6 +191,7 @@ export function createPaneViewKeeper(): PaneViewKeeper {
       shown.delete(fromTabId);
       travelling.delete(fromTabId);
       travelling.set(toTabId, view);
+      onLeave?.();
     },
   };
 }
