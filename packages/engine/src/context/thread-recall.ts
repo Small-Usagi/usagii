@@ -4,8 +4,10 @@ import {
   recallArgumentsSchema,
 } from '@usagii/shared';
 import type { SqliteWorkerClient } from '../db/worker-client';
-import { redactSensitiveText } from '../preview/trace-redaction';
+import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { RecallHistoryRegistry, RecallThreadHistoryResult } from '../tools/recall-history';
+
+const RECALL_RESULT_MAX_CHARS = 65_000;
 
 /**
  * @primitive ThreadRecall (`packages/engine/src/context/thread-recall.ts`)
@@ -49,6 +51,11 @@ export class ThreadRecall {
       threadId,
       ...parsed.data,
     });
-    return { ok: true, text: redactSensitiveText(found.content) || 'Nothing found.' };
+    const masked = redactSensitiveText(maskSecretsWithPlaceholders(found.content).text);
+    const bounded =
+      masked.length > RECALL_RESULT_MAX_CHARS
+        ? `${masked.slice(0, RECALL_RESULT_MAX_CHARS)}\n[truncated]`
+        : masked;
+    return { ok: true, text: bounded || 'Nothing found.' };
   }
 }

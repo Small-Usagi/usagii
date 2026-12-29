@@ -7265,15 +7265,15 @@ export class DurableChatService implements ContextChatDelegate {
     const session = this.subagentBridgeSessions.get(input.token);
     const unavailable = { ok: false, text: `${tool} is not available for this turn.` };
     if (!session?.textTools.includes(tool)) return unavailable;
-    const { threadId, turnId } = session;
-    const hooked = await this.applyToolCallHooks(threadId, {
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId: `mcp-${randomUUID()}`,
       name: tool,
       arguments: { ...input.arguments },
     });
     if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
-    if (isRecallBridgeTool(tool)) return this.threadRecall.call(threadId, hooked.arguments);
-    return this.automations?.callTool({ threadId, turnId }, tool, hooked.arguments) ?? unavailable;
+    if (!this.subagentBridgeSessions.has(input.token)) return unavailable;
+    if (isRecallBridgeTool(tool)) return this.threadRecall.call(session.threadId, hooked.arguments);
+    return this.automations?.callTool(session, tool, hooked.arguments) ?? unavailable;
   }
 
   /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */

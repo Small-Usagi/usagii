@@ -124,6 +124,9 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
       <Show when={props.item.compacted}>
         <div class="ura-prune-sub">
           <span class="ura-prune-note">{t('context.inspector.compacted')}</span>
+          <Show when={!props.withMessage && props.item.exclusion}>
+            <Lookup />
+          </Show>
         </div>
       </Show>
       <Show when={!props.withMessage && state() === 'active'}>

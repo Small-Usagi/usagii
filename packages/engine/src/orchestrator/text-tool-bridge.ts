@@ -22,6 +22,14 @@ export interface TextToolReply {
 
 export type TextToolTransport = (request: TextToolRequest) => Promise<TextToolReply>;
 
+/** Accepts `undefined` or a plain object; rejects arrays, null, and primitives. */
+export function parseTextToolArgs(raw: unknown): Record<string, unknown> | null {
+  if (raw === undefined) return {};
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
 /** Sends one authenticated call of a text tool over the engine pipe. */
 export function callEngineTextTool(input: {
   readonly pipeName: string;

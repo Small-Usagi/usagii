@@ -311,8 +311,8 @@ export class ContextItems {
       refusalReason,
     });
     if (!item) return refuse('not_found');
-    if (item.compacted) return refuse('compacted');
-    if (item.pinned && !input.forceUnpin) return refuse('pinned');
+    if (item.compacted && !item.exclusion) return refuse('compacted');
+    if (item.pinned && !input.forceUnpin && !item.exclusion) return refuse('pinned');
     if (item.rootGoal && !input.confirmRootGoal && !item.exclusion) return refuse('root_goal');
 
     const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));

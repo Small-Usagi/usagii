@@ -24,8 +24,7 @@ import { buildBrowserMcpTools } from './browser-tool-schemas';
 import { requestEnginePipe } from './engine-pipe-request';
 import { buildRecallMcpTools, isRecallBridgeTool } from './recall-tool-schemas';
 import { buildSideChatMcpTools } from './sidechat-tool-schemas';
-import { callEngineTextTool, type TextToolTransport } from './text-tool-bridge';
-
+import { callEngineTextTool, parseTextToolArgs, type TextToolTransport } from './text-tool-bridge';
 declare const USAGII_STANDALONE: boolean;
 
 export const SUBAGENT_BRIDGE_SERVER_NAME = 'usagii-subagents';
@@ -845,7 +844,8 @@ export function createMcpSpawnBridgeHandler(
           }
         }
         if (isAutomationBridgeTool(name) || isRecallBridgeTool(name)) {
-          const args = (params?.arguments ?? {}) as Record<string, unknown>;
+          const args = parseTextToolArgs(params?.arguments);
+          if (!args) return toolTextResult(id, true, `Invalid arguments for ${name}.`);
           try {
             const reply = await options?.textToolTransport?.({ tool: name, arguments: args });
             return toolTextResult(id, !reply?.ok, reply?.text ?? `${name} is unavailable.`);
