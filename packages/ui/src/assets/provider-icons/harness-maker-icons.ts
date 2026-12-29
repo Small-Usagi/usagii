@@ -1,8 +1,8 @@
 import type { IconManifestEntry } from './entry';
 import { LOBE_DEC_28, mark, sharedMark, site } from './gateway-icons';
-import { ACP_REGISTRY, LOBE_ICONS } from './upstreams';
+import { ACP_REGISTRY, LOBE_ICONS, PERCH_SITE } from './upstreams';
 
-/** Marks of the last providers of `GATEWAY_PROVIDERS`, in its order: three gateways, then `HARNESS_MAKER_PROVIDERS`. */
+/** Marks of the last providers of `GATEWAY_PROVIDERS`, in its order: four gateways, then `HARNESS_MAKER_PROVIDERS` and `HARNESS_ACCOUNT_PROVIDERS`. */
 export const HARNESS_MAKER_ICONS: readonly IconManifestEntry[] = [
   mark(
     'routerplus',
@@ -26,6 +26,17 @@ export const HARNESS_MAKER_ICONS: readonly IconManifestEntry[] = [
     shortName: 'models.dev',
     repo: 'https://github.com/sst/models.dev',
     commit: 'ec593eac14bb46d0c364e95b0178398b7ec53fa8',
+    fetchedAt: '2026-12-29',
+    path: 'providers/<name>/logo.svg',
+    license: 'MIT',
+    copyright: '(c) 2025 models.dev',
+  }),
+  mark('numes', 'Numes', '#e6e6e6', {
+    kind: 'vendor',
+    name: 'models.dev',
+    shortName: 'models.dev',
+    repo: 'https://github.com/anomalyco/models.dev',
+    commit: 'fcc425bf0f6972abd343575ac72b822da529bf49',
     fetchedAt: '2026-12-29',
     path: 'providers/<name>/logo.svg',
     license: 'MIT',
@@ -64,4 +75,8 @@ export const HARNESS_MAKER_ICONS: readonly IconManifestEntry[] = [
   sharedMark('amp', 'Amp', '#f34e3f', LOBE_ICONS, 'Amp', 'amp.svg'),
   sharedMark('qoder', 'Qoder', '#2adb5c', LOBE_ICONS, 'Qoder', 'qoder.svg'),
   sharedMark('junie', 'JetBrains Junie', '#47e054', LOBE_ICONS, 'JetBrains', 'junie.svg'),
+  sharedMark('kiro', 'Kiro', '#9046ff', LOBE_ICONS, 'Amazon Web Services', 'kiro.svg'),
+  sharedMark('devin', 'Devin', '#21c19a', LOBE_ICONS, 'Cognition', 'devin.svg'),
+  sharedMark('augment', 'Augment Code', '#e6e6e6', ACP_REGISTRY, 'Augment Code', 'auggie.svg'),
+  sharedMark('perch', 'Perch AI', '#3d7a52', PERCH_SITE, 'Perch AI', 'perch.svg'),
 ];

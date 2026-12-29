@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
-import { CLOUD_PROVIDERS } from './cloud-providers';
 import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import { GATEWAY_PROVIDERS, KIMI_AND_QWEN_PROVIDERS } from './provider-catalog';
+import { CATALOG_PROVIDERS } from './provider-catalog';
 import { PROVIDER_SEARCH_ALIASES } from './provider-search-aliases';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
@@ -870,9 +869,7 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS, ...CLOUD_PROVIDERS].map((provider) =>
-    providerRecordSchema.parse(provider),
-  ),
+  ...CATALOG_PROVIDERS.map((provider) => providerRecordSchema.parse(provider)),
 ];
 
 export const BUILTIN_PROVIDERS: readonly ProviderRecord[] = RAW_BUILTIN_PROVIDERS.map((provider) =>

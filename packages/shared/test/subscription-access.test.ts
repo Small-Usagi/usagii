@@ -28,6 +28,10 @@ describe('subscription harness allowlist', () => {
     expect(allowedHarnessesForSubscription('grok-subscription')).toEqual(['grok-build']);
     expect(allowedHarnessesForSubscription('muse-subscription')).toEqual(['muse-code']);
     expect(allowedHarnessesForSubscription('opencode-go')).toEqual(['opencode']);
+    expect(allowedHarnessesForSubscription('kiro')).toEqual(['kiro-cli']);
+    expect(allowedHarnessesForSubscription('devin')).toEqual(['devin']);
+    expect(allowedHarnessesForSubscription('augment')).toEqual(['auggie']);
+    expect(allowedHarnessesForSubscription('perch')).toEqual(['perch']);
   });
 
   test('fails closed for unlisted plans, harnesses and prototype keys', () => {

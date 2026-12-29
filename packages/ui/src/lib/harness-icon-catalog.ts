@@ -211,10 +211,12 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   devin: {
     install: 'npm install -g devin',
     connect: 'devin auth login',
+    disconnect: 'devin auth logout',
   },
   auggie: {
     install: 'npm install -g @augmentcode/auggie',
     connect: 'auggie auth login',
+    disconnect: 'auggie auth logout',
   },
   junie: {
     // No install: its npm package doesn't support Windows.
@@ -238,6 +240,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   perch: {
     install: 'npm install -g perchai-cli',
     connect: 'perch login',
+    disconnect: 'perch logout',
   },
   'muse-code': {
     connect: 'muse',

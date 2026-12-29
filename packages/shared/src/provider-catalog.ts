@@ -1,4 +1,5 @@
-import { HARNESS_MAKER_PROVIDERS } from './harness-providers';
+import { CLOUD_PROVIDERS } from './cloud-providers';
+import { HARNESS_ACCOUNT_PROVIDERS, HARNESS_MAKER_PROVIDERS } from './harness-providers';
 
 /** Providers whose API has no model list: the models that ship with Usagii stay. */
 export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
@@ -88,7 +89,7 @@ const keyProvider = <T extends object>(provider: T) => ({
 });
 
 /** Key providers of the Kimi and Qwen makers; `BUILTIN_PROVIDERS` parses them with the rest. */
-export const KIMI_AND_QWEN_PROVIDERS = [
+const KIMI_AND_QWEN_PROVIDERS = [
   {
     providerId: 'moonshot',
     displayName: 'Moonshot AI',
@@ -116,7 +117,7 @@ export const KIMI_AND_QWEN_PROVIDERS = [
 ].map((provider) => keyProvider({ ...provider, useWiths: [provider.useWith] }));
 
 /** Key providers that serve other makers' models; `BUILTIN_PROVIDERS` parses them with the rest. */
-export const GATEWAY_PROVIDERS = [
+const GATEWAY_PROVIDERS = [
   {
     providerId: 'shisa',
     displayName: 'Shisa AI',
@@ -473,5 +474,19 @@ export const GATEWAY_PROVIDERS = [
     baseUrl: 'https://api.synthetic.new/openai/v1',
     modelsEndpoint: '/openai/v1/models',
   },
+  {
+    providerId: 'numes',
+    displayName: 'Numes',
+    baseUrl: 'https://api.numes.ai/api/v1',
+    modelsEndpoint: '/api/v1/models',
+  },
   ...HARNESS_MAKER_PROVIDERS,
 ].map((provider) => keyProvider({ ...provider, accountAlias: `${provider.displayName} API` }));
+
+/** The built-in providers after the ones in `m6-protocol.ts`, in the order they are listed. */
+export const CATALOG_PROVIDERS = [
+  ...KIMI_AND_QWEN_PROVIDERS,
+  ...GATEWAY_PROVIDERS,
+  ...HARNESS_ACCOUNT_PROVIDERS,
+  ...CLOUD_PROVIDERS,
+];

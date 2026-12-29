@@ -137,6 +137,7 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
     'baidu-cn',
     'jatevo',
     'synthetic',
+    'numes',
     'cline-pass',
     'nous',
   ];

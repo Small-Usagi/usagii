@@ -190,8 +190,9 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **MartLLM** is a marketplace: third-party sellers and providers answer the requests and receive what is sent. A new key uses verified providers only. If a model can't call tools, MartLLM may answer with another one.
   - **Jatevo** serves DeepSeek V4.1 Flash, without or with thinking. It sends requests on to inference providers that it doesn't name.
   - **Ollama Cloud** is the hosted service; **Ollama** stays the one on your computer.
-- **RouterPlus, OpenDesign and Synthetic** take a key too.
+- **RouterPlus, OpenDesign, Synthetic and Numes** take a key too.
   - **OpenDesign** needs a paid plan or wallet credit; a free account's key can't call the API. It documents no model list, so its models ship with Usagii. Claude is left out, because OpenDesign serves it only in Anthropic's format.
+  - **Numes** is a marketplace: other companies' servers answer the requests.
 - **Services of companies that make a harness.** Their keys work in other harnesses as well:
   - **Kilo Gateway** also spends a Kilo Pass.
   - **ClinePass** is Cline's plan. Its models come from Cline's documentation.
@@ -200,7 +201,8 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
   - **Xiaomi MiMo** is pay as you go; its keys differ from Token Plan keys.
   - **Nous Portal** bills a key by use, apart from what a plan includes.
 - **Keys for one harness:** a **WorkBuddy** key works in CodeBuddy, which is WorkBuddy's own command line; WorkBuddy has no other model API. International and China keys have an entry each. Keys for **Factory**, **Amp**, **Qoder** and **Junie** work in their own harness, which picks the model.
-- RouterPlus and Xiaomi MiMo check a key when it is saved. The other entries of the three points above are saved without a test.
+- **Accounts that sign in through their harness:** Kiro, Devin, Augment Code (Auggie) and Perch AI. **Sign in** on their page opens the harness's own sign-in in the terminal. Switching one off also stops its harness. fx has no account of its own: `fx login` connects Vercel AI Gateway, Google, ChatGPT or Grok.
+- RouterPlus, Numes and Xiaomi MiMo check a key when it is saved. The other entries of the key points above are saved without a test.
 - **Services with an address per country.** A key works only in the country it was made in.
   - **Alibaba Qwen:** Singapore (the entry without a country), China, US and Hong Kong. Frankfurt and Tokyo have only an address with your workspace id in it, so add those as a custom endpoint.
   - **Alibaba Coding Plan:** international and China. Alibaba allows it only in coding tools.

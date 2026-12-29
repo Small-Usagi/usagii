@@ -18,10 +18,12 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Baidu Qianfan, Runware, Neuralwatt, LongCat, CoralBricks, MartLLM, Jatevo, Agnes AI or AgentRouter.
 - **Alibaba and StepFun by country.** Alibaba Qwen also works with keys from China, the US and Hong Kong, and its Coding
   Plan, StepFun and StepFun's Step Plan each have an international and a China entry.
-- **RouterPlus, OpenDesign, Synthetic and Kilo Pass.** Add a key for any of them. A Kilo Pass works through Kilo Gateway.
+- **RouterPlus, OpenDesign, Synthetic, Numes and Kilo Pass.** Add a key for any of them. A Kilo Pass works through Kilo Gateway.
 - **Keys from the makers of coding agents.** Add a key for ClinePass, Command Code, OpenCode Zen, Xiaomi MiMo or Nous
   Portal and use it in other agents too. WorkBuddy keys work in CodeBuddy, and Factory, Amp, Qoder and Junie keys in
   their own agent.
+- **Kiro, Devin, Augment Code and Perch AI.** They are in the provider list too, with a Sign in button that opens their own
+  sign-in.
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
   them and asks for your account details in the terminal.
 

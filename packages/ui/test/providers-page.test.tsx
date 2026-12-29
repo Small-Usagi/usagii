@@ -319,6 +319,32 @@ describe('ProvidersPage', () => {
     expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
   });
 
+  test('an account of a harness signs in and out through that harness', async () => {
+    const devin = record({
+      providerId: 'devin',
+      displayName: 'Devin',
+      accessMode: 'subscription',
+      hasKey: false,
+      useWith: 'devin',
+      useWiths: ['devin'],
+    });
+    const harness = {
+      manifest: {
+        harnessId: 'devin',
+        displayName: 'Devin',
+        models: [],
+        certification: { state: 'available', blocker: null },
+      },
+      binaryPath: 'devin.exe',
+    };
+    window.localStorage.setItem('usagii.providers.added.v1', '["devin"]');
+    const page = mount([devin], [harness]);
+    await settle();
+    await page.click('button', /^Devin/);
+    await page.click('button', 'Sign in');
+    expect(page.calls.at(-1)).toEqual(['run', 'devin auth login']);
+  });
+
   test('a cloud provider connects through OpenCode, which is told which one', async () => {
     const opencode = {
       manifest: {

@@ -71,6 +71,7 @@ describe('provider icon catalog', () => {
       'xiaomi',
       'workbuddy-cn',
       'factory',
+      'augment',
       'vercel-token-pass',
       'xiaomi-token-plan-cn',
       'xiaomi-token-plan-sgp',

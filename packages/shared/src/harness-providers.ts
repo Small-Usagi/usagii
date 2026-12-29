@@ -91,3 +91,38 @@ export const HARNESS_MAKER_PROVIDERS = [
     useWiths: ['junie'],
   },
 ];
+
+/**
+ * Accounts that sign in through their own harness and give out no key for it (`SUBSCRIPTION_HARNESS_ENTRIES`). On from
+ * the start: an account that is off also stops its harness, which works without this entry.
+ */
+export const HARNESS_ACCOUNT_PROVIDERS = [
+  { providerId: 'kiro', displayName: 'Kiro', baseUrl: 'https://kiro.dev', harness: 'kiro-cli' },
+  { providerId: 'devin', displayName: 'Devin', baseUrl: 'https://devin.ai', harness: 'devin' },
+  {
+    providerId: 'augment',
+    displayName: 'Augment Code',
+    baseUrl: 'https://www.augmentcode.com',
+    harness: 'auggie',
+  },
+  {
+    providerId: 'perch',
+    displayName: 'Perch AI',
+    baseUrl: 'https://www.perchai.app',
+    harness: 'perch',
+  },
+].map(({ harness, ...provider }) => ({
+  ...provider,
+  kind: 'builtin',
+  compatibility: 'openai-compatible',
+  modelsEndpoint: '/v1/models',
+  accessMode: 'subscription',
+  accountAlias: 'Official CLI OAuth',
+  enabled: true,
+  available: true,
+  unavailableReason: null,
+  apiStyle: 'openai',
+  useWith: harness,
+  useWiths: [harness],
+  updatedAt: 0,
+}));
