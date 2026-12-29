@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, onCleanup } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 
 export interface SplitterProps {
   readonly orientation: 'vertical' | 'horizontal';
@@ -75,12 +76,13 @@ export function Splitter(props: SplitterProps): JSX.Element {
   };
 
   const handlePointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || typeof window === 'undefined') return;
+    if (event.button !== 0) return;
     event.preventDefault();
     detachDrag?.();
 
     const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     const pointerId = event.pointerId;
+    const view = ownerWindowOf(target);
     try {
       target?.setPointerCapture?.(pointerId);
     } catch {
@@ -111,9 +113,9 @@ export function Splitter(props: SplitterProps): JSX.Element {
 
     const detach = (): void => {
       finished = true;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onEnd);
-      window.removeEventListener('pointercancel', onEnd);
+      view.removeEventListener('pointermove', onMove);
+      view.removeEventListener('pointerup', onEnd);
+      view.removeEventListener('pointercancel', onEnd);
       target?.removeEventListener('lostpointercapture', onEnd);
       try {
         if (target?.hasPointerCapture?.(pointerId)) {
@@ -136,9 +138,9 @@ export function Splitter(props: SplitterProps): JSX.Element {
     };
 
     detachDrag = detach;
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onEnd);
-    window.addEventListener('pointercancel', onEnd);
+    view.addEventListener('pointermove', onMove);
+    view.addEventListener('pointerup', onEnd);
+    view.addEventListener('pointercancel', onEnd);
     target?.addEventListener('lostpointercapture', onEnd);
   };
 

@@ -50,6 +50,7 @@ export interface PaneTabActionDeps {
   readonly closeRightPane: (paneId: string) => void;
   readonly closeOrphanedBrowserTabs: () => void;
   readonly setActivePaneId: (paneId: string) => void;
+  readonly canDetachTab: (paneId: string, tabId: string) => boolean;
   readonly collapsePane: (paneId: string) => void;
 }
 
@@ -187,7 +188,13 @@ export function createPaneTabActions(deps: PaneTabActionDeps): {
   };
 
   return {
-    paneTabActions: { moveTarget, onMoveTab, onCloseAllTabs, onCollapsePane: deps.collapsePane },
+    paneTabActions: {
+      moveTarget,
+      onMoveTab,
+      canDetachTab: deps.canDetachTab,
+      onCloseAllTabs,
+      onCollapsePane: deps.collapsePane,
+    },
     browserTabMenu: (paneId) => ({
       moveTarget: () => browserMoveTarget(paneId),
       onMoveTab: (tabId) => {

@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { render as renderPele } from 'pele';
 import { createMemo, createSignal, Show } from 'solid-js';
+import { copyText } from '../../lib/own-window';
 import { Badge, Button } from '../../primitives';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -54,15 +55,10 @@ export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
   };
 
   const handleCopy = (): void => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(props.code).then(
-        () => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        },
-        () => undefined,
-      );
-    }
+    copyText(props.code, () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   };
 
   return (

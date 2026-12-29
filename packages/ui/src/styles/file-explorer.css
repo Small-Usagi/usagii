@@ -398,6 +398,12 @@
   background: transparent;
 }
 
+/* A short file still paints the code background down the whole pane. */
+.ura-pierre-file-view {
+  min-height: 100%;
+  background: var(--ura-bg-surface);
+}
+
 .ura-explorer-markdown {
   padding: var(--ura-space-4) var(--ura-space-5);
   color: var(--ura-fg-primary);

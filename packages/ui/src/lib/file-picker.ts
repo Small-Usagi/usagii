@@ -1,5 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import type { FileDragSource } from '../primitives/controls/file-drop';
+import { separateWindowNamed } from './own-window';
 
 /** Per-call picker options. */
 export interface FilePickerOptions {
@@ -102,31 +103,44 @@ export type DragListenFn = (
   handler: (payload: unknown) => void,
 ) => Promise<() => void>;
 
-/** The shell's `tauri://drag-*` events; their positions are device pixels. */
+/** Rust's name for a drag over a separate window; Tauri's own events do not say which window they are about. */
+export const PANE_FILE_DRAG_EVENT = 'pane:file-drag' as const;
+
+/**
+ * File drags over the main window (`tauri://drag-*`) and over separate windows; their positions are device pixels.
+ * `listenFn` must only hear events sent to the main window, or a drag over another one counts as over this one.
+ */
 export function createTauriFileDrags(listenFn: DragListenFn): FileDragSource {
   return (listener) => {
     let live = true;
-    const at = (payload: unknown): { x: number; y: number } => {
+    const at = (payload: unknown, view: Window = window): { x: number; y: number } => {
       const position = (payload as { position?: { x: number; y: number } } | null)?.position;
-      const scale = window.devicePixelRatio || 1;
+      const scale = view.devicePixelRatio || 1;
       return { x: (position?.x ?? -1) / scale, y: (position?.y ?? -1) / scale };
     };
     const on = (event: string, handle: (payload: unknown) => void): Promise<() => void> =>
       listenFn(event, (payload) => {
         if (live) handle(payload);
       });
+    const pathsOf = (payload: unknown): string[] => {
+      const paths = (payload as { paths?: unknown } | null)?.paths;
+      return Array.isArray(paths) ? paths.filter((path) => typeof path === 'string') : [];
+    };
     const over = (payload: unknown): void => listener({ kind: 'over', ...at(payload) });
     const stops = [
       on('tauri://drag-enter', over),
       on('tauri://drag-over', over),
       on('tauri://drag-leave', () => listener({ kind: 'leave' })),
-      on('tauri://drag-drop', (payload) => {
-        const paths = (payload as { paths?: unknown } | null)?.paths;
-        listener({
-          kind: 'drop',
-          ...at(payload),
-          paths: Array.isArray(paths) ? paths.filter((path) => typeof path === 'string') : [],
-        });
+      on('tauri://drag-drop', (payload) =>
+        listener({ kind: 'drop', ...at(payload), paths: pathsOf(payload) }),
+      ),
+      on(PANE_FILE_DRAG_EVENT, (payload) => {
+        const drag = payload as { kind?: unknown; window?: unknown } | null;
+        const view = separateWindowNamed(String(drag?.window));
+        if (drag?.kind === 'leave' || !view) listener({ kind: 'leave' });
+        else if (drag?.kind === 'over') listener({ kind: 'over', ...at(payload, view), view });
+        else if (drag?.kind === 'drop')
+          listener({ kind: 'drop', ...at(payload, view), view, paths: pathsOf(payload) });
       }),
     ];
     return () => {

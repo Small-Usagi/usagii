@@ -2,7 +2,7 @@
  * @primitive pane-slot-policy
  * @invariants
  * - One constant per workspace role; hosts spread and override, they never mutate.
- * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, `DetachedPaneShell`, `AppShell.tsx`
+ * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, `DetachedPanes`, `AppShell.tsx`
  */
 
 /** Structural role of a `PaneContainer` slot in the workspace. */

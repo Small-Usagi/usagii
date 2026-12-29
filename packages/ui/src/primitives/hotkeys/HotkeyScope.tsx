@@ -22,7 +22,7 @@ export interface HotkeyScopeProps {
  *   a named scope (and optional exclusivity) while mounted and enabled.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * - Inherits `appHotkeys`, `customHotkeys`, and `defaultOptions` from the nearest ancestor `<HotkeysProvider />`.
- * @consumers `<ModalHost />`, `<AppShell />` (`browser`, `composer` scopes), `<DetachedPaneShell />` (`detached` scope)
+ * @consumers `<ModalHost />`, `<AppShell />` (`browser`, `composer` scopes), `<DetachedPanes />` (`detached` scope)
  */
 export function HotkeyScope(props: HotkeyScopeProps): JSX.Element {
   return (

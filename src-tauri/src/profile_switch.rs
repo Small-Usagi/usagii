@@ -76,11 +76,8 @@ pub async fn finish(app: &tauri::AppHandle) {
     }
     // Again, for one that was opened while the engine stopped.
     close_browsers(app).await;
-    for (label, window) in app.webview_windows() {
-        if detached_pane::is_detached_window_label(&label) {
-            let _ = window.close();
-        }
-    }
+    detached_pane::destroy_all(app);
+
     let _ = crate::attention::badge(app, &json!({ "count": 0 }));
     let reloaded = app
         .get_webview("main")
