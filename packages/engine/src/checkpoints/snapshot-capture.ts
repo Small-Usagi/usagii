@@ -294,12 +294,15 @@ async function listIgnored(git: HardenedGit): Promise<string[] | null> {
  *   means that is not known, and a rewind must then not delete anything on this evidence.
  * - Files behind a filter driver are stored as the bytes on disk, never as the filter's output.
  *   Submodules, nested repositories and links that leave the worktree are never stored.
- * @consumers `CheckpointManager`, `packages/engine/test/snapshot-capture.test.ts`,
+ * - With `scope: 'tracked'` files Git does not track are neither stored nor listed.
+ * @consumers `CheckpointManager`, `captureSwitchBase` and `diffSinceSwitch`,
+ *   `packages/engine/test/snapshot-capture.test.ts`,
  *   `packages/engine/test/snapshot-security.integration.test.ts`
  */
 export async function captureWorktreeTree(
   git: HardenedGit,
   limits: SnapshotLimits = DEFAULT_SNAPSHOT_LIMITS,
+  scope: 'all' | 'tracked' = 'all',
 ): Promise<WorktreeTree> {
   const skipped: SkippedPath[] = [];
   const headOid = firstOid(
@@ -323,9 +326,10 @@ export async function captureWorktreeTree(
   const alreadySkipped = new Set(skipped.map((s) => s.path));
   // The runner rejects on a timeout or an oversized listing. The tracked files are still worth
   // keeping then; only what else exists is unknown.
-  const untracked = await git
-    .run(['ls-files', '--others', '--exclude-standard', '-z'])
-    .catch(() => null);
+  const untracked =
+    scope === 'all'
+      ? await git.run(['ls-files', '--others', '--exclude-standard', '-z']).catch(() => null)
+      : null;
   let ignored: string[] | null = null;
   if (untracked?.exitCode === 0) {
     const others = splitNul(untracked.stdout).filter(

@@ -15,6 +15,8 @@ import { createContextStore } from '../src/db/context-store';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { compileGenUiCatalogBundle } from '../src/genui/catalog-compiler';
+import type { GitExecFn } from '../src/git/service';
+import { fakeSwitchGit } from './helpers/fake-switch-git';
 
 /** A repo root `resolveGit` accepts on this host (a bare POSIX path needs a distro on Windows). */
 const RT_REPO = process.platform === 'win32' ? 'C:\\usagii-rt-repo' : '/tmp/usagii-rt-repo';
@@ -230,12 +232,7 @@ describe('Zero-Spike HandoffCompiler, AstWorkingSetLedger & Warm-Session Delta I
         },
       ],
       worktreeRoot: '/tmp/usagii-mock-repo',
-      gitExec: async (argv) => {
-        if (argv.includes('rev-parse')) {
-          return { exitCode: 0, stdout: 'feat/handoff-compiler-subagents\n', stderr: '' };
-        }
-        return { exitCode: 0, stdout: mockDiff, stderr: '' };
-      },
+      gitExec: fakeSwitchGit({ diff: { exitCode: 0, stdout: mockDiff, stderr: '' } }),
       astLedger,
       tokenCounter: counter,
       targetFamily: 'openai',
@@ -347,13 +344,7 @@ describe('Zero-Spike HandoffCompiler, AstWorkingSetLedger & Warm-Session Delta I
       target: { route: 'acp', harnessId: 'codex' },
       sourceSessionId: 'sess-claude-1',
       worktreeRoot: RT_REPO,
-      gitExec: async (argv) => {
-        gitCalls.push(argv);
-        if (argv.includes('rev-parse') && argv.includes('HEAD') && !argv.includes('--abbrev-ref')) {
-          return { exitCode: 0, stdout: `${preSha}\n`, stderr: '' };
-        }
-        return { exitCode: 0, stdout: 'main\n', stderr: '' };
-      },
+      gitExec: fakeSwitchGit({ head: preSha }, gitCalls),
     });
     expect(firstSwitch.strategy).toBe('lean-snapshot-replay');
     expect(firstSwitch.preSwitchSha).toBe(preSha);
@@ -382,16 +373,10 @@ describe('Zero-Spike HandoffCompiler, AstWorkingSetLedger & Warm-Session Delta I
       target: { route: 'acp', harnessId: 'claude-code' },
       sourceSummary: verboseSummaryFromB,
       worktreeRoot: RT_REPO,
-      gitExec: async (argv) => {
-        gitCalls.push(argv);
-        if (argv.includes('diff') && argv.includes(preSha)) {
-          return { exitCode: 0, stdout: deltaDiff, stderr: '' };
-        }
-        if (argv.includes('rev-parse') && argv.includes('HEAD')) {
-          return { exitCode: 0, stdout: `${postSha}\n`, stderr: '' };
-        }
-        return { exitCode: 0, stdout: '', stderr: '' };
-      },
+      gitExec: fakeSwitchGit(
+        { head: postSha, diff: { exitCode: 0, stdout: deltaDiff, stderr: '' } },
+        gitCalls,
+      ),
     });
 
     expect(roundTrip.strategy).toBe('warm-session-delta');
@@ -399,13 +384,13 @@ describe('Zero-Spike HandoffCompiler, AstWorkingSetLedger & Warm-Session Delta I
     expect(roundTrip.preSwitchSha).toBe(preSha);
     expect(roundTrip.packet?.prefixHash).toBe(firstSwitch.packet?.prefixHash);
     expect(roundTrip.estimatedTokens).toBeLessThan(2_000);
-    // The delta compares the base with the working tree, so uncommitted edits are included.
+    // The delta compares the base with a tree of the working files, so uncommitted edits count.
     const diffCall = gitCalls.find((argv) => argv.includes('diff') && argv.includes(preSha));
     expect(diffCall).toBeDefined();
     expect(diffCall?.some((arg) => arg.includes('..'))).toBe(false);
     expect(diffCall?.at(-1)).toBe('--');
-    // The first switch tried `git stash create` (clean tree here) before falling back to HEAD.
-    expect(gitCalls.some((argv) => argv.includes('stash') && argv.includes('create'))).toBe(true);
+    // `git stash create` would run the repository's own filters.
+    expect(gitCalls.some((argv) => argv.includes('stash'))).toBe(false);
 
     const replay = roundTrip.packet?.renderedReplay ?? '';
     expect(replay).toContain('<warm_session_delta');
@@ -428,42 +413,6 @@ describe('Zero-Spike HandoffCompiler, AstWorkingSetLedger & Warm-Session Delta I
   });
 });
 
-type FakeGitReply = { exitCode: number; stdout: string; stderr: string; truncated?: boolean };
-
-/** Fake git: answers by subcommand, records every argv. */
-function fakeGit(
-  replies: {
-    readonly stashCreate?: string;
-    readonly head?: string;
-    readonly diff?: FakeGitReply | Error;
-    readonly untracked?: string;
-    readonly delayMs?: number;
-  },
-  calls: Array<readonly string[]> = [],
-) {
-  return async (argv: readonly string[]): Promise<FakeGitReply> => {
-    calls.push(argv);
-    if (replies.delayMs) await Bun.sleep(replies.delayMs);
-    if (argv.includes('stash') && argv.includes('create')) {
-      return { exitCode: 0, stdout: replies.stashCreate ?? '', stderr: '' };
-    }
-    if (argv.includes('rev-parse') && argv.includes('--abbrev-ref')) {
-      return { exitCode: 0, stdout: 'main\n', stderr: '' };
-    }
-    if (argv.includes('rev-parse')) {
-      return { exitCode: 0, stdout: `${replies.head ?? ''}\n`, stderr: '' };
-    }
-    if (argv.includes('ls-files')) {
-      return { exitCode: 0, stdout: replies.untracked ?? '', stderr: '' };
-    }
-    if (argv.includes('diff')) {
-      if (replies.diff instanceof Error) throw replies.diff;
-      return replies.diff ?? { exitCode: 0, stdout: '', stderr: '' };
-    }
-    return { exitCode: 0, stdout: '', stderr: '' };
-  };
-}
-
 function makeCompiler(pool: HarnessPool): HandoffCompiler {
   const counter = new TokenCounter();
   return new HandoffCompiler({
@@ -476,13 +425,13 @@ function makeCompiler(pool: HarnessPool): HandoffCompiler {
 const CLAUDE = { route: 'acp', harnessId: 'claude-code' } as const;
 const CODEX = { route: 'acp', harnessId: 'codex' } as const;
 const SHA_A = 'a'.repeat(40);
-const STASH_SHA = 'b'.repeat(40);
+const DIRTY_SHA = 'b'.repeat(40);
 
 /** Switch A -> B so A is warm with a recorded base; returns that base. */
 async function switchAway(
   compiler: HandoffCompiler,
   threadId: string,
-  git = fakeGit({ head: SHA_A }),
+  git = fakeSwitchGit({ head: SHA_A }),
 ) {
   const res = await compiler.compile({
     packetId: `pkt-away-${threadId}`,
@@ -497,7 +446,7 @@ async function switchAway(
   return res.preSwitchSha;
 }
 
-function switchBack(compiler: HandoffCompiler, threadId: string, git: ReturnType<typeof fakeGit>) {
+function switchBack(compiler: HandoffCompiler, threadId: string, git: GitExecFn) {
   return compiler.compile({
     packetId: `pkt-back-${threadId}-${Math.random()}`,
     threadId,
@@ -511,14 +460,14 @@ function switchBack(compiler: HandoffCompiler, threadId: string, git: ReturnType
 }
 
 describe('Warm-session delta: base, overflow, failure and concurrency', () => {
-  test('the switch base is a git stash create snapshot when the tree is dirty', async () => {
+  test('the switch base is a commit of the working files when the tree is dirty', async () => {
     const compiler = makeCompiler(new HarnessPool());
     const base = await switchAway(
       compiler,
-      't-stash',
-      fakeGit({ stashCreate: STASH_SHA, head: SHA_A }),
+      't-dirty',
+      fakeSwitchGit({ dirtyCommit: DIRTY_SHA, head: SHA_A }),
     );
-    expect(base).toBe(STASH_SHA);
+    expect(base).toBe(DIRTY_SHA);
   });
 
   test('a diff over the byte cap is kept with a visible truncation marker, not dropped', async () => {
@@ -527,7 +476,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     const res = await switchBack(
       compiler,
       't-trunc',
-      fakeGit({
+      fakeSwitchGit({
         diff: {
           exitCode: 0,
           stdout: 'diff --git a/x.ts b/x.ts\n+const kept = 1;\n',
@@ -548,7 +497,11 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
   test('when git cannot produce the delta, the switch falls back to the lean snapshot', async () => {
     const compiler = makeCompiler(new HarnessPool());
     await switchAway(compiler, 't-fail');
-    const res = await switchBack(compiler, 't-fail', fakeGit({ diff: new Error('git_failed') }));
+    const res = await switchBack(
+      compiler,
+      't-fail',
+      fakeSwitchGit({ diff: new Error('git_failed') }),
+    );
     expect(res.strategy).toBe('lean-snapshot-replay');
     expect(res.warmSessionReused).toBe(false);
   });
@@ -564,7 +517,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       target: CODEX,
       preSwitchSha: '--output=/tmp/pwned',
       worktreeRoot: RT_REPO,
-      gitExec: fakeGit({ head: SHA_A }),
+      gitExec: fakeSwitchGit({ head: SHA_A }),
     });
     const warmA = pool.listWarm('t-bad').find((s) => s.harnessKey === buildHarnessKey(CLAUDE));
     expect(warmA?.preSwitchSha).toBeNull();
@@ -573,7 +526,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
   test('SHA-256 object names (64 hex chars) are accepted as bases', async () => {
     const compiler = makeCompiler(new HarnessPool());
     const sha256 = 'c'.repeat(64);
-    expect(await switchAway(compiler, 't-sha256', fakeGit({ head: sha256 }))).toBe(sha256);
+    expect(await switchAway(compiler, 't-sha256', fakeSwitchGit({ head: sha256 }))).toBe(sha256);
   });
 
   test('preflight is read-only: no LRU refresh and no recorded switch', async () => {
@@ -589,7 +542,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       source: CODEX,
       target: CLAUDE,
       worktreeRoot: RT_REPO,
-      gitExec: fakeGit({ diff: { exitCode: 0, stdout: '+x\n', stderr: '' } }),
+      gitExec: fakeSwitchGit({ diff: { exitCode: 0, stdout: '+x\n', stderr: '' } }),
     });
     const after = pool.peekWarmSession('t-pre', buildHarnessKey(CLAUDE));
     expect(after?.lastActiveAt).toBe(before?.lastActiveAt);
@@ -611,7 +564,7 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
   test('concurrent switches on one thread are serialised: only one reuses the warm session', async () => {
     const compiler = makeCompiler(new HarnessPool());
     await switchAway(compiler, 't-race');
-    const git = fakeGit({ delayMs: 20, diff: { exitCode: 0, stdout: '+x\n', stderr: '' } });
+    const git = fakeSwitchGit({ delayMs: 20, diff: { exitCode: 0, stdout: '+x\n', stderr: '' } });
     const [first, second] = await Promise.all([
       switchBack(compiler, 't-race', git),
       switchBack(compiler, 't-race', git),
