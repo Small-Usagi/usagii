@@ -1,30 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import {
-  copyFileSync,
   existsSync,
   lstatSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
-  renameSync,
   rmdirSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  normalize,
-  relative,
-  resolve,
-  sep,
-  win32,
-} from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { CHECKPOINT_REF_PREFIX, type CheckpointKind, gitRelativePathSchema } from '@usagii/shared';
+import {
+  configEnv,
+  type HardenedGit,
+  NO_HOOKS_CONFIG,
+  sweepWslSnapshotTempDirs,
+  withHardenedGit,
+} from '../checkpoints/hardened-git';
+import {
+  captureWorktreeTree,
+  commitTree,
+  DEFAULT_SNAPSHOT_LIMITS,
+  type SkippedPath,
+  type SnapshotLimits,
+} from '../checkpoints/snapshot-capture';
+import { applyRestore, planRestore, type RestorePlan } from '../checkpoints/snapshot-restore';
+import { KeyedMutex } from '../checkpoints/worktree-mutex';
 import { extractFileOutline, type SymbolRange } from '../context/ast-ledger';
 import type {
   AsyncCheckpointStore,
@@ -35,25 +36,30 @@ import type {
   OpenRewindAttempt,
   RewindProgressRecord,
 } from '../db/checkpoint-store';
-import { buildDistroArgv } from '../wsl/cli';
+import type { RewindRecord, StoredRewindScope } from '../db/rewind-store';
 import { classifyPath, toWslUnc } from '../wsl/paths';
+import {
+  pruneEmptyParents,
+  resolveExactContainedPath,
+  safeRealpath,
+  safeRealpathOrAncestor,
+  writeFileAtomic,
+} from './contained-path';
+import {
+  firstOid,
+  fsGitPath,
+  type GitContext,
+  gitArgv,
+  joinGitPath,
+  normalizeGitPath,
+} from './git-context';
 import { applyLineEnding, detectLineEnding } from './line-endings';
 import { defaultGitExec, type GitExecFn, MUTATING_GIT_TIMEOUT_MS } from './service';
 import { type GitRoute, resolveGit } from './which-git';
 import { canonicalWorktreeKey } from './worktree-key';
-import { isValidBranchName } from './worktree-manager';
 
-/** Above this many untracked, non-ignored files the capture keeps what fits and stops deleting new files on rewind. */
-export const CHECKPOINT_UNTRACKED_MAX_FILES = 5_000;
-/** Above this many untracked bytes (total) the capture is likewise marked incomplete. */
-export const CHECKPOINT_UNTRACKED_MAX_BYTES = 50 * 1024 * 1024;
 /** First-touch blobs larger than this are not stored (the rewind reports them as skipped). */
 export const CHECKPOINT_TOUCHED_MAX_BYTES = 16 * 1024 * 1024;
-/**
- * Largest capture-time ignored-and-present listing a Git checkpoint records; beyond it the
- * untracked capture counts as incomplete (rewind then never deletes uncaptured untracked paths).
- */
-export const CHECKPOINT_IGNORED_MAX_ENTRIES = 20_000;
 /** Resolved checkpoints kept in memory so repeated mutations in one turn cost no worker round trip. */
 const RESOLVED_CACHE_MAX = 256;
 
@@ -70,7 +76,7 @@ export type CheckpointManagerEvent =
       readonly kind: 'checkpoint_rewound';
       readonly threadId: string;
       readonly turnId: string;
-      readonly mode: 'turn' | 'symbol';
+      readonly mode: 'turn' | 'symbol' | 'undo';
       readonly rewoundTurnIds: readonly string[];
       readonly restoredCount: number;
       readonly removedCount: number;
@@ -100,6 +106,21 @@ export interface CheckpointRewindResult {
    * marked rewound and no event was emitted until `completeRewind` runs.
    */
   readonly completionPending?: boolean;
+  /** The snapshot of the files right before this rewind changed them. */
+  readonly undoCheckpointId?: string;
+  /** Paths that differ from the snapshot and were left alone on purpose, with the reason. */
+  readonly preservedFiles?: Readonly<Record<string, string>>;
+}
+
+/** What `completeRewind` records with a finished rewind. */
+export interface RewindCompletion {
+  readonly restoredCount?: number;
+  readonly removedCount?: number;
+  readonly undoCheckpointId?: string;
+  /** Default `code`. */
+  readonly scope?: StoredRewindScope;
+  /** Turns a conversation rewind hides (`scope: 'both'`). */
+  readonly hiddenTurnIds?: readonly string[];
 }
 
 export type SymbolRewindFailure =
@@ -133,31 +154,15 @@ export interface CheckpointManagerOptions {
   readonly resolveRoute?: (root: string, distro?: string) => GitRoute;
   readonly onEvent?: (event: CheckpointManagerEvent) => void | Promise<void>;
   readonly log?: (message: string) => void;
-  readonly maxUntrackedFiles?: number;
-  readonly maxUntrackedBytes?: number;
+  /** Limits of what a snapshot stores (tests). */
+  readonly limits?: Partial<SnapshotLimits>;
+  /** Folder for temporary indexes of native checkouts; default the system temp folder. */
+  readonly tempRoot?: string;
 }
 
-interface GitContext {
-  readonly route: GitRoute;
-  /** Same route with `-C <toplevel>`. */
-  readonly topRoute: GitRoute;
-  /** Toplevel as git sees it (Linux path for WSL). */
-  readonly gitTop: string;
-  /** Toplevel as this process's fs sees it (UNC for WSL). */
-  readonly fsTop: string;
-  /** Absolute git dir as git sees it. */
-  readonly gitDir: string;
-}
-
-const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const READ_ENV = { GIT_OPTIONAL_LOCKS: '0' } as const;
 /** `READ_ENV` plus the C locale, so Git's "not a git repository" message is never translated. */
 const PROBE_ENV = { ...READ_ENV, LC_ALL: 'C', LANGUAGE: 'C' } as const;
-
-function firstOid(stdout: string): string | null {
-  const line = stdout.trim().split(/\r?\n/)[0]?.trim() ?? '';
-  return OID.test(line) ? line : null;
-}
 
 function sha256Hex(bytes: Uint8Array): string {
   return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
@@ -179,22 +184,20 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/** Ref-safe segment: ids are normally UUIDs; anything else is reduced and hash-suffixed. */
-function refSegment(raw: string): string {
-  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 96);
-  if (cleaned === raw && cleaned.length > 0) return cleaned;
-  return `${cleaned || 'id'}-${sha256Hex(new TextEncoder().encode(raw)).slice(0, 10)}`;
-}
+const THREAD_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
-/** `refs/usagii-checkpoints/<threadId>/<turnId>`; never a branch, tag or stash entry. */
 /**
- * Stable ref pinning a turn's shadow commit: `refs/usagii-checkpoints/<threadId>/<turnId>`.
- * Lives in Git's ref namespace so GC keeps the snapshot reachable; to push all refs while keeping
- * uncommitted snapshots local, use an explicit refspec with negative exclusion (Git 2.53+):
- * `git push origin 'refs/*:refs/*' '^refs/usagii-checkpoints/*'` (never combine with `--mirror`).
+ * The one ref of a thread's snapshots: `refs/usagii-checkpoints/<threadId>/chain`. Each snapshot
+ * commit has the previous one as its parent, so this ref keeps them all reachable. `null` for an id
+ * that is not a plain token. (`/chain`, because the per-turn refs of versions before v47 already
+ * make `<threadId>` a folder.)
+ *
+ * It is never a branch, tag or stash entry. To push all refs while keeping snapshots of uncommitted
+ * files local, exclude them (Git 2.53+): `git push origin 'refs/*:refs/*'
+ * '^refs/usagii-checkpoints/*'`, never with `--mirror`.
  */
-export function checkpointRefName(threadId: string, turnId: string): string {
-  return `${CHECKPOINT_REF_PREFIX}/${refSegment(threadId)}/${refSegment(turnId)}`;
+export function checkpointChainRef(threadId: string): string | null {
+  return THREAD_ID.test(threadId) ? `${CHECKPOINT_REF_PREFIX}/${threadId}/chain` : null;
 }
 
 /**
@@ -203,311 +206,6 @@ export function checkpointRefName(threadId: string, turnId: string): string {
  */
 function toPosixRel(p: string): string {
   return p.split(sep).join('/');
-}
-
-const READ_ONLY_COMMANDS = new Set([
-  'ls',
-  'dir',
-  'cat',
-  'type',
-  'head',
-  'tail',
-  'less',
-  'more',
-  'wc',
-  'pwd',
-  'echo',
-  'printf',
-  'rg',
-  'grep',
-  'egrep',
-  'fgrep',
-  'which',
-  'where',
-  'whoami',
-  'printenv',
-  'date',
-  'stat',
-  'file',
-  'tree',
-  'du',
-  'df',
-  'uname',
-  'get-childitem',
-  'get-content',
-  'get-location',
-  'select-string',
-  'test-path',
-]);
-
-const READ_ONLY_GIT = new Set([
-  'status',
-  'diff',
-  'log',
-  'show',
-  'blame',
-  'rev-parse',
-  'ls-files',
-  'ls-tree',
-  'cat-file',
-  'grep',
-  'describe',
-  'shortlog',
-  'reflog',
-]);
-
-const READ_ONLY_GIT_GLOBAL_FLAGS = new Set([
-  '--no-pager',
-  '--no-optional-locks',
-  '--literal-pathspecs',
-  '--glob-pathspecs',
-  '--noglob-pathspecs',
-  '--icase-pathspecs',
-  '--paginate',
-  '-p',
-  '-P',
-]);
-
-const READ_ONLY_GIT_GLOBAL_WITH_VALUE = new Set(['-C', '--git-dir', '--work-tree']);
-
-const READ_ONLY_GIT_SUB_FLAGS = new Set([
-  '-s',
-  '-u',
-  '-b',
-  '-z',
-  '-v',
-  '-q',
-  '-n',
-  '-p',
-  '-w',
-  '-M',
-  '-C',
-  '-L',
-  '-S',
-  '-G',
-  '-E',
-  '-F',
-  '-i',
-  '-I',
-  '-l',
-  '-c',
-  '-h',
-  '-r',
-  '-t',
-  '-d',
-  '-m',
-  '-a',
-  '-U',
-  '--porcelain',
-  '--short',
-  '--branch',
-  '--untracked-files',
-  '--ignored',
-  '--no-renames',
-  '--cached',
-  '--staged',
-  '--stat',
-  '--numstat',
-  '--shortstat',
-  '--summary',
-  '--name-only',
-  '--name-status',
-  '--raw',
-  '--patch',
-  '--no-patch',
-  '--oneline',
-  '--graph',
-  '--decorate',
-  '--all',
-  '--abbrev-commit',
-  '--no-abbrev-commit',
-  '--first-parent',
-  '--merges',
-  '--no-merges',
-  '--reverse',
-  '--follow',
-  '--color',
-  '--no-color',
-  '--word-diff',
-  '--ignore-space-change',
-  '--ignore-all-space',
-  '--ignore-blank-lines',
-  '--no-ext-diff',
-  '--no-textconv',
-  '--quiet',
-  '--exit-code',
-  '--check',
-  '--verify',
-  '--show-toplevel',
-  '--git-dir',
-  '--absolute-git-dir',
-  '--abbrev-ref',
-  '--is-inside-work-tree',
-  '--symbolic-full-name',
-  '--others',
-  '--exclude-standard',
-  '--modified',
-  '--deleted',
-  '--stage',
-  '--full-tree',
-  '--full-name',
-  '--tags',
-  '--always',
-  '--dirty',
-  '--long',
-  '--exact-match',
-  '--line-number',
-  '--count',
-  '--files-with-matches',
-  '--fixed-strings',
-  '--extended-regexp',
-  '--perl-regexp',
-  '--ignore-case',
-  '--no-index',
-  '--version',
-]);
-
-const READ_ONLY_GIT_VALUE_FLAG_PREFIXES = [
-  '--porcelain=',
-  '--untracked-files=',
-  '--ignored=',
-  '--format=',
-  '--pretty=',
-  '--max-count=',
-  '--since=',
-  '--until=',
-  '--author=',
-  '--grep=',
-  '--color=',
-  '--word-diff=',
-  '--unified=',
-  '--abbrev=',
-  '--diff-filter=',
-];
-
-function isReadOnlyGitTokens(tokens: readonly string[]): boolean {
-  let i = 1;
-  while (i < tokens.length) {
-    const tok = tokens[i] as string;
-    if (tok === '--version' || tok === '--help' || tok === '-v' || tok === '-h') {
-      return true;
-    }
-    if (!tok.startsWith('-')) break;
-    if (READ_ONLY_GIT_GLOBAL_FLAGS.has(tok)) {
-      i += 1;
-      continue;
-    }
-    if (READ_ONLY_GIT_GLOBAL_WITH_VALUE.has(tok)) {
-      if (i + 1 >= tokens.length) return false;
-      i += 2;
-      continue;
-    }
-    if (tok.startsWith('--git-dir=') || tok.startsWith('--work-tree=')) {
-      i += 1;
-      continue;
-    }
-    return false;
-  }
-  const sub = tokens[i]?.toLowerCase();
-  if (!sub || !READ_ONLY_GIT.has(sub)) return false;
-  let afterDoubleDash = false;
-  for (let j = i + 1; j < tokens.length; j += 1) {
-    const tok = tokens[j] as string;
-    if (afterDoubleDash) continue;
-    if (tok === '--') {
-      afterDoubleDash = true;
-      continue;
-    }
-    if (sub === 'reflog' && !tok.startsWith('-')) {
-      const lower = tok.toLowerCase();
-      if (lower === 'expire' || lower === 'delete') return false;
-      continue;
-    }
-    if (!tok.startsWith('-')) continue;
-    if (READ_ONLY_GIT_SUB_FLAGS.has(tok)) continue;
-    if (/^-(?:n|U)\d+$/.test(tok) || /^-\d+$/.test(tok)) continue;
-    if (READ_ONLY_GIT_VALUE_FLAG_PREFIXES.some((p) => tok.startsWith(p))) continue;
-    return false;
-  }
-  return true;
-}
-
-/**
- * Conservative classifier for a terminal command line: `false` only for commands known not to
- * write files (listing, reading, searching, read-only `git` subcommands with allowlisted options,
- * `find` without `-delete` / `-exec`), with no output redirection, `tee`, or command chaining.
- * Everything else (builds, installs, scripts, unrecognized options, unknown binaries) counts as
- * mutating, so it fails closed.
- */
-export function isMutatingCommand(commandLine: string): boolean {
-  const line = commandLine.trim();
-  if (!line) return false;
-  if (/[;&`]|\$\(|\|\||>|<\(/.test(line)) return true;
-  for (const stage of line.split('|')) {
-    const tokens = stage.trim().split(/\s+/).filter(Boolean);
-    if (isMutatingStage(tokens)) return true;
-  }
-  return false;
-}
-
-/** `env` options without a value; anything else unrecognized fails closed (mutating). */
-const ENV_FLAGS = new Set(['-i', '--ignore-environment', '-0', '--null', '-v', '--debug', '-']);
-/** `env` options followed by a separate value token. */
-const ENV_FLAGS_WITH_VALUE = new Set(['-u', '--unset', '-C', '--chdir']);
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-
-function isMutatingStage(tokens: readonly string[], depth = 0): boolean {
-  const bin = (tokens[0] ?? '')
-    .replace(/^.*[\\/]/, '')
-    .replace(/\.exe$/i, '')
-    .toLowerCase();
-  if (!bin) return true;
-  if (bin === 'tee' || bin === 'sed' || bin === 'xargs') return true;
-  if (bin === 'git') return !isReadOnlyGitTokens(tokens);
-  if (bin === 'find') {
-    return tokens.some((t) => /^-(delete|exec|execdir|ok|okdir|fprint)/.test(t));
-  }
-  if (bin === 'env') {
-    // `env [OPTION]... [NAME=VALUE]... [COMMAND [ARG]...]`: classify the program it runs.
-    if (depth > 4) return true;
-    let i = 1;
-    let endOfOptions = false;
-    while (i < tokens.length) {
-      const tok = tokens[i] as string;
-      if (!endOfOptions && tok === '--') {
-        endOfOptions = true;
-        i += 1;
-        continue;
-      }
-      if (!endOfOptions && tok.startsWith('-')) {
-        if (tok === '--help' || tok === '--version') return false;
-        if (ENV_FLAGS.has(tok)) {
-          i += 1;
-          continue;
-        }
-        if (ENV_FLAGS_WITH_VALUE.has(tok)) {
-          if (i + 1 >= tokens.length) return true;
-          i += 2;
-          continue;
-        }
-        if (/^--(?:unset|chdir)=./.test(tok) || /^-[uC]./.test(tok)) {
-          i += 1;
-          continue;
-        }
-        // `-S` / `--split-string`, signal options, bundled flags, …: cannot tell what runs.
-        return true;
-      }
-      if (ENV_ASSIGNMENT.test(tok)) {
-        i += 1;
-        continue;
-      }
-      break;
-    }
-    // Bare `env` (options/assignments only) just prints the environment.
-    if (i >= tokens.length) return false;
-    return isMutatingStage(tokens.slice(i), depth + 1);
-  }
-  return !READ_ONLY_COMMANDS.has(bin);
 }
 
 /**
@@ -587,8 +285,12 @@ export class CheckpointManager {
   private readonly resolveRoute: (root: string, distro?: string) => GitRoute;
   private readonly onEvent?: CheckpointManagerOptions['onEvent'];
   private readonly log: (message: string) => void;
-  private readonly maxUntrackedFiles: number;
-  private readonly maxUntrackedBytes: number;
+  private readonly limits: SnapshotLimits;
+  private readonly tempRoot: string | undefined;
+  /** Snapshots and restores of one worktree run one after another. */
+  private readonly worktreeLock = new KeyedMutex();
+  /** WSL distros whose leftover temporary indexes were swept by this process. */
+  private readonly sweptDistros = new Set<string>();
   private readonly inFlight = new Map<string, Promise<CheckpointRecord | null>>();
   private readonly resolved = new Map<string, CheckpointRecord>();
   /** Turns with at least one mutation released against their checkpoint (never discarded). */
@@ -608,8 +310,8 @@ export class CheckpointManager {
     this.resolveRoute = options.resolveRoute ?? resolveGit;
     this.onEvent = options.onEvent;
     this.log = options.log ?? ((m) => console.warn(`[checkpoints] ${m}`));
-    this.maxUntrackedFiles = options.maxUntrackedFiles ?? CHECKPOINT_UNTRACKED_MAX_FILES;
-    this.maxUntrackedBytes = options.maxUntrackedBytes ?? CHECKPOINT_UNTRACKED_MAX_BYTES;
+    this.limits = { ...DEFAULT_SNAPSHOT_LIMITS, ...options.limits };
+    this.tempRoot = options.tempRoot;
   }
 
   /** True when this process already captured or resolved `(threadId, turnId)` (no I/O). */
@@ -823,11 +525,10 @@ export class CheckpointManager {
    */
   private async reconcileRefIntent(intent: CheckpointRefIntent): Promise<boolean> {
     try {
-      const owner = await this.store.getCheckpoint({
-        threadId: intent.threadId,
-        turnId: intent.turnId,
-      });
-      if (owner?.gitRef === intent.gitRef) {
+      const owned = (await this.store.listThreadSnapshots({ threadId: intent.threadId })).some(
+        (c) => c.gitRef === intent.gitRef && sameWorktreeRoot(c.worktreeRoot, intent.worktreeRoot),
+      );
+      if (owned) {
         await this.store.deleteRefIntent({ gitRef: intent.gitRef });
         return true;
       }
@@ -840,15 +541,11 @@ export class CheckpointManager {
       const confirmedAbsent =
         lookup.exitCode === 1 && lookup.stdout.trim() === '' && lookup.stderr.trim() === '';
       if (current === null && !confirmedAbsent) return false;
-      if (current !== null && current !== intent.treeOid) return false;
-      if (current !== null) {
-        const res = await this.git(ctx.topRoute, [
-          'update-ref',
-          '-d',
-          intent.gitRef,
-          intent.treeOid,
-        ]);
-        if (res.exitCode !== 0) {
+      // A chain that moved on holds the snapshot between others: nothing left to take back.
+      const movedOn = current !== null && current !== intent.treeOid;
+      if (movedOn && !isChainRef(intent.gitRef)) return false;
+      if (current !== null && !movedOn) {
+        if (!(await this.dropSnapshot(ctx, intent.gitRef, intent.treeOid))) {
           this.log('update-ref -d failed while reconciling a checkpoint ref');
           return false;
         }
@@ -859,6 +556,18 @@ export class CheckpointManager {
       this.log('checkpoint ref reconcile failed');
       return false;
     }
+  }
+
+  /**
+   * Takes the newest snapshot `oid` off `ref`: a chain goes back to the previous snapshot, any other
+   * ref (and a chain of one) is deleted. `false` when the ref moved meanwhile or Git failed.
+   */
+  private async dropSnapshot(ctx: GitContext, ref: string, oid: string): Promise<boolean> {
+    const parent = isChainRef(ref)
+      ? firstOid((await this.git(ctx.topRoute, ['rev-parse', '--verify', '-q', `${oid}^`])).stdout)
+      : null;
+    const args = parent ? ['update-ref', ref, parent, oid] : ['update-ref', '-d', ref, oid];
+    return (await this.git(ctx.topRoute, args)).exitCode === 0;
   }
 
   /**
@@ -924,10 +633,7 @@ export class CheckpointManager {
       if (ref && record.treeOid) {
         try {
           const ctx = await this.gitContext(record.worktreeRoot);
-          const res = ctx
-            ? await this.git(ctx.topRoute, ['update-ref', '-d', ref, record.treeOid])
-            : null;
-          if (res?.exitCode === 0) {
+          if (ctx && (await this.dropSnapshot(ctx, ref, record.treeOid))) {
             await this.store.deleteRefIntent({ gitRef: ref });
           } else {
             this.log('update-ref -d failed for a discarded checkpoint; retried on next start');
@@ -1082,18 +788,217 @@ export class CheckpointManager {
        * target is reset (`rewind_attempt_reset`).
        */
       readonly targetTurnId?: string;
+      /** Paths the caller will restore itself afterwards; their bytes join the undo snapshot. */
+      readonly undoExtraPaths?: readonly string[];
     } = {},
   ): Promise<CheckpointRewindResult> {
     const target = await this.store.getCheckpoint({ threadId, turnId });
     if (!target) return refused('no_checkpoint');
     if (target.rewoundAt !== null) return refused('already_rewound');
-    const targetTurnId = options.targetTurnId ?? turnId;
     const all = await this.store.listCheckpoints({ threadId });
     const startIdx = all.findIndex((c) => c.checkpointId === target.checkpointId);
     const downstream = all
       .slice(startIdx)
       .filter((c) => c.rewoundAt === null && sameWorktreeRoot(c.worktreeRoot, target.worktreeRoot));
+    return this.worktreeLock.run(canonicalWorktreeKey(target.worktreeRoot), async () => {
+      const touched = await this.earliestTouchedBlobs(downstream);
+      const undo = await this.captureUndo(target, options.targetTurnId ?? turnId, [
+        ...touched.keys(),
+        ...(options.undoExtraPaths ?? []),
+      ]);
+      if (!undo) return refused('undo_snapshot_failed');
+      const undoCheckpointId = undo.record.checkpointId;
+      const result = await this.restoreFrom(target, downstream, {
+        targetTurnId: options.targetTurnId ?? turnId,
+        // A retry's undo snapshot is older than the half-restored files.
+        current: undo.fresh ? undo.record : null,
+      });
+      if (result.refusal !== undefined) {
+        // Refused before the first write: this rewind left nothing to undo.
+        if (undo.fresh) await this.store.deleteCheckpoint({ checkpointId: undoCheckpointId });
+        return result;
+      }
+      if (!result.rewound || options.deferCompletion) {
+        return { ...result, undoCheckpointId, completionPending: result.rewound };
+      }
+      await this.completeRewind(threadId, turnId, result.downstreamCheckpointIds ?? [], {
+        restoredCount: result.restoredFiles.length,
+        removedCount: result.removedFiles.length,
+        undoCheckpointId,
+      });
+      return { ...result, undoCheckpointId };
+    });
+  }
+
+  /**
+   * Snapshot of the files right before a rewind changes them, plus the bytes (or absence) of
+   * `paths`, which may be ignored and so not in the tree. A rewind of this thread that never
+   * finished keeps its first undo snapshot. `null` when a Git checkout could not be captured.
+   */
+  private async captureUndo(
+    target: Pick<CheckpointRecord, 'threadId' | 'worktreeRoot' | 'kind'>,
+    targetTurnId: string,
+    paths: readonly string[],
+  ): Promise<{ readonly record: CheckpointRecord; readonly fresh: boolean } | null> {
+    const { threadId, worktreeRoot } = target;
+    const unfinished = await this.store.getUnfinishedUndo({ threadId });
+    if (unfinished) {
+      const record = await this.store.getCheckpointById({ checkpointId: unfinished });
+      if (record && sameWorktreeRoot(record.worktreeRoot, worktreeRoot)) {
+        return { record, fresh: false };
+      }
+    }
+    const ctx = await this.gitContext(worktreeRoot);
+    const ids = { threadId, turnId: targetTurnId };
+    const taken = await this.takeSnapshot(ctx, ids);
+    if (!taken && target.kind === 'git') return null;
+    const blobs = [...new Set(paths)].flatMap((path) => this.currentBlob(worktreeRoot, path) ?? []);
+    const { record } = await this.storeSnapshot(ctx, ids, taken, {
+      purpose: 'pre_rewind_undo',
+      worktreeRoot,
+      blobs,
+    });
+    return { record, fresh: true };
+  }
+
+  /** The bytes of `path` now, or its absence; `null` when it cannot be stored. */
+  private currentBlob(root: string, path: string): CheckpointBlobInput | null {
+    const base = { relPath: path, source: 'touched' as const };
+    try {
+      const abs = resolveExactContainedPath(root, path, { forWrite: true });
+      const st = lstatSync(abs, { throwIfNoEntry: false });
+      if (!st) return { ...base, existed: false, sha256: null, content: null };
+      if (!st.isFile() || st.size > CHECKPOINT_TOUCHED_MAX_BYTES) return null;
+      const content = new Uint8Array(readFileSync(abs));
+      return { ...base, existed: true, sha256: sha256Hex(content), content };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Snapshot for undoing a rewind that restores only files of the older per-file store. Pass its id
+   * to `completeRewind`; a rewind that wrote nothing must `discardUndo` it.
+   */
+  async captureUndoForLegacy(input: {
+    readonly threadId: string;
+    readonly targetTurnId: string;
+    readonly worktreeRoot: string;
+    readonly paths: readonly string[];
+  }): Promise<string | null> {
+    const key = canonicalWorktreeKey(input.worktreeRoot);
+    return this.worktreeLock.run(key, async () => {
+      const target = { ...input, kind: 'blobs' as const };
+      const undo = await this.captureUndo(target, input.targetTurnId, input.paths);
+      return undo?.record.checkpointId ?? null;
+    });
+  }
+
+  /** Deletes the undo snapshot of a rewind that wrote nothing. */
+  async discardUndo(checkpointId: string): Promise<void> {
+    await this.store.deleteCheckpoint({ checkpointId });
+  }
+
+  /** The newest rewind of `threadId` that can still be undone, or `null`. */
+  getUndoableRewind(threadId: string): Promise<RewindRecord | null> {
+    return this.store.getUndoableRewind({ threadId });
+  }
+
+  /**
+   * Puts the files back as they were right before the newest rewind of `threadId`, and makes its
+   * checkpoints (and, after a conversation rewind, its turns and pruned items) current again. Uses
+   * the same crash-safe steps as a rewind; a partial undo stays retryable.
+   */
+  async undoRewind(
+    threadId: string,
+  ): Promise<CheckpointRewindResult & { readonly rewind: RewindRecord | null }> {
+    const rewind = await this.store.getUndoableRewind({ threadId });
+    const target = rewind?.undoCheckpointId
+      ? await this.store.getCheckpointById({ checkpointId: rewind.undoCheckpointId })
+      : null;
+    if (!rewind || !target) return { ...refused('nothing_to_undo'), rewind: null };
+    return this.worktreeLock.run(canonicalWorktreeKey(target.worktreeRoot), async () => {
+      const result = await this.restoreFrom(target, [target], {
+        targetTurnId: rewind.targetTurnId,
+        current: null,
+      });
+      if (!result.rewound) return { ...result, rewind };
+      await this.store.markRewindUndone({ id: rewind.id });
+      await this.store.clearRewindProgress({ checkpointId: target.checkpointId });
+      for (const [key, record] of this.resolved) {
+        if (rewind.checkpointIds.includes(record.checkpointId)) this.resolved.delete(key);
+      }
+      await this.emit({
+        kind: 'checkpoint_rewound',
+        threadId,
+        turnId: rewind.targetTurnId,
+        mode: 'undo',
+        rewoundTurnIds: [],
+        restoredCount: result.restoredFiles.length,
+        removedCount: result.removedFiles.length,
+      });
+      return { ...result, rewind };
+    });
+  }
+
+  /**
+   * Called when a turn starts in `worktreeRoot`: rewinds there can no longer be undone, because an
+   * undo would discard the new turn's work as well. Folders that contain each other count as one.
+   */
+  async endUndoWindow(
+    threadId: string,
+    overlaps: (worktreeRoot: string) => boolean,
+  ): Promise<void> {
+    const roots = (await this.store.listUndoableRewindRoots()).filter(overlaps);
+    if (roots.length > 0) await this.store.expireRewinds({ worktreeRoots: roots });
+    await this.store.pruneUndoCheckpoints({ threadId });
+  }
+
+  /**
+   * Deletes every snapshot of a deleted thread: its refs in each checkout, then its rows. A checkout
+   * that cannot be reached keeps its rows, so {@link cleanUpDeletedThreads} tries again. Never throws.
+   */
+  async deleteThreadSnapshots(threadId: string): Promise<void> {
+    try {
+      const rows = await this.store.listThreadSnapshots({ threadId });
+      for (const root of new Set(rows.map((r) => r.worktreeRoot))) {
+        const here = rows.filter((r) => r.worktreeRoot === root);
+        const refs = new Set(here.flatMap((r) => r.gitRef ?? []));
+        let gone = true;
+        if (refs.size > 0 && existsSync(root)) {
+          const ctx = await this.gitContext(root);
+          for (const ref of refs) {
+            const args = ['update-ref', '-d', ref];
+            gone = ctx !== null && (await this.git(ctx.topRoute, args)).exitCode === 0 && gone;
+          }
+        }
+        if (!gone) continue;
+        for (const row of here) await this.store.deleteCheckpoint(row);
+      }
+    } catch (err) {
+      this.log(`snapshot clean-up failed (${err instanceof Error ? err.name : 'error'})`);
+    }
+  }
+
+  /** Finishes the clean-up of threads deleted while their checkout could not be reached. */
+  async cleanUpDeletedThreads(): Promise<void> {
+    const threads = await this.store.listDeletedThreadsWithCheckpoints().catch(() => []);
+    for (const threadId of threads) await this.deleteThreadSnapshots(threadId);
+  }
+
+  /**
+   * Restores `target`'s state over the files, recording each step before it runs. `current` is the
+   * snapshot of the files as they are (the undo snapshot of a rewind); `null` compares with the
+   * files directly.
+   */
+  private async restoreFrom(
+    target: CheckpointRecord,
+    downstream: readonly CheckpointRecord[],
+    options: { readonly targetTurnId: string; readonly current: CheckpointRecord | null },
+  ): Promise<CheckpointRewindResult> {
+    const { targetTurnId } = options;
     const downstreamIds = downstream.map((c) => c.checkpointId);
+    const preserved: Record<string, string> = Object.create(null);
 
     const prior = await this.store.getRewindProgress({ checkpointId: target.checkpointId });
     // A stuck earlier attempt (another target, new downstream checkpoint, or a step whose outcome
@@ -1225,9 +1130,7 @@ export class CheckpointManager {
       // Only pre-v33 rows (no listing) fall back to live `check-ignore` — and fail closed before
       // any write if `check-ignore` cannot run at all.
       const ignoredListing =
-        target.untrackedComplete && later.length > 0
-          ? await this.store.getCheckpointIgnoredPaths({ checkpointId })
-          : null;
+        target.untrackedComplete && later.length > 0 ? await this.evidenceListing(target) : null;
       if (
         target.untrackedComplete &&
         later.length > 0 &&
@@ -1244,7 +1147,7 @@ export class CheckpointManager {
         if (prior?.treePending) {
           // The checkout started in an earlier attempt and its outcome is unknown: replaying it
           // could overwrite later edits, so it only counts as done when nothing differs.
-          const check = await this.restoreTree(ctx, target, untrackedPaths, { dryRun: true });
+          const check = await this.restoreFiles(ctx, target, untrackedPaths, { dryRun: true });
           if (!check.ok || check.restored.length > 0 || check.removed.length > 0) {
             return resetAttempt(prior);
           }
@@ -1252,10 +1155,11 @@ export class CheckpointManager {
         } else {
           const fresh = !attemptOpen;
           await openAttempt();
-          let changes: Awaited<ReturnType<CheckpointManager['restoreTree']>>;
+          let changes: Awaited<ReturnType<CheckpointManager['restoreFiles']>>;
           try {
             // Write-ahead: pending is recorded right before the checkout touches any file.
-            changes = await this.restoreTree(ctx, target, untrackedPaths, {
+            changes = await this.restoreFiles(ctx, target, untrackedPaths, {
+              current: options.current,
               beforeCheckout: () =>
                 this.store.markRewindTreePending({ checkpointId, pending: true }),
             });
@@ -1278,6 +1182,7 @@ export class CheckpointManager {
           await this.store.markRewindTreeRestored({ checkpointId });
           for (const p of changes.restored) restored.add(p);
           for (const p of changes.removed) removed.add(p);
+          Object.assign(preserved, changes.preserved);
         }
       }
       for (const blob of untracked) await apply(blob);
@@ -1348,52 +1253,61 @@ export class CheckpointManager {
       };
     }
 
-    const result: CheckpointRewindResult = {
+    return {
       rewound: true,
       restoredFiles: [...restored].sort(),
       removedFiles: [...removed].sort(),
       skippedFiles,
       skippedReasons,
+      preservedFiles: preserved,
       rewoundTurnIds: downstream.map((c) => c.turnId),
       downstreamCheckpointIds: downstreamIds,
     };
-    if (options.deferCompletion) return { ...result, completionPending: true };
-    await this.completeRewind(threadId, turnId, downstreamIds, {
-      restoredCount: result.restoredFiles.length,
-      removedCount: result.removedFiles.length,
-    });
-    return result;
   }
 
   /**
    * Finishes a rewind started with `rewindToTurn(..., { deferCompletion: true })`: marks
    * `checkpointIds` (its `downstreamCheckpointIds`) rewound by `turnId`, drops the persisted
-   * progress, clears caches and emits one `checkpoint_rewound` event. Idempotent: ids that are
-   * already rewound are skipped, and nothing is emitted when none changed. Returns the turn ids
-   * that were marked, oldest first.
+   * progress, records the rewind so it can be undone (hiding the turns of a conversation rewind) in
+   * one transaction, clears caches and emits one `checkpoint_rewound` event. Idempotent: ids that
+   * are already rewound are skipped, and nothing is recorded when there is nothing to finish.
+   * Returns the turn ids that were marked, oldest first, and the id for `undoRewind`.
    */
   async completeRewind(
     threadId: string,
     turnId: string,
     checkpointIds: readonly string[],
-    counts: { readonly restoredCount?: number; readonly removedCount?: number } = {},
-  ): Promise<{ readonly rewoundTurnIds: readonly string[] }> {
+    completion: RewindCompletion = {},
+  ): Promise<{ readonly rewoundTurnIds: readonly string[]; readonly undoId?: string }> {
     const ids = new Set(checkpointIds);
     const pending = (await this.store.listCheckpoints({ threadId })).filter(
       (c) => ids.has(c.checkpointId) && c.rewoundAt === null,
     );
-    if (pending.length === 0) return { rewoundTurnIds: [] };
+    const undo = completion.undoCheckpointId
+      ? await this.store.getCheckpointById({ checkpointId: completion.undoCheckpointId })
+      : null;
+    if (pending.length === 0 && !undo) return { rewoundTurnIds: [] };
     // Throws when the durable mark fails: progress is then kept, so a retry can finish it. The
     // mark drops the attempt's progress (shadow and legacy) in the same transaction.
-    await this.store.markRewound({
-      checkpointIds: pending.map((c) => c.checkpointId),
-      rewoundByTurnId: turnId,
-    });
-    try {
-      const target = await this.store.getCheckpoint({ threadId, turnId });
-      if (target) await this.store.clearRewindProgress({ checkpointId: target.checkpointId });
-    } catch {
-      // Already cleared with the mark for every covered id; this is housekeeping only.
+    let undoId: string | undefined;
+    if (undo) {
+      const rewind = await this.store.recordRewind({
+        id: randomUUID(),
+        threadId,
+        targetTurnId: undo.turnId,
+        scope: completion.scope ?? 'code',
+        worktreeRoot: undo.worktreeRoot,
+        undoCheckpointId: undo.checkpointId,
+        checkpointIds: pending.map((c) => c.checkpointId),
+        hiddenTurnIds: completion.hiddenTurnIds ?? [],
+        rewoundByTurnId: turnId,
+      });
+      undoId = rewind.id;
+    } else {
+      await this.store.markRewound({
+        checkpointIds: pending.map((c) => c.checkpointId),
+        rewoundByTurnId: turnId,
+      });
     }
     for (const c of pending) this.resolved.delete(cacheKey(threadId, c.turnId));
     const rewoundTurnIds = pending.map((c) => c.turnId);
@@ -1403,10 +1317,10 @@ export class CheckpointManager {
       turnId,
       mode: 'turn',
       rewoundTurnIds,
-      restoredCount: counts.restoredCount ?? 0,
-      removedCount: counts.removedCount ?? 0,
+      restoredCount: completion.restoredCount ?? 0,
+      removedCount: completion.removedCount ?? 0,
     });
-    return { rewoundTurnIds };
+    return { rewoundTurnIds, ...(undoId ? { undoId } : {}) };
   }
 
   /**
@@ -1591,117 +1505,116 @@ export class CheckpointManager {
     if (existing) return { record: existing, created: false };
 
     const ctx = await this.gitContext(input.worktreeRoot, input.distro);
-    const head = ctx
-      ? firstOid(
-          (await this.git(ctx.topRoute, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])).stdout,
-        )
-      : null;
+    const root = ctx?.fsTop ?? input.worktreeRoot;
+    return this.worktreeLock.run(canonicalWorktreeKey(root), async () => {
+      const taken = await this.takeSnapshot(ctx, input);
+      return this.storeSnapshot(ctx, input, taken, { purpose: 'pre_turn', worktreeRoot: root });
+    });
+  }
 
-    let kind: CheckpointKind = 'blobs';
-    let root = input.worktreeRoot;
-    let gitRef: string | null = null;
-    let treeOid: string | null = null;
-    let untrackedComplete = false;
-    let blobs: CheckpointBlobInput[] = [];
-    let ignoredPaths: string[] | null = null;
-
-    if (ctx && head) {
-      const shadow = await this.captureShadowOid(ctx, head);
-      if (!shadow) {
-        // Non-zero exit with tracked/unmerged changes (e.g. merge conflicts): never pin HEAD.
-        this.log('git stash create failed; falling back to file blobs');
-      } else {
-        const ref = checkpointRefName(input.threadId, input.turnId);
-        // An unresolved intent for this ref (an earlier interrupted capture, or a discard whose ref
-        // delete failed) is the only record of the snapshot the ref may still pin: it is resolved
-        // first and never replaced while unresolved — the capture then falls back to file blobs.
-        const earlier = isValidBranchName(ref)
-          ? await this.store.listRefIntents().catch(() => null)
-          : [];
-        const prior = earlier?.find((i) => i.gitRef === ref);
-        const refFree =
-          earlier !== null && (prior === undefined || (await this.reconcileRefIntent(prior)));
-        if (!refFree)
-          this.log('an unresolved checkpoint ref intent blocks this ref; using file blobs');
-        // Write-ahead: the intent names the ref before it exists, so a stop or failed insert
-        // after pinning never leaves an unowned snapshot of uncommitted contents behind.
-        const intended =
-          refFree &&
-          isValidBranchName(ref) &&
-          (await this.store
-            .recordRefIntent({
-              gitRef: ref,
-              threadId: input.threadId,
-              turnId: input.turnId,
-              worktreeRoot: ctx.fsTop,
-              treeOid: shadow,
-            })
-            .then(
-              () => true,
-              () => false,
-            ));
-        const pinned =
-          intended && (await this.git(ctx.topRoute, ['update-ref', ref, shadow])).exitCode === 0;
-        if (intended && !pinned) await this.store.deleteRefIntent({ gitRef: ref }).catch(() => 0);
-        if (pinned) {
-          kind = 'git';
-          root = ctx.fsTop;
-          gitRef = ref;
-          treeOid = shadow;
-          // The ref is pinned: a rejected listing (the Git runner rejects on timeout or output
-          // overflow) only makes the capture incomplete, never drops the tracked snapshot.
-          const captured = await this.captureUntracked(ctx).catch(() => ({
-            blobs: [] as CheckpointBlobInput[],
-            complete: false,
-          }));
-          blobs = captured.blobs;
-          untrackedComplete = captured.complete;
-          if (untrackedComplete) {
-            // Without the ignored-and-present listing a rewind cannot prove that an uncaptured
-            // path was absent at capture, so the capture does not vouch for absence at all.
-            ignoredPaths = await this.captureIgnored(ctx).catch(() => null);
-            if (ignoredPaths === null) {
-              untrackedComplete = false;
-              this.log('ignored listing unavailable; rewind will not delete new untracked files');
-            }
-          }
-        } else {
-          this.log('update-ref failed; falling back to file blobs');
-        }
-      }
+  /**
+   * Commits the files as they are now to the thread's chain. `null` (and a log line) when this is no
+   * Git checkout or Git failed: callers then rely on per-file blobs.
+   */
+  private async takeSnapshot(
+    ctx: GitContext | null,
+    input: { readonly threadId: string; readonly turnId: string },
+  ): Promise<TakenSnapshot | null> {
+    if (!ctx) return null;
+    const ref = checkpointChainRef(input.threadId);
+    if (!ref) {
+      this.log('thread id is not a valid ref name; using file blobs');
+      return null;
     }
+    try {
+      if (ctx.route.env === 'wsl' && !this.sweptDistros.has(ctx.route.distro)) {
+        this.sweptDistros.add(ctx.route.distro);
+        await sweepWslSnapshotTempDirs(this.execGit, ctx.route.distro);
+      }
+      // An unresolved intent (an interrupted capture or a failed discard) is the only record of a
+      // snapshot nothing owns: it is resolved first and never replaced.
+      const unresolved = (await this.store.listRefIntents()).find((i) => i.gitRef === ref);
+      if (unresolved && !(await this.reconcileRefIntent(unresolved))) {
+        this.log('an unresolved checkpoint ref intent blocks this ref; using file blobs');
+        return null;
+      }
+      return await this.hardened(ctx, async (git) => {
+        const tree = await captureWorktreeTree(git, this.limits);
+        const tip = firstOid(
+          (await git.run(['rev-parse', '--verify', '-q', `${ref}^{commit}`])).stdout,
+        );
+        const message = `usagii checkpoint ${input.threadId} ${input.turnId}`;
+        const commit = await commitTree(git, tree.treeOid, tip, message);
+        // Write-ahead: a stop between here and the row leaves a record of the unowned snapshot.
+        await this.store.recordRefIntent({
+          gitRef: ref,
+          threadId: input.threadId,
+          turnId: input.turnId,
+          worktreeRoot: ctx.fsTop,
+          treeOid: commit,
+        });
+        const expected = tip ?? '0'.repeat(commit.length);
+        const moved = await git.run(['update-ref', ref, commit, expected]);
+        if (moved.exitCode !== 0) {
+          await this.store.deleteRefIntent({ gitRef: ref }).catch(() => 0);
+          this.log('update-ref failed; falling back to file blobs');
+          return null;
+        }
+        return { ...tree, ref, commit };
+      });
+    } catch (err) {
+      this.log(
+        `snapshot failed (${err instanceof Error ? err.message : 'error'}); using file blobs`,
+      );
+      return null;
+    }
+  }
 
+  /** Writes the row of a snapshot (or of a blobs-only checkpoint) and settles its ref intent. */
+  private async storeSnapshot(
+    ctx: GitContext | null,
+    input: { readonly threadId: string; readonly turnId: string },
+    taken: TakenSnapshot | null,
+    options: {
+      readonly purpose: CheckpointRecord['purpose'];
+      readonly worktreeRoot: string;
+      readonly blobs?: readonly CheckpointBlobInput[];
+    },
+  ): Promise<{ readonly record: CheckpointRecord; readonly created: boolean }> {
+    if (taken && !taken.ignored) {
+      this.log('ignored listing unavailable; rewind will not delete new files');
+    }
     let inserted: Awaited<ReturnType<AsyncCheckpointStore['insertCheckpoint']>>;
     try {
       inserted = await this.store.insertCheckpoint({
         checkpointId: randomUUID(),
         threadId: input.threadId,
         turnId: input.turnId,
-        worktreeRoot: root,
-        kind,
-        gitRef,
-        treeOid,
-        headOid: head,
-        untrackedComplete,
-        blobs,
-        ignoredPaths,
+        worktreeRoot: options.worktreeRoot,
+        kind: taken ? 'git' : 'blobs',
+        gitRef: taken?.ref ?? null,
+        treeOid: taken?.commit ?? null,
+        headOid: taken?.headOid ?? null,
+        // Everything that exists and is not in the tree is listed as skipped or ignored.
+        untrackedComplete: taken !== null && taken.ignored !== null,
+        blobs: options.blobs ?? [],
+        ignoredPaths: taken?.ignored ?? null,
+        purpose: options.purpose,
+        snapshotFormat: 2,
+        indexTreeOid: taken?.indexTreeOid ?? null,
+        skippedPaths: taken?.skipped ?? [],
       });
     } catch (err) {
-      // No row owns the pinned ref: delete it (and then the intent). A failed delete keeps the
-      // intent so the next start removes the ref.
-      if (ctx && gitRef && treeOid) {
-        const res = await this.git(ctx.topRoute, ['update-ref', '-d', gitRef, treeOid]).catch(
-          () => null,
-        );
-        if (res?.exitCode === 0) await this.store.deleteRefIntent({ gitRef }).catch(() => 0);
+      // No row owns the snapshot: take it back. If that fails, the intent stays for the next start.
+      if (ctx && taken) {
+        const dropped = await this.dropSnapshot(ctx, taken.ref, taken.commit).catch(() => false);
+        if (dropped) await this.store.deleteRefIntent({ gitRef: taken.ref }).catch(() => 0);
       }
       throw err;
     }
     const { record, created } = inserted;
-    if (gitRef && (created || record.gitRef === gitRef)) {
-      await this.store.deleteRefIntent({ gitRef }).catch(() => 0);
-    }
-    if (created) {
+    if (taken) await this.store.deleteRefIntent({ gitRef: taken.ref }).catch(() => 0);
+    if (created && options.purpose === 'pre_turn') {
       await this.emit({
         kind: 'checkpoint_created',
         threadId: input.threadId,
@@ -1709,137 +1622,28 @@ export class CheckpointManager {
         checkpointKind: record.kind,
         blobCount: record.blobCount,
       });
-    } else if (ctx && record.gitRef && record.treeOid) {
-      // Lost a race to another capture of the same turn: keep the ref on the stored snapshot.
-      await this.git(ctx.topRoute, ['update-ref', record.gitRef, record.treeOid]);
     }
     return { record, created };
   }
 
-  /**
-   * Captures the tracked working-tree + staged snapshot OID using `git stash create` against a
-   * temporary copy of `.git/index`, so the user's real index is never refreshed or rewritten even
-   * when tracked files are stat-dirty. Returns `null` on failure (e.g. unmerged conflicts).
-   */
-  private async captureShadowOid(ctx: GitContext, head: string): Promise<string | null> {
-    const tmpIndex = joinGitPath(ctx, `usagii-capture-${randomUUID()}.index`);
-    const tmpIndexFs = fsGitPath(ctx, tmpIndex);
-    const realIndexFs = fsGitPath(ctx, joinGitPath(ctx, 'index'));
-    try {
-      const env = { GIT_INDEX_FILE: tmpIndex };
-      // Verify the runner honours `GIT_INDEX_FILE` before running `stash create` so a runner that
-      // drops `env` can never refresh or mutate the user's real `.git/index`.
-      const probe = await this.git(ctx.topRoute, ['rev-parse', '--git-path', 'index'], { env });
-      if (
-        probe.exitCode !== 0 ||
-        normalizeGitPath(probe.stdout.trim()) !== normalizeGitPath(tmpIndex)
-      ) {
-        this.log('temporary index not honoured during capture; falling back to file blobs');
-        return null;
-      }
-      if (existsSync(realIndexFs)) copyFileSync(realIndexFs, tmpIndexFs);
-      const stash = await this.git(ctx.topRoute, ['stash', 'create'], { env });
-      if (stash.exitCode === 0) return firstOid(stash.stdout) ?? head;
-      if (stash.stderr.trim() === '') {
-        // `git stash create` exits 1 with empty stderr when a tracked file is stat-dirty only
-        // (e.g. atomic replace with identical bytes). Confirm the tracked tree is truly clean.
-        const clean = await this.git(
-          ctx.topRoute,
-          ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
-          { env: { ...READ_ENV, ...env } },
-        );
-        if (clean.exitCode === 0 && clean.stdout.length === 0) return head;
-      }
-      return null;
-    } catch {
-      return null;
-    } finally {
-      rmSync(tmpIndexFs, { force: true });
-      rmSync(`${tmpIndexFs}.lock`, { force: true });
-    }
-  }
-
-  private async captureUntracked(
-    ctx: GitContext,
-  ): Promise<{ readonly blobs: CheckpointBlobInput[]; readonly complete: boolean }> {
-    const listed = await this.git(
-      ctx.topRoute,
-      ['ls-files', '--others', '--exclude-standard', '-z'],
-      { env: READ_ENV },
+  /** Runs `fn` with a hardened Git over a private temporary index of `ctx`. */
+  private hardened<T>(ctx: GitContext, fn: (git: HardenedGit) => Promise<T>): Promise<T> {
+    return withHardenedGit(
+      { execGit: this.execGit, ctx, ...(this.tempRoot ? { tempRoot: this.tempRoot } : {}) },
+      fn,
     );
-    if (listed.exitCode !== 0) return { blobs: [], complete: false };
-    const paths = listed.stdout.split('\0').filter((p) => p.length > 0);
-    const blobs: CheckpointBlobInput[] = [];
-    let complete = true;
-    let total = 0;
-    for (const rel of paths) {
-      if (rel.endsWith('/')) {
-        // Nested repository: never snapshotted, so the capture cannot vouch for its contents.
-        complete = false;
-        continue;
-      }
-      if (blobs.length >= this.maxUntrackedFiles) {
-        complete = false;
-        break;
-      }
-      try {
-        // Never follow a symlink at the final entry: a symlink to an in-worktree regular file
-        // must not be captured as a regular file (it marks the capture incomplete instead).
-        const abs = resolveExactContainedPath(ctx.fsTop, rel, {
-          forWrite: false,
-          noFollowFinal: true,
-        });
-        const st = lstatSync(abs);
-        if (!st.isFile() || st.isSymbolicLink()) {
-          complete = false;
-          continue;
-        }
-        if (total + st.size > this.maxUntrackedBytes) {
-          complete = false;
-          break;
-        }
-        const content = new Uint8Array(readFileSync(abs));
-        total += content.byteLength;
-        blobs.push({
-          relPath: rel,
-          source: 'untracked',
-          existed: true,
-          sha256: sha256Hex(content),
-          content,
-        });
-      } catch {
-        complete = false;
-      }
-    }
-    if (!complete)
-      this.log('untracked capture incomplete; rewind will not delete new untracked files');
-    return { blobs, complete };
   }
 
   /**
-   * Capture-time evidence: the paths that exist but are ignored right now (`dir/` for an ignored
-   * directory, whose contents are not listed). `--directory` also reports a non-ignored untracked
-   * directory whose contents are all ignored (`src/` next to `src/t.log`); such an entry is dropped
-   * only when its ignored descendants are listed too, so evidence is never lost. `null` when git
-   * fails or the listing exceeds {@link CHECKPOINT_IGNORED_MAX_ENTRIES}.
+   * What existed at capture without being in the snapshot: the ignored listing, and for v47
+   * snapshots the skipped paths too. `null` when unknown (then nothing may be deleted on it).
    */
-  private async captureIgnored(ctx: GitContext): Promise<string[] | null> {
-    const listed = await this.git(
-      ctx.topRoute,
-      ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'],
-      { env: READ_ENV },
-    );
-    if (listed.exitCode !== 0) return null;
-    // Sorted, a directory's descendants directly follow it (they share it as a prefix).
-    const entries = [...new Set(listed.stdout.split('\0').filter((p) => p.length > 0))].sort();
-    if (entries.length > CHECKPOINT_IGNORED_MAX_ENTRIES) return null;
-    const dirs = entries.filter((e) => e.endsWith('/'));
-    if (dirs.length === 0) return entries;
-    const ignoredDirs = await this.ignoredPaths(ctx, dirs);
-    if (ignoredDirs === null) return null;
-    return entries.filter(
-      (e, i) => !e.endsWith('/') || ignoredDirs.has(e) || !(entries[i + 1]?.startsWith(e) ?? false),
-    );
+  private async evidenceListing(record: CheckpointRecord): Promise<string[] | null> {
+    const { checkpointId } = record;
+    const ignored = await this.store.getCheckpointIgnoredPaths({ checkpointId });
+    if (ignored === null || record.snapshotFormat !== 2) return ignored;
+    const skipped = await this.store.getCheckpointSkippedPaths({ checkpointId });
+    return [...ignored, ...skipped.map((s) => s.path)];
   }
 
   /** Earliest first-touch blob per path across `checkpoints` (oldest first). */
@@ -1909,6 +1713,90 @@ export class CheckpointManager {
     } catch {
       return false;
     }
+  }
+
+  /** Restores the tree of `target`: a v47 snapshot by its difference, an older one by checkout. */
+  private async restoreFiles(
+    ctx: GitContext,
+    target: CheckpointRecord,
+    captureUntracked: ReadonlySet<string>,
+    options: {
+      readonly dryRun?: boolean;
+      readonly current?: CheckpointRecord | null;
+      readonly beforeCheckout?: () => Promise<unknown>;
+    },
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly restored: readonly string[];
+        readonly removed: readonly string[];
+        readonly preserved?: Readonly<Record<string, string>>;
+      }
+    | { readonly ok: false; readonly reason: string }
+  > {
+    if (target.snapshotFormat !== 2) {
+      return this.restoreTree(ctx, target, captureUntracked, options);
+    }
+    const tree = target.treeOid as string;
+    const { current } = options;
+    let started = false;
+    return this.hardened(ctx, async (git) => {
+      const caseInsensitive = await this.isCaseInsensitiveWorktree(ctx);
+      const listing = await this.evidenceListing(target);
+      const now = current?.treeOid
+        ? {
+            treeOid: current.treeOid,
+            skipped: await this.store.getCheckpointSkippedPaths({
+              checkpointId: current.checkpointId,
+            }),
+          }
+        : await captureWorktreeTree(git, this.limits);
+      const skippedNow = now.skipped.map((s) => s.path);
+      const mayHaveExisted = listing
+        ? ignoredAtCaptureMatcher(listing, caseInsensitive)
+        : () => true;
+      const plan: RestorePlan = await planRestore(git, now.treeOid, tree, {
+        mayHaveExisted,
+        skippedNow: ignoredAtCaptureMatcher(skippedNow, caseInsensitive, false),
+      });
+      if (options.dryRun) {
+        return {
+          ok: true as const,
+          restored: plan.writes.map((w) => w.path),
+          removed: plan.deletes.map((d) => d.path),
+        };
+      }
+      if (plan.conflict) return { ok: false as const, reason: plan.conflict };
+      if (current) {
+        // Files the snapshot has that are ignored by now are not in the undo tree: keep their bytes.
+        const blobs = plan.writes
+          .filter((w) => w.absentNow)
+          .flatMap((w) => this.currentBlob(ctx.fsTop, w.path) ?? [])
+          .filter((b) => b.existed);
+        await this.store.putBlobs({ checkpointId: current.checkpointId, blobs });
+      }
+      await options.beforeCheckout?.();
+      started = true;
+      const applied = await applyRestore(git, tree, plan);
+      if (applied.conflict) return { ok: false as const, reason: applied.conflict };
+      return {
+        ok: true as const,
+        restored: applied.restored,
+        removed: applied.removed,
+        preserved: {
+          // New since the snapshot, but not stored either (too large, …): deleting it could not be
+          // undone, so it stays and is reported.
+          ...Object.fromEntries(
+            skippedNow.filter((p) => !mayHaveExisted(p)).map((p) => [p, 'not_captured_now']),
+          ),
+          ...plan.preserved,
+          ...applied.refused,
+        },
+      };
+    }).catch((err: unknown) => {
+      if (started) throw err;
+      throw new TreeRestoreRefused(err instanceof Error ? err.message : 'git failed');
+    });
   }
 
   /**
@@ -2175,9 +2063,7 @@ export class CheckpointManager {
     removed: readonly string[],
   ): Promise<Set<string>> {
     if (removed.length === 0) return new Set();
-    const listing = target.untrackedComplete
-      ? await this.store.getCheckpointIgnoredPaths({ checkpointId: target.checkpointId })
-      : null;
+    const listing = target.untrackedComplete ? await this.evidenceListing(target) : null;
     if (listing !== null) {
       const caseInsensitive = await this.isCaseInsensitiveWorktree(ctx);
       const mayBeIgnored = ignoredAtCaptureMatcher(listing, caseInsensitive);
@@ -2323,9 +2209,7 @@ export class CheckpointManager {
     if (inTree === null) return unknown();
     if (inTree.has(rel)) return true;
     if (!record.untrackedComplete) return false;
-    const listing = await this.store.getCheckpointIgnoredPaths({
-      checkpointId: record.checkpointId,
-    });
+    const listing = await this.evidenceListing(record);
     if (listing === null) return false;
     const caseInsensitive = await this.isCaseInsensitiveWorktree(ctx);
     if (ignoredAtCaptureMatcher(listing, caseInsensitive)(rel)) return false;
@@ -2346,9 +2230,7 @@ export class CheckpointManager {
     targetBlobs: readonly CheckpointBlobRecord[],
     blobs: readonly CheckpointBlobRecord[] = targetBlobs,
   ): Promise<CheckpointBlobRecord[] | null> {
-    const listing = await this.store.getCheckpointIgnoredPaths({
-      checkpointId: target.checkpointId,
-    });
+    const listing = await this.evidenceListing(target);
     if (listing === null || !target.treeOid) return [];
     const untracked = new Set(
       targetBlobs.filter((b) => b.source === 'untracked').map((b) => b.relPath),
@@ -2510,9 +2392,11 @@ export class CheckpointManager {
     args: readonly string[],
     options: { readonly env?: Readonly<Record<string, string>>; readonly stdin?: string } = {},
   ) {
-    return this.execGit(gitArgv(route, args, options.env), {
+    // The repository's hooks and file system monitor are never started, not even by a lookup.
+    const env = { ...configEnv(NO_HOOKS_CONFIG), ...options.env };
+    return this.execGit(gitArgv(route, args, env), {
       timeoutMs: MUTATING_GIT_TIMEOUT_MS,
-      ...(route.env === 'windows' && options.env ? { env: options.env } : {}),
+      ...(route.env === 'windows' ? { env } : {}),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
     });
   }
@@ -2532,12 +2416,13 @@ export class CheckpointManager {
 /**
  * Predicate over a capture-time ignored listing (`CheckpointStore.getCheckpointIgnoredPaths`):
  * `true` when `rel` may have existed, ignored, at capture — listed itself, inside a listed ignored
- * directory, or a directory that held listed entries. Folds case only when `caseInsensitive` is
- * true, so case-sensitive checkouts keep case-distinct paths separate.
+ * directory, or (with `parents`) a directory that held listed entries. Folds case only when
+ * `caseInsensitive` is true, so case-sensitive checkouts keep case-distinct paths separate.
  */
 function ignoredAtCaptureMatcher(
   listing: readonly string[],
   caseInsensitive: boolean,
+  parents = true,
 ): (rel: string) => boolean {
   const norm = (s: string): string => (caseInsensitive ? s.toLowerCase() : s);
   const entries = new Set<string>();
@@ -2555,13 +2440,25 @@ function ignoredAtCaptureMatcher(
   }
   return (rel) => {
     const want = norm(rel);
-    if (entries.has(want) || ancestors.has(want)) return true;
+    if (entries.has(want) || (parents && ancestors.has(want))) return true;
     for (let i = want.indexOf('/'); i > 0; i = want.indexOf('/', i + 1)) {
       if (dirEntries.has(want.slice(0, i))) return true;
     }
     return false;
   };
 }
+
+/** A snapshot already pinned by the thread's chain ref, before its row exists. */
+interface TakenSnapshot {
+  readonly ref: string;
+  readonly commit: string;
+  readonly indexTreeOid: string | null;
+  readonly headOid: string | null;
+  readonly skipped: readonly SkippedPath[];
+  readonly ignored: readonly string[] | null;
+}
+
+const isChainRef = (ref: string): boolean => ref.endsWith('/chain');
 
 function cacheKey(threadId: string, turnId: string): string {
   return `${threadId}\u0000${turnId}`;
@@ -2576,99 +2473,6 @@ const LEGACY_CHECKPOINT_STORE_EXCLUDES = [
 /** Same canonical root (`canonicalWorktreeKey`), so `\\?\C:\repo` and `C:\repo` agree. */
 function sameWorktreeRoot(a: string, b: string): boolean {
   return canonicalWorktreeKey(a) === canonicalWorktreeKey(b);
-}
-
-/**
- * Exact-path containment check for Git-reported relative paths: unlike `resolveContainedPath`,
- * never trims trailing whitespace so POSIX/WSL filenames like `notes.txt ` are preserved verbatim.
- * Rejects control characters, NTFS ADS, traversal, symlink escapes, and paths that native Windows
- * NTFS cannot represent faithfully (trailing space or dot in a segment).
- */
-function resolveExactContainedPath(
-  worktreeRoot: string,
-  relPath: string,
-  options: { readonly forWrite: boolean; readonly noFollowFinal?: boolean },
-): string {
-  if (!relPath || relPath.includes('\0')) {
-    throw new Error('invalid_path');
-  }
-  if (relPath.startsWith('/') || relPath.startsWith('\\') || /^[A-Za-z]:/.test(relPath)) {
-    throw new Error('invalid_path');
-  }
-  const rootClass = classifyPath(worktreeRoot);
-  if (rootClass.kind === 'unc') throw new Error('invalid_path');
-  if (rootClass.kind !== 'posix' && relPath.includes('\\')) {
-    // Git paths are `/`-separated; a literal `\` is a filename character that Windows (native or
-    // through the WSL UNC share) would read as a separator, aliasing another path.
-    throw new Error('unrepresentable_path');
-  }
-  // POSIX roots split on `/` only, preserving a literal `\` inside a filename.
-  const segments = relPath.split('/');
-  if (segments.some((s) => s === '' || s === '.' || s === '..' || s.includes(':'))) {
-    throw new Error('invalid_path');
-  }
-  if (rootClass.kind === 'windows' && segments.some((s) => /[. ]$/.test(s))) {
-    // Native Windows NTFS strips trailing spaces/dots; refuse rather than aliasing another file.
-    throw new Error('unrepresentable_path');
-  }
-  const isWinStyle = rootClass.kind === 'windows' || rootClass.kind === 'wsl';
-  const rootReal = realpathSync.native(worktreeRoot);
-  const lexicalTarget = resolve(rootReal, ...segments);
-  const isInside = (candidate: string): boolean => {
-    const rel = isWinStyle ? win32.relative(rootReal, candidate) : relative(rootReal, candidate);
-    if (rel === '') return true;
-    if (isWinStyle ? win32.isAbsolute(rel) : isAbsolute(rel)) return false;
-    return rel !== '..' && !rel.startsWith('..\\') && !rel.startsWith('../');
-  };
-  if (!isInside(lexicalTarget)) throw new Error('invalid_path');
-
-  let targetReal: string;
-  if (options.forWrite) {
-    const missing: string[] = [];
-    let cursor = lexicalTarget;
-    while (!existsSync(cursor)) {
-      const parent = dirname(cursor);
-      if (parent === cursor) throw new Error('invalid_path');
-      // Host basename: on POSIX a literal `\` (even a leading one) is part of the name.
-      missing.unshift(basename(cursor));
-      cursor = parent;
-    }
-    if (missing.length === 0) {
-      // Never write through a symlink at the final entry: a restore would land on whatever file
-      // it points to (even one inside the worktree) while reporting the captured path restored.
-      const entry = resolve(realpathSync.native(dirname(lexicalTarget)), basename(lexicalTarget));
-      if (lstatSync(entry).isSymbolicLink()) throw new Error('symlink_entry');
-      targetReal = entry;
-    } else {
-      targetReal = resolve(realpathSync.native(cursor), ...missing);
-    }
-  } else if (options.noFollowFinal) {
-    // Resolve the parent chain (catches symlinked ancestor directories escaping the root) without
-    // following a symlink at the final entry, so the caller can inspect the entry itself via lstat.
-    const parentReal = realpathSync.native(dirname(lexicalTarget));
-    if (!isInside(parentReal)) throw new Error('invalid_path');
-    targetReal = resolve(parentReal, basename(lexicalTarget));
-  } else {
-    targetReal = realpathSync.native(lexicalTarget);
-  }
-  if (!isInside(targetReal)) throw new Error('invalid_path');
-  return targetReal;
-}
-
-/** Removes empty directories from `startDir` upward, stopping strictly inside `rootDir`. */
-function pruneEmptyParents(startDir: string, rootDir: string): void {
-  const rootKey = canonicalWorktreeKey(rootDir);
-  let cursor = startDir;
-  while (cursor && canonicalWorktreeKey(cursor) !== rootKey) {
-    try {
-      rmdirSync(cursor);
-    } catch {
-      break;
-    }
-    const parent = dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
 }
 
 /** A tree restore that failed before its checkout, so it wrote nothing. */
@@ -2732,74 +2536,4 @@ function outermostUnique(matches: readonly SymbolRange[]): SymbolRange | null | 
   const unique = outer.filter((m, i) => outer.findIndex((o) => sameSpan(o, m)) === i);
   if (unique.length > 1) return 'ambiguous';
   return unique[0] ?? null;
-}
-
-/** argv for `args` on `route`; WSL env rides inside the distro as `env K=V git …`. */
-function gitArgv(
-  route: GitRoute,
-  args: readonly string[],
-  env?: Readonly<Record<string, string>>,
-): string[] {
-  if (route.env === 'wsl') {
-    const prefix = env ? ['env', ...Object.entries(env).map(([k, v]) => `${k}=${v}`)] : [];
-    return ['wsl.exe', ...buildDistroArgv(route.distro, [...prefix, ...route.command, ...args])];
-  }
-  return [...route.command, ...args];
-}
-
-function joinGitPath(ctx: GitContext, name: string): string {
-  return ctx.route.env === 'wsl'
-    ? `${ctx.gitDir.replace(/\/+$/, '')}/${name}`
-    : join(ctx.gitDir, name);
-}
-
-function fsGitPath(ctx: GitContext, gitPath: string): string {
-  return ctx.route.env === 'wsl' ? toWslUnc(ctx.route.distro, gitPath) : normalize(gitPath);
-}
-
-function normalizeGitPath(p: string): string {
-  return p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
-}
-
-function safeRealpath(target: string): string {
-  try {
-    return realpathSync.native(target);
-  } catch {
-    return target;
-  }
-}
-
-function safeRealpathOrAncestor(target: string): string {
-  try {
-    return realpathSync.native(target);
-  } catch {
-    const missing: string[] = [];
-    let cursor = target;
-    while (!existsSync(cursor)) {
-      const parent = dirname(cursor);
-      if (parent === cursor) return target;
-      missing.unshift(basename(cursor));
-      cursor = parent;
-    }
-    try {
-      const base = realpathSync.native(cursor);
-      return missing.length === 0 ? base : resolve(base, ...missing);
-    } catch {
-      return target;
-    }
-  }
-}
-
-function writeFileAtomic(target: string, data: string | Uint8Array): void {
-  const dir = dirname(target);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const tmp = `${target}.usagii-${randomUUID().slice(0, 8)}.tmp`;
-  writeFileSync(tmp, data);
-  try {
-    // `renameSync` over an existing file is atomic on POSIX and replaces on Windows (NTFS).
-    renameSync(tmp, target);
-  } catch (err) {
-    rmSync(tmp, { force: true });
-    throw err;
-  }
 }

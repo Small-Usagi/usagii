@@ -1,204 +1,32 @@
 import type { Database } from 'bun:sqlite';
-import type { CheckpointKind } from '@usagii/shared';
+import type {
+  AsyncCheckpointStore,
+  CheckpointBlobInput,
+  CheckpointRecord,
+  CheckpointStore,
+  RewindProgressRecord,
+} from './checkpoint-types';
 import { DbError } from './errors';
 import { m0031CheckpointRewindProgress } from './migrations/0031-checkpoint-rewind-progress';
 import { m0032CheckpointRewindSteps } from './migrations/0032-checkpoint-rewind-steps';
 import { m0033CheckpointIgnoredAtCapture } from './migrations/0033-checkpoint-ignored-at-capture';
+import { m0047RewindAndContextExclusions } from './migrations/0047-rewind-and-context-exclusions';
+import { createRewindStore, REWIND_METHODS } from './rewind-store';
 import type { SqliteWorkerClient } from './worker-client';
 
-/** One `turn_checkpoints` row (engine-local: carries the absolute `worktreeRoot`). */
-export interface CheckpointRecord {
-  readonly checkpointId: string;
-  readonly threadId: string;
-  readonly turnId: string;
-  readonly worktreeRoot: string;
-  readonly kind: CheckpointKind;
-  readonly gitRef: string | null;
-  readonly treeOid: string | null;
-  readonly headOid: string | null;
-  readonly untrackedComplete: boolean;
-  readonly createdAt: number;
-  readonly rewoundAt: number | null;
-  readonly rewoundByTurnId: string | null;
-  readonly blobCount: number;
-}
-
-export type CheckpointBlobSource = 'untracked' | 'touched';
-
-/** Pre-edit bytes for one file; `existed: false` (no content) means the turn created the file. */
-export interface CheckpointBlobInput {
-  readonly relPath: string;
-  readonly source: CheckpointBlobSource;
-  readonly existed: boolean;
-  readonly sha256: string | null;
-  readonly content: Uint8Array | null;
-}
-
-export interface CheckpointBlobRecord extends CheckpointBlobInput {
-  readonly byteLength: number | null;
-  readonly capturedAt: number;
-}
-
-export interface InsertCheckpointInput {
-  readonly checkpointId: string;
-  readonly threadId: string;
-  readonly turnId: string;
-  readonly worktreeRoot: string;
-  readonly kind: CheckpointKind;
-  readonly gitRef: string | null;
-  readonly treeOid: string | null;
-  readonly headOid: string | null;
-  readonly untrackedComplete: boolean;
-  readonly blobs: readonly CheckpointBlobInput[];
-  /**
-   * Paths that existed but were ignored at capture (`dir/` for an ignored directory), v33; omit or
-   * `null` when no listing was recorded. Read back with `getCheckpointIgnoredPaths`.
-   */
-  readonly ignoredPaths?: readonly string[] | null;
-}
-
-/** Durable state of a started, not-yet-completed rewind of one target checkpoint (v31, v32). */
-export interface RewindProgressRecord {
-  readonly checkpointId: string;
-  /** Checkpoint ids (target + later same-worktree, not-yet-rewound) the first attempt covered. */
-  readonly downstreamCheckpointIds: readonly string[];
-  /** The turn the attempt rewinds to (v32); `null` for attempts opened before v32. */
-  readonly targetTurnId: string | null;
-  readonly treeRestored: boolean;
-  /** The Git tree restore started and its outcome was never recorded (v32). */
-  readonly treePending: boolean;
-  /** Paths whose blob restore/removal finished, sorted. */
-  readonly completedPaths: readonly string[];
-  /** Paths whose blob restore started and whose outcome was never recorded, sorted (v32). */
-  readonly pendingPaths: readonly string[];
-  /**
-   * Legacy-store paths a mixed rewind already restored, sorted, in the shadow checkpoint root's
-   * coordinates (so a thread rebound to another folder never matches them).
-   */
-  readonly legacyCompletedPaths: readonly string[];
-  /** Legacy paths (shadow coordinates) whose restore started and was never recorded (v33). */
-  readonly legacyPendingPaths: readonly string[];
-  readonly startedAt: number;
-}
-
-/** Synchronous SQLite store for `turn_checkpoints` / `checkpoint_file_blobs` (runs in the worker). */
-export interface CheckpointStore {
-  getCheckpoint(input: {
-    readonly threadId: string;
-    readonly turnId: string;
-  }): CheckpointRecord | null;
-  /** Inserts the checkpoint and its blobs atomically; an existing `(threadId, turnId)` wins. */
-  insertCheckpoint(input: InsertCheckpointInput): {
-    readonly record: CheckpointRecord;
-    readonly created: boolean;
-  };
-  /** Adds blobs (first touch per `relPath` wins); returns how many were new. */
-  putBlobs(input: {
-    readonly checkpointId: string;
-    readonly blobs: readonly CheckpointBlobInput[];
-  }): number;
-  hasBlob(input: { readonly checkpointId: string; readonly relPath: string }): boolean;
-  /**
-   * The capture-time ignored-and-present listing of `checkpointId` (v33), sorted; `null` when none
-   * was recorded or the checkpoint does not exist.
-   */
-  getCheckpointIgnoredPaths(input: { readonly checkpointId: string }): string[] | null;
-  listBlobs(input: { readonly checkpointId: string }): CheckpointBlobRecord[];
-  /** Oldest first. */
-  listCheckpoints(input: { readonly threadId: string }): CheckpointRecord[];
-  markRewound(input: {
-    readonly checkpointIds: readonly string[];
-    readonly rewoundByTurnId: string;
-  }): number;
-  /** The persisted partial-rewind state of `checkpointId`, or `null` when no attempt is open. */
-  getRewindProgress(input: { readonly checkpointId: string }): RewindProgressRecord | null;
-  /**
-   * Opens a rewind attempt (before its first write). An existing attempt wins and is returned
-   * unchanged, so the recorded downstream set and target turn are always the first attempt's.
-   */
-  beginRewindAttempt(input: {
-    readonly checkpointId: string;
-    readonly downstreamCheckpointIds: readonly string[];
-    readonly targetTurnId?: string;
-  }): RewindProgressRecord;
-  /**
-   * Marks the open attempt's Git tree restore as started (`pending: true`, before checkout) or as
-   * not performed after all (`pending: false`, nothing was written).
-   */
-  markRewindTreePending(input: {
-    readonly checkpointId: string;
-    readonly pending: boolean;
-  }): number;
-  /** Records that the Git tree restore of the open attempt finished (clears `treePending`). */
-  markRewindTreeRestored(input: { readonly checkpointId: string }): number;
-  /**
-   * `pending: true` records blob paths of the open attempt as started (before the filesystem is
-   * touched; a finished path stays finished); `pending: false` drops pending marks of paths whose
-   * restore was skipped without writing. Returns how many rows changed.
-   */
-  markRewindPathsPending(input: {
-    readonly checkpointId: string;
-    readonly relPaths: readonly string[];
-    readonly pending: boolean;
-  }): number;
-  /** Records finished blob paths of the open attempt; returns how many were new or were pending. */
-  markRewindPathsCompleted(input: {
-    readonly checkpointId: string;
-    readonly relPaths: readonly string[];
-  }): number;
-  /** Write-ahead: legacy paths of the open attempt about to be restored (never downgrades done). */
-  markRewindLegacyPathsPending(input: {
-    readonly checkpointId: string;
-    readonly relPaths: readonly string[];
-  }): number;
-  /** Drops pending legacy steps whose restore was skipped without touching the file. */
-  clearRewindLegacyPathsPending(input: {
-    readonly checkpointId: string;
-    readonly relPaths: readonly string[];
-  }): number;
-  /** Records legacy-store paths of the open attempt a mixed rewind restored; returns new rows. */
-  markRewindLegacyPathsCompleted(input: {
-    readonly checkpointId: string;
-    readonly relPaths: readonly string[];
-  }): number;
-  /** Drops the attempt and its path progress; returns 1 when an attempt existed. */
-  clearRewindProgress(input: { readonly checkpointId: string }): number;
-  /** Deletes the checkpoint row, its blobs and any rewind progress; `true` when a row existed. */
-  deleteCheckpoint(input: { readonly checkpointId: string }): boolean;
-  /** Write-ahead record of a checkpoint ref about to be pinned or deleted (replaces by ref). */
-  recordRefIntent(input: CheckpointRefIntent): void;
-  /** All recorded ref intents, oldest first. */
-  listRefIntents(): CheckpointRefIntent[];
-  /** Drops the intent for `gitRef`; returns the number of rows removed. */
-  deleteRefIntent(input: { readonly gitRef: string }): number;
-  /** Unfinished rewind attempts joined with their owning checkpoint's thread and worktree root. */
-  listOpenRewindAttempts(): OpenRewindAttempt[];
-}
-
-/** An unfinished rewind attempt persisted in `checkpoint_rewind_attempts`. */
-export interface OpenRewindAttempt {
-  readonly checkpointId: string;
-  readonly threadId: string;
-  readonly worktreeRoot: string;
-  readonly targetTurnId: string | null;
-  readonly startedAt: number;
-}
-
-/** A `refs/usagii-checkpoints/…` ref the engine is pinning or deleting (v33 `checkpoint_ref_intents`). */
-export interface CheckpointRefIntent {
-  readonly gitRef: string;
-  readonly threadId: string;
-  readonly turnId: string;
-  readonly worktreeRoot: string;
-  readonly treeOid: string;
-}
-
-/** Promise view of {@link CheckpointStore}, used by `CheckpointManager`. */
-export type AsyncCheckpointStore = {
-  [K in keyof CheckpointStore]: (
-    ...args: Parameters<CheckpointStore[K]>
-  ) => Promise<ReturnType<CheckpointStore[K]>>;
-};
+export type {
+  AsyncCheckpointStore,
+  CheckpointBlobInput,
+  CheckpointBlobRecord,
+  CheckpointBlobSource,
+  CheckpointPurpose,
+  CheckpointRecord,
+  CheckpointRefIntent,
+  CheckpointStore,
+  InsertCheckpointInput,
+  OpenRewindAttempt,
+  RewindProgressRecord,
+} from './checkpoint-types';
 
 interface CheckpointRow {
   checkpoint_id: string;
@@ -214,6 +42,9 @@ interface CheckpointRow {
   rewound_at: number | null;
   rewound_by_turn_id: string | null;
   blob_count: number;
+  purpose: string;
+  snapshot_format: number;
+  index_tree_oid: string | null;
 }
 
 interface BlobRow {
@@ -228,6 +59,7 @@ interface BlobRow {
 
 const SELECT_CHECKPOINT = `SELECT c.checkpoint_id, c.thread_id, c.turn_id, c.worktree_root, c.kind, c.git_ref,
   c.tree_oid, c.head_oid, c.untracked_complete, c.created_at, c.rewound_at, c.rewound_by_turn_id,
+  c.purpose, c.snapshot_format, c.index_tree_oid,
   (SELECT count(*) FROM checkpoint_file_blobs b WHERE b.checkpoint_id = c.checkpoint_id) AS blob_count
 FROM turn_checkpoints c`;
 
@@ -249,6 +81,9 @@ function toRecord(row: CheckpointRow): CheckpointRecord {
     rewoundAt: row.rewound_at,
     rewoundByTurnId: row.rewound_by_turn_id,
     blobCount: row.blob_count,
+    purpose: row.purpose === 'pre_rewind_undo' ? 'pre_rewind_undo' : 'pre_turn',
+    snapshotFormat: row.snapshot_format === 2 ? 2 : 1,
+    indexTreeOid: row.index_tree_oid,
   };
 }
 
@@ -264,7 +99,7 @@ function validateBlob(blob: CheckpointBlobInput): void {
 /**
  * @primitive CheckpointStore (`createCheckpointStore`, `createWorkerCheckpointStore`)
  * @invariants
- * - `turn_checkpoints` has at most one row per `(thread_id, turn_id)`: `insertCheckpoint` is
+ * - `turn_checkpoints` has at most one `pre_turn` row per `(thread_id, turn_id)`: `insertCheckpoint` is
  *   `INSERT OR IGNORE` + read-back, so concurrent first-mutation races keep the first snapshot.
  * - `checkpoint_file_blobs` keeps the first pre-edit bytes per `(checkpoint_id, rel_path)`; later
  *   writes in the same turn never overwrite them.
@@ -308,11 +143,15 @@ export function createCheckpointStore(db: Database, now: () => number = Date.now
   if (!hasLegacyProgress) m0032CheckpointRewindSteps.up(db);
   // And the v33 capture-time ignored listing column (idempotent).
   m0033CheckpointIgnoredAtCapture.up(db);
+  // And the v47 snapshot columns and rewind tables (idempotent).
+  m0047RewindAndContextExclusions.up(db);
   const byTurn = db.query<CheckpointRow, [string, string]>(
-    `${SELECT_CHECKPOINT} WHERE c.thread_id = ?1 AND c.turn_id = ?2`,
+    `${SELECT_CHECKPOINT} WHERE c.thread_id = ?1 AND c.turn_id = ?2 AND c.purpose = 'pre_turn'`,
   );
+  const byId = db.query<CheckpointRow, [string]>(`${SELECT_CHECKPOINT} WHERE c.checkpoint_id = ?1`);
   const byThread = db.query<CheckpointRow, [string]>(
-    `${SELECT_CHECKPOINT} WHERE c.thread_id = ?1 ORDER BY c.created_at, c.rowid`,
+    `${SELECT_CHECKPOINT} WHERE c.thread_id = ?1 AND c.purpose = 'pre_turn'
+  ORDER BY c.created_at, c.rowid`,
   );
   const insertRow = db.query<
     never,
@@ -328,14 +167,22 @@ export function createCheckpointStore(db: Database, now: () => number = Date.now
       number,
       number,
       string | null,
+      string,
+      number,
+      string | null,
+      string | null,
     ]
   >(
     `INSERT OR IGNORE INTO turn_checkpoints (checkpoint_id, thread_id, turn_id, worktree_root, kind,
-  git_ref, tree_oid, head_oid, untracked_complete, created_at, ignored_paths_json)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+  git_ref, tree_oid, head_oid, untracked_complete, created_at, ignored_paths_json, purpose,
+  snapshot_format, index_tree_oid, skipped_paths_json)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
   );
   const ignoredPathsStmt = db.query<{ ignored_paths_json: string | null }, [string]>(
     'SELECT ignored_paths_json FROM turn_checkpoints WHERE checkpoint_id = ?1',
+  );
+  const skippedPathsStmt = db.query<{ skipped_paths_json: string | null }, [string]>(
+    'SELECT skipped_paths_json FROM turn_checkpoints WHERE checkpoint_id = ?1',
   );
   const insertBlob = db.query<
     never,
@@ -501,6 +348,15 @@ SELECT ?1, ?2, ?3, 'pending' WHERE EXISTS (SELECT 1 FROM checkpoint_rewind_attem
     deleteLegacyStmt.run(checkpointId);
     return deleteAttemptStmt.run(checkpointId).changes;
   };
+  const markRewound = (checkpointIds: readonly string[], rewoundByTurnId: string): number => {
+    const at = now();
+    let changed = 0;
+    for (const id of checkpointIds) {
+      changed += markStmt.run(at, rewoundByTurnId, id).changes;
+      clearProgress(id);
+    }
+    return changed;
+  };
   const validProgressPath = (rel: string): void => {
     if (!rel || rel.length > 4096) {
       throw new DbError('malformed', 'invalid rewind progress path');
@@ -528,6 +384,15 @@ SELECT ?1, ?2, ?3, 'pending' WHERE EXISTS (SELECT 1 FROM checkpoint_rewind_attem
   };
 
   return {
+    ...createRewindStore(db, now, markRewound),
+    getCheckpointById({ checkpointId }) {
+      const row = byId.get(checkpointId);
+      return row ? toRecord(row) : null;
+    },
+    getCheckpointSkippedPaths({ checkpointId }) {
+      const raw = skippedPathsStmt.get(checkpointId)?.skipped_paths_json ?? null;
+      return raw === null ? [] : JSON.parse(raw);
+    },
     getCheckpoint({ threadId, turnId }) {
       const row = byTurn.get(threadId, turnId);
       return row ? toRecord(row) : null;
@@ -546,10 +411,16 @@ SELECT ?1, ?2, ?3, 'pending' WHERE EXISTS (SELECT 1 FROM checkpoint_rewind_attem
           input.untrackedComplete ? 1 : 0,
           now(),
           input.ignoredPaths ? JSON.stringify([...input.ignoredPaths].sort()) : null,
+          input.purpose ?? 'pre_turn',
+          input.snapshotFormat ?? 1,
+          input.indexTreeOid ?? null,
+          input.skippedPaths?.length ? JSON.stringify(input.skippedPaths) : null,
         );
         const created = res.changes === 1;
         if (created) writeBlobs(input.checkpointId, input.blobs);
-        const row = byTurn.get(input.threadId, input.turnId);
+        const row = created
+          ? byId.get(input.checkpointId)
+          : byTurn.get(input.threadId, input.turnId);
         if (!row) throw new DbError('malformed', 'checkpoint insert failed');
         return { record: toRecord(row), created };
       })();
@@ -589,15 +460,7 @@ SELECT ?1, ?2, ?3, 'pending' WHERE EXISTS (SELECT 1 FROM checkpoint_rewind_attem
       return byThread.all(threadId).map(toRecord);
     },
     markRewound({ checkpointIds, rewoundByTurnId }) {
-      const at = now();
-      return db.transaction(() => {
-        let changed = 0;
-        for (const id of checkpointIds) {
-          changed += markStmt.run(at, rewoundByTurnId, id).changes;
-          clearProgress(id);
-        }
-        return changed;
-      })();
+      return db.transaction(() => markRewound(checkpointIds, rewoundByTurnId))();
     },
     getRewindProgress({ checkpointId }) {
       return readProgress(checkpointId);
@@ -716,6 +579,9 @@ SELECT ?1, ?2, ?3, 'pending' WHERE EXISTS (SELECT 1 FROM checkpoint_rewind_attem
 }
 
 const CHECKPOINT_METHODS: readonly (keyof CheckpointStore)[] = [
+  ...REWIND_METHODS,
+  'getCheckpointById',
+  'getCheckpointSkippedPaths',
   'getCheckpoint',
   'insertCheckpoint',
   'putBlobs',

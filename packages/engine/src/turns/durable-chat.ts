@@ -193,10 +193,10 @@ import {
   CheckpointManager,
   type CheckpointManagerEvent,
   type CheckpointRewindResult,
-  isMutatingCommand,
   rewindResetPaths,
   type SymbolRewindResult,
 } from '../git/checkpoint-manager';
+import { isMutatingCommand } from '../git/command-classifier';
 import type { GitExecFn } from '../git/service';
 import {
   canonicalWorktreeKey,

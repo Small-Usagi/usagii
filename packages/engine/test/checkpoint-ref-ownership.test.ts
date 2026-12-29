@@ -13,7 +13,7 @@ import { runMigrations } from '../src/db/migrations';
 import { m0032CheckpointRewindSteps } from '../src/db/migrations/0032-checkpoint-rewind-steps';
 import { m0033CheckpointIgnoredAtCapture } from '../src/db/migrations/0033-checkpoint-ignored-at-capture';
 import { MIGRATIONS } from '../src/db/migrations/index';
-import { CheckpointManager, checkpointRefName } from '../src/git/checkpoint-manager';
+import { CheckpointManager, checkpointChainRef } from '../src/git/checkpoint-manager';
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
 
@@ -67,6 +67,10 @@ function managerOver(
 const THREAD = '11111111-1111-4111-8111-111111111111';
 const T1 = '22222222-2222-4222-8222-222222222221';
 const T2 = '22222222-2222-4222-8222-222222222222';
+/** Per-turn ref of versions before v47. */
+const perTurnRef = (threadId: string, turnId: string): string =>
+  `refs/usagii-checkpoints/${threadId}/${turnId}`;
+const CHAIN = checkpointChainRef(THREAD) as string;
 
 describe('pre-v32 rewind attempts after upgrade', () => {
   test('an open v31 attempt survives the upgrade with a null target', () => {
@@ -177,7 +181,7 @@ describe('checkpoint ref ownership', () => {
     const manager = managerOver(asAsyncCheckpointStore(store));
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
     expect(cp?.kind).toBe('git');
-    expect(checkpointRefs(repo)).toEqual([checkpointRefName(THREAD, T1)]);
+    expect(checkpointRefs(repo)).toEqual([CHAIN]);
     expect(store.listRefIntents()).toEqual([]);
   });
 
@@ -200,9 +204,7 @@ describe('checkpoint ref ownership', () => {
     const manager = managerOver(failing);
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
     expect(cp).toBeNull();
-    expect(atInsert).toEqual([
-      { refs: [checkpointRefName(THREAD, T1)], intents: [checkpointRefName(THREAD, T1)] },
-    ]);
+    expect(atInsert).toEqual([{ refs: [CHAIN], intents: [CHAIN] }]);
     expect(checkpointRefs(repo)).toEqual([]);
     expect(store.listRefIntents()).toEqual([]);
   });
@@ -212,7 +214,7 @@ describe('checkpoint ref ownership', () => {
     writeFileSync(join(repo, 'a.txt'), 'dirty\n');
     const store = createCheckpointStore(freshDb());
     // The earlier process recorded its intent and pinned the ref, then stopped before the insert.
-    const orphanRef = checkpointRefName(THREAD, T1);
+    const orphanRef = perTurnRef(THREAD, T1);
     const head = git(repo, 'rev-parse', 'HEAD').trim();
     store.recordRefIntent({
       gitRef: orphanRef,
@@ -226,7 +228,7 @@ describe('checkpoint ref ownership', () => {
     const manager = managerOver(asAsyncCheckpointStore(store));
     const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T2, worktreeRoot: repo });
     expect(cp?.kind).toBe('git');
-    expect(checkpointRefs(repo)).toEqual([checkpointRefName(THREAD, T2)]);
+    expect(checkpointRefs(repo)).toEqual([CHAIN]);
     expect(store.listRefIntents()).toEqual([]);
   });
 
@@ -250,7 +252,7 @@ describe('checkpoint ref ownership', () => {
     });
     const second = managerOver(asAsyncCheckpointStore(store));
     await second.reconcileRefIntents();
-    expect(checkpointRefs(repo)).toEqual([checkpointRefName(THREAD, T1)]);
+    expect(checkpointRefs(repo)).toEqual([CHAIN]);
     expect(store.listRefIntents()).toEqual([]);
   });
 
@@ -271,8 +273,8 @@ describe('checkpoint ref ownership', () => {
     expect(await manager.discardIfUnreleased(THREAD, T1)).toBe(true);
     expect(store.getCheckpoint({ threadId: THREAD, turnId: T1 })).toBeNull();
     // The ref delete failed: the durable intent still names it.
-    expect(checkpointRefs(repo)).toEqual([checkpointRefName(THREAD, T1)]);
-    expect(store.listRefIntents().map((i) => i.gitRef)).toEqual([checkpointRefName(THREAD, T1)]);
+    expect(checkpointRefs(repo)).toEqual([CHAIN]);
+    expect(store.listRefIntents().map((i) => i.gitRef)).toEqual([CHAIN]);
 
     failRefDelete = false;
     const restarted = managerOver(asAsyncCheckpointStore(store));
@@ -284,7 +286,7 @@ describe('checkpoint ref ownership', () => {
   test('a ref lookup that fails without proving absence keeps the intent and the ref', async () => {
     const repo = makeRepo({ 'a.txt': 'a0\n' });
     const store = createCheckpointStore(freshDb());
-    const orphanRef = checkpointRefName(THREAD, T1);
+    const orphanRef = perTurnRef(THREAD, T1);
     const head = git(repo, 'rev-parse', 'HEAD').trim();
     store.recordRefIntent({
       gitRef: orphanRef,
@@ -347,7 +349,7 @@ describe('round 11: ref intents and capture robustness', () => {
   test('reconcile keeps the intent when Git cannot confirm the ref is absent', async () => {
     const repo = makeRepo({ 'a.txt': 'a0\n' });
     const store = createCheckpointStore(freshDb());
-    const ref = checkpointRefName(THREAD, T1);
+    const ref = perTurnRef(THREAD, T1);
     const head = git(repo, 'rev-parse', 'HEAD').trim();
     store.recordRefIntent({
       gitRef: ref,
@@ -412,11 +414,9 @@ describe('round 11: ref intents and capture robustness', () => {
     });
     expect(cp?.kind).toBe('git');
     expect(cp?.untrackedComplete).toBe(false);
-    expect(checkpointRefs(repo)).toEqual([checkpointRefName(THREAD, T1)]);
-    // The untracked blobs captured before the rejection are kept.
-    expect(store.listBlobs({ checkpointId: cp?.checkpointId ?? '' }).map((b) => b.relPath)).toEqual(
-      ['u.txt'],
-    );
+    expect(checkpointRefs(repo)).toEqual([CHAIN]);
+    // The untracked file captured before the rejection is kept.
+    expect(git(repo, 'show', `${cp?.treeOid}:u.txt`)).toBe('untracked\n');
   });
 
   test('a rejected untracked listing keeps the Git checkpoint too', async () => {
@@ -442,7 +442,7 @@ describe('round 11: ref intents and capture robustness', () => {
     const db = freshDb();
     const store = createCheckpointStore(db);
     store.recordRefIntent({
-      gitRef: checkpointRefName(THREAD, T1),
+      gitRef: perTurnRef(THREAD, T1),
       threadId: THREAD,
       turnId: T1,
       worktreeRoot: 'C:/r',
@@ -450,7 +450,7 @@ describe('round 11: ref intents and capture robustness', () => {
     });
     expect(() => m0033CheckpointIgnoredAtCapture.down(db)).toThrow(/rollback refused/);
     expect(store.listRefIntents()).toHaveLength(1);
-    store.deleteRefIntent({ gitRef: checkpointRefName(THREAD, T1) });
+    store.deleteRefIntent({ gitRef: perTurnRef(THREAD, T1) });
     m0033CheckpointIgnoredAtCapture.down(db);
     db.close();
   });
