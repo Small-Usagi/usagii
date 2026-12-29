@@ -10995,8 +10995,11 @@ export class DurableChatService implements ContextChatDelegate {
         mockToolCalls.clear();
         completedMockToolCalls.clear();
         const duckSessionId = (adapter as { sessionId?: unknown }).sessionId;
+        // A session that never got its prompt is empty: resuming it would drop the chat's context.
         const recordedSessionId =
-          typeof duckSessionId === 'string' && duckSessionId.length > 0 ? duckSessionId : undefined;
+          typeof duckSessionId === 'string' && duckSessionId && adapter.promptSent !== false
+            ? duckSessionId
+            : undefined;
         if (input.route === 'acp' && !hadAcpFailure && recordedSessionId) {
           this.agentSessions.rememberHarness(
             input.threadId,
@@ -11148,8 +11151,9 @@ export class DurableChatService implements ContextChatDelegate {
           }).catch(() => undefined);
         }
 
-        // Consume the pending handoff packet once the post-switch turn completes or establishes a
-        // session without ACP failure; a failed launch leaves it pending to retry (R12).
+        // Consume the pending handoff packet once the post-switch turn completes or its prompt
+        // reached a session without ACP failure; a failed launch, or a stop before the prompt was
+        // sent, leaves it pending to retry (R12).
         if (
           input.pendingHandoff &&
           !hadAcpFailure &&

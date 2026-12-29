@@ -76,3 +76,30 @@ test('once a turn used its replay, one made for a message that never started is 
   await worker.acpOp('markHandoffConsumed', { packetId: 'first', threadId, turnId: 'turn-1' });
   expect(await pending()).toBeNull();
 });
+
+test('a stop while the session was still opening keeps its handoff for the next message', async () => {
+  const { agentTurns, onTurn, send } = await newChat();
+  await send('one');
+  onTurn(() => null);
+  await send('two', 'gemini-cli');
+  onTurn(() => []);
+  await send('three', 'gemini-cli');
+  await send('four', 'gemini-cli');
+  const [first, stopped, retried, next] = agentTurns;
+  expect(first?.handoffPrefix).toBeUndefined();
+  expect(stopped?.handoffPrefix).toBeTruthy();
+  // The stopped session is empty, so the next message opens a new one and hands over again.
+  expect(retried?.resumeSessionId).toBeUndefined();
+  expect(retried?.handoffPrefix).toBeTruthy();
+  expect(next?.resumeSessionId).toBe(retried?.sessionId);
+  expect(next?.handoffPrefix).toBeUndefined();
+});
+
+test('a chat whose first message was stopped that early does not continue the empty session', async () => {
+  const { agentTurns, onTurn, send } = await newChat();
+  onTurn(() => null);
+  await send('one');
+  onTurn(() => []);
+  await send('two');
+  expect(agentTurns[1]?.resumeSessionId).toBeUndefined();
+});

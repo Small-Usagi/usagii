@@ -7,6 +7,7 @@ import {
   type EphemeralArtifactStore,
   hasEphemeralArtifactsFtsTable,
 } from '../db/ephemeral-artifact-store';
+import { isTurnHidden } from '../db/visible-turns';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
 import { stripAnsiSafe } from './output-collapser';
 import { buildSafeFtsQuery } from './recall-history';
@@ -395,6 +396,7 @@ export function searchArtifact(input: SearchArtifactInput): SearchArtifactResult
   });
   if (
     !artifact ||
+    (artifact.turnId && isTurnHidden(input.db, artifact.turnId)) ||
     (input.threadId && isArtifactRecallBlocked(input.db, input.threadId, artifact.turnId))
   ) {
     return fail('artifact_not_found', `[Artifact ${artifactId} not found or already purged.]`);

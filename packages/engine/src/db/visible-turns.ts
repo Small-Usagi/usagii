@@ -23,6 +23,7 @@ function hasRewinds(db: Database): boolean {
  *   commands, turn numbers) must not.
  * - Always true in a database without the rewind tables.
  * @consumers `ThreadOpsStore`, `EventJournal.readPage`, `ContextStore`, `recallThreadHistory`,
+ *   `searchArtifact` (through `isTurnHidden`),
  *   `packages/engine/test/rewind-store.test.ts`
  */
 export function visibleTurnSql(db: Database, turnColumn: string): string {
@@ -32,4 +33,15 @@ export function visibleTurnSql(db: Database, turnColumn: string): string {
     SELECT hidden_turn.turn_id FROM thread_rewind_turns hidden_turn
     JOIN thread_rewinds hidden_by ON hidden_by.id = hidden_turn.rewind_id
     WHERE hidden_by.undone_at IS NULL))`;
+}
+
+/** True while a conversation rewind hides `turnId`: one lookup by the rule of {@link visibleTurnSql}. */
+export function isTurnHidden(db: Database, turnId: string): boolean {
+  return (
+    db
+      .query<{ one: number }, [string]>(
+        `SELECT 1 AS one FROM (SELECT ?1 AS id) t WHERE ${visibleTurnSql(db, 't.id')}`,
+      )
+      .get(turnId) === null
+  );
 }

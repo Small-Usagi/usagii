@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runGit } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
 import { liveChat } from './helpers/live-chat';
 import { indexBytes, repoWith, temps } from './helpers/snapshot-repo';
 
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 async function chatIn(root: string): Promise<Live> {
-  const live = await liveChat({ root });
+  const live = await liveChat({ root, git: isolatedNativeGitExec });
   open.push(live);
   return live;
 }

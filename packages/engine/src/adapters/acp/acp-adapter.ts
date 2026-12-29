@@ -12,6 +12,7 @@ import {
   MAX_TOOL_SUMMARY_BYTES,
   normalizeSessionUpdate,
   sanitizeToolText,
+  stopReasonOf,
   toolTitle,
 } from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
@@ -502,6 +503,7 @@ export class AcpAdapter implements AdapterContract {
   /** Whether the harness takes image blocks in a prompt (`promptCapabilities.image`). */
   private imagesSupported = false;
   private stopRequested = false;
+  promptSent = false;
   private settled = false;
   private signInBlocked = false;
   private readonly observedEffects: string[] = [];
@@ -720,6 +722,7 @@ export class AcpAdapter implements AdapterContract {
   start(turnInput: TurnInput, policy: TurnPolicy): AsyncIterable<AdapterEvent> {
     this.activeTurnId = turnInput.turnId;
     this.stopRequested = false;
+    this.promptSent = false;
     this.settled = false;
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
     this.announcedTools.clear();
@@ -822,6 +825,7 @@ export class AcpAdapter implements AdapterContract {
           this.options.requestTimeoutMs !== undefined
             ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
             : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
+        this.promptSent = true;
         let promptResult = await this.peer.request<unknown>(
           'session/prompt',
           {
@@ -841,10 +845,7 @@ export class AcpAdapter implements AdapterContract {
         const refusal = refusalError(promptResult);
         if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
-        let stopReason =
-          typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
-            ? String((promptResult as { stopReason: unknown }).stopReason)
-            : 'end_turn';
+        let stopReason = stopReasonOf(promptResult);
 
         if (
           !this.stopRequested &&
@@ -891,12 +892,7 @@ export class AcpAdapter implements AdapterContract {
                   }
                 : recoveryUsage;
           }
-          stopReason =
-            typeof promptResult === 'object' &&
-            promptResult !== null &&
-            'stopReason' in promptResult
-              ? String((promptResult as { stopReason: unknown }).stopReason)
-              : 'end_turn';
+          stopReason = stopReasonOf(promptResult);
         }
 
         const outcome =
