@@ -23,7 +23,7 @@ import {
   type PickerModel,
 } from './ModelPickerGroup';
 import { ModelPickerNoHarness } from './ModelPickerNoHarness';
-import { ProviderMark } from './ProviderMark';
+import { markIdOf, ProviderMark } from './ProviderMark';
 
 export { getHarnessOverflow, type PickerHarness } from './ModelHarnessStrip';
 export type { PickerModel } from './ModelPickerGroup';
@@ -575,7 +575,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       const key = providerKey(item);
       const entry = map.get(key);
       if (entry) entry.count += 1;
-      else map.set(key, { key, name: item.provider, providerId: item.providerId, count: 1 });
+      else map.set(key, { key, name: item.provider, providerId: markIdOf(item), count: 1 });
     }
     return [...map.values()];
   });
@@ -972,7 +972,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                       : (groups().get(key)?.[0]?.provider ?? '')
                   }
                   favorite={key === FAVORITES}
-                  providerId={key === FAVORITES ? undefined : groups().get(key)?.[0]?.providerId}
+                  providerId={key === FAVORITES ? undefined : markIdOf(groups().get(key)?.[0])}
                   models={groups().get(key) ?? []}
                   viewport={viewport}
                   flatStart={rowLayout().offsets.get(key)}

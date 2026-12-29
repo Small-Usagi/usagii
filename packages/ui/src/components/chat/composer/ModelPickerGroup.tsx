@@ -11,6 +11,8 @@ export interface PickerModel {
   displayName: string;
   provider: string;
   providerId?: string;
+  /** For the provider's mark, where it isn't `providerId`. */
+  iconId?: string;
   needsKey?: boolean;
   /** Token count, or an already-formatted label from the catalog ("1M", "200K"). */
   contextWindow?: number | string;

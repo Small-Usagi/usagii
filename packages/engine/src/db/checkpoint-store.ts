@@ -10,7 +10,7 @@ import { DbError } from './errors';
 import { m0031CheckpointRewindProgress } from './migrations/0031-checkpoint-rewind-progress';
 import { m0032CheckpointRewindSteps } from './migrations/0032-checkpoint-rewind-steps';
 import { m0033CheckpointIgnoredAtCapture } from './migrations/0033-checkpoint-ignored-at-capture';
-import { m0047RewindAndContextExclusions } from './migrations/0047-rewind-and-context-exclusions';
+import { m0048RewindAndContextExclusions } from './migrations/0048-rewind-and-context-exclusions';
 import { createRewindStore, REWIND_METHODS } from './rewind-store';
 import type { SqliteWorkerClient } from './worker-client';
 
@@ -140,8 +140,8 @@ export function createCheckpointStore(db: Database, now: () => number = Date.now
   if (!hasLegacyProgress) m0032CheckpointRewindSteps.up(db);
   // And the v33 capture-time ignored listing column (idempotent).
   m0033CheckpointIgnoredAtCapture.up(db);
-  // And the v47 snapshot columns and rewind tables (idempotent).
-  m0047RewindAndContextExclusions.up(db);
+  // And the v48 snapshot columns and rewind tables (idempotent).
+  m0048RewindAndContextExclusions.up(db);
   const byTurn = db.query<CheckpointRow, [string, string]>(
     `${SELECT_CHECKPOINT} WHERE c.thread_id = ?1 AND c.turn_id = ?2 AND c.purpose = 'pre_turn'`,
   );

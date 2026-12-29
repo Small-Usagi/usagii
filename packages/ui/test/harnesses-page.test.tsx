@@ -323,6 +323,29 @@ describe('HarnessesPage', () => {
     });
   });
 
+  test("Step Code: Set up runs StepFun's installer, and never claims a sign-in it can't see", async () => {
+    const open = async (certification: object) => {
+      const page = mount([], true, false, [
+        rosterEntry('step-code', 'Step Code', 'not_installed', certification),
+      ]);
+      await settle();
+      fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+      await settle();
+      return page;
+    };
+    const page = await open({});
+    fireEvent.click(page.view.getByRole('button', { name: 'Set up Step Code' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Its Windows version is a beta.');
+    expect(text).not.toContain('MB');
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Step Code' }));
+    expect(page.commands[0]).toContain(
+      "irm 'https://static-openapi.stepfun.com/stepcode/install.ps1' | iex;",
+    );
+    expect(page.commands[0]).toEndWith('; step login"');
+  });
+
   test('keeps Sign in for a harness that also takes keys, and leaves it out for one that needs a key', async () => {
     const signedOut = (id: string, name: string) => {
       const entry = rosterEntry(id, name, 'broken', { blocker: 'auth_required' });

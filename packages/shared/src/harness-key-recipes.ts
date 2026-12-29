@@ -11,7 +11,7 @@ const byStyle = (recipes: ByStyle) => ({
   byStyle: recipes,
 });
 
-/** Pi's names for the formats. Oh My Pi and DeepSeek Harness are built on the same library. */
+/** Pi's names for the formats. Oh My Pi, DeepSeek Harness and Step Code are built on the same library. */
 const piFormats = (recipe: (api: string, url: string) => EndpointRecipe) =>
   byStyle({
     openai: recipe('openai-completions', '{apiUrl}'),
@@ -60,6 +60,20 @@ const openCodeFork = (configVariable: string): CustomEndpointMapping => {
     anthropic: recipe('@ai-sdk/anthropic'),
   });
 };
+
+/** Settings and data of its own, so neither the user's Crush sign-ins nor their small model are used. */
+const crush = (type: string, url: string): EndpointRecipe => ({
+  env: {
+    [KEY]: '{apiKey}',
+    CRUSH_GLOBAL_CONFIG: '{folder}',
+    CRUSH_GLOBAL_DATA: '{folder}/data',
+  },
+  file: {
+    name: 'crush.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","type":"${type}","base_url":${url},"api_key":"$${KEY}","models":[{"id":{model},"name":{model},"context_window":128000,"default_max_tokens":8192}]}},"models":{"large":{"provider":"usagii","model":{model}},"small":{"provider":"usagii","model":{model}}}}`,
+  },
+  modelOption: { configId: 'model', value: 'usagii/{model}' },
+});
 
 const cline = (provider: string): EndpointRecipe => ({
   env: {
@@ -159,6 +173,16 @@ const deepSeekHarness = (api: string, url: string): EndpointRecipe => ({
   file: {
     name: 'cordis.patch.yml',
     content: `[{"insert":[{"id":"llm-usagii","name":"@deepseek-ai/dsh-llm-pi-ai/provider","config":{"provider":"usagii","displayName":"Usagii","apiKeyEnv":"${KEY}","api":${quoted(api)},"baseURL":${url},"models":[{"id":{model}}]}}]}]`,
+  },
+  modelOption: { configId: 'model', value: '["usagii","{model}"]' },
+});
+
+/** Its settings sit beside the agent folder, not in it. Over ACP its chats always stay under that folder. */
+const stepCode = (api: string, url: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', STEP_CODING_AGENT_DIR: '{folder}/agent' },
+  file: {
+    name: 'models.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","baseUrl":${url},"api":${quoted(api)},"apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
   },
   modelOption: { configId: 'model', value: '["usagii","{model}"]' },
 });
@@ -267,6 +291,12 @@ export const HARNESS_KEY_RECIPES = {
     'openai-responses': vibe('openai-responses', '{apiUrl}'),
     anthropic: vibe('anthropic', '{baseUrl}'),
   }),
+  crush: byStyle({
+    openai: crush('completions', '{apiUrl}'),
+    'openai-responses': crush('responses', '{apiUrl}'),
+    // It adds `/v1` itself (1.2.1), unlike its documentation.
+    anthropic: crush('messages', '{baseUrl}'),
+  }),
   kilo: openCodeFork('KILO_CONFIG'),
   cline: byStyle({ openai: cline('openai-compatible'), anthropic: cline('anthropic') }),
   junie: byStyle({
@@ -283,6 +313,7 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
+  'step-code': piFormats(stepCode),
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
     ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),

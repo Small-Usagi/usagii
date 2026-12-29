@@ -7,8 +7,21 @@ import { Button, usePrimitiveTranslate } from '../../primitives';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { GuideStep } from './shared/GuideStep';
 
-/** By harness: about how much its installer downloads, in MB. */
-export const SETUP_GUIDES: Readonly<Record<string, number>> = { 'kiro-cli': 450 };
+/** By harness: about how much its installer downloads, in MB; `null` where that was not measured. */
+export const SETUP_GUIDES: Readonly<Record<string, number | null>> = {
+  'kiro-cli': 450,
+  // Its Windows version is a beta, which the guide says.
+  'step-code': null,
+};
+
+/** Harnesses whose own check tells whether they are signed in. */
+export const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
+
+/** The line under the guide's title. */
+export const setupDescription = (harnessId: string) =>
+  SETUP_GUIDES[harnessId] === null
+    ? 'harnessesPage.setup.rowPlain'
+    : 'harnessesPage.setup.description';
 
 export interface HarnessSetupGuideProps {
   readonly harnessId: string;
@@ -23,10 +36,10 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
   const found = createMemo(() => {
     const manifest = props.entry?.manifest;
     const certification = manifest?.certification;
-    const signedIn = certification?.state === 'available';
+    const works = certification?.state === 'available';
     return {
-      signedIn,
-      installed: signedIn || certification?.blocker === 'auth_required',
+      signedIn: works && REPORTS_SIGN_IN.has(props.harnessId),
+      installed: works || certification?.blocker === 'auth_required',
       outdated: certification?.blocker === 'version_unsupported',
       version: certification?.verifiedVersion ?? '',
       minimum: manifest?.minimumVersion ?? '',
@@ -40,9 +53,10 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
         : t('harnessesPage.install.done');
     }
     if (outdated) return t('harnessesPage.setup.outdated', { version, minimum });
-    return t('harnessesPage.setup.install.info', {
-      size: `${SETUP_GUIDES[props.harnessId] ?? 0} MB`,
-    });
+    const size = SETUP_GUIDES[props.harnessId];
+    return size
+      ? t('harnessesPage.setup.install.info', { size: `${size} MB` })
+      : t('harnessesPage.setup.install.beta');
   };
   const run = (command: string | undefined): void => {
     if (command) props.onRunCommand?.(command);
@@ -76,7 +90,9 @@ export function HarnessSetupGuide(props: HarnessSetupGuideProps): JSX.Element {
             found().signedIn
               ? 'harnessesPage.setup.signedIn'
               : found().installed
-                ? 'harnessesPage.setup.signIn.info'
+                ? REPORTS_SIGN_IN.has(props.harnessId)
+                  ? 'harnessesPage.setup.signIn.info'
+                  : 'harnessesPage.setup.signIn.orKey'
                 : 'harnessesPage.setup.signIn.next',
           )}
           leading={<GuideStep number={2} done={found().signedIn} />}

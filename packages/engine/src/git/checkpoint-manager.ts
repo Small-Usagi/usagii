@@ -190,7 +190,7 @@ const THREAD_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 /**
  * The one ref of a thread's snapshots: `refs/usagii-checkpoints/<threadId>/chain`. Each snapshot
  * commit has the previous one as its parent, so this ref keeps them all reachable. `null` for an id
- * that is not a plain token. (`/chain`, because the per-turn refs of versions before v47 already
+ * that is not a plain token. (`/chain`, because the per-turn refs of versions before v48 already
  * make `<threadId>` a folder.)
  *
  * It is never a branch, tag or stash entry. To push all refs while keeping snapshots of uncommitted
@@ -223,7 +223,7 @@ function toPosixRel(p: string): string {
  * - `rewindToTurn` takes a `pre_rewind_undo` snapshot, writes the difference between the files now
  *   and the target tree (`planRestore`), then the first-touch blobs of paths the tree does not hold.
  *   A file is deleted only when the target proves it was absent; every path is contained again right
- *   before it is touched. Snapshots of versions before v47 are restored from their stash commit and
+ *   before it is touched. Snapshots of versions before v48 are restored from their stash commit and
  *   untracked blobs.
  * - Only the newest rewind of a thread can be undone (`undoRewind`), until `endUndoWindow`.
  * - Snapshots and restores of one worktree run one after another (`KeyedMutex`).
@@ -1630,7 +1630,7 @@ export class CheckpointManager {
   }
 
   /**
-   * What existed at capture without being in the snapshot: the ignored listing, and for v47
+   * What existed at capture without being in the snapshot: the ignored listing, and for v48
    * snapshots the skipped paths too. `null` when unknown (then nothing may be deleted on it).
    */
   private async evidenceListing(record: CheckpointRecord): Promise<string[] | null> {
@@ -1710,7 +1710,7 @@ export class CheckpointManager {
     }
   }
 
-  /** Restores the tree of `target`: a v47 snapshot by its difference, an older one by checkout. */
+  /** Restores the tree of `target`: a v48 snapshot by its difference, an older one by checkout. */
   private async restoreFiles(
     ctx: GitContext,
     target: CheckpointRecord,

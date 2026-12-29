@@ -43,7 +43,9 @@ import {
   canDuplicate,
   connectionLabel,
   harnessName,
+  hasSubscription,
   keyHarnesses,
+  offerLabel,
   planConnected,
   statusLine,
   toAccount,
@@ -292,6 +294,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
       </Match>
       <Match when={view().kind === 'browse'}>
         <BrowseProviders
+          session={session}
           known={new Set(accounts().map((account) => account.id))}
           accounts={(id) => mineWith(mine(), id)}
           onOpen={openFromCatalogue}
@@ -509,7 +512,7 @@ const FILTERS = ['all', 'subscription', 'key', 'local'] as const;
 const GROUPS = ['popular', 'more', 'local'] as const;
 
 const CATALOGUE: readonly Account[] = BUILTIN_PROVIDERS.filter(
-  // A vendor's plan and API records are one entry; cloud IAM providers can't be connected at all.
+  // A vendor's plan and API records are one entry.
   (record) => record.available && unifiedApiPeerId(record.providerId) === null,
 ).map((record) => toAccount(record, BUILTIN_PROVIDERS));
 
@@ -519,6 +522,7 @@ function groupOf(account: Account): (typeof GROUPS)[number] {
 }
 
 function BrowseProviders(props: {
+  readonly session: ProviderSession;
   readonly known: ReadonlySet<string>;
   readonly accounts: (id: string) => number;
   readonly onOpen: (id: string) => void;
@@ -531,23 +535,18 @@ function BrowseProviders(props: {
   const hits = createMemo(() =>
     CATALOGUE.filter((account) => {
       if (!props.known.has(account.id) || !matches(account.record, query())) return false;
-      if (filter() === 'subscription') return account.plan !== undefined;
+      if (filter() === 'subscription') return hasSubscription(account);
       if (filter() === 'key') return account.acceptsKey;
       return filter() === 'all' || account.kind === 'local';
     }),
   );
-  const offer = (account: Account) => {
-    if (account.kind === 'local') return t('providersPage.offer.local');
-    if (account.plan && account.acceptsKey) return t('providersPage.offer.both');
-    return account.plan ? t('providersPage.way.subscription') : t('providersPage.way.key');
-  };
   const cardOf = createCards<Account>(
     (account) => account.id,
     (account) => ({
       id: account.id,
       label: accountName(account.record),
       get description() {
-        return offer(account);
+        return offerLabel(t, props.session, account);
       },
       leading: () => <ProviderLogo record={account.record} />,
       trailing: () => (

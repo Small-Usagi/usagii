@@ -161,7 +161,7 @@ import {
 } from '../db/hotkey-settings-store';
 import { m0030TurnCheckpoints } from '../db/migrations/0030-turn-checkpoints';
 import { m0031CheckpointRewindProgress } from '../db/migrations/0031-checkpoint-rewind-progress';
-import { m0047RewindAndContextExclusions } from '../db/migrations/0047-rewind-and-context-exclusions';
+import { m0048RewindAndContextExclusions } from '../db/migrations/0048-rewind-and-context-exclusions';
 import {
   type AsyncProjectSettingsStore,
   createMemoryProjectSettingsStore,
@@ -2904,7 +2904,7 @@ export class DurableChatService implements ContextChatDelegate {
     db.run('PRAGMA foreign_keys = ON');
     m0030TurnCheckpoints.up(db);
     m0031CheckpointRewindProgress.up(db);
-    m0047RewindAndContextExclusions.up(db);
+    m0048RewindAndContextExclusions.up(db);
     return asAsyncCheckpointStore(createCheckpointStore(db));
   }
 

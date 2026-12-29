@@ -5,7 +5,7 @@ import { visibleTurnSql } from './visible-turns';
 /** `code` restores files; `both` also hides the conversation from the target turn on. */
 export type StoredRewindScope = 'code' | 'both';
 
-/** One finished rewind and what undoing it needs (`thread_rewinds`, v47). */
+/** One finished rewind and what undoing it needs (`thread_rewinds`, v48). */
 export interface RewindRecord {
   readonly id: string;
   readonly threadId: string;

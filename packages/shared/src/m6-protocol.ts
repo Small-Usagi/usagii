@@ -1,13 +1,11 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
+import { CLOUD_PROVIDERS } from './cloud-providers';
+import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import {
-  GATEWAY_MODELS,
-  GATEWAY_PROVIDERS,
-  KIMI_AND_QWEN_PROVIDERS,
-  PROVIDER_SEARCH_ALIASES,
-} from './provider-catalog';
+import { GATEWAY_PROVIDERS, KIMI_AND_QWEN_PROVIDERS } from './provider-catalog';
+import { PROVIDER_SEARCH_ALIASES } from './provider-search-aliases';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -346,20 +344,7 @@ export function makeModelRouteId(harnessId: string, providerId: string, modelId:
  */
 export const DUAL_AUTH_PROVIDER_IDS: ReadonlySet<string> = new Set(['opencode-go']);
 
-/** Providers whose API has no model list: the models that ship with Usagii stay. */
-export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
-  'gitlab',
-  'bob',
-  'stakpak',
-  'deploy',
-]);
-
-/** Providers with no known address that says whether a key works; the first message shows it. */
-export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
-  'bob',
-  'stakpak',
-  'deploy',
-]);
+export { PROVIDERS_WITHOUT_KEY_CHECK, PROVIDERS_WITHOUT_MODEL_LIST } from './provider-catalog';
 
 /** Returns true when a provider supports both OAuth CLI auth and direct API key auth. */
 export function isDualAuthProvider(providerId: string): boolean {
@@ -885,37 +870,9 @@ const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
     useWiths: ['autohand'],
     updatedAt: 0,
   }),
-  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS].map((provider) =>
+  ...[...KIMI_AND_QWEN_PROVIDERS, ...GATEWAY_PROVIDERS, ...CLOUD_PROVIDERS].map((provider) =>
     providerRecordSchema.parse(provider),
   ),
-  providerRecordSchema.parse({
-    providerId: 'bedrock',
-    displayName: 'Amazon Bedrock',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com',
-    modelsEndpoint: '/foundation-models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'AWS IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
-  providerRecordSchema.parse({
-    providerId: 'vertex',
-    displayName: 'Google Vertex AI',
-    kind: 'builtin',
-    compatibility: 'cloud-iam',
-    baseUrl: 'https://us-central1-aiplatform.googleapis.com',
-    modelsEndpoint: '/v1/publishers/google/models',
-    accessMode: 'cloud_iam_unavailable',
-    accountAlias: 'GCP IAM deployment',
-    enabled: false,
-    available: false,
-    unavailableReason: 'auth_outside_policy',
-    updatedAt: 0,
-  }),
 ];
 
 export const BUILTIN_PROVIDERS: readonly ProviderRecord[] = RAW_BUILTIN_PROVIDERS.map((provider) =>

@@ -5,6 +5,7 @@ import { modelCatalog } from '../src/lib/model-catalog';
 import type { ProviderSession } from '../src/lib/provider-session';
 import {
   accountModels,
+  planCommands,
   plansLeftOff,
   toAccount,
 } from '../src/pages/settings/providers/provider-data';
@@ -96,4 +97,16 @@ test("the picker offers each model's own effort levels", () => {
     undefined,
     [...EFFORT_LEVEL_IDS],
   ]);
+});
+
+test('a cloud provider signs in and out of its own connection only', () => {
+  const azure = { providerId: 'azure', accessMode: 'subscription' } as ProviderRecord;
+  expect(planCommands(azure, false)).toMatchObject({
+    connect: 'opencode auth login azure',
+    disconnect: 'opencode auth logout azure',
+  });
+  expect(planCommands(azure, true)).toMatchObject({
+    connect: 'opencode.cmd auth login azure',
+    disconnect: 'opencode.cmd auth logout azure',
+  });
 });

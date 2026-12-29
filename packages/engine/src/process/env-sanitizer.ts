@@ -15,7 +15,7 @@ import { buildSafeChildEnv, isSecretEnvName } from '../acp/transport/process-tre
  *   manual per-profile `cli-home` directory without ever reading, copying, or scraping system OAuth
  *   tokens or credential files.
  * - Resolves Windows `.cmd`/`.bat`/`.exe` shims deterministically across `PATH`, `~/.local/bin`,
- *   `%APPDATA%\npm`, and `~/.opencode/bin`.
+ *   `%APPDATA%\npm`, `~/.opencode/bin` and `~/.stepcode/bin`.
  * @consumers `AcpAdapter` (`sanitizeChildEnv`), `acp/probe.ts` (`resolveWindowsCliShim`)
  */
 
@@ -164,6 +164,11 @@ export function resolveWindowsCliShim(
   if (options.harnessId === 'opencode' && candidate === 'opencode.exe') {
     const ocBin = joinPath(home, '.opencode', 'bin', 'opencode.exe');
     if (existsFn(ocBin)) return checkHit(ocBin);
+  }
+
+  if (options.harnessId === 'step-code' && platform === 'win32') {
+    const installed = joinPath(home, '.stepcode', 'bin', candidate);
+    if (existsFn(installed)) return checkHit(installed);
   }
 
   // Its installer's folders. The PATH it sets only reaches programs started later, and Usagii already runs.

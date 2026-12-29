@@ -24,7 +24,7 @@ export interface CheckpointRecord {
   readonly indexTreeOid: string | null;
 }
 
-/** `pre_rewind_undo`: the files as they were right before a rewind changed them (v47). */
+/** `pre_rewind_undo`: the files as they were right before a rewind changed them (v48). */
 export type CheckpointPurpose = 'pre_turn' | 'pre_rewind_undo';
 
 export type CheckpointBlobSource = 'untracked' | 'touched';
@@ -64,7 +64,7 @@ export interface InsertCheckpointInput {
   /** Default 1. */
   readonly snapshotFormat?: 1 | 2;
   readonly indexTreeOid?: string | null;
-  /** What existed at capture and was not stored (v47). */
+  /** What existed at capture and was not stored (v48). */
   readonly skippedPaths?: readonly SkippedPath[];
 }
 
@@ -114,7 +114,7 @@ export interface CheckpointStore extends RewindStore {
    * was recorded or the checkpoint does not exist.
    */
   getCheckpointIgnoredPaths(input: { readonly checkpointId: string }): string[] | null;
-  /** What existed at capture and was not stored (v47), `[]` when nothing was skipped. */
+  /** What existed at capture and was not stored (v48), `[]` when nothing was skipped. */
   getCheckpointSkippedPaths(input: { readonly checkpointId: string }): SkippedPath[];
   /** One checkpoint of either purpose. */
   getCheckpointById(input: { readonly checkpointId: string }): CheckpointRecord | null;

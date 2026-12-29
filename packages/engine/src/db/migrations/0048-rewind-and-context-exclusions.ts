@@ -23,7 +23,7 @@ const CHECKPOINT_COLUMNS: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * Migration v47: isolated snapshots, reversible rewinds and per-item context exclusions.
+ * Migration v48: isolated snapshots, reversible rewinds and per-item context exclusions.
  *
  * - `turn_checkpoints.purpose`: `pre_turn`, or `pre_rewind_undo` for the snapshot a rewind takes of
  *   the files it is about to change. Only `pre_turn` rows are unique per `(thread_id, turn_id)`.
@@ -44,8 +44,8 @@ const CHECKPOINT_COLUMNS: readonly (readonly [string, string])[] = [
  * refused, before any DDL, while a format 2 checkpoint, a hidden turn or a live exclusion remains:
  * the older schema can represent none of them.
  */
-export const m0047RewindAndContextExclusions: Migration = {
-  version: 47,
+export const m0048RewindAndContextExclusions: Migration = {
+  version: 48,
   name: 'rewind-and-context-exclusions',
   up(db) {
     for (const [column, definition] of CHECKPOINT_COLUMNS) {
@@ -98,7 +98,7 @@ export const m0047RewindAndContextExclusions: Migration = {
   down(db) {
     if (count(db, 'SELECT COUNT(*) AS n FROM turn_checkpoints WHERE snapshot_format = 2') > 0) {
       throw new Error(
-        'migration 47 rollback refused: isolated snapshots remain that the older version cannot restore',
+        'migration 48 rollback refused: isolated snapshots remain that the older version cannot restore',
       );
     }
     if (
@@ -109,12 +109,12 @@ export const m0047RewindAndContextExclusions: Migration = {
       ) > 0
     ) {
       throw new Error(
-        'migration 47 rollback refused: rewound conversation turns would become visible again; undo those rewinds first',
+        'migration 48 rollback refused: rewound conversation turns would become visible again; undo those rewinds first',
       );
     }
     if (count(db, 'SELECT COUNT(*) AS n FROM context_exclusions WHERE restored_at IS NULL') > 0) {
       throw new Error(
-        'migration 47 rollback refused: pruned context items would be sent again; restore them first',
+        'migration 48 rollback refused: pruned context items would be sent again; restore them first',
       );
     }
     db.run('DROP TABLE context_exclusions');

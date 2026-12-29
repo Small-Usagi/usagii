@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
-import { JOUZU_MANIFEST } from './jouzu-manifest';
 import {
   harnessCliArgsSchema,
   harnessModelSchema,
   harnessSessionConfigSchema,
   MAX_HARNESS_MODELS,
 } from './model-controls';
+import { VENDOR_MANIFESTS } from './vendor-manifests';
 
 const HARNESS_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
 const CUSTOM_HARNESS_ID_RE = /^custom:[a-z0-9][a-z0-9._-]{0,47}$/;
@@ -318,53 +318,6 @@ export type ApprovalDecision = z.infer<typeof approvalDecisionSchema>;
 export const usageProvenanceSchema = z.enum(['reported', 'estimated', 'unavailable']);
 export type UsageProvenance = z.infer<typeof usageProvenanceSchema>;
 
-export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
-  'gemini-cli',
-  'opencode',
-  'claude-code',
-  'codex',
-  'cursor-agent',
-  'goose',
-  'hermes',
-  'pi',
-  // Google Antigravity (`agy acp`): first-class OfficialBinaryRoute; the probe certifies it from
-  // the installed binary's version. Its login stays with the vendor CLI (no OAuth file reads).
-  'antigravity',
-  'copilot-cli',
-  'codebuddy-code',
-  'cline',
-  'oh-my-pi',
-  'grok-build',
-  'kimi-code',
-  'qwen-code',
-  'factory-droid',
-  'mistral-vibe',
-  'kilo',
-  'kiro-cli',
-  'amp',
-  'qoder',
-  'devin',
-  'auggie',
-  'deepseek-harness',
-  'mimo-code',
-  'perch',
-  'command-code',
-  'junie',
-  'fx',
-  'muse-code',
-  'autohand',
-  'crow-cli',
-  'glm-acp-agent',
-  'minimax-code',
-  'gitlab-duo',
-  'bob',
-  'deepagents',
-  'poolside',
-  'vtcode',
-  'stakpak',
-  'jouzu',
-]);
-
 const GLM_RECIPE: EndpointRecipe = {
   env: { Z_AI_API_KEY: '{apiKey}', ACP_GLM_BASE_URL: '{apiUrl}', ACP_GLM_MODEL: '{model}' },
 };
@@ -457,7 +410,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       wsl: ['opencode'],
     },
     acpArgs: ['acp'],
-    envAllowlist: [],
+    envAllowlist: ['DATABRICKS_HOST', 'AWS_REGION'],
     authOwner: 'officialBinary',
     capabilities: {
       observableTurnEnd: true,
@@ -2292,5 +2245,5 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       },
     },
   }),
-  harnessManifestSchema.parse(JOUZU_MANIFEST),
+  ...VENDOR_MANIFESTS.map((manifest) => harnessManifestSchema.parse(manifest)),
 ];

@@ -67,7 +67,7 @@ function managerOver(
 const THREAD = '11111111-1111-4111-8111-111111111111';
 const T1 = '22222222-2222-4222-8222-222222222221';
 const T2 = '22222222-2222-4222-8222-222222222222';
-/** Per-turn ref of versions before v47. */
+/** Per-turn ref of versions before v48. */
 const perTurnRef = (threadId: string, turnId: string): string =>
   `refs/usagii-checkpoints/${threadId}/${turnId}`;
 const CHAIN = checkpointChainRef(THREAD) as string;

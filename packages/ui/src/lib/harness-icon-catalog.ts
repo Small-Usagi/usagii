@@ -130,6 +130,17 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g jouzu',
     connect: 'jouzu',
   },
+  crush: {
+    install: 'npm install -g @charmland/crush',
+    connect: 'crush',
+  },
+  'step-code': {
+    install: inPowerShell(
+      `irm 'https://static-openapi.stepfun.com/stepcode/install.ps1' | iex; ${NEW_PATH}; step login`,
+    ),
+    connect: inPowerShell(`${NEW_PATH}; step login`),
+    disconnect: inPowerShell(`${NEW_PATH}; step logout`),
+  },
   'cursor-agent': {
     connect: 'cursor-agent login',
   },
@@ -264,6 +275,7 @@ const WSL_INSTALLS: Readonly<Record<string, string>> = {
   hermes: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash',
   'mistral-vibe': 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
   'kiro-cli': 'curl -fsSL https://cli.kiro.dev/install | bash',
+  'step-code': 'curl -fsSL https://static-openapi.stepfun.com/stepcode/install.sh | bash',
   junie: 'curl -fsSL https://junie.jetbrains.com/install.sh | bash',
   'mimo-code': 'curl -fsSL https://mimo.xiaomi.com/install | bash',
   fx: 'curl -fsSL https://fx.sh/setup.sh | bash',
@@ -278,6 +290,7 @@ export function getWslHarnessCommands(harnessId: string): HarnessCliCommands {
   if (key === 'kiro-cli') {
     return { install, connect: 'kiro-cli login', disconnect: 'kiro-cli logout' };
   }
+  if (key === 'step-code') return { install, connect: 'step login', disconnect: 'step logout' };
   return { ...commands, install };
 }
 
@@ -302,6 +315,10 @@ const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'mistral-vibe': { connect: 'vibe-acp.cmd --setup' },
 };
 
+/** The same command on Usagii's own copy, with the extension so Git Bash finds the command file too. */
+export const ownCopyCommand = (command?: string): string | undefined =>
+  command?.replace(/^\S+/, '$&.cmd');
+
 /** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */
 export function getHarnessCliCommands(harnessId: string, ownCopy = false): HarnessCliCommands {
   const key = canonicalHarnessIconId(harnessId);
@@ -310,7 +327,10 @@ export function getHarnessCliCommands(harnessId: string, ownCopy = false): Harne
     : {};
   if (!ownCopy) return commands;
   const adapter = Object.hasOwn(ADAPTER_COMMANDS, key) ? ADAPTER_COMMANDS[key] : undefined;
-  // With the extension, so Git Bash finds the command file too.
-  const own = (command?: string) => command?.replace(/^\S+/, '$&.cmd');
-  return adapter ?? { connect: own(commands.connect), disconnect: own(commands.disconnect) };
+  return (
+    adapter ?? {
+      connect: ownCopyCommand(commands.connect),
+      disconnect: ownCopyCommand(commands.disconnect),
+    }
+  );
 }

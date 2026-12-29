@@ -18,7 +18,7 @@ import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
 import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
-import { SETUP_GUIDES } from './HarnessSetupGuide';
+import { REPORTS_SIGN_IN, SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
 import { createCards } from './shared/cards';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
@@ -33,8 +33,6 @@ export function countText(
 }
 
 export const ON_WINDOWS = '';
-/** Harnesses whose own check tells whether they are signed in. */
-const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
 
 export function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
   return [
@@ -95,7 +93,10 @@ export function BrowseHarnesses(props: {
         if (!props.installs.loaded()) return '';
         if (WSL_GUIDES.has(id)) return t('harnessesPage.guide.row');
         if (id in SETUP_GUIDES) {
-          return t('harnessesPage.setup.row', { size: `${SETUP_GUIDES[id]} MB` });
+          const size = SETUP_GUIDES[id];
+          return size
+            ? t('harnessesPage.setup.row', { size: `${size} MB` })
+            : t('harnessesPage.setup.rowPlain');
         }
         if (row()?.wslOnly) return t('harnessesPage.install.needsWsl');
         return t(

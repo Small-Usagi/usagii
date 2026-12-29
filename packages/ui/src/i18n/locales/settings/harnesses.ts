@@ -20,6 +20,11 @@ export const harnessesPageText = {
     'harnessesPage.browse': 'Browse',
     'harnessesPage.setUp': 'Set up',
     'harnessesPage.setup.row': 'Has its own installer. About {size}.',
+    'harnessesPage.setup.rowPlain': 'Has its own installer.',
+    'harnessesPage.setup.install.beta':
+      "Runs the vendor's installer in a terminal, then opens the sign-in. Its Windows version is a beta.",
+    'harnessesPage.setup.signIn.orKey':
+      'Opens a terminal, then your browser. You can also use a key from Model providers instead.',
     'harnessesPage.setup.title': 'Set up {name}',
     'harnessesPage.setup.description': 'It has its own installer and keeps itself up to date.',
     'harnessesPage.setup.install.info':
@@ -160,6 +165,11 @@ export const harnessesPageText = {
     'harnessesPage.browse': '参照',
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '専用のインストーラーがあります。約 {size}。',
+    'harnessesPage.setup.rowPlain': '専用のインストーラーがあります。',
+    'harnessesPage.setup.install.beta':
+      'ターミナルで公式インストーラーを実行したあと、サインインを開きます。Windows 版はベータ版です。',
+    'harnessesPage.setup.signIn.orKey':
+      'ターミナルを開き、続けてブラウザーを開きます。代わりに「モデルプロバイダー」のキーも使えます。',
     'harnessesPage.setup.title': '{name} を設定',
     'harnessesPage.setup.description': '専用のインストーラーを使い、更新も自動で行われます。',
     'harnessesPage.setup.install.info':
@@ -305,6 +315,11 @@ export const harnessesPageText = {
     'harnessesPage.browse': '浏览',
     'harnessesPage.setUp': '设置',
     'harnessesPage.setup.row': '有自己的安装程序。约 {size}。',
+    'harnessesPage.setup.rowPlain': '有自己的安装程序。',
+    'harnessesPage.setup.install.beta':
+      '在终端中运行官方安装程序，然后打开登录。其 Windows 版本为测试版。',
+    'harnessesPage.setup.signIn.orKey':
+      '先打开终端，再打开浏览器。也可以改用“模型提供商”中的密钥。',
     'harnessesPage.setup.title': '设置 {name}',
     'harnessesPage.setup.description': '它有自己的安装程序，并会自动更新。',
     'harnessesPage.setup.install.info':
@@ -438,6 +453,11 @@ export const harnessesPageText = {
     'harnessesPage.browse': '瀏覽',
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '有自己的安裝程式。約 {size}。',
+    'harnessesPage.setup.rowPlain': '有自己的安裝程式。',
+    'harnessesPage.setup.install.beta':
+      '在終端機中執行官方安裝程式，然後開啟登入。其 Windows 版本為測試版。',
+    'harnessesPage.setup.signIn.orKey':
+      '先開啟終端機，再開啟瀏覽器。也可以改用「模型供應商」中的金鑰。',
     'harnessesPage.setup.title': '設定 {name}',
     'harnessesPage.setup.description': '它有自己的安裝程式，並會自動更新。',
     'harnessesPage.setup.install.info':
