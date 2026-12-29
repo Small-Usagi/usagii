@@ -1,4 +1,4 @@
-import { COMPACTION_SUMMARY_MAX_CHARS } from '@usagii/shared';
+import { COMPACTION_SUMMARY_MAX_CHARS, type ContextPin } from '@usagii/shared';
 import type { HandoffReplayItem, HandoffSourceRow } from '../acp/handoff';
 
 const PRUNABLE_TOOL_PREFIX_RE =
@@ -72,6 +72,31 @@ export function buildPrunedToolStub(item: HandoffReplayItem): string {
 export const PINNED_VERBATIM_HEADING = '### Pinned Plan & Decisions (Verbatim)';
 const PINNED_VERBATIM_ITEM_RE = /^- \[[^\n\]]+ event_id=[^\n\]]+\] /;
 const SUBSEQUENT_HEADING_RE = /^#{1,3} /m;
+
+/** Formats preserved pinned items into the trailing verbatim block appended to compaction checkpoints. */
+export function formatPinnedVerbatimSection(items: readonly HandoffReplayItem[]): string {
+  if (items.length === 0) return '';
+  return `${PINNED_VERBATIM_HEADING}\n${items
+    .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
+    .join('\n')}`;
+}
+
+/** Formats non-pinned Stage 1 items for Stage 2 LLM summarization so pinned items stay verbatim. */
+export function formatUnpinnedTranscript(
+  items: readonly HandoffReplayItem[],
+  pins: readonly ContextPin[],
+): string {
+  return items
+    .filter(
+      (item) =>
+        item.isPinned !== true &&
+        item.kind !== 'plan' &&
+        item.kind !== 'checklist' &&
+        !pins.some((p) => p.target === item.itemId),
+    )
+    .map((item) => `[${item.kind}/${item.role}] ${item.text}`)
+    .join('\n');
+}
 
 /**
  * Removes only a trailing generated `### Pinned Plan & Decisions (Verbatim)` section appended by

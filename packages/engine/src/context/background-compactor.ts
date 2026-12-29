@@ -29,8 +29,9 @@ import type { AstWorkingSetLedger } from './ast-ledger';
 import {
   buildPrunedToolStub,
   extractTurnId,
+  formatPinnedVerbatimSection,
+  formatUnpinnedTranscript,
   groupTurnIds,
-  PINNED_VERBATIM_HEADING,
   splitTranscript,
   stripTrailingPinnedSection,
   turnsBeganAt,
@@ -547,12 +548,21 @@ export class BackgroundCompactor {
         maxTokens: 1_500,
       });
 
-      const pinnedVerbatimSection =
-        stage1.preservedPinnedItems.length > 0
-          ? `${PINNED_VERBATIM_HEADING}\n${stage1.preservedPinnedItems
-              .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
-              .join('\n')}`
-          : '';
+      // Re-scan every compacted turn (not just `targetRows`) so still-pinned decisions from earlier
+      // checkpoints carry forward verbatim while newly unpinned ones drop out.
+      const priorIds = new Set(turnIds.slice(0, Math.max(0, checkpointIdx + 1)));
+      const pinned =
+        priorIds.size > 0
+          ? pruneHistoryDeterministic({
+              rows: rows.filter(
+                (r) => r.turnId && (priorIds.has(r.turnId) || targetTurnIds.has(r.turnId)),
+              ),
+              pins,
+              tokenCounter: this.options.tokenCounter,
+              keepRecentTurns: 0,
+            }).preservedPinnedItems
+          : stage1.preservedPinnedItems;
+      const pinnedVerbatimSection = formatPinnedVerbatimSection(pinned);
 
       let summaryMd: string | null = null;
       let modelUsed: string | null = null;
@@ -576,16 +586,7 @@ export class BackgroundCompactor {
       if (writer) {
         try {
           // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
-          const unpinnedStage1Lines = stage1.items
-            .filter(
-              (item) =>
-                item.isPinned !== true &&
-                item.kind !== 'plan' &&
-                item.kind !== 'checklist' &&
-                !pins.some((p) => p.target === item.itemId),
-            )
-            .map((item) => `[${item.kind}/${item.role}] ${item.text}`)
-            .join('\n');
+          const unpinnedStage1Lines = formatUnpinnedTranscript(stage1.items, pins);
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
             const onPartial = this.liveSummaryNotifier(threadId, manual);

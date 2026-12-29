@@ -328,4 +328,44 @@ describe('context items', () => {
       Math.max(0, afterParent.totalTokens - afterParent.prunedTokens),
     );
   });
+
+  test('later compactions carry forward earlier still-pinned items and drop unpinned ones', async () => {
+    const { live, threadId, find } = await chat();
+    const reply = await find({ kind: 'reply' });
+    await live.worker.contextOp('saveContextPin', {
+      id: 'pin-early',
+      threadId,
+      kind: 'message',
+      target: `turn:${reply.turnId}:assistant`,
+      tokenCount: 4,
+      createdAt: 1,
+    });
+    const latestSummary = () =>
+      live.db
+        .query<{ summary_md: string }, []>(
+          'SELECT summary_md FROM compaction_checkpoints ORDER BY rowid DESC LIMIT 1',
+        )
+        .get()?.summary_md ?? '';
+    const trailingHeading = '### Pinned Plan & Decisions (Verbatim)';
+    for (const n of [3, 4, 5]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const first = latestSummary();
+    expect(first.slice(first.lastIndexOf(trailingHeading))).toContain('reply to build it');
+
+    for (const n of [6, 7, 8, 9]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const second = latestSummary();
+    const secondTail = second.slice(second.lastIndexOf(trailingHeading));
+    expect(secondTail).toContain('reply to build it');
+    expect(secondTail.match(/reply to build it/g)?.length).toBe(1);
+
+    expect(second.endsWith(secondTail)).toBe(true);
+
+    live.db.query('DELETE FROM context_pins WHERE id = ?1').run('pin-early');
+    for (const n of [10, 11, 12, 13]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const third = latestSummary();
+    expect(third.endsWith(secondTail)).toBe(false);
+    expect(third.slice(third.lastIndexOf(trailingHeading))).toContain('### AST Working Set');
+  });
 });
