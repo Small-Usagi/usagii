@@ -57,8 +57,6 @@ export class AgentSessions {
 
   remember(slot: AgentSessionSlot, sessionId: string): void {
     rememberLast(this.bySlot, slotKey(slot), sessionId);
-    const previous = this.current.get(slot.threadId);
-    if (previous !== undefined && previous !== sessionId) this.outOfDate.delete(previous);
     rememberLast(this.current, slot.threadId, sessionId);
   }
 

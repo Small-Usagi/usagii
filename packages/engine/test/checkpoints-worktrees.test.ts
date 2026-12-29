@@ -175,7 +175,9 @@ describe('isMutatingCommand', () => {
       'echo hi > a.txt',
       'git checkout -- .',
       'find . -delete',
+      'find . -fls out.txt',
       'ls && rm -rf x',
+      'ls\nrm -rf x',
       'cat a | tee b',
       'node script.js',
     ]) {

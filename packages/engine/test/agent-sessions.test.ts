@@ -40,6 +40,9 @@ describe('AgentSessions', () => {
     expect(all.isResumable('t1', agent('gemini-cli'), 'old')).toBe(false);
     expect(all.isOutOfDate('t10')).toBe(false);
     expect(all.isResumable('t10', agent(), 'other')).toBe(true);
+    all.remember(slot('t1', 'claude-code'), 'fresh-other');
+    expect(all.isResumable('t1', agent('opencode'), 'now')).toBe(false);
+    expect(all.isResumable('t1', agent('gemini-cli'), 'old')).toBe(false);
   });
 
   test('a restart forgets the sessions and asks for a replay until one was sent', () => {

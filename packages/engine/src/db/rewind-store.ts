@@ -190,8 +190,10 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
       return db.transaction(() => {
         const at = now();
         const row = byId.get(id);
-        if (!row || row.undone_at !== null) return false;
-        db.query('UPDATE thread_rewinds SET undone_at = ?1 WHERE id = ?2').run(at, id);
+        if (!row || row.undone_at !== null || row.expired_at !== null) return false;
+        db.query(
+          'UPDATE thread_rewinds SET undone_at = ?1 WHERE id = ?2 AND undone_at IS NULL AND expired_at IS NULL',
+        ).run(at, id);
         db.query(
           `UPDATE turn_checkpoints SET rewound_at = NULL, rewound_by_turn_id = NULL
 WHERE checkpoint_id IN (SELECT value FROM json_each(?1))`,

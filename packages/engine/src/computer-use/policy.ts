@@ -34,7 +34,8 @@ export function computerAppPolicy(settings: ComputerSettings, { app, path }: Pro
   });
   if (has('deny')) return answer('deny');
   const allows = rules.filter((rule) => rule.policy === 'allow');
-  if (allows.some((rule) => rule.path === path)) return answer('allow');
+  const pathLower = path.toLowerCase();
+  if (allows.some((rule) => rule.path?.toLowerCase() === pathLower)) return answer('allow');
   if (allows.some((rule) => rule.path === undefined)) return answer('allow', { unpinned: true });
   if (has('ask')) return answer('ask');
   return answer(settings.rest, { lookAlike: allows.length > 0 });

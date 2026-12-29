@@ -41,3 +41,46 @@ export const OWN_COLUMNS = [
   'thread_rewinds.undo_checkpoint_id',
   'thread_rewinds.checkpoint_ids_json',
 ];
+
+function compositeRowKey(row: Record<string, unknown>, keys: readonly string[]): string {
+  return JSON.stringify(keys.map((key) => row[key] ?? null));
+}
+
+export function indexRowsByKey<T extends Record<string, unknown>>(
+  rows: readonly T[],
+  keys: readonly string[],
+): { readonly get: (row: T) => T | undefined } {
+  const byKey = new Map(rows.map((row) => [compositeRowKey(row, keys), row]));
+  return { get: (row) => byKey.get(compositeRowKey(row, keys)) };
+}
+
+export function restoreLocalColumns<T extends Record<string, unknown>>(
+  row: T,
+  mine: T | null | undefined,
+  columns: readonly string[],
+  hide: (source: T) => T,
+): void {
+  if (!mine) return;
+  const known = hide(mine);
+  for (const column of columns) {
+    if (known[column] === row[column])
+      (row as Record<string, unknown>)[column] = mine[column] ?? null;
+  }
+}
+
+export function hideRowColumns<T extends Record<string, unknown>>(
+  row: T,
+  text: readonly string[],
+  json: readonly string[],
+  hideText: (value: string) => string,
+  hideJsonValue: (value: string) => string,
+): T {
+  const next = { ...row } as Record<string, unknown>;
+  for (const column of text) {
+    if (typeof next[column] === 'string') next[column] = hideText(next[column] as string);
+  }
+  for (const column of json) {
+    if (typeof next[column] === 'string') next[column] = hideJsonValue(next[column] as string);
+  }
+  return next as T;
+}

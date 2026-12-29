@@ -28,6 +28,7 @@ const TICK_MS: u32 = 1_000;
 const HOOKS_AGAIN_TICKS: u32 = 10;
 
 static USER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static USER_ACTIVITY_COUNT: AtomicU64 = AtomicU64::new(0);
 static MOVED: AtomicI32 = AtomicI32::new(0);
 static MOVED_AT: AtomicU64 = AtomicU64::new(0);
 static LAST_X: AtomicI32 = AtomicI32::new(i32::MIN);
@@ -37,6 +38,8 @@ static STOP_KEYS: AtomicU32 = AtomicU32::new(0);
 /// Thread of the hooks; 0 while nobody is in control.
 static WATCHER: AtomicU32 = AtomicU32::new(0);
 static WATCHER_LOCK: Mutex<()> = Mutex::new(());
+/// Leaf lock serializing watcher claim against caller timeout cancellation (never held in hooks).
+static CLAIM_LOCK: Mutex<()> = Mutex::new(());
 
 /// On every input we send, so the hooks can tell it from the user's.
 pub fn mark() -> usize {
@@ -51,8 +54,18 @@ pub fn mark() -> usize {
     })
 }
 
+fn note_user_active() {
+    USER_ACTIVITY_COUNT.fetch_add(1, SeqCst);
+    USER_ACTIVE.store(true, SeqCst);
+}
+
 pub fn user_active() -> bool {
     USER_ACTIVE.load(SeqCst)
+}
+
+/// Monotonic count of user-input events noticed by the hooks (never reset by `forget_user`).
+pub fn user_activity_count() -> u64 {
+    USER_ACTIVITY_COUNT.load(SeqCst)
 }
 
 /// What the user did before the agent got control doesn't pause it.
@@ -75,7 +88,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
     if code >= 0 {
         let event = &*(lparam as *const KBDLLHOOKSTRUCT);
         if event.dwExtraInfo != mark() {
-            USER_ACTIVE.store(true, SeqCst);
+            note_user_active();
             // The shortcut does this too. This is for when Usagii's window hangs, which gets the shortcut's message.
             let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
             if let Some(keys) = stop_keys().filter(|keys| down && event.vkCode == u32::from(keys.key)) {
@@ -95,7 +108,7 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         let last = (LAST_X.swap(event.pt.x, SeqCst), LAST_Y.swap(event.pt.y, SeqCst));
         if event.dwExtraInfo != mark() {
             if wparam as u32 != WM_MOUSEMOVE {
-                USER_ACTIVE.store(true, SeqCst);
+                note_user_active();
             } else if last.0 != i32::MIN {
                 let step = (event.pt.x - last.0).abs() + (event.pt.y - last.1).abs();
                 let now = super::now();
@@ -103,7 +116,7 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
                     MOVED.store(0, SeqCst);
                 }
                 if MOVED.fetch_add(step, SeqCst).saturating_add(step) > MOVED_PIXELS {
-                    USER_ACTIVE.store(true, SeqCst);
+                    note_user_active();
                 }
             }
         }
@@ -141,6 +154,8 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
         return Ok(());
     }
     let (ready, started) = std::sync::mpsc::channel();
+    let cancelled = std::sync::Arc::new(AtomicBool::new(false));
+    let thread_cancelled = std::sync::Arc::clone(&cancelled);
     std::thread::spawn(move || unsafe {
         let mut hooks = Hooks::set();
         let mut message: MSG = std::mem::zeroed();
@@ -148,11 +163,26 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
         PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let works = hooks.work();
         let tid = GetCurrentThreadId();
-        if works {
-            WATCHER.store(tid, SeqCst);
-        }
-        if ready.send(works).is_err() || !works {
-            let _ = WATCHER.compare_exchange(tid, 0, SeqCst, SeqCst);
+        let claimed = {
+            let _claim = CLAIM_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if works
+                && !thread_cancelled.load(SeqCst)
+                && WATCHER.compare_exchange(0, tid, SeqCst, SeqCst).is_ok()
+            {
+                if ready.send(true).is_ok() {
+                    true
+                } else {
+                    let _ = WATCHER.compare_exchange(tid, 0, SeqCst, SeqCst);
+                    false
+                }
+            } else {
+                if !thread_cancelled.load(SeqCst) {
+                    let _ = ready.send(false);
+                }
+                false
+            }
+        };
+        if !claimed {
             return;
         }
         SetTimer(std::ptr::null_mut(), 0, TICK_MS, None);
@@ -174,7 +204,14 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
     if started.recv_timeout(Duration::from_secs(3)) == Ok(true) {
         Ok(())
     } else {
-        Err("cannot_pause".to_string())
+        let _claim = CLAIM_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if started.try_recv() == Ok(true) {
+            Ok(())
+        } else {
+            cancelled.store(true, SeqCst);
+            drop(started);
+            Err("cannot_pause".to_string())
+        }
     }
 }
 

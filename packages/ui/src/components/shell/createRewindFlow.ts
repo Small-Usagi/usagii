@@ -85,7 +85,7 @@ export function createRewindFlow(deps: {
     confirmRewind,
     checkpointTurnIds: (): ReadonlySet<string> | undefined => {
       const list = checkpoints();
-      return list ? new Set(list.turnIds) : undefined;
+      return list?.threadId === chatSession.activeThreadId() ? new Set(list.turnIds) : undefined;
     },
     rewindUndo: () => {
       const list = checkpoints();

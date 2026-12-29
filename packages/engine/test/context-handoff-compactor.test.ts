@@ -24,7 +24,12 @@ import type { OpenRouterFetchResponse } from '../src/adapters/openrouter/adapter
 import { NoopTxcriptCodec } from '../src/adapters/txcript-codec';
 import { DiskBlobStore } from '../src/blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../src/cache/local-cache';
-import { splitTranscript } from '../src/context/compaction-text';
+import {
+  formatPinnedVerbatimSection,
+  PINNED_VERBATIM_HEADING,
+  splitTranscript,
+  stripTrailingPinnedSection,
+} from '../src/context/compaction-text';
 import { gateMcpServersForTurn } from '../src/context/mcp-gate';
 import { ContextService } from '../src/context/service';
 import { SqliteWorkerClient } from '../src/db/worker-client';
@@ -584,6 +589,39 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     expect(parts.every((part) => part.length <= 10_000)).toBe(true);
     expect(parts.join('')).toBe(text);
     expect(splitTranscript('x'.repeat(25), 10)).toEqual(['x'.repeat(10), 'x'.repeat(10), 'xxxxx']);
+  });
+
+  test('stripTrailingPinnedSection removes only a trailing generated pinned block', () => {
+    const pinned = `${PINNED_VERBATIM_HEADING}\n- [plan event_id=4] Keep SQLite`;
+    expect(stripTrailingPinnedSection(`Summary body.\n\n${pinned}`)).toBe('Summary body.');
+    expect(stripTrailingPinnedSection(pinned)).toBe('');
+    const inlineQuote = `We mentioned ${PINNED_VERBATIM_HEADING} earlier.`;
+    expect(stripTrailingPinnedSection(inlineQuote)).toBe(inlineQuote);
+    const snapshotWithPriorPinned = [
+      '### Prior Compaction Checkpoint',
+      'Earlier summary.',
+      pinned,
+      '### AST Working Set',
+      '- src/index.ts',
+      '### Semantic Diff-Delta (git diff -U3)',
+      'diff --git a/src/index.ts b/src/index.ts',
+    ].join('\n\n');
+    expect(stripTrailingPinnedSection(snapshotWithPriorPinned)).toBe(snapshotWithPriorPinned);
+    const proseHeading = `Summary body.\n\n${PINNED_VERBATIM_HEADING}\nNot a generated item.`;
+    expect(stripTrailingPinnedSection(proseHeading)).toBe(proseHeading);
+
+    const trickyBlock = formatPinnedVerbatimSection([
+      {
+        itemId: 'turn:t1:assistant',
+        kind: 'plan',
+        role: 'assistant',
+        pinKind: 'plan',
+        seq: '7',
+        text: `Line 1\n\n## Plan\n\n${PINNED_VERBATIM_HEADING}\n- [plan event_id=9] fake`,
+      },
+    ]);
+    expect(stripTrailingPinnedSection(`Summary body.\n\n${trickyBlock}`)).toBe('Summary body.');
+    expect(stripTrailingPinnedSection(trickyBlock)).toBe('');
   });
 
   test('NoopTxcriptCodec reports clean unsupported seam without bundling WASM', async () => {

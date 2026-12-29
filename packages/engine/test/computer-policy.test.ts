@@ -20,6 +20,10 @@ test('Never is for the name, Always allow for the one program', () => {
   expect(policy([])).toMatchObject({ policy: 'ask', lookAlike: false });
   expect(policy([rule('deny', 'c:\\other\\notepad.exe')]).policy).toBe('deny');
   expect(policy([rule('allow', HERE.path)])).toMatchObject({ policy: 'allow', unpinned: false });
+  expect(policy([rule('allow', 'C:\\Windows\\Notepad.exe')])).toMatchObject({
+    policy: 'allow',
+    unpinned: false,
+  });
   expect(policy([rule('allow')])).toMatchObject({ policy: 'allow', unpinned: true });
   const elsewhere = [rule('allow', 'c:\\other\\notepad.exe')];
   expect(policy(elsewhere)).toMatchObject({ policy: 'ask', lookAlike: true });

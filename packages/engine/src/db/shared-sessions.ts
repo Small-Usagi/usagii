@@ -6,7 +6,15 @@ import { DiskBlobStore } from '../blobs/disk-store';
 import { hideSecrets, hideSecretsIn } from '../preview/hide-secrets';
 import { pretokenize } from '../search/tokenize';
 import { keyOf, type ProjectRow } from './shared-projects';
-import { OWN_COLUMNS, type Schema, SESSION_TABLES, TURNS } from './shared-session-tables';
+import {
+  hideRowColumns,
+  indexRowsByKey,
+  OWN_COLUMNS,
+  restoreLocalColumns,
+  type Schema,
+  SESSION_TABLES,
+  TURNS,
+} from './shared-session-tables';
 
 type Row = Record<string, SQLQueryBindings>;
 
@@ -297,21 +305,14 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
       const keys = all<{ name: string; pk: number }>(`PRAGMA ${from}.table_info(${table})`)
         .filter((column) => column.pk > 0)
         .map((column) => column.name);
-      const hidden = (row: Row, publishBlobs = true): Row => {
-        const next = { ...row };
-        for (const column of text) {
-          if (typeof next[column] === 'string') next[column] = hideSecrets(next[column] as string);
-        }
-        for (const column of json) {
-          if (typeof next[column] === 'string') {
-            next[column] = hideJson(next[column] as string, publishBlobs);
-          }
-        }
-        return next;
-      };
-      if (table === 'context_pins' || table === 'context_exclusions') {
-        run(`DELETE FROM ${to}.${table} WHERE thread_id = ?1`, id);
-      }
+      const hidden = (row: Row, publishBlobs = true): Row =>
+        hideRowColumns(row, text, json, hideSecrets, (v) => hideJson(v, publishBlobs));
+      const replaceTable = table === 'context_pins' || table === 'context_exclusions';
+      const deletedMain =
+        replaceTable && from === 'shared' && text.length + json.length > 0
+          ? indexRowsByKey(all(`SELECT * FROM main.${table} WHERE thread_id = ?1`, id), keys)
+          : null;
+      if (replaceTable) run(`DELETE FROM ${to}.${table} WHERE thread_id = ?1`, id);
       for (const source of all(`SELECT * FROM ${from}.${table} WHERE ${where(from)}`, id)) {
         const row = from === 'main' ? hidden(source, true) : source;
         if (table === 'compaction_checkpoints' && row.up_to_event_id !== null) {
@@ -338,17 +339,14 @@ export function createSharedSessions(db: Database, now: () => number, place: Sha
           }
         }
         if (from === 'shared' && text.length + json.length > 0) {
-          const mine = one(
-            `SELECT * FROM main.${table} WHERE ${keys.map((key, index) => `${key} = ?${index + 1}`).join(' AND ')}`,
-            ...keys.map((key) => row[key] ?? null),
-          );
-          // The same row, only without the secrets this profile wrote itself.
-          if (mine) {
-            const known = hidden(mine, false);
-            for (const column of [...text, ...json]) {
-              if (known[column] === row[column]) row[column] = mine[column] ?? null;
-            }
-          }
+          const whereKey = keys.map((k, i) => `${k} = ?${i + 1}`).join(' AND ');
+          const mine =
+            deletedMain?.get(row) ??
+            one(
+              `SELECT * FROM main.${table} WHERE ${whereKey}`,
+              ...keys.map((k) => row[k] ?? null),
+            );
+          restoreLocalColumns(row, mine, [...text, ...json], (m) => hidden(m, false));
         }
         const changes = Object.keys(row).filter(
           (column) => !keys.includes(column) && !OWN_COLUMNS.includes(`${table}.${column}`),

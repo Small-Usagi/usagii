@@ -902,18 +902,18 @@ export class CheckpointManager {
 
   /**
    * Puts the files back as they were right before the newest rewind of `threadId`, and makes its
-   * checkpoints (and, after a conversation rewind, its turns and pruned items) current again. Uses
-   * the same crash-safe steps as a rewind; a partial undo stays retryable.
-   */
+   * checkpoints (and, after a conversation rewind, its turns and pruned items) current again, using
+   * the same crash-safe steps as a rewind so a partial undo stays retryable. */
   async undoRewind(
     threadId: string,
   ): Promise<CheckpointRewindResult & { readonly rewind: RewindRecord | null }> {
+    const none = { ...refused('nothing_to_undo'), rewind: null };
     const rewind = await this.store.getUndoableRewind({ threadId });
-    const target = rewind?.undoCheckpointId
-      ? await this.store.getCheckpointById({ checkpointId: rewind.undoCheckpointId })
-      : null;
-    if (!rewind || !target) return { ...refused('nothing_to_undo'), rewind: null };
+    if (!rewind?.undoCheckpointId) return none;
+    const target = await this.store.getCheckpointById({ checkpointId: rewind.undoCheckpointId });
+    if (!target) return none;
     return this.worktreeLock.run(canonicalWorktreeKey(target.worktreeRoot), async () => {
+      if ((await this.store.getUndoableRewind({ threadId }))?.id !== rewind.id) return none;
       const result = await this.restoreFrom(target, [target], {
         targetTurnId: rewind.targetTurnId,
         current: null,
@@ -921,8 +921,8 @@ export class CheckpointManager {
       if (!result.rewound) return { ...result, rewind };
       await this.store.markRewindUndone({ id: rewind.id });
       await this.store.clearRewindProgress({ checkpointId: target.checkpointId });
-      for (const [key, record] of this.resolved) {
-        if (rewind.checkpointIds.includes(record.checkpointId)) this.resolved.delete(key);
+      for (const [k, r] of this.resolved) {
+        if (rewind.checkpointIds.includes(r.checkpointId)) this.resolved.delete(k);
       }
       await this.emit({
         kind: 'checkpoint_rewound',

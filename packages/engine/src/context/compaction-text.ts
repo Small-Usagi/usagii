@@ -1,4 +1,4 @@
-import { COMPACTION_SUMMARY_MAX_CHARS } from '@usagii/shared';
+import { COMPACTION_SUMMARY_MAX_CHARS, type ContextPin } from '@usagii/shared';
 import type { HandoffReplayItem, HandoffSourceRow } from '../acp/handoff';
 
 const PRUNABLE_TOOL_PREFIX_RE =
@@ -67,4 +67,71 @@ export function buildPrunedToolStub(item: HandoffReplayItem): string {
   const header = (arrowIdx >= 0 ? item.text.slice(0, arrowIdx) : item.text).trim().slice(0, 160);
   const tag = PRUNABLE_TOOL_PREFIX_RE.exec(header)?.[0]?.toLowerCase() ?? 'tool';
   return `[pruned ${tag} event_id=${item.seq}: ${header} — recall via recall_thread_history(eventId=${item.seq})]`;
+}
+
+export const PINNED_VERBATIM_HEADING = '### Pinned Plan & Decisions (Verbatim)';
+const PINNED_VERBATIM_ITEM_RE = /^- \[[^\n\]]+ event_id=[^\n\]]+\](?: |$)/;
+const SUBSEQUENT_HEADING_RE = /^#{1,3} /m;
+
+/** Formats preserved pinned items into the trailing verbatim block appended to compaction checkpoints. */
+export function formatPinnedVerbatimSection(items: readonly HandoffReplayItem[]): string {
+  if (items.length === 0) return '';
+  return `${PINNED_VERBATIM_HEADING}\n${items
+    .map((item) => {
+      const body = item.text.trimEnd().replace(/\r?\n/g, '\n  ');
+      return `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${body}`;
+    })
+    .join('\n')}`;
+}
+
+/** Formats non-pinned Stage 1 items for Stage 2 LLM summarization so pinned items stay verbatim. */
+export function formatUnpinnedTranscript(
+  items: readonly HandoffReplayItem[],
+  pins: readonly ContextPin[],
+): string {
+  return items
+    .filter(
+      (item) =>
+        item.isPinned !== true &&
+        item.kind !== 'plan' &&
+        item.kind !== 'checklist' &&
+        !pins.some((p) => p.target === item.itemId),
+    )
+    .map((item) => `[${item.kind}/${item.role}] ${item.text}`)
+    .join('\n');
+}
+
+function isIndentedPinnedBlock(body: string): boolean {
+  const lines = body.split('\n');
+  if (lines.length === 0 || !PINNED_VERBATIM_ITEM_RE.test(lines[0] ?? '')) return false;
+  return lines.every((line) => PINNED_VERBATIM_ITEM_RE.test(line) || line.startsWith('  '));
+}
+
+/**
+ * Removes only a trailing generated `### Pinned Plan & Decisions (Verbatim)` section appended by
+ * compaction, leaving inline quotations and earlier checkpoint sections (including AST / diff
+ * sections emitted after them by `snapshot-builder`) intact. Handles both indented continuation
+ * blocks and legacy unindented checkpoints.
+ */
+export function stripTrailingPinnedSection(summaryMd: string): string {
+  const trimmed = summaryMd.trimEnd();
+  const blockMarker = `\n\n${PINNED_VERBATIM_HEADING}\n`;
+  let start = -1;
+  let bodyStart = -1;
+  if (trimmed.startsWith(`${PINNED_VERBATIM_HEADING}\n`)) {
+    start = 0;
+    bodyStart = PINNED_VERBATIM_HEADING.length + 1;
+  }
+  const lastBlock = trimmed.lastIndexOf(blockMarker);
+  if (lastBlock >= 0) {
+    start = lastBlock;
+    bodyStart = lastBlock + blockMarker.length;
+  }
+  if (start < 0) return trimmed;
+  const body = trimmed.slice(bodyStart);
+  if (isIndentedPinnedBlock(body)) return trimmed.slice(0, start).trimEnd();
+  if (PINNED_VERBATIM_ITEM_RE.test(body) && !SUBSEQUENT_HEADING_RE.test(body)) {
+    return trimmed.slice(0, start).trimEnd();
+  }
+  return trimmed;
 }

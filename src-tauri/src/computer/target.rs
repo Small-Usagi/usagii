@@ -83,22 +83,33 @@ unsafe extern "system" fn find_inner(hwnd: HWND, found: LPARAM) -> i32 {
     1
 }
 
-/// The program behind a window; `None` when agents never get it, or when it can't be told.
-fn program_of(hwnd: HWND) -> Option<Program> {
-    let pid = pid_of(hwnd);
+/// Whether `program` is Windows' own `ApplicationFrameHost.exe` in `System32`.
+fn is_system_frame_host(program: &Program) -> bool {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+    let expected = program_key(&format!(r"{root}\System32\ApplicationFrameHost.exe"));
+    program.key == expected
+}
+
+/// The program behind a window and its effective process id; `None` when agents never get it, or when it can't be told.
+fn program_of(hwnd: HWND) -> Option<(Program, u32)> {
+    let mut pid = pid_of(hwnd);
     if pid == 0 || pid == unsafe { GetCurrentProcessId() } {
         return None;
     }
     let mut program = program_file(pid)?;
-    if program.name.eq_ignore_ascii_case("ApplicationFrameHost") {
+    if is_system_frame_host(&program) {
         let mut inner = 0u32;
         unsafe { EnumChildWindows(hwnd, Some(find_inner), (&mut inner as *mut u32) as LPARAM) };
+        if inner == 0 || inner == unsafe { GetCurrentProcessId() } {
+            return None;
+        }
+        pid = inner;
         program = program_file(inner)?;
     }
     let run_dialog = program.name.eq_ignore_ascii_case("explorer")
         && class_of(hwnd) == "#32770"
         && !unsafe { GetDlgItem(hwnd, RUN_DIALOG_FIELD) }.is_null();
-    (!run_dialog && !is_off_limits(&program.name)).then_some(program)
+    (!run_dialog && !is_off_limits(&program.name)).then_some((program, pid))
 }
 
 /// On another virtual desktop, or a Store app Windows put to sleep: nobody can see it.
@@ -136,13 +147,13 @@ pub fn open_windows() -> Vec<OpenWindow> {
             if title == "Program Manager" {
                 return None;
             }
-            let program = program_of(hwnd)?;
+            let (program, pid) = program_of(hwnd)?;
             Some(OpenWindow {
                 hwnd: hwnd as isize,
                 app: program.name.to_ascii_lowercase(),
                 name: program.name,
                 path: program.key,
-                pid: pid_of(hwnd),
+                pid,
                 title,
                 minimized: unsafe { IsIconic(hwnd) } != 0,
             })
@@ -186,7 +197,7 @@ pub fn out_of_reach(pid: u32) -> bool {
         }
         let (theirs, ours) = (integrity(process), integrity(GetCurrentProcess()));
         CloseHandle(process);
-        matches!((theirs, ours), (Some(theirs), Some(ours)) if theirs > ours)
+        !matches!((theirs, ours), (Some(theirs), Some(ours)) if theirs <= ours)
     }
 }
 
@@ -217,21 +228,26 @@ impl Target {
     /// Same window, same process, same program file as the engine asked the user about.
     pub fn check(&self) -> Result<(), String> {
         let there = unsafe { IsWindow(self.hwnd) != 0 && IsWindowVisible(self.hwnd) != 0 };
-        if !there || pid_of(self.hwnd) != self.pid || !self.owns(self.hwnd) || is_cloaked(self.hwnd) {
+        let matches = program_of(self.hwnd).is_some_and(|(program, pid)| {
+            pid == self.pid
+                && program.key == self.program.key
+                && program.name.eq_ignore_ascii_case(&self.program.name)
+        });
+        if !there || !matches || is_cloaked(self.hwnd) {
             return Err("window_gone".to_string());
         }
         Ok(())
     }
 
     pub fn owns(&self, hwnd: HWND) -> bool {
-        program_of(hwnd).is_some_and(|program| {
+        program_of(hwnd).is_some_and(|(program, _)| {
             program.key == self.program.key && program.name.eq_ignore_ascii_case(&self.program.name)
         })
     }
 
     /// The program's name as questions about it show it.
     pub fn name(&self) -> String {
-        program_of(self.hwnd).map_or_else(|| self.program.name.clone(), |program| program.name)
+        program_of(self.hwnd).map_or_else(|| self.program.name.clone(), |(program, _)| program.name)
     }
 
     pub fn pid(&self) -> u32 {

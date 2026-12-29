@@ -145,4 +145,11 @@ describe('RewindStore', () => {
     checkpoints.markRewindUndone({ id });
     expect(used()).toBe('s-2');
   });
+
+  test('an expired rewind cannot be marked undone', async () => {
+    const { checkpoints, rewind } = await chat();
+    const { id } = rewind(1, 'u-1');
+    checkpoints.expireRewinds({ worktreeRoots: [ROOT] });
+    expect(checkpoints.markRewindUndone({ id })).toBe(false);
+  });
 });
