@@ -26,7 +26,15 @@ import {
   splitKeys,
   useOptionalAppHotkeys,
 } from '../../primitives/hotkeys';
-import { CursorPointer, Eye, Hand, LayoutGrid, Power, X } from '../../primitives/icon';
+import {
+  ChevronRight,
+  CursorPointer,
+  Eye,
+  Hand,
+  LayoutGrid,
+  Power,
+  X,
+} from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
 import { useSubpage } from './shared/ItemList';
 import { SettingsError } from './shared/SettingsError';
@@ -49,7 +57,7 @@ interface OpenApp {
 }
 
 /** Settings → Computer use. */
-export function ComputerPage(): JSX.Element {
+export function ComputerPage(props: { readonly onOpenKeybindings?: () => void } = {}): JSX.Element {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const setting = useAppSetting('computer');
@@ -301,11 +309,26 @@ export function ComputerPage(): JSX.Element {
                 settingId="computer.stop"
                 leading={rowIcon(Hand)}
               >
-                <span class="ura-set-kb-keys" aria-keyshortcuts={formatForAria(stopKeys())}>
-                  <For each={splitKeys(formatKeys(stopKeys()))}>
-                    {(key) => <kbd class="ura-set-kb-key">{key}</kbd>}
-                  </For>
-                </span>
+                <div class="flex items-center gap-2">
+                  <span class="ura-set-kb-keys" aria-keyshortcuts={formatForAria(stopKeys())}>
+                    <For each={splitKeys(formatKeys(stopKeys()))}>
+                      {(key) => <kbd class="ura-set-kb-key">{key}</kbd>}
+                    </For>
+                  </span>
+                  <Show when={props.onOpenKeybindings}>
+                    {(openKeybindings) => (
+                      <Button
+                        variant="secondary"
+                        trailingIcon={
+                          <ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />
+                        }
+                        onClick={() => openKeybindings()()}
+                      >
+                        {t('shell.settings.keybindings')}
+                      </Button>
+                    )}
+                  </Show>
+                </div>
               </PropertyRow>
               <PropertyRow
                 label={t('computer.pause.label')}

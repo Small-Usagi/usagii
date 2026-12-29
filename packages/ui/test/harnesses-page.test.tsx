@@ -169,14 +169,11 @@ describe('HarnessesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
     await settle();
     expect(page.view.container.textContent).toContain('Codex');
-    // The card opens the website; only its button installs.
-    const website = page.view.getByRole('link', { name: 'Codex website' });
-    expect(website.getAttribute('href')).toBe('https://example.com/codex');
-    fireEvent.click(website);
-    expect(page.engine.calls).toEqual([]);
-    const card = website.closest('li');
+    expect(page.view.container.textContent).toContain('example.com');
     const install = page.view.getByRole('button', { name: 'Install Codex' });
-    expect(website.contains(install)).toBe(false);
+    const card = install.closest('li');
+    // Only the Install button starts an engine install; clicking the card opens details.
+    expect(page.engine.calls).toEqual([]);
     fireEvent.click(install);
     await settle();
     expect(page.engine.calls).toEqual(['install:codex']);
@@ -203,7 +200,7 @@ describe('HarnessesPage', () => {
     expect(page.view.getByRole('button', { name: 'Install Codex' }).textContent).toBe('Try again');
     expect(card?.querySelector('[data-error="true"]')).toBeTruthy();
     // Still the same card, so focus and motion survive the install.
-    expect(page.view.getByRole('link', { name: 'Codex website' }).closest('li')).toBe(card);
+    expect(page.view.getByRole('button', { name: 'Install Codex' }).closest('li')).toBe(card);
     expect(page.changes()).toBe(0);
 
     page.engine.emit('codex', { installed: { version: '2.0.0', bytes: 524_000_000 } });

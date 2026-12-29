@@ -3,6 +3,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { promptWithNames } from '../../../lib/sent-references';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
+import { AlertCircle } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 
@@ -52,14 +53,20 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
     (prev) => hovered() ?? prev ?? null,
   );
 
-  const replyOf = (turn: HydratedTurn): { readonly text: string; readonly empty: boolean } => {
+  const replyOf = (
+    turn: HydratedTurn,
+  ): { readonly text: string; readonly empty: boolean; readonly error: boolean } => {
     const reply = plainReply(turn.assistantText);
-    if (reply) return { text: reply.slice(0, 360), empty: false };
+    if (reply) return { text: reply.slice(0, 360), empty: false, error: false };
     const codeFallback = flatten(turn.assistantText.replace(/```[^\n]*\n?/g, ' '));
-    if (codeFallback) return { text: codeFallback.slice(0, 360), empty: false };
-    if (turn.status === 'open') return { text: t('chat.timeline.status.open'), empty: true };
-    if (turn.errorMessage) return { text: turn.errorMessage, empty: false };
-    return { text: t('chat.threads.noReplyYet'), empty: true };
+    if (codeFallback) return { text: codeFallback.slice(0, 360), empty: false, error: false };
+    if (turn.status === 'open') {
+      return { text: t('chat.timeline.status.open'), empty: true, error: false };
+    }
+    if (turn.errorMessage) {
+      return { text: flatten(turn.errorMessage).slice(0, 360), empty: false, error: true };
+    }
+    return { text: t('chat.threads.noReplyYet'), empty: true, error: false };
   };
   const clear = (index: number): void => {
     if (hovered()?.index === index) setHovered(null);
@@ -70,10 +77,11 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
       <SmartScrollArea viewportClass="overscroll-y-contain" watch={() => props.turns.length}>
         <div class="ura-prompt-nav-dots">
           <For each={props.turns}>
-            {(_navTurn, index) => (
+            {(navTurn, index) => (
               <button
                 type="button"
                 class="ura-prompt-nav-btn"
+                data-error={replyOf(navTurn).error ? 'true' : undefined}
                 aria-label={t('chat.timeline.jumpPrompt', { index: index() + 1 })}
                 aria-describedby={hovered()?.index === index() ? tooltipId : undefined}
                 onPointerEnter={(event) => setHovered({ index: index(), el: event.currentTarget })}
@@ -95,7 +103,6 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
         id={tooltipId}
         role="tooltip"
         placement="right"
-        padding="compact"
         glide
         anchorEl={() => shown()?.el}
       >
@@ -106,15 +113,8 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
                 const reply = () => replyOf(turn());
                 return (
                   <div class="ura-prompt-nav-card">
-                    <p class="ura-prompt-nav-card-prompt">{promptOf(turn())}</p>
-                    <p
-                      class="ura-prompt-nav-card-reply"
-                      data-empty={reply().empty ? 'true' : undefined}
-                    >
-                      {reply().text}
-                    </p>
                     <div class="ura-prompt-nav-card-foot">
-                      <span>
+                      <span class="ura-prompt-nav-card-index">
                         {t('chat.timeline.promptOf', {
                           index: current().index + 1,
                           total: props.turns.length,
@@ -123,6 +123,25 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
                       <Show when={clockOf(turn(), props.is12HourTime === true)}>
                         {(time) => <span class="ura-prompt-nav-card-time">{time()}</span>}
                       </Show>
+                    </div>
+                    <p class="ura-prompt-nav-card-prompt">{promptOf(turn())}</p>
+                    <div
+                      class="ura-prompt-nav-card-reply-wrap"
+                      data-error={reply().error ? 'true' : undefined}
+                    >
+                      <Show when={reply().error}>
+                        <AlertCircle
+                          class="ura-prompt-nav-card-error-icon stroke-icon w-3.5 h-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </Show>
+                      <p
+                        class="ura-prompt-nav-card-reply"
+                        data-empty={reply().empty ? 'true' : undefined}
+                        data-error={reply().error ? 'true' : undefined}
+                      >
+                        {reply().text}
+                      </p>
                     </div>
                   </div>
                 );
