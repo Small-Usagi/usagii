@@ -1,16 +1,114 @@
 /* A session's status mark, the "Show more" row and the hover card of the sessions pane.
    The card's glass, radius and bloom belong to GlassPopover. */
 
-/* The 32px column under the project's icon. Clicks go through to the row's button. */
-.ura-thread-row-lead {
+/* Under the age, at the end of the row's second line. */
+.ura-thread-row-mark {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: -1px;
-  inline-size: 32px;
+  inset-block-end: 4px;
+  inset-inline-end: var(--ura-space-2);
   display: grid;
-  place-items: center;
   color: var(--ura-fg-muted);
-  pointer-events: none;
+  cursor: pointer;
+}
+
+.ura-thread-draft-row > .ura-thread-row-main {
+  padding-inline-end: var(--ura-space-6);
+}
+
+/* What holds what: a project's name is the largest line, a folder steps in with all it holds, and a group is a well that reaches 6px past the list, so nothing in it loses width. */
+.ura-sidebar-scroll > .ura-scrollbar-viewport {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+.ura-sidebar-folder {
+  margin-inline: -6px;
+  padding: var(--ura-space-1) 6px;
+  border-radius: var(--ura-radius-control);
+  background: rgb(from var(--ura-bg-subtle) calc(r - 9) calc(g - 9) calc(b - 9));
+}
+
+.ura-sidebar-group:not(.ura-sidebar-folder, .ura-sidebar-subfolder) > .ura-sidebar-group-header {
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-group:not(.ura-sidebar-folder, .ura-sidebar-subfolder)
+  > .ura-sidebar-group-header
+  > .ura-sidebar-group-name {
+  font-size: 14px;
+}
+
+.ura-sidebar-subfolder {
+  margin-inline-start: var(--ura-space-3);
+}
+
+.ura-sidebar-subfolder > .ura-sidebar-group-header:not(:hover) {
+  color: var(--ura-fg-secondary);
+}
+
+/* What an empty project, folder or group says; a project's line is a button that starts its first session. */
+.ura-sidebar-empty {
+  margin: 0;
+  padding: 3px 9px 5px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ura-fg-muted);
+  text-align: start;
+}
+
+button.ura-sidebar-empty {
+  cursor: pointer;
+}
+
+button.ura-sidebar-empty:hover {
+  color: var(--ura-fg-primary);
+}
+
+button.ura-sidebar-empty:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* A name being renamed: the same type in the same place, with the field drawn around it. The row's buttons go at
+   once and its icon stays as it was, so nothing else moves. */
+.ura-sidebar-rename {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  outline: none;
+  background: var(--ura-bg-canvas);
+  box-shadow:
+    0 0 0 1px var(--ura-bg-canvas),
+    0 0 0 2px var(--ura-accent-fg);
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ura-fg-primary);
+}
+
+.ura-thread-row-main.is-renaming {
+  cursor: default;
+}
+
+.ura-sidebar-group-header[data-renaming] .ura-sidebar-project-actions {
+  display: none;
+}
+
+.ura-thread-row[data-renaming] .ura-thread-more-btn {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
+.ura-thread-row[data-renaming] .ura-thread-age {
+  opacity: 1;
+  transition: none;
 }
 
 .ura-thread-status-indicator,
@@ -71,9 +169,10 @@
 .ura-sidebar-more {
   display: flex;
   align-items: center;
+  gap: 6px;
   inline-size: 100%;
   block-size: 28px;
-  padding: 0;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--ura-radius-control);
   background: transparent;
@@ -101,7 +200,7 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  inline-size: 32px;
+  inline-size: 12px;
   transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
@@ -121,7 +220,7 @@
 .ura-sidebar-scroll::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0 0 auto -6px;
   z-index: 1;
   block-size: 28px;
   background: linear-gradient(

@@ -500,7 +500,7 @@ export const JA_CATALOG = {
   'chat.threads.folderRename': 'フォルダー名を変更',
   'chat.threads.folderDelete': 'フォルダーを削除',
   'chat.threads.folderNameLabel': 'フォルダー名',
-  'chat.threads.folderEmpty': 'ここにセッションをドラッグ',
+  'chat.threads.noSessions': 'まだセッションはありません',
   'chat.threads.moveOutOfFolder': 'フォルダーから外す',
   'chat.threads.projectMore': '{project} のオプション',
   'chat.threads.moveOutOfGroup': 'グループから外す',

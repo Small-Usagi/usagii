@@ -2,12 +2,6 @@ import type { JSX } from '@solidjs/web';
 import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
 import { DraftTargetBar } from '../../../components/chat/composer/DraftTargetBar';
-import {
-  addGroup,
-  moveProject,
-  readSidebarLayout,
-  writeSidebarLayout,
-} from '../../../components/chat/sidebar/sidebar-layout';
 import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
@@ -20,69 +14,8 @@ import { SegmentedControl, Switch, toast } from '../../../primitives';
 import { formatForDisplay } from '../../../primitives/hotkeys';
 import { appHotkeys } from '../../../registries/appHotkeys';
 import { KIT_PROJECTS, type KitThread, kitPullRequests, sampleThreads } from '../session-samples';
+import { seedStoredMap, seedThreadMaps } from '../session-seed';
 import { type ComponentDocEntry, type KitFrameHeight, kitFrameHeightClass } from '../types';
-
-/** The sample group the kit files the two usagii projects under. */
-const KIT_GROUP = { id: 'kit-group-work', name: 'Work', projectIds: ['kit-usagii', 'kit-site'] };
-
-/**
- * The sidebar remembers which project and worktree each chat belongs to in local storage. The kit
- * adds its own kit- chats to those maps, keeping every other entry, so the sample chats sit under
- * their projects without touching real ones.
- */
-function seedStoredMap(key: string, entries: Record<string, string>): void {
-  try {
-    const raw = window.localStorage.getItem(key);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : {};
-    const current =
-      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
-    window.localStorage.setItem(key, JSON.stringify({ ...current, ...entries }));
-  } catch {
-    // Storage may be off; the chats then show under Chats instead of their projects.
-  }
-}
-
-function seedThreadMaps(threads: readonly KitThread[]): void {
-  const projects: Record<string, string> = {};
-  const worktrees: Record<string, string> = {};
-  const branches: Record<string, string> = {};
-  for (const thread of threads) {
-    if (thread.project) projects[thread.threadId] = thread.project;
-    if (thread.worktree) worktrees[thread.threadId] = thread.worktree;
-    if (thread.branch) branches[thread.threadId] = thread.branch;
-  }
-  seedStoredMap('usagii.threadProjects', projects);
-  seedStoredMap('usagii.threadWorktrees', worktrees);
-  seedStoredMap('usagii.threadBranches', branches);
-  seedKitGroup();
-}
-
-/**
- * Files the usagii projects under a sample Work group, once: if the stored layout already places
- * any kit project (you moved one, or deleted the group), the kit leaves your arrangement alone.
- */
-function seedKitGroup(): void {
-  try {
-    const storage = window.localStorage;
-    const layout = readSidebarLayout(storage);
-    const kitIds = new Set(KIT_PROJECTS.map((project) => project.projectId));
-    const placed =
-      layout.order.some((entry) => kitIds.has(entry.id)) ||
-      layout.groups.some(
-        (group) => group.id === KIT_GROUP.id || group.projectIds.some((id) => kitIds.has(id)),
-      );
-    if (placed) return;
-    let next = addGroup(layout, KIT_GROUP.id, KIT_GROUP.name);
-    for (const [index, projectId] of KIT_GROUP.projectIds.entries()) {
-      next = moveProject(next, projectId, { groupId: KIT_GROUP.id, index });
-    }
-    writeSidebarLayout(storage, next);
-  } catch {
-    // Storage may be off; the projects then show without the group.
-  }
-}
 
 const strip = ({ project: _p, worktree: _w, branch: _b, ...item }: KitThread): ThreadListItem =>
   item;
@@ -357,7 +290,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      "The sessions pane on the left of the chat. Its header names the pane (Sessions) and holds a Search button and the Session settings button at the right. Search grows a pill field out of its button on a spring while the title slides away, and folds back in on close: Escape clears it, then closes it, and it stays open while a search is running. Session settings holds the display mode, the Sort by choices, Show pinned and Sessions per list (4, 6, 10, 15 or All). A list longer than that, 6 at first, ends in a Show 3 more row that folds the rest out; the open session and ones that run or wait for an answer stay in view past the limit. The display mode is one of three views: All projects (every project, filed in your groups), One project (one project at a time, picked at the bottom of the pane) and By date (every session under a Today, Yesterday, 3 days ago, 2 weeks ago… heading by its last activity, with its project's name above its title; every row there, drafts included, has three lines (project, name, then the branch or the last reply's start), so all rows are the same height; your groups keep the same block, order and open state as in All projects, with their own date headings inside, and sessions outside any group are dated above them; drafts lead Today; sessions can't be dragged there because it has no folders, but groups can, and moving one moves it in All projects too). Sort by still orders the sessions inside each date, and Oldest runs the dates oldest first too. Under the header sits a full-width 32px New session pill with its New session shortcut (Ctrl+N, or ⌘N on macOS; it follows a rebinding in Settings → Keybindings and hides when unbound) as a key hint at its right edge, then 12px below, one tool row: the 32px Active and Done switch, each segment with its icon, and New project and New group as toolbar icons at the right. No divider: spacing separates the actions from the list. Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree; a session with no branch shows the start of its last reply there instead, fading out at the end of the line (No reply yet before the first one), and a draft says Not sent yet, so every row has two lines. Drag a session into or out of a folder in its own project, a project into or out of a group, or a group to a new place; a session never leaves its project, because its worktree and history belong there; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. An empty Workspace or project shows a dashed New session in … row that starts one there, and the Workspace header has the same hover + as a project, and the collapse arrow has no hover fill of its own. Show pinned and Sessions per list sit last in the Session settings menu, below their own separator. The selected session has the amber row fill and no outline; projects and groups sit 10px apart, session names line up with their project's name, and the status mark sits in the column under the project's icon, so the age always shows. The list fades out at the top once it scrolls. Resting on a row opens one shared card beside the pane, which follows from row to row: status and age, the whole name, how the last reply starts (or the question a session waits on), project, branch, changed lines and the branch's pull requests. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Open in split pane (for every session but the open one), Move to with a nested menu of the folders in the session's own project, and Archive and Delete last; a project's holds New folder, Edit project, Open in Explorer, Copy path, Mark all sessions as done and Archive all sessions, the last two with an Undo in their toast. Delete session and Remove project ask first in a dialog. New session opens the project's own blank draft, so each project keeps the half-written message you left there. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. In the app the title bar's sidebar toggle collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
+      "The sessions pane on the left of the chat. Its header names the pane (Sessions) and holds a Search button and the Session settings button at the right. Search grows a pill field out of its button on a spring while the title slides away, and folds back in on close: Escape clears it, then closes it, and it stays open while a search is running. Session settings holds the display mode, the Sort by choices, Show pinned and Sessions per list (4, 6, 10, 15 or All). A list longer than that, 6 at first, ends in a Show 3 more row that folds the rest out; the open session and ones that run or wait for an answer stay in view past the limit. The display mode is one of three views: All projects (every project, filed in your groups), One project (one project at a time, picked at the bottom of the pane) and By date (every session under a Today, Yesterday, 3 days ago, 2 weeks ago… heading by its last activity, with its project's name above its title; every row there, drafts included, has three lines (project, name, then the branch or the last reply's start), so all rows are the same height; your groups keep the same block, order and open state as in All projects, with their own date headings inside, and sessions outside any group are dated above them; drafts lead Today; sessions can't be dragged there because it has no folders, but groups can, and moving one moves it in All projects too). Sort by still orders the sessions inside each date, and Oldest runs the dates oldest first too. Under the header sits a full-width 32px New session pill with its New session shortcut (Ctrl+N, or ⌘N on macOS; it follows a rebinding in Settings → Keybindings and hides when unbound) as a key hint at its right edge, then 12px below, one tool row: the 32px Active and Done switch, each segment with its icon, and New project and New group as toolbar icons at the right. No divider: spacing separates the actions from the list. Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree; a session with no branch shows the start of its last reply there instead, fading out at the end of the line (No reply yet before the first one), and a draft says Not sent yet, so every row has two lines. Drag a session into or out of a folder in its own project, a project into or out of a group, or a group to a new place; a session never leaves its project, because its worktree and history belong there; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. An empty Workspace, project or folder says No sessions yet in one quiet line, which starts a session in the first two; a group is a slightly darker well around its projects, and only a folder steps in, with all it holds. Header buttons come in one order, ••• then New worktree then New session, and a folder has its own + for a session that stays in it. Renaming puts a field in the name's own place and moves nothing; the Workspace header has the same hover + as a project, and the collapse arrow has no hover fill of its own. Show pinned and Sessions per list sit last in the Session settings menu, below their own separator. The selected session has the amber row fill and no outline; projects and groups sit 16px apart, session names start under their project's icon, and the status mark sits under the age. The list fades out at the top once it scrolls. Resting on a row opens one shared card beside the pane, which follows from row to row: status and age, the whole name, how the last reply starts (or the question a session waits on), project, branch, changed lines and the branch's pull requests. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Open in split pane (for every session but the open one), Move to with a nested menu of the folders in the session's own project, and Archive and Delete last; a project's holds New folder, Edit project, Open in Explorer, Copy path, Mark all sessions as done and Archive all sessions, the last two with an Undo in their toast. Delete session and Remove project ask first in a dialog. New session opens the project's own blank draft, so each project keeps the half-written message you left there. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. In the app the title bar's sidebar toggle collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [

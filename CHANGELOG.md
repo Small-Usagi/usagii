@@ -8,10 +8,12 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 ### Better
 
 - **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
-  Names line up with their project, and the status sits before the name, so the time always shows. Search now slides
-  open and closed, and the list fades at the top as you scroll.
+  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
+  closed, and the list fades at the top as you scroll.
 - **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
   waiting for.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
   mark or archive all its sessions at once.
 

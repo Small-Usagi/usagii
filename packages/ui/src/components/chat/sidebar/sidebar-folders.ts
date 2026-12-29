@@ -6,6 +6,9 @@
 
 export const PROJECT_FOLDERS_KEY = 'usagii.projectFolders';
 
+export const newFolderId = (): string =>
+  `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 /** A named folder of sessions inside one project. */
 export interface ProjectFolder {
   readonly id: string;
@@ -15,7 +18,7 @@ export interface ProjectFolder {
 
 export interface FolderState {
   readonly folders: readonly ProjectFolder[];
-  /** Session id to folder id. A session's folder only counts while it is in that folder's project. */
+  /** Session id (or the id of a draft not sent yet) to folder id. A session's folder only counts while it is in that folder's project. */
   readonly threadFolders: Readonly<Record<string, string>>;
 }
 
@@ -103,6 +106,12 @@ export function removeFolder(state: FolderState, folderId: string): FolderState 
     if (id !== folderId) threadFolders[threadId] = id;
   }
   return { folders: state.folders.filter((folder) => folder.id !== folderId), threadFolders };
+}
+
+/** A draft's first message made its thread: the thread takes the draft's folder, unless it has one already. */
+export function fileSentDraft(state: FolderState, threadId: string, draftId: string): FolderState {
+  const folderId = state.threadFolders[threadId] ?? state.threadFolders[draftId] ?? null;
+  return setThreadFolder(setThreadFolder(state, draftId, null), threadId, folderId);
 }
 
 /** Puts a session in a folder, or (with null) takes it out of any folder. */

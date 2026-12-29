@@ -36,7 +36,7 @@ export function DraftRow(props: DraftRowProps): JSX.Element {
         class="ura-thread-row-main"
       >
         <span
-          class="ura-thread-row-lead ura-thread-draft-mark"
+          class="ura-thread-row-mark ura-thread-draft-mark"
           role="img"
           aria-label={t('chat.threads.draftSession')}
           title={t('chat.threads.draftSession')}

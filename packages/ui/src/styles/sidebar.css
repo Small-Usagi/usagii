@@ -121,49 +121,6 @@
   flex-shrink: 0;
 }
 
-/* An empty Workspace or project offers its first session: the dashed folder-empty grammar,
-   clickable. */
-.ura-sidebar-new-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  inline-size: 100%;
-  min-block-size: 30px;
-  margin: 0;
-  padding: var(--ura-space-1) var(--ura-space-2);
-  border: var(--ura-hairline) solid transparent;
-  --ura-dash-color: var(--ura-border-subtle);
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
-  font: inherit;
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  text-align: start;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-sidebar-new-row:hover {
-  background: var(--ura-element-fill-hover);
-  --ura-dash-color: var(--ura-border-strong);
-  color: var(--ura-fg-primary);
-}
-
-.ura-sidebar-new-row:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
-}
-
-.ura-sidebar-new-row:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* Active | Archive switch at the top of the list: full width, two equal halves, with the New
    session button's corner radius (12px). The pill and segments sit 3px in (2px padding + 1px
    border), so their radius is 12 - 3 = 9px to stay concentric. */
@@ -268,26 +225,14 @@
 }
 
 /* The pinned and Workspace sections, the top-level blocks (groups and loose projects) and a group's
-   projects: 10px apart, so each reads as its own block; rows inside keep 2px. */
+   projects: 16px apart, so each reads as its own block; rows inside keep 2px. */
 .ura-sidebar-sections,
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-2_5);
-}
-
-.ura-sidebar-folder-empty {
-  margin: 0;
-  padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) 31px;
-  border: var(--ura-hairline) solid transparent;
-  --ura-dash-color: var(--ura-border-subtle);
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--ura-radius-control);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
+  gap: var(--ura-space-4);
 }
 
 /* Dragging in the sessions pane (sidebar-drag.ts). */
@@ -499,7 +444,7 @@ aside[data-dragging] * {
 :is(
     .ura-sidebar-group-header:hover,
     .ura-sidebar-group-header:focus-visible,
-    .ura-sidebar-group-header:has(:focus-visible)
+    .ura-sidebar-group-header:not([data-renaming]):has(:focus-visible)
   )
   .ura-sidebar-swap
   .ura-sidebar-swap-rest {
@@ -509,7 +454,7 @@ aside[data-dragging] * {
 :is(
     .ura-sidebar-group-header:hover,
     .ura-sidebar-group-header:focus-visible,
-    .ura-sidebar-group-header:has(:focus-visible)
+    .ura-sidebar-group-header:not([data-renaming]):has(:focus-visible)
   )
   .ura-sidebar-swap
   .ura-sidebar-swap-hover {
@@ -539,16 +484,12 @@ aside[data-dragging] * {
   opacity: 1;
 }
 
-/* A project's sessions take its full width: their names line up with its name, their status marks with its
-   icon. Only what a group or a folder holds steps in. */
+/* A project's sessions take its full width: their names start where its icon does. Only what a folder holds
+   steps in; a group is a well around its projects (session-status.css). */
 .ura-sidebar-group-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.ura-sidebar-group-body.is-nested {
-  margin-inline-start: var(--ura-space-3);
 }
 
 /* Thread rows: an <li> holding the open-thread button and the ••• menu button as siblings.
@@ -602,13 +543,12 @@ aside[data-dragging] * {
   outline-offset: var(--ura-focus-ring-offset);
 }
 
-.ura-thread-row-main,
-.ura-thread-row-rename {
+.ura-thread-row-main {
   flex: 1;
   min-inline-size: 0;
   display: flex;
   align-items: center;
-  padding: 2px 0 2px 31px;
+  padding: 2px 0 2px 8px;
 }
 
 .ura-thread-row-main {
@@ -741,14 +681,14 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
-/* A session's subagents, in an <li> after its row: 28px rows whose icons line up with its name. The <li>
+/* A session's subagents, in an <li> after its row: 28px rows, one step in. The <li>
    leaves the list entirely while closed, so it adds no gap. */
 .ura-thread-subagents:has(> [hidden]) {
   display: none;
 }
 
 .ura-thread-subagent-list {
-  margin-inline-start: var(--ura-space-6);
+  margin-inline-start: var(--ura-space-3);
 }
 
 .ura-thread-subagent-row > .ura-thread-row-main {

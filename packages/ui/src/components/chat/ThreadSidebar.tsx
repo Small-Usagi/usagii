@@ -41,7 +41,7 @@ import {
   PenLine,
   Pulse,
 } from '../../primitives/icon';
-import { canAnimate, createFlipList, motionAnimate, stopMotion } from '../../primitives/motion';
+import { createFlipList } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SidebarSearch } from './SidebarSearch';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -71,8 +71,10 @@ import {
 import {
   addFolder,
   type FolderState,
+  fileSentDraft,
   folderOfThread,
   foldersOfProject,
+  newFolderId,
   readFolderState,
   removeFolder,
   renameFolder,
@@ -110,6 +112,7 @@ import {
 } from './sidebar/sidebar-prefs';
 import { sortThreadList, type ThreadSortMode } from './sidebar/sidebar-sort';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
+import { createViewSwap } from './sidebar/view-swap';
 
 /** Where the sessions pane gets the subagents it nests under their session. */
 export interface ThreadSidebarSubagents {
@@ -197,8 +200,6 @@ export interface ThreadSidebarProps {
 
 const newGroupId = (): string =>
   `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const newFolderId = (): string =>
-  `folder-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** The project the segmented mode shows; an empty string is the Workspace (sessions in no project). */
 const SEGMENT_PROJECT_KEY = 'usagii.sidebarSegmentProject';
@@ -274,37 +275,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       : 0;
   const subagentsRegionPrefix = createUniqueId();
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(readDisplayMode());
-  // The list slides out and the next view slides in when the display mode or the shown project
-  // changes. dir is +1 when the next view sits to the right (segmented after grouped, a later
-  // project in the picker), so the old view leaves left and the new one enters from the right.
   let swapEl: HTMLDivElement | undefined;
-  let swapToken = 0;
-  const swapView = (dir: 1 | -1, apply: () => void): void => {
-    const el = swapEl;
-    const token = ++swapToken;
-    if (!el || !canAnimate(el)) {
-      apply();
-      return;
-    }
-    const enter = (): void => {
-      if (token !== swapToken) return;
-      apply();
-      void motionAnimate(
-        el,
-        {
-          opacity: [0, 1],
-          transform: [`translate3d(${dir * 14}px, 0, 0)`, 'translate3d(0, 0, 0)'],
-        },
-        { spring: 'soft' },
-      );
-    };
-    stopMotion(el);
-    void motionAnimate(
-      el,
-      { opacity: [1, 0], transform: ['translate3d(0, 0, 0)', `translate3d(${dir * -10}px, 0, 0)`] },
-      { duration: 0.11, ease: [0.4, 0, 1, 1], settle: 'keep' },
-    ).finished.then(enter, enter);
-  };
+  const swapView = createViewSwap(() => swapEl);
   const setDisplayMode = (mode: SidebarDisplayMode): void => {
     if (mode === displayMode()) return;
     writeDisplayMode(mode);
@@ -548,11 +520,18 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return branch ? { branch, worktree: false } : null;
   };
 
-  const createProjectThread = async (projectId: string, worktree: boolean): Promise<void> => {
+  const createProjectThread = async (
+    projectId: string,
+    worktree: boolean,
+    folderId: string | null = null,
+  ): Promise<void> => {
     if (!worktree) {
       // A plain new session is a blank draft in the project: its thread is made (and joins this
       // project) when the first message is sent.
       props.session.startNewSession(projectId);
+      const draftId = props.session.openDraftId?.();
+      // The draft keeps the folder until then. A blank one is used again, so its last folder goes.
+      if (draftId) updateFolders((current) => setThreadFolder(current, draftId, folderId));
       props.onSessionStarted?.();
       if (projectId !== activeProjectId()) void props.workspaceSession?.selectProject(projectId);
       return;
@@ -648,6 +627,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     (created) => {
       if (!created?.projectId) return;
       // Keep a folder the session was moved into since; a reopened pane replays this record.
+      const draftId = created.draftKey?.split(':').at(-1) ?? '';
+      updateFolders((current) => fileSentDraft(current, created.threadId, draftId));
       const folderId = untrack(folderState).threadFolders[created.threadId] ?? null;
       assignThreadProject(created.threadId, created.projectId, folderId);
       // A draft started in a new worktree shows that worktree's branch, like New worktree does.
@@ -854,13 +835,14 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const draftsOf = (projectId: string | null): readonly NewSessionDraft[] =>
     allDrafts().filter((draft) => draft.projectId === projectId);
 
-  const renderDrafts = (
-    scope: string | null | ((draft: NewSessionDraft) => boolean),
-  ): JSX.Element => (
-    <For
-      each={typeof scope === 'function' ? allDrafts().filter(scope) : draftsOf(scope)}
-      keyed={(draft) => draft.id}
-    >
+  /** A project's drafts in one of its folders (null: in none). */
+  const draftsIn = (projectId: string, folderId: string | null): readonly NewSessionDraft[] =>
+    draftsOf(projectId).filter(
+      (draft) => folderOfThread(folderState(), draft.id, projectId) === folderId,
+    );
+
+  const renderDrafts = (drafts: () => readonly NewSessionDraft[]): JSX.Element => (
+    <For each={drafts()} keyed={(draft) => draft.id}>
       {(draft) => (
         <DraftRow
           title={draft().title}
@@ -882,7 +864,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       <DateGroupedList
         threads={viewThreads().filter((item) => inScope(threadProjects()[item.threadId]))}
         oldestFirst={sortMode() === 'oldest'}
-        drafts={() => renderDrafts(keep)}
+        drafts={() => renderDrafts(() => allDrafts().filter(keep))}
         hasDrafts={allDrafts().some(keep)}
         renderList={(threads, drafts) => renderThreadList(() => threads, drafts)}
       />
@@ -924,32 +906,48 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       each={foldersOfProject(folderState(), projectId).filter(
         (folder) => showActive() || folderThreads(projectId, folder.id).length > 0,
       )}
+      keyed={(folder) => folder.id}
     >
       {(folder) => (
         <ProjectFolderBlock
-          folderId={folder.id}
+          folderId={folder().id}
           projectId={projectId}
-          name={folder.name}
-          empty={folderThreads(projectId, folder.id).length === 0}
-          open={!closedFolders().has(folder.id)}
-          onToggleOpen={() => toggleInSet(setClosedFolders, folder.id)}
-          renaming={renamingFolderId() === folder.id}
+          name={folder().name}
+          empty={
+            folderThreads(projectId, folder().id).length +
+              draftsIn(projectId, folder().id).length ===
+            0
+          }
+          onCreateThread={
+            showActive() && props.onCreateProjectThread
+              ? () => {
+                  if (closedFolders().has(folder().id)) toggleInSet(setClosedFolders, folder().id);
+                  void createProjectThread(projectId, false, folder().id);
+                }
+              : undefined
+          }
+          open={!closedFolders().has(folder().id)}
+          onToggleOpen={() => toggleInSet(setClosedFolders, folder().id)}
+          renaming={renamingFolderId() === folder().id}
           renameDraft={folderDraft()}
           onStartRename={() => {
-            setFolderDraft(folder.name);
-            setRenamingFolderId(folder.id);
+            setFolderDraft(folder().name);
+            setRenamingFolderId(folder().id);
           }}
           onRenameDraftChange={setFolderDraft}
-          onCommitRename={() => commitFolderRename(folder.id)}
+          onCommitRename={() => commitFolderRename(folder().id)}
           onCancelRename={() => setRenamingFolderId(null)}
-          menuOpen={openMenuFolderId() === folder.id}
+          menuOpen={openMenuFolderId() === folder().id}
           onToggleMenu={() =>
-            setOpenMenuFolderId((prev) => (prev === folder.id ? null : folder.id))
+            setOpenMenuFolderId((prev) => (prev === folder().id ? null : folder().id))
           }
           onCloseMenu={() => setOpenMenuFolderId(null)}
-          onDelete={() => updateFolders((current) => removeFolder(current, folder.id))}
+          onDelete={() => updateFolders((current) => removeFolder(current, folder().id))}
         >
-          {renderThreadList(() => folderThreads(projectId, folder.id))}
+          {renderThreadList(
+            () => folderThreads(projectId, folder().id),
+            () => renderDrafts(() => draftsIn(projectId, folder().id)),
+          )}
         </ProjectFolderBlock>
       )}
     </For>
@@ -978,21 +976,21 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     />
   );
 
-  const renderThreadRow = (item: ThreadListItem): JSX.Element => {
-    const regionId = `${subagentsRegionPrefix}-${item.threadId}`;
-    const subagentsShown = (): boolean => Boolean(subagentsOpen()[item.threadId]);
+  const renderThreadRow = (item: () => ThreadListItem): JSX.Element => {
+    const regionId = `${subagentsRegionPrefix}-${item().threadId}`;
+    const subagentsShown = (): boolean => Boolean(subagentsOpen()[item().threadId]);
     return (
       <>
         {renderSessionRow(item, regionId)}
-        <Show when={props.subagents && subagentCountOf(item) > 0 ? props.subagents : undefined}>
+        <Show when={props.subagents && subagentCountOf(item()) > 0 ? props.subagents : undefined}>
           {(subagents) => (
             <SubagentRows
               id={regionId}
-              parentTitle={displayTitle(item)}
+              parentTitle={displayTitle(item())}
               open={subagentsShown()}
-              runs={subagents().runsFor(item.threadId)}
+              runs={subagents().runsFor(item().threadId)}
               activeRunId={subagents().activeRunId()}
-              onOpenRun={(runId) => subagents().open(item.threadId, runId)}
+              onOpenRun={(runId) => subagents().open(item().threadId, runId)}
             />
           )}
         </Show>
@@ -1000,71 +998,73 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     );
   };
 
-  const renderSessionRow = (item: ThreadListItem, regionId: string): JSX.Element => (
+  const renderSessionRow = (item: () => ThreadListItem, regionId: string): JSX.Element => (
     <ThreadRow
-      item={item}
-      subagentCount={subagentCountOf(item)}
-      subagentsExpanded={Boolean(subagentsOpen()[item.threadId])}
-      onToggleSubagents={props.subagents ? () => toggleSubagents(item.threadId) : undefined}
+      item={item()}
+      subagentCount={subagentCountOf(item())}
+      subagentsExpanded={Boolean(subagentsOpen()[item().threadId])}
+      onToggleSubagents={props.subagents ? () => toggleSubagents(item().threadId) : undefined}
       subagentsRegionId={regionId}
-      title={displayTitle(item)}
-      branch={threadBranch(item)?.branch ?? null}
-      worktree={threadBranch(item)?.worktree ?? false}
-      project={byDate() ? projectName(threadProjects()[item.threadId]) : undefined}
+      title={displayTitle(item())}
+      branch={threadBranch(item())?.branch ?? null}
+      worktree={threadBranch(item())?.worktree ?? false}
+      project={byDate() ? projectName(threadProjects()[item().threadId]) : undefined}
       draggable={!byDate()}
-      homeProjectId={homeProjectOf(item.threadId)}
-      moveTargets={threadMoveTargets(item)}
+      homeProjectId={homeProjectOf(item().threadId)}
+      moveTargets={threadMoveTargets(item())}
       onMove={(projectId, folderId) =>
-        assignThreadProject(item.threadId, projectId, folderId ?? null)
+        assignThreadProject(item().threadId, projectId, folderId ?? null)
       }
-      status={statusTracker.statusFor(item)}
-      describedBy={hoverCard.active()?.threadId === item.threadId ? hoverCardId : undefined}
-      onHoverStart={(anchorEl, focused) => hoverCard.enter(item.threadId, anchorEl, focused)}
+      status={statusTracker.statusFor(item())}
+      describedBy={hoverCard.active()?.threadId === item().threadId ? hoverCardId : undefined}
+      onHoverStart={(anchorEl, focused) => hoverCard.enter(item().threadId, anchorEl, focused)}
       onHoverEnd={hoverCard.leave}
-      selected={props.session.activeThreadId() === item.threadId}
-      secondaryOpen={props.secondaryOpenSessionIds?.().has(item.threadId) ?? false}
+      selected={props.session.activeThreadId() === item().threadId}
+      secondaryOpen={props.secondaryOpenSessionIds?.().has(item().threadId) ?? false}
       onSessionPointerDown={(sessionId, event) => {
         hoverCard.closeNow();
         props.onSessionPointerDown?.(sessionId, event);
       }}
-      menuOpen={openMenuThreadId() === item.threadId}
-      renaming={renamingThreadId() === item.threadId}
+      menuOpen={openMenuThreadId() === item().threadId}
+      renaming={renamingThreadId() === item().threadId}
       renameDraft={renameDraft()}
       onSelect={() => {
         hoverCard.closeNow();
         if (props.onSelectSession) {
-          props.onSelectSession(item.threadId);
+          props.onSelectSession(item().threadId);
         } else {
-          void props.session.selectThread(item.threadId);
+          void props.session.selectThread(item().threadId);
         }
       }}
       onToggleMenu={() => {
         hoverCard.closeNow();
-        setOpenMenuThreadId((prev) => (prev === item.threadId ? null : item.threadId));
+        setOpenMenuThreadId((prev) => (prev === item().threadId ? null : item().threadId));
       }}
       onCloseMenu={() => setOpenMenuThreadId(null)}
-      onPinToggle={() => void props.session.pinThread(item.threadId, !item.pinned)}
-      onArchiveToggle={() => void props.session.archiveThread(item.threadId, !item.archived)}
+      onPinToggle={() => void props.session.pinThread(item().threadId, !item().pinned)}
+      onArchiveToggle={() => void props.session.archiveThread(item().threadId, !item().archived)}
       onStartRename={() => {
-        setRenameDraft(displayTitle(item));
-        setRenamingThreadId(item.threadId);
+        setRenameDraft(displayTitle(item()));
+        setRenamingThreadId(item().threadId);
       }}
       onRenameDraftChange={setRenameDraft}
-      onCommitRename={() => commitRename(item.threadId)}
+      onCommitRename={() => commitRename(item().threadId)}
       onCancelRename={() => setRenamingThreadId(null)}
-      done={isDone(item)}
-      onDoneToggle={() => toggleDone(item.threadId)}
+      done={isDone(item())}
+      onDoneToggle={() => toggleDone(item().threadId)}
       onOpenBeside={
-        props.onOpenBeside && props.session.activeThreadId() !== item.threadId
-          ? () => props.onOpenBeside?.(item.threadId)
+        props.onOpenBeside && props.session.activeThreadId() !== item().threadId
+          ? () => props.onOpenBeside?.(item().threadId)
           : undefined
       }
       onAttach={
-        props.session.activeThreadId() !== item.threadId ? () => attachThread(item) : undefined
+        props.session.activeThreadId() !== item().threadId ? () => attachThread(item()) : undefined
       }
       // A running session can't be deleted; the person stops it first.
       onDelete={
-        props.onDeleteThread && item.activeTurnId === null ? () => deleteThread(item) : undefined
+        props.onDeleteThread && item().activeTurnId === null
+          ? () => deleteThread(item())
+          : undefined
       }
     />
   );
@@ -1144,7 +1144,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         >
           {renderThreadList(
             () => projectLooseThreads(projectId),
-            () => renderDrafts(projectId),
+            () => renderDrafts(() => draftsIn(projectId, null)),
           )}
         </ProjectThreadGroup>
       )}
@@ -1376,7 +1376,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                       hasContent={workspaceThreads().length > 0 || draftsOf(null).length > 0}
                       onCreate={handleNewWorkspaceThread}
                     >
-                      {renderThreadList(workspaceThreads, () => renderDrafts(null))}
+                      {renderThreadList(workspaceThreads, () => renderDrafts(() => draftsOf(null)))}
                     </WorkspaceSection>
                   </Show>
 

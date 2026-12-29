@@ -2,7 +2,6 @@ import type { JSX } from '@solidjs/web';
 import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
 import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
-import { focusField } from '../../../lib/focus-field';
 import { DisclosurePill } from '../../../primitives/controls';
 import {
   Archive,
@@ -29,8 +28,9 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
 } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { SessionStatusMark } from './SessionStatusMark';
+import { SidebarRenameInput } from './SidebarRenameInput';
 
 function formatShortRelativeTime(ts: number): string {
   if (!Number.isFinite(ts) || ts <= 0) return '';
@@ -120,9 +120,9 @@ export interface ThreadMoveTarget {
 }
 
 /**
- * Single thread list item: the status mark in the column under the project's icon, the session name, and
- * under it the branch (with the worktree icon for a worktree session), then its age, which the ••• menu
- * button takes the place of on hover; plus inline rename and the context menu. The row is a drag
+ * Single thread list item: the session name with its age, and under them the branch (with the worktree icon for a
+ * worktree session) with the status mark. The ••• menu button takes the age's place on hover; the mark stays, and
+ * its tooltip names it. Renaming swaps the name for a field and moves nothing else. The row is a drag
  * source for the sessions pane (`data-sb-drag="thread"`).
  */
 export function ThreadRow(props: ThreadRowProps): JSX.Element {
@@ -141,6 +141,47 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
     if (rowEl && !props.menuOpen && !props.renaming) props.onHoverStart?.(rowEl, focused);
   };
 
+  const projectLine = (): JSX.Element => (
+    <Show when={props.project}>
+      {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
+    </Show>
+  );
+  /** The branch, or else the last reply's start: every row has a line under its name. */
+  const secondLine = (): JSX.Element => (
+    <>
+      <Show when={props.branch}>
+        {(branch) => (
+          <span class="ura-thread-row-meta">
+            <Show
+              when={props.worktree}
+              fallback={<GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
+            >
+              <span
+                role="img"
+                aria-label={t('chat.threads.worktree')}
+                title={t('chat.threads.worktree')}
+                class="inline-flex shrink-0 text-status-info-fg"
+              >
+                <GitWorktree class="stroke-icon w-3 h-3" aria-hidden="true" />
+              </span>
+            </Show>
+            <span class="truncate">{branch()}</span>
+          </span>
+        )}
+      </Show>
+      <Show when={!props.branch}>
+        <span
+          class="ura-thread-row-meta ura-thread-row-preview"
+          data-empty={props.item.lastReply ? undefined : 'true'}
+        >
+          <span class="ura-thread-row-preview-text">
+            {props.item.lastReply ?? t('chat.threads.noReplyYet')}
+          </span>
+        </span>
+      </Show>
+    </>
+  );
+
   return (
     // A list item holding two sibling buttons (open thread, ••• menu): an ARIA option may not
     // contain interactive content, so the row is a plain <li>, not role="option".
@@ -157,6 +198,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-three-line={props.project ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
+      data-renaming={props.renaming ? 'true' : undefined}
       data-done={props.done ? 'true' : undefined}
       data-open-secondary={props.secondaryOpen ? 'true' : undefined}
       class={cn('ura-thread-row', {
@@ -180,9 +222,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
         if (!props.menuOpen) props.onToggleMenu();
       }}
     >
-      <span class="ura-thread-row-lead">
-        <SessionStatusMark item={props.item} status={props.status} />
-      </span>
       <Show
         when={props.renaming}
         fallback={
@@ -198,9 +237,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             class="ura-thread-row-main"
           >
             <span class="ura-thread-row-text">
-              <Show when={props.project}>
-                {(project) => <span class="ura-thread-row-project truncate">{project()}</span>}
-              </Show>
+              {projectLine()}
               <span
                 class={cn('ura-thread-row-title font-label', {
                   'text-fg-primary': props.selected,
@@ -214,64 +251,25 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   </span>
                 </Show>
               </span>
-              <Show when={props.branch}>
-                {(branch) => (
-                  <span class="ura-thread-row-meta">
-                    <Show
-                      when={props.worktree}
-                      fallback={
-                        <GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-                      }
-                    >
-                      <span
-                        role="img"
-                        aria-label={t('chat.threads.worktree')}
-                        title={t('chat.threads.worktree')}
-                        class="inline-flex shrink-0 text-status-info-fg"
-                      >
-                        <GitWorktree class="stroke-icon w-3 h-3" aria-hidden="true" />
-                      </span>
-                    </Show>
-                    <span class="truncate">{branch()}</span>
-                  </span>
-                )}
-              </Show>
-              {/* Every row has a line under its name: the branch, or else the last reply's start. */}
-              <Show when={!props.branch}>
-                <span
-                  class="ura-thread-row-meta ura-thread-row-preview"
-                  data-empty={props.item.lastReply ? undefined : 'true'}
-                >
-                  <span class="ura-thread-row-preview-text">
-                    {props.item.lastReply ?? t('chat.threads.noReplyYet')}
-                  </span>
-                </span>
-              </Show>
+              {secondLine()}
             </span>
           </button>
         }
       >
-        <div class="ura-thread-row-rename">
-          <input
-            type="text"
-            value={props.renameDraft}
-            aria-label={t('chat.threads.rename')}
-            ref={focusField}
-            onClick={(ev) => ev.stopPropagation()}
-            onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
-            onBlur={() => props.onCommitRename()}
-            onKeyDown={(ev) => {
-              ev.stopPropagation();
-              if (ev.key === 'Enter') {
-                ev.preventDefault();
-                props.onCommitRename();
-              } else if (ev.key === 'Escape') {
-                ev.preventDefault();
-                props.onCancelRename();
-              }
-            }}
-            class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-label`}
-          />
+        <div class="ura-thread-row-main is-renaming">
+          <span class="ura-thread-row-text">
+            {projectLine()}
+            <span class="ura-thread-row-title font-label">
+              <SidebarRenameInput
+                label={t('chat.threads.rename')}
+                value={props.renameDraft}
+                onInput={props.onRenameDraftChange}
+                onCommit={props.onCommitRename}
+                onCancel={props.onCancelRename}
+              />
+            </span>
+            {secondLine()}
+          </span>
         </div>
       </Show>
       <div class="ura-thread-row-trail">
@@ -442,6 +440,11 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           </Show>
         </ContextMenu>
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut to the row's own button, which the mark covers a corner of */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users reach the row's button directly */}
+      <span class="ura-thread-row-mark" onClick={() => props.onSelect()}>
+        <SessionStatusMark item={props.item} status={props.status} />
+      </span>
     </li>
   );
 }

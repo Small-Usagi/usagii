@@ -13,7 +13,8 @@ export interface LimitedThreadListProps {
   readonly limit: number;
   /** Sessions that stay in view past the limit: the open one, and ones that run or wait for an answer. */
   readonly keepShown: (item: ThreadListItem) => boolean;
-  readonly renderRow: (item: ThreadListItem) => JSX.Element;
+  /** Draws one row. `item` is an accessor: a renamed or refreshed session updates its row instead of replacing it. */
+  readonly renderRow: (item: () => ThreadListItem) => JSX.Element;
 }
 
 interface Split {
@@ -49,12 +50,16 @@ export function LimitedThreadList(props: LimitedThreadListProps): JSX.Element {
     <div class="ura-thread-lists">
       <ul class="ura-thread-list" ref={flipRef}>
         {props.drafts}
-        <For each={split().shown}>{(item) => props.renderRow(item)}</For>
+        <For each={split().shown} keyed={(item) => item.threadId}>
+          {(item) => props.renderRow(item)}
+        </For>
       </ul>
       <Show when={split().rest.length > 0}>
         <Collapse id={restId} open={expanded()} lazy>
           <ul class="ura-thread-list" ref={restFlipRef}>
-            <For each={split().rest}>{(item) => props.renderRow(item)}</For>
+            <For each={split().rest} keyed={(item) => item.threadId}>
+              {(item) => props.renderRow(item)}
+            </For>
           </ul>
         </Collapse>
         <button

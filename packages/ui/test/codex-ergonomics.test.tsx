@@ -203,7 +203,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     for (const activeRow of [liveRow, statusRunningRow]) {
       expect(activeRow).toBeTruthy();
       expect(
-        activeRow?.querySelector('.ura-thread-row-lead .ura-thread-running-spinner'),
+        activeRow?.querySelector('.ura-thread-row-mark .ura-thread-running-spinner'),
       ).toBeTruthy();
       expect(activeRow?.querySelector('.ura-thread-status-dot')).toBeNull();
       expect(activeRow?.querySelector('.ura-thread-age')).toBeTruthy();

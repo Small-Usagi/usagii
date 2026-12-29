@@ -20,6 +20,7 @@ export const KIT_PROJECTS: readonly ProjectRecord[] = [
   kitProject('kit-usagii', 'usagii', 'dev'),
   kitProject('kit-site', 'usagii-site', 'main'),
   kitProject('kit-notes', 'nihongo-notes', 'main'),
+  kitProject('kit-docs', 'usagii-docs', 'main'),
 ];
 
 /** A sample session and where it runs. */

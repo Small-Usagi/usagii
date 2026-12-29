@@ -477,7 +477,7 @@ export const EN_CATALOG = {
   'chat.threads.folderRename': 'Rename folder',
   'chat.threads.folderDelete': 'Delete folder',
   'chat.threads.folderNameLabel': 'Folder name',
-  'chat.threads.folderEmpty': 'Drag sessions here',
+  'chat.threads.noSessions': 'No sessions yet',
   'chat.threads.moveOutOfFolder': 'Move out of folder',
   'chat.threads.projectMore': 'Options for {project}',
   'chat.threads.moveOutOfGroup': 'Move out of group',

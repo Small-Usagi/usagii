@@ -480,7 +480,7 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.folderRename': '重新命名資料夾',
   'chat.threads.folderDelete': '刪除資料夾',
   'chat.threads.folderNameLabel': '資料夾名稱',
-  'chat.threads.folderEmpty': '將工作階段拖到這裡',
+  'chat.threads.noSessions': '還沒有工作階段',
   'chat.threads.moveOutOfFolder': '移出資料夾',
   'chat.threads.projectMore': '{project} 的選項',
   'chat.threads.moveOutOfGroup': '移出群組',

@@ -1,12 +1,17 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
-import { focusField } from '../../../lib/focus-field';
-import { isIMECompositionEvent } from '../../../lib/ime';
-import { DashedOutline } from '../../../primitives/display/DashedOutline';
-import { ChevronRight, Ellipsis, Pencil, ProjectFolder, Trash2 } from '../../../primitives/icon';
+import {
+  ChevronRight,
+  Ellipsis,
+  Pencil,
+  Plus,
+  ProjectFolder,
+  Trash2,
+} from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
+import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { SidebarRenameInput } from './SidebarRenameInput';
 
 export interface ProjectFolderBlockProps {
   readonly folderId: string;
@@ -25,6 +30,8 @@ export interface ProjectFolderBlockProps {
   readonly onToggleMenu: () => void;
   readonly onCloseMenu: () => void;
   readonly onDelete: () => void;
+  /** Shows the + after the menu button, when given: a new session that starts in this folder. */
+  readonly onCreateThread?: () => void;
   /** Its sessions (a `LimitedThreadList`). */
   readonly children: JSX.Element;
 }
@@ -49,6 +56,7 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
       <div
         class="ura-sidebar-group-header ura-sidebar-project-header"
         data-menu-open={props.menuOpen ? 'true' : undefined}
+        data-renaming={props.renaming ? 'true' : undefined}
         onContextMenu={(ev) => {
           if (props.renaming) return;
           ev.preventDefault();
@@ -87,29 +95,13 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
             </button>
           }
         >
-          <span class="flex-1 min-w-0 inline-flex items-center gap-1.5">
-            <input
-              type="text"
-              value={props.renameDraft}
-              aria-label={t('chat.threads.folderNameLabel')}
-              ref={focusField}
-              onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
-              onBlur={() => props.onCommitRename()}
-              onKeyDown={(ev) => {
-                ev.stopPropagation();
-                // Enter or Escape that confirms or cancels an IME candidate is not a rename action.
-                if (isIMECompositionEvent(ev)) return;
-                if (ev.key === 'Enter') {
-                  ev.preventDefault();
-                  props.onCommitRename();
-                } else if (ev.key === 'Escape') {
-                  ev.preventDefault();
-                  props.onCancelRename();
-                }
-              }}
-              class={`${UNIVERSAL_BARE_INPUT_CLASS} w-full text-caption text-fg-primary font-label`}
-            />
-          </span>
+          <SidebarRenameInput
+            label={t('chat.threads.folderNameLabel')}
+            value={props.renameDraft}
+            onInput={props.onRenameDraftChange}
+            onCommit={props.onCommitRename}
+            onCancel={props.onCancelRename}
+          />
         </Show>
         <div class="ura-sidebar-group-trail">
           <div class="ura-sidebar-project-actions">
@@ -129,6 +121,19 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
             >
               <Ellipsis class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
             </button>
+            <Show when={props.onCreateThread}>
+              <button
+                type="button"
+                aria-label={t('chat.threads.newInProject', { project: props.name })}
+                title={t('chat.threads.newInProject', { project: props.name })}
+                data-icon-size="14"
+                data-sb-nodrag
+                onClick={() => props.onCreateThread?.()}
+                class="ura-sidebar-group-action ura-icon-pressable"
+              >
+                <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+              </button>
+            </Show>
           </div>
         </div>
         <ContextMenu
@@ -160,15 +165,10 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
         </ContextMenu>
       </div>
       <Collapse id={bodyId} open={props.open}>
-        <div class="ura-sidebar-group-body is-nested">
+        <div class="ura-sidebar-group-body">
           <Show
             when={!props.empty}
-            fallback={
-              <p class="ura-sidebar-folder-empty">
-                <DashedOutline />
-                {t('chat.threads.folderEmpty')}
-              </p>
-            }
+            fallback={<p class="ura-sidebar-empty">{t('chat.threads.noSessions')}</p>}
           >
             {props.children}
           </Show>

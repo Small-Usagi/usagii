@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectSharing } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
-import { DashedOutline } from '../../../primitives/display/DashedOutline';
 import {
   Archive,
   ChevronRight,
@@ -16,7 +15,6 @@ import {
   Globe,
   MarkDone,
   Pencil,
-  PenLine,
   Plus,
 } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
@@ -76,7 +74,7 @@ export interface ProjectThreadGroupProps {
   readonly canArchiveAll?: boolean;
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
-  /** Whether the project holds any session, draft or folder; without either it shows the dashed "New session in …" row. */
+  /** Whether the project holds any session, draft or folder; without either it shows a quiet "No sessions yet" line that starts one, instead of the "New session in …" row. */
   readonly hasContent: boolean;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
@@ -87,7 +85,7 @@ export interface ProjectThreadGroupProps {
 const SHARE_CHOICES: readonly ProjectSharing[] = ['nothing', 'project', 'sessions'];
 
 /**
- * Collapsible sidebar block for one project: header with worktree, new-session and ••• actions,
+ * Collapsible sidebar block for one project: header with ••• actions,
  * then its sessions. The header is a drag source (`data-sb-drag="project"`) and the block a drop
  * target for sessions.
  */
@@ -166,7 +164,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             props.onSelectProject();
             if (props.showActive) props.onToggleOpen();
           }}
-          class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
+          class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-heading cursor-pointer"
         >
           <Show when={!props.showActive}>
             <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
@@ -185,6 +183,24 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         </button>
         <div class="ura-sidebar-group-trail">
           <div class="ura-sidebar-project-actions">
+            <Show when={hasMenu()}>
+              <button
+                ref={menuAnchorEl}
+                type="button"
+                aria-label={t('chat.threads.projectMore', { project: props.projectName })}
+                aria-haspopup="menu"
+                aria-expanded={props.menuOpen ? 'true' : 'false'}
+                data-icon-size="14"
+                data-sb-nodrag
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  props.onToggleMenu();
+                }}
+                class="ura-sidebar-group-action ura-icon-pressable"
+              >
+                <Ellipsis class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+              </button>
+            </Show>
             <Show when={props.canCreateThread}>
               <button
                 type="button"
@@ -211,24 +227,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 class="ura-sidebar-group-action ura-icon-pressable"
               >
                 <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-              </button>
-            </Show>
-            <Show when={hasMenu()}>
-              <button
-                ref={menuAnchorEl}
-                type="button"
-                aria-label={t('chat.threads.projectMore', { project: props.projectName })}
-                aria-haspopup="menu"
-                aria-expanded={props.menuOpen ? 'true' : 'false'}
-                data-icon-size="14"
-                data-sb-nodrag
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  props.onToggleMenu();
-                }}
-                class="ura-sidebar-group-action ura-icon-pressable"
-              >
-                <Ellipsis class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
               </button>
             </Show>
           </div>
@@ -363,7 +361,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         <div class="ura-sidebar-group-body">
           {props.folders}
           {props.children}
-          {/* An empty project offers its own first session instead of an empty gap. */}
+          {/* An empty project says so, and a click on that line starts its first session. */}
           <Show when={!props.hasContent && props.canCreateThread}>
             <button
               type="button"
@@ -371,13 +369,10 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
               data-sb-nodrag
               disabled={props.creatingProjectThread}
               onClick={() => props.onCreateThread(false)}
-              class="ura-sidebar-new-row"
+              title={t('chat.threads.newInProject', { project: props.projectName })}
+              class="ura-sidebar-empty"
             >
-              <DashedOutline />
-              <PenLine class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span class="truncate">
-                {t('chat.threads.newInProject', { project: props.projectName })}
-              </span>
+              {t('chat.threads.noSessions')}
             </button>
           </Show>
         </div>

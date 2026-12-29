@@ -479,7 +479,7 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.folderRename': '重命名文件夹',
   'chat.threads.folderDelete': '删除文件夹',
   'chat.threads.folderNameLabel': '文件夹名称',
-  'chat.threads.folderEmpty': '将会话拖到这里',
+  'chat.threads.noSessions': '还没有会话',
   'chat.threads.moveOutOfFolder': '移出文件夹',
   'chat.threads.projectMore': '{project} 的选项',
   'chat.threads.moveOutOfGroup': '移出分组',

@@ -7,6 +7,7 @@ import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag'
 import {
   addFolder,
   EMPTY_FOLDERS,
+  fileSentDraft,
   folderOfThread,
   foldersOfProject,
   readFolderState,
@@ -243,7 +244,8 @@ describe('ThreadSidebar redesign', () => {
     );
     const site = container.querySelector('[data-sb-project="p-site"]');
     const newRow = site?.querySelector('[data-sidebar-new-row="true"]');
-    expect(newRow?.textContent).toBe('New session in site');
+    expect(newRow?.textContent).toBe('No sessions yet');
+    expect(newRow?.getAttribute('title')).toBe('New session in site');
     expect(newRow?.tagName).toBe('BUTTON');
   });
 
@@ -275,7 +277,7 @@ describe('ThreadSidebar redesign', () => {
       { id: 'd-3', projectId: 'p-gone', title: 'Removed project' },
     ]);
     flush();
-    // The empty project's "New session in site" row gives way to the draft.
+    // The empty project's "No sessions yet" line gives way to the draft.
     expect(site()?.querySelector('[data-sidebar-new-row]')).toBeNull();
     const row = getByRole('button', { name: 'Draft Session Fix the' });
     expect(site()?.contains(row)).toBe(true);
@@ -1094,6 +1096,11 @@ describe('folders inside projects', () => {
     state = removeFolder(state, 'f1');
     expect(foldersOfProject(state, 'p-app')).toEqual([]);
     expect(folderOfThread(state, 't-main', 'p-app')).toBeNull();
+    // A sent draft hands its folder to its session, and a session moved since keeps its own.
+    const draft = setThreadFolder(EMPTY_FOLDERS, 'd-1', 'f1');
+    expect(fileSentDraft(draft, 't-new', 'd-1').threadFolders).toEqual({ 't-new': 'f1' });
+    const moved = setThreadFolder(draft, 't-new', 'f2');
+    expect(fileSentDraft(moved, 't-new', 'd-1').threadFolders).toEqual({ 't-new': 'f2' });
     writeFolderState(window.localStorage, setThreadFolder(state, 't-wt', null));
     expect(readFolderState(window.localStorage)).toEqual({ folders: [], threadFolders: {} });
   });
@@ -1111,6 +1118,101 @@ describe('folders inside projects', () => {
       '[data-sb-project="p-app"] [data-sb-folder] .ura-thread-row',
     );
     expect(projectRows.length).toBe(1);
+  });
+
+  test("a folder's + starts a draft there, and the sent session stays in the folder", () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: {},
+    });
+    const { session, workspace } = makeSessions();
+    const [drafts, setDrafts] = createSyncedSignal<readonly NewSessionDraft[]>([]);
+    const [sent, setSent] = createSyncedSignal<unknown>(null);
+    const started: unknown[] = [];
+    Object.assign(session, {
+      newSessionDrafts: drafts,
+      openDraftId: () => 'd-1',
+      startNewSession: (projectId: string | null) => started.push(projectId),
+      lastNewSessionThread: sent,
+    });
+    const { container, getByRole } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ThreadSidebar
+          session={session}
+          workspaceSession={workspace}
+          onCreateProjectThread={async () => null}
+          envKind="local"
+          onToggleEnv={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const folder = () => container.querySelector('[data-sb-folder="f1"]');
+    expect(folder()?.textContent).toContain('No sessions yet');
+    const add = getByRole('button', { name: 'New session in Docs' });
+    // The menu button comes first, then the +.
+    expect(add.previousElementSibling?.getAttribute('aria-haspopup')).toBe('menu');
+    fireEvent.click(add);
+    expect(started).toEqual(['p-app']);
+    setDrafts([{ id: 'd-1', projectId: 'p-app', title: 'Write the guide' }]);
+    flush();
+    expect(folder()?.querySelector('[data-draft]')?.textContent).toContain('Write the guide');
+    expect(container.querySelectorAll('[data-draft]')).toHaveLength(1);
+    expect(folder()?.textContent).not.toContain('No sessions yet');
+    setSent({ threadId: 't-new', projectId: 'p-app', draftKey: '__new__:d-1' });
+    flush();
+    expect(readFolderState(window.localStorage).threadFolders).toEqual({ 't-new': 'f1' });
+    // The project's own + starts outside the folder, also when it takes the same blank draft again.
+    fireEvent.click(getByRole('button', { name: 'New session in app' }));
+    expect(readFolderState(window.localStorage).threadFolders).toEqual({ 't-new': 'f1' });
+  });
+
+  test('a renamed folder or session keeps its element, so the list does not animate it in as new', () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: { 't-main': 'f1' },
+    });
+    const { session, workspace } = makeSessions();
+    const [threads, setThreads] = createSyncedSignal(session.threads());
+    Object.assign(session, { threads });
+    const { container, getByText, getByRole } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <ThreadSidebar
+          session={session}
+          workspaceSession={workspace}
+          envKind="local"
+          onToggleEnv={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const folder = container.querySelector('[data-sb-folder="f1"]');
+    const row = rowOf(container, 'Main folder session');
+    fireEvent.dblClick(getByText('Docs'));
+    const field = getByRole('textbox', { name: 'Folder name' });
+    fireEvent.input(field, { target: { value: 'Specs' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(folder?.isConnected).toBe(true);
+    expect(folder?.textContent).toContain('Specs');
+    // The engine's answer to a rename is a new item object for the same session.
+    setThreads(
+      threads().map((item) => (item.threadId === 't-main' ? { ...item, title: 'Renamed' } : item)),
+    );
+    flush();
+    expect(row.isConnected).toBe(true);
+    expect(row.textContent).toContain('Renamed');
+  });
+
+  test('renaming keeps the row: its second line, age and icon stay, only the name is a field', () => {
+    const { container, getByRole } = renderSidebar();
+    const row = rowOf(container, 'Worktree session');
+    const second = row.querySelector('.ura-thread-row-meta')?.textContent;
+    fireEvent.contextMenu(row);
+    fireEvent.click(getByRole('menuitem', { name: /Rename/ }));
+    flush();
+    expect(row.isConnected).toBe(true);
+    expect(row.getAttribute('data-renaming')).toBe('true');
+    expect(row.querySelector('.ura-thread-row-title input')).toBeTruthy();
+    expect(row.querySelector('.ura-thread-row-meta')?.textContent).toBe(second);
+    expect(row.querySelector('.ura-thread-age')).toBeTruthy();
   });
 
   test('New folder in the project menu adds a folder and starts its rename', async () => {

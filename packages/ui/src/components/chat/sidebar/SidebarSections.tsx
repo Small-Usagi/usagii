@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
-import { DashedOutline } from '../../../primitives/display/DashedOutline';
-import { Archive2, ChevronRight, PenLine, Pin, Plus } from '../../../primitives/icon';
+import { Archive2, ChevronRight, Pin, Plus } from '../../../primitives/icon';
 import { Collapse } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 
@@ -29,7 +28,7 @@ export function PinnedSection(props: {
             data-open={props.open ? 'true' : undefined}
           />
         </span>
-        <span class="truncate">{t('chat.threads.section.pinned')}</span>
+        <span class="ura-sidebar-group-name truncate font-heading">{t('chat.threads.section.pinned')}</span>
       </button>
       <Collapse id={bodyId} open={props.open}>
         <div class="ura-sidebar-group-body">{props.children}</div>
@@ -79,7 +78,7 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
           aria-expanded={props.open ? 'true' : 'false'}
           aria-controls={bodyId}
           onClick={() => props.onToggle()}
-          class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label cursor-pointer"
+          class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-heading cursor-pointer"
         >
           <span class="truncate">{t('chat.threads.chatGroup')}</span>
         </button>
@@ -108,13 +107,11 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
               <button
                 type="button"
                 data-sidebar-new-row="true"
-                title={t('chat.threads.empty')}
+                title={newLabel()}
                 onClick={() => props.onCreate()}
-                class="ura-sidebar-new-row"
+                class="ura-sidebar-empty"
               >
-                <DashedOutline />
-                <PenLine class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span class="truncate">{newLabel()}</span>
+                {t('chat.threads.noSessions')}
               </button>
             }
           >
