@@ -40,6 +40,7 @@ const AIDER_ARGS = [
 ];
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MAX_ERROR_CHARS = 2_000;
+const STILL_WORKING = 'Aider is still working on the last message';
 
 type Json = Readonly<Record<string, unknown>>;
 const record = (value: unknown): Json =>
@@ -138,7 +139,7 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
   };
 
   const prompt = async (sessionId: string, session: Session, params: Json): Promise<Json> => {
-    if (session.child) throw new Error('Aider is still working on the last message');
+    if (session.child) throw new Error(STILL_WORKING);
     session.cancelled = false;
     const update = (value: Json) =>
       send({ method: 'session/update', params: { sessionId, update: value } });
@@ -235,8 +236,9 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
       // An error makes Usagii send the conversation itself.
       if (!SESSION_ID.test(sessionId) || !existsSync(join(root, sessionId, 'chat.md')))
         throw new Error('Unknown session');
-      // One that is open here may be working on a message.
-      if (!sessions.has(sessionId)) open(sessionId, params);
+      // Opening it again would lose track of the running program.
+      if (sessions.get(sessionId)?.child) throw new Error(STILL_WORKING);
+      open(sessionId, params);
       return {};
     }
     const session = sessions.get(sessionId);
