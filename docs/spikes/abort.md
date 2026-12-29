@@ -49,8 +49,8 @@
 
 ## OS Global Hotkey Path & CHECKPOINT P4 Manual Verification
 
-- The OS-level global shortcut `CommandOrControl+Alt+Escape` is registered via `tauri-plugin-global-shortcut` in `src-tauri/src/hotkey.rs` and routes directly in Rust to `Supervisor::request_frame(abort.all)`, completely independent of WebView focus or JavaScript main-thread responsiveness.
-- **CHECKPOINT P4 manual check (3 window states):** Verify pressing `Ctrl+Alt+Escape` stops active streams across all three window states:
+- The OS-level global shortcut (`computer.abort`, `Ctrl+Alt+Escape` unless the user changed it) is registered via `tauri-plugin-global-shortcut` in `src-tauri/src/hotkey.rs` while an agent controls the computer, and only then. It routes directly in Rust to the host's own stop, the AHP aborts and `Supervisor::request_frame(abort.all)`, completely independent of WebView focus or JavaScript main-thread responsiveness.
+- **CHECKPOINT P4 manual check (3 window states):** While an agent controls another app, verify pressing `Ctrl+Alt+Escape` stops active streams across all three window states:
   1. **Focused** — Usagii window active in the foreground.
   2. **Unfocused** — Another application has OS focus.
   3. **Hidden** — Usagii window minimized / hidden to tray.

@@ -10,6 +10,8 @@ export interface PlanPartnerSignIn {
   readonly modelPrefix: string;
   /** Official sign-in command, run by the user in the terminal. */
   readonly command: string;
+  /** Official sign-out command for this one connection, run by the user in the terminal too. */
+  readonly signOutCommand?: string;
   /** Any saved connection counts, also a key: a cloud provider is billed by use, not through a plan. */
   readonly anyConnection?: true;
 }
@@ -60,6 +62,7 @@ const throughOpenCode = (integrationId: string): readonly PlanHarnessEntry[] => 
       integrationId,
       modelPrefix: integrationId,
       command: `opencode auth login ${integrationId}`,
+      signOutCommand: `opencode auth logout ${integrationId}`,
       anyConnection: true,
     },
   },

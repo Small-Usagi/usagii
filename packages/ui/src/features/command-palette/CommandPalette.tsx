@@ -12,6 +12,7 @@ import { createFormatForDisplay, useOptionalAppHotkeys } from '../../primitives/
 import {
   Columns2,
   GitWorktree,
+  Hand,
   ListChecks,
   ListCollapse,
   MessageSquare,
@@ -62,6 +63,8 @@ export interface CommandPalettePayload {
   readonly onSwitchHarnessModel?: () => void;
   readonly onCompactContext?: () => void;
   readonly onVerify?: () => void;
+  /** Stops every running agent, like the stop shortcut of computer use. */
+  readonly onStopAll?: () => void;
   readonly threads: readonly CommandPaletteThreadItem[];
   readonly onSelectThread: (threadId: string) => void;
   readonly projects: readonly CommandPaletteProjectItem[];
@@ -197,6 +200,21 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
                 onSelect={() => runAndClose(props.payload.onVerify)}
               >
                 <PaletteRow icon={<ListChecks class={ICON} />} label={t('palette.verify')} />
+              </CommandItem>
+            </Show>
+            <Show when={props.payload.onStopAll}>
+              <CommandItem
+                id="agents:stop-all"
+                value={t('computer.stop.keys.label')}
+                keywords={['stop everything', 'stop', 'abort', 'computer use', 'agents']}
+                shortcut={shortcutFor('computer.abort')}
+                onSelect={() => runAndClose(props.payload.onStopAll)}
+              >
+                <PaletteRow
+                  icon={<Hand class={ICON} />}
+                  label={t('computer.stop.keys.label')}
+                  detail={t('palette.stopAllDetail')}
+                />
               </CommandItem>
             </Show>
           </CommandGroup>

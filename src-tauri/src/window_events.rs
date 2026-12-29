@@ -217,6 +217,7 @@ pub(crate) fn handle(
             preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
         }
         WindowEvent::Destroyed => {
+            crate::control_pill::close(window.app_handle());
             if let Some(bridge) = window
                 .app_handle()
                 .try_state::<webview2_bridge::WebView2BridgeState>()

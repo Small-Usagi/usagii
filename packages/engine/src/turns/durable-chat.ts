@@ -78,6 +78,7 @@ import {
   type AcpElicitationRequest,
   type AcpElicitationResponse,
 } from '../acp/adapter';
+import { requestApprovalWithSignals } from '../acp/approval-signals';
 import {
   type ApprovalMode,
   ApprovalPolicyEngine,
@@ -9706,39 +9707,33 @@ export class DurableChatService implements ContextChatDelegate {
   ): Promise<boolean> {
     if (signal.aborted) return false;
     const requestId = `apr-mcp-${randomUUID()}`;
-    const cancel = () => approvals.cancelRequest(requestId, 'stop');
-    signal.addEventListener('abort', cancel, { once: true });
     let shown: Promise<void> | undefined;
-    try {
-      const { decision, reason } = await approvals.requestApproval(
-        {
-          requestId,
-          threadId: turn.threadId,
-          turnId: turn.turnId,
-          sessionId: 'mcp',
-          toolCallId: requestId,
-          toolKey: call.toolKey,
-          title: toolTitle(call.title),
-          toolKind: 'other',
-          permissionCall: { toolName: call.toolKey, argument: null },
-          ...(call.force ? { forceAsk: true } : {}),
-          ...(call.reads ? { reads: true } : {}),
-          ...(call.change ? { change: call.change } : {}),
-        },
-        {
-          onRequested: (record) => {
-            shown = this.recordApprovalRequested(turn, record);
-          },
-        },
-      );
-      if (shown) {
-        await shown;
-        await this.recordApprovalResolved(turn, { requestId, decision, reason });
-      }
-      return decision !== 'reject_once';
-    } finally {
-      signal.removeEventListener('abort', cancel);
+    const { decision, reason } = await requestApprovalWithSignals(
+      approvals,
+      {
+        requestId,
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+        sessionId: 'mcp',
+        toolCallId: requestId,
+        toolKey: call.toolKey,
+        title: toolTitle(call.title),
+        toolKind: 'other',
+        permissionCall: { toolName: call.toolKey, argument: null },
+        ...(call.force ? { forceAsk: true } : {}),
+        ...(call.reads ? { reads: true } : {}),
+        ...(call.change ? { change: call.change } : {}),
+      },
+      { cancel: signal, yes: call.yes },
+      (record) => {
+        shown = this.recordApprovalRequested(turn, record);
+      },
+    );
+    if (shown) {
+      await shown;
+      await this.recordApprovalResolved(turn, { requestId, decision, reason });
     }
+    return decision !== 'reject_once';
   }
 
   private launchTurnExecution(input: {

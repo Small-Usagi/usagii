@@ -15,7 +15,11 @@ import {
   providerBindingsOf,
   unifiedOAuthPeerId,
 } from '@usagii/shared';
-import { getHarnessCliCommands, type HarnessCliCommands } from '../../../lib/harness-icon-catalog';
+import {
+  getHarnessCliCommands,
+  type HarnessCliCommands,
+  ownCopyCommand,
+} from '../../../lib/harness-icon-catalog';
 import type { KeyProvider, ProviderSession } from '../../../lib/provider-session';
 import type { usePrimitiveTranslate } from '../../../primitives';
 import { validateBaseUrl } from '../../CustomEndpoints';
@@ -177,8 +181,10 @@ export function planCommands(plan: ProviderRecord, ownCopy: boolean): HarnessCli
   const cloud = cloudHarness(plan.providerId);
   const commands = getHarnessCliCommands(planOwner(plan), ownCopy);
   if (!cloud) return commands;
-  const connect = commands.connect && `${commands.connect} ${cloud.signIn.integrationId}`;
-  return { ...commands, connect, disconnect: connect?.replace(' login ', ' logout ') };
+  const { command, signOutCommand } = cloud.signIn;
+  return ownCopy
+    ? { ...commands, connect: ownCopyCommand(command), disconnect: ownCopyCommand(signOutCommand) }
+    : { ...commands, connect: command, disconnect: signOutCommand };
 }
 
 /** The plan works somewhere, as far as the harnesses can tell. */

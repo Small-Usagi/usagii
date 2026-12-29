@@ -24,7 +24,7 @@ import { DiskBlobStore } from './blobs/disk-store';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
-import { ComputerUseService } from './computer-use/service';
+import { createComputerUse } from './computer-use/create';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
@@ -252,12 +252,7 @@ async function main(): Promise<void> {
     wslHarnesses.onChange = () => appRouter.emit('harnesses.wslChanged', {});
     const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
     const host = new HostBridge(appRouter);
-    const computerUse = new ComputerUseService({
-      settings: async (root) =>
-        appSettings.get('computer', root ? await projectOverrides.owner(root) : null),
-      host: (kind, args, options) => host.request(kind, args, options),
-      relay: mcpRelay,
-    });
+    const computer = createComputerUse({ appSettings, projectOverrides, host, worker, mcpRelay });
     const mcp = new McpService({
       worker,
       settings: appSettings,
@@ -336,7 +331,7 @@ async function main(): Promise<void> {
       localCache,
       projectOverrides,
       mcp,
-      computerUse,
+      ...computer,
       settingsTools,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
