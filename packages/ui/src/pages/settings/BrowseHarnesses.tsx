@@ -20,6 +20,7 @@ import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
 import { REPORTS_SIGN_IN, SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
+import { formatWebsiteHost } from './harnesses/HarnessDetailPage';
 import { createCards } from './shared/cards';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 
@@ -47,6 +48,7 @@ export function BrowseHarnesses(props: {
   /** The distro to show first. */
   readonly startAt: string;
   readonly onGuide: (row: HarnessRow, distro: string) => void;
+  readonly onOpenDetail?: (row: HarnessRow, distro: string) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -108,9 +110,8 @@ export function BrowseHarnesses(props: {
       return {
         id,
         label: name,
-        openLabel: t('harnessesPage.websiteAria', { name }),
-        get href() {
-          return row()?.website;
+        get description() {
+          return formatWebsiteHost(row()?.website);
         },
         get error() {
           return Boolean(install()?.error) && !install()?.job;
@@ -216,6 +217,9 @@ export function BrowseHarnesses(props: {
           rows={props.rows}
           harnesses={props.inWsl}
           onGuide={(row) => props.onGuide(row, distro())}
+          onOpenDetail={
+            props.onOpenDetail ? (row) => props.onOpenDetail?.(row, distro()) : undefined
+          }
           onRunCommand={props.onRunCommand}
         />
       </Show>
@@ -226,6 +230,14 @@ export function BrowseHarnesses(props: {
             density="tall"
             animated
             items={cards()}
+            onOpen={
+              props.onOpenDetail
+                ? (id) => {
+                    const row = byId().get(id);
+                    if (row) props.onOpenDetail?.(row, ON_WINDOWS);
+                  }
+                : undefined
+            }
             empty={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
           />
         </div>
@@ -241,6 +253,7 @@ function WslCards(props: {
   readonly rows: readonly HarnessRow[];
   readonly harnesses: readonly HarnessSummary[];
   readonly onGuide: (row: HarnessRow) => void;
+  readonly onOpenDetail?: (row: HarnessRow) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -303,9 +316,8 @@ function WslCards(props: {
       return {
         id,
         label: name,
-        openLabel: t('harnessesPage.websiteAria', { name }),
-        get href() {
-          return item()?.row.website;
+        get description() {
+          return formatWebsiteHost(item()?.row.website);
         },
         get error() {
           const now = item();
@@ -355,6 +367,14 @@ function WslCards(props: {
         density="tall"
         animated
         items={cards()}
+        onOpen={
+          props.onOpenDetail
+            ? (id) => {
+                const found = byId().get(id);
+                if (found) props.onOpenDetail?.(found.row);
+              }
+            : undefined
+        }
         empty={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
       />
     </div>

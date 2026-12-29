@@ -22,8 +22,15 @@ import {
 } from '@usagii/shared';
 import { parseCommandFrontmatter } from '../composer/command-loader';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import {
+  defaultFetchPluginText,
+  fetchRemoteManifestWithFiles,
+  manifestAddress,
+} from './plugin-remote';
 import { AppError, type AppRouter } from './router';
+import { watchFolder } from './watch-folder';
 
+export { manifestAddress };
 export const PLUGIN_MANIFEST_NAME = 'plugin.json';
 
 const DESCRIPTION_MAX = 2_000;
@@ -231,31 +238,6 @@ export function parsePluginManifest(manifestJson: string, folder?: string): Load
   };
 }
 
-/** The raw manifest URL for a direct link or a GitHub page. */
-export function manifestAddress(address: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(address.trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:') return null;
-  const host = url.hostname.toLowerCase().replace(/^www\./, '');
-  const path = url.pathname.replace(/\/+$/, '');
-  const parts = path.split('/').filter(Boolean);
-  if (host === 'github.com') {
-    if (parts.length === 2) {
-      return `https://raw.githubusercontent.com/${parts[0]}/${parts[1]?.replace(/\.git$/i, '')}/HEAD/${PLUGIN_MANIFEST_NAME}`;
-    }
-    if (parts.length >= 5 && (parts[2] === 'blob' || parts[2] === 'raw')) {
-      const rest = parts.slice(4).join('/');
-      return `https://raw.githubusercontent.com/${parts[0]}/${parts[1]}/${parts[3]}/${rest.endsWith('.json') ? rest : `${rest}/${PLUGIN_MANIFEST_NAME}`}`;
-    }
-    return null;
-  }
-  return url.toString();
-}
-
 export interface PluginStoreOptions {
   /** Used for web look-ups; tests pass their own. */
   readonly fetchText?: (url: string, signal: AbortSignal) => Promise<string>;
@@ -326,19 +308,10 @@ export class PluginStore {
   private async loadAddress(address: string): Promise<LoadedPlugin> {
     const url = manifestAddress(address);
     if (!url) throw new AppError('invalid_address');
-    const fetchText =
-      this.options.fetchText ??
-      (async (target: string, signal: AbortSignal) => {
-        const response = await fetch(target, { signal });
-        if (response.status === 404) throw new AppError('not_found');
-        if (!response.ok) throw new AppError('network');
-        const text = await response.text();
-        if (text.length > INSTRUCTIONS_MAX) throw new AppError('invalid_manifest');
-        return text;
-      });
+    const fetchText = this.options.fetchText ?? defaultFetchPluginText;
     let text: string;
     try {
-      text = await fetchText(url, AbortSignal.timeout(8_000));
+      text = await fetchRemoteManifestWithFiles(url, fetchText);
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError('network');
@@ -458,8 +431,12 @@ export class PluginStore {
 
   remove(id: string): void {
     if (!pluginIdSchema.safeParse(id).success) throw new AppError('invalid_id');
-    const destination = join(this.pluginsDir(), id);
-    if (!existsSync(destination)) throw new AppError('not_found');
+    let destination = join(this.pluginsDir(), id);
+    if (!existsSync(destination)) {
+      const match = this.loaded().find((plugin) => plugin.item.id === id);
+      if (!match || match.source.kind !== 'folder') throw new AppError('not_found');
+      destination = match.source.folder;
+    }
     rmSync(destination, { recursive: true, force: true });
   }
 }
@@ -532,5 +509,19 @@ export function registerPluginsFeature(ctx: AppFeatureContext): AppFeatureHandle
       await ctx.host.request('folder.open', { path: dir });
     },
   });
-  return undefined;
+  const stopSettings = ctx.settings.onChange('plugins', () => {
+    ctx.router.emit('commands.changed', {});
+    ctx.router.emit('skills.changed', {});
+  });
+  const stopWatch = watchFolder(store.pluginsDir(), () => {
+    ctx.router.emit('plugins.changed', {});
+    ctx.router.emit('commands.changed', {});
+    ctx.router.emit('skills.changed', {});
+  });
+  return {
+    dispose: () => {
+      stopWatch();
+      stopSettings();
+    },
+  };
 }

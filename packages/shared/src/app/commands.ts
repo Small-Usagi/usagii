@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { itemGroupSchema, slashCommandDefSchema } from '../composer';
-import { type AppEventMap, type AppMethodMap, type AppSettingMap, appMethod } from './contract';
+import {
+  type AppEventMap,
+  type AppMethodMap,
+  type AppSettingMap,
+  appMethod,
+  appSetting,
+} from './contract';
+import { SWITCH_LIST_DEFAULTS, switchListSchema } from './switches';
 
 const projectRoot = z.string().min(1).max(1024);
 const revision = z.string().regex(/^[0-9a-f]{64}$/);
@@ -66,4 +73,6 @@ export const COMMANDS_EVENTS = {
   'commands.changed': z.strictObject({}),
 } as const satisfies AppEventMap;
 
-export const COMMANDS_SETTINGS = {} as const satisfies AppSettingMap;
+export const COMMANDS_SETTINGS = {
+  commands: appSetting(switchListSchema, SWITCH_LIST_DEFAULTS, ['projectEnabled']),
+} as const satisfies AppSettingMap;

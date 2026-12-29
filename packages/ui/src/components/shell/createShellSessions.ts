@@ -1,13 +1,6 @@
 /**
  * Shell session, IPC, theme, notification, and lifecycle wiring controller.
- *
- * Composes all engine/IPC-backed sessions (`chatSession`, `workspaceSession`, `appearanceSession`,
- * `providerSession`, `devServerStore`, `inlineShell`, `sessionRecap`, `clipboardError`,
- * `profileSession`, `subagentSession`, `terminalSessions`, `previewTabSession`, etc.) and
- * centralizes their boot loading and `onCleanup` disposal in one place.
- *
- * @consumers `AppShell.tsx`, `createShellLayout.ts`, `registerShellPanes.tsx`,
- * `registerShellSettings.tsx`, `registerShellModals.tsx`
+ * @consumers `AppShell.tsx`, `createShellLayout.ts`, `registerShellPanes.tsx`, `registerShellSettings.tsx`, `registerShellModals.tsx`
  */
 import {
   agentMenu,
@@ -104,6 +97,7 @@ import {
   createUsageRailSettings,
   type UsageRailSettingsIpcPort,
 } from '../../lib/usage-rail-settings';
+import { bindCommandSwitchFilter } from '../../lib/usagii-commands';
 import { syncNativeWindowBackground } from '../../lib/window-background';
 import { createWorkspaceSession } from '../../lib/workspace-session';
 import { plansLeftOff } from '../../pages/settings/providers/provider-data';
@@ -530,24 +524,26 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       ? (props.ipc as unknown as SubagentDispatchIpc)
       : undefined;
   if (subagentDispatchIpc) {
-    const dispatchIpc = subagentDispatchIpc;
     bindSpawnSlashCommands({
       registry: slashCommandRegistry,
       settings: subagentSettings.settings,
       hydrated: subagentSettings.hydrated,
       activeThreadId: chatSession.activeThreadId,
       dispatch: (threadId, profileId, task) =>
-        dispatchIpc.dispatchSubagent(threadId, profileId, task),
+        subagentDispatchIpc.dispatchSubagent(threadId, profileId, task),
       harnessLabel: (harnessId) =>
         providerSession.harnesses().find((h) => h.manifest.harnessId === harnessId)?.manifest
           .displayName ?? harnessId,
       t: (key, params) => i18n.t(key, params),
-      notify: (tone, message) => {
-        spawnToast(tone, message);
-      },
+      notify: (tone, message) => spawnToast(tone, message),
       onStarted: (threadId, runId) => watchDispatchApprovals(threadId, runId),
     });
   }
+  onCleanup(
+    bindCommandSwitchFilter(slashCommandRegistry, () =>
+      appSettings.setting('commands').value(chatProject.root()),
+    ),
+  );
   /** The open chat for composer lookups; a new one goes by the project picked for it. */
   const chatPlace = (): ChatPlace => {
     const threadId = chatSession.activeThreadId();
