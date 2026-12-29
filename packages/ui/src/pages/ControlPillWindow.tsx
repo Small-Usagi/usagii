@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, onSettled, Show } from 'solid-js';
+import { createEffect, createSignal, flush, Show } from 'solid-js';
 import type { ControlPillPort, ControlPillState } from '../lib/control-pill';
-import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 import { createFormatForDisplay, type Hotkey, splitKeys } from '../primitives/hotkeys';
 import { usePrimitiveTranslate } from '../primitives/shared';
 import { ComputerControlPill } from '../primitives/webview-surface/ComputerControlPill';
@@ -13,15 +12,15 @@ import { ComputerControlPill } from '../primitives/webview-surface/ComputerContr
 export function ControlPillWindow(props: { readonly port: ControlPillPort }): JSX.Element {
   const t = usePrimitiveTranslate();
   const format = createFormatForDisplay();
-  const [state, setState] = createSignal<ControlPillState | null>(null, EXTERNAL_STORE_SIGNAL);
+  const [state, setState] = createSignal<ControlPillState | null>(null);
   let row: HTMLDivElement | undefined;
 
-  const measure = (): void => {
+  const measure = (port: ControlPillPort): void => {
     const shown = state();
     if (!shown || !row) return;
     const { width, height } = row.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
-    props.port.drawn({
+    port.drawn({
       drawing: shown.drawing,
       width: Math.ceil(width * ratio),
       height: Math.ceil(height * ratio),
@@ -29,18 +28,30 @@ export function ControlPillWindow(props: { readonly port: ControlPillPort }): JS
     });
   };
 
-  onSettled(() => {
-    void props.port
-      .watch((next) => {
-        syncFlush(() => setState(next));
-        measure();
-      })
-      .catch((error) => console.warn('the control pill hears nothing', error));
-    // The font came later, or the window moved to a screen with another scale.
-    void document.fonts?.ready.then(measure);
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  });
+  createEffect(
+    () => props.port,
+    (port) => {
+      let active = true;
+      const report = (): void => {
+        if (active) measure(port);
+      };
+      void port
+        .watch((next) => {
+          if (!active) return;
+          setState(next);
+          flush();
+          measure(port);
+        })
+        .catch((error) => console.warn('the control pill hears nothing', error));
+      // The font came later, or the window moved to a screen with another scale.
+      void document.fonts?.ready.then(report);
+      window.addEventListener('resize', report);
+      return () => {
+        active = false;
+        window.removeEventListener('resize', report);
+      };
+    },
+  );
 
   return (
     <div ref={row} class="w-max">

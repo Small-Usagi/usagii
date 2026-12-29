@@ -86,6 +86,7 @@ struct Pill {
     size: Option<(i32, i32, i32)>,
     low: bool,
     placed: Option<Placed>,
+    avoid: Option<(i32, i32)>,
 }
 
 impl Pill {
@@ -101,6 +102,7 @@ impl Pill {
             size: None,
             low: false,
             placed: None,
+            avoid: None,
         }
     }
 
@@ -129,6 +131,7 @@ impl Pill {
                     }
                 }
                 Job::MakeWay { x, y, done } => {
+                    self.avoid = Some((x, y));
                     if self.placed.is_some_and(|placed| placed.pill.holds(x, y)) {
                         self.low = !self.low;
                         self.put();
@@ -152,6 +155,7 @@ impl Pill {
             self.size = None;
             self.placed = None;
             self.low = false;
+            self.avoid = None;
             if let Some(window) = self.window {
                 screen::hide(window);
             }
@@ -188,7 +192,11 @@ impl Pill {
         let Some(screen) = screen::around(shown.window) else {
             return;
         };
-        let placed = place(screen, (width, height), scale, self.low, self.placed);
+        let mut placed = place(screen, (width, height), scale, self.low, self.placed);
+        if self.placed.is_none() && self.avoid.is_some_and(|(x, y)| placed.pill.holds(x, y)) {
+            self.low = !self.low;
+            placed = place(screen, (width, height), scale, self.low, self.placed);
+        }
         screen::show(window, placed.pill);
         self.placed = Some(placed);
     }

@@ -64,7 +64,7 @@ export function attachComputer(deps: {
       byId.set(id, { id, name, ...(path && path.length <= 1_024 ? { path } : {}) });
     }
     return {
-      apps: [...byId.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      apps: [...byId.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 128),
     };
   });
 }

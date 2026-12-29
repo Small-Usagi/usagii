@@ -309,18 +309,16 @@ fn press(el: &IUIAutomationElement) -> Result<(), String> {
     } else {
         return Err("uia_invoke_pattern_unavailable".to_string());
     };
-    done.map_err(|err| {
-        // Typically a button whose dialog the program waits for: it was pressed.
-        if err.code() == UIA_E_TIMEOUT {
-            "uia_timeout".to_string()
-        } else {
-            format!("uia_invoke_failed: {err}")
-        }
-    })
+    done.map_err(|err| uia_err("uia_invoke_failed", err))
+}
+
+fn uia_err(label: &str, err: windows::core::Error) -> String {
+    if err.code() == UIA_E_TIMEOUT { "uia_timeout".to_string() } else { format!("{label}: {err}") }
 }
 
 struct WalkContext<'a> {
     walker: &'a IUIAutomationTreeWalker,
+    deadline: std::time::Instant,
     origin_x: f64,
     origin_y: f64,
     container_w: f64,
@@ -331,7 +329,7 @@ struct WalkContext<'a> {
 }
 
 fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usize) {
-    if ctx.nodes.len() >= MAX_UIA_NODES || depth > MAX_UIA_DEPTH {
+    if ctx.nodes.len() >= MAX_UIA_NODES || depth > MAX_UIA_DEPTH || std::time::Instant::now() >= ctx.deadline {
         ctx.truncated = true;
         return;
     }
@@ -389,7 +387,7 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
 
     let mut child = unsafe { ctx.walker.GetFirstChildElement(el) }.ok();
     while let Some(current) = child {
-        if ctx.nodes.len() >= MAX_UIA_NODES {
+        if ctx.nodes.len() >= MAX_UIA_NODES || std::time::Instant::now() >= ctx.deadline {
             ctx.truncated = true;
             break;
         }
@@ -408,6 +406,7 @@ fn read_window(uia: &IUIAutomation, hwnd: HWND, generation: u64) -> Result<(UiaS
         .map_err(|err| format!("uia_window_rect_failed: {err}"))?;
     let mut ctx = WalkContext {
         walker: &walker,
+        deadline: std::time::Instant::now() + LOOK_LIMIT,
         origin_x: win_rect.left as f64,
         origin_y: win_rect.top as f64,
         container_w: (win_rect.right - win_rect.left) as f64,
@@ -431,7 +430,7 @@ fn read_window(uia: &IUIAutomation, hwnd: HWND, generation: u64) -> Result<(UiaS
 fn set_value(el: &IUIAutomationElement, text: &str) -> Result<(), String> {
     let value: IUIAutomationValuePattern =
         pattern(el, UIA_ValuePatternId).ok_or("uia_value_pattern_unavailable")?;
-    unsafe { value.SetValue(&BSTR::from(text)) }.map_err(|err| format!("uia_set_value_failed: {err}"))
+    unsafe { value.SetValue(&BSTR::from(text)) }.map_err(|err| uia_err("uia_set_value_failed", err))
 }
 
 impl AccessibilityPlatform for WindowsUiaPlatform {
@@ -457,7 +456,7 @@ impl AccessibilityPlatform for WindowsUiaPlatform {
                 UiaActionKind::Invoke => press(&el)?,
                 UiaActionKind::SetValue => set_value(&el, request.value.as_deref().unwrap_or_default())?,
                 UiaActionKind::Focus => {
-                    unsafe { el.SetFocus() }.map_err(|err| format!("uia_focus_failed: {err}"))?;
+                    unsafe { el.SetFocus() }.map_err(|err| uia_err("uia_focus_failed", err))?;
                 }
             }
             Ok(UiaActionResult {

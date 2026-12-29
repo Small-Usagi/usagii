@@ -50,7 +50,10 @@ export function windowOutline(
     });
   let body = lines.join('\n');
   const cut = truncated || body.length > MAX_OUTLINE_CHARS;
-  if (body.length > MAX_OUTLINE_CHARS) body = body.slice(0, MAX_OUTLINE_CHARS);
+  if (body.length > MAX_OUTLINE_CHARS) {
+    const end = body.lastIndexOf('\n', MAX_OUTLINE_CHARS);
+    body = body.slice(0, end > 0 ? end : MAX_OUTLINE_CHARS);
+  }
   return [
     CONTENT_NOTE,
     masked(`${window.name}: ${JSON.stringify(window.title)}`),

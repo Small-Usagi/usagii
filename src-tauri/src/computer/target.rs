@@ -259,11 +259,12 @@ impl Target {
         self.check()
     }
 
-    pub fn bring_to_front(&self) -> Result<(), String> {
+    pub fn bring_to_front(&self, check: impl Fn() -> Result<(), String>) -> Result<(), String> {
         if unsafe { IsWindowEnabled(self.hwnd) } == 0 {
             return Err("dialog_open".to_string());
         }
         for _ in 0..10 {
+            check()?;
             if self.is_front() {
                 break;
             }

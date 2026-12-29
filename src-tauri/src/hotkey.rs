@@ -129,8 +129,9 @@ pub fn stop_keys_pressed() {
     }
     // First, and without waiting for the engine: an agent may be typing in another app.
     crate::computer::stop_everything();
-    let before = PRESSED_AT.swap(now(), SeqCst);
-    if before != 0 && now() - before < SAME_PRESS_MS {
+    let current = now();
+    let before = PRESSED_AT.swap(current, SeqCst);
+    if before != 0 && current.saturating_sub(before) < SAME_PRESS_MS {
         return;
     }
     tell_the_engine();

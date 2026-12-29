@@ -210,14 +210,19 @@ pub fn free_soon() {
     if free_stuck(&send_key, &STUCK) || TRYING.swap(true, SeqCst) {
         return;
     }
-    std::thread::spawn(|| {
+    std::thread::spawn(|| loop {
+        let mut cleared = false;
         for _ in 0..FREE_TRIES {
             std::thread::sleep(Duration::from_millis(FREE_EVERY_MS));
             if free_stuck(&send_key, &STUCK) {
+                cleared = true;
                 break;
             }
         }
         TRYING.store(false, SeqCst);
+        if !cleared || free_stuck(&send_key, &STUCK) || TRYING.swap(true, SeqCst) {
+            break;
+        }
     });
 }
 

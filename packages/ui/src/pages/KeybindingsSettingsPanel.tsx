@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, flush, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, flush, Show } from 'solid-js';
 import { translate } from '../i18n/catalog';
 import type { SupportedLocale } from '../i18n/types';
 import type { HotkeySettingsStore } from '../lib/hotkey-settings';
@@ -153,16 +153,25 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
           format(entry as Parameters<typeof format>[0]).replace('\u21E5', 'Tab'),
         );
 
+  let checkSeq = 0;
+  createEffect(
+    () => undefined,
+    () => () => {
+      checkSeq += 1;
+    },
+  );
+
   /** Asks Windows first where the desktop host has to claim the keys. */
   const tryApply = (...args: Parameters<typeof settle>): void => {
     const [id, binding] = args;
+    const seq = ++checkSeq;
     if (!isSystem(id)) {
       settle(...args);
       return;
     }
     void system.check(binding).then((problem) => {
       // The user went on to something else in the meantime.
-      if (recordingId() !== null || clash()) return;
+      if (seq !== checkSeq || recordingId() !== null || clash()) return;
       if (problem) {
         const keys = listOf('disjunction', chordsOf(binding as AppHotkey['hotkey']));
         setRefused({ id, problem, keys });
@@ -207,6 +216,7 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
   });
 
   const toggleRecording = (id: UsagiiHotkeyId): void => {
+    checkSeq += 1;
     const same = recordingId() === id;
     recorder.cancelRecording();
     setClash(null);
@@ -315,6 +325,7 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
                   resetAfterMs={1200}
                   disabled={locked() || changed() === 0}
                   onConfirm={() => {
+                    checkSeq += 1;
                     recorder.cancelRecording();
                     setClash(null);
                     setRefused(null);
@@ -357,8 +368,14 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
     const reset = (): void => {
       const target = id();
       const primary = primaryBinding(item().appHotkey);
-      if (primary === null) custom.resetCustomHotkey(target);
-      else tryApply(target, primary, undefined, () => custom.resetCustomHotkey(target));
+      setClash(null);
+      setRefused(null);
+      if (primary === null) {
+        checkSeq += 1;
+        custom.resetCustomHotkey(target);
+      } else {
+        tryApply(target, primary, undefined, () => custom.resetCustomHotkey(target));
+      }
     };
     return (
       <PropertyRow

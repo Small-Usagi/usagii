@@ -27,6 +27,7 @@ function applyMode(): void {
 
 applyMode();
 window.addEventListener('storage', applyMode);
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyMode);
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 installSpringTokens(document.documentElement);
 

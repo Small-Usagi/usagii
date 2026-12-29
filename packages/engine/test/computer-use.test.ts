@@ -288,8 +288,9 @@ test('when the user steps in, control ends, and the agent needs a yes and a new 
   await chat.call('look', { window: '0x1' });
   fail('host_user_active');
   expect((await keys()).text).toContain('did not allow');
-  // The no lasts: nothing runs until the agent asks for something again after a new look.
-  expect((await keys()).text).toContain('Look at the window first');
+  // The no lasts for the rest of the turn, even after a fresh look.
+  await chat.call('look', { window: '0x1' });
+  expect((await keys()).text).toContain('The user stopped this');
 });
 
 test('"Go on" on the pill answers the question in the chat, for the control that was paused only', async () => {

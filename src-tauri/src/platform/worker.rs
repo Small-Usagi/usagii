@@ -37,13 +37,13 @@ impl<S> PatientWorker<S> {
         job: impl FnOnce(&mut S) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
         let (answer, answered) = mpsc::channel();
-        self.send(Box::new(move |state| {
+        let token = self.send(Box::new(move |state| {
             let _ = answer.send(job(state));
         }))?;
         match answered.recv_timeout(limit) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                self.leave_behind();
+                self.leave_behind(&token);
                 Err("uia_timeout".to_string())
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => Err("uia_failed".to_string()),
@@ -61,11 +61,11 @@ impl<S> PatientWorker<S> {
         self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn send(&self, job: Job<S>) -> Result<(), String> {
+    fn send(&self, job: Job<S>) -> Result<Arc<AtomicBool>, String> {
         let mut queue = self.queue();
         let job = match queue.as_ref() {
             Some(running) => match running.0.send(job) {
-                Ok(()) => return Ok(()),
+                Ok(()) => return Ok(running.1.clone()),
                 Err(mpsc::SendError(job)) => job,
             },
             None => job,
@@ -91,15 +91,21 @@ impl<S> PatientWorker<S> {
             }
         });
         let _ = sender.send(job);
+        let token = abandoned.clone();
         *queue = Some(Running(sender, abandoned));
-        Ok(())
+        Ok(token)
     }
 
-    fn leave_behind(&self) {
-        // Somebody else who waited for the same thread may have done it already.
-        if let Some(Running(_, abandoned)) = self.queue().take() {
+    fn leave_behind(&self, token: &Arc<AtomicBool>) {
+        // Only leave behind the thread this caller actually waited on; a newer healthy thread must stay.
+        let mut queue = self.queue();
+        if !queue.as_ref().is_some_and(|running| Arc::ptr_eq(&running.1, token)) {
+            return;
+        }
+        if let Some(Running(sender, abandoned)) = queue.take() {
             self.left_behind.fetch_add(1, SeqCst);
             abandoned.store(true, SeqCst);
+            drop(sender);
         }
     }
 }
@@ -167,5 +173,37 @@ mod tests {
         let failed: Result<(), String> = worker.run(LONG, |()| panic!("in another program's window"));
         assert_eq!(failed, Err("uia_failed".to_string()));
         assert_eq!(worker.run(LONG, |()| Ok(1)), Ok(1));
+    }
+
+    #[test]
+    fn a_late_timeout_does_not_leave_behind_a_newer_thread() {
+        let worker = Arc::new(PatientWorker::new(|| 0u32));
+        let (started, is_started) = mpsc::channel::<()>();
+        let (finish, wait) = mpsc::channel::<()>();
+        let first_worker = worker.clone();
+        let first = std::thread::spawn(move || {
+            first_worker.run(Duration::from_millis(120), move |state| {
+                *state = 1;
+                let _ = started.send(());
+                let _ = wait.recv();
+                Ok(())
+            })
+        });
+        is_started.recv().expect("started");
+        // Second caller hits a shorter timeout on the same stuck thread and abandons it.
+        assert_eq!(worker.run(SHORT, |state| Ok(*state)), Err("uia_timeout".to_string()));
+        // Third caller spawns a fresh healthy thread and stores state = 42.
+        assert_eq!(
+            worker.run(LONG, |state| {
+                *state = 42;
+                Ok(*state)
+            }),
+            Ok(42)
+        );
+        // Wait for the first caller's longer timeout to fire; it must not abandon the new thread.
+        assert_eq!(first.join().expect("join"), Err("uia_timeout".to_string()));
+        assert_eq!(worker.left_behind.load(SeqCst), 1);
+        assert_eq!(worker.run(LONG, |state| Ok(*state)), Ok(42));
+        let _ = finish.send(());
     }
 }

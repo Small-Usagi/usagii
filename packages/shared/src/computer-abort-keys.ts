@@ -38,7 +38,7 @@ export function computerAbortKeysProblem(keys: string): ComputerAbortKeysProblem
   const key = parts.pop() ?? '';
   const held = new Set<string>();
   for (const part of parts) {
-    const modifier = MODIFIERS[part];
+    const modifier = Object.hasOwn(MODIFIERS, part) ? MODIFIERS[part] : undefined;
     if (modifier === 'windows') return 'reserved';
     if (!modifier) return 'unsupported';
     held.add(modifier);

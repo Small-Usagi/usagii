@@ -271,8 +271,11 @@ export class ComputerTurn {
   private async act(name: string, args: Args, signal: AbortSignal): Promise<Reply> {
     signal.throwIfAborted();
     const { window, settings } = await this.permitted(args.window, true, signal);
-    if (this.epoch > 0 && !this.seen.has(window.window)) throw new Refusal(REASONS.look_first);
-    const actions = computerActions(name, window, args, this.seen.get(window.window));
+    const seen = this.seen.get(window.window);
+    if (this.epoch > 0 && !(seen && seen.path === window.path && seen.pid === window.pid)) {
+      throw new Refusal(REASONS.look_first);
+    }
+    const actions = computerActions(name, window, args, seen);
     if (!this.desk.take(this)) {
       throw new Refusal('Another chat is controlling the computer. Try again when it is done.');
     }
@@ -333,20 +336,26 @@ export class ComputerTurn {
   /** The user stepped in: nothing goes on without their yes, and without a new look. */
   private async goOn(window: ComputerWindow, typed: number, signal: AbortSignal): Promise<never> {
     this.interrupt();
-    await this.control.question(
-      (clicked) =>
-        this.ask(
-          {
-            toolKey: 'go-on',
-            title: `You used the computer. Go on in ${window.name}`,
-            yes: clicked,
-          },
-          signal,
-        ),
-      this.deps.onGoOn,
-    );
-    // What was seen while the question was open is from before the answer.
-    this.interrupt();
+    try {
+      await this.control.question(
+        (clicked) =>
+          this.ask(
+            {
+              toolKey: 'go-on',
+              title: `You used the computer. Go on in ${window.name}`,
+              yes: clicked,
+            },
+            signal,
+          ),
+        this.deps.onGoOn,
+      );
+    } catch (error) {
+      this.stopped = true;
+      throw error;
+    } finally {
+      // What was seen while the question was open is from before the answer.
+      this.interrupt();
+    }
     const far = typed > 0 ? `after ${typed} characters` : 'before this was done';
     throw new Refusal(
       `The user stepped in ${far} and lets you go on. Look at the window first, then do what is left.`,

@@ -21,4 +21,6 @@ test('the stop shortcut always has keys that work', () => {
   for (const own of [undefined, null, 'K', ['G', 'G']]) {
     expect(computerAbortKeys(own)).toBe(COMPUTER_ABORT_DEFAULT_KEYS);
   }
+  expect(computerAbortKeysProblem('constructor+__proto__+K')).toBe('unsupported');
+  expect(computerAbortKeysProblem('constructor+ctrl+K')).toBe('unsupported');
 });

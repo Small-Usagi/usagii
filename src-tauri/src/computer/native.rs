@@ -210,7 +210,7 @@ fn act(args: &Value) -> Result<Value, String> {
             platform::default_platform().invoke(&request(action)).map_err(|error| element_problem(&error))?;
         }
         kind @ ("click" | "scroll") => {
-            target.bring_to_front()?;
+            target.bring_to_front(&allowed)?;
             let point = if text("ref").is_some() {
                 // Where the element is now, not where it was when the agent looked.
                 let edges = platform::default_platform()
@@ -249,7 +249,7 @@ fn act(args: &Value) -> Result<Value, String> {
             }
             // The rest of a long text: when another window came up in between, it must not be pushed aside.
             if args.get("goesOn").and_then(Value::as_bool) != Some(true) {
-                target.bring_to_front()?;
+                target.bring_to_front(&allowed)?;
             }
             let writer = input::Writer::for_window(target.hwnd);
             for (typed, letter) in text.chars().enumerate() {
@@ -267,7 +267,7 @@ fn act(args: &Value) -> Result<Value, String> {
             if pastes(&codes) && (clipboard == 0 || clipboard != AGENT_COPY.load(SeqCst)) {
                 return Err("clipboard_not_yours".to_string());
             }
-            target.bring_to_front()?;
+            target.bring_to_front(&allowed)?;
             input::hands_off()?;
             input::press(&codes, &ready)?;
             if copies(&codes) {

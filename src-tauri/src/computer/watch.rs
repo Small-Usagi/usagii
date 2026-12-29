@@ -58,6 +58,8 @@ pub fn user_active() -> bool {
 /// What the user did before the agent got control doesn't pause it.
 pub fn forget_user() {
     MOVED.store(0, SeqCst);
+    LAST_X.store(i32::MIN, SeqCst);
+    LAST_Y.store(i32::MIN, SeqCst);
     USER_ACTIVE.store(false, SeqCst);
 }
 
@@ -145,11 +147,12 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
         // Makes the queue `stop` posts to.
         PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let works = hooks.work();
+        let tid = GetCurrentThreadId();
         if works {
-            WATCHER.store(GetCurrentThreadId(), SeqCst);
+            WATCHER.store(tid, SeqCst);
         }
-        let _ = ready.send(works);
-        if !works {
+        if ready.send(works).is_err() || !works {
+            let _ = WATCHER.compare_exchange(tid, 0, SeqCst, SeqCst);
             return;
         }
         SetTimer(std::ptr::null_mut(), 0, TICK_MS, None);
@@ -177,6 +180,8 @@ pub fn start(on_tick: fn()) -> Result<(), String> {
 
 pub fn stop() {
     let _lock = WATCHER_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    LAST_X.store(i32::MIN, SeqCst);
+    LAST_Y.store(i32::MIN, SeqCst);
     let thread = WATCHER.swap(0, SeqCst);
     if thread != 0 {
         unsafe { PostThreadMessageW(thread, WM_QUIT, 0, 0) };

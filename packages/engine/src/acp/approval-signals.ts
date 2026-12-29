@@ -24,6 +24,10 @@ export async function requestApprovalWithSignals(
     return await approvals.requestApproval(request, {
       onRequested: (record) => {
         onRequested(record);
+        if (signals.cancel.aborted) {
+          cancel();
+          return;
+        }
         // The yes came before the card was there.
         if (signals.yes?.aborted) allow();
       },

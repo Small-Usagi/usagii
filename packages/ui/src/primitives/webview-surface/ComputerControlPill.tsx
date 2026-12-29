@@ -61,9 +61,11 @@ export function ComputerControlPill(props: ComputerControlPillProps): JSX.Elemen
         <Show
           when={props.paused}
           fallback={
-            <span class="inline-flex items-center gap-1 pr-1" aria-hidden="true">
-              <For each={props.keys}>{(key) => <kbd class="ura-command-kbd">{key}</kbd>}</For>
-            </span>
+            <Show when={props.keys.length > 0}>
+              <span class="inline-flex items-center gap-1 pr-1" aria-hidden="true">
+                <For each={props.keys}>{(key) => <kbd class="ura-command-kbd">{key}</kbd>}</For>
+              </span>
+            </Show>
           }
         >
           <IconButton
