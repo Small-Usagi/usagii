@@ -235,7 +235,8 @@ export async function runAiderBridge(options: AiderBridgeOptions): Promise<void>
       // An error makes Usagii send the conversation itself.
       if (!SESSION_ID.test(sessionId) || !existsSync(join(root, sessionId, 'chat.md')))
         throw new Error('Unknown session');
-      open(sessionId, params);
+      // One that is open here may be working on a message.
+      if (!sessions.has(sessionId)) open(sessionId, params);
       return {};
     }
     const session = sessions.get(sessionId);

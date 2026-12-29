@@ -15,7 +15,7 @@ const NOT_THE_ANSWER = [
 ];
 /** It could not refresh its list of model prices. Its history does not mention this one. */
 const NO_PRICES = "HTTPSConnectionPool(host='raw.githubusercontent.com'";
-const ADDED_FILE = /^(?:Added .+ to the chat\.?|.+: file (?:is )?already in the chat.*)$/;
+const ADDED_FILE = /^Added .+ to the chat\.?$/;
 const EDITED = /^Applied edit to (.+)$/;
 /** It names a file on a line of its own when it takes the file into the chat. */
 const ONE_WORD = /^\S+$/;
@@ -87,7 +87,7 @@ export class AiderOutput {
         if (edited) this.handlers.onEdit(edited);
         return;
       }
-      if (text.startsWith('litellm.')) this.error = text;
+      if (text.startsWith('litellm.') && this.handlers.isOwnNote(text)) this.error = text;
     }
     this.text(line);
   }

@@ -16,7 +16,7 @@ const old = existsSync(history) ? readFileSync(history, 'utf8') : '';
 appendFileSync(history, '#### ' + message.trim() + '\\n');
 const say = (line) => { appendFileSync(history, '> ' + line + '  \\n'); console.log(line); };
 if (message.includes('fail')) { console.error('no such option'); process.exit(2); }
-if (message.includes('denied')) { console.log('litellm.AuthenticationError: bad key'); process.exit(0); }
+if (message.includes('denied')) { say('litellm.AuthenticationError: bad key'); process.exit(0); }
 writeFileSync('a.py', 'new');
 for (const line of ['Aider v0.86.2', 'Model: openai/m with whole edit format', 'Git repo: none', 'a.py']) say(line);
 console.log(JSON.stringify({ message, old: old.includes('first'), noGit: args.includes('--no-git'), first: args[0] }));
