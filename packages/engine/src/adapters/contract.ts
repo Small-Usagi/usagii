@@ -190,4 +190,9 @@ export interface AdapterContract {
    * agent advertised the capability. Absent on adapters without agent-side sessions.
    */
   setSessionTitle?(title: string): Promise<boolean>;
+  /**
+   * Whether the latest `start()` got as far as sending its prompt. `false` after a stop while the
+   * session was still opening: that session holds neither the prompt nor a handoff.
+   */
+  readonly promptSent?: boolean;
 }

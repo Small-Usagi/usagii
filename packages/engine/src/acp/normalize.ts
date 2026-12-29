@@ -400,6 +400,13 @@ const usageSchema = z.looseObject({
     .optional(),
 });
 
+/** Why the peer says its prompt ended; `end_turn` when it gives no reason. */
+export function stopReasonOf(promptResult: unknown): string {
+  return typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
+    ? String(promptResult.stopReason)
+    : 'end_turn';
+}
+
 /** Extracts reported usage when provided by the ACP peer, otherwise marks `unavailable` honestly (R19). */
 export function extractUsageReport(promptResult: unknown): UsageReport {
   const parsed = usageSchema.safeParse(promptResult);

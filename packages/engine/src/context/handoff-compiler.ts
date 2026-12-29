@@ -685,6 +685,36 @@ export class HandoffCompiler {
     const sourceKey = buildHarnessKey(input.source);
     const targetKey = buildHarnessKey(input.target);
 
+    const recordPoolSwitch = async (
+      targetSessionId: string,
+      targetPrefixHash: string,
+    ): Promise<string | null> => {
+      if (isPreflight || !this.options.harnessPool) return null;
+      const sha =
+        input.preSwitchSha !== undefined
+          ? normalizeSha(input.preSwitchSha)
+          : await captureSwitchBase({
+              worktreeRoot: input.worktreeRoot,
+              distro: input.distro,
+              gitExec,
+            });
+      this.options.harnessPool.recordSwitchAway({
+        threadId: input.threadId,
+        harnessKey: sourceKey,
+        sessionId: input.sourceSessionId,
+        prefixHash,
+        preSwitchSha: sha,
+      });
+      this.options.harnessPool.markWarm({
+        threadId: input.threadId,
+        harnessKey: targetKey,
+        sessionId: targetSessionId,
+        prefixHash: targetPrefixHash,
+        preSwitchSha: null,
+      });
+      return sha;
+    };
+
     if (mode === 'full') {
       const fullPacket = await compileHandoffPacket({
         packetId: input.packetId,
@@ -709,11 +739,17 @@ export class HandoffCompiler {
         renderedReplay: wrappedReplay,
         packetJson: JSON.stringify(packetJsonObj),
       };
+      const fullPreSwitchSha = await recordPoolSwitch(
+        `warm-${targetKey}-${input.packetId}`,
+        prefixHash,
+      );
+      if (!isPreflight) this.options.onCrossHarnessSwitch?.(input.threadId);
 
       return {
         transitionKind,
         strategy: 'lean-snapshot-replay',
         warmSessionReused: false,
+        ...(fullPreSwitchSha !== null ? { preSwitchSha: fullPreSwitchSha } : {}),
         mode: 'full',
         shouldInjectReplay: true,
         estimatedTokens,
@@ -810,30 +846,7 @@ export class HandoffCompiler {
         }),
       );
 
-      if (!isPreflight && this.options.harnessPool) {
-        const currentSha =
-          input.preSwitchSha !== undefined
-            ? normalizeSha(input.preSwitchSha)
-            : await captureSwitchBase({
-                worktreeRoot: input.worktreeRoot,
-                distro: input.distro,
-                gitExec,
-              });
-        this.options.harnessPool.recordSwitchAway({
-          threadId: input.threadId,
-          harnessKey: sourceKey,
-          sessionId: input.sourceSessionId,
-          prefixHash,
-          preSwitchSha: currentSha,
-        });
-        this.options.harnessPool.markWarm({
-          threadId: input.threadId,
-          harnessKey: targetKey,
-          sessionId: warmTarget.sessionId,
-          prefixHash: preservedPrefixHash,
-          preSwitchSha: null,
-        });
-      }
+      await recordPoolSwitch(warmTarget.sessionId, preservedPrefixHash);
 
       const packetJson = JSON.stringify({
         packetId: input.packetId,
@@ -922,7 +935,7 @@ export class HandoffCompiler {
       localCache: this.options.localCache,
       tokenCounter: this.options.tokenCounter,
       targetFamily,
-      maxTokens: Math.floor(leanBudget * 0.55),
+      maxTokens: Math.min(Math.floor(leanBudget * 0.55), SNAPSHOT_TOKEN_LIMIT),
     });
 
     const turnIds = groupTurnIdsInOrder(input.rows);
@@ -962,7 +975,12 @@ export class HandoffCompiler {
     const latestTurnId = turnIds.at(-1);
     for (const turnId of turnIds.slice(-VERBATIM_RECENT_TURNS).reverse()) {
       const turnItems = rawItems
-        .filter((item) => item.itemId.startsWith(`turn:${turnId}:`) && !pinnedIds.has(item.itemId))
+        .filter(
+          (item) =>
+            item.itemId.startsWith(`turn:${turnId}:`) &&
+            item.kind !== 'thought' &&
+            !pinnedIds.has(item.itemId),
+        )
         .map((item) => {
           const verbatim = verbatimReplayItem(item);
           return turnId === latestTurnId ? verbatim : pruneStaleToolSummary(verbatim);
@@ -999,31 +1017,10 @@ export class HandoffCompiler {
       }),
     );
 
-    let recordedPreSwitchSha: string | null = null;
-    if (!isPreflight && this.options.harnessPool) {
-      recordedPreSwitchSha =
-        input.preSwitchSha !== undefined
-          ? normalizeSha(input.preSwitchSha)
-          : await captureSwitchBase({
-              worktreeRoot: input.worktreeRoot,
-              distro: input.distro,
-              gitExec,
-            });
-      this.options.harnessPool.recordSwitchAway({
-        threadId: input.threadId,
-        harnessKey: sourceKey,
-        sessionId: input.sourceSessionId,
-        prefixHash,
-        preSwitchSha: recordedPreSwitchSha,
-      });
-      this.options.harnessPool.markWarm({
-        threadId: input.threadId,
-        harnessKey: targetKey,
-        sessionId: `warm-${targetKey}-${input.packetId}`,
-        prefixHash,
-        preSwitchSha: null,
-      });
-    }
+    const recordedPreSwitchSha = await recordPoolSwitch(
+      `warm-${targetKey}-${input.packetId}`,
+      prefixHash,
+    );
 
     const tokens: ContextTokenBreakdown = {
       system: this.options.tokenCounter.countTokens(

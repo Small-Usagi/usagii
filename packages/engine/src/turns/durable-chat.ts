@@ -90,12 +90,7 @@ import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
 import { toolTitle } from '../acp/normalize';
 import { HarnessRegistry, type LaunchResolution } from '../acp/registry';
-import {
-  AcpAuthRequiredError,
-  AcpConnectionClosedError,
-  AcpRpcError,
-  AcpUnavailableError,
-} from '../acp/transport/errors';
+import { AcpAuthRequiredError, AcpRpcError, AcpUnavailableError } from '../acp/transport/errors';
 import { buildWorktreeSpawnSpec } from '../acp/transport/process-tree';
 import type { WritePreparation } from '../acp/worktree-broker';
 import type { WslHarnesses } from '../acp/wsl-harnesses';
@@ -126,6 +121,7 @@ import { AstWorkingSetLedger } from '../context/ast-ledger';
 import {
   BackgroundCompactor,
   type CompactionHarnessChoice,
+  type CompactionMeasurement,
   type CompactionOutcome,
 } from '../context/background-compactor';
 import { ClipboardErrorDetector } from '../context/clipboard-error-detector';
@@ -1443,57 +1439,9 @@ function evictOldest(map: Map<string, unknown>, max: number): void {
   if (oldest !== undefined) map.delete(oldest);
 }
 
-/**
- * Production M2 durable chat engine orchestrator backed by SqliteWorkerClient,
- * DiskBlobStore, FTS5 search, 16ms DisplayController + 2s incremental commits,
- * and a memory-only per-provider key store (endpoint launches + background compactor).
- */
-export function classifyTurnError(err: unknown): { errorCode: string; errorMessage: string } {
-  const msg = err instanceof Error ? err.message : '';
-  if (
-    err instanceof AcpAuthRequiredError ||
-    /\b(api[_ -]?key|invalid[_ -]?key|expired[_ -]?(api[_ -]?key|token|credential)|unauthorized|authentication[_ -]?(failed|required)|(?:http|status)\s*(?:401|403))\b/i.test(
-      msg,
-    )
-  ) {
-    return {
-      errorCode: 'auth_expired',
-      errorMessage:
-        'API key expired or invalid. Update your credentials in Settings → Providers or re-authenticate this harness.',
-    };
-  }
-  // A plan's own limit, such as "You've hit your 5-hour limit · resets 6am".
-  if (/\b(?:hit|reached|exceeded) your\b.{0,40}\blimit\b|\busage limit\b/i.test(msg)) {
-    const resets = /\bresets\s+([\w:,()/ ]{1,60})/i.exec(msg)?.[1]?.trim();
-    return {
-      errorCode: 'rate_limited',
-      errorMessage: `You reached your plan's usage limit.${resets ? ` It resets ${resets}.` : ''} You can go on with another harness or model.`,
-    };
-  }
-  if (/\b(rate[_ -]?limit|429)\b/i.test(msg)) {
-    return {
-      errorCode: 'rate_limited',
-      errorMessage: 'Provider rate limit reached. Wait a moment or switch to another model.',
-    };
-  }
-  if (/\b(timeout|timed out)\b/i.test(msg)) {
-    return {
-      errorCode: 'timeout',
-      errorMessage: 'The request timed out before the model finished responding.',
-    };
-  }
-  if (err instanceof AcpConnectionClosedError) {
-    return {
-      errorCode: 'connection_closed',
-      errorMessage: 'The harness process exited unexpectedly before completing the turn.',
-    };
-  }
-  return {
-    errorCode: 'adapter_failed',
-    errorMessage:
-      'The model request failed before completing. Check your provider credentials or try again.',
-  };
-}
+import { classifyTurnError } from './classify-turn-error';
+
+export { classifyTurnError };
 
 /** The error in one short line for the engine log, which redacts keys and tokens. */
 function describeTurnError(err: unknown): string {
@@ -1939,6 +1887,9 @@ export class DurableChatService implements ContextChatDelegate {
       activateStagedExclusions: (tid) => this.contextItems.activateStaged(tid),
       onCompactionCut: (tid) => {
         this.agentSessions.endCurrent(tid);
+        this.agentSessions.markOutOfDate(tid);
+        this.harnessPool.clearThread(tid);
+        void this.worker.acpOp('discardPendingHandoffs', { threadId: tid }).catch(() => undefined);
         this.recallHistoryRegistry.markCompacted(tid);
         this.artifactRegistry.clearThread(tid);
         this.readHashTracker.invalidateThread(tid, 'compacted');
@@ -6204,12 +6155,21 @@ export class DurableChatService implements ContextChatDelegate {
             afterSeq: null,
             limit: 1,
           });
+          const before = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+            threadId,
+          });
           saved = await this.worker.acpOp<WorktreeBinding>('setThreadWorktree', {
             threadId,
             rootPath,
             envKind: spec.kind,
             distro: spec.distro ?? null,
           });
+          // A session belongs to one folder: in another one the next message starts a new session.
+          if (saved.rootPath !== (before?.rootPath ?? this.defaultWorktreeRoot)) {
+            this.agentSessions.markOutOfDate(threadId);
+            this.agentSessions.endCurrent(threadId);
+            this.harnessPool.clearThread(threadId);
+          }
         } finally {
           this.rebindingThreads.delete(threadId);
         }
@@ -7271,7 +7231,9 @@ export class DurableChatService implements ContextChatDelegate {
     });
     if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
     if (!this.subagentBridgeSessions.has(input.token)) return unavailable;
-    if (isRecallBridgeTool(tool)) return this.threadRecall.call(session.threadId, hooked.arguments);
+    if (isRecallBridgeTool(tool)) {
+      return this.threadRecall.call(session.threadId, hooked.arguments, tool);
+    }
     return this.automations?.callTool(session, tool, hooked.arguments) ?? unavailable;
   }
 
@@ -9344,26 +9306,38 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
+    const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
+    const projectSettings =
+      route === 'acp'
+        ? await this.contextSettingsIn(projectRoot).catch(() => DEFAULT_CONTEXT_SETTINGS)
+        : DEFAULT_CONTEXT_SETTINGS;
+    const includeArtifactSearch =
+      projectSettings.autoSpillToolOutputs ||
+      this.artifactRegistry.isRegistered(threadId) ||
+      (await this.worker
+        .contextOp<number>('countEphemeralArtifacts', { threadId })
+        .catch(() => 0)) > 0;
     const textTools: readonly TextBridgeToolName[] = subagentGate
       ? [
           ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
-          ...(await this.threadRecall.tools(threadId, async () => {
-            if (pendingHandoff ?? contextCheckpoint) return true;
-            const at = { principalId: this.principalId, threadId };
-            if (this.agentSessions.isLive(threadId)) return false;
-            return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
-          })),
+          ...(await this.threadRecall.tools(
+            threadId,
+            async () => {
+              if (pendingHandoff ?? contextCheckpoint) return true;
+              const at = { principalId: this.principalId, threadId };
+              if (this.agentSessions.isLive(threadId)) return false;
+              return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
+            },
+            includeArtifactSearch,
+          )),
         ]
       : [];
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
-    const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
     const project: ProjectLaunch | undefined =
       route === 'acp'
         ? {
-            settings: await this.contextSettingsIn(projectRoot).catch(
-              () => DEFAULT_CONTEXT_SETTINGS,
-            ),
+            settings: projectSettings,
             env: await this.projectEnv(projectRoot),
             // Servers never keep a chat from starting.
             mcp: toolsReachable
@@ -10117,16 +10091,22 @@ export class DurableChatService implements ContextChatDelegate {
             preparePrompt,
             onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
-            spillToolOutput: async (spillInput) => {
-              const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
-                'spillToolOutput',
-                { ...spillInput, enabled: contextSettings.autoSpillToolOutputs },
-              );
-              if (res.spilled) {
-                this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
-              }
-              return res;
-            },
+            ...(input.textTools?.includes('search_artifact')
+              ? {
+                  spillToolOutput: async (spillInput) => {
+                    const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
+                      'spillToolOutput',
+                      {
+                        ...spillInput,
+                        turnId: input.turnId,
+                        enabled: contextSettings.autoSpillToolOutputs,
+                      },
+                    );
+                    if (res.spilled) this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
+                    return res;
+                  },
+                }
+              : {}),
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
             asksItself,
@@ -10289,7 +10269,7 @@ export class DurableChatService implements ContextChatDelegate {
       let usageReported = false;
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
-      let contextMeasurement: { contextTokens: number; contextWindow?: number } | undefined;
+      let contextMeasurement: CompactionMeasurement | undefined;
       const contextUsage = createContextUsageRecorder(
         this.worker,
         this.principalId,
@@ -10428,6 +10408,10 @@ export class DurableChatService implements ContextChatDelegate {
               input.launch?.manifest.models?.find((model) => model.modelId === resolvedModelId)
                 ?.contextWindow,
           ),
+          route: input.route,
+          harnessId: input.harnessId,
+          providerId: controls?.providerId ?? input.endpoint?.providerId ?? null,
+          modelId: resolvedModelId ?? null,
         };
         contextUsage.measure({
           counter: this.tokenCounter,
@@ -11011,8 +10995,11 @@ export class DurableChatService implements ContextChatDelegate {
         mockToolCalls.clear();
         completedMockToolCalls.clear();
         const duckSessionId = (adapter as { sessionId?: unknown }).sessionId;
+        // A session that never got its prompt is empty: resuming it would drop the chat's context.
         const recordedSessionId =
-          typeof duckSessionId === 'string' && duckSessionId.length > 0 ? duckSessionId : undefined;
+          typeof duckSessionId === 'string' && duckSessionId && adapter.promptSent !== false
+            ? duckSessionId
+            : undefined;
         if (input.route === 'acp' && !hadAcpFailure && recordedSessionId) {
           this.agentSessions.rememberHarness(
             input.threadId,
@@ -11164,12 +11151,18 @@ export class DurableChatService implements ContextChatDelegate {
           }).catch(() => undefined);
         }
 
-        // Consume the pending handoff packet only after the post-switch turn starts/finishes cleanly;
-        // a failed launch leaves the packet pending so the next launch can resume (R12).
-        if (input.pendingHandoff && !hadAcpFailure && endStatus === 'completed') {
+        // Consume the pending handoff packet once the post-switch turn completes or its prompt
+        // reached a session without ACP failure; a failed launch, or a stop before the prompt was
+        // sent, leaves it pending to retry (R12).
+        if (
+          input.pendingHandoff &&
+          !hadAcpFailure &&
+          (endStatus === 'completed' || recordedSessionId !== undefined)
+        ) {
           await this.worker
             .acpOp('markHandoffConsumed', {
               packetId: input.pendingHandoff.packetId,
+              threadId: input.threadId,
               turnId: input.turnId,
             })
             .catch(() => undefined);

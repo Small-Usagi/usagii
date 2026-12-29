@@ -3,6 +3,7 @@ import { createCheckpointStore } from '../src/db/checkpoint-store';
 import { createContextStore } from '../src/db/context-store';
 import { createTurnStore } from '../src/db/turn-store';
 import { visibleTurnSql } from '../src/db/visible-turns';
+import { maybeSpillToolOutput, searchArtifact } from '../src/tools/artifact-spiller';
 import { memoryWorker } from './helpers/memory-worker';
 
 const OWNER = 'principal-1';
@@ -68,7 +69,7 @@ async function chat() {
     });
   };
   const undoable = () => checkpoints.getUndoableRewind({ threadId })?.targetTurnId ?? null;
-  return { checkpoints, context, threadId, turns, shown, rewind, undoable };
+  return { db, checkpoints, context, threadId, turns, shown, rewind, undoable };
 }
 
 describe('RewindStore', () => {
@@ -83,6 +84,24 @@ describe('RewindStore', () => {
     expect(checkpoints.markRewindUndone({ id: first.id })).toBe(true);
     expect(checkpoints.markRewindUndone({ id: first.id })).toBe(false);
     expect(shown()).toEqual(turns);
+  });
+
+  test('the stored output of a hidden turn cannot be searched until the rewind is undone', async () => {
+    const { db, checkpoints, threadId, turns, rewind } = await chat();
+    const { artifactId = '' } = maybeSpillToolOutput({
+      db,
+      threadId,
+      turnId: turns[2],
+      toolName: 'terminal_exec',
+      rawText: 'a walrus in the build log\n'.repeat(2_000),
+      exitCode: 1,
+    });
+    const search = () => searchArtifact({ db, threadId, artifactId, query: 'walrus' });
+    expect(search().ok).toBe(true);
+    const { id } = rewind(2, 'u-1');
+    expect(search()).toMatchObject({ ok: false, error: 'artifact_not_found' });
+    checkpoints.markRewindUndone({ id });
+    expect(search().ok).toBe(true);
   });
 
   test('files only hides nothing; without an undo snapshot there is nothing to undo', async () => {

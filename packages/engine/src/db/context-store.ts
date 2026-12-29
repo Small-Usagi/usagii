@@ -129,6 +129,7 @@ export interface ContextStore extends ContextExclusionStore {
   }): RecallThreadHistoryResult;
   spillToolOutput(input: {
     readonly threadId: string;
+    readonly turnId?: string;
     readonly toolName: string;
     readonly rawText: string;
     readonly exitCode?: number | null;
@@ -151,9 +152,11 @@ export interface ContextStore extends ContextExclusionStore {
     readonly ttlMs?: number;
     readonly optimize?: boolean;
   }): number;
+  countEphemeralArtifacts(input: { readonly threadId: string }): number;
   cleanupEphemeralArtifactsOnCompaction(input: {
     readonly threadId: string;
     readonly ttlMs?: number;
+    readonly beforeCreatedAt?: number;
   }): { readonly purgedThread: number; readonly purgedExpired: number };
 }
 
@@ -629,6 +632,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
       const result = maybeSpillToolOutput({
         store,
         threadId: input.threadId,
+        turnId: input.turnId,
         toolName: input.toolName,
         rawText: input.rawText,
         exitCode: input.exitCode,
@@ -644,23 +648,17 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     },
 
     searchArtifact(input) {
-      return searchArtifact({
-        db,
-        artifactId: input.artifactId,
-        query: input.query,
-        threadId: input.threadId,
-        maxTokens: input.maxTokens,
-      });
+      return searchArtifact({ db, ...input });
     },
-
     purgeEphemeralArtifacts(input) {
       return createEphemeralArtifactStore(db, nowFn).purgeByThread(input);
     },
-
     purgeExpiredEphemeralArtifacts(input) {
       return createEphemeralArtifactStore(db, nowFn).purgeExpired(input);
     },
-
+    countEphemeralArtifacts({ threadId }) {
+      return createEphemeralArtifactStore(db, nowFn).countForThread(threadId);
+    },
     cleanupEphemeralArtifactsOnCompaction(input) {
       return createEphemeralArtifactStore(db, nowFn).cleanupOnCompaction(input);
     },

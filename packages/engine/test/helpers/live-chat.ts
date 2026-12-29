@@ -11,12 +11,12 @@ import type {
 import { DiskBlobStore } from '../../src/blobs/disk-store';
 import { createWorkerCheckpointStore } from '../../src/db/checkpoint-store';
 import { CheckpointManager } from '../../src/git/checkpoint-manager';
+import type { GitExecFn } from '../../src/git/service';
 import {
   type DurableChatOptions,
   DurableChatService,
   type DurableInboundMessage,
 } from '../../src/turns/durable-chat';
-import { isolatedNativeGitExec } from './isolated-git';
 import { memoryWorker } from './memory-worker';
 import { nativeRoute, temps } from './snapshot-repo';
 import { waitIdle } from './timing';
@@ -31,7 +31,8 @@ export interface AgentTurn {
   readonly mcpServers: TurnPolicy['mcpServers'];
 }
 
-type AgentScript = (turn: TurnInput) => AdapterEvent[] | Promise<AdapterEvent[]>;
+/** What the agent does in a turn; `null` when it was stopped while its session was still opening. */
+type AgentScript = (turn: TurnInput) => AdapterEvent[] | null | Promise<AdapterEvent[] | null>;
 
 type PayloadOf<T extends Message['type']> =
   Extract<Message, { type: T }> extends { readonly payload: infer P } ? P : never;
@@ -43,14 +44,25 @@ export const CERTIFIED = {
   capabilityTestDate: '2026-12-02',
 } as const;
 
+const noRepository: GitExecFn = async () => ({
+  exitCode: 128,
+  stdout: '',
+  stderr: 'fatal: not a git repository',
+});
+
 /**
- * A `DurableChatService` over the real stores and real Git, talking to a scripted agent that
- * keeps its session between turns. `script` runs as the agent's turn and may change files.
+ * A `DurableChatService` over the real stores, talking to a scripted agent that keeps its session
+ * between turns. `script` runs as the agent's turn and may change files. Starts no process: the
+ * folder is no repository unless an integration test passes a real `git`.
  */
 export async function liveChat(
-  options: { readonly root: string; readonly script?: AgentScript } & Partial<DurableChatOptions>,
+  options: {
+    readonly root: string;
+    readonly script?: AgentScript;
+    readonly git?: GitExecFn;
+  } & Partial<DurableChatOptions>,
 ) {
-  const { root, script, ...overrides } = options;
+  const { root, script, git = noRepository, ...overrides } = options;
   const dir = temps.make('usagii-live-chat-');
   const { db, worker } = memoryWorker();
   const registry = new HarnessRegistry();
@@ -61,7 +73,7 @@ export async function liveChat(
   let sessions = 0;
   const manager = new CheckpointManager({
     store: createWorkerCheckpointStore(worker),
-    execGit: isolatedNativeGitExec,
+    execGit: git,
     resolveRoute: nativeRoute,
     tempRoot: join(dir, 'temp'),
     log: () => undefined,
@@ -75,15 +87,19 @@ export async function liveChat(
     registry,
     defaultWorktreeRoot: root,
     checkpointManager: manager,
-    handoffGitExec: isolatedNativeGitExec,
+    handoffGitExec: git,
     snapshotFolder: join(dir, 'snapshots'),
     acpAdapterFactory: (input: {
       readonly launch: LaunchResolution;
       readonly resumeSessionId?: string;
     }): AdapterContract & { readonly sessionId: string } => {
+      let sent = true;
       const sessionId = input.resumeSessionId ?? `session-${++sessions}`;
       return {
         sessionId,
+        get promptSent() {
+          return sent;
+        },
         probe: async () => ({
           routeKind: 'officialBinary',
           observableTurnEnd: true,
@@ -104,12 +120,15 @@ export async function liveChat(
             sessionId,
             mcpServers: policy.mcpServers,
           });
-          yield* await state.script(turn);
+          const events = await state.script(turn);
+          sent = events !== null;
+          if (!events) return;
+          yield* events;
           yield { kind: 'text', text: `reply to ${turn.prompt}`, tokenIndex: 0 };
         },
         requestStop: async () => ({ stopped: true, reason: 'requested' }),
         settle: async () => ({
-          outcome: 'completed',
+          outcome: sent ? 'completed' : 'stopped',
           observedEffects: [],
           usage: { inputTokens: 10, outputTokens: 12, provenance: 'reported' },
         }),

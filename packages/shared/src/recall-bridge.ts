@@ -7,13 +7,20 @@ import { z } from 'zod';
  *   turn's bridge token, never a thread id, and is webview-forbidden in `src-tauri/src/protocol.rs`.
  * @consumers `text-tool-bridge.ts`, `ThreadRecall`, `contextMessageSchema`
  */
-export const RECALL_BRIDGE_TOOL_NAMES = ['recall_thread_history'] as const;
+export const RECALL_BRIDGE_TOOL_NAMES = ['recall_thread_history', 'search_artifact'] as const;
 export type RecallBridgeToolName = (typeof RECALL_BRIDGE_TOOL_NAMES)[number];
 
 /** What an agent sends: words to look for, the number a stub names, or nothing for the newest. */
 export const recallArgumentsSchema = z.strictObject({
   query: z.string().max(1_024).optional(),
   eventId: z.int().positive().optional(),
+});
+
+/** What an agent sends when searching a spilled tool output artifact. */
+export const searchArtifactArgumentsSchema = z.strictObject({
+  artifactId: z.string().min(1).max(128),
+  query: z.string().trim().min(1).max(1_024),
+  maxTokens: z.int().positive().max(800).optional(),
 });
 
 export const RECALL_BRIDGE_MESSAGES = {
