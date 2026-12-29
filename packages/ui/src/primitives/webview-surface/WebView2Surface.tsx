@@ -106,8 +106,8 @@ function modeFromSwapState(state: SwapState): WebView2SurfaceMode {
  * - Tier 3 & `<ModalHost />` handoff uses `SwapStateMachine` (`Idle → Asked(300ms) → Drawing(2 rAF)
  *   → Parked → Restoring(2 rAF)`) over a single 1x `CapturePreview` PNG painted upright on a 2D
  *   `<canvas>` (`alpha: false`), immediately closing `ImageBitmap` in `finally`.
- * - Yields keyboard focus (`preview_focus` → `"main"`) as soon as a park reason is acquired, and
- *   supports single-frame post-action `refreshedFrame` repaints while parked.
+ * - Yields keyboard focus (`preview_focus` → `"main"`) when parking starts, unless the shell has it: focusing it
+ *   again blurs the window and closes the opening menu. Repaints one `refreshedFrame` while parked.
  * - Syncs active `--ura-bg-canvas` RGB to `ICoreWebView2Controller2::SetDefaultBackgroundColor`.
  * - When `targetLabel` changes while parked, the new view is captured and hidden in turn, so a tab switch
  *   under a modal never leaves a live view on top of it.
@@ -210,7 +210,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     // Above every generation an earlier mount or document sent for this surface id.
     firstGeneration: Date.now() * 1000,
     lendKeys: () => {
-      if (!isTauriRuntime()) return;
+      if (!isTauriRuntime() || document.hasFocus()) return;
       void import('@tauri-apps/api/core')
         .then(({ invoke }) => invoke('preview_focus', { target: 'main' }))
         .catch(() => undefined);

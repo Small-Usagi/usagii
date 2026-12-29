@@ -93,7 +93,6 @@ describe('WebView2Surface (SwapStateMachine + ActiveWebViewRects)', () => {
       // Zero cutouts, zero screencast!
       expect(calls.some((c) => c.cmd === 'webview2_bridge_set_cutouts')).toBe(false);
       expect(calls.some((c) => c.cmd === 'webview2_bridge_start_screencast')).toBe(false);
-      expect(calls.some((c) => c.cmd === 'preview_focus' && c.args.target === 'main')).toBe(true);
       expect(calls.some((c) => c.cmd === 'webview2_bridge_capture_frame')).toBe(true);
       expect(closedBitmaps.length).toBeGreaterThanOrEqual(1);
 
@@ -112,6 +111,43 @@ describe('WebView2Surface (SwapStateMachine + ActiveWebViewRects)', () => {
       else win.__TAURI_INTERNALS__ = prevTauri;
       if (prevBitmap === undefined) Reflect.deleteProperty(globalThis, 'createImageBitmap');
       else globalThis.createImageBitmap = prevBitmap;
+    }
+  });
+
+  test('takes keyboard focus from the page only when the app does not already have it', async () => {
+    const win = window as unknown as Record<string, unknown>;
+    const prevTauri = win.__TAURI_INTERNALS__;
+    const calls: string[] = [];
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) => {
+        calls.push(cmd);
+        return cmd === 'webview2_bridge_capture_frame' ? new ArrayBuffer(0) : true;
+      },
+    };
+    const parkWithFocus = async (appHasFocus: boolean): Promise<boolean> => {
+      calls.length = 0;
+      Object.defineProperty(document, 'hasFocus', { value: () => appHasFocus, configurable: true });
+      const surfaceId = `pane-focus-${appHasFocus}`;
+      const { unmount } = render(() => (
+        <WebView2Surface surfaceId={surfaceId} targetLabel="preview-0" active />
+      ));
+      flush();
+      const release = acquireSurfaceParkReason(surfaceId, 'menu:tab');
+      flush();
+      await waitFor(() => expect(calls).toContain('webview2_bridge_capture_frame'));
+      release();
+      unmount();
+      return calls.includes('preview_focus');
+    };
+
+    try {
+      // Focusing the window again would blur it for a moment and close the menu that is opening.
+      expect(await parkWithFocus(true)).toBe(false);
+      expect(await parkWithFocus(false)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(document, 'hasFocus');
+      if (prevTauri === undefined) Reflect.deleteProperty(win, '__TAURI_INTERNALS__');
+      else win.__TAURI_INTERNALS__ = prevTauri;
     }
   });
 
