@@ -9,12 +9,14 @@ import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { OPENCODE_ACP_DIALECT } from '../src/acp/dialects';
 import type { LaunchResolution } from '../src/acp/registry';
 import { supportedEffort } from '../src/adapters/acp/acp-adapter';
+import { useHarnessAccounts, wslAccounts } from '../src/profiles/harness-accounts';
 import { makeRecorderLaunch } from './helpers/launch';
 import { cleanupTempDirs } from './helpers/temp-dir';
 
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  useHarnessAccounts('default', '');
   cleanupTempDirs(tempDirs);
 });
 
@@ -249,6 +251,74 @@ describe('AcpAdapter session config options (model / effort / read-only)', () =>
     expect(seen?.args.slice(0, 4)).toEqual(['-d', 'Ubuntu', '--cd', '/home/me/app']);
     expect(seen?.env.FX_PERMISSION_MODE).toBe('ask');
     expect(seen?.env.WSLENV).toBe('GOPATH/p:FX_PERMISSION_MODE/u');
+  });
+
+  test("a picked key's settings folder wins over the open profile's, on Windows and inside WSL", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-key-profile-'));
+    tempDirs.push(dir);
+    useHarnessAccounts('work', dir, { USERPROFILE: dir, APPDATA: dir });
+    const start = async (
+      harnessId: string,
+      endpointEnv: Readonly<Record<string, string>> | undefined,
+      wsl: boolean,
+    ) => {
+      let seen: { args: readonly string[]; env: NodeJS.ProcessEnv } | undefined;
+      const launch = makeLaunch([], { harnessId });
+      const account = wslAccounts('/home/me')?.env(harnessId) ?? {};
+      const inDistro = {
+        binaryPath: '/usr/bin/env',
+        args: [
+          ...Object.entries({ PATH: '/usr/bin', ...account }).map((pair) => pair.join('=')),
+          '/usr/bin/harness',
+          // Looks like a variable, but belongs to the harness.
+          'TYPO_AGENT_DIR=argument',
+        ],
+        wsl: { engine: null },
+      };
+      const adapter = new AcpAdapter({
+        launch: { ...launch, ...(wsl ? inDistro : {}) },
+        dialect: OPENCODE_ACP_DIALECT,
+        worktreeRoot: wsl ? '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' : 'C:\\fixture',
+        spawnImpl: ((_command: string, args: readonly string[], options: SpawnOptions) => {
+          seen = { args, env: options.env ?? {} };
+          throw new Error('not started');
+        }) as unknown as typeof spawn,
+        threadId: 'thread-key-profile',
+        approvals: new ApprovalPolicyEngine({ defaultMode: 'ask' }),
+        baseEnv: {},
+        ...(endpointEnv ? { endpointEnv } : {}),
+      });
+      expect((await runTurn(adapter)).errors).toEqual(['not started']);
+      await adapter.dispose();
+      if (!seen) throw new Error('nothing started');
+      return seen;
+    };
+    for (const [harnessId, name] of [
+      ['typo', 'TYPO_AGENT_DIR'],
+      ['step-code', 'STEP_CODING_AGENT_DIR'],
+      ['pi', 'PI_CODING_AGENT_DIR'],
+      ['hermes', 'HERMES_HOME'],
+      ['crush', 'CRUSH_GLOBAL_CONFIG'],
+    ] as const) {
+      const key = { [name]: '/key/folder' };
+      const windows = await start(harnessId, key, false);
+      expect(windows.env[name]).toBe('/key/folder');
+      // The rest of the profile's place stays.
+      if (harnessId !== 'pi') expect(windows.env.HOME?.startsWith(dir)).toBe(true);
+      const linux = await start(harnessId, key, true);
+      expect(linux.env[name]).toBe('/key/folder');
+      expect(linux.env.WSLENV).toContain(`${name}/u`);
+      const program = linux.args.indexOf('/usr/bin/harness');
+      expect(linux.args.slice(0, program).some((arg) => arg.startsWith(`${name}=`))).toBe(false);
+      expect(linux.args).toContain('PATH=/usr/bin');
+      expect(linux.args.at(-1)).toBe('TYPO_AGENT_DIR=argument');
+      // Without a key the harness runs on the profile's own sign-in.
+      expect((await start(harnessId, undefined, false)).env[name]?.startsWith(dir)).toBe(true);
+      const own = (await start(harnessId, undefined, true)).args;
+      expect(own.some((arg) => arg.startsWith(`${name}=/home/me/.usagii/accounts/work/`))).toBe(
+        true,
+      );
+    }
   });
 
   test('effort follows what the chosen model offers', () => {

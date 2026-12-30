@@ -64,6 +64,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
   agent's own sign-in.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
+- **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
+  Harness and Step Code ignored the key you picked for a chat.
 
 ## 0.1.0-beta.3 - 2026-12-27
 

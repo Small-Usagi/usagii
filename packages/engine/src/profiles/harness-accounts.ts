@@ -193,11 +193,18 @@ const isWindowsPath = (value: string) => /^(?:[A-Za-z]:|\\\\)/.test(value) || va
 
 /**
  * Makes `env` use the open profile's sign-in for one harness; does nothing in the Default profile. Call it last, so a
- * project's own variables can't point the harness at another account.
+ * project's own variables can't point the harness at another account. A key picked for the chat brings a settings folder
+ * of its own; its variables (`keyNames`, in capitals) stay.
  */
-export function addHarnessAccount(env: Env, harnessId: string): void {
+export function addHarnessAccount(
+  env: Env,
+  harnessId: string,
+  keyNames: ReadonlySet<string> = new Set(),
+): void {
   if (!open) return;
-  const vars = accountEnv(open, harnessId);
+  const vars = Object.fromEntries(
+    Object.entries(accountEnv(open, harnessId)).filter(([name]) => !keyNames.has(name)),
+  );
   const { dir } = accountPlace(open, harnessId);
   for (const value of [dir, ...Object.values(vars)]) {
     if (isWindowsPath(value) && value.startsWith(dir)) mkdirSync(value, { recursive: true });
@@ -418,6 +425,7 @@ async function runInDistro(distro: string, command: readonly string[]): Promise<
  * - One engine has one profile open, so this is chosen once at start, before any harness is started or checked.
  * - Everything that starts a harness goes through `addHarnessAccount` or `harnessEnv`: chats, sign-in and version
  *   checks, model lists, usage, headless prompts. Terminals get `addHarnessCommands` instead.
+ * - A key picked for a chat brings its own settings folder, which wins over the profile's variable of the same name.
  * - Folders and settings only. Usagii never opens, copies or moves a sign-in.
  * - Inside WSL the folders are in `~/.usagii/accounts/<profile>` of the distro (`wslAccounts`), and are removed with
  *   the profile.
