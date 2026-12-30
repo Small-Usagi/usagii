@@ -5,6 +5,7 @@ import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shar
 import { GIT_TREE_VIEW_STORAGE_KEY } from '../src/features/inspector/git-tree-view';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
 import { createI18n } from '../src/i18n/catalog';
+import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
@@ -50,6 +51,7 @@ function renderCard(opts: {
   readonly onOpenHistory?: () => void;
   readonly syncGit?: (action: string, ...rest: unknown[]) => Promise<boolean>;
   readonly workspace?: Record<string, unknown>;
+  readonly settings?: AppSettings;
 }) {
   const workspace = {
     activeProjectId: () => PROJECT.projectId,
@@ -81,12 +83,14 @@ function renderCard(opts: {
   );
   const view = render(() => (
     <PrimitiveI18nProvider i18n={createI18n('en')}>
-      <ProjectDetailsCard
-        session={session}
-        workspaceSession={workspace}
-        onOpenGit={opts.onOpenGit ?? (() => {})}
-        onOpenHistory={opts.onOpenHistory}
-      />
+      <AppSettingsContext value={opts.settings ?? null}>
+        <ProjectDetailsCard
+          session={session}
+          workspaceSession={workspace}
+          onOpenGit={opts.onOpenGit ?? (() => {})}
+          onOpenHistory={opts.onOpenHistory}
+        />
+      </AppSettingsContext>
     </PrimitiveI18nProvider>
   ));
   const lanes = () =>
@@ -97,6 +101,20 @@ function renderCard(opts: {
 }
 
 describe('Inspector git card', () => {
+  test('the project wears its own icon and color, over a branch whose whole name can be read', () => {
+    const settings = {
+      setting: () => ({
+        value: (root: string) =>
+          root === PROJECT.rootPath ? { icon: 'rocket', color: 'violet' } : null,
+      }),
+    } as unknown as AppSettings;
+    const { view } = renderCard({ branch: 'feat/x', commits: [], settings });
+    const mark = view.container.querySelector('.ura-ctx-project-header [data-project-icon]');
+    expect(mark?.getAttribute('data-project-icon')).toBe('rocket');
+    expect(mark?.getAttribute('data-role-color')).toBe('violet');
+    expect(view.getByRole('button', { name: 'Branch: feat/x' }).title).toBe('feat/x');
+  });
+
   test('staged-only changes still offer Commit changes in the Git actions menu', async () => {
     const { view } = renderCard({
       branch: 'feat/x',

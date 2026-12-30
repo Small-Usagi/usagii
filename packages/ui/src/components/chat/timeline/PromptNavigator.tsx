@@ -1,5 +1,13 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Show,
+  untrack,
+} from 'solid-js';
 import { type HydratedTurn, withoutSessionContext } from '../../../lib/chat-session';
 import { promptWithNames } from '../../../lib/sent-references';
 import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
@@ -9,6 +17,8 @@ import { usePrimitiveTranslate } from '../../../primitives/shared';
 
 export interface PromptNavigatorProps {
   readonly turns: readonly HydratedTurn[];
+  /** The turn on screen, whose tick is long and bright. */
+  readonly currentIndex?: number;
   readonly onJumpToIndex: (index: number) => void;
   readonly is12HourTime?: boolean;
 }
@@ -39,8 +49,9 @@ const clockOf = (turn: HydratedTurn, is12HourTime: boolean): string => {
 };
 
 /**
- * Left-rail prompt jump dots hosted inside a dedicated scroll viewport. Hovering or focusing a dot
- * previews that prompt: what was asked, the start of the reply, which prompt it is and when it was sent.
+ * Ticks at the left edge of the chat, one per prompt, in a scroll viewport of their own that keeps the tick of the
+ * turn on screen in view. Hovering or focusing a tick previews that prompt: what was asked, the start of the reply,
+ * which prompt it is and when it was sent.
  */
 export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -72,10 +83,31 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
     if (hovered()?.index === index) setHovered(null);
   };
 
+  let viewport: HTMLElement | undefined;
+  createEffect(
+    () => props.currentIndex ?? -1,
+    (index) => {
+      const tick = viewport?.querySelectorAll<HTMLElement>('.ura-prompt-nav-btn')[index];
+      // Never under the pointer: the tick about to be clicked stays where it is.
+      if (!viewport || !tick || untrack(hovered)) return;
+      const box = viewport.getBoundingClientRect();
+      const at = tick.getBoundingClientRect();
+      if (at.top < box.top || at.bottom > box.bottom) {
+        viewport.scrollTop += (at.top + at.bottom - box.top - box.bottom) / 2;
+      }
+    },
+  );
+
   return (
     <nav class="ura-prompt-nav" aria-label={t('chat.timeline.promptNavigator')}>
-      <SmartScrollArea viewportClass="overscroll-y-contain" watch={() => props.turns.length}>
-        <div class="ura-prompt-nav-dots">
+      <SmartScrollArea
+        viewportClass="overscroll-y-contain"
+        viewportRef={(el) => {
+          viewport = el;
+        }}
+        watch={() => props.turns.length}
+      >
+        <div class="ura-prompt-nav-ticks">
           <For each={props.turns}>
             {(navTurn, index) => (
               <button
@@ -83,6 +115,7 @@ export function PromptNavigator(props: PromptNavigatorProps): JSX.Element {
                 class="ura-prompt-nav-btn"
                 data-error={replyOf(navTurn).error ? 'true' : undefined}
                 aria-label={t('chat.timeline.jumpPrompt', { index: index() + 1 })}
+                aria-current={props.currentIndex === index() ? 'true' : undefined}
                 aria-describedby={hovered()?.index === index() ? tooltipId : undefined}
                 onPointerEnter={(event) => setHovered({ index: index(), el: event.currentTarget })}
                 onPointerLeave={() => clear(index())}

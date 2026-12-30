@@ -15,6 +15,10 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **New session in a folder.** Point at a folder and press +. The session stays in that folder.
 - **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
   project's settings.
+- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
+  its name.
+- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
+  screen.
 - **General.** Sessions without a project now sit under General instead of Chat.
 - **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or

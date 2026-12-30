@@ -281,7 +281,32 @@ describe('UI Primitive & Registry Alignment', () => {
     await waitFor(() => expect(hasPending(gate(), 'req-mounted')).toBe(true));
   });
 
-  test('Timeline prompt navigator renders 60 dots in its own viewport and hides for 1 turn or when disabled', async () => {
+  test('the tick of the turn on screen is the current one, and the last turn is at the end', () => {
+    const turns = Array.from({ length: 60 }, (_, index) => makeTurn(index));
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <Timeline session={makeFakeChatSession({ turns })} />
+      </PrimitiveI18nProvider>
+    ));
+    const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
+    if (!feed) throw new Error('Missing chat feed');
+    Object.defineProperties(feed, {
+      scrollHeight: { value: 60 * 244, configurable: true },
+      clientHeight: { value: 900, configurable: true },
+    });
+    const current = () =>
+      [...view.container.querySelectorAll('.ura-prompt-nav-btn[aria-current]')].map((tick) =>
+        tick.getAttribute('aria-label'),
+      );
+    feed.scrollTop = 30 * 244;
+    fireEvent.scroll(feed);
+    expect(current()).toEqual(['Jump to prompt 31']);
+    feed.scrollTop = 60 * 244 - 900;
+    fireEvent.scroll(feed);
+    expect(current()).toEqual(['Jump to prompt 60']);
+  });
+
+  test('Timeline prompt navigator renders 60 ticks in its own viewport and hides for 1 turn or when disabled', async () => {
     const turns = Array.from({ length: 60 }, (_, index) => makeTurn(index));
     const view = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>

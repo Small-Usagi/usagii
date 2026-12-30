@@ -736,11 +736,11 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      'The Project card at the top of the side box: a Git tree button and a Git actions menu in its header, a status strip with the branch picker and where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits, each of which opens History on that commit.',
+      'The Project card at the top of the side box: the project under its own icon and color, a Git tree button and a Git actions menu, the branch picker with where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits, each of which opens History on that commit.',
     guidelines: {
       doUse: [
         'Use it as the first card of the side box, through InspectorContent.',
-        'Let the branch picker switch worktrees; the branch shows once, in the status strip.',
+        'Let the branch picker switch worktrees; the branch shows once, under the project name.',
         'Put git actions in the header menu: Commit changes while files are changed, Create PR on a clean branch, then push, pull, fetch, stash and the Git pane.',
         'Keep the timeline to the latest few commits; View history opens the full list.',
         'Let the Git tree button pick how the timeline shows: Detailed (two lines, with author, short id and a branch icon), Compact (subject and age only) or Hide. The choice is kept on this device.',
