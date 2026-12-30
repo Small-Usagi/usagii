@@ -80,9 +80,7 @@ function setup(folders: readonly string[] = ['/repo'], openThread: string | null
     sessionTitle: () => 'Checkout page',
     openSession: (id) => calls.push(`open ${id}`),
     openDrawer: () => calls.push('drawer'),
-    refreshAll: () => {
-      for (const folder of folders) void store.refresh(folder);
-    },
+    folders: () => folders,
     askToFix: ({ target }) => asked.push(target.errorMessage ?? ''),
     report: (work) => void work.catch(() => calls.push('failed')),
     stopAll: () => void store.stopAll(),

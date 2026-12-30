@@ -1,4 +1,4 @@
-import { createEffect, Loading, lazy, onCleanup } from 'solid-js';
+import { createEffect, createMemo, Loading, lazy, onCleanup } from 'solid-js';
 import type { DevServersHost } from '../../features/devserver/host';
 import { isLive } from '../../features/devserver/runs';
 import { type DevServerStore, useDevServerStore } from '../../features/devserver/useDevServerStore';
@@ -65,15 +65,16 @@ export function createShellDevServerStore(deps: {
         activeProject()?.distro ?? null,
       ] as const,
     ([ready, path]) => {
-      if (ready && path) void store.refresh(path);
+      if (ready && path) void store.refresh(path).catch(() => undefined);
     },
   );
-  createEffect(deps.ready, (ready) => {
+  const loaded = createMemo(() => deps.ready() && workspaceSession.projects().length > 0);
+  createEffect(loaded, (ready) => {
     if (!ready) return undefined;
     const timer = setTimeout(() => {
       // Asking about a WSL folder would start its distro, so those wait until the drawer opens.
       for (const { rootPath, distro } of workspaceSession.projects()) {
-        if (!distro) void store.refresh(rootPath);
+        if (!distro) void store.refresh(rootPath).catch(() => undefined);
       }
     }, LOOK_AFTER_MS);
     return () => clearTimeout(timer);
@@ -143,12 +144,7 @@ export function registerShellDevServers(
       chatSession.threads().find((thread) => thread.threadId === threadId)?.title,
     openSession: shellLayout.openNotifiedChat,
     openDrawer: () => shellLayout.openDrawer('devservers'),
-    refreshAll: () => {
-      for (const { rootPath } of workspaceSession.projects()) {
-        // A project whose folder is gone simply has no servers.
-        void store.refresh(rootPath).catch(() => undefined);
-      }
-    },
+    folders: () => workspaceSession.projects().map((project) => project.rootPath),
     askToFix: ({ target }) => {
       const text = i18n.t('devserver.fixPrompt', {
         command: target.command,

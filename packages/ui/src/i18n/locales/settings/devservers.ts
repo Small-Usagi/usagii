@@ -34,7 +34,7 @@ export const devServersText = {
     'devserver.undo': 'Undo',
     'devserver.failed': 'That did not work. Open the terminal to see why.',
     'devserver.fixPrompt':
-      'The dev server crashed. Please fix it.\nCommand: {command}\nError: {reason}',
+      'The dev server crashed. Please fix it.\nCommand: {command}\nOutput: {reason}',
     'devserver.empty.title': 'No dev servers found',
     'devserver.empty.text':
       'Open a project with a dev script in its package.json and it shows up here.',
@@ -74,7 +74,7 @@ export const devServersText = {
     'devserver.undo': '元に戻す',
     'devserver.failed': 'うまくいきませんでした。ターミナルで原因を確認してください。',
     'devserver.fixPrompt':
-      '開発サーバーがクラッシュしました。修正してください。\nコマンド: {command}\nエラー: {reason}',
+      '開発サーバーがクラッシュしました。修正してください。\nコマンド: {command}\n出力: {reason}',
     'devserver.empty.title': '開発サーバーが見つかりません',
     'devserver.empty.text':
       'package.json に dev スクリプトがあるプロジェクトを開くと、ここに表示されます。',
@@ -113,7 +113,7 @@ export const devServersText = {
     'devserver.stoppedAll': '已停止所有开发服务器',
     'devserver.undo': '撤销',
     'devserver.failed': '操作未成功。请打开终端查看原因。',
-    'devserver.fixPrompt': '开发服务器崩溃了，请修复。\n命令：{command}\n错误：{reason}',
+    'devserver.fixPrompt': '开发服务器崩溃了，请修复。\n命令：{command}\n输出：{reason}',
     'devserver.empty.title': '未找到开发服务器',
     'devserver.empty.text': '打开 package.json 中有 dev 脚本的项目后，会显示在这里。',
   },
@@ -151,7 +151,7 @@ export const devServersText = {
     'devserver.stoppedAll': '已停止所有開發伺服器',
     'devserver.undo': '復原',
     'devserver.failed': '操作未成功。請開啟終端機查看原因。',
-    'devserver.fixPrompt': '開發伺服器當機了，請修正。\n命令：{command}\n錯誤：{reason}',
+    'devserver.fixPrompt': '開發伺服器當機了，請修正。\n命令：{command}\n輸出：{reason}',
     'devserver.empty.title': '找不到開發伺服器',
     'devserver.empty.text': '開啟 package.json 中有 dev 指令碼的專案後，會顯示在這裡。',
   },

@@ -182,7 +182,7 @@ const keyOf = (item: Item): string =>
  */
 export function DevServersDrawer(): JSX.Element {
   const t = usePrimitiveTranslate();
-  const { store, offers, refreshAll } = useDevServers();
+  const { store, offers, folders } = useDevServers();
   const [openKey, setOpenKey] = createSignal<string | null>(null);
   const now = useClock(() => store.entries().some(({ target }) => target.status === 'running'));
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
@@ -196,10 +196,10 @@ export function DevServersDrawer(): JSX.Element {
     return idle.length > 0 ? [...active, READY, ...idle] : active;
   });
 
-  createEffect(
-    () => undefined,
-    () => refreshAll(),
-  );
+  createEffect(folders, (paths) => {
+    // A project whose folder is gone simply has no servers.
+    for (const path of paths) void store.refresh(path).catch(() => undefined);
+  });
 
   let crashed: readonly string[] = [];
   createEffect(

@@ -180,11 +180,13 @@
   gap: var(--ura-space-2);
 }
 
-.ura-dev-card:is([data-status="running"], [data-status="starting"]) .ura-dev-card-top > svg {
+.ura-dev-card:is([data-status="running"], [data-status="starting"])
+  .ura-dev-card-top
+  > :first-child {
   color: var(--ura-status-info-fg);
 }
 
-.ura-dev-card[data-status="error"] .ura-dev-card-top > svg {
+.ura-dev-card[data-status="error"] .ura-dev-card-top > :first-child {
   color: var(--ura-safety-error-fg);
 }
 

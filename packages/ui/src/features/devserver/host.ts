@@ -13,8 +13,8 @@ export interface DevServersHost {
   readonly sessionTitle: (threadId: string) => string | undefined;
   readonly openSession: (threadId: string) => void;
   readonly openDrawer: () => void;
-  /** Reads the servers of every project again. */
-  readonly refreshAll: () => void;
+  /** The folders of all projects, which load after the shell. */
+  readonly folders: () => readonly string[];
   /** Puts the crash into the message box of the session that started the server, without sending it. */
   readonly askToFix: (entry: DevServerEntry) => void;
   /** Says so when work on a server fails. */
