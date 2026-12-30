@@ -22,6 +22,7 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import { CompactionLock } from './compaction-lock';
 import {
   DEFAULT_KEEP_RECENT_TURNS,
   formatPinnedVerbatimSection,
@@ -187,7 +188,7 @@ export interface BackgroundCompactorOptions {
  * @consumers `DurableChatService`, `ContextService`, `HandoffCompiler`, `context-handoff.test.ts`
  */
 export class BackgroundCompactor {
-  private readonly inFlight = new Set<string>();
+  private readonly lock = new CompactionLock(ALREADY_COMPACTING);
   private readonly snapshotBuilder = new SemanticSnapshotBuilder();
 
   constructor(private readonly options: BackgroundCompactorOptions) {}
@@ -197,24 +198,11 @@ export class BackgroundCompactor {
     return (await this.options.projectSettings?.(app, threadId)) ?? app;
   }
 
-  private async withLock(
-    threadId: string,
-    fn: () => Promise<CompactionOutcome>,
-  ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) return ALREADY_COMPACTING;
-    this.inFlight.add(threadId);
-    try {
-      return await fn();
-    } finally {
-      this.inFlight.delete(threadId);
-    }
-  }
-
   async maybeCompact(
     threadId: string,
     measurement?: CompactionMeasurement,
   ): Promise<CompactionOutcome> {
-    return this.withLock(threadId, async () => {
+    return this.lock.check(threadId, async (starting) => {
       const settings = await this.settingsFor(threadId);
       if (settings.backgroundCompactionEnabled === false) {
         return {
@@ -305,12 +293,15 @@ export class BackgroundCompactor {
         false,
         contextTokens,
         targetFamily,
+        starting,
       );
     });
   }
 
-  async compactNow(threadId: string): Promise<CompactionOutcome> {
-    return this.withLock(threadId, async () => {
+  /** `isBusy` is asked after the wait for a running check: a reply can start meanwhile. */
+  async compactNow(threadId: string, isBusy?: () => boolean): Promise<CompactionOutcome> {
+    return this.lock.run(threadId, async () => {
+      if (isBusy?.()) return ALREADY_COMPACTING;
       const settings = await this.settingsFor(threadId);
       const rows = await this.options.readThreadRows(threadId);
       const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
@@ -337,6 +328,7 @@ export class BackgroundCompactor {
     forceUtilityIfConfigured = false,
     threadContextTokens?: number,
     targetFamily = 'openai',
+    starting?: () => void,
   ): Promise<CompactionOutcome> {
     // Manual compaction is the only caller that forces the utility model (`compactNow`).
     const manual = forceUtilityIfConfigured;
@@ -369,6 +361,7 @@ export class BackgroundCompactor {
       }
 
       announced = true;
+      starting?.();
       this.notifyState(threadId, 'running', manual);
       // The summary starts a new cache anyway, and must not hold what waits to be pruned.
       if (await this.options.activateStagedExclusions?.(threadId)) {

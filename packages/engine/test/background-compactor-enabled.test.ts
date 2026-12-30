@@ -126,6 +126,72 @@ describe('background compactor live state', () => {
     expect(states).toEqual([]);
   });
 
+  test.each([
+    [10, 'below_threshold'],
+    // Over the threshold, but with nothing old enough to compact.
+    [90_000, 'too_few_turns'],
+  ])(
+    'Compact pressed while the check after a reply of %i tokens runs is not refused',
+    async (contextTokens, reason) => {
+      const slow = Promise.withResolvers<void>();
+      let reads = 0;
+      const worker = {
+        contextOp: async (method: string) => {
+          if (method !== 'getContextSettings') return null;
+          reads += 1;
+          if (reads === 1) await slow.promise;
+          return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+        },
+      } as unknown as SqliteWorkerClient;
+      const compactor = new BackgroundCompactor({
+        worker,
+        keyStore: new ProviderKeyStore(),
+        localCache: {} as never,
+        tokenCounter: {} as never,
+        astLedger: {} as never,
+        handoffCompiler: { computeUncompactedTokens: () => 0 } as never,
+        readThreadRows: async () => [],
+        getWorktreeRoot: async () => undefined,
+      });
+      const check = compactor.maybeCompact('thread-1', { contextTokens, contextWindow: 100_000 });
+      const manual = compactor.compactNow('thread-1');
+      slow.resolve();
+      expect((await check).reason).toBe(reason);
+      // It got its turn: an empty chat has too few turns, instead of "already compacting".
+      expect((await manual).reason).toBe('too_few_turns');
+    },
+  );
+
+  test('Compact is refused when a reply started while it waited', async () => {
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const compactor = new BackgroundCompactor({
+      worker: {
+        contextOp: async () => {
+          reads += 1;
+          await slow.promise;
+          return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+        },
+      } as unknown as SqliteWorkerClient,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+    });
+    let replying = false;
+    const check = compactor.maybeCompact('thread-1', { contextTokens: 10, contextWindow: 100_000 });
+    const manual = compactor.compactNow('thread-1', () => replying);
+    replying = true;
+    slow.resolve();
+    expect((await check).reason).toBe('below_threshold');
+    expect((await manual).reason).toBe('already_compacting');
+    // It stopped before it read anything.
+    expect(reads).toBe(1);
+  });
+
   test('the summary being written is pushed as running, throttled, trimmed and capped', () => {
     const pushes: { state: string; summaryMd?: string }[] = [];
     let clock = 1_000;
