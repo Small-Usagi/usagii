@@ -32,10 +32,8 @@ import {
   SUBAGENT_BRIDGE_TOKEN_ENV,
   SUBAGENT_BRIDGE_TOOLS_ENV,
 } from '../src/orchestrator/mcp-spawn-bridge';
-import {
-  SubagentOrchestrator,
-  subagentModelCandidates,
-} from '../src/orchestrator/subagent-orchestrator';
+import { subagentModelCandidates } from '../src/orchestrator/subagent-endpoint';
+import { SubagentOrchestrator } from '../src/orchestrator/subagent-orchestrator';
 import { EnginePipeServer } from '../src/pipe-server';
 import {
   type DurableChatOptions,
@@ -958,6 +956,24 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         'inherit:model-a',
         'codex:gpt-5',
       ]);
+    });
+
+    test('subagentModelCandidates keeps the sign-in as a backup for the API of the same model', () => {
+      const explore = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'explore');
+      if (!explore) throw new Error('missing explore profile');
+      const codex = { harnessId: 'codex', modelId: 'gpt-5' };
+      const candidates = subagentModelCandidates({
+        ...explore,
+        ...codex,
+        providerId: 'openai',
+        fallbackModels: [
+          { ...codex, providerId: 'default' },
+          { ...codex, providerId: 'codex' },
+          { ...codex, providerId: 'chatgpt-subscription' },
+          { ...codex, providerId: 'openai' },
+        ],
+      });
+      expect(candidates.map((c) => c.providerId)).toEqual(['openai', 'default']);
     });
 
     test('onFileMutated sees ACP edit paths (basename labels) and a failing check fails the run', async () => {

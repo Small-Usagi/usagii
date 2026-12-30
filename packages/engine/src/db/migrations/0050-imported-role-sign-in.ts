@@ -7,16 +7,17 @@ const INHERITS: readonly unknown[] = [
   LEGACY_SUBAGENT_DIRECT_API_HARNESS_ID,
 ];
 
-/** Name an import wrote for the agent's own sign-in; it is also the vendor's API provider. */
-const SIGN_IN_NAMES: Readonly<Record<string, string>> = {
-  'claude-code': 'anthropic',
-  codex: 'openai',
-  antigravity: 'google',
-  'gemini-cli': 'google',
-  'grok-build': 'xai',
-  'muse-code': 'muse',
-  'cursor-agent': 'cursor',
-};
+/**
+ * Agent and vendor that an import wrote per folder, where the vendor only meant the agent's own
+ * sign-in. OpenCode files put the vendor in front of the model instead. Usagii's own files name a
+ * provider only when they mean it, so they aren't here.
+ */
+const IMPORTED = [
+  { folder: '.claude/agents/', harnessId: 'claude-code', vendor: 'anthropic' },
+  { folder: '.gemini/agents/', harnessId: 'gemini-cli', vendor: 'google' },
+  { folder: '.cursor/agents/', harnessId: 'cursor-agent', vendor: 'cursor' },
+  { folder: '.opencode/agent/', harnessId: 'opencode', vendor: null },
+] as const;
 
 interface StoredRole {
   readonly harnessId?: unknown;
@@ -68,11 +69,11 @@ export const m0050ImportedRoleSignIn: Migration = {
       const role = parseJson(row.profile_json) as StoredRole | null | undefined;
       if (typeof role?.harnessId !== 'string' || typeof role.providerId !== 'string') continue;
       const { harnessId, providerId, modelId, sourcePath } = role;
+      const source = IMPORTED.find((entry) => String(sourcePath).startsWith(entry.folder));
       const imported =
-        typeof sourcePath === 'string' &&
-        (SIGN_IN_NAMES[harnessId] === providerId ||
-          // OpenCode files put the vendor in front of the model.
-          (harnessId === 'opencode' && String(modelId).startsWith(`${providerId}/`))) &&
+        source?.harnessId === harnessId &&
+        (source.vendor === providerId ||
+          (!source.vendor && String(modelId).startsWith(`${providerId}/`))) &&
         !usable.has(JSON.stringify([providerId, harnessId]));
       const unused = INHERITS.includes(harnessId) && ['anthropic', 'openai'].includes(providerId);
       if (!imported && !unused) continue;

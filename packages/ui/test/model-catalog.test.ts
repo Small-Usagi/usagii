@@ -4,6 +4,7 @@ import {
   BUILTIN_PROVIDERS,
   type HarnessSummary,
   type ModelRouteRecord,
+  type PlanAccess,
   type ProviderRecord,
 } from '@usagii/shared';
 import {
@@ -450,6 +451,37 @@ describe('composer model catalog', () => {
       const api = bound(google, 'antigravity');
       expect(names(antigravity, [api, plan])[0]?.[1]).toBe('Google (API)');
       expect(names(antigravity, [api, { ...plan, enabled: false }])[0]?.[1]).toBe('Google');
+    });
+
+    test('a plan signed in through another harness counts, once it is chosen there', () => {
+      const [openai, chatgpt] = ['openai', 'chatgpt-subscription'].map((id) =>
+        BUILTIN_PROVIDERS.find((p) => p.providerId === id),
+      );
+      if (!openai || !chatgpt) throw new Error('Missing OpenAI seeds');
+      const groups = (chosen: boolean) =>
+        modelCatalog({
+          route: 'acp',
+          harnessId: 'opencode',
+          harnesses: [{ ...gemini, harnessId: 'opencode', models: [] }],
+          providers: [bound(openai, 'opencode'), { ...chatgpt, enabled: true }],
+          planAccess: [
+            {
+              providerId: 'chatgpt-subscription',
+              harnesses: [
+                {
+                  harnessId: 'opencode',
+                  relation: 'partner',
+                  chosen,
+                  signIn: 'signed_in',
+                  locked: null,
+                  models: [{ modelId: 'openai/gpt-5', displayName: 'GPT-5', provider: 'OpenAI' }],
+                },
+              ],
+            },
+          ] as unknown as readonly PlanAccess[],
+        }).map((m) => m.provider);
+      expect(groups(true)).toEqual([chatgpt.displayName, 'OpenAI (API)']);
+      expect(groups(false)).toEqual(['OpenAI']);
     });
   });
 

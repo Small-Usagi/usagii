@@ -43,11 +43,22 @@ describe('migration v50: sign-in of imported roles', () => {
     const db = rawMemoryDb();
     runMigrations(db, BEFORE);
     addRole(db, 'claude', { ...imported, sourcePath });
-    addRole(db, 'cursor', { harnessId: 'cursor-agent', providerId: 'cursor', sourcePath });
-    const modelId = 'mistral/large';
-    addRole(db, 'opencode', { harnessId: 'opencode', providerId: 'mistral', modelId, sourcePath });
+    const cursorPath = '.cursor/agents/a.md';
+    addRole(db, 'cursor', {
+      harnessId: 'cursor-agent',
+      providerId: 'cursor',
+      sourcePath: cursorPath,
+    });
+    addRole(db, 'opencode', {
+      harnessId: 'opencode',
+      providerId: 'mistral',
+      modelId: 'mistral/large',
+      sourcePath: '.opencode/agent/a.md',
+    });
     addRole(db, 'other', { ...imported, providerId: 'openrouter', sourcePath });
     addRole(db, 'picked', imported);
+    addRole(db, 'repicked', { harnessId: 'codex', providerId: 'openai', sourcePath });
+    addRole(db, 'own-file', { ...imported, sourcePath: '.usagii/agents/a.md' });
     addRole(db, 'implement', { ...imported, harnessId: 'inherit' });
     expect(runMigrations(db, MIGRATIONS)).toEqual([50]);
     expect(providers(db)).toEqual({
@@ -56,7 +67,9 @@ describe('migration v50: sign-in of imported roles', () => {
       implement: 'default',
       opencode: 'default',
       other: 'openrouter',
+      'own-file': 'anthropic',
       picked: 'anthropic',
+      repicked: 'openai',
     });
   });
 

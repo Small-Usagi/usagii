@@ -3,13 +3,11 @@ import {
   type ApprovalMode,
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   inferSubagentRoleKind,
-  isSubagentInheritHarnessId,
   type SandboxPolicy,
   SUBAGENT_MAX_SWARM_CONCURRENCY,
   SUBAGENT_MIN_SWARM_CONCURRENCY,
   type SubagentAdvanceStepInput,
   type SubagentExecutionMode,
-  type SubagentModelRef,
   type SubagentModelTier,
   type SubagentOrchestrationSettings,
   type SubagentProfile,
@@ -180,42 +178,6 @@ export function sanitizeSubagentToolPolicies(
     out[trimmed] = policy;
   }
   return Object.freeze(out);
-}
-
-/**
- * @primitive subagentModelCandidates
- * @invariants The ordered models a run may launch on: the profile's own harness/model/effort
- * (`primary: true`), then each `fallbackModels` entry (effort defaults to the profile's), with
- * duplicates of an earlier harness + model dropped. Pure; launchability is checked by the caller.
- * @consumers `DurableChatService.runSubagentForParent`, `packages/engine/test/subagents.test.ts`
- */
-export function subagentModelCandidates(
-  profile: SubagentProfile,
-): Array<SubagentModelRef & { readonly primary: boolean }> {
-  const all = [
-    {
-      harnessId: profile.harnessId,
-      providerId: profile.providerId,
-      modelId: profile.modelId,
-      reasoningEffort: profile.reasoningEffort,
-      primary: true,
-    },
-    ...(profile.fallbackModels ?? []).map((ref) => ({
-      ...ref,
-      reasoningEffort: ref.reasoningEffort ?? profile.reasoningEffort,
-      primary: false,
-    })),
-  ];
-  const seen = new Set<string>();
-  return all.filter((ref) => {
-    // Inherit (and legacy direct-api) candidates always run on the parent harness with modelId: null.
-    const key = isSubagentInheritHarnessId(ref.harnessId)
-      ? 'inherit'
-      : `${ref.harnessId}\u0000${ref.modelId}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 /**

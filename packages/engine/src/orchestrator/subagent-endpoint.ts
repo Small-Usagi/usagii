@@ -3,11 +3,12 @@ import {
   type ProviderRecord,
   planPartner,
   SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
+  type SubagentModelRef,
+  type SubagentProfile,
   subscriptionProviderForHarness,
 } from '@usagii/shared';
 import type { LaunchResolution } from '../acp/registry';
 import { applyEndpoint, buildEndpointLaunch } from '../providers/endpoint';
-import type { subagentModelCandidates } from './subagent-orchestrator';
 
 export function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
   return {
@@ -54,6 +55,44 @@ export interface SubagentCandidateDeps {
  */
 function isOwnLogin(harnessId: string, providerId: string): boolean {
   return providerId === harnessId || providerId === subscriptionProviderForHarness(harnessId);
+}
+
+/**
+ * @primitive subagentModelCandidates
+ * @invariants The ordered models a run may launch on: the profile's own harness/model/effort
+ * (`primary: true`), then each `fallbackModels` entry (effort defaults to the profile's), with
+ * duplicates of an earlier harness + provider + model dropped. Pure; launchability is checked by
+ * the caller.
+ * @consumers `DurableChatService.runSubagentForParent`, `packages/engine/test/subagents.test.ts`
+ */
+export function subagentModelCandidates(
+  profile: SubagentProfile,
+): Array<SubagentModelRef & { readonly primary: boolean }> {
+  const all = [
+    {
+      harnessId: profile.harnessId,
+      providerId: profile.providerId,
+      modelId: profile.modelId,
+      reasoningEffort: profile.reasoningEffort,
+      primary: true,
+    },
+    ...(profile.fallbackModels ?? []).map((ref) => ({
+      ...ref,
+      reasoningEffort: ref.reasoningEffort ?? profile.reasoningEffort,
+      primary: false,
+    })),
+  ];
+  const seen = new Set<string>();
+  return all.filter((ref) => {
+    const provider = isOwnLogin(ref.harnessId, ref.providerId) ? 'default' : ref.providerId;
+    // Inherit (and legacy direct-api) candidates always run on the parent harness with modelId: null.
+    const key = isSubagentInheritHarnessId(ref.harnessId)
+      ? 'inherit'
+      : [ref.harnessId, provider, ref.modelId].join('\u0000');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** False when the harness can't be pointed at `endpoint`, e.g. it needs a model and there is none. */
