@@ -237,6 +237,20 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
     const tools = registry.getToolSchemasForThread('t-idle', []);
     expect(tools.map((t) => t.function.name)).toEqual([SEARCH_ARTIFACT_TOOL_NAME]);
 
+    const orderedBase = [
+      {
+        type: 'function' as const,
+        function: { name: 'zeta_tool', description: 'z', parameters: {} },
+      },
+      {
+        type: 'function' as const,
+        function: { name: 'alpha_tool', description: 'a', parameters: {} },
+      },
+    ];
+    expect(
+      registry.getToolSchemasForThread('t-idle', orderedBase).map((t) => t.function.name),
+    ).toEqual(['zeta_tool', 'alpha_tool', SEARCH_ARTIFACT_TOOL_NAME]);
+
     registry.clearThread('t-idle');
     expect(registry.getToolSchemasForThread('t-idle', [])).toEqual([]);
   });

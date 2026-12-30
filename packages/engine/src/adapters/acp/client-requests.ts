@@ -26,3 +26,57 @@ export const termIdSchema = z.object({
   sessionId: z.string().optional(),
   terminalId: z.string().min(1),
 });
+
+/** Separates `session/new` extras (including `systemPrompt`) from `session/resume`/`session/load` extras. */
+export function buildOpenSessionExtras(
+  promptPatch: Record<string, unknown>,
+  sessionMeta: Record<string, unknown> | undefined,
+): {
+  readonly resumeExtras: Record<string, unknown>;
+  readonly sessionExtras: Record<string, unknown>;
+} {
+  const resumeExtras = sessionMeta ? { _meta: sessionMeta } : {};
+  return { resumeExtras, sessionExtras: { ...promptPatch, ...resumeExtras } };
+}
+
+/** Spills terminal output only after process exit so live polling does not persist ephemeral rows. */
+export function shouldSpillTerminalOutput(
+  hasSpiller: boolean,
+  res: {
+    readonly exitStatus?: { readonly exitCode?: number | null } | null;
+    readonly output: string;
+  },
+): boolean {
+  return (
+    hasSpiller && res.exitStatus !== null && res.exitStatus !== undefined && res.output.length > 0
+  );
+}
+
+/** Validates the numeric `protocolVersion` returned by an ACP `initialize` response. */
+export function getProtocolVersionMismatch(initRes: unknown, expected: number): number | null {
+  if (
+    typeof initRes === 'object' &&
+    initRes !== null &&
+    'protocolVersion' in initRes &&
+    typeof (initRes as { protocolVersion?: unknown }).protocolVersion === 'number' &&
+    (initRes as { protocolVersion: number }).protocolVersion !== expected
+  ) {
+    return (initRes as { protocolVersion: number }).protocolVersion;
+  }
+  return null;
+}
+
+/** Builds the ACP `initialize` request payload with client capabilities. */
+export function buildAcpInitializeParams(protocolVersion: number, hasElicitation: boolean) {
+  return {
+    protocolVersion,
+    clientCapabilities: {
+      fs: { readTextFile: true, writeTextFile: true },
+      terminal: true,
+      // Each elicitation mode must be listed explicitly (`{}` advertises nothing). Only `form`
+      // is handled; without it Claude Code disables AskUserQuestion and OpenCode cancels.
+      ...(hasElicitation ? { elicitation: { form: {} } } : {}),
+    },
+    clientInfo: { name: 'usagii', version: '0.1.0' },
+  };
+}

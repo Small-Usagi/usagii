@@ -265,3 +265,96 @@ export function pruneStaleToolSummary(item: HandoffReplayItem): HandoffReplayIte
     text: `${item.text.slice(0, arrow)} -> [tool output archived]`,
   };
 }
+
+/** Appends a visible truncation notice whenever `warm-session-delta` halving drops diff lines. */
+export function formatDeltaDiff(body: string, truncated: boolean): string {
+  if (!truncated) return body;
+  return body
+    ? `${body}\n[diff truncated to fit handoff budget]`
+    : '[diff truncated to fit handoff budget]';
+}
+
+/** Builds a scoped route endpoint identity sharing a common worktree and WSL distro context. */
+export function buildScopedSwitchEndpoint<T extends object>(
+  endpoint: T,
+  worktreePath: string | undefined,
+  distro: string | null,
+): T & { readonly worktreePath: string | undefined; readonly distro: string | null } {
+  return { ...endpoint, worktreePath, distro };
+}
+
+/** Builds the `cache-prefix-reuse` handoff record and token breakdown for a warm same-prefix turn. */
+export function buildCachePrefixReuseHandoff(input: {
+  readonly turnId: string;
+  readonly threadId: string;
+  readonly harnessId: string | null;
+  readonly modelId: string | null;
+  readonly systemTokens: number;
+  readonly toolTokens: number;
+  readonly context: readonly { readonly pinned?: boolean; readonly content: string }[];
+  readonly tokenCounter: TokenCounter;
+  readonly now?: number;
+}): {
+  readonly record: {
+    readonly id: string;
+    readonly threadId: string;
+    readonly fromHarness: string | null;
+    readonly fromModel: string | null;
+    readonly toHarness: string | null;
+    readonly toModel: string | null;
+    readonly strategy: 'cache-prefix-reuse';
+    readonly snapshotTokens: number;
+    readonly savedTokensEstimate: number;
+    readonly createdAt: number;
+  };
+  readonly tokens: {
+    readonly system: number;
+    readonly tools: number;
+    readonly pinned: number;
+    readonly history: number;
+  };
+} {
+  return {
+    record: {
+      id: input.turnId,
+      threadId: input.threadId,
+      fromHarness: input.harnessId,
+      fromModel: input.modelId,
+      toHarness: input.harnessId,
+      toModel: input.modelId,
+      strategy: 'cache-prefix-reuse',
+      snapshotTokens: 0,
+      savedTokensEstimate: 0,
+      createdAt: input.now ?? Date.now(),
+    },
+    tokens: {
+      system: input.systemTokens,
+      tools: input.toolTokens,
+      pinned: input.tokenCounter.countTokens(
+        input.context
+          .filter((message) => message.pinned)
+          .map((message) => message.content)
+          .join('\n'),
+      ),
+      history: input.tokenCounter.countTokens(
+        input.context
+          .filter((message) => !message.pinned)
+          .map((message) => message.content)
+          .join('\n'),
+      ),
+    },
+  };
+}
+
+/** Computes a SHA-256 fingerprint for a turn's static prompt prefix and route identity. */
+export function computeStaticPrefixFingerprint(
+  route: string,
+  harnessId: string | null,
+  providerId: string | null,
+  modelId: string | null,
+  serializedPrefix: string,
+): string {
+  return new Bun.CryptoHasher('sha256')
+    .update(JSON.stringify([route, harnessId, providerId, modelId, serializedPrefix]))
+    .digest('hex');
+}

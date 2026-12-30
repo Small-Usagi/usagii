@@ -653,4 +653,23 @@ describe('run_script fs.readDelta', () => {
     expect(await run(`await fs.readDelta('package.json')`)).toBe(json);
     expect(existsSync(join(dir, '.git'))).toBe(false);
   });
+
+  test('normalizes WSL /mnt/<drive> paths with Windows drive paths for prune invalidation', () => {
+    const tracker = new SessionReadHashTracker();
+    const content = text(60);
+    const first = tracker.read({
+      threadId: T,
+      filePath: 'C:\\repo\\src\\app.ts',
+      content,
+      turnId: 1,
+    });
+    expect(first.mode).toBe('full');
+    expect(
+      tracker.read({ threadId: T, filePath: '/mnt/c/repo/src/app.ts', content, turnId: 2 }).mode,
+    ).toBe('unchanged');
+    tracker.onContextItemPruned(T, 'evt-1', ['/mnt/c/repo/src/app.ts']);
+    expect(
+      tracker.read({ threadId: T, filePath: 'C:\\repo\\src\\app.ts', content, turnId: 3 }).mode,
+    ).toBe('full');
+  });
 });

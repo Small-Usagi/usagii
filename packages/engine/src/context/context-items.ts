@@ -68,6 +68,8 @@ export interface ContextItemsOptions {
   readonly reseedTokens: number;
   /** Marks thread recall history available when a pruned item becomes active with allow_recall. */
   readonly onRecallablePrune?: (threadId: string) => void;
+  /** Runs whenever one or more exclusions become active (e.g. to clear cached AST working sets). */
+  readonly onExclusionActivated?: (threadId: string) => void;
 }
 
 const oneLine = (text: string): string => {
@@ -470,6 +472,7 @@ export class ContextItems {
       );
       this.options.readHashes.onContextItemPruned(threadId, eventId, absolute);
     }
+    this.options.onExclusionActivated?.(threadId);
     await this.conversationChanged(threadId);
   }
 

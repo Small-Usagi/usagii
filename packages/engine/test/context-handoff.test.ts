@@ -1396,3 +1396,88 @@ test('SessionReadHashTracker and collapsePassingCheckOutput fall back cleanly wi
   expect(collapsed.output).toContain('15 pass');
   expect(collapsed.output).not.toContain('\x1b[');
 });
+
+test('Wave 3: recordPromptPrefixSent flips on prefix/TTL change, recall appends at suffix, and AstWorkingSetLedger clears/caches mem', async () => {
+  const tokenCounter = new TokenCounter();
+  const astLedger = new AstWorkingSetLedger({ tokenCounter });
+  let clock = 1_000;
+  const compiler = new HandoffCompiler({ tokenCounter, astLedger, now: () => clock });
+  const endpoint = {
+    route: 'acp' as const,
+    harnessId: 'claude-code',
+    providerId: 'anthropic',
+    modelId: 'claude-sonnet-4-5',
+  };
+  const threadId = '00000000-0000-4000-8000-000000000099';
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p1' }).cacheWarm).toBe(
+    true,
+  );
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p1' }).cacheWarm).toBe(
+    true,
+  );
+  // Changing the prefix invalidates cache warmth instead of staying true unconditionally.
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
+    false,
+  );
+  // After TTL expires, even an identical prefix starts cold.
+  compiler.reconcileUsageEvent({
+    threadId,
+    endpoint,
+    prefixHash: 'p2',
+    cacheReadTokens: 1_000,
+    inputTokens: 2_000,
+  });
+  clock += ANTHROPIC_5M_CACHE_TTL_MS + 10;
+  expect(compiler.recordPromptPrefixSent({ threadId, endpoint, prefixHash: 'p2' }).cacheWarm).toBe(
+    false,
+  );
+
+  // RecallHistoryRegistry appends at the suffix without re-sorting baseTools.
+  const recallReg = new RecallHistoryRegistry();
+  recallReg.markCompacted(threadId);
+  const customBase = [
+    { type: 'function' as const, function: { name: 'zzz_tool', description: 'z', parameters: {} } },
+    { type: 'function' as const, function: { name: 'aaa_tool', description: 'a', parameters: {} } },
+  ];
+  expect(
+    recallReg.getToolSchemasForThread(threadId, customBase).map((t) => t.function.name),
+  ).toEqual(['zzz_tool', 'aaa_tool', RECALL_THREAD_HISTORY_TOOL_NAME]);
+
+  // AstWorkingSetLedger checks cache.get for mem: entries and drops all scopes on clearThread.
+  const db = new Database(':memory:', { strict: true });
+  try {
+    runMigrations(db, MIGRATIONS);
+    const store = createContextStore(db, () => clock);
+    const base = createDirectStoreCacheBackend(store);
+    let memGets = 0;
+    const cache = new LocalCache({
+      backend: {
+        ...base,
+        cacheGet: (input) => {
+          if (input.cacheKey.includes(':mem:')) memGets += 1;
+          return base.cacheGet(input);
+        },
+      },
+      now: () => clock,
+    });
+    const memLedger = new AstWorkingSetLedger({ cache, tokenCounter });
+    await memLedger.recordFileTouch({
+      threadId,
+      filePath: 'src/demo.ts',
+      worktreeRoot: '/tmp/wt-wave3',
+      content: 'export function helloWave3() { return 1; }',
+    });
+    await memLedger.recordFileTouch({
+      threadId,
+      filePath: 'src/demo.ts',
+      worktreeRoot: '/tmp/wt-wave3',
+      content: 'export function helloWave3() { return 1; }',
+    });
+    expect(memGets).toBe(2);
+    expect(memLedger.getFileCount(threadId, '/tmp/wt-wave3')).toBe(1);
+    memLedger.clearThread(threadId);
+    expect(memLedger.getFileCount(threadId, '/tmp/wt-wave3')).toBe(0);
+  } finally {
+    db.close();
+  }
+});

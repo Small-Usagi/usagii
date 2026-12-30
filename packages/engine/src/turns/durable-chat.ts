@@ -133,7 +133,12 @@ import {
   HandoffCompiler,
   type RouteEndpointIdentity,
 } from '../context/handoff-compiler';
-import { deduplicatePinnedContextMessages } from '../context/handoff-helpers';
+import {
+  buildCachePrefixReuseHandoff,
+  buildScopedSwitchEndpoint,
+  computeStaticPrefixFingerprint,
+  deduplicatePinnedContextMessages,
+} from '../context/handoff-helpers';
 import { buildHarnessKey, HarnessPool, type WarmHarnessSession } from '../context/harness-pool';
 import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-gate';
 import { cachePricesFor } from '../context/prune-economics';
@@ -1653,7 +1658,6 @@ export class DurableChatService implements ContextChatDelegate {
   /** Inline shell runs pending for the next prompt; attached in `main.ts` after construction. */
   private inlineShellPrompts: InlineShellPromptSource | undefined;
   private automations: AutomationAgentPort | undefined;
-  private readonly lastStaticPrefixes = new Map<string, string>();
   private readonly resolveContextRules: DurableChatOptions['resolveContextRules'];
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
   private readonly processRunner: ProcessRunner | undefined;
@@ -1811,10 +1815,11 @@ export class DurableChatService implements ContextChatDelegate {
         void this.worker.acpOp('discardPendingHandoffs', { threadId: tid }).catch(() => undefined);
         this.recallHistoryRegistry.markCompacted(tid);
         this.artifactRegistry.clearThread(tid);
+        this.astLedger.clearThread(tid);
         this.readHashTracker.invalidateThread(tid, 'compacted');
       },
       onCompacted: async (threadId, turnId, sourceTokens, tokens, details) => {
-        const id = `compact:${turnId}`;
+        const id = details?.checkpointId ? `compact:${details.checkpointId}` : `compact:${turnId}`;
         const summary = details ? capCompactionSummary(details.summaryMd) : null;
         await this.worker.acpOp('appendAcpEvent', {
           principalId: this.principalId,
@@ -1918,9 +1923,13 @@ export class DurableChatService implements ContextChatDelegate {
       RouteEndpointIdentity,
       'route' | 'harnessId' | 'providerId' | 'worktreePath' | 'distro'
     >,
+    peekOnly = false,
   ): WarmHarnessSession | null {
     if (target.route !== 'acp') return null;
-    const entry = this.harnessPool.getWarmSession(threadId, buildHarnessKey(target));
+    const key = buildHarnessKey(target);
+    const entry = peekOnly
+      ? this.harnessPool.peekWarmSession(threadId, key)
+      : this.harnessPool.getWarmSession(threadId, key);
     if (!entry) return null;
     if (!this.agentSessions.isResumable(threadId, target, entry.sessionId)) return null;
     return entry;
@@ -3331,6 +3340,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.rewindingThreads.delete(threadId);
     // Also after a refused or partial rewind: files may have changed, and a full re-read is cheap.
     this.readHashTracker.invalidateThread(threadId, 'rewind');
+    this.astLedger.clearThread(threadId);
     this.rewindEpoch += 1;
     this.resumeDeferredQueues();
   }
@@ -4088,6 +4098,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.agentSessions.restart(threadId);
     await this.worker.acpOp('discardPendingHandoffs', { threadId }).catch(() => undefined);
     this.readHashTracker.invalidateThread(threadId, 'rewind');
+    this.astLedger.clearThread(threadId);
   }
 
   private async lastTurnEndpoint(threadId: string): Promise<RouteEndpointIdentity | null> {
@@ -4136,6 +4147,7 @@ export class DurableChatService implements ContextChatDelegate {
           ?.rootPath ?? this.defaultWorktreeRoot,
       restartSession: (threadId) => this.restartAgentSession(threadId),
       onRecallablePrune: (tid) => this.recallHistoryRegistry.markCompacted(tid),
+      onExclusionActivated: (tid) => this.astLedger.clearThread(tid),
       reseedTokens: RESEED_MAX_TOKENS,
     });
   }
@@ -6132,6 +6144,7 @@ export class DurableChatService implements ContextChatDelegate {
           throw new DurableChatError('thread_busy');
         }
         this.switchingThreads.add(threadId);
+        let targetTakesMcp = targetRoute !== 'acp';
         try {
           if (targetRoute === 'acp') {
             await this.ensureRegistryHydrated();
@@ -6156,7 +6169,12 @@ export class DurableChatService implements ContextChatDelegate {
                     targetHarnessId,
                     targetProviderId ?? null,
                   );
-              await this.resolveLaunch(targetHarnessId, endpoint, bound?.distro);
+              const switchLaunch = await this.resolveLaunch(
+                targetHarnessId,
+                endpoint,
+                bound?.distro,
+              );
+              targetTakesMcp = harnessSupportsMcpTools(switchLaunch.manifest);
             } catch (err) {
               if (err instanceof AcpUnavailableError) {
                 throw new DurableChatError('harness_unavailable');
@@ -6224,19 +6242,21 @@ export class DurableChatService implements ContextChatDelegate {
           ]);
           const switchRoot = binding?.rootPath ?? this.defaultWorktreeRoot;
           const switchDistro = binding?.distro ?? null;
-          const sourceWithRoot: RouteEndpointIdentity = {
-            ...resolvedSource,
-            worktreePath: switchRoot,
-            distro: switchDistro,
-          };
-          const target: RouteEndpointIdentity = {
-            route: targetRoute,
-            harnessId: targetHarnessId ?? null,
-            modelId: targetModelId ?? null,
-            providerId: targetProviderId ?? null,
-            worktreePath: switchRoot,
-            distro: switchDistro,
-          };
+          const sourceWithRoot = buildScopedSwitchEndpoint(
+            resolvedSource,
+            switchRoot,
+            switchDistro,
+          );
+          const target = buildScopedSwitchEndpoint(
+            {
+              route: targetRoute,
+              harnessId: targetHarnessId ?? null,
+              modelId: targetModelId ?? null,
+              providerId: targetProviderId ?? null,
+            },
+            switchRoot,
+            switchDistro,
+          );
           const latestSourceTurnId = [...allRows]
             .reverse()
             .find((row) => row.kind === 'turn.started' && typeof row.turnId === 'string')?.turnId;
@@ -6252,7 +6272,7 @@ export class DurableChatService implements ContextChatDelegate {
 
           const transitionKind = classifyTransition(sourceWithRoot, target);
           const mcpGate = gateMcpServersForTurn({
-            servers: mcpState.mcpServers,
+            servers: targetTakesMcp ? mcpState.mcpServers : [],
             transitionKind,
           });
 
@@ -8687,29 +8707,37 @@ export class DurableChatService implements ContextChatDelegate {
       this.worker.contextOp<ContextPin[]>('listContextPins', { threadId: input.threadId }),
     ]);
     const checklistItems = await this.loadLatestChecklist(input.threadId, allRows);
-    const source = this.resolveLastSourceIdentity(allRows, {
-      route: 'fake',
-      harnessId: null,
-      modelId: null,
-      providerId: null,
-    });
+    const worktreePath = binding?.rootPath ?? this.defaultWorktreeRoot;
+    const distro = binding?.distro ?? null;
+    const empty = { route: 'fake' as const, harnessId: null, modelId: null, providerId: null };
+    const source = buildScopedSwitchEndpoint(
+      this.resolveLastSourceIdentity(allRows, empty),
+      worktreePath,
+      distro,
+    );
+    const target = buildScopedSwitchEndpoint(
+      {
+        route: input.targetRoute,
+        harnessId: input.targetHarnessId,
+        modelId: input.targetModelId ?? null,
+        providerId: input.targetProviderId ?? null,
+      },
+      worktreePath,
+      distro,
+    );
     return this.handoffCompiler.preflight({
       threadId: input.threadId,
       rows: allRows,
       checklistItems,
       pins,
       source,
-      target: {
-        route: input.targetRoute,
-        harnessId: input.targetHarnessId,
-        modelId: input.targetModelId ?? null,
-        providerId: input.targetProviderId ?? null,
-      },
+      target,
       mode: input.replayMode ?? settings.switchReplayMode,
       budgetTokens: settings.switchBudgetTokens,
-      worktreeRoot: binding?.rootPath ?? this.defaultWorktreeRoot,
+      worktreeRoot: worktreePath,
       distro: binding?.distro ?? undefined,
       latestCheckpoint,
+      warmTargetSession: this.resolveWarmTargetSession(input.threadId, target, true),
       compactionThresholdTokens: settings.compactionThresholdTokens,
     });
   }
@@ -10246,6 +10274,12 @@ export class DurableChatService implements ContextChatDelegate {
         input.turnId,
       );
       let prefixFingerprint: string | undefined;
+      const cacheEndpoint: RouteEndpointIdentity = {
+        route: input.route,
+        harnessId: input.harnessId,
+        modelId: controls?.modelId ?? null,
+        providerId: endpoint?.providerId ?? controls?.providerId ?? null,
+      };
       // Set once the stream transformer exists: restores an in-place edit that never finished.
       let abandonOpenGenUiEdit: (() => void) | undefined;
 
@@ -10407,52 +10441,34 @@ export class DurableChatService implements ContextChatDelegate {
             providerFamily: targetFamily,
           })
           .catch(() => undefined);
-        prefixFingerprint = new Bun.CryptoHasher('sha256')
-          .update(
-            JSON.stringify([
-              input.route,
-              input.harnessId,
-              resolvedProviderId,
-              resolvedModelId,
-              staticPrefix.serialized,
-            ]),
-          )
-          .digest('hex');
+        prefixFingerprint = computeStaticPrefixFingerprint(
+          input.route,
+          input.harnessId,
+          resolvedProviderId,
+          resolvedModelId,
+          staticPrefix.serialized,
+        );
         if (
           !input.pendingHandoff &&
-          this.lastStaticPrefixes.get(input.threadId) === prefixFingerprint
+          this.handoffCompiler.isPromptCacheWarm({
+            threadId: input.threadId,
+            endpoint: cacheEndpoint,
+            prefixHash: prefixFingerprint,
+          })
         ) {
-          await this.appendContextHandoff(
-            input.turnId,
-            {
-              id: input.turnId,
-              threadId: input.threadId,
-              fromHarness: input.harnessId,
-              fromModel: resolvedModelId,
-              toHarness: input.harnessId,
-              toModel: resolvedModelId,
-              strategy: 'cache-prefix-reuse',
-              snapshotTokens: 0,
-              savedTokensEstimate: 0,
-              createdAt: Date.now(),
-            },
-            {
-              system: systemTokens,
-              tools: toolTokens,
-              pinned: this.tokenCounter.countTokens(
-                context
-                  .filter((message) => message.pinned)
-                  .map((message) => message.content)
-                  .join('\n'),
-              ),
-              history: this.tokenCounter.countTokens(
-                context
-                  .filter((message) => !message.pinned)
-                  .map((message) => message.content)
-                  .join('\n'),
-              ),
-            },
-          ).catch(() => undefined);
+          const reuse = buildCachePrefixReuseHandoff({
+            turnId: input.turnId,
+            threadId: input.threadId,
+            harnessId: input.harnessId,
+            modelId: resolvedModelId,
+            systemTokens,
+            toolTokens,
+            context,
+            tokenCounter: this.tokenCounter,
+          });
+          await this.appendContextHandoff(input.turnId, reuse.record, reuse.tokens).catch(
+            () => undefined,
+          );
         }
 
         const pushProseText = (text: string): void => {
@@ -10927,12 +10943,8 @@ export class DurableChatService implements ContextChatDelegate {
           usageReported = true;
           this.handoffCompiler.reconcileUsageEvent({
             threadId: input.threadId,
-            endpoint: {
-              route: input.route,
-              harnessId: input.harnessId,
-              modelId: controls?.modelId ?? null,
-              providerId: endpoint?.providerId ?? controls?.providerId ?? null,
-            },
+            endpoint: cacheEndpoint,
+            ...(prefixFingerprint ? { prefixHash: prefixFingerprint } : {}),
             cacheReadTokens: settled.usage.cacheReadTokens ?? 0,
             cacheWriteTokens: settled.usage.cacheWriteTokens ?? 0,
             inputTokens: settled.usage.inputTokens,
@@ -11162,13 +11174,12 @@ export class DurableChatService implements ContextChatDelegate {
         }
 
         if (endStatus === 'completed') {
-          if (prefixFingerprint) {
-            this.lastStaticPrefixes.delete(input.threadId);
-            this.lastStaticPrefixes.set(input.threadId, prefixFingerprint);
-            if (this.lastStaticPrefixes.size > 256) {
-              const oldest = this.lastStaticPrefixes.keys().next().value;
-              if (oldest) this.lastStaticPrefixes.delete(oldest);
-            }
+          if (prefixFingerprint && !usageReported) {
+            this.handoffCompiler.recordPromptPrefixSent({
+              threadId: input.threadId,
+              endpoint: cacheEndpoint,
+              prefixHash: prefixFingerprint,
+            });
           }
           if (contextMeasurement && usage && usageReported && usage.inputCount > 0) {
             contextMeasurement = {

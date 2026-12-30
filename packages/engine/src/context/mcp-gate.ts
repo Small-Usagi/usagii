@@ -44,6 +44,26 @@ export interface GateMcpServersResult {
  * - On same-model / same-provider turns, preserves active servers unchanged so static prompt-cache prefixes stay byte-for-byte identical.
  * @consumers `HandoffCompiler`, `DurableChatService`, `packages/engine/test/handoff-compiler.test.ts`
  */
+function toAcpMcpServers(servers: readonly McpServerRecord[]): AcpMcpServerEntry[] {
+  const entries: AcpMcpServerEntry[] = [];
+  for (const s of servers) {
+    if (s.transport === 'stdio') {
+      entries.push({
+        name: s.displayName,
+        command: s.commandOrUrl,
+        args: [],
+      });
+    } else if (s.transport === 'streamable_http') {
+      entries.push({
+        type: 'http',
+        name: s.displayName,
+        url: s.commandOrUrl,
+      });
+    }
+  }
+  return entries;
+}
+
 export function gateMcpServersForTurn(input: {
   readonly servers: readonly McpServerRecord[];
   readonly transitionKind: TransitionKind;
@@ -55,13 +75,7 @@ export function gateMcpServersForTurn(input: {
   if (input.transitionKind !== 'cross_provider') {
     return {
       activeServers: enabled,
-      acpMcpServers: enabled
-        .filter((s) => s.transport === 'stdio')
-        .map((s) => ({
-          name: s.displayName,
-          command: s.commandOrUrl,
-          args: [],
-        })),
+      acpMcpServers: toAcpMcpServers(enabled),
       gatedServerNames: [],
       strippedServerCount: 0,
       codeModeStub: null,
@@ -94,13 +108,7 @@ export function gateMcpServersForTurn(input: {
 
   return {
     activeServers,
-    acpMcpServers: activeServers
-      .filter((s) => s.transport === 'stdio')
-      .map((s) => ({
-        name: s.displayName,
-        command: s.commandOrUrl,
-        args: [],
-      })),
+    acpMcpServers: toAcpMcpServers(activeServers),
     gatedServerNames,
     strippedServerCount: gatedServers.length,
     codeModeStub,

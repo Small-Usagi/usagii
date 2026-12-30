@@ -56,7 +56,16 @@ import type {
   UsageReport,
 } from '../contract';
 import { isThinkingBudgetExhausted, THINKING_EXHAUSTION_NUDGE_PROMPT } from '../thinking-nudge';
-import { fsReadSchema, fsWriteSchema, termCreateSchema, termIdSchema } from './client-requests';
+import {
+  buildAcpInitializeParams,
+  buildOpenSessionExtras,
+  fsReadSchema,
+  fsWriteSchema,
+  getProtocolVersionMismatch,
+  shouldSpillTerminalOutput,
+  termCreateSchema,
+  termIdSchema,
+} from './client-requests';
 import {
   CURSOR_ASK_QUESTION_METHOD,
   formatCursorReply,
@@ -1249,28 +1258,16 @@ export class AcpAdapter implements AdapterContract {
       },
     );
 
-    const initRes = await this.peer.request<unknown>('initialize', {
-      protocolVersion: ACP_PROTOCOL_VERSION,
-      clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: true },
-        terminal: true,
-        // Each elicitation mode must be listed explicitly (`{}` advertises nothing). Only `form`
-        // is handled; without it Claude Code disables AskUserQuestion and OpenCode cancels.
-        ...(this.options.onElicitation ? { elicitation: { form: {} } } : {}),
-      },
-      clientInfo: { name: 'usagii', version: '0.1.0' },
-    });
+    const initRes = await this.peer.request<unknown>(
+      'initialize',
+      buildAcpInitializeParams(ACP_PROTOCOL_VERSION, Boolean(this.options.onElicitation)),
+    );
 
-    if (
-      typeof initRes === 'object' &&
-      initRes !== null &&
-      'protocolVersion' in initRes &&
-      typeof (initRes as { protocolVersion?: unknown }).protocolVersion === 'number' &&
-      (initRes as { protocolVersion: number }).protocolVersion !== ACP_PROTOCOL_VERSION
-    ) {
+    const mismatch = getProtocolVersionMismatch(initRes, ACP_PROTOCOL_VERSION);
+    if (mismatch !== null) {
       throw new AcpRpcError(
         -32002,
-        `Unsupported ACP protocolVersion: ${String((initRes as { protocolVersion: number }).protocolVersion)} (expected ${ACP_PROTOCOL_VERSION})`,
+        `Unsupported ACP protocolVersion: ${String(mismatch)} (expected ${ACP_PROTOCOL_VERSION})`,
       );
     }
 
@@ -1289,10 +1286,10 @@ export class AcpAdapter implements AdapterContract {
       sendSystemPrompt && systemPrompt
         ? { systemPrompt: formatSystemPromptParam(systemPrompt) }
         : {};
-    const sessionExtras = {
-      ...promptPatch,
-      ...(this.options.sessionMeta ? { _meta: this.options.sessionMeta } : {}),
-    };
+    const { resumeExtras, sessionExtras } = buildOpenSessionExtras(
+      promptPatch,
+      this.options.sessionMeta,
+    );
 
     if (this.options.resumeSessionId && supportsSessionResume(initRes)) {
       this.loadingSession = true;
@@ -1301,12 +1298,12 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...sessionExtras,
+          ...resumeExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.openedConfig = resumed?.configOptions;
         this.sessionLoaded = true;
-        this.systemPromptInjectedOnSession = sendSystemPrompt;
+        this.systemPromptInjectedOnSession = false;
         return;
       } catch {
         this.sessionLoaded = false;
@@ -1322,12 +1319,12 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...sessionExtras,
+          ...resumeExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.openedConfig = loaded?.configOptions;
         this.sessionLoaded = true;
-        this.systemPromptInjectedOnSession = sendSystemPrompt;
+        this.systemPromptInjectedOnSession = false;
         return;
       } catch {
         this.sessionLoaded = false;
@@ -1740,7 +1737,10 @@ export class AcpAdapter implements AdapterContract {
         const parsed = termIdSchema.safeParse(params);
         if (!parsed.success) throw new AcpRpcError(-32602, 'Invalid terminal/output params');
         const res = this.broker.terminalOutput(parsed.data.terminalId);
-        if (this.options.spillToolOutput && res.output.length > 0) {
+        if (
+          shouldSpillTerminalOutput(Boolean(this.options.spillToolOutput), res) &&
+          this.options.spillToolOutput
+        ) {
           try {
             const spilled = await this.options.spillToolOutput({
               threadId: this.options.threadId,
