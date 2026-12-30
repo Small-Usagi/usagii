@@ -74,12 +74,13 @@ Source: https://github.com/lobehub/lobe-icons
 
 Except for the icons named in the sections above and below, the provider icons in `packages/ui/src/assets/provider-icons/` come from lobe-icons (MIT, Copyright (c) 2023 LobeHub). The per-file list is in [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) and the full license text is in [`LICENSE`](packages/ui/src/assets/provider-icons/LICENSE), both in that folder.
 
-## models.dev and Herogpu docs (provider marks)
+## models.dev, Herogpu docs and Typo (provider marks)
 
 - [models.dev](https://github.com/sst/models.dev) (MIT, Copyright (c) 2025 models.dev): the provider marks that [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) lists under it, and the context sizes of the models in `GATEWAY_MODELS` (`packages/shared/src/provider-catalog.ts`).
 - [Herogpu docs](https://github.com/zerogpu/docs) (MIT, Copyright (c) 2026 ZeroGPU): `zerogpu.svg`.
+- [Typo](https://github.com/TheFreeIntelligenceCompany/typo) (MIT, Copyright (c) 2026 dennisonbertram): `typo.svg`.
 
-Both use the MIT text in [`LICENSE`](packages/ui/src/assets/provider-icons/LICENSE), with their own copyright lines above.
+All three use the MIT text in [`LICENSE`](packages/ui/src/assets/provider-icons/LICENSE), with their own copyright lines above.
 
 ## Material Icon Theme (PKief/vscode-material-icon-theme)
 

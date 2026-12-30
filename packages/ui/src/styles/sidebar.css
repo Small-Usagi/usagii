@@ -567,8 +567,8 @@ aside[data-dragging] * {
   align-items: center;
   gap: var(--ura-space-1);
   min-inline-size: 0;
-  font-size: 13px;
-  line-height: 17px;
+  font-size: calc(13px * var(--ura-ui-font-scale));
+  line-height: 1.3;
 }
 
 /* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */

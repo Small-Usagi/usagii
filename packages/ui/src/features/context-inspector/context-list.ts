@@ -46,18 +46,15 @@ export type ListRow =
 
 const isGone = (item: ContextItem): boolean => item.exclusion?.state === 'active';
 
-/** Tokens of the attachments and of everything else that the next message sends. */
-export function itemTotals(
-  items: readonly ContextItem[],
-  /** The engine's own total, which also counts items the list left out. */
-  sent: number,
-): { readonly files: number; readonly messages: number } {
-  let files = 0;
-  for (const item of items) {
-    if (item.kind === 'attachment' && !item.compacted && !isGone(item)) files += item.tokens;
-  }
-  files = Math.min(files, Math.max(0, sent));
-  return { files, messages: Math.max(0, sent - files) };
+/** Tokens of the attachments and of everything else that the next message sends, from the engine's totals: they also count items the list left out. */
+export function itemTotals(list: {
+  readonly totalTokens: number;
+  readonly prunedTokens: number;
+  readonly fileTokens: number;
+}): { readonly files: number; readonly messages: number } {
+  const sent = Math.max(0, list.totalTokens - list.prunedTokens);
+  const files = Math.min(list.fileTokens, sent);
+  return { files, messages: sent - files };
 }
 
 /**

@@ -248,6 +248,15 @@ describe('github.branchPrs', () => {
     expect(calls[0]).toContain('branch=feat/start');
   });
 
+  test('finds its own behind many forks with the same branch name, in one request', async () => {
+    const forks = Array.from({ length: 99 }, (_, i) => pull(200 - i, 'OPEN', 'stranger'));
+    const { router, next, calls } = setup(() => answer([...forks, pull(4, 'OPEN', 'acme')]));
+    await router.call('github.branchPrs', { id: 'b', chat: {}, branch: 'feat/start' });
+    expect((await next('github.branchPrs')).items.map((item) => item.number)).toEqual([4]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.join(' ')).toContain('pullRequests(first: 100,');
+  });
+
   test('a branch everyone shares has none, and signed out says so', async () => {
     const shared = setup(() => answer([pull(1, 'OPEN', 'acme')], 'release'));
     for (const branch of ['main', 'release']) {

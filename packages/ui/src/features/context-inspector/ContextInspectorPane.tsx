@@ -81,7 +81,7 @@ export function ContextInspectorPane(props: {
   const counts = createMemo(() => ({
     system: system(),
     tools: tools(),
-    ...itemTotals(items(), (store.list()?.totalTokens ?? 0) - pruned()),
+    ...itemTotals(store.list() ?? { totalTokens: 0, prunedTokens: 0, fileTokens: 0 }),
   }));
   const used = () => XRAY_CATEGORIES.reduce((sum, { id }) => sum + counts()[id], 0);
   // A streaming reply changes the turns many times a second; the rows follow only what moves them.

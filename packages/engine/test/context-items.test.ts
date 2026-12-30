@@ -366,7 +366,10 @@ describe('context items', () => {
     await live.send(prompt);
     const attachment = await find({ partKey: 'ref:0' });
     const parent = await find({ eventId: attachment.eventId, partKey: '' });
+    const fileTokens = async () => (await live.chat.contextItems.list(threadId)).fileTokens;
+    expect(await fileTokens()).toBe(attachment.tokens);
     await exclude(attachment, { applyNow: true });
+    expect(await fileTokens()).toBe(0);
     const afterChild = await contextItems.list(threadId);
     expect(afterChild.prunedTokens).toBeGreaterThan(0);
 
@@ -511,6 +514,7 @@ describe('context items', () => {
     let failRoot = true;
     let failLoad = false;
     let invalidated = 0;
+    let recallable = 0;
     const makeItems = () =>
       new ContextItems({
         worker: live.worker,
@@ -550,6 +554,9 @@ describe('context items', () => {
         restartSession: async () => {},
         onExclusionActivated: () => {
           invalidated += 1;
+        },
+        onRecallablePrune: () => {
+          recallable += 1;
         },
         countTokens: (t) => Math.ceil(t.length / 4),
         reseedTokens: 1_000,
@@ -598,6 +605,8 @@ describe('context items', () => {
     failLoad = true;
     await expect(ci.activateStaged(threadId)).rejects.toThrow('load failed');
     expect(invalidated).toBe(3);
+    // Looking the item up is allowed from here on, whatever failed after it became active.
+    expect(recallable).toBe(3);
     failLoad = false;
     await ci.finishPendingInvalidation(threadId);
     expect(invalidated).toBe(4);

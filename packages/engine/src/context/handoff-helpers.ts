@@ -172,7 +172,8 @@ function extractExactSummaryBlocks(markdown: string): ReadonlySet<string> {
         continue;
       }
       if (heading === '### Pinned Goal') {
-        blocks.add(body.replace(/\n {2}/g, '\n').trim());
+        // Written as it is: only the bullets below are indented.
+        blocks.add(body);
         continue;
       }
       if (

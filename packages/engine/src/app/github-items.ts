@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { GithubBranchPr, GithubExtra, GithubItem, GithubKind } from '@usagii/shared';
-import { GITHUB_BRANCH_PR_MAX } from '@usagii/shared';
 import type { GhRunner } from '../mcp/github-cli';
+import { findBranchPrs } from './github-branch-prs';
 
 const LIST_LIMIT = 30;
 const SEARCH_LIMIT = 20;
@@ -38,15 +38,6 @@ export function repoFromRemotes(remotes: string): string | null {
   );
 }
 
-/** The accounts a clone's GitHub remotes belong to, in lower case. */
-function ownersOf(remotes: string): Set<string> {
-  const found = remotes.toLowerCase().matchAll(/github\.com(?::\d+)?[/:]([\w-]+)\//g);
-  return new Set([...found].map((match) => match[1] ?? ''));
-}
-
-/** Branches a whole team works on: their pull requests are not one session's. */
-const SHARED_BRANCHES = new Set(['main', 'master', 'dev', 'develop', 'trunk']);
-
 /** An item named by a link or a number instead of words. */
 export function parseGithubTarget(
   text: string,
@@ -78,13 +69,6 @@ const SEARCH_QUERY = `query($pulls: String!, $issues: String!) {
 }`;
 const ONE_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
   issueOrPullRequest(number: $number) { ... on PullRequest { ${PR_FIELDS} } ... on Issue { ${ISSUE_FIELDS} } }
-} }`;
-
-const BRANCH_QUERY = `query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) {
-  defaultBranchRef { name }
-  pullRequests(first: 20, headRefName: $branch, orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { number title state isDraft headRepositoryOwner { login } }
-  }
 } }`;
 
 const COMMENT_FIELDS = 'author { login } createdAt body';
@@ -324,37 +308,9 @@ export class GithubItems {
 
   /** The newest pull requests made from `branch` in this clone, whatever their state. */
   async forBranch(repo: string, branch: string, remotes: string): Promise<GithubBranchPr[]> {
-    if (SHARED_BRANCHES.has(branch.toLowerCase())) return [];
-    const [owner = '', name = ''] = repo.split('/');
-    const { repository } = await this.graphql<{
-      repository: {
-        defaultBranchRef: { name: string } | null;
-        pullRequests: Nodes<{
-          number: number;
-          title: string;
-          state: string;
-          isDraft: boolean;
-          headRepositoryOwner: Author;
-        }>;
-      } | null;
-    }>(BRANCH_QUERY, { owner, name, branch });
-    if (!repository) throw new GithubError('not_found');
-    if (repository.defaultBranchRef?.name === branch) return [];
-    // Someone else's fork can use the same branch name.
-    const owners = ownersOf(remotes);
-    return list(repository.pullRequests)
-      .filter((node) => owners.has(who(node.headRepositoryOwner).toLowerCase()))
-      .slice(0, GITHUB_BRANCH_PR_MAX)
-      .map((node) => {
-        const state = node.state.toLowerCase();
-        return {
-          repo,
-          number: node.number,
-          title: node.title.slice(0, 1024),
-          state: state === 'open' || state === 'merged' ? state : 'closed',
-          draft: node.isDraft,
-        };
-      });
+    const found = await findBranchPrs((...ask) => this.graphql(...ask), repo, branch, remotes);
+    if (!found) throw new GithubError('not_found');
+    return found;
   }
 
   async search(repo: string, words: string, branch: string | null): Promise<GithubItem[]> {
