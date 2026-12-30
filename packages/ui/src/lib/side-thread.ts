@@ -1,115 +1,28 @@
 import type {
   ApprovalDecision,
   HydratedMessagePart,
-  MessagePartDescriptor,
   PendingApprovalItem,
-  PermissionLevel,
-  ReasoningEffort,
   SendQueueMode,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { codeOf } from './error-code';
+import {
+  createSideModelSelection,
+  type SideModelSelection,
+  type SideModelSelectionInit,
+} from './side-model-selection';
 import { expandAttachedSessions, fetchAllRows } from './side-thread-rows';
-import type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
-import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
+import type { SideThreadSendSelection } from './side-thread-send';
+import { createSyncedSignal } from './sync-signal';
 
+export {
+  createSideModelSelection,
+  type SideModelSelection,
+  type SideModelSelectionInit,
+} from './side-model-selection';
 export type { SideThreadAttachedSession, SideThreadSendSelection } from './side-thread-send';
-
-/** Per-pane sandboxed model, effort, and permission selection (never mutates Main's `ChatSession`). */
-export interface SideModelSelection {
-  readonly route: Accessor<'fake' | 'openrouter' | 'acp'>;
-  readonly harnessId: Accessor<string | null>;
-  readonly modelId: Accessor<string | null>;
-  readonly providerId: Accessor<string | null>;
-  readonly effort: Accessor<ReasoningEffort>;
-  readonly permission: Accessor<PermissionLevel>;
-  readonly setSelection: (next: {
-    readonly route: 'fake' | 'openrouter' | 'acp';
-    readonly harnessId: string | null;
-    readonly modelId: string | null;
-    readonly providerId: string | null;
-  }) => void;
-  readonly setEffort: (effort: ReasoningEffort) => void;
-  readonly setPermission: (permission: PermissionLevel) => void;
-  readonly toSendSelection: (defaults?: {
-    readonly presetId?: string;
-    readonly permission?: PermissionLevel | null;
-    readonly parts?: readonly MessagePartDescriptor[];
-    readonly attachedSessions?: readonly SideThreadAttachedSession[];
-  }) => SideThreadSendSelection;
-}
-
-export interface SideModelSelectionInit {
-  readonly route?: 'fake' | 'openrouter' | 'acp';
-  readonly harnessId?: string | null;
-  readonly modelId?: string | null;
-  readonly providerId?: string | null;
-  readonly effort?: ReasoningEffort;
-  readonly permission?: PermissionLevel | null;
-}
-
-/** Creates an isolated model/effort/permission selection store seeded once from an initial snapshot. */
-export function createSideModelSelection(initial?: SideModelSelectionInit): SideModelSelection {
-  const [route, setRoute] = createSyncedSignal<'fake' | 'openrouter' | 'acp'>(
-    initial?.route ?? 'acp',
-  );
-  const [harnessId, setHarnessId] = createSyncedSignal<string | null>(initial?.harnessId ?? null);
-  const [modelId, setModelId] = createSyncedSignal<string | null>(initial?.modelId ?? null);
-  const [providerId, setProviderId] = createSyncedSignal<string | null>(
-    initial?.providerId ?? null,
-  );
-  const [effort, setEffort] = createSyncedSignal<ReasoningEffort>(initial?.effort ?? 'medium');
-  const [permission, setPermission] = createSyncedSignal<PermissionLevel>(
-    initial?.permission ?? 'ask',
-  );
-
-  const setSelection: SideModelSelection['setSelection'] = (next) => {
-    withoutSyncFlush(() => {
-      setRoute(next.route);
-      setHarnessId(next.route === 'acp' ? next.harnessId : null);
-      setModelId(next.modelId);
-      setProviderId(next.route !== 'fake' ? next.providerId : null);
-    });
-    syncFlush();
-  };
-
-  const toSendSelection: SideModelSelection['toSendSelection'] = (defaults) => {
-    const activeRoute = route();
-    const chosenModel = modelId();
-    const chosenProvider = providerId();
-    const chosenPermission = permission();
-    const parts = defaults?.parts;
-    const attachedSessions = defaults?.attachedSessions;
-    return {
-      presetId: defaults?.presetId ?? 'builder',
-      route: activeRoute,
-      harnessId: activeRoute === 'acp' ? harnessId() : null,
-      ...(chosenModel !== null ? { modelId: chosenModel } : {}),
-      ...(chosenModel !== null && chosenProvider !== null && activeRoute !== 'fake'
-        ? { providerId: chosenProvider }
-        : {}),
-      effort: effort(),
-      permission: chosenPermission,
-      ...(parts && parts.length > 0 ? { parts } : {}),
-      ...(attachedSessions && attachedSessions.length > 0 ? { attachedSessions } : {}),
-    };
-  };
-
-  return {
-    route,
-    harnessId,
-    modelId,
-    providerId,
-    effort,
-    permission,
-    setSelection,
-    setEffort,
-    setPermission,
-    toSendSelection,
-  };
-}
 
 const storeModelSelections = new WeakMap<SideThreadStore, SideModelSelection>();
 
@@ -313,10 +226,10 @@ export function createSideThreadStore(
     const stale = (): boolean => !isCurrent(gen) || threadId() !== tid || seq < shownSeq;
     const { title: nextTitle, rows } = await fetchAllRows(ipc, tid);
     if (stale()) return;
-    setTitle(nextTitle);
     const parts = await messageParts(tid, rows);
     if (stale()) return;
     shownSeq = seq;
+    setTitle(nextTitle);
     const parsed = parseRowsIntoTurns(rows, parts, tid);
     if (parsed.length > lastTurnCount && queuedFollowUps > 0) {
       queuedFollowUps = Math.max(0, queuedFollowUps - (parsed.length - lastTurnCount));
@@ -509,6 +422,7 @@ export function createSideThreadStore(
   };
 
   let adoptError: string | null = null;
+  let adoptSeq = 0;
   const adoptThread = async (existingThreadId: string): Promise<string | null> => {
     if (!existingThreadId.trim()) return null;
     if (threadId() !== existingThreadId) {
@@ -516,15 +430,20 @@ export function createSideThreadStore(
       setThreadId(existingThreadId);
     }
     const gen = lifecycleGen;
+    adoptSeq += 1;
+    const mine = adoptSeq;
     setAutoOpenSuspended(false);
     try {
       await hydrate(gen);
       if (!isCurrent(gen)) return null;
-      if (errorCode() === adoptError) setErrorCode(null);
+      if (mine === adoptSeq && errorCode() === adoptError) setErrorCode(null);
       return existingThreadId;
     } catch (err) {
-      adoptError = codeOf(err);
-      if (isCurrent(gen)) setErrorCode(adoptError);
+      // Only the newest read of the same thread says whether it could be loaded.
+      if (mine === adoptSeq && isCurrent(gen)) {
+        adoptError = codeOf(err);
+        setErrorCode(adoptError);
+      }
       return null;
     }
   };

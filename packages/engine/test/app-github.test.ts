@@ -248,6 +248,30 @@ describe('github.branchPrs', () => {
     expect(calls[0]).toContain('branch=feat/start');
   });
 
+  test('looks past a page full of forks with the same branch name', async () => {
+    const forks = Array.from({ length: 20 }, (_, i) => pull(100 - i, 'OPEN', 'stranger'));
+    const paged = (nodes: unknown[], endCursor: string | null) =>
+      ok({
+        data: {
+          repository: {
+            defaultBranchRef: { name: 'main' },
+            pullRequests: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } },
+          },
+        },
+      });
+    const { router, next, calls } = setup((args) =>
+      args.includes('after=page2') ? paged([pull(4, 'OPEN', 'acme')], null) : paged(forks, 'page2'),
+    );
+    await router.call('github.branchPrs', { id: 'b', chat: {}, branch: 'feat/start' });
+    expect((await next('github.branchPrs')).items.map((item) => item.number)).toEqual([4]);
+    expect(calls).toHaveLength(2);
+
+    const endless = setup(() => paged(forks, 'more'));
+    await endless.router.call('github.branchPrs', { id: 'c', chat: {}, branch: 'feat/start' });
+    expect((await endless.next('github.branchPrs')).items).toEqual([]);
+    expect(endless.calls).toHaveLength(5);
+  });
+
   test('a branch everyone shares has none, and signed out says so', async () => {
     const shared = setup(() => answer([pull(1, 'OPEN', 'acme')], 'release'));
     for (const branch of ['main', 'release']) {

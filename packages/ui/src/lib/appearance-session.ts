@@ -31,8 +31,8 @@ export interface AppearanceSession {
   state: Accessor<AppearanceState>;
   discoveries: Accessor<readonly ThemeScanEntry[]>;
   busy: Accessor<AppearanceOperation | null>;
-  /** Resolves when nothing is running, so what follows is not dropped as busy. */
-  idle(): Promise<void>;
+  /** Runs `work` once nothing is running, one after another, so none is dropped as busy. */
+  whenIdle(work: () => Promise<void>): Promise<void>;
   ready: Accessor<boolean>;
   errorCode: Accessor<string | null>;
   errorOperation: Accessor<AppearanceOperation | null>;
@@ -88,6 +88,7 @@ export function createAppearanceSession(ipc: AppearanceSessionIpc): AppearanceSe
   let disposed = false;
 
   let running: Promise<void> = Promise.resolve();
+  let waiting: Promise<void> = Promise.resolve();
   function run(...work: Parameters<typeof perform>): Promise<void> {
     if (disposed || busy() !== null) return Promise.resolve();
     running = perform(...work);
@@ -147,8 +148,12 @@ export function createAppearanceSession(ipc: AppearanceSessionIpc): AppearanceSe
     state,
     discoveries,
     busy,
-    idle: async () => {
-      while (!disposed && busy() !== null) await running;
+    whenIdle: (work) => {
+      waiting = waiting.then(async () => {
+        while (!disposed && busy() !== null) await running;
+        if (!disposed) await work();
+      });
+      return waiting;
     },
     ready,
     errorCode,

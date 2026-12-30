@@ -125,6 +125,20 @@ describe('composer model catalog', () => {
     ).toEqual([]);
   });
 
+  test("a model without a route keeps the endpoint's own context window", () => {
+    const base = BUILTIN_PROVIDERS.find((p) => p.providerId === 'openrouter');
+    if (!base) throw new Error('Missing OpenRouter seed');
+    const copied = {
+      ...base,
+      models: [{ modelId: 'acme/model', contextWindow: 32_768 }],
+      hasKey: true,
+      useWith: 'opencode',
+    };
+    expect(
+      modelCatalog({ route: 'acp', harnessId: 'opencode', providers: [copied] }),
+    ).toContainEqual(expect.objectContaining({ modelId: 'acme/model', windowSize: 32_768 }));
+  });
+
   test('known OpenRouter capability takes precedence over manually added endpoint models', () => {
     const base = BUILTIN_PROVIDERS.find((p) => p.providerId === 'openrouter');
     const seed = BUILTIN_PROVIDER_MODELS.find((m) => m.providerId === 'openrouter');

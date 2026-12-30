@@ -67,6 +67,8 @@ export const contextItemsListResultSchema = z.strictObject({
   /** Older items were left out of `items`; the totals still count them. */
   truncated: z.boolean(),
   totalTokens: count,
+  /** The part of what the next message sends that is attachments. */
+  fileTokens: count,
   prunedTokens: count,
   stagedTokens: count,
   /** `pending_reseed` while the running agent still remembers something that was pruned. */

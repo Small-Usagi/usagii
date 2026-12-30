@@ -688,6 +688,8 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       ],
       { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
     );
+    expect(chronological).toContain('Use Redis');
+    expect(chronological).toContain('Use Postgres instead');
     expect(chronological.indexOf('Use Redis')).toBeLessThan(
       chronological.indexOf('Use Postgres instead'),
     );
@@ -728,6 +730,19 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       '### Pinned Goal\nDo not use Redis',
     );
     expect(kept.map((p) => p.id)).toEqual(['p2', 'p3']);
+
+    // Indentation is part of the text: YAML with another structure is another instruction.
+    const goal = 'outer:\n inner:\n  flag: true';
+    const pin = (id: string, target: string) =>
+      ({ id, threadId: 't', kind: 'message', target, tokenCount: 2, createdAt: 1 }) as const;
+    const text = (itemId: string, body: string) =>
+      ({ itemId, seq: '1', kind: 'turn', role: 'user', text: body }) as const;
+    const indented = filterUnduplicatedPins(
+      [pin('same', 'turn:1:user'), pin('other', 'turn:2:user')],
+      [text('turn:1:user', goal), text('turn:2:user', 'outer:\n inner:\nflag: true')],
+      `### Pinned Goal\n${goal}`,
+    );
+    expect(indented.map((p) => p.id)).toEqual(['other']);
 
     // Lean preflight stays capped at SNAPSHOT_TOKEN_LIMIT while full mode honors budgetTokens.
     const preflightLean = await compiler.preflight({

@@ -52,6 +52,9 @@ function open(start: readonly ContextItem[], reported = true) {
         items: id === 'thread-1' ? items : [],
         truncated: false,
         totalTokens: items.reduce((n, i) => n + i.tokens, 0),
+        fileTokens: items
+          .filter((i) => i.kind === 'attachment' && i.exclusion?.state !== 'active')
+          .reduce((n, i) => n + i.tokens, 0),
         prunedTokens: active.reduce((n, i) => n + (i.exclusion?.tokensSaved ?? 0), 0),
         stagedTokens: 0,
         appliedMode,
@@ -406,7 +409,8 @@ describe('ContextInspectorPane', () => {
     await Promise.resolve();
     expect(lists()).toBe(1);
     setHidden(false);
-    setRunning(true);
     await waitFor(() => expect(lists()).toBe(2));
+    setRunning(true);
+    await waitFor(() => expect(lists()).toBe(3));
   });
 });
