@@ -8066,7 +8066,7 @@ export class DurableChatService implements ContextChatDelegate {
     }
 
     await this.ensureRegistryHydrated();
-    // Child adapters launch on the harness's own CLI login (no API endpoint), so a disabled vendor
+    // A child without a provider of its own runs on the harness's CLI login, so a disabled vendor
     // subscription blocks its harness here too. An unreadable provider list blocks every
     // subscription harness (fail closed); other harnesses are unaffected.
     let disabledSubscriptions: ReadonlySet<string> | 'unreadable';
@@ -9277,6 +9277,9 @@ export class DurableChatService implements ContextChatDelegate {
               }
             }
           }
+        } else {
+          // Rewound to before the first message: there is nothing to replay.
+          this.agentSessions.replayed(threadId);
         }
       }
     }

@@ -150,6 +150,10 @@ describe('rewinding files and conversation', () => {
     const turn = live.agentTurns.at(-1);
     expect(turn?.resumeSessionId).toBeUndefined();
     expect(JSON.stringify([turn?.handoffPrefix, turn?.context])).not.toContain('reply to');
+    // Nothing had to be replayed, so the next message stays in the session just started.
+    await live.send('and on');
+    expect(live.agentTurns.at(-1)).toMatchObject({ resumeSessionId: turn?.sessionId });
+    expect(live.agentTurns.at(-1)?.handoffPrefix).toBeUndefined();
   });
 
   test('undo brings the files, the turns and the undo offer back in line', async () => {

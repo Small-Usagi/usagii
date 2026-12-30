@@ -299,7 +299,7 @@ export function parseAgentMarkdown(text: string): {
 // ---------------------------------------------------------------------------
 
 /** Harness implied by a foreign folder (its agents were written for that CLI). */
-const SOURCE_HARNESS: Readonly<Record<RepoAgentSourceKind, string>> = {
+export const SOURCE_HARNESS: Readonly<Record<RepoAgentSourceKind, string>> = {
   usagii: SUBAGENT_INHERIT_HARNESS_ID,
   claude: 'claude-code',
   opencode: 'opencode',
@@ -307,7 +307,7 @@ const SOURCE_HARNESS: Readonly<Record<RepoAgentSourceKind, string>> = {
   cursor: 'cursor-agent',
 };
 
-const SOURCE_PROVIDER: Readonly<Record<RepoAgentSourceKind, string>> = {
+export const SOURCE_PROVIDER: Readonly<Record<RepoAgentSourceKind, string>> = {
   usagii: 'default',
   claude: 'anthropic',
   opencode: 'default',

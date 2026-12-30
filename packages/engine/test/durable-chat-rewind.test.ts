@@ -589,7 +589,11 @@ describe('DurableChatService rewind reservations & exclusion', () => {
     );
     const implement = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'implement');
     if (!implement) throw new Error('implement profile missing');
-    const profile: SubagentProfile = { ...implement, harnessId: 'gemini-cli' };
+    const profile: SubagentProfile = {
+      ...implement,
+      harnessId: 'gemini-cli',
+      providerId: 'default',
+    };
     let duringRun: Promise<unknown> | undefined;
     let runs = 0;
     let chatRef: DurableChatService | undefined;
@@ -663,6 +667,7 @@ describe('DurableChatService rewind reservations & exclusion', () => {
     let profile: SubagentProfile = {
       ...explore,
       harnessId: 'gemini-cli',
+      providerId: 'default',
       hooks: [
         { event: 'onTurnCompleted', action: 'command', command: 'echo gen', timeoutMs: 1000 },
       ],

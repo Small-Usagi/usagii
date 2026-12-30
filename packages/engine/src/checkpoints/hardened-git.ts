@@ -170,6 +170,9 @@ async function allocateTempDir(
  * @invariants
  * - Every command runs on a private temporary index (`GIT_INDEX_FILE`), checked before the first
  *   write (`rev-parse --git-path index`); the repository's real index is only ever copied from.
+ * - The overrides below are checked in the same call (`--git-path hooks`). Git before 2.31 ignores
+ *   `GIT_CONFIG_COUNT`, so filters would run and LFS files would be stored as pointers: such a Git
+ *   is refused with {@link SnapshotGitError} and the caller copies files instead.
  * - Nothing the repository configures can start a program: hooks, `core.fsmonitor`, transports and
  *   lazy fetches are off, and every filter driver of the *effective* config (includes and
  *   per-worktree config too) has a blank `clean`, `smudge` and `process` and `required=false`.
@@ -220,13 +223,14 @@ export async function withHardenedGit<T>(
     const inTemp = (base: string, name: string) =>
       ctx.route.env === 'wsl' ? `${base}/${name}` : join(base, name);
     const index = inTemp(temp.git, 'index');
+    // Never created, and only this user can write to its parent.
+    const noHooks = inTemp(temp.git, 'no-hooks');
     const pairs: (readonly [string, string])[] = [
       ['safe.directory', ctx.gitTop],
       ['core.fsmonitor', 'false'],
       ['core.untrackedCache', 'false'],
       ['core.splitIndex', 'false'],
-      // Never created, and only this user can write to its parent.
-      ['core.hooksPath', inTemp(temp.git, 'no-hooks')],
+      ['core.hooksPath', noHooks],
       ['core.safecrlf', 'false'],
       ['core.quotePath', 'false'],
       ['commit.gpgSign', 'false'],
@@ -277,9 +281,14 @@ export async function withHardenedGit<T>(
       if (res.exitCode !== 0) throw new SnapshotGitError(args[0] ?? '');
       return res;
     };
-    // A runner that drops `env` would work on the real index: refuse before the first write.
-    const probe = await must(['rev-parse', '--git-path', 'index']);
-    if (normalizeGitPath(probe.stdout.trim()) !== normalizeGitPath(index)) {
+    // A runner that drops `env` would work on the real index, and an old Git would run the
+    // repository's filters: refuse both before the first write.
+    const probe = await must(['rev-parse', '--git-path', 'index', '--git-path', 'hooks']);
+    const [usedIndex = '', usedHooks = ''] = probe.stdout.split(/\r?\n/).map((l) => l.trim());
+    if (
+      normalizeGitPath(usedIndex) !== normalizeGitPath(index) ||
+      normalizeGitPath(usedHooks) !== normalizeGitPath(noHooks)
+    ) {
       throw new SnapshotGitError('rev-parse');
     }
     return await fn({

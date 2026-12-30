@@ -34,7 +34,7 @@ const slotKey = (slot: AgentSessionSlot): string =>
  *   back into a chat, its sessions are out of date (`markOutOfDate`): the current one keeps running
  *   until the user asks for a new one, but no session is picked up again on a harness switch.
  * - `restart` forgets every session of the thread and asks the next turn to replay the conversation
- *   as it is shown; that request ends only with `replayed`.
+ *   as it is shown; that request ends only with `replayed` (also when nothing is left to replay).
  * @consumers `DurableChatService`, `packages/engine/test/agent-sessions.test.ts`
  */
 export class AgentSessions {
