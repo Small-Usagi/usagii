@@ -1,6 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { decodeMessage, encodeMessage, PROTOCOL_VERSION } from '@usagii/shared';
+import {
+  decodeMessage,
+  encodeMessage,
+  PROTOCOL_VERSION,
+  USER_TURN_PROMPT_MAX_BYTES,
+} from '@usagii/shared';
 import { createCheckpointStore } from '../src/db/checkpoint-store';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
@@ -123,6 +128,15 @@ describe('thread pages', () => {
       payload: before,
     };
     expect(decodeMessage(encodeMessage(wire)).type).toBe('thread.snapshot');
+    // The longest message that can be sent must not keep its chat from opening.
+    ops.saveMessageParts({
+      principalId: OWNER,
+      threadId,
+      turnId: kept,
+      parts: [{ kind: 'text', text: 'x'.repeat(USER_TURN_PROMPT_MAX_BYTES) }],
+      profile: 'default',
+    });
+    expect(decodeMessage(encodeMessage({ ...wire, payload: read() })).type).toBe('thread.snapshot');
 
     const rewind = checkpoints.recordRewind({
       id: crypto.randomUUID(),

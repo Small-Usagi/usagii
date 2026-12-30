@@ -107,6 +107,23 @@ describe('createSliceWriter', () => {
       [2, 4, 'two'],
     ]);
   });
+
+  test('text that arrives while the unsure slice is repeated waits for the next flush', async () => {
+    const chunks = [bytesOf('one ')];
+    const stored = new Map<number, string>();
+    let calls = 0;
+    const write = createSliceWriter(async ({ text }, number) => {
+      calls += 1;
+      if (calls === 1) throw new Error('answer lost');
+      if (calls === 2) chunks.push(bytesOf('three'));
+      stored.set(number, text);
+    });
+    await expect(write(chunks, sizeOf(chunks))).rejects.toThrow('answer lost');
+    chunks.push(bytesOf('two '));
+    await write(chunks, sizeOf(chunks));
+    await write(chunks, sizeOf(chunks));
+    expect([...stored.values()]).toEqual(['one ', 'two ', 'three']);
+  });
 });
 
 describe('createFlushQueue', () => {

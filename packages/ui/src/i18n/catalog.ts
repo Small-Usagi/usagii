@@ -132,11 +132,20 @@ function syncDocumentLang(locale: SupportedLocale): void {
  */
 export function createI18n(initialLocale: SupportedLocale = 'en', store = catalogs): I18nInstance {
   const initial = resolveLocale(initialLocale);
-  const [locale, setLocaleSignal] = createSignal<SupportedLocale>(initial, EXTERNAL_STORE_SIGNAL);
+  const [locale, setLocaleSignal] = createSignal<SupportedLocale>(initial, {
+    ...EXTERNAL_STORE_SIGNAL,
+    equals: false,
+  });
   syncDocumentLang(initial);
 
   let chosen = initial;
+  let shown = initial;
+  let shownText = store.get(initial);
   const show = (next: SupportedLocale): void => {
+    // The same language is drawn again when its text came only after the first paint.
+    if (next === shown && store.get(next) === shownText) return;
+    shown = next;
+    shownText = store.get(next);
     syncFlush(() => setLocaleSignal(next));
     syncDocumentLang(next);
   };

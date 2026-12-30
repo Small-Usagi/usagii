@@ -31,7 +31,7 @@ export type MessagePartDescriptor = z.infer<typeof messagePartDescriptorSchema>;
 export const hydratedMessagePartSchema = z.strictObject({
   ordinal: safeNonnegative,
   kind: z.enum(['text', 'image', 'forge_ref']),
-  text: z.string().max(65_536).optional(),
+  text: z.string().max(USER_TURN_PROMPT_MAX_BYTES).optional(),
   digest: digestHex.optional(),
   mediaType: blobMediaTypeSchema.optional(),
   width: z.int().min(1).max(16_384).optional(),

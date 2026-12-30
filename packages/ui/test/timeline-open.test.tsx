@@ -60,6 +60,106 @@ describe('opening a chat', () => {
     }
   });
 
+  test('shows the other chat when both have as many turns', async () => {
+    const [thread, setThread] = createSyncedSignal({ threadId: 'a', turns: chat('a', 2) });
+    const session = makeFakeChatSession({
+      overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+    });
+    const { container } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <Timeline session={session} />
+      </PrimitiveI18nProvider>
+    ));
+    const built = await turnsBuilt(container, () =>
+      setThread({ threadId: 'b', turns: chat('b', 2) }),
+    );
+    expect(built).toEqual(['b-1', 'b-2']);
+  });
+
+  test('following the end from now on does not move a list that is being read', () => {
+    const scroller = document.createElement('div');
+    const [follow, setFollow] = createSyncedSignal(false);
+    let list: ReturnType<typeof createVirtualizer<HTMLElement, HTMLElement>> | undefined;
+    render(() => {
+      list = createVirtualizer<HTMLElement, HTMLElement>({
+        count: 100,
+        listKey: 'a',
+        get startAtEnd() {
+          return follow();
+        },
+        getScrollElement: () => scroller,
+        estimateSize: () => 100,
+        initialRect: { width: 800, height: 600 },
+        observeElementRect: (_, cb) => cb({ width: 800, height: 600 }),
+      });
+      return null;
+    });
+    flush();
+    expect(list?.getVirtualItems()[0]?.index).toBe(0);
+    setFollow(true);
+    flush();
+    expect(list?.getVirtualItems()[0]?.index).toBe(0);
+  });
+
+  test('a resize the browser reports while a pane slides waits as well', async () => {
+    let report: ((size: number) => void) | undefined;
+    const native = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        report = (size) =>
+          callback(
+            [
+              {
+                target: row,
+                borderBoxSize: [{ blockSize: size, inlineSize: 800 }],
+              } as unknown as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver,
+          );
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    window.ResizeObserver = globalThis.ResizeObserver;
+    const row = document.createElement('div');
+    row.setAttribute('data-index', '0');
+    Object.defineProperty(row, 'offsetHeight', { get: () => 500 });
+    const scroller = document.createElement('div');
+    scroller.append(row);
+    document.body.append(scroller);
+    let list: ReturnType<typeof createVirtualizer<HTMLElement, HTMLElement>> | undefined;
+    render(() => {
+      list = createVirtualizer<HTMLElement, HTMLElement>({
+        count: 1,
+        getScrollElement: () => scroller,
+        estimateSize: () => 100,
+        initialRect: { width: 800, height: 600 },
+        observeElementRect: (_, cb) => cb({ width: 800, height: 600 }),
+      });
+      return null;
+    });
+    flush();
+    list?.measureElement(row);
+    report?.(300);
+    flush();
+    expect(list?.getTotalSize()).toBe(300);
+    const settle = trackLayoutMotion();
+    try {
+      report?.(500);
+      flush();
+      expect(list?.getTotalSize()).toBe(300);
+    } finally {
+      settle();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    flush();
+    expect(list?.getTotalSize()).toBe(500);
+    scroller.remove();
+    globalThis.ResizeObserver = native;
+    window.ResizeObserver = native;
+  });
+
   test('measures a new row while a pane slides, and an old one only afterwards', () => {
     let height = 300;
     const row = document.createElement('div');

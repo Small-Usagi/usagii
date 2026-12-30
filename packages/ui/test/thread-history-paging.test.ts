@@ -23,6 +23,8 @@ function createPagedEngine(turnCount: number) {
   const opens: OpenArgs[] = [];
   const partRequests: string[] = [];
   let gate: Promise<void> | undefined;
+  let failures = 0;
+  let afterOpen: (() => void) | undefined;
 
   const add = (threadId: string, kind: string, n: number, payload: object): void => {
     seq += 1;
@@ -53,6 +55,10 @@ function createPagedEngine(turnCount: number) {
       const all = threads.get(threadId) ?? [];
       const { beforeSeq } = page;
       if (typeof beforeSeq === 'string' && gate) await gate;
+      if (typeof beforeSeq === 'string' && failures > 0) {
+        failures -= 1;
+        throw new Error('no answer');
+      }
       let rows: CommittedRow[];
       let more: boolean;
       if (beforeSeq !== undefined) {
@@ -64,6 +70,10 @@ function createPagedEngine(turnCount: number) {
         rows = newer.slice(0, limit);
         more = newer.length > rows.length;
       }
+      const rev = rewindRev;
+      const then = afterOpen;
+      afterOpen = undefined;
+      then?.();
       return {
         threadId,
         title: 'T',
@@ -72,7 +82,7 @@ function createPagedEngine(turnCount: number) {
         rows,
         nextAfterSeq: beforeSeq === undefined && more ? (rows.at(-1)?.seq ?? null) : null,
         ...(beforeSeq === undefined ? {} : { prevBeforeSeq: more ? (rows[0]?.seq ?? null) : null }),
-        rewindRev,
+        rewindRev: rev,
         ...(page.withParts
           ? {
               turnParts: rows
@@ -84,6 +94,9 @@ function createPagedEngine(turnCount: number) {
             }
           : {}),
       };
+    },
+    async setThreadTitle(threadId, title) {
+      return { threadId, title, titleSource: 'user' };
     },
     async getMessageParts(_threadId, id) {
       partRequests.push(id);
@@ -106,6 +119,13 @@ function createPagedEngine(turnCount: number) {
         gate = undefined;
         release();
       };
+    },
+    failOlder: (times: number) => {
+      failures = times;
+    },
+    /** Runs once, right after the next page was read. */
+    onNextOpen: (run: () => void) => {
+      afterOpen = run;
     },
     rewindTo: (n: number) => {
       rewindRev = '1.0';
@@ -255,5 +275,82 @@ describe('reading a long thread', () => {
     const session = start(engine);
     await session.selectThread(A);
     expect(shown(session)).toHaveLength(200);
+  });
+
+  test('a later jump wins over one that still waits for its turn', async () => {
+    const engine = createPagedEngine(300);
+    const release = engine.holdOlder();
+    const session = start(engine);
+    await session.selectThread(A);
+    session.jumpToTurn(turnId(2));
+    session.jumpToTurn(turnId(299));
+    release();
+    await settle(() => shown(session).length === 300);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(session.turnJump?.()?.turnId).toBe(turnId(299));
+  });
+
+  test('a jump right after coming back waits for the older turns', async () => {
+    const engine = createPagedEngine(300);
+    const release = engine.holdOlder();
+    const session = start(engine);
+    await session.selectThread(A);
+    await session.selectThread(B);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    const releaseAgain = engine.holdOlder();
+    const back = session.selectThread(A);
+    session.jumpToTurn(turnId(2));
+    await back;
+    await new Promise((r) => setTimeout(r, 5));
+    expect(session.turnJump?.()).toBeNull();
+    releaseAgain();
+    await settle(() => session.turnJump?.()?.turnId === turnId(2));
+    expect(shown(session)).toEqual(range(1, 300));
+  });
+
+  test('an older page that fails once is asked for again', async () => {
+    const engine = createPagedEngine(300);
+    engine.failOlder(1);
+    const session = start(engine);
+    await session.selectThread(A);
+    expect(shown(session).length).toBeLessThan(300);
+    await new Promise((r) => setTimeout(r, 550));
+    await settle(() => shown(session).length === 300);
+    expect(session.errorCode()).toBeNull();
+  });
+
+  test('older pages that keep failing are reported, and a jump goes on from there', async () => {
+    const engine = createPagedEngine(300);
+    engine.failOlder(3);
+    const session = start(engine);
+    await session.selectThread(A);
+    await new Promise((r) => setTimeout(r, 2_600));
+    await settle(() => session.errorCode() !== null);
+    session.jumpToTurn(turnId(2));
+    await settle(() => shown(session).length === 300);
+  });
+
+  test('a new title stays when the older turns arrive', async () => {
+    const engine = createPagedEngine(300);
+    const release = engine.holdOlder();
+    const session = start(engine);
+    await session.selectThread(A);
+    await session.renameThread?.(A, 'Renamed');
+    expect(session.activeThread()?.title).toBe('Renamed');
+    release();
+    await settle(() => shown(session).length === 300);
+    expect(session.activeThread()?.title).toBe('Renamed');
+  });
+
+  test('a rewind between two pages of new rows leaves nothing hidden behind', async () => {
+    const engine = createPagedEngine(5);
+    const session = start(engine);
+    await session.selectThread(A);
+    for (let n = 6; n <= 1_000; n += 1) engine.addTurn(A, n);
+    engine.onNextOpen(() => engine.rewindTo(50));
+    await session.selectThread(A);
+    await settle(() => shown(session).length === 49);
+    expect(shown(session)).toEqual(range(1, 49));
   });
 });
