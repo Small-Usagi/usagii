@@ -5,7 +5,7 @@ import {
 } from '@usagii/shared';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
-import type { SearchArtifactResult } from '../tools/artifact-spiller';
+import { SEARCH_ARTIFACT_MAX_TOKENS, type SearchArtifactResult } from '../tools/artifact-spiller';
 import {
   RECALL_THREAD_HISTORY_MAX_TOKENS,
   type RecallHistoryRegistry,
@@ -140,9 +140,17 @@ export class ThreadRecall {
           ...parsed.data,
         });
         if (!shellHit) return { ok: false, text: 'Artifact not found.' };
+        const masked = maskAndBound(shellHit.content, 'Artifact not found.');
+        const tokenLimit = Math.min(
+          SEARCH_ARTIFACT_MAX_TOKENS,
+          Math.max(32, Math.floor(parsed.data.maxTokens ?? SEARCH_ARTIFACT_MAX_TOKENS)),
+        );
         return {
           ok: shellHit.ok,
-          text: maskAndBound(shellHit.content, 'Artifact not found.'),
+          text:
+            masked === 'Artifact not found.'
+              ? masked
+              : boundToTokens(masked, tokenLimit, this.tokenCounter) || 'Artifact not found.',
         };
       }
       const found = await this.worker.contextOp<SearchArtifactResult>('searchArtifact', {

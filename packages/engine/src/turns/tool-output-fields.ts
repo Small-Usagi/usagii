@@ -1,13 +1,16 @@
 import type { DiskBlobStore } from '../blobs/disk-store';
 import type { ShellArtifactSearchPort } from '../context/thread-recall';
+import { TokenCounter } from '../context/tokenizer';
 import type { InlineShellPromptSource } from '../shell/prompt-injection';
+import { SEARCH_ARTIFACT_MAX_TOKENS } from '../tools/artifact-spiller';
 
 /**
  * @primitive tool-output-fields
  * @invariants
  * - Inline tool outputs stay at or below `TOOL_OUTPUT_INLINE_MAX_BYTES` (16 KiB) when blob storage succeeds;
  *   blob IO errors fall back to inline persistence so turns never fail.
- * - `createShellArtifactSearchPort` enforces strict per-thread ownership and bounds returned text to `maxTokens`.
+ * - `createShellArtifactSearchPort` enforces strict per-thread ownership, `block_recall`/rewind checks on
+ *   attached turns, and token-based truncation within `maxTokens` (clamped to `32..SEARCH_ARTIFACT_MAX_TOKENS`).
  * @consumers `DurableChatService`, `ThreadRecall`
  */
 
@@ -37,15 +40,34 @@ export function toolOutputFields(
   return { output };
 }
 
+function truncateShellResultToTokens(
+  text: string,
+  maxTokens: number,
+  counter: TokenCounter,
+): string {
+  if (counter.countTokens(text) <= maxTokens) return text;
+  const suffix = '\n[truncated]';
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${text.slice(0, mid).trimEnd()}${suffix}`;
+    if (counter.countTokens(candidate) <= maxTokens) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? `${text.slice(0, lo).trimEnd()}${suffix}` : '[truncated]';
+}
+
 /**
  * Adapts the optional `InlineShellPromptSource` artifact store to `ShellArtifactSearchPort`,
  * enforcing strict per-thread ownership, `block_recall`/rewind checks on attached turns, and
- * bounding matched output to `maxTokens`.
+ * token-based truncation within `maxTokens`.
  */
 export function createShellArtifactSearchPort(
   getSource: () => InlineShellPromptSource | undefined,
   isTurnRecallBlocked?: (threadId: string, turnId: string | null) => Promise<boolean>,
 ): ShellArtifactSearchPort {
+  const counter = new TokenCounter();
   return {
     async search({ threadId, artifactId, query, maxTokens }) {
       const source = getSource();
@@ -64,11 +86,12 @@ export function createShellArtifactSearchPort(
       }
       const hits = store.searchArtifact(artifactId, query, 20);
       if (hits.length === 0) return { ok: true, content: 'No matching lines found.' };
-      const maxChars = Math.max(200, (maxTokens ?? 800) * 4);
-      const lines = hits.map((hit) => `${hit.lineNo}: ${hit.text}`);
-      let body = lines.join('\n');
-      if (body.length > maxChars) body = `${body.slice(0, maxChars)}\n[truncated]`;
-      return { ok: true, content: body };
+      const tokenLimit = Math.min(
+        SEARCH_ARTIFACT_MAX_TOKENS,
+        Math.max(32, Math.floor(maxTokens ?? SEARCH_ARTIFACT_MAX_TOKENS)),
+      );
+      const body = hits.map((hit) => `${hit.lineNo}: ${hit.text}`).join('\n');
+      return { ok: true, content: truncateShellResultToTokens(body, tokenLimit, counter) };
     },
   };
 }

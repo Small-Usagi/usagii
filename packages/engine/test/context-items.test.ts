@@ -380,7 +380,9 @@ describe('context items', () => {
           'SELECT summary_md FROM compaction_checkpoints ORDER BY rowid DESC LIMIT 1',
         )
         .get()?.summary_md ?? '';
-    expect(latest).toContain('build it');
+    const beforePrior = latest.split('### Prior Compaction Checkpoint')[0] ?? latest;
+    const goalSection = /### Pinned Goal\n([\s\S]*?)(?:\n### |$)/.exec(beforePrior)?.[1] ?? '';
+    expect(goalSection).toContain('build it');
 
     const msgs = [
       { role: 'user', content: 'Do not use Redis', pinned: true },

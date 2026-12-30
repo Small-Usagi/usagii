@@ -128,20 +128,25 @@ export function extractWarmDeltaSummary(
     budget.tokenCounter,
     budget.targetFamily,
   );
-  const kept: string[] = [latestLine];
+  const kept: Array<{ readonly index: number; readonly line: string }> = [
+    { index: latestIdx, line: latestLine },
+  ];
   for (let i = selected.length - 1; i >= 0; i -= 1) {
     if (i === latestIdx) continue;
     const item = selected[i];
     if (!item) continue;
     const line = `[${item.role}] ${redactSensitiveText(item.text).trim()}`;
-    const candidate = i < latestIdx ? [line, ...kept] : [...kept, line];
+    const candidate = [...kept, { index: i, line }].sort((a, b) => a.index - b.index);
     if (
-      budget.tokenCounter.countTokens(candidate.join('\n'), budget.targetFamily) <= budget.maxTokens
+      budget.tokenCounter.countTokens(
+        candidate.map((entry) => entry.line).join('\n'),
+        budget.targetFamily,
+      ) <= budget.maxTokens
     ) {
       kept.splice(0, kept.length, ...candidate);
     }
   }
-  return kept.join('\n');
+  return kept.map((entry) => entry.line).join('\n');
 }
 
 const PIN_BULLET_RE = /^- \[[^\]]+\] (.*)$/;

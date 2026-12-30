@@ -667,6 +667,24 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       WARM_DELTA_SUMMARY_MAX_TOKENS,
     );
 
+    const chronological = extractWarmDeltaSummary(
+      [
+        { itemId: 'turn:t1:assistant', seq: '1', kind: 'turn', role: 'assistant', text: 'ready' },
+        { itemId: 'turn:t2:user', seq: '2', kind: 'turn', role: 'user', text: 'Use Redis' },
+        {
+          itemId: 'turn:t3:user',
+          seq: '3',
+          kind: 'turn',
+          role: 'user',
+          text: 'Use Postgres instead',
+        },
+      ],
+      { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
+    );
+    expect(chronological.indexOf('Use Redis')).toBeLessThan(
+      chronological.indexOf('Use Postgres instead'),
+    );
+
     // filterUnduplicatedPins suppresses only complete matching blocks, never substrings.
     const kept = filterUnduplicatedPins(
       [
