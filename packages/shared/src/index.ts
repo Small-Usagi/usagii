@@ -187,15 +187,7 @@ export {
   SETTINGS_GROUPS,
   type SettingsGroup,
 } from './app/profiles';
-export {
-  type ContextPreview,
-  PROJECT_ENV_MAX,
-  PROJECT_OVERRIDES_DEFAULTS,
-  type ProjectOverrides,
-  projectContextSettings,
-  projectEnvNameProblem,
-  projectOverridesSchema,
-} from './app/project';
+export * from './app/project';
 export {
   type HarnessInstall,
   type HarnessInstallError,

@@ -1,13 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { type ProjectSharing, SUBAGENT_COLOR_IDS, type SubagentColorId } from '@usagii/shared';
+import type { ProjectSharing } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
-import type { ProjectColors } from '../../../lib/project-colors';
 import {
   Archive,
   ChevronRight,
   Copy,
   Ellipsis,
-  Folder,
   FolderOpen,
   FolderPlus,
   FolderRemove,
@@ -25,9 +23,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuSub,
-  ContextMenuSwatches,
 } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { ProjectMark } from '../ProjectMark';
 
 /** A group a project can move to from its menu; `null` is the top level (out of any group). */
 export interface ProjectMoveTarget {
@@ -38,8 +36,8 @@ export interface ProjectMoveTarget {
 export interface ProjectThreadGroupProps {
   readonly projectId: string;
   readonly projectName: string;
-  /** Colors the project's icon, and shows the color choices in the menu, when given. */
-  readonly colors?: ProjectColors | undefined;
+  /** The project's folder, for its own icon and color. */
+  readonly projectRoot: string;
   readonly showActive: boolean;
   readonly canCreateThread: boolean;
   readonly creatingProjectThread?: boolean;
@@ -105,9 +103,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         : 'chat.threads.projectShared',
     );
   const hasFolderActions = (): boolean =>
-    Boolean(
-      props.onNewFolder || props.onEdit || props.onReveal || props.onCopyPath || props.colors,
-    );
+    Boolean(props.onNewFolder || props.onEdit || props.onReveal || props.onCopyPath);
   const hasBulkActions = (): boolean => Boolean(props.onMarkAllDone || props.onArchiveAll);
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
@@ -154,11 +150,8 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             class="ura-sidebar-group-toggle ura-icon-pressable"
           >
             <span class="ura-sidebar-swap" aria-hidden="true">
-              <span
-                class="ura-sidebar-swap-rest inline-flex ura-role-tint ura-role-ink"
-                data-role-color={props.colors?.of(props.projectId) ?? undefined}
-              >
-                <Folder class="stroke-icon w-3.5 h-3.5 shrink-0" />
+              <span class="ura-sidebar-swap-rest inline-flex">
+                <ProjectMark root={props.projectRoot} class="w-3.5 h-3.5" />
               </span>
               <ChevronRight
                 class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
@@ -178,7 +171,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           class="ura-sidebar-group-name flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-heading cursor-pointer"
         >
           <Show when={!props.showActive}>
-            <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+            <ProjectMark root={props.projectRoot} class="w-3.5 h-3.5" />
           </Show>
           <span class="ura-fade-end">{props.projectName}</span>
           <Show when={(props.sharing ?? 'nothing') !== 'nothing'}>
@@ -280,16 +273,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             >
               {t('chat.threads.copyPath')}
             </ContextMenuItem>
-          </Show>
-          <Show when={props.colors}>
-            {(colors) => (
-              <ContextMenuSwatches
-                heading={t('projectPage.color.label')}
-                options={SUBAGENT_COLOR_IDS.map((id) => ({ id, label: t(`profiles.color.${id}`) }))}
-                value={colors().of(props.projectId)}
-                onSelect={(id) => colors().set(props.projectId, id as SubagentColorId)}
-              />
-            )}
           </Show>
           <Show when={props.moveTargets.length > 0}>
             <Show when={hasFolderActions()}>

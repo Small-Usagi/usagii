@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type {
   GithubBranchPr,
-  SubagentColorId,
   ThreadAttentionSummary,
   ThreadListItem,
   ThreadReviewStatus,
@@ -10,16 +9,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'so
 import type { FindBranchPullRequests } from '../../../lib/branch-pull-requests';
 import { cn } from '../../../lib/cn';
 import { timeAgo } from '../../../lib/github-attach';
-import {
-  AiChat,
-  Folder,
-  GitBranch,
-  GitMerge,
-  GitPullRequest,
-  GitWorktree,
-} from '../../../primitives/icon';
+import { AiChat, GitBranch, GitMerge, GitPullRequest, GitWorktree } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { ProjectMark } from '../ProjectMark';
 import { SessionStatusMark } from './SessionStatusMark';
 
 /** A rest on a row opens the card; crossing the list on the way elsewhere does not. */
@@ -37,7 +30,6 @@ export interface SessionCardInfo {
   readonly attention: ThreadAttentionSummary | undefined;
   /** The project's name; null for a session in none. */
   readonly project: string | null;
-  readonly projectColor: SubagentColorId | null;
   /** The project's folder, to look its pull requests up. */
   readonly projectRoot: string | null;
   readonly branch: string | null;
@@ -240,12 +232,7 @@ export function SessionHoverCard(props: SessionHoverCardProps): JSX.Element {
                   when={info().project}
                   fallback={<AiChat class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                 >
-                  <span
-                    class="inline-flex ura-role-tint ura-role-ink"
-                    data-role-color={info().projectColor ?? undefined}
-                  >
-                    <Folder class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </span>
+                  <ProjectMark root={info().projectRoot} class="w-3.5 h-3.5" />
                 </Show>
                 <span class="ura-fade-end">{info().project ?? t('chat.threads.chatGroup')}</span>
               </span>

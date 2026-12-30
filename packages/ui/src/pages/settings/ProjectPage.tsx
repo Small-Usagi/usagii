@@ -37,7 +37,7 @@ import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
 import type { ContextSession } from '../../lib/context-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
-import { resetProject } from '../../lib/project-colors';
+import { resetProject, withoutLook } from '../../lib/project-look';
 import type { ProjectSettingsStore } from '../../lib/project-settings';
 import { createPickedProject } from '../../lib/project-settings-request';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
@@ -70,6 +70,7 @@ import {
 import { SectionTabs } from '../../primitives/tabs';
 import { agentAbout } from './AgentsPage';
 import { INTEGRATION_MARKS } from './mcp/brand-marks';
+import { ProjectLook } from './project/ProjectLook';
 import { ProjectModelRow } from './project/ProjectModelRow';
 import { RulesSection, VariableRows } from './project/ProjectRepo';
 import { AgentMenuField } from './shared/AgentMenuField';
@@ -427,7 +428,7 @@ function ProjectSettings(
 
   /** Everything here that differs from the app. A role, skill or plugin deleted in the app no longer counts. */
   const changed = createMemo(() => {
-    const { roles: ownRoles, agents: ownAgents, color: _look, ...fields } = own();
+    const { roles: ownRoles, agents: ownAgents, ...fields } = withoutLook(own());
     return (
       Object.values(fields).filter((value) => value !== null).length +
       roles().filter((role) => ownRoles[role.id] !== undefined).length +
@@ -493,6 +494,7 @@ function ProjectSettings(
         <SettingsError loaded={setting.ready()} />
       </Show>
 
+      <ProjectLook root={root} />
       <Section id="sessions" title={t('projectPage.tab.sessions')}>
         <PropertyRow
           label={t('chat.composer.mode.label')}

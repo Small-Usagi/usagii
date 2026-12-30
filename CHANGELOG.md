@@ -13,8 +13,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
   waiting for.
 - **New session in a folder.** Point at a folder and press +. The session stays in that folder.
-- **Project colors.** Every project's icon has its own color, picked at random when you add it. Change it in the project's
-  menu.
+- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
+  project's settings.
 - **General.** Sessions without a project now sit under General instead of Chat.
 - **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or

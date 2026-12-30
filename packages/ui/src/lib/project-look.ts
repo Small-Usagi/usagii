@@ -1,17 +1,12 @@
 import {
   PROJECT_OVERRIDES_DEFAULTS,
+  type ProjectOverrides,
   type ProjectRecord,
   SUBAGENT_COLOR_IDS,
   type SubagentColorId,
 } from '@usagii/shared';
 import { createEffect } from 'solid-js';
 import type { AppSetting } from './app-settings';
-
-export interface ProjectColors {
-  /** The project's color; null until it has one. Reactive. */
-  readonly of: (projectId: string) => SubagentColorId | null;
-  readonly set: (projectId: string, color: SubagentColorId) => void;
-}
 
 /** A random color among those the fewest projects have, so new projects differ while colors are left. */
 export function pickProjectColor(
@@ -25,26 +20,24 @@ export function pickProjectColor(
 }
 
 /**
- * @primitive createProjectColors
+ * @primitive createProjectColoring
  * @invariants
- * - A project's color is the `color` field of its own `project` settings, so it stays the same everywhere.
- * - A project without one, however it was added, gets a random color once and keeps it until the user picks another.
+ * - A project's color and icon are fields of its own `project` settings, so they stay the same everywhere.
+ * - A project without a color, however it was added, gets a random one once and keeps it until the user picks another.
  * - Call it in a component body or another owner: it watches the project list.
- * @consumers `sessionDrawers` (project icons, the project menu and the session card)
+ * @consumers `sessionDrawers`
  */
-export function createProjectColors(
-  projects: () => readonly Pick<ProjectRecord, 'projectId' | 'rootPath'>[],
+export function createProjectColoring(
+  projects: () => readonly Pick<ProjectRecord, 'rootPath'>[],
   setting: Pick<AppSetting<'project'>, 'value' | 'ready' | 'save'>,
   random?: () => number,
-): ProjectColors {
-  const colorAt = (root: string): SubagentColorId | null => setting.value(root).color;
+): void {
   // One try per project, so a save that fails is not repeated without end.
   const tried = new Set<string>();
-
   createEffect(
     () =>
       setting.ready()
-        ? projects().map(({ rootPath }) => ({ rootPath, color: colorAt(rootPath) }))
+        ? projects().map(({ rootPath }) => ({ rootPath, color: setting.value(rootPath).color }))
         : [],
     (list) => {
       const taken = list.flatMap(({ color }) => color ?? []);
@@ -57,22 +50,15 @@ export function createProjectColors(
       }
     },
   );
-
-  const rootOf = (projectId: string): string | undefined =>
-    projects().find((project) => project.projectId === projectId)?.rootPath;
-  return {
-    of: (projectId) => {
-      const root = rootOf(projectId);
-      return root === undefined ? null : colorAt(root);
-    },
-    set: (projectId, color) => {
-      const root = rootOf(projectId);
-      if (root !== undefined) void setting.save({ color }, root);
-    },
-  };
 }
 
-/** Everything of a project follows the app again. Its color stays: that is its look, not a difference from the app. */
+/** What a project changes about the app: all but its look, which is its own and never follows the app. */
+export function withoutLook(own: ProjectOverrides): Omit<ProjectOverrides, 'color' | 'icon'> {
+  const { color: _color, icon: _icon, ...rest } = own;
+  return rest;
+}
+
+/** Everything of a project follows the app again; its look stays. */
 export function resetProject(
   root: string,
   setting: Pick<AppSetting<'project'>, 'reset'>,
@@ -80,10 +66,7 @@ export function resetProject(
     readonly reset: (options: { readonly project: string }) => Promise<boolean>;
   }[],
 ): void {
-  const { color: _look, ...fields } = PROJECT_OVERRIDES_DEFAULTS;
-  void setting.reset({
-    project: root,
-    fields: Object.keys(fields) as (keyof typeof fields)[],
-  });
+  const fields = Object.keys(withoutLook(PROJECT_OVERRIDES_DEFAULTS)) as (keyof ProjectOverrides)[];
+  void setting.reset({ project: root, fields });
   for (const other of others) void other.reset({ project: root });
 }

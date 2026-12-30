@@ -380,9 +380,9 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
           'One row. danger makes it red, for actions that remove something; checked makes it a radio row with a check (kind="checkbox" for an on/off row); description adds a quieter second line; hint shows a small note such as A-Z at the right.',
       },
       {
-        name: 'ContextMenuGroup / ContextMenuSwatches',
-        type: '{ heading, children } / { heading, options, value, onSelect }',
-        description: 'Rows, or one line of round color choices, under a small heading.',
+        name: 'ContextMenuGroup',
+        type: '{ heading, children }',
+        description: 'Rows under a small heading, such as the choices under Sort by.',
       },
       {
         name: 'ContextMenuSub',

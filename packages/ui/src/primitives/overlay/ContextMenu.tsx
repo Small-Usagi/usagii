@@ -3,7 +3,6 @@ import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'sol
 import { cn } from '../../lib/cn';
 import { ownerDocumentOf } from '../../lib/own-window';
 import { Check, ChevronRight } from '../icon';
-import { swatchesOf } from './context-menu-swatches';
 import { GlassPopover } from './GlassPopover';
 
 /** Props for {@link ContextMenu}. */
@@ -119,18 +118,7 @@ function menuRows(menu: HTMLElement): HTMLElement[] {
     menu.querySelectorAll<HTMLElement>(
       '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]',
     ),
-  ).filter(
-    (row) =>
-      !row.hasAttribute('disabled') && row.getAttribute('aria-disabled') !== 'true' && isStop(row),
-  );
-}
-
-/** A line of swatches is one stop: the focused swatch, else the one Tab goes to. */
-function isStop(row: HTMLElement): boolean {
-  const line = swatchesOf(row);
-  if (!line) return true;
-  const focused = row.ownerDocument.activeElement;
-  return swatchesOf(focused) === line ? row === focused : row.tabIndex === 0;
+  ).filter((row) => !row.hasAttribute('disabled') && row.getAttribute('aria-disabled') !== 'true');
 }
 
 /** Props for {@link ContextMenuItem}. */

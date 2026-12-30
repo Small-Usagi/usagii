@@ -1,17 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ChromeIconButton } from '../../../primitives/controls/ChromeIconButton';
-import {
-  AiChat,
-  Archive,
-  ComputerTerminal,
-  Folder,
-  Laptop,
-  UnfoldMore,
-} from '../../../primitives/icon';
+import { AiChat, Archive, ComputerTerminal, Laptop, UnfoldMore } from '../../../primitives/icon';
 import { canAnimate, motionAnimate } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
+import { ProjectMark } from '../ProjectMark';
 
 export interface SidebarFooterProps {
   readonly envKind: 'local' | 'wsl';
@@ -29,15 +23,22 @@ export interface SidebarFooterProps {
 
 export interface SidebarSegmentPicker {
   readonly value: string;
-  readonly options: readonly { readonly id: string; readonly label: string }[];
+  /** `root` is the project's folder, for its own icon and color. */
+  readonly options: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly root?: string;
+  }[];
   readonly onChange: (id: string) => void;
 }
 
-const segmentIcon = (id: string): JSX.Element =>
-  id === '' ? (
+const segmentIcon = (
+  option: { readonly id: string; readonly root?: string } | undefined,
+): JSX.Element =>
+  !option?.id ? (
     <AiChat class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
   ) : (
-    <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+    <ProjectMark root={option.root} class="w-4 h-4" />
   );
 
 const envIcon = (kind: 'local' | 'wsl'): JSX.Element =>
@@ -111,7 +112,7 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
               aria-expanded={segmentMenuOpen() ? 'true' : 'false'}
               onClick={() => setSegmentMenuOpen((prev) => !prev)}
             >
-              {segmentIcon(segment().value)}
+              {segmentIcon(segment().options.find((option) => option.id === segment().value))}
               <span
                 ref={(el) => {
                   segmentLabelEl = el;
@@ -133,7 +134,7 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
               <For each={segment().options}>
                 {(option) => (
                   <ContextMenuItem
-                    icon={segmentIcon(option.id)}
+                    icon={segmentIcon(option)}
                     checked={segment().value === option.id}
                     onSelect={() => {
                       setSegmentMenuOpen(false);

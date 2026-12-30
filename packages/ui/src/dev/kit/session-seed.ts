@@ -1,5 +1,10 @@
 /** Files the kit's sample sessions under projects, folders and groups, in the storage the sessions pane reads. */
-import { type ProjectOverrides, type ProjectRecord, projectOverridesSchema } from '@usagii/shared';
+import {
+  type ProjectIcon,
+  type ProjectOverrides,
+  type ProjectRecord,
+  projectOverridesSchema,
+} from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import {
   addFolder,
@@ -13,7 +18,8 @@ import {
   readSidebarLayout,
   writeSidebarLayout,
 } from '../../components/chat/sidebar/sidebar-layout';
-import { createProjectColors, type ProjectColors } from '../../lib/project-colors';
+import type { AppSetting, AppSettings } from '../../lib/app-settings';
+import { createProjectColoring } from '../../lib/project-look';
 import { KIT_PROJECTS, type KitThread } from './session-samples';
 
 /** The sample group the kit files the two usagii projects under. */
@@ -94,15 +100,29 @@ function seedKitGroup(): void {
   }
 }
 
-/** Random project colors, as in the app, kept in memory. */
-export function createKitProjectColors(projects: () => readonly ProjectRecord[]): ProjectColors {
-  const [saved, setSaved] = createSignal<Readonly<Record<string, Partial<ProjectOverrides>>>>({});
-  return createProjectColors(projects, {
+const KIT_ICONS: Readonly<Record<string, ProjectIcon>> = {
+  'kit-site': 'globe',
+  'kit-notes': 'book',
+};
+
+/** The app's settings with random project colors, kept in memory. The sessions pane only reads `project`. */
+export function createKitAppSettings(projects: () => readonly ProjectRecord[]): AppSettings {
+  const [saved, setSaved] = createSignal<Readonly<Record<string, Partial<ProjectOverrides>>>>(
+    Object.fromEntries(
+      KIT_PROJECTS.map(({ projectId, rootPath }) => [
+        rootPath,
+        { icon: KIT_ICONS[projectId] ?? null },
+      ]),
+    ),
+  );
+  const project: Pick<AppSetting<'project'>, 'ready' | 'value' | 'save'> = {
     ready: () => true,
     value: (root) => projectOverridesSchema.parse(saved()[root ?? ''] ?? {}),
     save: async (patch, root) => {
-      setSaved((all) => ({ ...all, [root ?? '']: patch }));
+      setSaved((all) => ({ ...all, [root ?? '']: { ...all[root ?? ''], ...patch } }));
       return true;
     },
-  });
+  };
+  createProjectColoring(projects, project);
+  return { setting: () => project } as unknown as AppSettings;
 }

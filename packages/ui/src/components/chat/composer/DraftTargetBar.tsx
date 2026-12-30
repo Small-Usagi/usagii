@@ -9,7 +9,6 @@ import { Button } from '../../../primitives/controls/Button';
 import {
   AiChat,
   ChevronDown,
-  Folder,
   FolderPlus,
   GitBranch,
   GitWorktree,
@@ -18,6 +17,7 @@ import {
 } from '../../../primitives/icon';
 import { ContextMenu, ContextMenuGroup, ContextMenuItem } from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../../primitives/shared';
+import { ProjectMark } from '../ProjectMark';
 import { AddProjectPopover } from '../sidebar/AddProjectPopover';
 
 export interface DraftTargetBarProps {
@@ -130,7 +130,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
           projectId() === null ? (
             <AiChat class={CHIP_ICON} aria-hidden="true" />
           ) : (
-            <Folder class={CHIP_ICON} aria-hidden="true" />
+            <ProjectMark root={project()?.rootPath} class="w-3.5 h-3.5" />
           )
         }
         trailingIcon={<ChevronDown class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />}
@@ -168,7 +168,7 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
               <ContextMenuItem
                 kind="radio"
                 checked={projectId() === rec.projectId}
-                icon={<Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                icon={<ProjectMark root={rec.rootPath} class="w-4 h-4" />}
                 onSelect={() => pickProject(rec.projectId)}
               >
                 {rec.name}

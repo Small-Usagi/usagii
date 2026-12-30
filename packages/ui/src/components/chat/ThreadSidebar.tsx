@@ -21,7 +21,6 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { NewSessionDraft } from '../../lib/new-session-drafts';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
-import type { ProjectColors } from '../../lib/project-colors';
 import { reloadThreadDoneMap, threadDoneMap, toggleThreadDone } from '../../lib/thread-done';
 import {
   reloadThreadTitleOverrides,
@@ -164,8 +163,6 @@ export interface ThreadSidebarProps {
   readonly onEditProject?: (projectId: string) => void;
   /** Shows "Open in Explorer" in each project's menu when given. */
   readonly onRevealProject?: (projectId: string) => void;
-  /** The colors of the project icons; the project menu changes them. */
-  readonly projectColors?: ProjectColors;
   /** Shows "Open in split pane" in the menu of every session but the open one, when given. */
   readonly onOpenBeside?: (threadId: string) => void;
   /** The pull requests of a session's branch, for its hover card. */
@@ -784,7 +781,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       status,
       attention: status === 'needs_input' ? statusTracker.attentionFor(item) : undefined,
       project: home?.name ?? null,
-      projectColor: (home && props.projectColors?.of(home.projectId)) ?? null,
       projectRoot: home?.rootPath ?? null,
       branch: branch?.branch ?? null,
       worktree: branch?.worktree ?? false,
@@ -1088,7 +1084,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         <ProjectThreadGroup
           projectId={projectId}
           projectName={proj().name}
-          colors={props.projectColors}
+          projectRoot={proj().rootPath}
           showActive
           folders={renderFolders(projectId)}
           hasContent={
@@ -1478,6 +1474,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   ...projectsList().map((project) => ({
                     id: project.projectId,
                     label: project.name,
+                    root: project.rootPath,
                   })),
                 ],
                 onChange: pickSegment,
