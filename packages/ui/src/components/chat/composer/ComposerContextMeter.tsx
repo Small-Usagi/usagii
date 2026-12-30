@@ -25,7 +25,7 @@ export interface ComposerContextMeterProps {
   /** Opens the Context Items pane; offered only when the engine can prune single items. */
   readonly onOpenInspector?: (() => void) | undefined;
   /** The selected model's catalog window label (e.g. "1M"), used until a turn reports one. */
-  readonly modelContextWindow?: () => string | undefined;
+  readonly modelContextWindow?: () => string | number | undefined;
 }
 
 /** Rough tokens for text the engine hasn't counted yet (about four characters a token). */

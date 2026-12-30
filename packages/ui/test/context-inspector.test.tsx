@@ -390,6 +390,13 @@ describe('ContextInspectorPane', () => {
     expect(previews).toEqual(['big', 'gone']);
   });
 
+  test('an empty chat still shows how much room there is', async () => {
+    const { view } = open([], false);
+    await waitFor(() => view.getByText('of 50k tokens'));
+    expect(view.container.querySelector('.ura-prune-head')).not.toBeNull();
+    expect(view.queryByRole('button', { name: 'By Prompt' })).toBeNull();
+  });
+
   test('a hidden pane reads nothing until it is shown', async () => {
     const { row, lists, setRunning, setHidden } = open([item('Big log')]);
     await waitFor(() => row('Big log'));

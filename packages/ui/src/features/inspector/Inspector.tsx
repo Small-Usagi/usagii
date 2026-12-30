@@ -29,7 +29,7 @@ export interface InspectorProps {
 /**
  * Docked 320px Session Overview column for wide windows; narrow windows use `InspectorTitlebarButton`
  * instead. Only its own toggle slides it, at the right edge like the sidebar on the left. It appears without
- * motion with the chat itself and when the window gets wide. A right pane covers and uncovers it: the panel
+ * motion with the chat itself and when the window gets wide, and leaves without it when the window gets narrow. A right pane covers and uncovers it: the panel
  * stays mounted under the moving pane and plays no motion of its own, which would push the chat as well.
  */
 export function Inspector(props: InspectorProps): JSX.Element {
@@ -43,6 +43,7 @@ export function Inspector(props: InspectorProps): JSX.Element {
     axis: 'width',
     edge: 'end',
     skip: (phase) =>
+      narrow() ||
       props.rightPane?.open === true ||
       (phase === 'enter' &&
         (wasNarrow !== false || wasCovered || props.rightPane?.moving === true)),

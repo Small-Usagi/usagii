@@ -5,7 +5,10 @@ import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'so
 import { AppShell, createNoopChatIpc } from '../src/AppShell';
 import { observeTimelineElementRect } from '../src/components/chat/Timeline';
 import { Inspector } from '../src/features/inspector';
-import { useInspectorNarrow } from '../src/features/inspector/inspector-narrow';
+import {
+  INSPECTOR_NARROW_QUERY,
+  useInspectorNarrow,
+} from '../src/features/inspector/inspector-narrow';
 import { createChatSession } from '../src/lib/chat-session';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
@@ -2815,6 +2818,18 @@ describe('host keep-alive & spring motion regression suite', () => {
     await nextFrame();
     HTMLElement.prototype.getBoundingClientRect = () =>
       ({ width: 320, height: 600, top: 0, left: 0, right: 320, bottom: 600 }) as DOMRect;
+    const matchMedia = window.matchMedia;
+    let setNarrow = (_narrow: boolean): void => {};
+    window.matchMedia = ((query: string) =>
+      query === INSPECTOR_NARROW_QUERY
+        ? {
+            matches: false,
+            addEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+              setNarrow = (matches) => fn({ matches } as MediaQueryListEvent);
+            },
+            removeEventListener: () => {},
+          }
+        : matchMedia.call(window, query)) as typeof window.matchMedia;
     const [open, setOpen] = createSolidSignal(true);
     const [pane, setPane] = createSolidSignal({ open: false, moving: false });
     const { container } = render(() => (
@@ -2847,7 +2862,13 @@ describe('host keep-alive & spring motion regression suite', () => {
       expect(await slides(() => setPane({ open: isOpen, moving }))).toEqual([]);
       expect(panels()).toBe(shown);
     }
+    // A window that gets narrow takes it away at once, and a wide one brings it back the same way.
+    expect(await slides(() => setNarrow(true))).toEqual([]);
+    expect(panels()).toBe(0);
+    expect(await slides(() => setNarrow(false))).toEqual([]);
+    expect(panels()).toBe(1);
     expect(await slides(() => setOpen(false))).toEqual([['320px', '0px']]);
+    window.matchMedia = matchMedia;
   });
 
   test('SecondaryDrawerHost, BottomDrawerHost, and PaneAside anchor to explicit edges even with 0x0 rects', async () => {

@@ -435,8 +435,8 @@ describe('live session titles', () => {
     await settings.setAutoGenerate(true);
     expect(stored).toBe(true);
     fail = true;
-    await settings.setAutoGenerate(false);
-    expect([settings.autoGenerate(), settings.saveFailed()]).toEqual([true, true]);
+    expect(await settings.setAutoGenerate(false)).toBe(false);
+    expect(settings.autoGenerate()).toBe(true);
   });
 });
 

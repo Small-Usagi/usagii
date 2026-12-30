@@ -116,7 +116,7 @@
   "packages/ui/src/lib/side-thread.ts": 727,
   "packages/ui/src/lib/workspace-layout.ts": 612,
   "packages/ui/src/lib/workspace-session.ts": 940,
-  "packages/ui/src/pages/AppearancePanel.tsx": 779,
+  "packages/ui/src/pages/AppearancePanel.tsx": 776,
   "packages/ui/src/pages/BrowserPreviewPanel.tsx": 1005,
   "packages/ui/src/pages/CustomEndpoints.tsx": 1604,
   "packages/ui/src/pages/GitWorkspace.tsx": 1624,

@@ -115,28 +115,7 @@ export function ContextInspectorPane(props: {
 
   return (
     <div class="ura-prune">
-      <Show
-        when={items().length > 0}
-        fallback={
-          <Show
-            when={store.failed()}
-            fallback={
-              <Show when={store.list() || !props.chat.activeThreadId()}>
-                <EmptyState description={t('context.inspector.empty')} />
-              </Show>
-            }
-          >
-            <EmptyState
-              description={t('context.inspector.failed')}
-              action={
-                <Button size="sm" variant="secondary" onClick={() => void store.retry()}>
-                  {t('context.inspector.retry')}
-                </Button>
-              }
-            />
-          </Show>
-        }
-      >
+      <Show when={store.list() || !props.chat.activeThreadId()}>
         <div class="ura-prune-head">
           <div class="ura-prune-head-line">
             <span>
@@ -171,17 +150,42 @@ export function ContextInspectorPane(props: {
               )}
             </For>
           </ul>
-          <SegmentedControl<ContextOrder>
-            compact
-            ariaLabel={t('context.inspector.order')}
-            value={order()}
-            options={[
-              { value: 'size', label: t('context.inspector.order.size') },
-              { value: 'prompt', label: t('context.inspector.order.prompt') },
-            ]}
-            onChange={setOrder}
-          />
+          <Show when={items().length > 0}>
+            <SegmentedControl<ContextOrder>
+              compact
+              ariaLabel={t('context.inspector.order')}
+              value={order()}
+              options={[
+                { value: 'size', label: t('context.inspector.order.size') },
+                { value: 'prompt', label: t('context.inspector.order.prompt') },
+              ]}
+              onChange={setOrder}
+            />
+          </Show>
         </div>
+      </Show>
+      <Show
+        when={items().length > 0}
+        fallback={
+          <Show
+            when={store.failed()}
+            fallback={
+              <Show when={store.list() || !props.chat.activeThreadId()}>
+                <EmptyState description={t('context.inspector.empty')} />
+              </Show>
+            }
+          >
+            <EmptyState
+              description={t('context.inspector.failed')}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void store.retry()}>
+                  {t('context.inspector.retry')}
+                </Button>
+              }
+            />
+          </Show>
+        }
+      >
         <ContextItemList
           rows={rows()}
           order={order()}

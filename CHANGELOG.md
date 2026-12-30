@@ -23,10 +23,9 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
   rename the session.
-- **Context Items, redesigned.** This is the new name of the Context Inspector. Items are grouped by type with the
-  largest on top, or by the prompt that added them. Open one to read how it starts or to go to its message in the chat,
-  and × removes it. Chats with thousands of items open and scroll smoothly. Open it with View Items at the top of the
-  context card.
+- **Context Items, redesigned.** This is the new name of the Context Inspector. Items are grouped by type, largest
+  first, or by prompt. Open one to see how it starts or to go to its message, and × removes it. Chats with thousands of
+  items scroll smoothly. Find it under View Items in the context card.
 - **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
   weight in Appearance.
 - **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.

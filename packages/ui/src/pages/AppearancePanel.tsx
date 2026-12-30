@@ -671,10 +671,7 @@ function ThemeGallery(props: {
         .discoveries()
         .find((candidate) => `${DISCOVERY_PREFIX}${candidate.id}` === id);
       if (entry === undefined) return;
-      props.fields.setField(key);
-      void props.session.selectDiscovery(entry, target, key).then(() => {
-        if (props.fields.saveFailed()) props.fields.reportFailedSave(() => choose(id));
-      });
+      void props.fields.selectDiscovery(entry, target, key);
       return;
     }
     props.fields.save(key, id as AppearanceSettings['lightSlot']);

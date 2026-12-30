@@ -1645,7 +1645,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             </div>
             <ComposerContextMeter
               session={props.session}
-              modelContextWindow={() => currentModel()?.contextWindow}
+              modelContextWindow={() => currentModel()?.contextWindow ?? currentModel()?.windowSize}
               {...(props.contextSession ? { contextSession: props.contextSession } : {})}
               draft={draft()}
               onOpenInspector={props.onOpenContextInspector}

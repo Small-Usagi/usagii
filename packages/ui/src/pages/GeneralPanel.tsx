@@ -54,8 +54,8 @@ export function GeneralPanel(props: {
   const fields = createAppearanceFields(props.session);
   const { settings, ready, save } = fields;
   const saveTitles = async (titles: ThreadTitleSettingsStore, enabled: boolean): Promise<void> => {
-    await titles.setAutoGenerate(enabled);
-    if (titles.saveFailed()) fields.reportFailedSave(() => void saveTitles(titles, enabled));
+    if (await titles.setAutoGenerate(enabled)) return;
+    fields.reportFailedSave(() => void saveTitles(titles, enabled));
   };
   return (
     <>
