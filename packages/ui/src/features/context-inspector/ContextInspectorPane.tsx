@@ -9,13 +9,19 @@ import { Button, EmptyState, SegmentedControl, StackedProgressBar } from '../../
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { ContextItemList } from './ContextItemList';
 import { createContextItemsStore } from './context-items-store';
-import { buildListRows, type ContextOrder, itemTotals } from './context-list';
+import {
+  buildListRows,
+  type ContextOrder,
+  GROUP_ROWS,
+  itemTotals,
+  MORE_ROWS,
+} from './context-list';
 import { createItemPreviews } from './item-preview';
 
 /**
  * @feature ContextInspectorPane
  * @invariants
- * - Lists the open chat's context, largest item first or by message, with `[×]` and Undo on each.
+ * - Lists the open chat's context, largest first by type or by prompt, with `[×]` and Undo on each.
  *   Removing changes only what the agent is sent, never the chat itself.
  * - A row opens to the start of its text, read only then, and from there to its message in the chat.
  * - The total and its bar are what the next message sends: the last turn's system prompt and tools
@@ -42,6 +48,14 @@ export function ContextInspectorPane(props: {
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [order, setOrder] = createSignal<ContextOrder>('size');
+  /** Rows shown of the groups that were opened further, by chat and group. */
+  const [shown, setShown] = createSignal<ReadonlyMap<string, number>>(new Map());
+  const groupKey = (group: string): string => `${props.chat.activeThreadId()}|${group}`;
+  const shownOf = (group: string): number => shown().get(groupKey(group)) ?? GROUP_ROWS;
+  const showMore = (group: string): void => {
+    const next = shownOf(group) + MORE_ROWS;
+    setShown((known) => new Map(known).set(groupKey(group), next));
+  };
   const turns = () => props.chat.activeThread()?.turns ?? [];
   const running = createMemo(() => turns().some((turn) => turn.status === 'open'));
   const store = createContextItemsStore({
@@ -79,7 +93,7 @@ export function ContextInspectorPane(props: {
     buildListRows({
       items: items(),
       order: order(),
-      messageNumber: new Map(turnIds().map((id, index) => [id, index + 1])),
+      shown: shownOf,
       system: counts().system,
       tools: counts().tools,
     }),
@@ -163,7 +177,7 @@ export function ContextInspectorPane(props: {
             value={order()}
             options={[
               { value: 'size', label: t('context.inspector.order.size') },
-              { value: 'message', label: t('context.inspector.order.message') },
+              { value: 'prompt', label: t('context.inspector.order.prompt') },
             ]}
             onChange={setOrder}
           />
@@ -174,6 +188,7 @@ export function ContextInspectorPane(props: {
           truncated={store.list()?.truncated === true}
           bust={store.bust}
           working={store.working}
+          onMore={showMore}
           previews={previews}
           onGoTo={(turnId) =>
             props.onGoToMessage && inChat().has(turnId)

@@ -128,16 +128,24 @@ function open(start: readonly ContextItem[], reported = true) {
 const CHANGES = /^(Remove|Undo)/;
 
 describe('ContextInspectorPane', () => {
-  test('by message, groups items and counts the system prompt and tools', async () => {
-    const { view, row } = open([item('Prompt'), item('Later', { turnId: 'turn-2' })]);
-    await waitFor(() => row('Prompt'));
-    fireEvent.click(view.getByRole('button', { name: 'By Message' }));
+  test('by prompt, groups items under what was asked and counts what is always sent', async () => {
+    const { view, row } = open([
+      item('Fix the `login`', { kind: 'prompt' }),
+      item('Log'),
+      item('Later', { turnId: 'turn-2' }),
+    ]);
+    await waitFor(() => row('Log'));
+    fireEvent.click(view.getByRole('button', { name: 'By Prompt' }));
     expect(view.getAllByRole('heading').map((h) => h.textContent)).toEqual([
-      'First Message1k',
-      'Message 21k',
+      'Fix the login2k',
+      'No prompt1k',
       'Always sent20k',
     ]);
-    expect(view.container.querySelector('.ura-prune-head')?.textContent).toContain('22k');
+    // The words are in the heading; the row below it still opens and removes the prompt.
+    view.getByRole('button', { name: 'Prompt' });
+    view.getByRole('button', { name: 'Remove Fix the login' });
+    view.getByRole('button', { name: /^Tool\s*Log$/ });
+    expect(view.container.querySelector('.ura-prune-head')?.textContent).toContain('23k');
     expect(view.container.querySelector('.ura-prune-head')?.textContent).toContain(
       'of 200k tokens',
     );
@@ -278,14 +286,47 @@ describe('ContextInspectorPane', () => {
     expect(labels()).toEqual(inOrder);
   });
 
+  test('says once that a summary replaced all of a prompt, and on each row when only some', async () => {
+    const { view, row } = open([
+      item('Old question', { kind: 'prompt', compacted: true }),
+      item('Old log', { compacted: true }),
+      item('Half', { turnId: 'turn-2', compacted: true }),
+      item('Other half', { turnId: 'turn-2' }),
+    ]);
+    await waitFor(() => row('Half'));
+    fireEvent.click(view.getByRole('button', { name: 'By Prompt' }));
+    expect(view.getAllByRole('heading')[0]?.textContent).toBe('Old questionIn the summary');
+    expect(within(row('Old log')).queryByText('In the summary')).toBeNull();
+    within(row('Half')).getByText('In the summary');
+  });
+
+  test('groups by type, largest group first, and shows a few of each until asked for more', async () => {
+    const { view, row } = open([
+      item('Hello', { kind: 'reply', tokens: 50 }),
+      ...Array.from({ length: 30 }, (_, n) => item(`Item ${n}`, { tokens: 1_000 - n })),
+    ]);
+    await waitFor(() => row('Item 0'));
+    const headings = () => view.getAllByRole('heading').map((h) => h.textContent);
+    expect(headings()).toEqual(['Tool3029.6k', 'Reply150', 'Always sent20k']);
+    expect(view.queryByText('Item 5')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Show 20 More' }));
+    row('Item 24');
+    expect(view.queryByText('Item 25')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Show 5 More' }));
+    row('Item 29');
+    expect(view.queryByRole('button', { name: /^Show/ })).toBeNull();
+  });
+
   test('a list of thousands mounts only the rows near the viewport', async () => {
     const { view, row } = open(
-      Array.from({ length: 5_000 }, (_, n) => item(`Item ${n}`, { tokens: 10_000 - n })),
+      Array.from({ length: 5_000 }, (_, n) => item(`Item ${n}`, { turnId: `turn-${n}` })),
     );
     await waitFor(() => row('Item 0'));
+    fireEvent.click(view.getByRole('button', { name: 'By Prompt' }));
     const rows = view.container.querySelectorAll('.ura-prune-list > li');
     expect(rows.length).toBeLessThan(60);
-    expect(rows[0]?.getAttribute('aria-setsize')).toBe('5003');
+    // A heading and a row for each, then what is always sent.
+    expect(rows[0]?.getAttribute('aria-setsize')).toBe('10003');
   });
 
   test('removals in a row are all sent, one after another, and read back once', async () => {
@@ -319,7 +360,7 @@ describe('ContextInspectorPane', () => {
     await waitFor(() => row('Big log'));
     expect(previews).toEqual([]);
     const big = view.getByRole('button', { name: /^Big log/ });
-    expect(big.textContent).toBe('Big logTool');
+    expect(big.textContent).toBe('Big log');
     fireEvent.click(big);
     await waitFor(() => within(row('Big log')).getByText('The start of big'));
     within(row('Big log')).getByText('15,480 characters');

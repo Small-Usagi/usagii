@@ -1,19 +1,20 @@
-import type { JSX } from '@solidjs/web';
+import { Dynamic, type JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { formatXRayTokens } from '../../components/chat/composer/ContextXRay';
+import { Button } from '../../primitives';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { Lock } from '../../primitives/icon';
+import { ListCollapse, Lock } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
 import { listViewport } from '../../primitives/virtual/list-viewport';
-import { ContextItemRow } from './ContextItemRow';
+import { ContextItemRow, KIND_ICONS } from './ContextItemRow';
 import type { PruneOptions } from './context-items-store';
 import type { ContextOrder, ListRow } from './context-list';
 import type { ItemPreviews } from './item-preview';
 
 /** Row heights before a row is measured, as in `context-xray.css`. */
 const LINE_HEIGHT = 34;
-const ITEM_HEIGHT = 50;
+const ITEM_HEIGHT = 36;
 const NOTE_HEIGHT = 30;
 
 type ItemRow = ListRow & { readonly kind: 'item' };
@@ -26,6 +27,7 @@ export interface ContextItemListProps {
   readonly working: (id: string) => boolean;
   readonly onPrune: (row: ItemRow, options?: PruneOptions) => void;
   readonly onRestore: (row: ItemRow) => void;
+  readonly onMore: (group: string) => void;
   readonly previews: ItemPreviews;
   /** The way to a message, when the chat shows it. */
   readonly onGoTo: (turnId: string) => (() => void) | undefined;
@@ -83,9 +85,23 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
   const heading = (row: ListRow & { readonly kind: 'heading' }): string => {
     if (row.of === 'summary') return t('context.inspector.compacted');
     if (row.of === 'fixed') return t('context.inspector.fixed');
-    return row.of === 1
-      ? t('context.inspector.firstMessage')
-      : t('context.inspector.message', { number: row.of });
+    if (row.of === 'request') return row.prompt || t('context.inspector.noPrompt');
+    return t(`context.inspector.kind.${row.of}`);
+  };
+  const headingIcon = (row: ListRow & { readonly kind: 'heading' }) => {
+    if (row.of === 'summary') return ListCollapse;
+    if (row.of === 'fixed') return Lock;
+    return KIND_ICONS[row.of === 'request' ? 'prompt' : row.of];
+  };
+  // The first new row takes the button's place. From the keyboard, focus goes on from there.
+  const showMore = (group: string, index: number, keyboard: boolean): void => {
+    props.onMore(group);
+    if (!keyboard) return;
+    requestAnimationFrame(() => {
+      scrollEl()
+        ?.querySelector<HTMLElement>(`[data-index="${index}"] .ura-prune-open`)
+        ?.focus({ preventScroll: true });
+    });
   };
 
   return (
@@ -114,6 +130,10 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                   const current = row();
                   return current?.kind === 'heading' ? current : undefined;
                 };
+                const moreRow = () => {
+                  const current = row();
+                  return current?.kind === 'more' ? current : undefined;
+                };
                 const fixedRow = () => {
                   const current = row();
                   return current?.kind === 'fixed' ? current : undefined;
@@ -135,6 +155,8 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                           <ContextItemRow
                             item={current().item}
                             withMessage={current().withMessage}
+                            under={current().under}
+                            saysSummarized={current().saysSummarized}
                             open={props.previews.isOpen(current().id)}
                             preview={props.previews.of(current().id)}
                             onToggle={() => void props.previews.toggle(current().item)}
@@ -154,8 +176,25 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                       </Match>
                       <Match when={headingRow()}>
                         {(current) => (
-                          <h3 class="ura-prune-turn">
-                            <span>{heading(current())}</span>
+                          <h3 class="ura-prune-turn" data-of={current().of}>
+                            <Dynamic
+                              component={headingIcon(current())}
+                              class="stroke-icon w-4 h-4 ura-prune-icon"
+                              aria-hidden="true"
+                            />
+                            <span class="ura-prune-turn-label">{heading(current())}</span>
+                            <Show
+                              when={current().of === 'request' && current().tokens === undefined}
+                            >
+                              <span class="ura-prune-count">
+                                {t('context.inspector.compacted')}
+                              </span>
+                            </Show>
+                            <Show when={current().count}>
+                              {(count) => (
+                                <span class="ura-prune-count">{count().toLocaleString()}</span>
+                              )}
+                            </Show>
                             <Show when={current().tokens !== undefined}>
                               <span class="ura-prune-tokens">
                                 {formatXRayTokens(current().tokens ?? 0)}
@@ -164,11 +203,25 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
                           </h3>
                         )}
                       </Match>
+                      <Match when={moreRow()}>
+                        {(current) => (
+                          <div class="ura-prune-more">
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={(event) =>
+                                showMore(current().group, entry().index, event.detail === 0)
+                              }
+                            >
+                              {t('context.inspector.more', { count: current().count })}
+                            </Button>
+                          </div>
+                        )}
+                      </Match>
                       <Match when={fixedRow()}>
                         {(current) => (
                           <div class="ura-prune-item">
                             <div class="ura-prune-line" data-fixed="true">
-                              <Lock class="stroke-icon w-4 h-4 ura-prune-icon" aria-hidden="true" />
                               <span class="ura-prune-label">
                                 {t(`chat.composer.xray.${current().id}`)}
                               </span>

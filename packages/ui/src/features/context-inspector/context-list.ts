@@ -1,15 +1,27 @@
 import type { ContextItem } from '@usagii/shared';
 import { itemKey } from './context-items-store';
 
-export type ContextOrder = 'size' | 'message';
+export type ContextOrder = 'size' | 'prompt';
+
+/** Rows a group starts with, and how many more each press of Show More adds. */
+export const GROUP_ROWS = 5;
+export const MORE_ROWS = 20;
+
+/** One line of plain words, without the marks of its Markdown. */
+export const plainLabel = (item: ContextItem): string =>
+  item.label.replace(/`+|\*\*|^#+\s+/g, '').trim();
 
 export type ListRow =
   | {
       readonly kind: 'heading';
       readonly id: string;
-      /** The message's place in the chat, or the name of a part of the list. */
-      readonly of: number | 'summary' | 'fixed';
-      /** Left out where the part takes no space of its own. */
+      /** A type of item, a prompt's group, or a named part of the list. */
+      readonly of: ContextItem['kind'] | 'request' | 'summary' | 'fixed';
+      /** What the person asked, over a prompt's group; empty when the list has no prompt for it. */
+      readonly prompt?: string;
+      /** Items in the group, also those behind Show More. */
+      readonly count?: number;
+      /** Left out where the part takes no space of its own, as when a summary replaced all of it. */
       readonly tokens?: number;
     }
   | {
@@ -18,6 +30,17 @@ export type ListRow =
       readonly item: ContextItem;
       /** Removed along with the message it belongs to, so the message's own Undo brings it back. */
       readonly withMessage: boolean;
+      /** The heading it stands under, which decides what the row itself still has to say. */
+      readonly under: 'kind' | 'request' | 'summary';
+      /** A summary replaced it, and its heading does not say so for the whole group. */
+      readonly saysSummarized: boolean;
+    }
+  | {
+      readonly kind: 'more';
+      readonly id: string;
+      readonly group: string;
+      /** How many rows the next press shows. */
+      readonly count: number;
     }
   | { readonly kind: 'fixed'; readonly id: 'system' | 'tools'; readonly tokens: number };
 
@@ -38,14 +61,16 @@ export function itemTotals(
 }
 
 /**
- * The page's rows, top to bottom. Largest first ignores what is removed, so a row stays where it is
- * when it goes and its Undo is under the same pointer. Items a summary replaced come after the rest.
+ * The page's rows, top to bottom, in groups that each show a few rows and then Show More. Largest
+ * first groups by type; what is removed still counts for the order, so a row and its group stay where
+ * they are when it goes and its Undo is under the same pointer. Items a summary replaced come after
+ * the rest. By prompt keeps the order of the chat.
  */
 export function buildListRows(input: {
   readonly items: readonly ContextItem[];
   readonly order: ContextOrder;
-  /** Place of each message in the whole chat, so a cut-off list still counts right. */
-  readonly messageNumber: ReadonlyMap<string, number>;
+  /** How many rows of a group are shown, by the group's id. */
+  readonly shown: (group: string) => number;
   readonly system: number;
   readonly tools: number;
 }): readonly ListRow[] {
@@ -55,39 +80,75 @@ export function buildListRows(input: {
       messageExclusion.set(item.turnId, item.exclusion.id);
     }
   }
-  const row = (item: ContextItem): ListRow => ({
+  const row = (
+    item: ContextItem,
+    under: 'kind' | 'request' | 'summary',
+    saysSummarized: boolean,
+  ): ListRow => ({
     kind: 'item',
     id: itemKey(item),
     item,
+    under,
+    saysSummarized,
     withMessage:
       item.partKey !== '' &&
       item.exclusion !== null &&
       messageExclusion.get(item.turnId) === item.exclusion.id,
   });
   const rows: ListRow[] = [];
-  if (input.order === 'size') {
-    const live = input.items.filter((item) => !item.compacted);
-    const summarized = input.items.filter((item) => item.compacted);
-    for (const item of live.sort((a, b) => b.tokens - a.tokens)) rows.push(row(item));
-    if (summarized.length > 0) rows.push({ kind: 'heading', id: 'summary', of: 'summary' });
-    for (const item of summarized) rows.push(row(item));
-  } else {
-    const byTurn = new Map<string, ContextItem[]>();
-    for (const item of input.items) {
-      const known = byTurn.get(item.turnId ?? '');
-      if (known) known.push(item);
-      else byTurn.set(item.turnId ?? '', [item]);
+  const live = (list: readonly ContextItem[]): number =>
+    list.reduce((n, item) => n + (item.compacted || isGone(item) ? 0 : item.tokens), 0);
+  const add = (
+    group: string,
+    list: readonly ContextItem[],
+    under: 'kind' | 'request' | 'summary',
+  ) => {
+    const mixed = under === 'request' && !list.every((item) => item.compacted);
+    const limit = input.shown(group);
+    for (const item of list.slice(0, limit)) rows.push(row(item, under, mixed && item.compacted));
+    const rest = list.length - limit;
+    if (rest > 0) {
+      rows.push({ kind: 'more', id: `more:${group}`, group, count: Math.min(rest, MORE_ROWS) });
     }
-    let index = 0;
-    for (const [turnId, list] of byTurn) {
-      index += 1;
-      rows.push({
-        kind: 'heading',
-        id: `turn:${turnId}`,
-        of: input.messageNumber.get(turnId) ?? index,
-        tokens: list.reduce((n, item) => n + (item.compacted || isGone(item) ? 0 : item.tokens), 0),
-      });
-      for (const item of list) rows.push(row(item));
+  };
+  const groupBy = <K>(key: (item: ContextItem) => K, from: readonly ContextItem[]) => {
+    const groups = new Map<K, ContextItem[]>();
+    for (const item of from) {
+      const known = groups.get(key(item));
+      if (known) known.push(item);
+      else groups.set(key(item), [item]);
+    }
+    return groups;
+  };
+  if (input.order === 'size') {
+    const kinds = groupBy(
+      (item) => item.kind,
+      input.items.filter((item) => !item.compacted),
+    );
+    const size = (list: readonly ContextItem[]) => list.reduce((n, item) => n + item.tokens, 0);
+    for (const [kind, list] of [...kinds].sort(([, a], [, b]) => size(b) - size(a))) {
+      const id = `kind:${kind}`;
+      rows.push({ kind: 'heading', id, of: kind, count: list.length, tokens: live(list) });
+      add(
+        id,
+        list.sort((a, b) => b.tokens - a.tokens),
+        'kind',
+      );
+    }
+    const summarized = input.items.filter((item) => item.compacted);
+    if (summarized.length > 0) {
+      rows.push({ kind: 'heading', id: 'summary', of: 'summary', count: summarized.length });
+      add('summary', summarized, 'summary');
+    }
+  } else {
+    for (const [turnId, list] of groupBy((item) => item.turnId ?? '', input.items)) {
+      const id = `turn:${turnId}`;
+      const asked = list.find((item) => item.kind === 'prompt' && item.partKey === '');
+      const prompt = asked ? plainLabel(asked) : '';
+      const all = list.every((item) => item.compacted);
+      const cost = all ? {} : { tokens: live(list) };
+      rows.push({ kind: 'heading', id, of: 'request', prompt, ...cost });
+      add(id, list, 'request');
     }
   }
   const fixed = input.system + input.tools;

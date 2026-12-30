@@ -143,7 +143,7 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The side pane behind View Items in the context card. It lists what the agent is sent, largest item first or by message, with what each item is and its tokens. A row opens to the start of its text and a button to its message. [×] takes an item out and turns into Undo in the same place. Hide It keeps the agent from searching the chat for a removed item. The chat itself doesn't change. Only the rows in view exist, so a chat with thousands of items scrolls like a short one.",
+      "The side pane behind View Items in the context card. It lists what the agent is sent, grouped by type with the largest first, or by prompt. Each group shows 5 rows and then Show More. A row opens to the start of its text and a button to its message. [×] takes an item out and turns into Undo in the same place. Hide It keeps the agent from searching the chat for a removed item. The chat itself doesn't change. Only the rows in view exist, so a chat with thousands of items scrolls like a short one.",
     guidelines: {
       doUse: [
         'Show the state the engine reports: removed, leaving later, or still remembered by a running agent.',

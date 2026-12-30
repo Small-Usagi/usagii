@@ -254,13 +254,35 @@
 .ura-prune-turn {
   display: flex;
   height: 34px;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  gap: var(--ura-space-2);
   margin: 0;
-  padding: 0 36px var(--ura-space-1) var(--ura-space-2);
-  color: var(--ura-fg-muted);
+  padding: 6px 32px 0 var(--ura-space-2);
+  color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
-  font-weight: 500;
+  font-weight: 600;
+}
+.ura-prune-turn[data-of="request"] {
+  color: var(--ura-fg-primary);
+}
+.ura-prune-turn > .ura-prune-tokens {
+  margin-inline-start: auto;
+  font-weight: 400;
+}
+.ura-prune-turn[data-of="request"] > .ura-prune-turn-label {
+  flex: 1;
+}
+.ura-prune-count {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* On the edge of the row's words, past the chevron. */
+.ura-prune-more {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  padding-inline-start: 16px;
 }
 .ura-prune-item {
   border-radius: 8px;
@@ -275,17 +297,14 @@
 }
 .ura-prune-line {
   display: flex;
-  min-height: 50px;
+  min-height: 36px;
   align-items: center;
   gap: var(--ura-space-1);
 }
 .ura-prune-line[data-fixed] {
   min-height: 34px;
   gap: var(--ura-space-2);
-  padding-inline: var(--ura-space-2) 36px;
-}
-.ura-prune-line[data-fixed] > .ura-prune-label {
-  flex: 1;
+  padding-inline: 30px 32px;
 }
 /* The words are the way in; the tokens and × beside them stay their own. */
 .ura-prune-open {
@@ -319,21 +338,6 @@
 :is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-prune-chevron {
   transition: none;
 }
-.ura-prune-words {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-.ura-prune-kind {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-1);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
-  line-height: 16px;
-}
 .ura-prune-control {
   display: flex;
   width: 28px;
@@ -345,7 +349,7 @@
 }
 /* Tool output can be many short lines, so the lines are limited as well as the text. */
 .ura-prune-preview {
-  display: -webkit-box;
+  max-height: 13.5em;
   margin: 0;
   overflow: hidden;
   color: var(--ura-fg-secondary);
@@ -353,8 +357,13 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 9;
+  /* Counted from the top, so a text that ends sooner stays whole. */
+  -webkit-mask-image: linear-gradient(#000 10.5em, transparent 13.5em);
+  mask-image: linear-gradient(#000 10.5em, transparent 13.5em);
+}
+.ura-prune-preview[data-cut] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 3em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 3em), transparent);
 }
 .ura-prune-body > .ura-prune-note {
   margin: 0;
@@ -368,13 +377,21 @@
   margin-top: var(--ura-space-1);
 }
 .ura-prune-icon {
+  flex-shrink: 0;
   color: var(--ura-fg-muted);
 }
 .ura-prune-label {
-  overflow: hidden;
+  flex: 1;
   font-size: var(--ura-type-body);
-  text-overflow: ellipsis;
+}
+/* A line that is cut fades out instead of ending in dots. */
+.ura-prune-label,
+.ura-prune-turn[data-of="request"] > .ura-prune-turn-label {
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
 }
 .ura-prune-tokens {
   color: var(--ura-fg-muted);

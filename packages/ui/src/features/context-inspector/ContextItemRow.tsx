@@ -12,19 +12,21 @@ import {
   Image,
   ListCollapse,
   RotateCcw,
-  Terminal,
+  Wrench,
   X,
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import type { PruneOptions } from './context-items-store';
+import { type ListRow, plainLabel } from './context-list';
 
-const KIND_ICONS: Record<ContextItem['kind'], (props: { class?: string }) => JSX.Element> = {
+/** The tool icon is the one of the tool blocks in the chat. */
+export const KIND_ICONS: Record<ContextItem['kind'], (props: { class?: string }) => JSX.Element> = {
   prompt: ChatRound,
   attachment: FileText,
   reply: ChatBot,
   thinking: Brain,
-  tool: Terminal,
+  tool: Wrench,
   plan: ListCollapse,
 };
 
@@ -32,6 +34,9 @@ export interface ContextItemRowProps {
   readonly item: ContextItem;
   /** Removed along with the message it belongs to, so the message's own Undo brings it back. */
   readonly withMessage: boolean;
+  /** The heading above it; the row does not say again what that already says. */
+  readonly under: (ListRow & { readonly kind: 'item' })['under'];
+  readonly saysSummarized: boolean;
   readonly open: boolean;
   /** The start of its text; `undefined` until read, `null` when that failed. */
   readonly preview: ContextItemPreview | null | undefined;
@@ -53,6 +58,8 @@ export interface ContextItemRowProps {
  * turns into Undo in the same place, so focus and pointer stay on it. A pinned item and the chat's
  * first message ask first, in the row. An item a compaction replaced has no control. A removed item
  * says whether the agent can still look it up, and lets the user change that.
+ * The row is one line that fades out where it is cut. It shows its type unless the heading does, and
+ * a prompt under its own words is just called Prompt.
  * The row opens to the start of its text and the way to its message; the whole text is never shown.
  * @consumers `ContextItemList`
  */
@@ -61,8 +68,9 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
   const icon = () =>
     props.item.partKey.startsWith('image:') ? Image : KIND_ICONS[props.item.kind];
   const kind = () => t(`context.inspector.kind.${props.item.kind}`);
-  /** One line of plain words, without the marks of its Markdown. */
-  const label = () => props.item.label.replace(/`+|\*\*|^#+\s+/g, '').trim() || kind();
+  const label = () => plainLabel(props.item) || kind();
+  const isHeading = () =>
+    props.under === 'request' && props.item.kind === 'prompt' && props.item.partKey === '';
   const bodyId = `ura-context-item-${createUniqueId()}`;
   const state = () => props.item.exclusion?.state;
   const blocked = () => props.item.exclusion?.recallPolicy === 'block_recall';
@@ -86,17 +94,25 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
           onClick={() => props.onToggle()}
         >
           <ChevronRight class="stroke-icon w-3.5 h-3.5 ura-prune-chevron" aria-hidden="true" />
-          <span class="ura-prune-words">
-            <span class="ura-prune-label">{label()}</span>
-            <span class="ura-prune-kind">
-              <Dynamic component={icon()} class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-              {kind()}
-            </span>
-          </span>
+          <Show when={props.under !== 'kind'}>
+            <Dynamic
+              component={icon()}
+              class="stroke-icon w-4 h-4 ura-prune-icon"
+              aria-hidden="true"
+            />
+            <Show when={!isHeading()}>
+              <span class="sr-only">{kind()}</span>
+            </Show>
+          </Show>
+          <span class="ura-prune-label">{isHeading() ? kind() : label()}</span>
         </UnstyledButton>
         <Show
           when={!props.item.compacted}
-          fallback={<span class="ura-prune-in-summary">{t('context.inspector.compacted')}</span>}
+          fallback={
+            <Show when={props.saysSummarized}>
+              <span class="ura-prune-in-summary">{t('context.inspector.compacted')}</span>
+            </Show>
+          }
         >
           <span class="ura-prune-tokens">{formatXRayTokens(props.item.tokens)}</span>
         </Show>
@@ -135,7 +151,16 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
               </p>
             }
           >
-            <p class="ura-prune-preview">{props.preview?.text}</p>
+            <p
+              class="ura-prune-preview"
+              data-cut={
+                (props.preview?.length ?? 0) > (props.preview?.text.length ?? 0)
+                  ? 'true'
+                  : undefined
+              }
+            >
+              {props.preview?.text}
+            </p>
           </Show>
           <div class="ura-prune-body-foot">
             <span class="ura-prune-note">
