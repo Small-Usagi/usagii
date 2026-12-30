@@ -202,13 +202,20 @@ export interface StoredAppSetting {
   readonly projects: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
+/** `text` without the `char`s at its end. A loop, since `/x+$/` gets slow on long runs of `x`. */
+function trimEnd(text: string, char: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === char) end -= 1;
+  return text.slice(0, end);
+}
+
 /** The stored spelling of a project root, so `C:\Repo` and `c:/repo/` are one project. */
 export function projectScope(root: string, stored?: StoredAppSetting): string {
   const projects = stored?.projects ?? {};
   if (Object.hasOwn(projects, root)) return root;
   const norm = (path: string) => {
-    const flat = path.replaceAll('/', '\\').replace(/\\+$/, '');
-    return /^[a-z]:|^\\\\/i.test(path) ? flat.toLowerCase() : path.replace(/\/+$/, '');
+    const flat = trimEnd(path.replaceAll('/', '\\'), '\\');
+    return /^[a-z]:|^\\\\/i.test(path) ? flat.toLowerCase() : trimEnd(path, '/');
   };
   const wanted = norm(root);
   return Object.keys(projects).find((known) => norm(known) === wanted) ?? root;
