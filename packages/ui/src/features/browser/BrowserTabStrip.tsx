@@ -172,20 +172,29 @@ export function BrowserTabStrip(props: {
                   onClick={() => activate(tabId)}
                   onKeyDown={(event) => handleKeyDown(event, tabId, index())}
                 >
-                  <span aria-hidden="true" class="ura-tab-icon-slot">
-                    <Show
-                      when={tab()?.faviconUrl}
-                      fallback={<Globe class="size-3 shrink-0 stroke-icon text-fg-muted" />}
+                  <Show
+                    when={tab()?.loading}
+                    fallback={
+                      <span aria-hidden="true" class="ura-tab-icon-slot">
+                        <Show
+                          when={tab()?.faviconUrl}
+                          fallback={<Globe class="size-3 shrink-0 stroke-icon text-fg-muted" />}
+                        >
+                          {(url) => (
+                            <img src={url()} alt="" class="size-4 shrink-0 object-contain" />
+                          )}
+                        </Show>
+                      </span>
+                    }
+                  >
+                    <output
+                      aria-label={props.labels.loading}
+                      class="ura-tab-icon-slot [&>svg]:size-4"
                     >
-                      {(url) => <img src={url()} alt="" class="size-4 shrink-0 object-contain" />}
-                    </Show>
-                  </span>
-                  <FadeTruncate text={title()} class="min-w-0 flex-1" />
-                  <Show when={tab()?.loading}>
-                    <output aria-label={props.labels.loading} class="inline-flex shrink-0">
                       <SpinnerIcon />
                     </output>
                   </Show>
+                  <FadeTruncate text={title()} class="min-w-0 flex-1" />
                 </UnstyledButton>
                 <UnstyledButton
                   type="button"

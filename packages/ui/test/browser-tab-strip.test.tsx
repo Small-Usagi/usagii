@@ -163,6 +163,17 @@ describe('BrowserTabStrip', () => {
     expect(untitled.querySelector('img')).toBeNull();
   });
 
+  test('a loading tab shows the spinner in the place of its icon', async () => {
+    const { list, fake } = await renderStrip([{ ...snapshot(0), faviconUrl, loading: true }]);
+    const tab = () => list.getByRole('tab', { name: /Page 0/ });
+    expect(tab().firstElementChild).toBe(within(tab()).getByRole('status'));
+    expect(tab().querySelectorAll('.ura-tab-icon-slot')).toHaveLength(1);
+    expect(tab().querySelector('img')).toBeNull();
+    fake.emit({ tabId: 'preview-0', navigationGeneration: 1, kind: 'completed' });
+    expect(tab().querySelector('img')).not.toBeNull();
+    expect(within(tab()).queryByRole('status')).toBeNull();
+  });
+
   test('exposes the localized loading indicator only on the tab that is loading', async () => {
     const { list, fake } = await renderStrip([{ ...snapshot(0), loading: true }, snapshot(1)]);
     const hasLoadingIndicator = (tab: HTMLElement) => {
