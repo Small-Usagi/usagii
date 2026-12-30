@@ -4144,11 +4144,11 @@ export class DurableChatService implements ContextChatDelegate {
         (await this.readTurnParts(threadId, turnId)).flatMap((part, ordinal) =>
           part.kind === 'image' ? [{ ordinal, label: part.label ?? 'image' }] : [],
         ),
+      readOutput: (digest) => this.blobStore.getText(digest).contentText ?? null,
       cacheState: async (threadId, rows) => {
         const endpoint = await this.lastTurnEndpoint(threadId);
         if (!endpoint) return { warm: false, prices: cachePricesFor({}) };
-        // No agent says whether the provider still has its cache: within the provider's lifetime
-        // after the last turn it is taken to be warm.
+        // No agent says if the provider still has its cache: it counts as warm for its lifetime.
         const { ttlMs } = this.handoffCompiler.resolveCachePolicy(endpoint);
         const last = rows.at(-1)?.createdAt ?? 0;
         const warm = this.agentSessions.isLive(threadId) && Date.now() - last <= ttlMs;

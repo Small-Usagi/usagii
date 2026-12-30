@@ -5,13 +5,11 @@
  * every docked pane (`chat`, `browser`, `preview`, `terminal`, `side-chat`, `subagent-chat`,
  * `git`, `git-history`, `file-explorer`, `context-inspector`, `compaction-summary`, `new-tab`),
  * and the bottom utility tray (`terminal`) over shared primitive registries.
- *
  * @consumers `AppShell.tsx`
  */
 import type { JSX } from '@solidjs/web';
 import { createMemo, Loading, onCleanup, Show, untrack } from 'solid-js';
 import { ChatBackgroundTasks } from '../../features/background';
-import { ContextInspectorPane } from '../../features/context-inspector';
 import { createDemoTerminalIpc } from '../../features/terminal/demoTerminalIpc';
 import { createTerminalSessions } from '../../features/terminal/terminalSessions';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
@@ -28,7 +26,6 @@ import {
   GitBranch,
   Globe,
   History,
-  Layers,
   ListCollapse,
   MessageSquare,
   SquareTerminal,
@@ -42,6 +39,7 @@ import {
 } from '../../registries';
 import { DraftTargetBar } from '../chat/composer/DraftTargetBar';
 import { CompactionSummaryDoc } from '../chat/timeline/ContextDividers';
+import { contextItemsPane } from './contextItemsPane';
 import type { ShellLayout } from './createShellLayout';
 import type { ShellSessions } from './createShellSessions';
 import {
@@ -205,9 +203,8 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         }
         clipboardError={sessions.clipboardError}
         recap={sessions.sessionRecap}
-        inspectorOpen={
-          layout.inspectorOpen() && (visibleRightPanes().length === 0 || rightPaneRevealing())
-        }
+        inspectorOpen={layout.inspectorOpen()}
+        rightPane={{ open: visibleRightPanes().length > 0, moving: rightPaneRevealing() }}
         activeTurnSendMode={
           chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
         }
@@ -508,21 +505,13 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
         </Loading>
       ),
     },
-    {
-      kind: 'context-inspector',
+    contextItemsPane({
       label: i18n.t('context.inspector.title'),
-      icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => (
-        <ContextInspectorPane
-          chat={{
-            threadId: chatSession.activeThreadId,
-            turns: () => chatSession.activeThread()?.turns ?? [],
-          }}
-          contextSession={contextSession}
-        />
-      ),
-    },
+      chatSession,
+      contextSession,
+      models: composerModels,
+      layout: shellLayout,
+    }),
     {
       kind: 'compaction-summary',
       get label() {

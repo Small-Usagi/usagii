@@ -41,7 +41,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
 | Control Fill (Rest / Hover / Selected) | `--ura-element-fill-{rest,hover,selected}` | `#26221D0A` / `12` / `1A` | `#F5F2EC0D` / `14` / `1D` | Translucent hover/press fills for buttons, rows, icons |
 | Opaque Control Fill | `--ura-element-opaque-{rest,hover,selected}` | `#DFD8D0` / `#D9D2CA` / `#D5CEC6` | `#332D28` / `#3A3530` / `#413C37` | Non-translucent fills where glass/layer bleed is unwanted |
 | Borders (Subtle / Strong) | `--ura-border-{subtle,strong}` | `#26221D14` / `#787066` | `#F5F2EC14` / `#908A82` | `1px` hairlines (fields, menus, dividers) vs active/emphasis outlines; cards and dropdown buttons use the transparent `--ura-edge-container` instead |
-| Text (Primary / Secondary / Muted / Disabled) | `--ura-fg-{primary,secondary,muted,disabled}` | `#181614` / `#433E38` / `#575049` / `#9E968D` | `#F4F2EE` / `#CBC5BC` / `#ADA79E` / `#5B5650` | Hierarchy across chrome and chat |
+| Text (Primary / Secondary / Muted / Disabled) | `--ura-fg-{primary,secondary,muted,disabled}` | `#181614` / `#433E38` / `#575049` / `#9E968D` | `#EAE7E1` / `#CBC5BC` / `#ADA79E` / `#5B5650` | Hierarchy across chrome and chat |
 
 ### 1.2 Accent, Status, Safety & Role Tints
 
@@ -332,7 +332,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 
 - **Diff:** `features/diff/DiffHunkActions.tsx` (worktree review lives in `pages/GitWorkspace.tsx`)
 - **Git changes toolbar:** two rows in `pages/GitWorkspace.tsx`. Top: branch switcher and sync menu (push, pull, fetch, stash), then a project switcher (only with several projects) and Commit. Second: the Unstaged / Staged switch with line totals, then icon-only view tools (stage or unstage all, Split view and Wrap lines toggles with `aria-pressed`, Refresh). Actions are `IconButton`s; a `PillButton` with a leading icon is used only where the words carry the meaning (Refresh on the stale-index warning, load-more rows). File status shows as a tinted `.ura-git-status-chip`.
-- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: `CommitRow`s with coloured lanes, each opening History on that commit; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
+- **Session Overview (`features/inspector`):** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: `CommitRow`s with coloured lanes, each opening History on that commit; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`, `ExplorerHeaderActions` (the Explorer drawer header's Collapse folders and Open in file manager buttons, beside its title; in `mode="sidebar"` the pane's search row holds only the search)
 - **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationChipPopover`, `MentionChipPopover`
 

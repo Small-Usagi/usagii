@@ -244,9 +244,6 @@
   [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
   [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
     > :is(.ura-btn-visual, .ura-btn-content),
-  [data-press-mode="glyph"] .ura-icon-glyph,
-  [data-press-mode="glyph"]:hover .ura-icon-glyph,
-  [data-press-mode="glyph"]:active .ura-icon-glyph,
   .ura-stepper-btn svg,
   .ura-stepper-btn:active:not(:disabled) svg,
   .ura-hold-btn,
@@ -263,9 +260,6 @@
     [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
     [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
       > :is(.ura-btn-visual, .ura-btn-content),
-    [data-press-mode="glyph"] .ura-icon-glyph,
-    [data-press-mode="glyph"]:hover .ura-icon-glyph,
-    [data-press-mode="glyph"]:active .ura-icon-glyph,
     .ura-stepper-btn svg,
     .ura-stepper-btn:active:not(:disabled) svg,
     .ura-hold-btn,

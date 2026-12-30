@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 /** Most items `context.items.list.result` carries (the newest are kept). */
-export const CONTEXT_ITEM_LIST_CAP = 1_000;
+export const CONTEXT_ITEM_LIST_CAP = 5_000;
+
+/** Most characters of an item `context.item.preview.result` carries. */
+export const CONTEXT_ITEM_PREVIEW_CHARS = 600;
 
 const threadId = z.uuid();
 const count = z.int().nonnegative();
@@ -73,6 +76,23 @@ export const contextItemsListResultSchema = z.strictObject({
 });
 export type ContextItemsListResult = z.infer<typeof contextItemsListResultSchema>;
 
+export const contextItemPreviewSchema = z.strictObject({
+  threadId,
+  eventId,
+  partKey: partKey.default(''),
+});
+
+export const contextItemPreviewResultSchema = z.strictObject({
+  threadId,
+  eventId,
+  partKey,
+  /** The start of the item's text; empty for a picture. */
+  text: z.string().max(CONTEXT_ITEM_PREVIEW_CHARS),
+  /** Characters of the whole text. */
+  length: count,
+});
+export type ContextItemPreview = z.infer<typeof contextItemPreviewResultSchema>;
+
 export const contextItemExcludeSchema = z.strictObject({
   threadId,
   eventId,
@@ -128,15 +148,18 @@ export const contextReseedResultSchema = z.strictObject({
 export type ContextReseedResult = z.infer<typeof contextReseedResultSchema>;
 
 /**
- * @primitive Context exclusion messages (`context.items.list`, `context.item.exclude`,
+ * @primitive Context exclusion messages (`context.items.list`, `context.item.preview`,
+ * `context.item.exclude`,
  * `context.item.restore`, `context.reseed` and their results)
- * @invariants An item is named by its event's text id and an optional part. No message carries the
- *   item's content beyond a short label. Pruning never changes an event: `context.item.restore` ends it.
+ * @invariants An item is named by its event's text id and an optional part. A list carries only a
+ *   short label of each item, and a preview at most `CONTEXT_ITEM_PREVIEW_CHARS` of one. Pruning never changes an event: `context.item.restore` ends it.
  * @consumers `contextMessageSchema`, `ContextService`, the Context Inspector pane
  */
 export const CONTEXT_EXCLUSION_MESSAGES = {
   'context.items.list': contextItemsListSchema,
   'context.items.list.result': contextItemsListResultSchema,
+  'context.item.preview': contextItemPreviewSchema,
+  'context.item.preview.result': contextItemPreviewResultSchema,
   'context.item.exclude': contextItemExcludeSchema,
   'context.item.restore': contextItemRestoreSchema,
   'context.exclusion.result': contextExclusionResultSchema,

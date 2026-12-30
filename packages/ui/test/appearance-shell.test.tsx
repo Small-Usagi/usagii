@@ -565,10 +565,10 @@ describe('AppShell views', () => {
     expect(sessionSearch()?.closest('[aria-hidden="true"]')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     expect(view.queryByRole('button', { name: 'Parallel' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
@@ -588,12 +588,12 @@ describe('AppShell views', () => {
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 
@@ -628,7 +628,7 @@ describe('AppShell views', () => {
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
 
     expect(view.queryByRole('button', { name: 'Extensions' })).toBeNull();
 

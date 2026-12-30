@@ -281,10 +281,10 @@
 
 [data-mode="dark"] {
   --ura-color-scheme: dark;
-  --ura-quiet-action-fg: #f4f2ee99;
-  --ura-quiet-action-hover-fg: #f4f2ee;
+  --ura-quiet-action-fg: #eae7e199;
+  --ura-quiet-action-hover-fg: #eae7e1;
   --ura-quiet-action-hover-bg: #f5f2ec14;
-  --ura-passage-action-fg: #f4f2eed9;
+  --ura-passage-action-fg: #eae7e1d9;
   --ura-glass-floating-opacity: 100%;
   --ura-glass-tooltip-opacity: 70%;
   --ura-glass-floating-shadow: 0 18px 44px -10px #0000009e, 0 4px 14px -2px #00000061;
@@ -301,7 +301,7 @@
   --ura-element-opaque-rest: #332d28;
   --ura-element-opaque-hover: #3a3530;
   --ura-element-opaque-selected: #413c37;
-  --ura-fg-primary: #f4f2ee;
+  --ura-fg-primary: #eae7e1;
   --ura-fg-secondary: #cbc5bc;
   --ura-fg-muted: #ada79e;
   --ura-fg-disabled: #5b5650;

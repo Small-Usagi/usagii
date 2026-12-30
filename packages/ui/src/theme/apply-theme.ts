@@ -122,6 +122,7 @@ const CODE_FONT_FAMILIES: Record<AppearanceSettings['codeFont'], string | null> 
 };
 
 const LABEL_WEIGHT_VALUES: Record<AppearanceSettings['interfaceFontWeight'], string> = {
+  light: '300',
   regular: '400',
   balanced: '500',
   strong: '600',
@@ -184,6 +185,11 @@ function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSetti
   );
 
   setOrClearVar(root, '--ura-label-weight', LABEL_WEIGHT_VALUES[settings.interfaceFontWeight]);
+  setOrClearVar(
+    root,
+    '--ura-text-weight',
+    settings.interfaceFontWeight === 'light' ? LABEL_WEIGHT_VALUES.light : null,
+  );
 
   setOrClearVar(
     root,

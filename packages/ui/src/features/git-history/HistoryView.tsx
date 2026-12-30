@@ -16,8 +16,8 @@ import { layoutCommitLanes, sameLanes } from '../../primitives/display/commit-la
 import { History } from '../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
+import { listViewport } from '../../primitives/virtual/list-viewport';
 import { CommitDetail } from './CommitDetail';
-import { listViewport } from './list-viewport';
 
 /** Rows left below the viewport when the next page is asked for: about two fast flicks. */
 const LOAD_AHEAD_ROWS = 60;

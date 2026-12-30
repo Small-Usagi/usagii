@@ -466,7 +466,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         name: 'target',
         type: 'DraftTarget',
         description:
-          'The branch and Local / New worktree picks (createDraftTarget in lib/draft-target.ts), shared with the Inspector and the hook that starts the session.',
+          'The branch and Local / New worktree picks (createDraftTarget in lib/draft-target.ts), shared with the Session Overview and the hook that starts the session.',
       },
       {
         name: 'pickDirectory',

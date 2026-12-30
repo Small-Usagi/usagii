@@ -43,7 +43,8 @@ export interface ContextXRayPanelProps {
 
 type CategoryId = keyof ContextXRayCounts;
 
-const CATEGORIES: readonly { id: CategoryId; labelKey: CatalogKey; color: string }[] = [
+/** What the context is made of, in order, with the colour each part has everywhere. */
+export const XRAY_CATEGORIES: readonly { id: CategoryId; labelKey: CatalogKey; color: string }[] = [
   { id: 'system', labelKey: 'chat.composer.xray.system', color: 'var(--ura-cmp-violet)' },
   { id: 'tools', labelKey: 'chat.composer.xray.tools', color: 'var(--ura-cmp-amber)' },
   { id: 'files', labelKey: 'chat.composer.xray.files', color: 'var(--ura-cmp-sky)' },
@@ -69,7 +70,7 @@ export function xrayTotals(
   counts: ContextXRayCounts,
   contextWindow: number,
 ): { readonly used: number; readonly free: number } {
-  const used = CATEGORIES.reduce((sum, { id }) => sum + Math.max(0, counts[id]), 0);
+  const used = XRAY_CATEGORIES.reduce((sum, { id }) => sum + Math.max(0, counts[id]), 0);
   return { used, free: Math.max(0, contextWindow - used) };
 }
 
@@ -121,7 +122,7 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
       </div>
       <StackedProgressBar
         ariaLabel={t('chat.composer.xray.usedPct', { pct: usedPct() })}
-        segments={CATEGORIES.map(
+        segments={XRAY_CATEGORIES.map(
           ({ id, color }): StackedProgressSegment => ({
             id,
             color,
@@ -130,7 +131,7 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
         )}
       />
       <ul class="ura-xray-rows">
-        <For each={CATEGORIES}>
+        <For each={XRAY_CATEGORIES}>
           {({ id, labelKey, color }, index) => (
             <li class="ura-xray-row" style={{ '--ura-xray-i': index(), '--ura-xray-color': color }}>
               <span class="ura-xray-dot" aria-hidden="true" />
@@ -142,7 +143,11 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
             </li>
           )}
         </For>
-        <li class="ura-xray-row" data-free="true" style={{ '--ura-xray-i': CATEGORIES.length }}>
+        <li
+          class="ura-xray-row"
+          data-free="true"
+          style={{ '--ura-xray-i': XRAY_CATEGORIES.length }}
+        >
           <span class="ura-xray-dot" aria-hidden="true" />
           <span class="ura-xray-name">
             {over() > 0 ? t('chat.composer.xray.over') : t('chat.composer.xray.free')}

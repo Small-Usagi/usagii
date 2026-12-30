@@ -213,7 +213,7 @@
 .ura-commit-row[data-kind="merge"] .ura-commit-subject {
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 
 .ura-commit-meta,

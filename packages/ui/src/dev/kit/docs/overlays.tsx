@@ -199,7 +199,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Use it for small panels with inputs or pickers that open from a control.',
         'Anchor it to the control that opens it.',
-        'Use padding="compact" for small hover cards, such as the Inspector step and commit popovers.',
+        'Use padding="compact" for small hover cards, such as the Session Overview step and commit popovers.',
       ],
       avoid: [
         'Using it for action lists; use GlassMenu or ContextMenu.',

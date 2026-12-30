@@ -220,7 +220,7 @@ const KIT_COMMITS_FEATURE: readonly GitCommitEntry[] = [
 type KitGitState = 'feature' | 'ready' | 'clean';
 
 /**
- * Only the parts of a workspace session the Inspector reads. The branch picker switches between the
+ * Only the parts of a workspace session the Session Overview reads. The branch picker switches between the
  * main checkout on dev and a worktree on a feature branch; opening a file fills in its hunks.
  */
 function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession {
@@ -643,7 +643,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits), and the Subagents card. Background shell commands live in the session header instead (BackgroundTasksPill). The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
-        'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
+        'Render it in the Session Overview column or its titlebar popover, at the column width.',
         'Pass the workspace session of the active project, so the Project card shows its branch and changes.',
         'Pass subagentRuns and subagentProfiles from the chat session, so each run gets its own card.',
       ],
@@ -894,7 +894,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Put it in the session header’s trailing slot, so it stays in view whichever pane is open.',
-        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Inspector card.',
+        'Use it for shell commands left running, such as a dev server, a test watcher or a long build. Subagents keep their Session Overview card.',
         'Open a failed command onto its output, since the error is what the reader comes for.',
       ],
       avoid: [

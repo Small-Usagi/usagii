@@ -72,6 +72,8 @@ export interface ChatReadModel {
   readonly attachments: Accessor<Readonly<Record<string, PayloadOf<'attachment.result'>>>>;
   readonly notes: Accessor<readonly SavedNote[]>;
   readonly highlightedAnchor: Accessor<PassageAnchor | null>;
+  /** The message the chat should scroll to; a new object for each jump. */
+  readonly turnJump: Accessor<{ readonly turnId: string } | null>;
   readonly thumbsUp: Accessor<Readonly<Record<string, boolean>>>;
   readonly sideChat: Accessor<SideChatState>;
   readonly errorCode: Accessor<string | null>;
@@ -144,6 +146,7 @@ export function createReadModel(source: ChatReadModel): ChatReadModel {
     attachments: source.attachments,
     notes: source.notes,
     highlightedAnchor: source.highlightedAnchor,
+    turnJump: source.turnJump,
     thumbsUp: source.thumbsUp,
     sideChat: source.sideChat,
     errorCode: source.errorCode,

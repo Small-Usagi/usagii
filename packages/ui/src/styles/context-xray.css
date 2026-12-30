@@ -157,7 +157,7 @@
   flex: none;
 }
 
-/* The Context Inspector pane: every item of the context, with its own prune control. */
+/* The Context Items pane: every item of the context, with its own control. */
 .ura-prune {
   display: flex;
   height: 100%;
@@ -169,15 +169,23 @@
 .ura-prune-card {
   height: 620px;
 }
-.ura-prune-foot .ura-prune-note {
-  color: var(--ura-fg-secondary);
+.ura-prune [data-part="system"] {
+  --ura-prune-color: var(--ura-cmp-violet);
+}
+.ura-prune [data-part="tools"] {
+  --ura-prune-color: var(--ura-cmp-amber);
+}
+.ura-prune [data-part="files"] {
+  --ura-prune-color: var(--ura-cmp-sky);
+}
+.ura-prune [data-part="messages"] {
+  --ura-prune-color: var(--ura-cmp-emerald);
 }
 .ura-prune-head {
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-2);
   padding: var(--ura-space-3);
-  border-bottom: 1px solid var(--ura-border-subtle);
 }
 .ura-prune-head-line {
   display: flex;
@@ -189,97 +197,265 @@
 .ura-prune-total {
   font-size: var(--ura-type-title);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .ura-prune-note,
 .ura-prune-older {
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
 }
+.ura-prune-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1) var(--ura-space-3);
+  margin: 0 0 var(--ura-space-1);
+  padding: 0;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  list-style: none;
+}
+.ura-prune-legend > li {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+}
+.ura-prune-legend > li::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--ura-prune-color);
+  content: "";
+}
+/* The two orders share the pane's width, on the same edges as the bar above. */
+.ura-prune-head .ura-segmented-track {
+  width: 100%;
+}
+.ura-prune-head .ura-segmented-btn {
+  font-size: var(--ura-type-caption);
+}
 .ura-prune-scroll {
-  flex: 1;
-  min-height: 0;
-  padding: var(--ura-space-2);
-  overflow-y: auto;
+  padding: 0 var(--ura-space-2) var(--ura-space-2);
+  overflow-anchor: none;
 }
 .ura-prune-older {
-  margin: var(--ura-space-1) var(--ura-space-2);
+  margin: 0 var(--ura-space-2) var(--ura-space-1);
 }
-.ura-prune-turn {
-  margin: var(--ura-space-3) var(--ura-space-2) var(--ura-space-1);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
-  font-weight: 500;
+.ura-prune-track {
+  height: var(--ura-track-size);
+  contain: layout style;
 }
+/* Rows sit in normal flow after one offset, so a row that grows pushes the rest without script. */
 .ura-prune-list {
-  display: flex;
-  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
+  transform: translateY(var(--ura-track-start));
+}
+.ura-prune-turn {
+  display: flex;
+  height: 52px;
+  align-items: center;
+  gap: var(--ura-space-2);
+  margin: 0;
+  padding: 20px 32px 0 var(--ura-space-2);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+}
+/* The first one follows the switch, which already keeps its distance. */
+li[data-index="0"] > .ura-prune-turn {
+  height: 34px;
+  padding-top: 0;
+}
+.ura-prune-turn[data-of="request"] {
+  color: var(--ura-fg-primary);
+}
+.ura-prune-turn > .ura-prune-tokens {
+  margin-inline-start: auto;
+  font-weight: var(--ura-text-weight);
+}
+.ura-prune-turn[data-of="request"] > .ura-prune-turn-label {
+  flex: 1;
+}
+.ura-prune-count {
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-text-weight);
+  font-variant-numeric: tabular-nums;
 }
 .ura-prune-item {
-  display: grid;
-  grid-template-columns: var(--ura-space-4) minmax(0, 1fr) auto 52px;
-  align-items: center;
-  column-gap: var(--ura-space-2);
-  min-height: 36px;
-  padding: var(--ura-space-1) var(--ura-space-1) var(--ura-space-1) var(--ura-space-2);
   border-radius: 8px;
-}
-.ura-prune-item[data-part] {
-  padding-inline-start: var(--ura-space-6);
+  contain: layout style;
 }
 .ura-prune-item:hover,
 .ura-prune-item:focus-within {
   background-color: var(--ura-element-fill-rest);
 }
-.ura-prune-item > :nth-child(4) {
-  justify-self: end;
+.ura-prune-item[data-open="true"] {
+  background-color: var(--ura-element-fill-rest);
+}
+.ura-prune-line {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+.ura-prune-line[data-fixed] {
+  min-height: 34px;
+  gap: var(--ura-space-2);
+  padding-inline: 30px 32px;
+}
+/* The words are the way in; the tokens and × beside them stay their own. */
+.ura-prune-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: 0 0 0 var(--ura-space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ura-prune-open:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+.ura-prune-chevron {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+.ura-prune-item[data-open="true"] .ura-prune-chevron {
+  transform: rotate(90deg);
+}
+:is([data-reduced-motion="true"], [data-instant-motion="true"]) .ura-prune-chevron {
+  transition: none;
+}
+.ura-prune-control {
+  display: flex;
+  width: 28px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.ura-prune-body {
+  padding: 0 var(--ura-space-3) var(--ura-space-2) 30px;
+}
+/* Tool output can be many short lines, so the lines are limited as well as the text. */
+.ura-prune-preview {
+  max-height: 13.5em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  /* Counted from the top, so a text that ends sooner stays whole. */
+  -webkit-mask-image: linear-gradient(#000 10.5em, transparent 13.5em);
+  mask-image: linear-gradient(#000 10.5em, transparent 13.5em);
+}
+.ura-prune-preview[data-cut] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 3em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 3em), transparent);
+}
+.ura-prune-body > .ura-prune-note {
+  margin: 0;
+}
+.ura-prune-body-foot {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  margin-top: var(--ura-space-1);
 }
 .ura-prune-icon {
-  display: flex;
+  flex-shrink: 0;
   color: var(--ura-fg-muted);
 }
+/* Quieter than the headings, so a long list reads as one calm block. */
 .ura-prune-label {
+  flex: 1;
+  color: var(--ura-fg-secondary);
+  font-size: 13px;
+}
+.ura-prune-item[data-open="true"] .ura-prune-label {
+  color: var(--ura-fg-primary);
+}
+/* A line that is cut fades out instead of ending in dots. */
+.ura-prune-label,
+.ura-prune-turn[data-of="request"] > .ura-prune-turn-label {
+  min-width: 0;
   overflow: hidden;
-  font-size: var(--ura-type-body);
-  text-overflow: ellipsis;
   white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
 }
 .ura-prune-tokens {
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
-.ura-prune-item[data-state="compacted"] .ura-prune-label {
+.ura-prune-in-summary {
+  flex-shrink: 0;
+  padding-inline-end: var(--ura-space-2);
   color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-align: end;
+  white-space: nowrap;
+}
+.ura-prune-item:is([data-state="compacted"], [data-state="active"]) .ura-prune-label {
+  color: var(--ura-fg-muted);
+}
+/* A change on its way answers the press at once. */
+.ura-prune-item[data-working] > .ura-prune-line {
+  opacity: 0.6;
 }
 .ura-prune-item[data-state="active"] .ura-prune-label {
-  color: var(--ura-fg-muted);
   text-decoration: line-through;
 }
 .ura-prune-sub {
   display: flex;
-  grid-column: 2 / -1;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  padding-bottom: var(--ura-space-1);
+  gap: 2px var(--ura-space-2);
+  padding: 0 var(--ura-space-2) 6px 30px;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
 }
+/* A question stands on its own line, over its two answers. */
+.ura-prune-sub[data-asks] > span {
+  width: 100%;
+}
+.ura-prune-saves {
+  color: var(--ura-cmp-emerald);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+/* Always clear on a touch screen; quieter under a mouse until the row is pointed at. */
 @media (hover: hover) {
-  .ura-prune-control {
+  .ura-prune-control:not([data-shown]) {
     opacity: 0;
   }
-  .ura-prune-item:hover .ura-prune-control,
-  .ura-prune-item:focus-within .ura-prune-control {
+  .ura-prune-item:is(:hover, :focus-within, [data-open="true"]) .ura-prune-control {
     opacity: 1;
   }
 }
 .ura-prune-foot {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ura-space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
   padding: var(--ura-space-3);
   border-top: 1px solid var(--ura-border-subtle);
+}
+.ura-prune-foot .ura-prune-note {
+  color: var(--ura-fg-secondary);
 }

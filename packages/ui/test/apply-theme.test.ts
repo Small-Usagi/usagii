@@ -778,6 +778,12 @@ describe('live theme controller and root apply contract', () => {
     expect(root.style.getPropertyValue('--ura-editor-font-size')).toBe('14px');
     expect(root.style.getPropertyValue('--ura-chat-column-width')).toBe('960px');
     expect(root.style.getPropertyValue('--ura-label-weight')).toBe('600');
+    expect(root.style.getPropertyValue('--ura-text-weight')).toBe('');
+
+    // Light is the one weight that plain text and chat follow too.
+    controller.update(makeState({ interfaceFontWeight: 'light' }));
+    expect(root.style.getPropertyValue('--ura-label-weight')).toBe('300');
+    expect(root.style.getPropertyValue('--ura-text-weight')).toBe('300');
 
     controller.update(makeState());
     expect(root.getAttribute('data-font-weight')).toBe('regular');

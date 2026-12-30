@@ -76,8 +76,8 @@ export const alloStylisticSetSchema = z.enum(['ss01', 'ss02', 'ss03', 'ss05']);
 /** Code and terminal monospace font preset identifiers. */
 export const codeFontSchema = z.enum(['jetbrains-mono', 'cascadia-code', 'consolas']);
 
-/** Interface UI font weight preset identifiers. */
-export const interfaceFontWeightSchema = z.enum(['regular', 'balanced', 'strong']);
+/** Interface UI font weight preset identifiers. `light` thins plain text and chat as well as labels. */
+export const interfaceFontWeightSchema = z.enum(['light', 'regular', 'balanced', 'strong']);
 
 /** Supported UI locale codes persisted in appearance settings. */
 export const appearanceLocaleSchema = z.enum(['en', 'zh-Hans', 'zh-Hant', 'ja']);

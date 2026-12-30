@@ -170,7 +170,7 @@
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-chat-detail-size);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   line-height: normal;
   font-variant-numeric: tabular-nums;
 }
@@ -448,7 +448,7 @@
   gap: var(--ura-space-1);
   min-width: 0;
   color: var(--ura-chat-footer-fg);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
   white-space: nowrap;
   --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
 }

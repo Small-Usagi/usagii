@@ -240,6 +240,8 @@ export interface ChatSession extends ChatReadModel {
   readonly addPassageToNotes: (anchor: PassageAnchor) => void;
   readonly togglePassageThumbsUp: (messageId: string) => void;
   readonly jumpToNote: (note: SavedNote) => Promise<void>;
+  /** Scrolls the open chat to one of its messages. */
+  readonly jumpToTurn: (turnId: string) => void;
   /**
    * Lazily fetches the full output behind a tool step's `outputRef` (text blob). Resolves
    * `undefined` when the engine/IPC cannot serve it; callers keep showing `summary`.

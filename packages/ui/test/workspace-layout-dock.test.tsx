@@ -225,7 +225,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(view.getByRole('button', { name: /^Browser — / }));
     await expectVisibility(uncovered);
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+    expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
     expect(view.getByRole('separator', { name: 'Resize split pane' })).toBeTruthy();
     // Dragging the divider keeps the browser on screen: it follows the pane instead of hiding until release.
     const divider = view.getByRole('separator', { name: 'Resize split pane' });
@@ -253,7 +253,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     // Clicking Close Split Pane hides the browser pane cleanly without closing its tabs.
     fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await expectVisibility(hidden);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+    expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
     expect(closed).toEqual([]);
   } finally {
     resize(originalWidth);

@@ -31,6 +31,8 @@ export function createPassages(deps: {
   const { createAndOpenThread, refreshThreads } = deps.threads;
   const [notes, setNotes] = createSyncedSignal<readonly SavedNote[]>([]);
   const [highlightedAnchor, setHighlightedAnchor] = createSyncedSignal<PassageAnchor | null>(null);
+  /** The message the chat should scroll to; a new object for each jump. */
+  const [turnJump, setTurnJump] = createSyncedSignal<{ readonly turnId: string } | null>(null);
   const [thumbsUp, setThumbsUp] = createSyncedSignal<Readonly<Record<string, boolean>>>({});
   const [sideChat, setSideChat] = createSyncedSignal<SideChatState>({
     open: false,
@@ -61,6 +63,10 @@ export function createPassages(deps: {
 
   const jumpToNote = async (note: SavedNote): Promise<void> => {
     setHighlightedAnchor(note.anchor);
+  };
+
+  const jumpToTurn = (turnId: string): void => {
+    setTurnJump({ turnId });
   };
 
   const openSideChat = (anchor: PassageAnchor): void => {
@@ -135,12 +141,14 @@ export function createPassages(deps: {
   return {
     notes,
     highlightedAnchor,
+    turnJump,
     thumbsUp,
     sideChat,
     commentOnPassage,
     addPassageToNotes,
     togglePassageThumbsUp,
     jumpToNote,
+    jumpToTurn,
     openSideChat,
     hideSideChat,
     discardSideChat,

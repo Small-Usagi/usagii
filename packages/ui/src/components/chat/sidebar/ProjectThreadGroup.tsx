@@ -145,7 +145,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             aria-label={t('chat.threads.projectThreads', { project: props.projectName })}
             aria-expanded={props.open ? 'true' : 'false'}
             aria-controls={projectGroupId}
-            data-icon-size="14"
             onClick={() => props.onToggleOpen()}
             class="ura-sidebar-group-toggle ura-icon-pressable"
           >
@@ -194,7 +193,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 aria-label={t('chat.threads.projectMore', { project: props.projectName })}
                 aria-haspopup="menu"
                 aria-expanded={props.menuOpen ? 'true' : 'false'}
-                data-icon-size="14"
                 data-sb-nodrag
                 onClick={(ev) => {
                   ev.stopPropagation();
@@ -212,7 +210,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                   project: props.projectName,
                 })}
                 title={t('chat.threads.newWorktree')}
-                data-icon-size="14"
                 data-sb-nodrag
                 disabled={props.creatingProjectThread}
                 onClick={() => props.onCreateThread(true)}
@@ -224,7 +221,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 type="button"
                 aria-label={t('chat.threads.newInProject', { project: props.projectName })}
                 title={t('chat.threads.newInProject', { project: props.projectName })}
-                data-icon-size="14"
                 data-sb-nodrag
                 disabled={props.creatingProjectThread}
                 onClick={() => props.onCreateThread(false)}

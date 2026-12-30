@@ -318,7 +318,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
     },
   });
 
-  const turnNav = createTurnNavigation(virtualizer, () => scrollEl);
+  const turnNav = createTurnNavigation(virtualizer, () => scrollEl, props);
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'

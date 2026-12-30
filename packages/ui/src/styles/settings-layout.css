@@ -486,7 +486,7 @@
   padding: 0 6px 0 2px;
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-body);
-  font-weight: 400;
+  font-weight: var(--ura-text-weight);
 }
 
 .ura-index-crumb-current {

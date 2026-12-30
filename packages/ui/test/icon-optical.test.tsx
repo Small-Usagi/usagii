@@ -275,11 +275,8 @@ describe('Hugeicons 4-layer optical centering system', () => {
     // Persistent translate3d promotion is scoped strictly to interactive buttons, not bare .ura-icon-glyph
     expect(indexCss).toMatch(/\.ura-btn\s+\.ura-icon-glyph,\s*\.ura-icon-btn\s+\.ura-icon-glyph/);
     expect(indexCss).not.toMatch(/^\.ura-icon-glyph\s*\{[^}]*translate3d/m);
-    expect(indexCss).toContain('@media (hover: hover) and (pointer: fine)');
-    expect(indexCss).toMatch(
-      /\[data-press-mode="glyph"\]:not\(:disabled\):not\(\s*\[aria-disabled="true"\]\s*\):not\(\s*\[data-loading="true"\]\s*\):hover/,
-    );
-    expect(indexCss).toContain('--ura-glyph-hover-scale: 1.0556;');
+    // Icons keep their size on hover.
+    expect(indexCss).not.toMatch(/:hover[^{}]*\.ura-icon-glyph[^{}]*\{[^}]*scale\(/);
     // One press for labeled and icon-only buttons; no separate icon shrink.
     expect(indexCss).toMatch(
       /:is\(\[data-press-mode="surface"\], \[data-press-mode="glyph"\]\)[^{]*:active\s*> :is\(\.ura-btn-visual, \.ura-btn-content\) \{\s*transform: translate3d\(0, 0, 0\) scale\(0\.95\)/,

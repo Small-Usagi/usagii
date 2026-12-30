@@ -1,9 +1,13 @@
-import type { SolidVirtualizerOptions } from '../../primitives/virtual/createVirtualizer';
+import type { SolidVirtualizerOptions } from './createVirtualizer';
 
 /** Stands in for the viewport where nothing is laid out (the test DOM reports 0). */
 const FALLBACK = { width: 480, height: 720 };
 
-/** Viewport options shared by the pane's two virtual lists. */
+/**
+ * Viewport options for a virtual list that fills its pane.
+ *
+ * @consumers `HistoryView`, `BlameView`, `ContextItemList`
+ */
 export const listViewport = {
   initialRect: FALLBACK,
   observeElementRect: (instance, cb) => {

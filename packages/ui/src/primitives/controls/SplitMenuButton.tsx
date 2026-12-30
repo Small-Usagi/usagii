@@ -77,7 +77,6 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
         title={props.label}
         data-ripple={!props.disabled ? 'true' : undefined}
         data-press-mode={props.disabled ? 'none' : isLabeled() ? 'none' : 'glyph'}
-        data-icon-size={!isLabeled() ? '14' : undefined}
         disabled={props.disabled}
         aria-disabled={props.disabled ? 'true' : undefined}
         onClick={() => props.onClick()}
