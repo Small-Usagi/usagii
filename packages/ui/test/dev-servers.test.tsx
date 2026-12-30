@@ -15,6 +15,7 @@ import {
   useDevServerStore,
 } from '../src/features/devserver/useDevServerStore';
 import { createI18n } from '../src/i18n/catalog';
+import { createSyncedSignal } from '../src/lib/sync-signal';
 import { PrimitiveI18nProvider } from '../src/primitives';
 
 afterEach(cleanup);
@@ -36,7 +37,10 @@ const settle = async (): Promise<void> => {
 };
 
 /** An engine with one server per folder, and the shell around it. */
-function setup(folders: readonly string[] = ['/repo'], openThread: string | null = 'chat-1') {
+function setup(
+  folders: readonly string[] | undefined = ['/repo'],
+  openThread: string | null = 'chat-1',
+) {
   const calls: string[] = [];
   const opened: { url: string; options: OpenBrowserPreviewOptions }[] = [];
   const asked: string[] = [];
@@ -307,7 +311,7 @@ describe('drawer', () => {
   test('lists every project once, the running ones first', async () => {
     const { show, calls } = setup(['/repo', '/other']);
     const view = show(() => <DevServersDrawer />);
-    expect(view.getByText('No dev servers found')).toBeTruthy();
+    expect(view.queryByText('No dev servers found')).toBeNull();
     await settle();
     expect(names(view.container)).toEqual(['Ready to start', 'repo', 'other']);
 
@@ -321,6 +325,18 @@ describe('drawer', () => {
     fireEvent.click(view.getByLabelText('Stop dev server'));
     await settle();
     expect(names(view.container)).toEqual(['Ready to start', 'repo', 'other']);
+  });
+
+  test('says that there are none only once it has looked', async () => {
+    const { host, show } = setup();
+    const [folders, setFolders] = createSyncedSignal<readonly string[] | undefined>(undefined);
+    Object.assign(host, { folders });
+    const view = show(() => <DevServersDrawer />);
+    await settle();
+    expect(view.queryByText('No dev servers found')).toBeNull();
+    setFolders([]);
+    await settle();
+    expect(view.getByText('No dev servers found')).toBeTruthy();
   });
 
   test('a row opens onto its session and command; a crash opens it by itself', async () => {

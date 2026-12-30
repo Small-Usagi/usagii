@@ -6,7 +6,7 @@ import type { createTerminalSessions } from '../../features/terminal/terminalSes
 import type { createChatSession } from '../../lib/chat-session';
 import type { WorkspaceSessionIpc } from '../../lib/engine-ipc';
 import { createOrderedDraft, insertTextAt } from '../../lib/ordered-draft';
-import { withoutSyncFlush } from '../../lib/sync-signal';
+import { createSyncedSignal, withoutSyncFlush } from '../../lib/sync-signal';
 import type { createWorkspaceSession } from '../../lib/workspace-session';
 import { ComputerProgramming } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
@@ -20,6 +20,12 @@ const LazyDrawer = lazy(() => loadDrawer().then((m) => ({ default: m.DevServersD
 /** Servers left running from before a reload are looked for once the start is over. */
 const LOOK_AFTER_MS = 3_000;
 
+export interface ShellDevServerStore extends DevServerStore {
+  /** Call it once the list of projects was read. */
+  readonly projectsRead: () => void;
+  readonly projectsKnown: () => boolean;
+}
+
 /** The dev server store of the shell: the open checkout is read when it opens, other projects' soon after. */
 export function createShellDevServerStore(deps: {
   readonly ipc: WorkspaceSessionIpc;
@@ -29,8 +35,9 @@ export function createShellDevServerStore(deps: {
   readonly ready: () => boolean;
   readonly openPreview: (url: string, title: string) => void;
   readonly focusTerminal: (ptyId: string, label?: string) => void;
-}): DevServerStore {
+}): ShellDevServerStore {
   const { workspaceSession } = deps;
+  const [projectsKnown, setProjectsKnown] = createSyncedSignal(false);
   const activeProject = () =>
     workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId());
   const store = useDevServerStore({
@@ -79,7 +86,7 @@ export function createShellDevServerStore(deps: {
     }, LOOK_AFTER_MS);
     return () => clearTimeout(timer);
   });
-  return store;
+  return { ...store, projectsKnown, projectsRead: () => setProjectsKnown(true) };
 }
 
 const folderOf = (path: string): string => path.split(/[\\/]/).findLast(Boolean) ?? path;
@@ -144,7 +151,10 @@ export function registerShellDevServers(
       chatSession.threads().find((thread) => thread.threadId === threadId)?.title,
     openSession: shellLayout.openNotifiedChat,
     openDrawer: () => shellLayout.openDrawer('devservers'),
-    folders: () => workspaceSession.projects().map((project) => project.rootPath),
+    folders: () =>
+      store.projectsKnown()
+        ? workspaceSession.projects().map((project) => project.rootPath)
+        : undefined,
     askToFix: ({ target }) => {
       const text = i18n.t('devserver.fixPrompt', {
         command: target.command,

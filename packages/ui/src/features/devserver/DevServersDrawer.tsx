@@ -177,6 +177,7 @@ const keyOf = (item: Item): string =>
  *   then those ready to start. A server is never in it twice, so starting one moves its row up.
  * - A row is a name, a place and a state, with start (restart once it is up) and stop. A click opens its session,
  *   command, preview and terminal; one row is open at a time.
+ * - Says that there are no servers only after every project was looked at.
  * - A server that crashes opens its own row and says why.
  * @consumers `shellDevServers.tsx` (the `devservers` drawer)
  */
@@ -196,9 +197,17 @@ export function DevServersDrawer(): JSX.Element {
     return idle.length > 0 ? [...active, READY, ...idle] : active;
   });
 
+  const [looked, setLooked] = createSignal(false);
   createEffect(folders, (paths) => {
+    if (!paths) return undefined;
+    let current = true;
     // A project whose folder is gone simply has no servers.
-    for (const path of paths) void store.refresh(path).catch(() => undefined);
+    void Promise.allSettled(paths.map((path) => store.refresh(path))).then(() => {
+      if (current) setLooked(true);
+    });
+    return () => {
+      current = false;
+    };
   });
 
   let crashed: readonly string[] = [];
@@ -216,7 +225,7 @@ export function DevServersDrawer(): JSX.Element {
 
   return (
     <div class="ura-dev-drawer">
-      <Show when={items().length === 0}>
+      <Show when={looked() && items().length === 0}>
         <EmptyState
           compact
           icon={<ComputerProgramming class="stroke-icon w-5 h-5" aria-hidden="true" />}
