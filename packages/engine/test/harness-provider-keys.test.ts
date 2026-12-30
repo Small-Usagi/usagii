@@ -8,6 +8,7 @@ import {
   BUILTIN_PROVIDERS,
   endpointReach,
   HARNESS_ONLY_PROVIDER_IDS,
+  MAX_LIST_MODELS,
   type ProviderRecord,
   providerBindingsOf,
 } from '@usagii/shared';
@@ -264,6 +265,10 @@ test('each harness gets the provider the way it reads it', () => {
   expect(
     point('deepagents', custom('anthropic', 'https://x.example/v1')).env.ANTHROPIC_BASE_URL,
   ).toBe('https://x.example');
+  // So does Claude Code.
+  expect(point('claude-code', provider('minimax-cn')).env.ANTHROPIC_BASE_URL).toBe(
+    'https://api.minimax.cn/anthropic',
+  );
   // Aider reads the project's `.env` over its environment: our file and `--set-env` come after it.
   const aider = point('aider', custom('anthropic', 'https://x.example/v1'), 'claude-x');
   const [, file = ''] = aider.launch.args;
@@ -454,4 +459,29 @@ test('Blackbox takes its own key, at its own address and whatever provider was p
     selectedType: 'blackbox-api',
     selectedProvider: 'blackbox',
   });
+});
+
+test('OpenCode starts with the longest list there can be, and gets the picked model of it', () => {
+  const models = Array.from({ length: MAX_LIST_MODELS }, (_, at) => ({
+    modelId: `some-vendor/some-model-with-a-long-name-${at}`,
+  }));
+  const picked = models.at(-1)?.modelId ?? '';
+  const { env } = point(
+    'opencode',
+    { ...custom('openai', 'https://x.example/v1'), models },
+    picked,
+  );
+  const content = env.OPENCODE_CONFIG_CONTENT ?? '';
+  // What Windows takes in one variable.
+  expect(content.length).toBeLessThan(32_767);
+  const config = JSON.parse(content);
+  expect(config.model).toBe(`usagii-custom-acme/${picked}`);
+  const sent = Object.keys(config.providers['usagii-custom-acme'].models);
+  expect(sent[0]).toBe(picked);
+  expect(sent.length).toBeGreaterThan(200);
+});
+
+test('"default" is a model like any other at a custom endpoint', () => {
+  const at = (to: ProviderRecord) => point('kilo', to, 'default').launch.sessionConfig ?? [];
+  expect(JSON.stringify(at(custom('openai', 'https://x.example/v1')))).toContain('default');
 });

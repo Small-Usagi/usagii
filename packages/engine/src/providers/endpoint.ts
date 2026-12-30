@@ -126,6 +126,8 @@ type LaunchProvider = Pick<
   'providerId' | 'displayName' | 'baseUrl' | 'apiStyle' | 'apiFormat' | 'models'
 >;
 const OPENCODE_ENDPOINT_KEY = 'USAGII_ENDPOINT_API_KEY';
+/** One variable holds at most 32,767 characters on Windows and 128 KB on Linux; a longer one stops the start. */
+const MAX_OPENCODE_MODELS_LENGTH = 24_000;
 
 function buildOpenCodeLaunch(
   provider: LaunchProvider,
@@ -139,12 +141,24 @@ function buildOpenCodeLaunch(
   const baseURL = apiUrl(provider);
   const keyRef = `{env:${OPENCODE_ENDPOINT_KEY}}`;
   const models = new Map(provider.models.map((m) => [m.modelId, m.displayName ?? m.modelId]));
-  if (modelId && !models.has(modelId)) models.set(modelId, modelId);
   const openRouter = provider.providerId === OPENROUTER_PROVIDER_ID;
   // OpenCode 2.3.2's OpenAI-compatible runtime forwards this setting. The Anthropic-compatible
   // runtime did not forward it in a request-body probe; leave its reasoning at the provider default.
   const reasoningEffort = !anthropic && !openRouter ? compatibleReasoningEffort(effort) : undefined;
   const reasoning = !anthropic && openRouter ? openRouterReasoning(effort) : undefined;
+  // The picked model comes first, then as many of the others as fit.
+  const listed: [string, object][] = [];
+  let room = MAX_OPENCODE_MODELS_LENGTH;
+  for (const id of new Set([...(modelId ? [modelId] : []), ...models.keys()])) {
+    const entry = {
+      name: models.get(id) ?? id,
+      ...(id === modelId && reasoningEffort ? { settings: { reasoningEffort } } : {}),
+      ...(id === modelId && reasoning ? { body: { reasoning } } : {}),
+    };
+    room -= JSON.stringify([id, entry]).length;
+    if (room < 0) break;
+    listed.push([id, entry]);
+  }
   return {
     args: [],
     env: {
@@ -164,16 +178,7 @@ function buildOpenCodeLaunch(
             ...(anthropic && apiKey && openRouter
               ? { headers: { Authorization: `Bearer ${keyRef}` } }
               : {}),
-            models: Object.fromEntries(
-              Array.from(models, ([id, name]) => [
-                id,
-                {
-                  name,
-                  ...(id === modelId && reasoningEffort ? { settings: { reasoningEffort } } : {}),
-                  ...(id === modelId && reasoning ? { body: { reasoning } } : {}),
-                },
-              ]),
-            ),
+            models: Object.fromEntries(listed),
           },
         },
       }),
@@ -235,8 +240,9 @@ function buildRecipeLaunch(
       : {}),
     ...(file ? { file } : {}),
     ...(recipe.loginMethod ? { loginMethod: recipe.loginMethod } : {}),
-    // "default" is an entry of ours: the harness goes on with the model it would pick.
-    ...(recipe.modelOption && modelId !== 'default'
+    // "default" is an entry of ours: the harness goes on with the model it would pick. A custom endpoint may have a
+    // model of that name.
+    ...(recipe.modelOption && (modelId !== 'default' || provider.providerId.startsWith('custom:'))
       ? { modelOption: { ...recipe.modelOption, value: fill(recipe.modelOption.value) } }
       : {}),
   };
@@ -268,7 +274,11 @@ export function buildEndpointLaunch(
   if ('configContent' in mapping) return buildOpenCodeLaunch(provider, apiKey, modelId, effort);
   const env: Record<string, string> = {};
   for (const name of mapping.env.clear ?? []) env[name] = '';
-  if (mapping.env.baseUrl) env[mapping.env.baseUrl] = trimSlash(provider.baseUrl);
+  if (mapping.env.baseUrl) {
+    const base = trimSlash(provider.baseUrl);
+    // Anthropic's own client adds `/v1/messages` to it.
+    env[mapping.env.baseUrl] = provider.apiStyle === 'anthropic' ? base.replace(/\/v1$/, '') : base;
+  }
   if (apiKey) env[mapping.env.apiKey] = apiKey;
   if (mapping.env.model && modelId) env[mapping.env.model] = modelId;
   const args = (mapping.args?.baseUrl ?? []).map((arg) =>

@@ -1518,10 +1518,10 @@ export const JA_CATALOG = {
     'API キーは保存されましたが、エンジンで読み込めませんでした。もう一度お試しください。',
   'providers.endpoint.keyRemoveFailed': '保存済みの API キーを削除できませんでした。',
   'providers.endpoint.noList':
-    'このプロバイダーからモデルの一覧を取得できませんでした。IDでモデルを追加できます。後でもう一度取得します。',
+    'このプロバイダーからモデルの一覧を取得できませんでした。後でもう一度取得するか、IDでモデルを追加してください。',
   'providers.endpoint.failed': 'プロバイダーの操作に失敗しました。再試行してください。',
   'providers.endpoint.invalidName': '1～80 文字の名前を入力してください。',
-  'providers.endpoint.invalidModel': '有効なモデル ID を 1 件以上追加してください（最大 256 件）。',
+  'providers.endpoint.invalidModel': '有効なモデル ID を 1 件以上追加してください（最大 4,096 件）。',
   'providers.endpoint.invalidModelsPath':
     'スラッシュから始まるモデル一覧の相対パスを入力してください。',
   'chat.composer.missingKey': '{label} の API キーがありません',

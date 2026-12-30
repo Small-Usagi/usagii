@@ -27,13 +27,13 @@ export interface AgentModelsOptions {
  * @primitive AgentModels
  * @invariants The models of a key that only works in its vendor's own harness come from that harness: it is started
  * with the key for this one question, opens an empty session and is stopped. No prompt is sent. A harness that isn't
- * installed, doesn't answer or picks the model itself gives an empty list.
+ * installed or doesn't answer gives null, and one that picks the model itself an empty list.
  * @consumers `backupLists`
  */
 export class AgentModels {
   constructor(private readonly options: AgentModelsOptions) {}
 
-  async list(provider: ProviderRecord): Promise<readonly ListedModel[]> {
+  async list(provider: ProviderRecord): Promise<readonly ListedModel[] | null> {
     const { registry, getCredential, folder, cwd } = this.options;
     const harnessId = providerBindingsOf(provider)[0];
     const optionId = harnessId && registry.getManifest(harnessId)?.sessionConfig?.model;
@@ -51,7 +51,7 @@ export class AgentModels {
         null,
         folder,
       );
-      if (!pointed) return [];
+      if (!pointed) return null;
       mkdirSync(cwd, { recursive: true });
       option = await (this.options.ask ?? acpSessionOption)(
         {
@@ -65,7 +65,7 @@ export class AgentModels {
       );
     } catch {
       // Not installed, or too old.
-      return [];
+      return null;
     }
     return (option?.choices ?? []).flatMap(({ value, name }) =>
       value !== 'default' && modelRouteRecordSchema.shape.modelId.safeParse(value).success

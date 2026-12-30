@@ -23,5 +23,8 @@ export function listAddresses(provider: ProviderRecord): readonly [string, ...st
   const base = new URL(provider.baseUrl).pathname.replace(/\/+$/, '').replace(/\/models$/, '');
   const parent = base.replace(/\/v\d+[a-z]*$/, '');
   const paths = [`${base}/models`, `${base}/v1/models`, `${parent}/v1/models`, ...COMMON_PATHS];
-  return [own, ...new Set(paths.map(url).filter((address) => address !== own))];
+  const { origin } = new URL(provider.baseUrl);
+  // A doubled slash in the base address would make the next word a host of its own.
+  const usual = paths.map(url).filter((address) => new URL(address).origin === origin);
+  return [own, ...new Set(usual.filter((address) => address !== own))];
 }

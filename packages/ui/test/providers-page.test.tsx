@@ -51,7 +51,7 @@ function mount(
   plans: readonly unknown[] = [],
 ) {
   const [providers, setProviders] = createSignal<ProviderRecord[]>([...initial]);
-  const [lastDiff, setLastDiff] = createSignal<FetchModelsDiff | null>(null);
+  const [diffs, setDiffs] = createSignal<Readonly<Record<string, FetchModelsDiff>>>({});
   const calls: [string, ...unknown[]][] = [];
   const patch = (id: string, change: Partial<ProviderRecord>): ProviderRecord => {
     setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, ...change } : p)));
@@ -64,7 +64,7 @@ function mount(
     planAccess: () => plans,
     busy: () => false,
     errorCode: () => null,
-    lastDiff,
+    lastDiff: (id: string) => diffs()[id],
     testResults: () => ({}),
     testingProviderId: () => null,
     bindingTargets: () => [
@@ -119,7 +119,7 @@ function mount(
         retired: [],
         preservedWorkingList: true,
       };
-      setLastDiff(diff);
+      setDiffs((prev) => ({ ...prev, [providerId]: diff }));
       return diff;
     },
     startPlanSignIn: async () => undefined,

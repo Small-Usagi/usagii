@@ -13,6 +13,7 @@ import {
 import type { BackupLists } from './backup-lists';
 import { OPENROUTER_PROVIDER_ID } from './key-store';
 import { listAddresses } from './list-addresses';
+import { mergeModels, withFacts } from './merge-models';
 import type { ListedModel } from './model-facts';
 
 const MAX_PAGES = 10;
@@ -328,92 +329,6 @@ async function readListAt(
   return collected.size === 0 && provider.accessMode !== 'local' ? 'empty_list' : collected;
 }
 
-/** Fills in what the provider's own list leaves open. */
-function withFacts(entry: ListedModel, fact: ListedModel | undefined): ListedModel {
-  if (!fact) return entry;
-  const own = entry.capabilities;
-  const known = (key: 'images' | 'tools' | 'reasoningEffort') =>
-    own[key] === 'unknown' ? fact.capabilities[key] : own[key];
-  return {
-    ...entry,
-    displayName: entry.displayName === entry.modelId ? fact.displayName : entry.displayName,
-    contextWindow: entry.contextWindow ?? fact.contextWindow,
-    capabilities: {
-      ...fact.capabilities,
-      ...own,
-      images: known('images'),
-      tools: known('tools'),
-      reasoningEffort: known('reasoningEffort'),
-    },
-  };
-}
-
-/** The saved models with a new list worked in. A model the list leaves out is retired when `gone` says so. */
-function mergeModels(
-  provider: ProviderRecord,
-  prior: readonly ModelRouteRecord[],
-  list: ReadonlyMap<string, ListedModel>,
-  provenance: 'catalog' | 'discovered',
-  gone: (model: ModelRouteRecord) => boolean,
-): Pick<FetchModelsDiff, 'added' | 'changed' | 'retired'> & { models: ModelRouteRecord[] } {
-  const harnessId = provider.accessMode === 'local' ? 'local-api' : 'direct-api';
-  const existingById = new Map(prior.map((m) => [m.modelId, m]));
-  const added: string[] = [];
-  const changed: string[] = [];
-  const retired: string[] = [];
-  const models: ModelRouteRecord[] = [];
-
-  for (const [modelId, entry] of list) {
-    const saved = existingById.get(modelId);
-    if (!saved) {
-      added.push(modelId);
-      models.push({
-        ...entry,
-        routeId: makeModelRouteId(harnessId, provider.providerId, modelId),
-        harnessId,
-        providerId: provider.providerId,
-        hidden: false,
-        favorite: false,
-        lastUsedAt: null,
-        retired: false,
-        provenance,
-      });
-      continue;
-    }
-    const mine = saved.provenance === 'user_override';
-    const displayName = mine ? saved.displayName : entry.displayName;
-    const contextWindow = saved.contextWindow ?? entry.contextWindow;
-    const effort = entry.capabilities.reasoningEffort;
-    const reasoningEffort =
-      mine || effort === 'unknown' ? saved.capabilities.reasoningEffort : effort;
-    if (
-      saved.displayName !== displayName ||
-      saved.contextWindow !== contextWindow ||
-      saved.capabilities.reasoningEffort !== reasoningEffort ||
-      saved.retired
-    ) {
-      changed.push(modelId);
-    }
-    // Never restore hidden: true on re-discovery; preserve favorite, lastUsedAt, and overrides.
-    models.push({
-      ...saved,
-      displayName,
-      contextWindow,
-      capabilities: { ...entry.capabilities, ...saved.capabilities, reasoningEffort },
-      retired: false,
-      provenance: mine ? 'user_override' : provenance,
-    });
-  }
-
-  for (const saved of prior) {
-    if (list.has(saved.modelId)) continue;
-    const retire = saved.retired || gone(saved);
-    if (retire && !saved.retired) retired.push(saved.modelId);
-    models.push({ ...saved, retired: retire });
-  }
-  return { added, changed, retired, models };
-}
-
 const SHIPPED_MODELS: ReadonlySet<string> = new Set(
   BUILTIN_PROVIDER_MODELS.map((model) => `${model.providerId} ${model.modelId}`),
 );
@@ -482,7 +397,10 @@ export async function fetchProviderModels(
     );
     return outcome(true, null, merged, false);
   }
-  if (!useBackup || facts.size === 0) return outcome(unlisted, unlisted ? null : own);
+  if (!useBackup || facts.size === 0) {
+    const nothingToList = unlisted && !backup?.failed;
+    return outcome(nothingToList, nothingToList ? null : own);
+  }
   const merged = mergeModels(
     provider,
     prior,
@@ -493,5 +411,6 @@ export async function fetchProviderModels(
       model.modelId !== 'default' &&
       (backup?.complete === true || !SHIPPED_MODELS.has(`${model.providerId} ${model.modelId}`)),
   );
-  return outcome(true, null, merged);
+  // The code says that its own list is worth asking for again soon.
+  return outcome(true, own === 'no_list' ? null : own, merged);
 }

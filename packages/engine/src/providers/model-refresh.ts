@@ -25,11 +25,15 @@ export interface ModelListRefresherOptions {
  * @invariants
  * - Reads the models of every provider that is switched on and connected: once its key arrives after the start, and
  *   then every six hours. Never blocks the start. Until a provider is connected nothing is asked for, models.dev included.
- * - A failure only shows in Settings when the user asks for the list there; it is tried again, less often each time.
+ * - A failure only shows in Settings when the user asks for the list there; it is tried again, less often each time,
+ *   also while another list stands in for it.
+ * - A key that arrives while the list for the old one is on its way has the list read again.
  * @consumers `registerProvidersFeature`
  */
 export class ModelListRefresher {
   private readonly next = new Map<string, { readonly at: number; readonly failures: number }>();
+  /** Got a key since their list was last asked for. */
+  private readonly newKey = new Set<string>();
   private readonly now: () => number;
   private readonly timer: ReturnType<typeof setInterval>;
   private settle: ReturnType<typeof setTimeout> | undefined;
@@ -47,6 +51,7 @@ export class ModelListRefresher {
   /** A key arrived or changed. */
   keyArrived(providerId: string): void {
     this.next.delete(providerId);
+    this.newKey.add(providerId);
     this.soon();
   }
 
@@ -91,10 +96,13 @@ export class ModelListRefresher {
       for (let provider = due.shift(); provider && !this.disposed; provider = due.shift()) {
         const { providerId } = provider;
         const failures = this.next.get(providerId)?.failures ?? 0;
-        const result = await lists.fetch(providerId).catch(() => null);
-        if (result?.diff.ok) {
-          const { added, changed: other, retired } = result.diff;
-          changed ||= added.length + other.length + retired.length > 0;
+        this.newKey.delete(providerId);
+        const diff = (await lists.fetch(providerId).catch(() => null))?.diff;
+        if (diff?.ok) {
+          changed ||= diff.added.length + diff.changed.length + diff.retired.length > 0;
+        }
+        if (this.newKey.has(providerId)) continue;
+        if (diff?.ok && !diff.errorCode) {
           this.next.set(providerId, { at: this.now() + EVERY_MS, failures: 0 });
         } else {
           const wait = Math.min(RETRY_MS * 2 ** failures, EVERY_MS);

@@ -17,6 +17,7 @@ import {
   type ProviderRecord,
   providerRecordSchema,
 } from '@usagii/shared';
+import { LocalCache, type LocalCacheBackend } from '../src/cache/local-cache';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { createProviderStore } from '../src/db/provider-store';
@@ -81,7 +82,11 @@ const answer =
   });
 const backup =
   (complete: boolean, ...models: ListedModel[]) =>
-  async (): Promise<BackupList> => ({ models, complete });
+  async (): Promise<BackupList> => ({
+    models,
+    complete,
+    failed: models.length === 0,
+  });
 const read = (
   id: string,
   fetchFn: ReturnType<typeof answer>,
@@ -130,6 +135,8 @@ describe('the list of one provider', () => {
     ]) {
       const first = await read('groq', failed);
       expect(first.diff).toMatchObject({ ok: true, added: ['from-backup'] });
+      // Only an address without a list is left alone for the full six hours.
+      expect(first.diff.errorCode === null).toBe((await failed()).status === 404);
       const later = await read('groq', answer({ data: [{ id: 'real' }] }), first.models);
       expect(live(later.models)).toEqual(['real']);
       // The provider has answered before, so its list stays through a failure.
@@ -195,6 +202,9 @@ describe('the list of one provider', () => {
       expect(failed.diff).toMatchObject({ ok: false, errorCode });
       expect(failed.asked).toHaveLength(1);
     }
+    // A doubled slash would make "//other.example/models" of it, which is another host.
+    const doubled = await at(custom('https://ai.example.com//other.example', '/v1/models'), {});
+    expect(doubled.asked.length).toBeGreaterThan(1);
     // A provider with a documented address is asked there only.
     expect((await at({ ...provider('groq') }, {})).asked).toHaveLength(1);
   });
@@ -223,6 +233,31 @@ describe('the list of one provider', () => {
     const { models } = await read('groq', answer({ data: [{ id: 'a' }] }), [mine, hidden]);
     expect(live(models)).toEqual(['a', 'mine']);
     expect(models.find((model) => model.modelId === 'a')?.hidden).toBe(true);
+  });
+
+  test('what is known by now replaces what was unknown, and counts as a change', async () => {
+    const unknown = { ...listed('a').capabilities, images: 'unknown', tools: 'unknown' } as const;
+    const list = answer({ data: [{ id: 'a' }] });
+    const known = {
+      ...listed('a'),
+      capabilities: { ...listed('a').capabilities, maxOutputTokens: 9 },
+    };
+    const prior = saved('groq', 'a', { capabilities: unknown });
+    const first = await read('groq', list, [prior], backup(false, known));
+    expect(first.diff.changed).toEqual(['a']);
+    expect(first.models[0]?.capabilities).toEqual(known.capabilities);
+    const again = await read('groq', list, first.models, backup(false, known));
+    expect(again.diff.changed).toEqual([]);
+    const mine = saved('groq', 'a', { capabilities: unknown, provenance: 'user_override' });
+    const kept = await read('groq', list, [mine], backup(false, known));
+    expect(kept.models[0]?.capabilities).toMatchObject({ images: 'unknown', tools: 'unknown' });
+  });
+
+  test('a provider without a list says so when the place it comes from fails', async () => {
+    const at = (from: () => Promise<BackupList>) => read('factory', answer([]), [], from);
+    expect((await at(backup(true))).diff).toMatchObject({ ok: false, errorCode: 'no_list' });
+    const none = async (): Promise<BackupList> => ({ models: [], complete: true, failed: false });
+    expect((await at(none)).diff).toMatchObject({ ok: true, errorCode: null });
   });
 
   test('one odd entry does not spoil the rest', async () => {
@@ -317,10 +352,12 @@ describe('where the other lists come from', () => {
     expect(await from(async () => new Response(page))).toEqual({
       models: [listed('lab/one')],
       complete: true,
+      failed: false,
     });
     expect(await from(() => Promise.reject(new Error('offline')))).toEqual({
       models: [],
       complete: false,
+      failed: true,
     });
   });
 
@@ -366,7 +403,7 @@ describe('where the other lists come from', () => {
       expect(Object.values(asked.at(-1)?.[0].env ?? {}), id).toContain('the-key');
     }
     // This one picks its model itself.
-    expect((await from(provider('bob'))).models).toEqual([]);
+    expect(await from(provider('bob'))).toMatchObject({ models: [], failed: false });
   });
 });
 
@@ -452,23 +489,66 @@ test('a list as long as the one of OpenRouter gets through to the window, again 
   for (const saved of store.listProviders()) providerRecordSchema.parse(saved);
 });
 
+test('a list is remembered for the key it was read with only', async () => {
+  const rows = new Map<string, string>();
+  const localCache = new LocalCache({
+    backend: {
+      cacheGet: async ({ cacheKey }: { cacheKey: string }) => {
+        const valueJson = rows.get(cacheKey);
+        return valueJson === undefined ? null : { valueJson };
+      },
+      cacheSet: async (input: { cacheKey: string; valueJson: string }) => {
+        rows.set(input.cacheKey, input.valueJson);
+      },
+    } as unknown as LocalCacheBackend,
+  });
+  let key = 'first-key';
+  let asked = 0;
+  const lists = new ModelLists({
+    worker: {
+      providerOp: async (op: string, input: unknown) => (op === 'listModels' ? [] : input),
+    } as never,
+    providers: async () => [provider('groq')],
+    getCredential: () => key,
+    localCache,
+    fetchFn: async () => {
+      asked += 1;
+      return answer({ data: [{ id: key }] })();
+    },
+  });
+  expect((await lists.fetch('groq')).diff.added).toEqual(['first-key']);
+  await lists.fetch('groq');
+  expect(asked).toBe(1);
+  key = 'second-key';
+  expect((await lists.fetch('groq')).diff.added).toEqual(['second-key']);
+  expect(asked).toBe(2);
+  expect([...rows.keys()].join()).not.toContain('-key');
+});
+
 describe('the background refresh', () => {
   const HOUR = 60 * 60_000;
   const setup = (providers: ProviderRecord[], ok = true) => {
     const clock = { now: 1 };
-    const state = { ok, changed: 0, added: ['a'] };
+    const state = {
+      ok,
+      changed: 0,
+      added: ['a'],
+      errorCode: null as string | null,
+      onAsk: (): void => undefined,
+    };
     const asked: string[] = [];
     const refresher = new ModelListRefresher({
       lists: {
         providers: async () => providers,
         fetch: async (providerId) => {
           asked.push(providerId);
+          state.onAsk();
           return {
             diff: {
               providerId,
               fetchedAt: 1,
               ok: state.ok,
-              errorCode: state.ok ? null : 'timeout',
+              errorCode: state.ok ? state.errorCode : 'timeout',
               added: state.ok ? state.added : [],
               changed: [],
               retired: [],
@@ -521,6 +601,25 @@ describe('the background refresh', () => {
     }
   });
 
+  test('a new key counts, also while the list for the old one is on its way', async () => {
+    const { refresher, state, at } = setup([on('groq')]);
+    try {
+      for (const ok of [true, false]) {
+        state.ok = ok;
+        refresher.keyArrived('groq');
+        state.onAsk = () => {
+          state.onAsk = () => undefined;
+          refresher.keyArrived('groq');
+        };
+        expect(await at(1)).toEqual(['groq']);
+        expect(await at(1)).toEqual(['groq']);
+        expect(await at(1)).toEqual([]);
+      }
+    } finally {
+      refresher.dispose();
+    }
+  });
+
   test('downloads nothing until a provider is connected', async () => {
     let connected = false;
     let downloads = 0;
@@ -559,7 +658,12 @@ describe('the background refresh', () => {
       expect(await at(HOUR / 4)).toEqual(['groq']);
       expect(await at(HOUR / 2)).toEqual([]);
       state.ok = true;
+      // Another list stood in for it, and its models count.
+      state.errorCode = 'timeout';
       expect(await at((3 * HOUR) / 4)).toEqual(['groq']);
+      expect(state.changed).toBe(1);
+      state.errorCode = null;
+      expect(await at((7 * HOUR) / 4)).toEqual(['groq']);
       expect(await at(6 * HOUR)).toEqual([]);
     } finally {
       refresher.dispose();

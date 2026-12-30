@@ -1452,11 +1452,10 @@ export const ZH_HANT_CATALOG = {
   'providers.endpoint.keySaveFailed': '無法儲存 API 金鑰。',
   'providers.endpoint.keyInstallFailed': 'API 金鑰已儲存，但引擎無法載入。請重試。',
   'providers.endpoint.keyRemoveFailed': '無法移除已儲存的 API 金鑰。',
-  'providers.endpoint.noList':
-    '此提供者沒有傳回模型清單。你可以用 ID 新增模型，Usagii 稍後會再次取得。',
+  'providers.endpoint.noList': '此提供者沒有傳回模型清單。請稍後重新取得，或用 ID 新增模型。',
   'providers.endpoint.failed': '提供者操作失敗。請重試。',
   'providers.endpoint.invalidName': '請輸入 1 至 80 個字元的名稱。',
-  'providers.endpoint.invalidModel': '請至少新增一個有效的模型 ID（最多 256 個模型）。',
+  'providers.endpoint.invalidModel': '請至少新增一個有效的模型 ID（最多 4,096 個模型）。',
   'providers.endpoint.invalidModelsPath': '請輸入以斜線開頭的模型清單相對路徑。',
   'chat.composer.missingKey': '{label} 沒有 API 金鑰',
   'chat.composer.openProviders': '前往設定',

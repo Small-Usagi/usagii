@@ -1451,11 +1451,10 @@ export const ZH_HANS_CATALOG = {
   'providers.endpoint.keySaveFailed': '无法保存 API 密钥。',
   'providers.endpoint.keyInstallFailed': 'API 密钥已保存，但引擎无法加载。请重试。',
   'providers.endpoint.keyRemoveFailed': '无法移除已保存的 API 密钥。',
-  'providers.endpoint.noList':
-    '此提供方没有返回模型列表。你可以通过 ID 添加模型，Usagii 稍后会再次获取。',
+  'providers.endpoint.noList': '此提供方没有返回模型列表。请稍后重新获取，或通过 ID 添加模型。',
   'providers.endpoint.failed': '提供方操作失败。请重试。',
   'providers.endpoint.invalidName': '请输入 1 至 80 个字符的名称。',
-  'providers.endpoint.invalidModel': '请至少添加一个有效的模型 ID（最多 256 个模型）。',
+  'providers.endpoint.invalidModel': '请至少添加一个有效的模型 ID（最多 4,096 个模型）。',
   'providers.endpoint.invalidModelsPath': '请输入以斜杠开头的模型列表相对路径。',
   'chat.composer.missingKey': '{label} 没有 API 密钥',
   'chat.composer.openProviders': '前往设置',

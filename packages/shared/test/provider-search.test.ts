@@ -59,11 +59,14 @@ test('a search brings up that vendor and leaves the others out', () => {
     'kimi-code-plan-cn',
     'moonshotai-cn',
   ]);
-  expect(find('qwen 国内')).toEqual([
-    'alibaba-cn',
-    'alibaba-coding-plan-cn',
-    'alibaba-token-plan-cn',
-  ]);
+  for (const query of ['qwen 国内', 'qwen-国内', 'Qwen.国内']) {
+    expect(find(query), query).toEqual([
+      'alibaba-cn',
+      'alibaba-coding-plan-cn',
+      'alibaba-token-plan-cn',
+    ]);
+  }
+  expect(find('z.ai').length).toBeLessThan(10);
   expect(find('没有这个')).toEqual([]);
   expect(find('-')).toEqual([]);
   expect(find('  ')).toHaveLength(BUILTIN_PROVIDERS.length);

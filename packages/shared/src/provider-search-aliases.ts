@@ -290,12 +290,10 @@ const REGION_TERMS: readonly (readonly [name: RegExp, terms: readonly string[]])
   [/\(International\)|\(Global\)/, ['国际', '國際', '海外']],
 ];
 
+const SEPARATORS = /[\s._/·-]+/g;
 /** "Chat GPT", "chat-gpt" and "ＣｈａｔＧＰＴ" are all "chatgpt". */
 const plain = (text: string): string =>
-  text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s._/·-]+/g, '');
+  text.normalize('NFKC').toLowerCase().replace(SEPARATORS, '');
 
 const VENDOR_TERMS_BY_ID = new Map<string, string[]>();
 for (const [ids, terms] of VENDOR_TERMS) {
@@ -326,7 +324,13 @@ export function matchesProviderSearch(
   const found = (query: string): boolean => terms.some((term) => term.includes(query));
   const words = rawQuery.trim().split(/\s+/).map(plain).filter(Boolean);
   if (words.length === 0) return rawQuery.trim() === '';
-  return found(words.join('')) || words.every(found);
+  // "qwen-国内" is two words as well, but the "z" of "z.ai" alone would find nearly everything.
+  const parts = rawQuery.normalize('NFKC').split(SEPARATORS).filter(Boolean).map(plain);
+  return (
+    found(words.join('')) ||
+    words.every(found) ||
+    (parts.every((part) => part.length > 1) && parts.every(found))
+  );
 }
 
 /** Every id the terms above are for, so a test can tell when a provider is renamed. */

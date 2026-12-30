@@ -18,8 +18,8 @@ export function listError(
   session: Pick<ProviderSession, 'lastDiff'>,
   providerId: string,
 ): string | undefined {
-  const diff = session.lastDiff();
-  if (diff?.providerId !== providerId || diff.ok || !diff.errorCode) return undefined;
+  const diff = session.lastDiff(providerId);
+  if (!diff || diff.ok || !diff.errorCode) return undefined;
   const code = SAME_AS_TEST[diff.errorCode] ?? diff.errorCode;
   return HAS_TEXT.has(code) || code !== diff.errorCode
     ? endpointError(t, code)

@@ -11,6 +11,8 @@ export interface BackupList {
   readonly models: readonly ListedModel[];
   /** The list is everything the key can use, so the shipped models that aren't on it are gone. */
   readonly complete: boolean;
+  /** Asking failed, so an empty list doesn't mean that there are no models. */
+  readonly failed: boolean;
 }
 export type BackupLists = (provider: ProviderRecord) => Promise<BackupList>;
 
@@ -29,19 +31,22 @@ export function backupLists(sources: {
   return async (provider) => {
     const { providerId } = provider;
     if (HARNESS_ONLY_PROVIDER_IDS.has(providerId)) {
-      return { models: await agents.list(provider), complete: true };
+      const models = await agents.list(provider);
+      return { models: models ?? [], complete: true, failed: models === null };
     }
     if (providerId !== 'vercel-token-pass') {
-      return { models: await facts.list(providerId), complete: false };
+      const models = await facts.list(providerId);
+      return { models, complete: false, failed: models.length === 0 };
     }
     try {
       const page = await fetchFn(TOKEN_PASS_PAGE, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       const text = page.ok ? await page.text() : '';
       const inPass = new Set([...text.matchAll(TOKEN_PASS_ROW)].map((row) => row[1]));
       const models = (await facts.list('vercel')).filter((model) => inPass.has(model.modelId));
-      return { models, complete: models.length > 0 && models.length === inPass.size };
+      const complete = models.length > 0 && models.length === inPass.size;
+      return { models, complete, failed: models.length === 0 };
     } catch {
-      return { models: [], complete: false };
+      return { models: [], complete: false, failed: true };
     }
   };
 }
