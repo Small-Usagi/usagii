@@ -28,9 +28,9 @@ import {
   GitBranch,
   Globe,
   History,
+  Layers,
   ListCollapse,
   MessageSquare,
-  PanelRight,
   SquareTerminal,
 } from '../../primitives/icon';
 import { spawnToast } from '../../primitives/shared';
@@ -511,7 +511,7 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
     {
       kind: 'context-inspector',
       label: i18n.t('context.inspector.title'),
-      icon: () => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
       component: () => (
         <ContextInspectorPane

@@ -1,11 +1,12 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, flush, Show } from 'solid-js';
 import type { ChatProject } from '../../lib/chat-project';
 import type { ChatSession } from '../../lib/chat-session';
 import { focusField } from '../../lib/focus-field';
 import { reloadThreadDoneMap, threadDoneMap, toggleThreadDone } from '../../lib/thread-done';
 import { setThreadTitleOverride } from '../../lib/thread-titles';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { TitleInput } from '../../primitives/form';
 import {
   Archive,
   ArchiveRestore,
@@ -20,7 +21,7 @@ import {
   Trash2,
 } from '../../primitives/icon';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../primitives/overlay';
-import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
+import { usePrimitiveTranslate } from '../../primitives/shared';
 import { SessionBranchSwitcher } from './SessionBranchSwitcher';
 
 export interface SessionHeadingProps {
@@ -39,7 +40,8 @@ const STATUS_ICON = 'stroke-icon w-3.5 h-3.5 shrink-0';
 
 /**
  * Session heading for the main chat workspace:
- * - Row 1: optional archived / done status icons to the left of the session title, inline rename,
+ * - Row 1: optional archived / done status icons to the left of the session title, which is a
+ *   `TitleInput` that saves on Enter or when the caret leaves and goes back on Escape,
  *   and a `•••` context menu button right beside the title.
  * - Row 2 (below the title, when a project is active): `{project name} / {branch name}` with
  *   muted project + separator and a clickable UI-font branch switcher. The switcher shows only while
@@ -49,8 +51,11 @@ const STATUS_ICON = 'stroke-icon w-3.5 h-3.5 shrink-0';
 export function SessionHeading(props: SessionHeadingProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [menuOpen, setMenuOpen] = createSignal(false);
-  const [renaming, setRenaming] = createSignal(false);
-  const [renameDraft, setRenameDraft] = createSignal('');
+  /** What is being typed, for the session it was typed in: a switch must not rename the next one. */
+  const [draft, setDraft] = createSignal<{ readonly id: string; readonly text: string } | null>(
+    null,
+  );
+  let titleField: HTMLInputElement | undefined;
   let moreBtnEl: HTMLButtonElement | undefined;
 
   createEffect(
@@ -64,7 +69,7 @@ export function SessionHeading(props: SessionHeadingProps): JSX.Element {
     () => props.session.activeThreadId(),
     () => {
       setMenuOpen(false);
-      setRenaming(false);
+      setDraft(null);
     },
   );
 
@@ -126,22 +131,20 @@ export function SessionHeading(props: SessionHeadingProps): JSX.Element {
   };
 
   const startRename = (): void => {
-    if (!hasThread()) return;
     setMenuOpen(false);
-    setRenameDraft(displayTitle());
-    setRenaming(true);
+    if (titleField) focusField(titleField);
   };
 
-  const commitRename = (commit: boolean): void => {
-    if (!renaming()) return;
-    const id = activeThreadId();
-    const next = renameDraft().trim();
-    setRenaming(false);
-    if (!commit || !id || !next || next === displayTitle()) return;
+  const saveTitle = (): void => {
+    const typed = draft();
+    if (!typed) return;
+    setDraft(null);
+    const next = typed.text.trim();
+    if (!next || typed.id !== activeThreadId() || next === displayTitle()) return;
     if (props.session.renameThread) {
-      void props.session.renameThread(id, next);
+      void props.session.renameThread(typed.id, next);
     } else {
-      setThreadTitleOverride(id, next);
+      setThreadTitleOverride(typed.id, next);
     }
   };
 
@@ -177,39 +180,37 @@ export function SessionHeading(props: SessionHeadingProps): JSX.Element {
           </Show>
 
           <Show
-            when={!renaming()}
+            when={activeThreadId()}
             fallback={
-              <input
-                type="text"
-                ref={focusField}
-                data-session-rename-input="true"
-                aria-label={t('chat.threads.rename')}
-                value={renameDraft()}
-                onInput={(ev) => setRenameDraft(ev.currentTarget.value)}
-                onBlur={() => commitRename(true)}
-                onKeyDown={(ev) => {
-                  if (ev.isComposing) return;
-                  if (ev.key === 'Enter') {
-                    ev.preventDefault();
-                    commitRename(true);
-                  } else if (ev.key === 'Escape') {
-                    ev.preventDefault();
-                    commitRename(false);
-                  }
-                }}
-                class={`${UNIVERSAL_BARE_INPUT_CLASS} ura-session-heading-rename-input`}
-              />
+              <span class="text-body font-heading leading-snug text-fg-primary truncate">
+                {displayTitle()}
+              </span>
             }
           >
-            <span
-              data-session-heading-title="true"
-              class="text-body font-heading leading-snug text-fg-primary truncate"
-            >
-              {displayTitle()}
-            </span>
+            {(id) => (
+              <TitleInput
+                size="sm"
+                label={t('chat.threads.titleLabel')}
+                value={draft()?.text ?? displayTitle()}
+                fieldRef={(el) => {
+                  titleField = el;
+                }}
+                onInput={(text) => setDraft({ id: id(), text })}
+                onBlur={saveTitle}
+                onKeyDown={(ev) => {
+                  if (ev.isComposing || (ev.key !== 'Enter' && ev.key !== 'Escape')) return;
+                  ev.preventDefault();
+                  if (ev.key === 'Escape') {
+                    setDraft(null);
+                    flush();
+                  }
+                  titleField?.blur();
+                }}
+              />
+            )}
           </Show>
 
-          <Show when={hasThread() && !renaming()}>
+          <Show when={hasThread()}>
             <button
               ref={(el) => {
                 moreBtnEl = el;

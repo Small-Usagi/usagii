@@ -3,12 +3,11 @@ import { For, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
 import { PillButton, StackedProgressBar, type StackedProgressSegment } from '../../../primitives';
 import { IconButton } from '../../../primitives/controls/IconButton';
-import { Badge } from '../../../primitives/display/Badge';
 import {
   AiContentGenerator,
   ExpandParagraph,
+  Layers,
   ListCollapse,
-  PanelRight,
 } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
@@ -84,7 +83,7 @@ export function xrayPercent(tokens: number, contextWindow: number): number {
  * @feature ContextXRayPanel
  * @invariants Counts come from the engine's own token count while it builds the prompt, never from
  * the provider's single input total. The toggle flips the Summary / Full history replay setting and
- * changes no count. Built from `StackedProgressBar`, `ComposerContextRing`, `Badge` and `IconButton`.
+ * changes no count. Built from `StackedProgressBar`, `ComposerContextRing`, `PillButton` and `IconButton`.
  * @consumers `ContextXRayPopover`, the component kit
  */
 export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
@@ -109,8 +108,15 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
             {t('chat.composer.xray.ofLimit', { limit: formatXRayTokens(props.contextWindow) })}
           </span>
         </div>
-        <Show when={props.estimated}>
-          <Badge size="xs">{t('chat.composer.xray.estimated')}</Badge>
+        <Show when={props.onOpenInspector}>
+          <PillButton
+            size="xs"
+            class="shrink-0"
+            leadingIcon={<Layers class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+            onClick={() => props.onOpenInspector?.()}
+          >
+            {t('chat.composer.xray.items')}
+          </PillButton>
         </Show>
       </div>
       <StackedProgressBar
@@ -158,6 +164,9 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
             dashOffset={CONTEXT_RING_CIRCUMFERENCE * (1 - Math.min(100, usedPct()) / 100)}
           />
           <span>{t('chat.composer.xray.usedPct', { pct: usedPct() })}</span>
+          <Show when={props.estimated}>
+            <span class="ura-xray-estimated">{t('chat.composer.xray.estimated')}</span>
+          </Show>
         </div>
         <div class="ura-xray-actions">
           <Show when={props.onCompact}>
@@ -187,17 +196,6 @@ export function ContextXRayPanel(props: ContextXRayPanelProps): JSX.Element {
           />
         </div>
       </div>
-      <Show when={props.onOpenInspector}>
-        <PillButton
-          size="sm"
-          variant="ghost"
-          class="ura-xray-items"
-          leadingIcon={<PanelRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
-          onClick={() => props.onOpenInspector?.()}
-        >
-          {t('chat.composer.xray.items')}
-        </PillButton>
-      </Show>
     </div>
   );
 }

@@ -35,9 +35,27 @@
   display: flex;
   align-items: center;
   min-height: var(--ura-control-height);
-  padding: var(--ura-space-2) var(--ura-space-4);
+  padding: var(--ura-space-1) var(--ura-space-4);
   flex-shrink: 0;
   background-color: var(--ura-bg-canvas);
+}
+
+/* The chat fades out under its title bar once it is scrolled. */
+[data-no-floating-header="true"] .ura-scrollbar-frame:has(> .ura-chat-feed)::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--ura-space-6);
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--ura-bg-canvas), transparent);
+  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+[data-no-floating-header="true"]
+  .ura-scrollbar-frame[data-at-top="true"]:has(> .ura-chat-feed)::before {
+  opacity: 0;
 }
 
 .ura-session-heading {
@@ -52,7 +70,6 @@
 .ura-session-heading-main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   flex: 1 1 0%;
   min-width: 0;
 }
@@ -60,8 +77,17 @@
 .ura-session-heading-title-row {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
+  gap: 2px;
   min-width: 0;
+}
+
+/* The field's fill reaches past the text on its left, except beside a status icon. */
+.ura-session-heading .ura-title-input {
+  margin-inline-end: 0;
+}
+
+.ura-session-heading-status + .ura-title-input-wrap > .ura-title-input {
+  margin-inline-start: 0;
 }
 
 .ura-session-heading-status {
@@ -85,26 +111,12 @@
   color: var(--ura-status-success-fg);
 }
 
-.ura-session-heading-rename-input {
-  height: 24px;
-  min-width: 140px;
-  max-width: 320px;
-  padding-inline: var(--ura-space-2);
-  border-radius: var(--ura-radius-row);
-  border: var(--ura-hairline) solid var(--ura-accent-solid);
-  background-color: var(--ura-bg-elevated);
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-type-body);
-  font-weight: var(--ura-label-weight);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ura-safety-focus-ring) 22%, transparent);
-}
-
 .ura-session-heading-more-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   flex-shrink: 0;
   border: 0;
@@ -167,7 +179,7 @@
   gap: var(--ura-space-1);
   max-width: 100%;
   min-width: 0;
-  height: 20px;
+  height: 18px;
   padding: 0 var(--ura-space-1_5);
   border: 0;
   border-radius: var(--ura-radius-pill);

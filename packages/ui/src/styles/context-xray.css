@@ -120,6 +120,15 @@
   font-weight: 500;
 }
 
+.ura-xray-estimated {
+  color: var(--ura-fg-muted);
+}
+
+.ura-xray-estimated::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-1_5);
+}
+
 .ura-xray-actions {
   display: flex;
   align-items: center;
@@ -273,8 +282,4 @@
   gap: var(--ura-space-2);
   padding: var(--ura-space-3);
   border-top: 1px solid var(--ura-border-subtle);
-}
-
-.ura-xray-items {
-  align-self: flex-start;
 }

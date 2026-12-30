@@ -132,7 +132,7 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The side pane behind See Every Item in the context card. It lists what the agent is sent, message by message, with the tokens of each item, and takes single items out with [×]. Undo brings one back. Block Lookup keeps the agent from searching the chat for a pruned item. The chat itself doesn't change.",
+      "The side pane behind View Items in the context card. It lists what the agent is sent, message by message, with the tokens of each item, and takes single items out with [×]. Undo brings one back. Block Lookup keeps the agent from searching the chat for a pruned item. The chat itself doesn't change.",
     guidelines: {
       doUse: [
         'Show the state the engine reports: pruned, staged for a cold start, or still remembered by a running agent.',
