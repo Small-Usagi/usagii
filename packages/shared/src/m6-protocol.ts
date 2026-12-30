@@ -3,8 +3,7 @@ import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { GATEWAY_MODELS } from './gateway-models';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { modelModalitySchema } from './model-controls';
-import { CATALOG_PROVIDERS } from './provider-catalog';
-import { PROVIDER_SEARCH_ALIASES } from './provider-search-aliases';
+import { CATALOG_PROVIDERS, MAX_LIST_MODELS, MAX_MODEL_ROUTES } from './provider-catalog';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -186,9 +185,9 @@ export const fetchModelsDiffSchema = z.strictObject({
   fetchedAt: z.int().nonnegative(),
   ok: z.boolean(),
   errorCode: safeStr(64).nullable(),
-  added: z.array(safeStr(128)).max(512),
-  changed: z.array(safeStr(128)).max(512),
-  retired: z.array(safeStr(128)).max(512),
+  added: z.array(safeStr(128)).max(MAX_LIST_MODELS),
+  changed: z.array(safeStr(128)).max(MAX_LIST_MODELS),
+  retired: z.array(safeStr(128)).max(MAX_LIST_MODELS),
   preservedWorkingList: z.boolean(),
 });
 export type FetchModelsDiff = z.infer<typeof fetchModelsDiffSchema>;
@@ -343,8 +342,6 @@ export function makeModelRouteId(harnessId: string, providerId: string, modelId:
  */
 export const DUAL_AUTH_PROVIDER_IDS: ReadonlySet<string> = new Set(['opencode-go']);
 
-export { PROVIDERS_WITHOUT_KEY_CHECK, PROVIDERS_WITHOUT_MODEL_LIST } from './provider-catalog';
-
 /** Returns true when a provider supports both OAuth CLI auth and direct API key auth. */
 export function isDualAuthProvider(providerId: string): boolean {
   return DUAL_AUTH_PROVIDER_IDS.has(providerId);
@@ -377,10 +374,8 @@ export function unifiedApiPeerId(oauthProviderId: string): string | null {
 }
 
 /**
- * @primitive POPULAR_PROVIDER_IDS & matchesProviderSearch
- * @invariants
- * - Ordered list of the 7 popular provider presets displayed first in the Add Provider catalog.
- * - Hidden search aliases improve discoverability without rendering extra text in the UI.
+ * @primitive POPULAR_PROVIDER_IDS
+ * @invariants Ordered list of the 7 popular provider presets displayed first in the Add Provider catalog.
  * @consumers ProvidersPanel
  */
 export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
@@ -392,25 +387,6 @@ export const POPULAR_PROVIDER_IDS: readonly string[] = Object.freeze([
   'opencode-go',
   'openrouter',
 ]);
-
-export { PROVIDER_SEARCH_ALIASES };
-
-/** Matches a provider against a user search query using displayName, providerId, and hidden aliases. */
-export function matchesProviderSearch(
-  provider: Pick<ProviderRecord, 'providerId' | 'displayName'>,
-  rawQuery: string,
-): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (q.length === 0) return true;
-  if (
-    provider.displayName.toLowerCase().includes(q) ||
-    provider.providerId.toLowerCase().includes(q)
-  ) {
-    return true;
-  }
-  const aliases = PROVIDER_SEARCH_ALIASES[provider.providerId];
-  return aliases ? aliases.some((alias) => alias.includes(q)) : false;
-}
 
 const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
   providerRecordSchema.parse({
@@ -971,8 +947,8 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope(
     'provider.roster',
     z.strictObject({
-      providers: z.array(providerRecordSchema).max(256),
-      models: z.array(modelRouteRecordSchema).max(2048),
+      providers: z.array(providerRecordSchema).max(1024),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
       harnesses: z.array(harnessRosterEntrySchema).max(64),
     }),
   ),
@@ -1005,7 +981,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.models.fetch.result',
     z.strictObject({
       diff: fetchModelsDiffSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope('provider.models.probe', providerModelsProbeSchema),
@@ -1015,7 +991,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.model.add.result',
     z.strictObject({
       provider: providerRecordSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope('provider.model.remove', providerModelRemoveSchema),
@@ -1023,7 +999,7 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
     'provider.model.remove.result',
     z.strictObject({
       provider: providerRecordSchema,
-      models: z.array(modelRouteRecordSchema).max(2048),
+      models: z.array(modelRouteRecordSchema).max(MAX_MODEL_ROUTES),
     }),
   ),
   envelope(

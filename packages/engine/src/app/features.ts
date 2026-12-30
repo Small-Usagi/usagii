@@ -10,6 +10,7 @@ import type { ProcessRunner } from '../process/process-runner';
 import type { ProfileCatalog } from '../profiles/profile-catalog';
 import type { SharedSettings } from '../profiles/shared-settings';
 import type { ProviderKeyStore } from '../providers/key-store';
+import type { ModelFacts } from '../providers/model-facts';
 import type { ProviderRegistryService } from '../providers/service';
 import type { DurableChatService } from '../turns/durable-chat';
 import type { WorkspaceService } from '../workspace/service';
@@ -64,6 +65,7 @@ export interface AppFeatureContext {
   readonly registry: HarnessRegistry;
   readonly harnessInstaller: HarnessInstaller;
   readonly harnessModels: HarnessModels;
+  readonly modelFacts: ModelFacts;
   readonly keyStore: ProviderKeyStore;
   readonly processRunner: ProcessRunner;
   readonly browserAgent: BrowserAgentService;

@@ -40,6 +40,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Keys from the makers of coding agents.** Add a key for ClinePass, Command Code, OpenCode Zen, Xiaomi MiMo or Nous
   Portal and use it in other agents too. WorkBuddy keys work in CodeBuddy, and Factory, Amp, Qoder and Junie keys in
   their own agent.
+- **242 more providers.** Add a key for Together AI, Cerebras, SambaNova, Cohere, Venice, Nebius, Scaleway and many others
+  that models.dev lists. Usagii hasn't tried them, so check who runs a service before you give it a key.
+- **Model lists that stay up to date.** Usagii reads the models of every connected provider when it starts and every six
+  hours. If a provider sends no list, it uses the public one of models.dev.
+- **Find a provider by any name.** Search for Claude, ChatGPT, 通义千问, 豆包 or 月之暗面, and the right provider comes up.
 - **Kiro, Devin, Augment Code and Perch AI.** They are in the provider list too, with a Sign in button that opens their own
   sign-in.
 - **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
@@ -89,6 +94,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   agent's own sign-in.
 - **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
   one with "(API)".
+- **Big model lists load.** Providers with more than 512 models, such as OpenRouter, NanoGPT and Vercel AI Gateway, could
+  end up without any. When a list can't be read, the provider's page now says so.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 - **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
   Harness and Step Code ignored the key you picked for a chat.

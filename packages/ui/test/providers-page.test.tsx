@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { CustomProviderUpsert, EndpointModel, ProviderRecord } from '@usagii/shared';
+import type {
+  CustomProviderUpsert,
+  EndpointModel,
+  FetchModelsDiff,
+  ProviderRecord,
+} from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { createI18n } from '../src/i18n/catalog';
 import type { ProviderSession } from '../src/lib/provider-session';
@@ -46,6 +51,7 @@ function mount(
   plans: readonly unknown[] = [],
 ) {
   const [providers, setProviders] = createSignal<ProviderRecord[]>([...initial]);
+  const [lastDiff, setLastDiff] = createSignal<FetchModelsDiff | null>(null);
   const calls: [string, ...unknown[]][] = [];
   const patch = (id: string, change: Partial<ProviderRecord>): ProviderRecord => {
     setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, ...change } : p)));
@@ -58,6 +64,7 @@ function mount(
     planAccess: () => plans,
     busy: () => false,
     errorCode: () => null,
+    lastDiff,
     testResults: () => ({}),
     testingProviderId: () => null,
     bindingTargets: () => [
@@ -101,7 +108,20 @@ function mount(
       const old = providers().find((p) => p.providerId === id)?.models ?? [];
       return patch(id, { models: old.filter((m) => m.modelId !== modelId) });
     },
-    fetchModels: async () => null,
+    fetchModels: async (providerId: string) => {
+      const diff = {
+        providerId,
+        fetchedAt: 1,
+        ok: false,
+        errorCode: 'empty_list',
+        added: [],
+        changed: [],
+        retired: [],
+        preservedWorkingList: true,
+      };
+      setLastDiff(diff);
+      return diff;
+    },
     startPlanSignIn: async () => undefined,
     probeHarnesses: async () => undefined,
     refreshPlanAccess: async () => undefined,
@@ -295,6 +315,26 @@ describe('ProvidersPage', () => {
       expect(page.text().includes('Claude Opus')).toBe(listed);
       expect(page.text().includes('Connect first to see its models.')).toBe(!listed);
       page.view.unmount();
+    }
+  });
+
+  test('a list of models that fails says so', async () => {
+    const page = mount([RECORD]);
+    await settle();
+    await page.click('button', /^OpenRouter/);
+    expect(page.text()).not.toContain("didn't send a list of its models");
+    await page.click('button', 'Find models');
+    expect(page.text()).toContain("didn't send a list of its models");
+  });
+
+  test('a provider to add comes up under its other names', async () => {
+    const page = mount([OPENAI, record({ providerId: 'groq', displayName: 'Groq' })]);
+    await settle();
+    await page.click('button', 'Add provider');
+    for (const name of ['Chat GPT', '챗GPT']) {
+      await page.type('Search providers', name);
+      expect(page.view.getByRole('button', { name: /^OpenAI/ })).toBeTruthy();
+      expect(page.view.queryByRole('button', { name: /^Groq/ })).toBeNull();
     }
   });
 

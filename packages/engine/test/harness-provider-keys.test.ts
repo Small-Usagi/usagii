@@ -63,7 +63,15 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('bob')).toEqual(['bob']);
   expect(usable('autohand')).toEqual(['autohand']);
   expect(usable('stakpak')).toEqual(['anthropic', 'openai', 'stakpak']);
-  expect(usable('deepagents')).toEqual(['anthropic', 'openai']);
+  expect(usable('deepagents')).toEqual([
+    'anthropic',
+    'openai',
+    'freemodel',
+    'minimax-cn',
+    'rayline',
+    'subconscious',
+    'thinkingmachines',
+  ]);
   expect(usable('opencode')).toContain('zai');
   expect(usable('poolside')).toContain('poolside');
   expect(usable('vtcode')).not.toContain('xai');

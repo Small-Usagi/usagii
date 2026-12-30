@@ -788,12 +788,12 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       }
     },
   );
-  // The engine asks each harness for its models in the background.
-  const stopModelEvents = appRpc.on('harnesses.modelsChanged', () => {
-    void providerSession.load();
-    void chatSession.refreshHarnesses();
-  });
-  onCleanup(stopModelEvents);
+  // The engine asks each harness and provider for its models in the background.
+  const readModels = () => {
+    void Promise.all([providerSession.load(), chatSession.refreshHarnesses()]);
+  };
+  onCleanup(appRpc.on('harnesses.modelsChanged', readModels));
+  onCleanup(appRpc.on('providers.modelsChanged', readModels));
   onCleanup(
     appRpc.on('harnesses.wslChanged', () => {
       void chatSession.refreshHarnesses();

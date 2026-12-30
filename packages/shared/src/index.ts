@@ -437,7 +437,6 @@ export {
   type ModelRouteRecord,
   m6MessageSchema,
   makeModelRouteId,
-  matchesProviderSearch,
   modelCapabilitiesSchema,
   modelCapabilityStateSchema,
   modelProvenanceSchema,
@@ -447,10 +446,7 @@ export {
   OPENROUTER_MODELS_ENDPOINT,
   openRouterBaseUrl,
   POPULAR_PROVIDER_IDS,
-  PROVIDER_SEARCH_ALIASES,
   PROVIDER_USE_WITH_DIRECT,
-  PROVIDERS_WITHOUT_KEY_CHECK,
-  PROVIDERS_WITHOUT_MODEL_LIST,
   type ProviderAccessMode,
   type ProviderBindingsSet,
   type ProviderCompatibility,
@@ -551,6 +547,7 @@ export {
   m10MessageSchema,
 } from './m10-protocol';
 export * from './model-controls';
+export * from './models-dev-providers';
 export {
   AUTO_VERIFY_DEFAULT_MAX_RETRIES,
   AUTO_VERIFY_DEFAULT_TIMEOUT_MS,
@@ -629,6 +626,8 @@ export {
 } from './preview-protocol';
 export * from './preview-tabs';
 export * from './profiles';
+export * from './provider-catalog';
+export * from './provider-search-aliases';
 export {
   AGENT_EVENT_VERSION,
   type AgentEvent,

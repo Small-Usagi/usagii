@@ -1,0 +1,424 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  BUILTIN_HARNESS_MANIFESTS,
+  BUILTIN_PROVIDER_MODELS,
+  BUILTIN_PROVIDERS,
+  type FetchModelsDiff,
+  type ModelRouteRecord,
+  makeModelRouteId,
+  type ProviderRecord,
+  PROVIDERS_WITHOUT_MODEL_LIST,
+} from '@usagii/shared';
+import { runMigrations } from '../src/db/migrations';
+import { MIGRATIONS } from '../src/db/migrations/index';
+import { createProviderStore } from '../src/db/provider-store';
+import { AgentModels, type AgentModelsOptions } from '../src/providers/agent-models';
+import { type BackupList, backupLists } from '../src/providers/backup-lists';
+import { fetchProviderModels } from '../src/providers/discovery';
+import { type ListedModel, ModelFacts } from '../src/providers/model-facts';
+import { ModelListRefresher } from '../src/providers/model-refresh';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+const newRoot = (): string => {
+  const root = mkdtempSync(join(tmpdir(), 'usagii-lists-'));
+  roots.push(root);
+  return root;
+};
+const provider = (id: string): ProviderRecord => {
+  const found = BUILTIN_PROVIDERS.find((entry) => entry.providerId === id);
+  if (!found) throw new Error(id);
+  return found;
+};
+const shipped = (id: string): ModelRouteRecord[] =>
+  BUILTIN_PROVIDER_MODELS.filter((model) => model.providerId === id);
+const listed = (modelId: string, contextWindow: number | null = 8_000): ListedModel => ({
+  modelId,
+  displayName: modelId.toUpperCase(),
+  contextWindow,
+  capabilities: {
+    images: 'supported',
+    tools: 'supported',
+    reasoningEffort: 'unknown',
+    cacheControl: 'unknown',
+  },
+});
+const saved = (
+  providerId: string,
+  modelId: string,
+  over: Partial<ModelRouteRecord> = {},
+): ModelRouteRecord => ({
+  ...listed(modelId),
+  routeId: makeModelRouteId('direct-api', providerId, modelId),
+  harnessId: 'direct-api',
+  providerId,
+  hidden: false,
+  favorite: false,
+  lastUsedAt: null,
+  retired: false,
+  provenance: 'discovered',
+  ...over,
+});
+const live = (models: readonly ModelRouteRecord[]) =>
+  models.filter((model) => !model.retired).map((model) => model.modelId);
+const answer =
+  (body: unknown, status = 200) =>
+  async () => ({
+    ok: status < 400,
+    status,
+    bodyText: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+  });
+const backup =
+  (complete: boolean, ...models: ListedModel[]) =>
+  async (): Promise<BackupList> => ({ models, complete });
+const read = (
+  id: string,
+  fetchFn: ReturnType<typeof answer>,
+  existingModels: readonly ModelRouteRecord[] = [],
+  from = backup(false, listed('from-backup')),
+) =>
+  fetchProviderModels(provider(id), {
+    fetchFn,
+    existingModels,
+    backup: from,
+    getCredential: () => 'key',
+  });
+
+describe('the list of one provider', () => {
+  test('every shape a provider answers in is read', async () => {
+    const entries = [{ id: 'a' }, { id: 'b' }];
+    for (const body of [entries, { data: entries }, { models: entries }]) {
+      const { diff, models } = await read('groq', answer(body));
+      expect(diff).toMatchObject({ ok: true, added: ['a', 'b'] });
+      expect(live(models)).toEqual(['a', 'b']);
+    }
+  });
+
+  test('its own list wins, and models.dev only fills in what it leaves open', async () => {
+    const { models } = await read(
+      'groq',
+      answer({ data: [{ id: 'a' }] }),
+      [],
+      backup(false, listed('a', 131_072), listed('not-for-this-key')),
+    );
+    expect(live(models)).toEqual(['a']);
+    expect(models[0]).toMatchObject({
+      displayName: 'A',
+      contextWindow: 131_072,
+      provenance: 'discovered',
+      capabilities: { tools: 'supported' },
+    });
+  });
+
+  test('a list that fails is made up for once, and replaced by the real one later', async () => {
+    for (const failed of [
+      answer('', 404),
+      answer('', 500),
+      answer('<html>'),
+      answer({ data: [] }),
+    ]) {
+      const first = await read('groq', failed);
+      expect(first.diff).toMatchObject({ ok: true, added: ['from-backup'] });
+      const later = await read('groq', answer({ data: [{ id: 'real' }] }), first.models);
+      expect(live(later.models)).toEqual(['real']);
+      // The provider has answered before, so its list stays through a failure.
+      const down = await read('groq', failed, later.models);
+      expect(down.diff.ok).toBe(false);
+      expect(live(down.models)).toEqual(['real']);
+    }
+  });
+
+  test('a refused key says so and shows no models it could not use', async () => {
+    const { diff, models } = await read('groq', answer('', 401));
+    expect(diff).toMatchObject({ ok: false, errorCode: 'auth_failed' });
+    expect(models).toEqual([]);
+  });
+
+  test('without any list the reason comes back', async () => {
+    const { diff } = await read('groq', answer({ data: [] }), [], backup(false));
+    expect(diff).toMatchObject({ ok: false, errorCode: 'empty_list' });
+  });
+
+  test('a model the user added or hid stays as it is', async () => {
+    const mine = saved('groq', 'mine', { provenance: 'user_override' });
+    const hidden = saved('groq', 'a', { hidden: true });
+    const { models } = await read('groq', answer({ data: [{ id: 'a' }] }), [mine, hidden]);
+    expect(live(models)).toEqual(['a', 'mine']);
+    expect(models.find((model) => model.modelId === 'a')?.hidden).toBe(true);
+  });
+
+  test('one odd entry does not spoil the rest', async () => {
+    const { models } = await read(
+      'groq',
+      answer({ data: [{ id: 'x'.repeat(5_000) }, null, { id: 'a', name: 'n'.repeat(500) }] }),
+    );
+    expect(live(models)).toEqual(['a']);
+    expect(models[0]?.displayName).toHaveLength(128);
+  });
+
+  test('a provider without a list of its own is never asked and gets the newer models', async () => {
+    const id = 'alibaba-coding-plan';
+    expect(PROVIDERS_WITHOUT_MODEL_LIST.has(id)).toBe(true);
+    const asked = () => Promise.reject(new Error('asked'));
+    const { diff, models } = await read(id, asked, shipped(id));
+    expect(diff).toMatchObject({ ok: true, errorCode: null, added: ['from-backup'], retired: [] });
+    expect(live(models)).toEqual(expect.arrayContaining(shipped(id).map((m) => m.modelId)));
+    // models.dev dropped it again.
+    const next = await read(id, asked, models, backup(false, listed('newer')));
+    expect(next.diff).toMatchObject({ added: ['newer'], retired: ['from-backup'] });
+  });
+
+  test('a complete list retires the shipped models that are not on it', async () => {
+    const old = shipped('vercel-token-pass');
+    const { diff } = await read(
+      'vercel-token-pass',
+      () => Promise.reject(new Error('asked')),
+      old,
+      backup(true, listed('new/model')),
+    );
+    expect(diff.added).toEqual(['new/model']);
+    expect(diff.retired).toEqual(old.map((model) => model.modelId));
+  });
+});
+
+describe('where the other lists come from', () => {
+  const nobody = { list: async () => [] };
+
+  test('models.dev is downloaded once and says which chat models a provider offers', async () => {
+    const clock = { now: 1 };
+    const requests: Record<string, string>[] = [];
+    const model = (id: string, over: object = {}) => ({
+      id,
+      name: id,
+      limit: { context: 1_000, output: 100 },
+      modalities: { input: ['text'], output: ['text'] },
+      ...over,
+    });
+    const facts = new ModelFacts({
+      file: join(newRoot(), 'facts.json'),
+      now: () => clock.now,
+      fetchFn: async (_url, init) => {
+        requests.push(init.headers);
+        if (init.headers['If-None-Match']) return new Response(null, { status: 304 });
+        return Response.json(
+          {
+            moonshotai: {
+              models: {
+                a: model('kimi'),
+                b: model('old', { status: 'deprecated' }),
+                c: model('picture', { modalities: { input: ['text'], output: ['image'] } }),
+                d: model('vectors', { type: 'embedding' }),
+              },
+            },
+            'someone-else': { models: { a: model('x') } },
+          },
+          { headers: { etag: '"1"' } },
+        );
+      },
+    });
+    const ids = async (id: string) => (await facts.list(id)).map((entry) => entry.modelId);
+    expect(await ids('moonshot')).toEqual(['kimi']);
+    expect(await ids('someone-else')).toEqual([]);
+    expect(requests).toHaveLength(1);
+    clock.now += 6 * 60 * 60_000;
+    await facts.refresh();
+    expect(requests).toEqual([{}, { 'If-None-Match': '"1"' }]);
+    expect(await ids('moonshot')).toEqual(['kimi']);
+  });
+
+  test("Vercel's page says which gateway models a Token Pass covers", async () => {
+    const page = [
+      '| Model | ID | Billing |',
+      '| --- | --- | --- |',
+      '| One | `lab/one` | `token-pass` |',
+      '| Two | `lab/two` | `credits` |',
+    ].join('\n');
+    const facts = { list: async () => [listed('lab/one'), listed('lab/two')] };
+    const from = (reply: () => Promise<Response>) =>
+      backupLists({ facts, agents: nobody, fetchFn: reply })(provider('vercel-token-pass'));
+    expect(await from(async () => new Response(page))).toEqual({
+      models: [listed('lab/one')],
+      complete: true,
+    });
+    expect(await from(() => Promise.reject(new Error('offline')))).toEqual({
+      models: [],
+      complete: false,
+    });
+  });
+
+  test('a key that only works in its own harness gets the models that harness names', async () => {
+    const asked: Parameters<NonNullable<AgentModelsOptions['ask']>>[] = [];
+    const root = newRoot();
+    const manifest = (id: string) =>
+      BUILTIN_HARNESS_MANIFESTS.find((entry) => entry.harnessId === id);
+    const agents = new AgentModels({
+      registry: {
+        checked: async () => undefined,
+        getManifest: manifest,
+        resolveLaunchable: (id: string) => ({
+          manifest: manifest(id),
+          routeConfig: {},
+          binaryPath: id,
+          args: [],
+          envAllowlist: [],
+        }),
+      } as unknown as AgentModelsOptions['registry'],
+      getCredential: () => 'the-key',
+      folder: root,
+      cwd: join(root, 'empty'),
+      ask: async (...args) => {
+        asked.push(args);
+        return {
+          current: 'default',
+          choices: [
+            { value: 'default', name: 'Default' },
+            { value: 'big', name: 'Big' },
+          ],
+        };
+      },
+    });
+    const from = backupLists({ facts: nobody, agents });
+    for (const id of ['factory', 'amp', 'junie', 'workbuddy', 'workbuddy-cn']) {
+      const list = await from(provider(id));
+      expect(list.complete, id).toBe(true);
+      expect(
+        list.models.map((entry) => entry.modelId),
+        id,
+      ).toEqual(['big']);
+      expect(Object.values(asked.at(-1)?.[0].env ?? {}), id).toContain('the-key');
+    }
+    // This one picks its model itself.
+    expect((await from(provider('bob'))).models).toEqual([]);
+  });
+});
+
+test('what the user did to a model while its list was on its way stays', () => {
+  const db = new Database(':memory:', { strict: true });
+  runMigrations(db, MIGRATIONS);
+  const store = createProviderStore(db, () => 2);
+  store.seedDefaults();
+  const diff: FetchModelsDiff = {
+    providerId: 'groq',
+    fetchedAt: 1,
+    ok: true,
+    errorCode: null,
+    added: ['a'],
+    changed: [],
+    retired: [],
+    preservedWorkingList: false,
+  };
+  const apply = (models: ModelRouteRecord[]) =>
+    store.applyDiscoveredModels({
+      providerId: 'groq',
+      models,
+      diff,
+      updateConfigModels: false,
+      upsertRouteModels: true,
+    });
+  apply([saved('groq', 'a')]);
+  store.updateModelFlags({ routeId: saved('groq', 'a').routeId, hidden: true, favorite: true });
+  apply([saved('groq', 'a', { contextWindow: 9_000 }), saved('groq', 'b')]);
+  const groq = store.listModels().filter((model) => model.providerId === 'groq');
+  expect(groq.find((model) => model.modelId === 'a')).toMatchObject({
+    hidden: true,
+    favorite: true,
+  });
+  expect(live(groq)).toContain('b');
+  // One row that can't be read costs that model, not the whole list.
+  db.run("UPDATE provider_model SET display_name = '' WHERE model_id = 'b'");
+  const left = live(store.listModels().filter((model) => model.providerId === 'groq'));
+  expect(left).toContain('a');
+  expect(left).not.toContain('b');
+});
+
+describe('the background refresh', () => {
+  const HOUR = 60 * 60_000;
+  const setup = (providers: ProviderRecord[], ok = true) => {
+    const clock = { now: 1 };
+    const state = { ok, changed: 0, added: ['a'] };
+    const asked: string[] = [];
+    const refresher = new ModelListRefresher({
+      lists: {
+        providers: async () => providers,
+        fetch: async (providerId) => {
+          asked.push(providerId);
+          return {
+            diff: {
+              providerId,
+              fetchedAt: 1,
+              ok: state.ok,
+              errorCode: state.ok ? null : 'timeout',
+              added: state.ok ? state.added : [],
+              changed: [],
+              retired: [],
+              preservedWorkingList: false,
+            },
+            models: [],
+          };
+        },
+      },
+      onChange: () => {
+        state.changed += 1;
+      },
+      now: () => clock.now,
+      settleMs: 60_000,
+    });
+    const at = async (now: number) => {
+      clock.now = now;
+      asked.length = 0;
+      await refresher.refresh();
+      return [...asked];
+    };
+    return { refresher, state, at };
+  };
+  const on = (id: string, over: Partial<ProviderRecord> = {}): ProviderRecord => ({
+    ...provider(id),
+    enabled: true,
+    hasKey: true,
+    ...over,
+  });
+
+  test('asks every connected provider at start and again after six hours', async () => {
+    const { refresher, state, at } = setup([
+      on('groq'),
+      on('mistral'),
+      on('deepseek', { hasKey: false }),
+      on('xai', { enabled: false }),
+    ]);
+    try {
+      expect(await at(1)).toEqual(['groq', 'mistral']);
+      expect(state.changed).toBe(1);
+      expect(await at(5 * HOUR)).toEqual([]);
+      state.added = [];
+      expect(await at(1 + 6 * HOUR)).toEqual(['groq', 'mistral']);
+      // Nothing new, so nobody has to read the lists again.
+      expect(state.changed).toBe(1);
+      refresher.keyArrived('groq');
+      expect(await at(2 + 6 * HOUR)).toEqual(['groq']);
+    } finally {
+      refresher.dispose();
+    }
+  });
+
+  test('tries a failed list again sooner, and less often each time', async () => {
+    const { refresher, state, at } = setup([on('groq')], false);
+    try {
+      expect(await at(0)).toEqual(['groq']);
+      expect(await at(HOUR / 4 - 1)).toEqual([]);
+      expect(await at(HOUR / 4)).toEqual(['groq']);
+      expect(await at(HOUR / 2)).toEqual([]);
+      state.ok = true;
+      expect(await at((3 * HOUR) / 4)).toEqual(['groq']);
+      expect(await at(6 * HOUR)).toEqual([]);
+    } finally {
+      refresher.dispose();
+    }
+    expect(await at(99 * HOUR)).toEqual([]);
+  });
+});

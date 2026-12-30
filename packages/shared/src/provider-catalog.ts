@@ -1,12 +1,23 @@
 import { CLOUD_PROVIDERS } from './cloud-providers';
 import { HARNESS_ACCOUNT_PROVIDERS, HARNESS_MAKER_PROVIDERS } from './harness-providers';
+import { keyProvider } from './key-provider';
+import { MODELS_DEV_KEY_PROVIDERS, MODELS_DEV_PROVIDERS } from './models-dev-providers';
 
-/** Providers whose API has no model list: the models that ship with Usagii stay. */
+/** One provider's list, and what a refresh may add, change or retire: gateways offer several hundred models. */
+export const MAX_LIST_MODELS = 4096;
+/** The models of all providers together. */
+export const MAX_MODEL_ROUTES = 32_768;
+
+/**
+ * Providers whose own address isn't asked for models: it has no list, or one that covers more than the key does. Their
+ * lists come from elsewhere (`backupLists` in the engine) and start out with the models that ship with Usagii. GitLab
+ * Duo, IBM Bob, Stakpak and Qoder pick the model themselves, so there is nothing to list.
+ */
 export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'gitlab',
   'bob',
   'stakpak',
-  'deploy',
+  'qoder',
   // Vercel lists every gateway model here, and the pass covers only a few of them.
   'vercel-token-pass',
   'zerogpu',
@@ -18,17 +29,21 @@ export const PROVIDERS_WITHOUT_MODEL_LIST: ReadonlySet<string> = new Set([
   'alibaba-coding-plan-cn',
   'stepfun-step-plan',
   'stepfun-step-plan-cn',
-  'runware',
-  'jatevo',
-  'baidu',
-  'open-design',
   'cline-pass',
   'workbuddy',
   'workbuddy-cn',
   'factory',
   'amp',
-  'qoder',
   'junie',
+]);
+
+/** Asked at the usual address although their documentation has no model list; without an answer the shipped models stay. */
+export const PROVIDERS_WITH_UNDOCUMENTED_LIST: ReadonlySet<string> = new Set([
+  'deploy',
+  'runware',
+  'jatevo',
+  'baidu',
+  'open-design',
   'blackbox',
 ]);
 
@@ -76,19 +91,9 @@ export const PROVIDERS_WITHOUT_KEY_CHECK: ReadonlySet<string> = new Set([
   'qoder',
   'junie',
   'blackbox',
+  // Nobody tried what theirs answers to a wrong key.
+  ...MODELS_DEV_PROVIDERS.map(([providerId]) => providerId),
 ]);
-
-const keyProvider = <T extends object>(provider: T) => ({
-  ...provider,
-  kind: 'builtin',
-  compatibility: 'openai-compatible',
-  accessMode: 'api_key',
-  enabled: false,
-  available: true,
-  unavailableReason: null,
-  apiStyle: 'openai',
-  updatedAt: 0,
-});
 
 /** Key providers of the Kimi and Qwen makers; `BUILTIN_PROVIDERS` parses them with the rest. */
 const KIMI_AND_QWEN_PROVIDERS = [
@@ -164,7 +169,7 @@ const GATEWAY_PROVIDERS = [
     modelsEndpoint: '/api/v1/models',
   },
   {
-    // It documents no model list, so nothing asks this address (`PROVIDERS_WITHOUT_MODEL_LIST`).
+    // It documents no model list (`PROVIDERS_WITH_UNDOCUMENTED_LIST`).
     providerId: 'deploy',
     displayName: 'Deploy',
     baseUrl: 'https://api.deploy.com/api/v1',
@@ -491,4 +496,5 @@ export const CATALOG_PROVIDERS = [
   ...GATEWAY_PROVIDERS,
   ...HARNESS_ACCOUNT_PROVIDERS,
   ...CLOUD_PROVIDERS,
+  ...MODELS_DEV_KEY_PROVIDERS,
 ];

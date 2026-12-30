@@ -76,7 +76,7 @@ Except for the icons named in the sections above and below, the provider icons i
 
 ## models.dev, Herogpu docs and Typo (provider marks)
 
-- [models.dev](https://github.com/sst/models.dev) (MIT, Copyright (c) 2025 models.dev): the provider marks that [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) lists under it, and the context sizes of the models in `GATEWAY_MODELS` (`packages/shared/src/provider-catalog.ts`).
+- [models.dev](https://github.com/sst/models.dev) (MIT, Copyright (c) 2025 models.dev): the provider marks that [`PROVENANCE.md`](packages/ui/src/assets/provider-icons/PROVENANCE.md) lists under it, the names and addresses in `MODELS_DEV_PROVIDERS` (`packages/shared/src/models-dev-providers.ts`), and the context sizes of the models in `GATEWAY_MODELS` (`packages/shared/src/provider-catalog.ts`).
 - [Herogpu docs](https://github.com/zerogpu/docs) (MIT, Copyright (c) 2026 ZeroGPU): `zerogpu.svg`.
 - [Typo](https://github.com/TheFreeIntelligenceCompany/typo) (MIT, Copyright (c) 2026 dennisonbertram): `typo.svg`.
 

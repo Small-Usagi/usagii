@@ -235,7 +235,8 @@ function buildRecipeLaunch(
       : {}),
     ...(file ? { file } : {}),
     ...(recipe.loginMethod ? { loginMethod: recipe.loginMethod } : {}),
-    ...(recipe.modelOption
+    // "default" is an entry of ours: the harness goes on with the model it would pick.
+    ...(recipe.modelOption && modelId !== 'default'
       ? { modelOption: { ...recipe.modelOption, value: fill(recipe.modelOption.value) } }
       : {}),
   };

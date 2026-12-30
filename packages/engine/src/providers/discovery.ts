@@ -1,16 +1,32 @@
 import {
+  BUILTIN_PROVIDER_MODELS,
   type FetchModelsDiff,
   type ModelCapabilities,
   type ModelRouteRecord,
+  MAX_LIST_MODELS,
   makeModelRouteId,
+  modelRouteRecordSchema,
+  PROVIDERS_WITH_UNDOCUMENTED_LIST,
   PROVIDERS_WITHOUT_MODEL_LIST,
   type ProviderRecord,
 } from '@usagii/shared';
+import type { BackupLists } from './backup-lists';
 import { OPENROUTER_PROVIDER_ID } from './key-store';
+import type { ListedModel } from './model-facts';
 
 const MAX_PAGES = 10;
-const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
-const DEFAULT_TIMEOUT_MS = 10_000;
+/** A gateway describes several hundred models at length. */
+const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
+const DEFAULT_TIMEOUT_MS = 20_000;
+/** These are about the key or the address, which another list can't make up for. */
+const NO_BACKUP: ReadonlySet<string> = new Set([
+  'auth_failed',
+  'key_required',
+  'auth_outside_policy',
+  'https_required',
+  'invalid_endpoint',
+  'local_loopback_required',
+]);
 
 export interface DiscoveryFetchResponse {
   readonly ok: boolean;
@@ -36,18 +52,13 @@ export interface FetchProviderModelsOptions {
   readonly now?: () => number;
   /** Permits probing public unauthenticated endpoints without forwarding any stored credential. */
   readonly allowUnauthenticated?: boolean;
+  /** Where the models come from when the provider doesn't list them itself. */
+  readonly backup?: BackupLists;
 }
 
 export interface FetchProviderModelsOutcome {
   readonly diff: FetchModelsDiff;
   readonly models: ModelRouteRecord[];
-}
-
-interface DiscoveredEntry {
-  readonly modelId: string;
-  readonly displayName: string;
-  readonly contextWindow: number | null;
-  readonly capabilities: ModelCapabilities;
 }
 
 const UNKNOWN_CAPABILITIES: ModelCapabilities = {
@@ -129,12 +140,13 @@ function positiveIntOrNull(val: unknown): number | null {
 function parsePage(
   provider: ProviderRecord,
   rawJson: unknown,
-): { entries: DiscoveredEntry[]; nextCursorUrl: string | null } {
+): { entries: ListedModel[]; nextCursorUrl: string | null } {
   if (typeof rawJson !== 'object' || rawJson === null) {
     throw new Error('malformed_payload');
   }
-  const obj = rawJson as Record<string, unknown>;
-  const entries: DiscoveredEntry[] = [];
+  // Together answers with the bare list.
+  const obj = (Array.isArray(rawJson) ? { data: rawJson } : rawJson) as Record<string, unknown>;
+  const entries: ListedModel[] = [];
 
   if (provider.compatibility === 'google') {
     const models = Array.isArray(obj.models) ? obj.models : [];
@@ -181,7 +193,7 @@ function parsePage(
     return { entries, nextCursorUrl: null };
   }
 
-  const data = Array.isArray(obj.data) ? obj.data : [];
+  const data = [obj.data, obj.models].find((list) => Array.isArray(list)) ?? [];
   for (const item of data) {
     if (typeof item !== 'object' || item === null) continue;
     const m = item as Record<string, unknown>;
@@ -227,61 +239,37 @@ function parsePage(
   return { entries, nextCursorUrl: null };
 }
 
-/**
- * Explicitly discovers models from a single provider's documented list endpoint.
- * Failed fetches preserve existing models untouched; hidden flags are never reset.
- */
-export async function fetchProviderModels(
+/** A name or id the protocol refuses would make every later provider list unreadable. */
+function usable(providerId: string, entry: ListedModel): ListedModel[] {
+  if (!modelRouteRecordSchema.shape.modelId.safeParse(entry.modelId).success) return [];
+  // OpenAI's models take tools only on Runware's Responses address, which isn't the one used here.
+  if (providerId === 'runware' && entry.modelId.startsWith('openai')) return [];
+  return [{ ...entry, displayName: entry.displayName.trim().slice(0, 128) || entry.modelId }];
+}
+
+/** The provider's own list, or the code of what went wrong. */
+async function readOwnList(
   provider: ProviderRecord,
-  options: FetchProviderModelsOptions = {},
-): Promise<FetchProviderModelsOutcome> {
-  const now = options.now ?? Date.now;
-  const existingForProvider = (options.existingModels ?? []).filter(
-    (m) => m.providerId === provider.providerId,
-  );
-
-  const fail = (errorCode: string): FetchProviderModelsOutcome => ({
-    diff: {
-      providerId: provider.providerId,
-      fetchedAt: now(),
-      ok: false,
-      errorCode,
-      added: [],
-      changed: [],
-      retired: [],
-      preservedWorkingList: true,
-    },
-    models: [...existingForProvider],
-  });
-
-  if (PROVIDERS_WITHOUT_MODEL_LIST.has(provider.providerId)) {
-    const kept = fail('');
-    return { ...kept, diff: { ...kept.diff, ok: true, errorCode: null } };
-  }
-
+  options: FetchProviderModelsOptions,
+): Promise<ReadonlyMap<string, ListedModel> | string> {
   const endpointErr = validateProviderEndpoint(provider);
-  if (endpointErr) {
-    return fail(endpointErr);
-  }
+  if (endpointErr) return endpointErr;
 
   const credential = options.getCredential?.(provider.providerId);
   if (provider.accessMode === 'api_key' && !credential && !options.allowUnauthenticated) {
-    return fail('key_required');
+    return 'key_required';
   }
 
   const fetchFn = options.fetchFn ?? defaultFetchFn();
   const base = new URL(provider.baseUrl);
-  const harnessId = provider.accessMode === 'local' ? 'local-api' : 'direct-api';
-  const collected = new Map<string, DiscoveredEntry>();
+  const collected = new Map<string, ListedModel>();
   let nextUrl: string | null = new URL(provider.modelsEndpoint, provider.baseUrl).toString();
   let pageCount = 0;
 
-  while (nextUrl !== null && pageCount < MAX_PAGES) {
+  while (nextUrl !== null && pageCount < MAX_PAGES && collected.size < MAX_LIST_MODELS) {
     pageCount += 1;
     const parsedNext = new URL(nextUrl);
-    if (parsedNext.origin !== base.origin) {
-      return fail('origin_mismatch');
-    }
+    if (parsedNext.origin !== base.origin) return 'origin_mismatch';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
@@ -291,113 +279,187 @@ export async function fetchProviderModels(
         redirect: 'error',
         signal: controller.signal,
       });
-      if (response.status >= 300 && response.status < 400) {
-        return fail('redirect_refused');
-      }
-      if (response.status === 401 || response.status === 403) {
-        return fail('auth_failed');
-      }
-      if (response.status === 429) {
-        return fail('rate_limited');
-      }
-      if (!response.ok) {
-        return fail('fetch_failed');
-      }
+      if (response.status >= 300 && response.status < 400) return 'redirect_refused';
+      if (response.status === 401 || response.status === 403) return 'auth_failed';
+      if (response.status === 429) return 'rate_limited';
+      if (!response.ok) return 'fetch_failed';
       const rawText = await response.bodyText();
-      if (Buffer.byteLength(rawText, 'utf8') > MAX_PAYLOAD_BYTES) {
-        return fail('payload_too_large');
-      }
-      const parsedJson = JSON.parse(rawText) as unknown;
-      const page = parsePage(provider, parsedJson);
-      for (const entry of page.entries) {
-        collected.set(entry.modelId, entry);
+      if (Buffer.byteLength(rawText, 'utf8') > MAX_PAYLOAD_BYTES) return 'payload_too_large';
+      const page = parsePage(provider, JSON.parse(rawText) as unknown);
+      for (const entry of page.entries.flatMap((found) => usable(provider.providerId, found))) {
+        if (collected.size < MAX_LIST_MODELS) collected.set(entry.modelId, entry);
       }
       nextUrl = page.nextCursorUrl;
     } catch (error) {
       const msg = error instanceof Error ? error.message.toLowerCase() : '';
-      if (msg.includes('redirect')) return fail('redirect_refused');
-      if (msg.includes('abort')) return fail('timeout');
-      if (msg.includes('malformed')) return fail('malformed_payload');
-      return fail('network_offline');
+      if (msg.includes('redirect')) return 'redirect_refused';
+      if (msg.includes('abort')) return 'timeout';
+      if (msg.includes('malformed') || error instanceof SyntaxError) return 'malformed_payload';
+      return 'network_offline';
     } finally {
       clearTimeout(timer);
     }
   }
+  // A local server may have no model yet; a service without one has answered something else.
+  return collected.size === 0 && provider.accessMode !== 'local' ? 'empty_list' : collected;
+}
 
-  const existingById = new Map(existingForProvider.map((m) => [m.modelId, m]));
+/** Fills in what the provider's own list leaves open. */
+function withFacts(entry: ListedModel, fact: ListedModel | undefined): ListedModel {
+  if (!fact) return entry;
+  const own = entry.capabilities;
+  const known = (key: 'images' | 'tools' | 'reasoningEffort') =>
+    own[key] === 'unknown' ? fact.capabilities[key] : own[key];
+  return {
+    ...entry,
+    displayName: entry.displayName === entry.modelId ? fact.displayName : entry.displayName,
+    contextWindow: entry.contextWindow ?? fact.contextWindow,
+    capabilities: {
+      ...fact.capabilities,
+      ...own,
+      images: known('images'),
+      tools: known('tools'),
+      reasoningEffort: known('reasoningEffort'),
+    },
+  };
+}
+
+/** The saved models with a new list worked in. A model the list leaves out is retired when `gone` says so. */
+function mergeModels(
+  provider: ProviderRecord,
+  prior: readonly ModelRouteRecord[],
+  list: ReadonlyMap<string, ListedModel>,
+  provenance: 'catalog' | 'discovered',
+  gone: (model: ModelRouteRecord) => boolean,
+): Pick<FetchModelsDiff, 'added' | 'changed' | 'retired'> & { models: ModelRouteRecord[] } {
+  const harnessId = provider.accessMode === 'local' ? 'local-api' : 'direct-api';
+  const existingById = new Map(prior.map((m) => [m.modelId, m]));
   const added: string[] = [];
   const changed: string[] = [];
   const retired: string[] = [];
-  const nextModels: ModelRouteRecord[] = [];
+  const models: ModelRouteRecord[] = [];
 
-  for (const [modelId, discovered] of collected) {
-    const prior = existingById.get(modelId);
-    if (!prior) {
+  for (const [modelId, entry] of list) {
+    const saved = existingById.get(modelId);
+    if (!saved) {
       added.push(modelId);
-      nextModels.push({
+      models.push({
+        ...entry,
         routeId: makeModelRouteId(harnessId, provider.providerId, modelId),
         harnessId,
         providerId: provider.providerId,
-        modelId,
-        displayName: discovered.displayName,
-        contextWindow: discovered.contextWindow,
         hidden: false,
         favorite: false,
         lastUsedAt: null,
         retired: false,
-        provenance: 'discovered',
-        capabilities: discovered.capabilities,
+        provenance,
       });
       continue;
     }
-    const displayName =
-      prior.provenance === 'user_override' ? prior.displayName : discovered.displayName;
-    const contextWindow = prior.contextWindow ?? discovered.contextWindow;
-    const discoveredEffort = discovered.capabilities.reasoningEffort;
+    const mine = saved.provenance === 'user_override';
+    const displayName = mine ? saved.displayName : entry.displayName;
+    const contextWindow = saved.contextWindow ?? entry.contextWindow;
+    const effort = entry.capabilities.reasoningEffort;
     const reasoningEffort =
-      discoveredEffort === 'unknown' ? prior.capabilities.reasoningEffort : discoveredEffort;
+      mine || effort === 'unknown' ? saved.capabilities.reasoningEffort : effort;
     if (
-      prior.displayName !== displayName ||
-      prior.contextWindow !== contextWindow ||
-      prior.capabilities.reasoningEffort !== reasoningEffort ||
-      prior.retired
+      saved.displayName !== displayName ||
+      saved.contextWindow !== contextWindow ||
+      saved.capabilities.reasoningEffort !== reasoningEffort ||
+      saved.retired
     ) {
       changed.push(modelId);
     }
     // Never restore hidden: true on re-discovery; preserve favorite, lastUsedAt, and overrides.
-    nextModels.push({
-      ...prior,
+    models.push({
+      ...saved,
       displayName,
       contextWindow,
-      capabilities: { ...prior.capabilities, reasoningEffort },
+      capabilities: { ...entry.capabilities, ...saved.capabilities, reasoningEffort },
       retired: false,
-      provenance: prior.provenance === 'user_override' ? 'user_override' : 'discovered',
+      provenance: mine ? 'user_override' : provenance,
     });
   }
 
-  for (const prior of existingForProvider) {
-    if (!collected.has(prior.modelId)) {
-      if (!prior.retired) {
-        retired.push(prior.modelId);
-      }
-      nextModels.push({
-        ...prior,
-        retired: true,
-      });
-    }
+  for (const saved of prior) {
+    if (list.has(saved.modelId)) continue;
+    const retire = saved.retired || gone(saved);
+    if (retire && !saved.retired) retired.push(saved.modelId);
+    models.push({ ...saved, retired: retire });
   }
+  return { added, changed, retired, models };
+}
 
-  return {
+const SHIPPED_MODELS: ReadonlySet<string> = new Set(
+  BUILTIN_PROVIDER_MODELS.map((model) => `${model.providerId} ${model.modelId}`),
+);
+
+/**
+ * Lists the models of one provider. Its own list decides. When it has none, or asking failed before it ever answered,
+ * the models of `backup` are added instead; a later answer of its own replaces them. Any other failure leaves the saved
+ * models as they are. Hidden flags are never reset, and a model the user added or changed is never retired.
+ */
+export async function fetchProviderModels(
+  provider: ProviderRecord,
+  options: FetchProviderModelsOptions = {},
+): Promise<FetchProviderModelsOutcome> {
+  const now = options.now ?? Date.now;
+  const prior = (options.existingModels ?? []).filter((m) => m.providerId === provider.providerId);
+  const outcome = (
+    ok: boolean,
+    errorCode: string | null,
+    merged?: ReturnType<typeof mergeModels>,
+    preservedWorkingList = true,
+  ): FetchProviderModelsOutcome => ({
     diff: {
       providerId: provider.providerId,
       fetchedAt: now(),
-      ok: true,
-      errorCode: null,
-      added,
-      changed,
-      retired,
-      preservedWorkingList: false,
+      ok,
+      errorCode,
+      added: merged?.added ?? [],
+      changed: merged?.changed ?? [],
+      retired: merged?.retired ?? [],
+      preservedWorkingList,
     },
-    models: nextModels,
-  };
+    models: merged?.models ?? [...prior],
+  });
+
+  const unlisted = PROVIDERS_WITHOUT_MODEL_LIST.has(provider.providerId);
+  let own = unlisted ? 'no_list' : await readOwnList(provider, options);
+  // Whatever such an address answers, it says nothing about the key.
+  if (own === 'auth_failed' && PROVIDERS_WITH_UNDOCUMENTED_LIST.has(provider.providerId)) {
+    own = 'no_list';
+  }
+  const useBackup =
+    typeof own === 'string' &&
+    !NO_BACKUP.has(own) &&
+    !prior.some((model) => model.provenance === 'discovered' && !model.retired);
+  const backup =
+    typeof own !== 'string' || useBackup ? await options.backup?.(provider) : undefined;
+  const facts = new Map(backup?.models.map((entry) => [entry.modelId, entry]));
+  if (typeof own !== 'string') {
+    const list = new Map(
+      [...own].map(([modelId, entry]) => [modelId, withFacts(entry, facts.get(modelId))]),
+    );
+    const merged = mergeModels(
+      provider,
+      prior,
+      list,
+      'discovered',
+      (model) => model.provenance !== 'user_override',
+    );
+    return outcome(true, null, merged, false);
+  }
+  if (!useBackup || facts.size === 0) return outcome(unlisted, unlisted ? null : own);
+  const merged = mergeModels(
+    provider,
+    prior,
+    facts,
+    'catalog',
+    (model) =>
+      model.provenance === 'catalog' &&
+      model.modelId !== 'default' &&
+      (backup?.complete === true || !SHIPPED_MODELS.has(`${model.providerId} ${model.modelId}`)),
+  );
+  return outcome(true, null, merged);
 }
