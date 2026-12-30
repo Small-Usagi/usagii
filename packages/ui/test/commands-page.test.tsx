@@ -3,6 +3,7 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import type { AppCommand } from '@usagii/shared';
 import { createI18n } from '../src/i18n/catalog';
 import { AppCallError, type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
+import { AppSettingsContext, createAppSettings } from '../src/lib/app-settings';
 import { CommandsPage } from '../src/pages/settings/CommandsPage';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { flushMacrotasks } from './helpers/timing';
@@ -11,6 +12,7 @@ const settle = (): Promise<void> => flushMacrotasks(2);
 
 function fakeRpc(initial: AppCommand[]) {
   let commands = [...initial];
+  let enabled: Record<string, boolean> = {};
   let rev = 0;
   const calls: Array<{ readonly method: string; readonly params: Record<string, unknown> }> = [];
   const listeners = new Map<string, Set<(data: unknown) => void>>();
@@ -18,6 +20,14 @@ function fakeRpc(initial: AppCommand[]) {
   const rpc = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
+      if (method === 'settings.get') {
+        return { value: { enabled, projectEnabled: {} }, projects: {} };
+      }
+      if (method === 'settings.set') {
+        const patch = (params.value ?? {}) as { enabled?: Record<string, boolean> };
+        if (patch.enabled) enabled = { ...patch.enabled };
+        return { value: { enabled, projectEnabled: {} }, projects: {} };
+      }
       if (method === 'commands.list') return { commands };
       if (method === 'commands.create') {
         const revision = nextRevision();
@@ -75,12 +85,15 @@ function fakeRpc(initial: AppCommand[]) {
 
 function mount(initial: AppCommand[]) {
   const fake = fakeRpc(initial);
+  const settings = createAppSettings(fake.rpc);
   const i18n = createI18n('en');
   const view = render(() => (
     <AppRpcContext value={fake.rpc}>
-      <PrimitiveI18nProvider i18n={i18n}>
-        <CommandsPage />
-      </PrimitiveI18nProvider>
+      <AppSettingsContext value={settings}>
+        <PrimitiveI18nProvider i18n={i18n}>
+          <CommandsPage />
+        </PrimitiveI18nProvider>
+      </AppSettingsContext>
     </AppRpcContext>
   ));
   return { ...fake, view };

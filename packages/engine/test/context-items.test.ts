@@ -1,0 +1,369 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type ContextItem, serializeUserTurnEnvelope } from '@usagii/shared';
+import type { AdapterEvent } from '../src/adapters/contract';
+import { createContextExclusionStore } from '../src/db/context-exclusion-store';
+import { SessionReadHashTracker } from '../src/tools/read-hashes';
+import { recallThreadHistory } from '../src/tools/recall-history';
+import { liveChat } from './helpers/live-chat';
+import { temps } from './helpers/snapshot-repo';
+
+type Live = Awaited<ReturnType<typeof liveChat>>;
+const open: Live[] = [];
+afterEach(() => {
+  while (open.length > 0) open.pop()?.close();
+  temps.cleanup();
+});
+
+const LOG = 'needle '.repeat(4_000);
+/** The agent runs one command with a long output. */
+const longCommand = (id: string, summary = LOG): AdapterEvent[] => [
+  {
+    kind: 'tool_call',
+    sessionId: 's',
+    toolCallId: id,
+    ordinal: 0,
+    title: `run ${id}`,
+    toolKind: 'execute',
+    status: 'pending',
+    paths: ['src/a.ts'],
+  },
+  {
+    kind: 'tool_call_update',
+    sessionId: 's',
+    toolCallId: id,
+    ordinal: 1,
+    status: 'completed',
+    summary,
+  },
+];
+
+/** A chat in a plain folder whose first turn ran a command and whose second is plain talk. */
+async function chat(readHashTracker = new SessionReadHashTracker()) {
+  const root = temps.make('usagii-items-');
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/a.ts'), 'a\n');
+  const live = await liveChat({ root, readHashTracker });
+  open.push(live);
+  live.onTurn(() => longCommand('tc-1'));
+  await live.send('build it');
+  live.onTurn(() => []);
+  await live.send('thanks');
+  const { contextItems } = live.chat;
+  const { threadId } = live;
+  const items = async () => (await contextItems.list(threadId)).items;
+  const find = async (match: Partial<ContextItem>): Promise<ContextItem> => {
+    const found = (await items()).find((i) =>
+      Object.entries(match).every(([k, v]) => i[k as keyof ContextItem] === v),
+    );
+    if (!found) throw new Error(`no item ${JSON.stringify(match)}`);
+    return found;
+  };
+  const exclude = (item: ContextItem, options: Record<string, unknown> = {}) =>
+    contextItems.exclude({
+      threadId,
+      eventId: item.eventId,
+      partKey: item.partKey,
+      recallPolicy: 'allow_recall',
+      forceUnpin: false,
+      confirmRootGoal: false,
+      applyNow: false,
+      ...options,
+    });
+  return { live, root, contextItems, threadId, items, find, exclude };
+}
+
+const events = (live: Live) =>
+  live.db.query('SELECT event_id, kind, payload_json FROM event_log ORDER BY seq').all();
+
+describe('context items', () => {
+  test('lists what the conversation is made of, oldest first', async () => {
+    const { items } = await chat();
+    const list = await items();
+    expect(list.map((i) => i.kind)).toEqual(['prompt', 'tool', 'reply', 'prompt', 'reply']);
+    expect(list.map((i) => i.rootGoal)).toEqual([true, false, false, false, false]);
+    expect(list[1]).toMatchObject({ label: 'run tc-1', pinned: false, exclusion: null });
+    expect(list[1]?.tokens).toBeGreaterThan(3_000);
+  });
+
+  test('prune, start again, restore: the agent sees the stub, then the exact item', async () => {
+    const { live, contextItems, threadId, find, exclude } = await chat();
+    const stored = events(live);
+    const pruned = await exclude(await find({ kind: 'tool' }), { applyNow: true });
+    // The running agent still remembers it, and the reply says so.
+    expect(pruned).toMatchObject({
+      outcome: 'excluded',
+      state: 'active',
+      appliedMode: 'pending_reseed',
+    });
+    await live.send('still the same session');
+    expect(live.agentTurns.at(-1)?.resumeSessionId).toBe('session-1');
+    expect((await contextItems.list(threadId)).appliedMode).toBe('pending_reseed');
+
+    await contextItems.reseed(threadId);
+    expect((await contextItems.list(threadId)).appliedMode).toBe('next_turn');
+    await live.send('go on');
+    const turn = live.agentTurns.at(-1);
+    expect(turn?.resumeSessionId).toBeUndefined();
+    expect(turn?.handoffPrefix).toContain('[Pruned by user — ~');
+    expect(turn?.handoffPrefix).toContain('run tc-1 (completed)');
+    expect(turn?.handoffPrefix).not.toContain('needle');
+
+    const item = await find({ kind: 'tool' });
+    const back = await contextItems.restore({ threadId, eventId: item.eventId, partKey: '' });
+    expect(back).toMatchObject({ outcome: 'restored', appliedMode: 'pending_reseed' });
+    await contextItems.reseed(threadId);
+    await live.send('and now');
+    expect(live.agentTurns.at(-1)?.handoffPrefix).toContain('needle needle');
+    // The journal is the same as before, only longer.
+    expect(events(live).slice(0, stored.length)).toEqual(stored);
+  });
+
+  test('pinned items and the first message need an explicit yes', async () => {
+    const { live, threadId, find, exclude } = await chat();
+    const goal = await find({ rootGoal: true });
+    expect(await exclude(goal)).toMatchObject({ outcome: 'refused', refusalReason: 'root_goal' });
+    expect(await exclude(goal, { confirmRootGoal: true })).toMatchObject({ outcome: 'excluded' });
+
+    const reply = (await find({ kind: 'reply' })) as ContextItem;
+    await live.worker.contextOp('saveContextPin', {
+      id: 'pin-1',
+      threadId,
+      kind: 'message',
+      target: `turn:${reply.turnId}:assistant`,
+      tokenCount: 3,
+      createdAt: 1,
+    });
+    const pinned = await find({ kind: 'reply', pinned: true });
+    expect(await exclude(pinned)).toMatchObject({ outcome: 'refused', refusalReason: 'pinned' });
+    expect(await exclude(pinned, { forceUnpin: true })).toMatchObject({ outcome: 'excluded' });
+    expect((await find({ eventId: pinned.eventId })).pinned).toBe(false);
+  });
+
+  test('while the cache is warm a small item waits, and goes when the harness changes', async () => {
+    const { live, threadId, contextItems, find, exclude } = await chat();
+    const small = await find({ kind: 'reply' });
+    const staged = await exclude(small);
+    expect(staged).toMatchObject({ state: 'staged', appliedMode: 'next_turn' });
+    expect(staged.impact?.recommendation).toBe('stage_for_cold');
+    expect((await contextItems.list(threadId)).stagedTokens).toBeGreaterThanOrEqual(0);
+
+    await live.send('more', 'opencode');
+    expect((await find({ eventId: small.eventId })).exclusion?.state).toBe('staged');
+    await live.send('now another agent', 'gemini-cli');
+    expect((await find({ eventId: small.eventId })).exclusion?.state).toBe('active');
+    expect(live.agentTurns.at(-1)?.handoffPrefix).toContain('Pruned by user');
+    expect(live.agentTurns.at(-1)?.handoffPrefix).not.toContain('reply to build it');
+  });
+
+  test('staged items go when the cache has expired, without interrupting the agent', async () => {
+    const { live, contextItems, threadId, find, exclude } = await chat();
+    const small = await find({ kind: 'reply' });
+    await exclude(small);
+    // As if the last turn was long ago.
+    const trigger = live.db
+      .query<{ sql: string; name: string }, []>(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'event_log' AND sql LIKE '%UPDATE%'",
+      )
+      .all();
+    for (const { name } of trigger) live.db.run(`DROP TRIGGER ${name}`);
+    live.db.run('UPDATE event_log SET created_at = 1');
+    await live.send('the next morning');
+    expect((await find({ eventId: small.eventId })).exclusion?.state).toBe('active');
+    expect(live.agentTurns.at(-1)?.resumeSessionId).toBe('session-1');
+    expect((await contextItems.list(threadId)).appliedMode).toBe('pending_reseed');
+  });
+
+  test('an item is found again by recall unless the user blocked that', async () => {
+    const { live, threadId, find, exclude } = await chat();
+    const recall = (query: string) => recallThreadHistory({ db: live.db, threadId, query }).content;
+    const tool = await find({ kind: 'tool' });
+    await exclude(tool, { applyNow: true });
+    expect(recall('needle')).toContain('needle');
+    await exclude(await find({ kind: 'tool' }), { applyNow: true, recallPolicy: 'block_recall' });
+    expect(recall('needle')).not.toContain('needle');
+    const { seq } = live.db
+      .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
+      .get(tool.eventId) ?? { seq: 0 };
+    expect(recallThreadHistory({ db: live.db, threadId, eventId: seq }).hits).toHaveLength(0);
+  });
+
+  test('blocking the lookup of a pruned item changes nothing else about it', async () => {
+    const { live, threadId, contextItems, find, exclude } = await chat();
+    // The first message needs a confirmation to be pruned, and none to be blocked after that.
+    const goal = await find({ rootGoal: true });
+    await exclude(goal, { confirmRootGoal: true, applyNow: true });
+    expect(await exclude(goal, { recallPolicy: 'block_recall' })).toMatchObject({
+      outcome: 'excluded',
+      state: 'active',
+    });
+    const store = createContextExclusionStore(live.db, () => 1);
+    const { eventId, partKey } = await find({ kind: 'reply' });
+    const staged = { threadId, eventId, partKey, state: 'staged', tokenSavedEst: 5 } as const;
+    store.putContextExclusion({ ...staged, recallPolicy: 'allow_recall', unpinned: true });
+    await contextItems.exclude({
+      ...{ threadId, eventId, partKey, recallPolicy: 'block_recall' },
+      ...{ forceUnpin: false, confirmRootGoal: false, applyNow: false },
+    });
+    expect(store.listContextExclusions({ threadId })).toMatchObject([
+      { eventId, state: 'staged', recallPolicy: 'block_recall', unpinned: true },
+      { eventId: goal.eventId, recallPolicy: 'block_recall' },
+    ]);
+  });
+
+  test('recall shows none of a message whose blocked attachment it cannot find', async () => {
+    const { live, threadId, find } = await chat();
+    const { eventId, label } = await find({ kind: 'prompt' });
+    const { seq } = live.db
+      .query<{ seq: number }, [string]>('SELECT seq FROM event_log WHERE event_id = ?1')
+      .get(eventId) ?? { seq: 0 };
+    const recall = () => recallThreadHistory({ db: live.db, threadId, eventId: seq }).content;
+    expect(recall()).toContain(label);
+    const store = createContextExclusionStore(live.db, () => 1);
+    const block = (tokenSavedEst: number) =>
+      store.putContextExclusion({
+        threadId,
+        eventId,
+        partKey: 'ref:0',
+        state: 'active',
+        recallPolicy: 'block_recall',
+        unpinned: false,
+        tokenSavedEst,
+      });
+    block(5);
+    // Pruning it again keeps one row, with the newer estimate.
+    expect(block(9).tokenSavedEst).toBe(9);
+    expect(store.listContextExclusions({ threadId })).toHaveLength(1);
+    expect(recall()).not.toContain(label);
+    expect(recall()).toContain('~9 tokens omitted');
+  });
+
+  test('a file read again after its item was pruned is sent in full', async () => {
+    const tracker = new SessionReadHashTracker();
+    const { root, threadId, find, exclude } = await chat(tracker);
+    const content = 'export const value = 1;\n'.repeat(60);
+    const read = (filePath: string) =>
+      tracker.read({ threadId, filePath: join(root, filePath), content, turnId: 1 }).mode;
+    read('src/a.ts');
+    read('src/b.ts');
+    expect(read('src/a.ts')).toBe('unchanged');
+    await exclude(await find({ kind: 'tool' }), { applyNow: true });
+    expect(read('src/a.ts')).toBe('full');
+    expect(read('src/b.ts')).toBe('unchanged');
+  });
+
+  test('a summary leaves out what was waiting to be pruned, and the item is pruned from then on', async () => {
+    const { live, threadId, find, exclude } = await chat();
+    const reply = await find({ kind: 'reply' });
+    await exclude(reply);
+    await exclude(await find({ kind: 'tool' }));
+    for (const n of [3, 4, 5]) await live.send(`turn ${n}`);
+    const state = async () => (await find({ eventId: reply.eventId })).exclusion?.state;
+    expect(await state()).toBe('staged');
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    expect(await state()).toBe('active');
+    const { summary_md } = live.db
+      .query<{ summary_md: string }, []>('SELECT summary_md FROM compaction_checkpoints')
+      .get() ?? { summary_md: '' };
+    expect(summary_md).toContain('build it');
+    expect(summary_md).not.toContain('reply to build it');
+    expect(summary_md).not.toContain('needle');
+  });
+
+  test('a conversation rewind ends exclusions after it, and its undo brings them back', async () => {
+    const { live, threadId, find, exclude, items } = await chat();
+    const later = (await items()).at(-1) as ContextItem;
+    await exclude(later, { applyNow: true });
+    await exclude(await find({ kind: 'tool' }), { applyNow: true });
+    const states = () =>
+      live.db
+        .query<{ event_id: string; live: number }, []>(
+          'SELECT event_id, restored_at IS NULL AS live FROM context_exclusions ORDER BY created_at',
+        )
+        .all()
+        .map((r) => r.live);
+    expect(states()).toEqual([1, 1]);
+    await live.manager.completeRewind(threadId, later.turnId ?? '', [], {
+      scope: 'both',
+      hiddenTurnIds: [later.turnId ?? ''],
+      undoCheckpointId:
+        (await live.manager.captureUndoForLegacy({
+          threadId,
+          targetTurnId: later.turnId ?? '',
+          worktreeRoot: temps.make('undo-'),
+          paths: [],
+        })) ?? '',
+    });
+    expect(states()).toEqual([0, 1]);
+    await live.manager.undoRewind(threadId);
+    expect(states()).toEqual([1, 1]);
+  });
+
+  test('excluding a whole prompt after an attachment keeps cumulative savings in list totals', async () => {
+    const { live, contextItems, threadId, find, exclude } = await chat();
+    const prompt = serializeUserTurnEnvelope({
+      pills: [
+        {
+          prefix: '!',
+          kind: 'file',
+          ref: '!file:src/big.ts',
+          content: 'export const x = 1;\n'.repeat(200),
+        },
+      ],
+      prompt: 'review this attached file carefully',
+    });
+    await live.send(prompt);
+    const attachment = await find({ partKey: 'ref:0' });
+    const parent = await find({ eventId: attachment.eventId, partKey: '' });
+    await exclude(attachment, { applyNow: true });
+    const afterChild = await contextItems.list(threadId);
+    expect(afterChild.prunedTokens).toBeGreaterThan(0);
+
+    await exclude(parent, { applyNow: true });
+    const afterParent = await contextItems.list(threadId);
+    expect(afterParent.prunedTokens).toBeGreaterThan(afterChild.prunedTokens);
+    expect(afterParent.reseedTokens).toBeLessThan(afterChild.reseedTokens);
+    expect(afterParent.reseedTokens).toBe(
+      Math.max(0, afterParent.totalTokens - afterParent.prunedTokens),
+    );
+  });
+
+  test('later compactions carry forward earlier still-pinned items and drop unpinned ones', async () => {
+    const { live, threadId, find } = await chat();
+    const reply = await find({ kind: 'reply' });
+    await live.worker.contextOp('saveContextPin', {
+      id: 'pin-early',
+      threadId,
+      kind: 'message',
+      target: `turn:${reply.turnId}:assistant`,
+      tokenCount: 4,
+      createdAt: 1,
+    });
+    const latestSummary = () =>
+      live.db
+        .query<{ summary_md: string }, []>(
+          'SELECT summary_md FROM compaction_checkpoints ORDER BY rowid DESC LIMIT 1',
+        )
+        .get()?.summary_md ?? '';
+    const trailingHeading = '### Pinned Plan & Decisions (Verbatim)';
+    for (const n of [3, 4, 5]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const first = latestSummary();
+    expect(first.match(/reply to build it/g)?.length).toBe(1);
+    expect(first.slice(first.lastIndexOf(trailingHeading))).toContain('reply to build it');
+
+    for (const n of [6, 7, 8, 9]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const second = latestSummary();
+    expect(second.match(/reply to build it/g)?.length).toBe(1);
+    expect(second.slice(second.lastIndexOf(trailingHeading))).toContain('reply to build it');
+
+    live.db.query('DELETE FROM context_pins WHERE id = ?1').run('pin-early');
+    for (const n of [10, 11, 12, 13]) await live.send(`turn ${n}`);
+    expect((await live.chat.runManualCompaction(threadId)).compacted).toBe(true);
+    const third = latestSummary();
+    expect(third).not.toContain('reply to build it');
+    expect(third).not.toContain(trailingHeading);
+  });
+});

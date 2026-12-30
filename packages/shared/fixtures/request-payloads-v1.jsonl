@@ -413,3 +413,12 @@
 {"type":"workspace.openExternal","accept":false,"payload":{"relPath":7,"worktreeRoot":"C:\\repo"}}
 {"type":"workspace.openExternal","accept":true,"payload":{"appId":"vscode","distro":"Ubuntu","relPath":"src/index.ts","worktreeRoot":"/home/dev/repo"}}
 {"type":"workspace.openExternal","accept":true,"payload":{"relPath":"","worktreeRoot":"C:\\repo"}}
+{"type":"git.blame","accept":true,"payload":{"filePath":"src/a.ts","repoPath":"C:\\repo","rev":"abcdef1"}}
+{"type":"git.blame","accept":false,"payload":{"filePath":"src/a.ts","repoPath":"C:\\repo","rev":"--output=x"}}
+{"type":"git.log","accept":true,"payload":{"repoPath":"C:\\repo","rev":"abcdef1","skip":200,"limit":200}}
+{"type":"git.log","accept":false,"payload":{"repoPath":"C:\\repo","rev":"HEAD"}}
+{"type":"git.log","accept":false,"payload":{"repoPath":"C:\\repo","skip":-1}}
+{"type":"git.show","accept":true,"payload":{"oid":"abcdef1","repoPath":"C:\\repo"}}
+{"type":"git.show","accept":true,"payload":{"filePath":"src/a.ts","oid":"abcdef1","oldFilePath":"src/b.ts","repoPath":"C:\\repo"}}
+{"type":"git.show","accept":false,"payload":{"oid":"-p","repoPath":"C:\\repo"}}
+{"type":"git.show","accept":false,"payload":{"filePath":"../outside","oid":"abcdef1","repoPath":"C:\\repo"}}

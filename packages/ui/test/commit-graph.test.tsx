@@ -177,7 +177,6 @@ test('a row with no commit (uncommitted changes) is one line and opens no hover 
     <CommitGraph
       variant="inline"
       compact
-      shaAtEnd
       items={[
         {
           id: 'uncommitted',

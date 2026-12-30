@@ -272,7 +272,7 @@ export function createNoopWorkspaceIpc(): WorkspaceSessionIpc {
       return { repoPath: input.repoPath, commits: [] };
     },
     async getGitBlame(input) {
-      return { repoPath: input.repoPath, filePath: input.filePath, lines: [] };
+      return { ...input, commits: [], spans: [], lines: [], truncated: false };
     },
     async openTerminal(input) {
       return { terminalId: 'pty-noop', envKind: 'windows', cols: input.cols, rows: input.rows };

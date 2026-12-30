@@ -19,6 +19,10 @@ export {
   type PaneTabBarProps,
   type PaneTabItem,
 } from './PaneTabBar';
+export type {
+  PaneTabMenuActions,
+  PaneTabMoveTarget,
+} from './PaneTabMenu';
 export { type SectionTab, SectionTabs, type SectionTabsProps } from './SectionTabs';
 export { type TabItem, Tabs, type TabsProps, type TabsSize } from './Tabs';
 export {

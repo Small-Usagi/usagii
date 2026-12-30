@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  contextMessageSchema,
   decodeMessage,
   encodeMessage,
   MESSAGE_TYPES,
@@ -628,6 +629,68 @@ describe('S2.26 additive thread-ops v1 frames (RED until S2.33)', () => {
     }
     for (const frame of rejected) {
       expect(() => durable.decodeMessage(frame)).toThrow(ProtocolError);
+    }
+    const undoId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const { restoredCount, removedCount, skippedCount, truncated } = rewindRes.payload;
+    const files = { restoredFiles: ['a.ts'], removedFiles: [], skippedFiles: [] };
+    const counts = { restoredCount, removedCount, skippedCount, truncated };
+    for (const frame of [
+      {
+        ...rewindReq,
+        payload: { threadId: tid, turnId, scope: 'both', restorePromptToComposer: false },
+      },
+      {
+        ...rewindRes,
+        payload: {
+          ...rewindRes.payload,
+          scope: 'both',
+          keptFiles: ['big.bin'],
+          keptCount: 1,
+          undoId,
+          restoredPrompt: { prompt: 'fix it', parts: [{ kind: 'text', text: 'fix it' }] },
+        },
+      },
+      { v: 1, id: 'ru-1', type: 'turn.rewind.undo', payload: { threadId: tid } },
+      {
+        v: 1,
+        id: 'ru-2',
+        type: 'turn.rewind.undo.result',
+        payload: {
+          threadId: tid,
+          targetTurnId: turnId,
+          undone: true,
+          outcome: 'completed',
+          ...files,
+          ...counts,
+          scope: 'both',
+        },
+      },
+    ]) {
+      expect(durable.decodeMessage(durable.encodeMessage(frame))).toEqual(frame);
+    }
+    expect(() =>
+      durable.decodeMessage({
+        ...rewindRes,
+        payload: { ...rewindRes.payload, keptFiles: ['../outside.ts'] },
+      }),
+    ).toThrow(ProtocolError);
+    const item = { threadId: tid, eventId: 'e-1' };
+    const exclude = { v: 1, id: 'cx-1', type: 'context.item.exclude', payload: item };
+    expect(contextMessageSchema.parse(exclude)).toMatchObject({
+      payload: {
+        partKey: '',
+        recallPolicy: 'allow_recall',
+        forceUnpin: false,
+        confirmRootGoal: false,
+        applyNow: false,
+      },
+    });
+    for (const payload of [
+      { ...item, eventId: 'has space' },
+      { ...item, partKey: '../x' },
+      { ...item, content: 'the text' },
+    ]) {
+      expect(contextMessageSchema.safeParse({ ...exclude, payload }).success).toBe(false);
     }
     const ckptReq = { v: 1, id: 'ck-1', type: 'checkpoint.list', payload: { threadId: tid } };
     const ckptRes = {

@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from 'solid-js';
+import { activeClipboard } from './own-window';
 
 /** How long a Copy button shows its checkmark and announces "Copied" before reverting. */
 export const COPY_FEEDBACK_MS = 1800;
@@ -34,7 +35,7 @@ export function createCopyFeedback(): CopyFeedback {
     copiedKey,
     copy(key, text) {
       if (!text.trim()) return;
-      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      const clipboard = activeClipboard();
       if (!clipboard?.writeText) return;
       void clipboard.writeText(text).then(
         () => {

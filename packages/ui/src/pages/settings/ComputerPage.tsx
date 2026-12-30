@@ -5,10 +5,12 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
+  COMPUTER_ABORT_HOTKEY_ID,
   COMPUTER_APP_POLICIES,
   type ComputerAppPolicy,
   type ComputerAppRule,
   type ComputerSettings,
+  computerAbortKeys,
 } from '@usagii/shared';
 import { createSignal, For, Show } from 'solid-js';
 import type { CatalogKey } from '../../i18n/types';
@@ -17,7 +19,22 @@ import { useAppSetting } from '../../lib/app-settings';
 import { Button, SegmentedControl, Select, Switch, usePrimitiveTranslate } from '../../primitives';
 import { DashedAddButton, IconButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
-import { CursorPointer, Eye, Hand, LayoutGrid, Power, X } from '../../primitives/icon';
+import {
+  createFormatForDisplay,
+  formatForAria,
+  type Hotkey,
+  splitKeys,
+  useOptionalAppHotkeys,
+} from '../../primitives/hotkeys';
+import {
+  ChevronRight,
+  CursorPointer,
+  Eye,
+  Hand,
+  LayoutGrid,
+  Power,
+  X,
+} from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
 import { useSubpage } from './shared/ItemList';
 import { SettingsError } from './shared/SettingsError';
@@ -35,14 +52,20 @@ const sectionId = (id: string): string => `ura-set-computer-${id}`;
 interface OpenApp {
   readonly id: string;
   readonly name: string;
+  /** Which program of that name: "Allow" is only for this one. */
+  readonly path?: string;
 }
 
 /** Settings → Computer use. */
-export function ComputerPage(): JSX.Element {
+export function ComputerPage(props: { readonly onOpenKeybindings?: () => void } = {}): JSX.Element {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const setting = useAppSetting('computer');
   const s = (): ComputerSettings => setting.value();
+  const hotkeys = useOptionalAppHotkeys();
+  const formatKeys = createFormatForDisplay();
+  const stopKeys = (): Hotkey =>
+    computerAbortKeys(hotkeys()?.[COMPUTER_ABORT_HOTKEY_ID]?.hotkey) as Hotkey;
   const [adding, setAdding] = createSignal(false);
   const [apps, setApps] = createSignal<readonly OpenApp[]>([]);
   const [appsState, setAppsState] = createSignal<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -82,7 +105,15 @@ export function ComputerPage(): JSX.Element {
   const addRule = (app: OpenApp): void => {
     if (s().apps.some((rule) => rule.id === app.id)) return;
     save({
-      apps: [...s().apps, { id: app.id, name: app.name, policy: 'allow' }],
+      apps: [
+        ...s().apps,
+        {
+          id: app.id,
+          name: app.name,
+          policy: 'allow',
+          ...(app.path ? { path: app.path } : {}),
+        },
+      ],
     });
     setAdding(false);
   };
@@ -278,11 +309,26 @@ export function ComputerPage(): JSX.Element {
                 settingId="computer.stop"
                 leading={rowIcon(Hand)}
               >
-                <span class="ura-set-kb-keys">
-                  <For each={['Ctrl', 'Alt', 'Esc']}>
-                    {(key) => <kbd class="ura-set-kb-key">{key}</kbd>}
-                  </For>
-                </span>
+                <div class="flex items-center gap-2">
+                  <span class="ura-set-kb-keys" aria-keyshortcuts={formatForAria(stopKeys())}>
+                    <For each={splitKeys(formatKeys(stopKeys()))}>
+                      {(key) => <kbd class="ura-set-kb-key">{key}</kbd>}
+                    </For>
+                  </span>
+                  <Show when={props.onOpenKeybindings}>
+                    {(openKeybindings) => (
+                      <Button
+                        variant="secondary"
+                        trailingIcon={
+                          <ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />
+                        }
+                        onClick={() => openKeybindings()()}
+                      >
+                        {t('shell.settings.keybindings')}
+                      </Button>
+                    )}
+                  </Show>
+                </div>
               </PropertyRow>
               <PropertyRow
                 label={t('computer.pause.label')}

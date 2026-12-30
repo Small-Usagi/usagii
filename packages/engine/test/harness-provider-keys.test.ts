@@ -74,17 +74,92 @@ test('a key goes to every harness that can use it, and a vendor-only key to its 
   expect(usable('codex')).toEqual(expect.arrayContaining(['openai', 'openrouter', 'xai']));
   expect(usable('codex')).not.toContain('zai');
   // The same holds for the gateways: only the ones that document the Responses API.
-  const responses = ['bynara', 'apmix', 'deeprelay', 'unorouter', 'anyrouter'];
-  const chatOnly = ['shisa', 'ccode', 'deploy', 'entrim'];
+  const responses = [
+    'bynara',
+    'apmix',
+    'deeprelay',
+    'unorouter',
+    'anyrouter',
+    'zdr-router',
+    'orcarouter',
+    'fireworks',
+    'vercel',
+    'vercel-token-pass',
+    'xiaomi-token-plan-cn',
+    'xiaomi-token-plan-sgp',
+    'nanogpt',
+    'zerogpu',
+    'tencent-tokenhub',
+    'tencent-token-plan',
+    'fastrouter',
+    'perplexity',
+    'subq',
+    'wafer',
+    'hyper',
+    'agnes',
+    'alibaba-cn',
+    'alibaba-hk',
+    'coralbricks',
+    'digitalocean',
+    'modal',
+    'deepinfra',
+    'martllm',
+    'baidu',
+    'routerplus',
+    'open-design',
+    'kilo',
+    'commandcode',
+    'opencode-zen',
+    'xiaomi',
+  ];
+  const chatOnly = [
+    'shisa',
+    'ccode',
+    'deploy',
+    'entrim',
+    'zhipu',
+    'inferx',
+    'tencent-coding-plan',
+    'nvidia',
+    'agentrouter',
+    'alibaba-us',
+    'alibaba-coding-plan',
+    'alibaba-coding-plan-cn',
+    'longcat',
+    'neuralwatt',
+    'ollama-cloud',
+    'stepfun',
+    'stepfun-cn',
+    'stepfun-step-plan',
+    'stepfun-step-plan-cn',
+    'huggingface',
+    'runware',
+    'baidu-cn',
+    'jatevo',
+    'synthetic',
+    'numes',
+    'cline-pass',
+    'nous',
+  ];
   expect(usable('codex')).toEqual(expect.arrayContaining(responses));
   for (const id of chatOnly) expect(usable('codex')).not.toContain(id);
   expect(usable('opencode')).toEqual(expect.arrayContaining([...responses, ...chatOnly]));
-  for (const id of ['goose', 'deepseek-harness', 'grok-build', 'qwen-code', 'junie', 'hermes']) {
+  for (const id of [
+    'goose',
+    'deepseek-harness',
+    'grok-build',
+    'qwen-code',
+    'junie',
+    'hermes',
+    'crush',
+    'step-code',
+  ]) {
     expect(usable(id)).toEqual(expect.arrayContaining(['anthropic', 'openai', 'xai', 'deepseek']));
   }
   // These run on their own account only.
-  for (const id of ['cursor-agent', 'amp', 'factory-droid', 'devin'])
-    expect(usable(id)).toEqual([]);
+  for (const id of ['cursor-agent', 'auggie', 'kiro-cli', 'devin']) expect(usable(id)).toEqual([]);
+  // Command Code's key also works in other harnesses.
+  expect(usable('command-code')).toEqual(['commandcode']);
   for (const id of HARNESS_ONLY_PROVIDER_IDS) {
     const takers = BUILTIN_HARNESS_MANIFESTS.filter((m) => usable(m.harnessId).includes(id));
     expect(takers.map((m) => m.harnessId)).toEqual([...providerBindingsOf(provider(id))]);
@@ -180,6 +255,16 @@ test('each harness gets the provider the way it reads it', () => {
   expect(
     point('deepagents', custom('anthropic', 'https://x.example/v1')).env.ANTHROPIC_BASE_URL,
   ).toBe('https://x.example');
+  // Aider reads the project's `.env` over its environment: our file and `--set-env` come after it.
+  const aider = point('aider', custom('anthropic', 'https://x.example/v1'), 'claude-x');
+  const [, file = ''] = aider.launch.args;
+  expect(aider.launch.args).toEqual([
+    ...['--env-file', file, '--model', 'anthropic/claude-x'],
+    ...['--set-env', 'ANTHROPIC_API_BASE=https://x.example'],
+    ...['--set-env', 'ANTHROPIC_BASE_URL=https://x.example'],
+  ]);
+  expect(readFileSync(file, 'utf8')).toBe('ANTHROPIC_API_KEY=${USAGII_ENDPOINT_API_KEY}\n');
+  expect(aider.env).toEqual({ USAGII_ENDPOINT_API_KEY: KEY });
   const minimax = point('minimax-code', provider('minimax'), 'MiniMax-M3').launch;
   expect(minimax.sessionConfig).toEqual([{ configId: 'model', value: 'minimax/MiniMax-M3' }]);
   expect(minimax.manifest.savedLoginMethod).toBe('minimax-code-api-key-global');
@@ -221,7 +306,7 @@ test('an endpoint is used in the format it was given', () => {
   expect(takers(custom('openai-responses', url))).toEqual(
     expect.arrayContaining(['codex', 'muse-code', 'opencode', 'pi', 'kimi-code', 'junie']),
   );
-  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi']);
+  expect(takers(gemini).sort()).toEqual(['deepseek-harness', 'oh-my-pi', 'pi', 'step-code']);
 
   const dsh = (to: ProviderRecord) =>
     JSON.parse(
@@ -284,4 +369,57 @@ test('without a login of its own, an installed harness is listed but starts only
   expect(registry.resolveLaunchable('vtcode', undefined, provider('openai')).args).toEqual(['acp']);
   // Autohand has a sign-in of its own, so a key is optional.
   expect(registry.resolveLaunchable('autohand').args).toEqual(['--acp']);
+});
+
+test('Crush gets settings of its own, and adds the /v1 of an Anthropic address itself', () => {
+  const settings = (to: string) => {
+    const { env } = point('crush', provider(to), 'some/model');
+    expect(env.CRUSH_GLOBAL_DATA).toBe(`${env.CRUSH_GLOBAL_CONFIG}/data`);
+    return JSON.parse(readFileSync(join(env.CRUSH_GLOBAL_CONFIG ?? '', 'crush.json'), 'utf8'));
+  };
+  const hyper = settings('hyper');
+  expect(hyper.providers.usagii).toMatchObject({
+    type: 'completions',
+    base_url: 'https://hyper.charm.land/v1',
+    api_key: '$USAGII_ENDPOINT_API_KEY',
+    models: [{ id: 'some/model' }],
+  });
+  // Titles and summaries go to the same key, not to another provider of the user's.
+  expect(hyper.models.small).toEqual({ provider: 'usagii', model: 'some/model' });
+  expect(settings('anthropic').providers.usagii).toMatchObject({
+    type: 'messages',
+    base_url: 'https://api.anthropic.com',
+  });
+});
+
+test('Step Code reads its settings beside its agent folder, never the ones the user saved', () => {
+  const { env } = point('step-code', provider('stepfun'), 'some/model');
+  const folder = (env.STEP_CODING_AGENT_DIR ?? '').replace(/[\\/]agent$/, '');
+  expect(folder).not.toBe(env.STEP_CODING_AGENT_DIR);
+  expect(JSON.parse(readFileSync(join(folder, 'models.json'), 'utf8')).providers.usagii).toEqual({
+    name: 'Usagii',
+    baseUrl: 'https://api.stepfun.ai/v1',
+    api: 'openai-completions',
+    apiKey: '$USAGII_ENDPOINT_API_KEY',
+    models: [{ id: 'some/model' }],
+  });
+});
+
+test('Blackbox takes its own key, at its own address and whatever provider was picked in it', () => {
+  expect(usable('blackbox')).toEqual(['blackbox']);
+  const { launch, env } = point('blackbox', provider('blackbox'), 'blackboxai/some/model');
+  expect(env.BLACKBOX_API_KEY).toBe(KEY);
+  expect(env.BLACKBOX_API_BASE_URL).toBe('https://api.blackbox.ai');
+  expect(launch.args).toEqual([
+    '--experimental-acp',
+    '--approval-mode',
+    'default',
+    '--model',
+    'blackboxai/some/model',
+  ]);
+  const settings = JSON.parse(readFileSync(env.BLACKBOX_CODE_SYSTEM_SETTINGS_PATH ?? '', 'utf8'));
+  expect(settings.security.auth).toEqual({
+    selectedType: 'blackbox-api',
+    selectedProvider: 'blackbox',
+  });
 });

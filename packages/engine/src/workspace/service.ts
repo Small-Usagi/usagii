@@ -44,6 +44,7 @@ export type WorkspaceInboundMessage = Extract<
       | 'git.commit'
       | 'git.log'
       | 'git.blame'
+      | 'git.show'
       | 'git.branches'
       | 'git.branch.action'
       | 'git.sync'
@@ -73,6 +74,7 @@ export const WORKSPACE_INBOUND_TYPES = new Set<string>([
   'git.commit',
   'git.log',
   'git.blame',
+  'git.show',
   'git.branches',
   'git.branch.action',
   'git.sync',
@@ -671,23 +673,21 @@ export class WorkspaceService {
         return this.gitMutation(msg, this.git.commit(msg.payload));
 
       case 'git.log': {
-        const commits = await this.git.getLog(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'git.log.result',
-          payload: { repoPath: msg.payload.repoPath, commits },
-        };
+        const { repoPath } = msg.payload;
+        const payload = { repoPath, ...(await this.git.getLog(msg.payload)) };
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'git.log.result', payload };
       }
 
       case 'git.blame': {
-        const lines = await this.git.getBlame(msg.payload);
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'git.blame.result',
-          payload: { repoPath: msg.payload.repoPath, filePath: msg.payload.filePath, lines },
-        };
+        const { repoPath, filePath } = msg.payload;
+        const payload = { repoPath, filePath, ...(await this.git.getBlame(msg.payload)) };
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'git.blame.result', payload };
+      }
+
+      case 'git.show': {
+        const { repoPath, oid } = msg.payload;
+        const payload = { repoPath, oid, ...(await this.git.getCommit(msg.payload)) };
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'git.show.result', payload };
       }
 
       case 'git.branches': {

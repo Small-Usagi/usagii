@@ -89,7 +89,17 @@ export interface AcpStore {
     input: Omit<StoredHandoffPacket, 'consumedTurnId' | 'createdAt'>,
   ): StoredHandoffPacket;
   getLatestPendingHandoff(input: { readonly threadId: string }): StoredHandoffPacket | null;
-  markHandoffConsumed(input: { readonly packetId: string; readonly turnId: string }): void;
+  /**
+   * Records which turn used a replay. Any other one still pending was made for a message that lost
+   * the race to start, before this turn was part of the conversation, so it goes.
+   */
+  markHandoffConsumed(input: {
+    readonly packetId: string;
+    readonly threadId: string;
+    readonly turnId: string;
+  }): void;
+  /** Drops replays no turn has used yet: the conversation they were made from has changed. */
+  discardPendingHandoffs(input: { readonly threadId: string }): void;
   upsertCustomHarness(input: CustomAcpHarness): CustomAcpHarness;
   removeCustomHarness(harnessId: string): void;
   listCustomHarnesses(): CustomAcpHarness[];
@@ -100,6 +110,11 @@ export interface AcpStore {
  * worktree bindings, thread tool grants, handoff packets, and custom ACP harnesses.
  */
 export function createAcpStore(db: Database, now: () => number): AcpStore {
+  const discardPending = (threadId: string): void => {
+    db.run('DELETE FROM handoff_packet WHERE thread_id = ?1 AND consumed_turn_id IS NULL', [
+      threadId,
+    ]);
+  };
   return {
     appendAcpEvent(input) {
       if (!input.idempotencyKey || input.idempotencyKey.length > 64) {
@@ -276,26 +291,29 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
 
     saveHandoffPacket(input) {
       const createdAt = now();
-      db.run(
-        `INSERT OR REPLACE INTO handoff_packet (
-           packet_id, thread_id, source_route, source_harness_id, target_route, target_harness_id,
-           digest, prefix_hash, selected_count, omitted_count, packet_json, consumed_turn_id, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12)`,
-        [
-          input.packetId,
-          input.threadId,
-          input.sourceRoute,
-          input.sourceHarnessId,
-          input.targetRoute,
-          input.targetHarnessId,
-          input.digest,
-          input.prefixHash,
-          input.selectedCount,
-          input.omittedCount,
-          input.packetJson,
-          createdAt,
-        ],
-      );
+      db.transaction(() => {
+        discardPending(input.threadId);
+        db.run(
+          `INSERT OR REPLACE INTO handoff_packet (
+             packet_id, thread_id, source_route, source_harness_id, target_route, target_harness_id,
+             digest, prefix_hash, selected_count, omitted_count, packet_json, consumed_turn_id, created_at
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12)`,
+          [
+            input.packetId,
+            input.threadId,
+            input.sourceRoute,
+            input.sourceHarnessId,
+            input.targetRoute,
+            input.targetHarnessId,
+            input.digest,
+            input.prefixHash,
+            input.selectedCount,
+            input.omittedCount,
+            input.packetJson,
+            createdAt,
+          ],
+        );
+      }).immediate();
       return { ...input, consumedTurnId: null, createdAt };
     },
 
@@ -345,10 +363,17 @@ export function createAcpStore(db: Database, now: () => number): AcpStore {
     },
 
     markHandoffConsumed(input) {
-      db.run('UPDATE handoff_packet SET consumed_turn_id = ?2 WHERE packet_id = ?1', [
-        input.packetId,
-        input.turnId,
-      ]);
+      db.transaction(() => {
+        db.run('UPDATE handoff_packet SET consumed_turn_id = ?2 WHERE packet_id = ?1', [
+          input.packetId,
+          input.turnId,
+        ]);
+        discardPending(input.threadId);
+      }).immediate();
+    },
+
+    discardPendingHandoffs({ threadId }) {
+      discardPending(threadId);
     },
 
     upsertCustomHarness(input) {

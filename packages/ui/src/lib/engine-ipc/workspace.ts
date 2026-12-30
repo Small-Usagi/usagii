@@ -31,6 +31,7 @@ export interface WorkspaceSessionIpc {
   commitGit(input: PayloadOf<'git.commit'>): Promise<PayloadOf<'git.mutation.result'>>;
   getGitLog(input: PayloadOf<'git.log'>): Promise<PayloadOf<'git.log.result'>>;
   getGitBlame(input: PayloadOf<'git.blame'>): Promise<PayloadOf<'git.blame.result'>>;
+  getGitCommit?(input: PayloadOf<'git.show'>): Promise<PayloadOf<'git.show.result'>>;
   getGitBranches?(input: PayloadOf<'git.branches'>): Promise<PayloadOf<'git.branches.result'>>;
   gitBranchAction?(
     input: PayloadOf<'git.branch.action'>,
@@ -164,6 +165,10 @@ export function createWorkspaceIpc(
 
     getGitBlame(input: PayloadOf<'git.blame'>): Promise<PayloadOf<'git.blame.result'>> {
       return request('git.blame', input, 'git.blame.result');
+    },
+
+    getGitCommit(input: PayloadOf<'git.show'>): Promise<PayloadOf<'git.show.result'>> {
+      return request('git.show', input, 'git.show.result');
     },
 
     getGitBranches(input: PayloadOf<'git.branches'>): Promise<PayloadOf<'git.branches.result'>> {

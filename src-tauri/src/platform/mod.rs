@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+#[cfg(any(test, target_os = "windows"))]
+mod worker;
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 
@@ -145,6 +148,14 @@ pub fn normalize_rect(element: PixelEdges, container: PixelContainer) -> UiaNorm
 pub trait AccessibilityPlatform: Send + Sync {
     fn snapshot(&self, window_id: Option<&str>) -> Result<UiaSnapshot, String>;
     fn invoke(&self, request: &UiaActionRequest) -> Result<UiaActionResult, String>;
+
+    /// Where an element of a snapshot is on the screen now.
+    fn locate(&self, _request: &UiaActionRequest) -> Result<PixelEdges, String> {
+        Err("accessibility_platform_unsupported_on_os".to_string())
+    }
+
+    /// Lets go of every snapshot.
+    fn forget(&self) {}
 }
 
 pub fn default_platform() -> &'static dyn AccessibilityPlatform {

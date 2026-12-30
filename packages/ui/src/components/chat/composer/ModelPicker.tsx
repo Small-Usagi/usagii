@@ -9,6 +9,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { ownerDocumentOf, ownerWindowOf } from '../../../lib/own-window';
 import { FloatingScrollbar } from '../../../primitives';
 import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
@@ -23,7 +24,7 @@ import {
   type PickerModel,
 } from './ModelPickerGroup';
 import { ModelPickerNoHarness } from './ModelPickerNoHarness';
-import { ProviderMark } from './ProviderMark';
+import { markIdOf, ProviderMark } from './ProviderMark';
 
 export { getHarnessOverflow, type PickerHarness } from './ModelHarnessStrip';
 export type { PickerModel } from './ModelPickerGroup';
@@ -170,10 +171,9 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     const row = arrow.parentElement ?? arrow;
     const surface = arrow.closest('.ura-cmp-picker') ?? row;
     const surfaceRight = surface.getBoundingClientRect().right;
-    // Beside the picker when there is room; otherwise drop under the arrow, where the pointer can
-    // reach it without crossing the other rows.
-    const roomRight = window.innerWidth - surfaceRight - LEVELS_GAP_PX - LEVELS_EDGE_PX;
-    const side = roomRight >= levelsWidth(arrow) ? 'right' : 'down';
+    // Beside the picker when there is room; else under the arrow, reachable without crossing other rows.
+    const room = ownerWindowOf(surface).innerWidth - surfaceRight - LEVELS_GAP_PX - LEVELS_EDGE_PX;
+    const side = room >= levelsWidth(arrow) ? 'right' : 'down';
     const offset =
       side === 'right'
         ? Math.max(0, surfaceRight - row.getBoundingClientRect().right) + LEVELS_GAP_PX
@@ -249,16 +249,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     () => Boolean(levels()),
     (open) => {
       if (!open) return;
+      const doc = ownerDocumentOf(list);
       // Escape closes only the levels panel while it is open, ahead of the picker's own handler.
       const onKey = (event: KeyboardEvent) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        const inside = levelsMenu?.contains(document.activeElement) ?? false;
-        closeLevels(inside);
+        closeLevels(levelsMenu?.contains(doc.activeElement) ?? false);
       };
-      document.addEventListener('keydown', onKey, true);
-      return () => document.removeEventListener('keydown', onKey, true);
+      doc.addEventListener('keydown', onKey, true);
+      return () => doc.removeEventListener('keydown', onKey, true);
     },
   );
   createEffect(
@@ -575,7 +575,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       const key = providerKey(item);
       const entry = map.get(key);
       if (entry) entry.count += 1;
-      else map.set(key, { key, name: item.provider, providerId: item.providerId, count: 1 });
+      else map.set(key, { key, name: item.provider, providerId: markIdOf(item), count: 1 });
     }
     return [...map.values()];
   });
@@ -639,8 +639,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           if (menu?.contains(target) || providerButton.contains(target)) return;
           setProvidersOpen(false);
         };
-        document.addEventListener('pointerdown', away, true);
-        return () => document.removeEventListener('pointerdown', away, true);
+        list.ownerDocument.addEventListener('pointerdown', away, true);
+        return () => list.ownerDocument.removeEventListener('pointerdown', away, true);
       }
       if (!providerMenuShown()) return;
       list.style.minHeight = '';
@@ -972,7 +972,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                       : (groups().get(key)?.[0]?.provider ?? '')
                   }
                   favorite={key === FAVORITES}
-                  providerId={key === FAVORITES ? undefined : groups().get(key)?.[0]?.providerId}
+                  providerId={key === FAVORITES ? undefined : markIdOf(groups().get(key)?.[0])}
                   models={groups().get(key) ?? []}
                   viewport={viewport}
                   flatStart={rowLayout().offsets.get(key)}

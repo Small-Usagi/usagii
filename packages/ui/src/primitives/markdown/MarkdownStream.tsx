@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { highlightCodeLines, renderSafeMarkdown } from '../../lib/markdown';
+import { copyText } from '../../lib/own-window';
 import { getActiveSyntaxTheme } from '../../lib/syntax-theme';
 import type { InlineBlockRegistry } from '../../registries/inlineBlockRegistry';
 import { CodeTokenLines } from '../code/useShikiTokens';
@@ -130,12 +131,6 @@ function CodeToggleGlyph(): JSX.Element {
   );
 }
 
-function copyTextToClipboard(text: string, onCopied: () => void): void {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(text).then(onCopied, () => undefined);
-  }
-}
-
 /**
  * Code fences nested inside prose (list items, blockquotes) are rendered to static HTML by
  * `renderSafeMarkdown`, so their wrap/copy buttons are handled here by delegation. Top-level
@@ -157,7 +152,7 @@ function handleNestedCodeAction(target: Element): void {
     );
     const codeText =
       lines.length > 0 ? lines.join('\n') : (block.querySelector('code')?.textContent ?? '');
-    copyTextToClipboard(codeText, () => {
+    copyText(codeText, () => {
       btn.setAttribute('data-copied', 'true');
       globalThis.setTimeout(() => btn.removeAttribute('data-copied'), 1400);
     });
@@ -232,7 +227,7 @@ function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
             data-copied={copied() ? 'true' : undefined}
             aria-label="Copy code"
             data-tooltip="Copy code"
-            onClick={() => copyTextToClipboard(props.code(), () => setCopied(true))}
+            onClick={() => copyText(props.code(), () => setCopied(true))}
           >
             <CopyGlyph />
           </button>
@@ -322,7 +317,7 @@ function MarkdownMermaidBlock(props: MarkdownMermaidBlockProps): JSX.Element {
             data-copied={copied() ? 'true' : undefined}
             aria-label="Copy code"
             data-tooltip="Copy code"
-            onClick={() => copyTextToClipboard(props.code(), () => setCopied(true))}
+            onClick={() => copyText(props.code(), () => setCopied(true))}
           >
             <CopyGlyph />
           </button>

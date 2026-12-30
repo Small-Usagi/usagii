@@ -17,7 +17,7 @@ import {
 } from '../src';
 
 describe('M6 provider registry & harness roster protocol v1', () => {
-  test('ships all 43 built-in providers, with Bedrock and Vertex unavailable', () => {
+  test('ships all 111 built-in providers, with the cloud ones in OpenCode only', () => {
     expect(BUILTIN_PROVIDERS.map((p) => p.providerId)).toEqual([
       'anthropic',
       'openai',
@@ -60,15 +60,86 @@ describe('M6 provider registry & harness roster protocol v1', () => {
       'anyrouter',
       'deploy',
       'entrim',
+      'zdr-router',
+      'orcarouter',
+      'fireworks',
+      'zhipu',
+      'vercel',
+      'vercel-token-pass',
+      'inferx',
+      'xiaomi-token-plan-cn',
+      'xiaomi-token-plan-sgp',
+      'nanogpt',
+      'zerogpu',
+      'tencent-tokenhub',
+      'tencent-coding-plan',
+      'tencent-token-plan',
+      'fastrouter',
+      'perplexity',
+      'subq',
+      'wafer',
+      'hyper',
+      'nvidia',
+      'agnes',
+      'agentrouter',
+      'alibaba-cn',
+      'alibaba-us',
+      'alibaba-hk',
+      'alibaba-coding-plan',
+      'alibaba-coding-plan-cn',
+      'coralbricks',
+      'digitalocean',
+      'longcat',
+      'modal',
+      'neuralwatt',
+      'ollama-cloud',
+      'stepfun',
+      'stepfun-cn',
+      'stepfun-step-plan',
+      'stepfun-step-plan-cn',
+      'huggingface',
+      'runware',
+      'deepinfra',
+      'martllm',
+      'jatevo',
+      'baidu',
+      'baidu-cn',
+      'routerplus',
+      'open-design',
+      'synthetic',
+      'numes',
+      'kilo',
+      'cline-pass',
+      'commandcode',
+      'opencode-zen',
+      'xiaomi',
+      'nous',
+      'workbuddy',
+      'workbuddy-cn',
+      'factory',
+      'amp',
+      'qoder',
+      'junie',
+      'blackbox',
+      'kiro',
+      'devin',
+      'augment',
+      'perch',
+      'cloudflare-ai-gateway',
+      'azure',
+      'databricks',
       'bedrock',
       'vertex',
     ]);
-    const bedrock = BUILTIN_PROVIDERS.find((p) => p.providerId === 'bedrock');
-    const vertex = BUILTIN_PROVIDERS.find((p) => p.providerId === 'vertex');
-    expect(bedrock?.available).toBe(false);
-    expect(bedrock?.unavailableReason).toBe('auth_outside_policy');
-    expect(vertex?.available).toBe(false);
-    expect(vertex?.unavailableReason).toBe('auth_outside_policy');
+    for (const id of ['cloudflare-ai-gateway', 'azure', 'databricks', 'bedrock', 'vertex']) {
+      const provider = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
+      expect(provider, id).toMatchObject({
+        accessMode: 'subscription',
+        available: true,
+        enabled: false,
+        useWiths: ['opencode'],
+      });
+    }
   });
 
   test('every provider without a model list ships its models', () => {

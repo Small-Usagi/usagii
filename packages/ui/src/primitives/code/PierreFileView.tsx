@@ -1,6 +1,6 @@
 import { type DiffsThemeNames, File as PierreFile, type SupportedLanguages } from '@pierre/diffs';
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import {
   ensurePierreThemeRegistered,
@@ -9,6 +9,8 @@ import {
   MAX_SYNTAX_LINE_LENGTH,
   normalizeSyntaxLanguage,
 } from '../../lib/syntax-theme';
+import { restoreShadowStyles } from '../detached-window';
+import { PANE_VIEW_MOVED_EVENT } from '../split-pane/pane-view-keeper';
 import { CodeTokenLines } from './useShikiTokens';
 
 export interface PierreFileViewProps {
@@ -67,6 +69,18 @@ export function PierreFileView(props: PierreFileViewProps): JSX.Element {
 
   let fileInstance: PierreFile<unknown> | null = null;
 
+  /** The file's stylesheet stays behind when its view moves to another window. */
+  const restoreMovedStyles = (): void => {
+    for (const el of untrack(hostEl)?.children ?? []) restoreShadowStyles(el);
+  };
+  createEffect(
+    () => undefined,
+    () => {
+      document.addEventListener(PANE_VIEW_MOVED_EVENT, restoreMovedStyles);
+      return () => document.removeEventListener(PANE_VIEW_MOVED_EVENT, restoreMovedStyles);
+    },
+  );
+
   createEffect(
     () => ({
       container: hostEl(),
@@ -107,6 +121,7 @@ export function PierreFileView(props: PierreFileViewProps): JSX.Element {
           containerWrapper: container,
           forceRender: true,
         });
+        restoreMovedStyles();
         setFallbackMode(false);
       } catch {
         setFallbackMode(true);

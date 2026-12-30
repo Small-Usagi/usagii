@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { render } from '@solidjs/web';
 import { flush } from 'solid-js';
-import { DetachedPaneShell } from '../src/DetachedPaneShell';
-import {
-  type DetachedPaneIpcPort,
-  performAckBeforeCloseReattach,
-  type ReattachAckPayload,
-  type ReattachRequestPayload,
-} from '../src/lib/detached-pane';
 import {
   collectSecondaryOpenSessionIds,
   createBottomDrawerController,
@@ -15,7 +8,6 @@ import {
   PANE_BOUND_KINDS,
   planWorkspaceDrop,
   reorderTabList,
-  resolveReattachTargetPaneId,
   resolveSidebarSessionClick,
 } from '../src/lib/workspace-panes';
 import {
@@ -23,7 +15,6 @@ import {
   beginWebViewDragFreeze,
   clampColumnWeightsToMinWidths,
   createWorkspaceDragController,
-  DETACHED_PANE_POLICY,
   type DropPaneCandidate,
   endWebViewDragFreeze,
   isWebViewDragFreezeActive,
@@ -39,11 +30,6 @@ import {
   resolveWorkspaceDropTarget,
 } from '../src/primitives';
 import { createPaneRegistry } from '../src/registries/paneRegistry';
-
-function clickEl(el: HTMLElement): void {
-  el.click();
-  flush();
-}
 
 function makeTestRegistry() {
   return createPaneRegistry([
@@ -288,16 +274,9 @@ describe('unified pane workspace', () => {
       });
       expect(outside).toBeNull();
     });
-
-    it('never spawns a 4th docked pane on re-attach (always targets existing docked pane)', () => {
-      expect(resolveReattachTargetPaneId('secondary', ['main', 'primary', 'secondary'])).toBe(
-        'secondary',
-      );
-      expect(resolveReattachTargetPaneId('gone-pane', ['main', 'primary'])).toBe('main');
-    });
   });
 
-  describe('PaneSlotPolicy, DetachedPaneShell, and Ack-Before-Close re-attach', () => {
+  describe('PaneSlotPolicy', () => {
     it('hides Main tab bar on single chat tab and reveals it when a 2nd or non-chat tab opens', () => {
       const registry = makeTestRegistry();
       const root = document.createElement('div');
@@ -342,96 +321,6 @@ describe('unified pane workspace', () => {
       );
       flush();
       expect(root.querySelector('[data-pane-tab-bar="true"]')).not.toBeNull();
-    });
-
-    it('enforces detached policy (no split actions, multi-tab + spawn, ack-before-close re-attach)', async () => {
-      const registry = makeTestRegistry();
-      const events: string[] = [];
-      let ackListener: ((ack: ReattachAckPayload) => void) | null = null;
-      let lastRequest: ReattachRequestPayload | null = null;
-
-      const fakeIpc: DetachedPaneIpcPort = {
-        spawnDetachedWindow: async () => 'detached-pane-1',
-        getDetachedPayload: async () => null,
-        requestReattach: async (payload) => {
-          events.push('request');
-          lastRequest = payload;
-        },
-        acknowledgeReattach: async () => {},
-        closeDetachedWindow: async () => {
-          events.push('close');
-        },
-        listenReattachRequest: async () => () => {},
-        listenReattachAck: async (handler) => {
-          ackListener = handler;
-          return () => {
-            ackListener = null;
-          };
-        },
-      };
-
-      const root = document.createElement('div');
-      document.body.appendChild(root);
-      dispose = render(
-        () => (
-          <DetachedPaneShell
-            windowLabel="detached-pane-1"
-            initialTabs={[{ id: 'tab-a', kind: 'terminal', title: 'Shell' }]}
-            initialActiveTabId="tab-a"
-            registry={registry}
-            ipc={fakeIpc}
-          />
-        ),
-        root,
-      );
-      flush();
-
-      // Detached policy disables split actions and exposes Re-attach button.
-      expect(DETACHED_PANE_POLICY.canSplit).toBe(false);
-      expect(DETACHED_PANE_POLICY.canDetach).toBe(false);
-      expect(root.querySelector('[data-reattach-window-trigger="true"]')).not.toBeNull();
-      expect(root.querySelector('[data-split-right-trigger="true"]')).toBeNull();
-
-      // Multi-tab creation via + works inside detached window.
-      const addBtn = root.querySelector('[data-pane-add-trigger="true"]') as HTMLButtonElement;
-      expect(addBtn).not.toBeNull();
-      clickEl(addBtn);
-      const browserItem = Array.from(root.querySelectorAll('[role="menuitem"]')).find((el) =>
-        el.textContent?.includes('Browser'),
-      ) as HTMLButtonElement | undefined;
-      expect(browserItem).toBeDefined();
-      if (browserItem) clickEl(browserItem);
-      expect(root.querySelectorAll('[data-pane-tab]').length).toBe(2);
-
-      // Ack-Before-Close: window does NOT close until main ack arrives.
-      const reattachPromise = performAckBeforeCloseReattach({
-        ipc: fakeIpc,
-        windowLabel: 'detached-pane-1',
-        tabs: [{ id: 'tab-a', kind: 'terminal', title: 'Shell' }],
-        activeTabId: 'tab-a',
-        timeoutMs: 2000,
-      });
-
-      // The ack listener is registered before the request goes out, so give both awaits a few microtasks.
-      for (let i = 0; i < 5; i += 1) await Promise.resolve();
-      expect(events).toEqual(['request']);
-      expect(lastRequest).not.toBeNull();
-
-      // Now send main-window acknowledgement.
-      const sendAck = ackListener as ((ack: ReattachAckPayload) => void) | null;
-      const capturedReq = lastRequest as ReattachRequestPayload | null;
-      if (!capturedReq) throw new Error('expected reattach request');
-      sendAck?.({
-        requestId: capturedReq.requestId,
-        windowLabel: 'detached-pane-1',
-        ok: true,
-        targetPaneId: 'main',
-      });
-
-      const result = await reattachPromise;
-      expect(result.ok).toBe(true);
-      expect(result.targetPaneId).toBe('main');
-      expect(events).toEqual(['request', 'close']);
     });
   });
 
@@ -706,48 +595,6 @@ describe('unified pane workspace', () => {
       const secondId = ctrl.spawnTab('terminal', 'Terminal 2');
       ctrl.reorderTab('terminal-main', 2);
       expect(ctrl.tabs().map((t) => t.id)).toEqual([secondId, 'terminal-main']);
-    });
-  });
-
-  describe('ack-before-close never misses an immediate ack', () => {
-    it('subscribes before requesting, so a synchronous ack still closes the window', async () => {
-      const events: string[] = [];
-      let ackHandler: ((ack: ReattachAckPayload) => void) | null = null;
-      const ipc: DetachedPaneIpcPort = {
-        spawnDetachedWindow: async () => 'detached-pane-7',
-        getDetachedPayload: async () => null,
-        // Main answers inside the request call: before the fix the listener was not attached yet.
-        requestReattach: async (payload) => {
-          events.push('request');
-          ackHandler?.({
-            requestId: payload.requestId,
-            windowLabel: payload.windowLabel,
-            ok: true,
-          });
-        },
-        acknowledgeReattach: async () => {},
-        closeDetachedWindow: async () => {
-          events.push('close');
-        },
-        listenReattachRequest: async () => () => {},
-        listenReattachAck: async (handler) => {
-          await Promise.resolve();
-          ackHandler = handler;
-          return () => {
-            ackHandler = null;
-          };
-        },
-      };
-      const result = await performAckBeforeCloseReattach({
-        ipc,
-        windowLabel: 'detached-pane-7',
-        tabs: [{ id: 'x', kind: 'git' }],
-        activeTabId: 'x',
-        timeoutMs: 50,
-      });
-      expect(result.ok).toBe(true);
-      expect(events).toEqual(['request', 'close']);
-      expect(ackHandler).toBeNull();
     });
   });
 

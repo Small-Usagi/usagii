@@ -41,7 +41,6 @@ const MAY_SHARE_SIGN_IN: ReadonlySet<string> = new Set([
   'kiro-cli',
   'devin',
   'blackbox',
-  'aider',
 ]);
 
 /** Survives the reload of a switch: the profile that opens Settings > Providers when it is there. */

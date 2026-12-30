@@ -2,7 +2,7 @@
  * @primitive HarnessPool
  * @invariants
  * - Bounds warm harness sessions per thread to `maxWarm` (`1..2`, default `2`) with deterministic LRU eviction and idle TTL reaping.
- * - Tracks `preSwitchSha` (the switch base: a `git stash create` snapshot of the working tree, or `HEAD`) per `(threadId, harnessKey)` so an `A -> B -> A` round-trip can inject a diff-only delta (`git diff <base> --` + `<=300`-token summary) without resetting `A`'s server-side prompt cache.
+ * - Tracks `preSwitchSha` (the switch base: a commit of the tracked files as they were, or `HEAD`: `captureSwitchBase`) per `(threadId, harnessKey)` so an `A -> B -> A` round-trip can inject a diff-only delta (changes since the base + `<=300`-token summary) without resetting `A`'s server-side prompt cache.
  * - `getWarmSession` refreshes LRU order and idle time; `peekWarmSession` is read-only (for previews).
  * - Eviction invokes any registered `onEvict` cleanup hook without throwing back into the hot switch path.
  * @consumers `HandoffCompiler`, `DurableChatService`, `packages/engine/test/handoff-compiler.test.ts`
@@ -210,6 +210,16 @@ export class HarnessPool {
     if (map.size === 0) this.byThread.delete(threadId);
     this.notifyEvict(existing);
     return true;
+  }
+
+  /** Evicts all warm harness sessions for `threadId`. */
+  clearThread(threadId: string): number {
+    const map = this.byThread.get(threadId);
+    if (!map) return 0;
+    const evicted = [...map.values()];
+    this.byThread.delete(threadId);
+    for (const session of evicted) this.notifyEvict(session);
+    return evicted.length;
   }
 
   /** Lists active warm sessions for `threadId` in LRU order (oldest first). */

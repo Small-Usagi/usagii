@@ -40,7 +40,7 @@ export interface BrowserControlPillProps {
  * - The glyph orbits only while an agent drives. The caller mounts the pill only while the surface is controlled, so it never claims an idle agent is in control.
  * - Still under `data-instant-motion="true"`, `data-reduced-motion="true"` and `prefers-reduced-motion`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas; strings and callbacks come in as props.
- * @consumers `<BrowserPreviewPanel />`; future computer-use, end-to-end recording and detached browser panes
+ * @consumers `<BrowserPreviewPanel />`; end-to-end recording and detached browser panes
  */
 export function BrowserControlPill(props: BrowserControlPillProps): JSX.Element {
   const human = createMemo(() => props.status === 'human');

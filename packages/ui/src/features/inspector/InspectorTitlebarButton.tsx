@@ -5,7 +5,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { ListTree } from '../../primitives/icon';
+import { LayoutList } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { InspectorContent } from './InspectorContent';
@@ -15,6 +15,7 @@ export interface InspectorTitlebarButtonProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
   readonly onOpenGit?: () => void;
+  readonly onOpenHistory?: () => void;
   readonly subagentRuns?: readonly SubagentRunState[];
   readonly subagentProfiles?: readonly SubagentProfile[];
   readonly activeSubagentSideChatId?: string | null;
@@ -56,7 +57,7 @@ export function InspectorTitlebarButton(props: InspectorTitlebarButtonProps): JS
         ariaLabel={t('shell.header.inspector')}
         title={t('shell.header.inspector')}
         onClick={() => setOpen((prev) => !prev)}
-        icon={() => <ListTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        icon={() => <LayoutList class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
       />
       <GlassPopover
         open={open()}
@@ -76,6 +77,10 @@ export function InspectorTitlebarButton(props: InspectorTitlebarButtonProps): JS
               onOpenGit={() => {
                 setOpen(false);
                 props.onOpenGit?.();
+              }}
+              onOpenHistory={() => {
+                setOpen(false);
+                props.onOpenHistory?.();
               }}
               subagentRuns={props.subagentRuns}
               subagentProfiles={props.subagentProfiles}

@@ -11,6 +11,8 @@ export interface PickerModel {
   displayName: string;
   provider: string;
   providerId?: string;
+  /** For the provider's mark, where it isn't `providerId`. */
+  iconId?: string;
   needsKey?: boolean;
   /** Token count, or an already-formatted label from the catalog ("1M", "200K"). */
   contextWindow?: number | string;
@@ -256,9 +258,10 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                         : 'chat.composer.model.addFavorite',
                       { model: model.displayName },
                     )}
-                    onClick={() => {
+                    onClick={({ currentTarget }) => {
                       // Removing a star from Favorites may remove the focused row immediately.
-                      if (props.favorite) document.getElementById(`${id}-head`)?.focus();
+                      if (props.favorite)
+                        currentTarget.ownerDocument.getElementById(`${id}-head`)?.focus();
                       props.onFavorite(model);
                     }}
                   >

@@ -1,3 +1,4 @@
+import { COMPUTER_ABORT_DEFAULT_KEYS } from '@usagii/shared';
 import type { CatalogKey } from '../i18n/types';
 import {
   type AppHotkey,
@@ -8,7 +9,13 @@ import {
 } from '../primitives/hotkeys';
 
 /** Logical groups displayed in Settings → Keybindings and Command Palette metadata. */
-export type AppHotkeyGroupId = 'navigation' | 'layout' | 'threads' | 'composer' | 'browser';
+export type AppHotkeyGroupId =
+  | 'navigation'
+  | 'layout'
+  | 'threads'
+  | 'composer'
+  | 'browser'
+  | 'computer';
 
 /** Scope names used across `<HotkeysProvider>` and `<HotkeyScope>`. */
 export const HOTKEY_SCOPES = {
@@ -25,7 +32,9 @@ export type HotkeyScopeId = (typeof HOTKEY_SCOPES)[keyof typeof HOTKEY_SCOPES];
 /**
  * @primitive appHotkeys
  * @invariants
- * - Single canonical manifest of all app-owned DOM shortcuts declared via `defineAppHotkeys`.
+ * - Single canonical manifest of all app-owned shortcuts declared via `defineAppHotkeys`.
+ * - `SYSTEM_HOTKEY_IDS` belong to the desktop host, which claims them from Windows. They get no DOM listener, but
+ *   are checked against every other shortcut like the rest.
  * - Zero cross-platform collisions (`findAppHotkeyConflicts(appHotkeys)` must return `[]`).
  * - Disjoint non-global scopes (`composer`, `browser`, `detached`) allow contextual chords
  *   (`Mod+T` in composer vs browser, `Mod+W` in browser vs detached window) without collisions.
@@ -35,7 +44,7 @@ export type HotkeyScopeId = (typeof HOTKEY_SCOPES)[keyof typeof HOTKEY_SCOPES];
  *   `APP_HOTKEY_GROUP_I18N` across `en`, `ja`, `zh-Hans`, and `zh-Hant`.
  * - Removed ids (such as `composer.inlineShell`) are tolerated in saved overrides:
  *   `createHotkeySettings` drops any id missing from this manifest.
- * @consumers `AppShell.tsx`, `AppShellHotkeys.tsx`, `DetachedPaneShell.tsx`, `CommandPalette.tsx`,
+ * @consumers `AppShell.tsx`, `AppShellHotkeys.tsx`, `DetachedPanes.tsx`, `CommandPalette.tsx`,
  *   `KeybindingsSettingsPanel.tsx`, `BrowserOverflowMenu.tsx`, `features/terminal/screen.ts`,
  *   `lib/browser-shortcuts.ts`, `lib/hotkey-settings.ts`, `packages/ui/test/hotkeys.test.tsx`
  */
@@ -161,6 +170,33 @@ export const appHotkeys = defineAppHotkeys({
     scope: HOTKEY_SCOPES.detached,
     meta: { name: 'Close Detached Tab', group: 'layout' },
   },
+  'detached.newTab': {
+    hotkey: 'Mod+T',
+    scope: HOTKEY_SCOPES.detached,
+    meta: { name: 'New Detached Tab', group: 'layout' },
+  },
+  'detached.reopenTab': {
+    hotkey: 'Mod+Shift+T',
+    scope: HOTKEY_SCOPES.detached,
+    meta: { name: 'Reopen Detached Tab', group: 'layout' },
+  },
+  'detached.nextTab': {
+    hotkey: 'Mod+Tab',
+    scope: HOTKEY_SCOPES.detached,
+    meta: { name: 'Next Detached Tab', group: 'layout' },
+  },
+  'detached.prevTab': {
+    hotkey: 'Mod+Shift+Tab',
+    scope: HOTKEY_SCOPES.detached,
+    meta: { name: 'Previous Detached Tab', group: 'layout' },
+  },
+
+  // Computer use: claimed by the desktop host while an agent controls the computer (`src-tauri/src/hotkey.rs`)
+  'computer.abort': {
+    hotkey: COMPUTER_ABORT_DEFAULT_KEYS,
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Stop Everything', group: 'computer' },
+  },
 });
 
 /** Union of all canonical app hotkey IDs declared in {@link appHotkeys}. */
@@ -172,6 +208,12 @@ export type UsagiiCustomHotkeys = CustomHotkeys<typeof appHotkeys>;
 /** Ordered list of all canonical app hotkey IDs. */
 export const APP_HOTKEY_IDS = Object.keys(appHotkeys) as readonly UsagiiHotkeyId[];
 
+/**
+ * Shortcuts the desktop host claims for the whole computer. Never pass one to `createHotkey`: the host stops the
+ * agents itself. They always have keys, and Windows has to accept new ones.
+ */
+export const SYSTEM_HOTKEY_IDS: readonly UsagiiHotkeyId[] = ['computer.abort'];
+
 /** Ordered list of groups for Settings → Keybindings. */
 export const APP_HOTKEY_GROUP_ORDER: readonly AppHotkeyGroupId[] = [
   'navigation',
@@ -179,6 +221,7 @@ export const APP_HOTKEY_GROUP_ORDER: readonly AppHotkeyGroupId[] = [
   'threads',
   'composer',
   'browser',
+  'computer',
 ];
 
 /** Locale-reactive i18n message key for each hotkey group heading. */
@@ -188,6 +231,7 @@ export const APP_HOTKEY_GROUP_I18N: Readonly<Record<AppHotkeyGroupId, CatalogKey
   threads: 'settings.keybindings.group.threads',
   composer: 'settings.keybindings.group.composer',
   browser: 'settings.keybindings.group.browser',
+  computer: 'computer.title',
 };
 
 /** Locale-reactive i18n message key for each canonical app hotkey label. */
@@ -214,6 +258,11 @@ export const APP_HOTKEY_I18N: Readonly<Record<UsagiiHotkeyId, CatalogKey>> = {
   'browser.forward': 'hotkeys.action.browserForward',
   'browser.stopOrCloseFind': 'hotkeys.action.browserStopOrCloseFind',
   'detached.closeTab': 'hotkeys.action.detachedCloseTab',
+  'detached.newTab': 'hotkeys.action.detachedNewTab',
+  'detached.reopenTab': 'hotkeys.action.detachedReopenTab',
+  'detached.nextTab': 'hotkeys.action.detachedNextTab',
+  'detached.prevTab': 'hotkeys.action.detachedPrevTab',
+  'computer.abort': 'computer.stop.keys.label',
 };
 
 /** Locale-reactive i18n message key for each hotkey's one-line description. */
@@ -240,11 +289,19 @@ export const APP_HOTKEY_DESCRIPTION_I18N: Readonly<Record<UsagiiHotkeyId, Catalo
   'browser.forward': 'hotkeys.description.browserForward',
   'browser.stopOrCloseFind': 'hotkeys.description.browserStopOrCloseFind',
   'detached.closeTab': 'hotkeys.description.detachedCloseTab',
+  'detached.newTab': 'hotkeys.description.detachedNewTab',
+  'detached.reopenTab': 'hotkeys.description.detachedReopenTab',
+  'detached.nextTab': 'hotkeys.description.detachedNextTab',
+  'detached.prevTab': 'hotkeys.description.detachedPrevTab',
+  'computer.abort': 'computer.stop.keys.info',
 };
 
 /**
  * Manifest IDs that should pass through a focused `@xterm/xterm` terminal so app chrome
  * shortcuts work while shell keys (`Ctrl+C`, `Ctrl+D`, `Ctrl+L`, `Ctrl+R`, etc.) stay PTY-owned.
+ *
+ * They act on the main window wherever they are pressed: a separate window brings the main one to the front and
+ * runs them there. Browser and composer shortcuts are left out, since they would act on something unseen.
  */
 export const TERMINAL_PASSTHROUGH_HOTKEY_IDS: readonly UsagiiHotkeyId[] = [
   'palette.toggle',
@@ -257,20 +314,40 @@ export const TERMINAL_PASSTHROUGH_HOTKEY_IDS: readonly UsagiiHotkeyId[] = [
   'thread.new',
 ];
 
+/** Tab shortcuts a terminal in a separate window gives up; its shell keeps `Ctrl+W`, which deletes a word. */
+const DETACHED_TERMINAL_PASSTHROUGH_IDS: readonly UsagiiHotkeyId[] = [
+  'detached.newTab',
+  'detached.reopenTab',
+  'detached.nextTab',
+  'detached.prevTab',
+];
+
+/** The first of `ids` whose keys, with the user's overrides when supplied, match `event`. */
+export function findPressedHotkey(
+  event: KeyboardEvent,
+  ids: readonly UsagiiHotkeyId[],
+  effectiveHotkeys: Readonly<Partial<Record<UsagiiHotkeyId, AppHotkey>>> = appHotkeys,
+  platform?: HotkeyPlatform,
+): UsagiiHotkeyId | undefined {
+  return ids.find((id) => {
+    const entry = effectiveHotkeys[id];
+    return entry !== undefined && matchesAppHotkey(event, entry, platform);
+  });
+}
+
 /**
  * Returns `true` when `event` matches any manifest chord that should pass out of `@xterm/xterm`
  * to `@tanstack/solid-hotkeys` (taking user custom overrides into account when supplied).
+ * `detached`: the terminal is in a separate window, which also owns its tab shortcuts.
  */
 export function isTerminalPassthroughHotkey(
   event: KeyboardEvent,
   effectiveHotkeys: Readonly<Record<UsagiiHotkeyId, AppHotkey>> = appHotkeys,
   platform?: HotkeyPlatform,
+  detached = false,
 ): boolean {
-  for (const id of TERMINAL_PASSTHROUGH_HOTKEY_IDS) {
-    const entry = effectiveHotkeys[id];
-    if (entry && matchesAppHotkey(event, entry, platform)) {
-      return true;
-    }
-  }
-  return false;
+  const ids = detached
+    ? [...TERMINAL_PASSTHROUGH_HOTKEY_IDS, ...DETACHED_TERMINAL_PASSTHROUGH_IDS]
+    : TERMINAL_PASSTHROUGH_HOTKEY_IDS;
+  return findPressedHotkey(event, ids, effectiveHotkeys, platform) !== undefined;
 }

@@ -3,7 +3,7 @@
  *
  * Owns `createWorkspaceLayout`, `createBottomDrawerController`, `createSideChatLifecycle`,
  * `createBrowserShortcuts` (+ key relay), `createWorkspaceDragController`, right/main/bottom tab
- * mutation handlers, proportional column weights, and detached-window IPC coordination.
+ * mutation handlers and proportional column weights; separate windows are in `createDetachedPanes.ts`.
  *
  * @consumers `AppShell.tsx`, `registerShellPanes.tsx`, `registerShellModals.tsx`
  */
@@ -15,11 +15,8 @@ import { browserTabTitle } from '../../lib/browser-tab-title';
 import type { CompactionInProgress, HydratedCompaction } from '../../lib/chat-session';
 import { bindCompactSlashCommand } from '../../lib/compact-slash-command';
 import { bindAppCustomSlashCommands } from '../../lib/custom-slash-commands';
-import {
-  type DetachedPaneIpcPort,
-  type DetachedTabPayload,
-  serializeTabsForDetach,
-} from '../../lib/detached-pane';
+import type { DetachedWindowPort } from '../../lib/detached-pane';
+
 import { connectKeyRelay } from '../../lib/preview-ipc';
 import { createPromptSender } from '../../lib/prompt-sender';
 import { bindShSlashCommand } from '../../lib/sh-slash-command';
@@ -38,13 +35,12 @@ import {
 import {
   collectSecondaryOpenSessionIds,
   createBottomDrawerController,
-  PANE_BOUND_KINDS,
   planWorkspaceDrop,
   reorderTabList,
-  resolveReattachTargetPaneId,
 } from '../../lib/workspace-panes';
 import {
   addColumnWeight,
+  createPaneViewKeeper,
   createWorkspaceDragController,
   MAX_RIGHT_PANES,
   normalizeColumnWeights,
@@ -53,6 +49,8 @@ import {
   type RightPaneColumnState,
   type RightPaneTabState,
   resizeMainColumn,
+  type WorkspaceDragPayload,
+  type WorkspaceDropTarget,
 } from '../../primitives';
 import {
   initHostViewportFreeze,
@@ -64,6 +62,9 @@ import { spawnToast } from '../../primitives/shared';
 import { type PaneKind, type RightPaneKind, slashCommandRegistry } from '../../registries';
 import type { ThreadSidebarSubagents } from '../chat/ThreadSidebar';
 import type { CompactionSummaryTarget } from '../chat/timeline/ContextDividers';
+import { createDetachedPanes } from './createDetachedPanes';
+import { createPaneFolding } from './createPaneFolding';
+import { createPaneTabActions } from './createPaneTabActions';
 import type { PreviewTabSessionInstance, ShellSessions } from './createShellSessions';
 import { type ReplaceNewTabOptions, replaceNewTab, spawnRightTab } from './shellNewTab';
 
@@ -77,7 +78,8 @@ const SPLIT_OVERLAY_BREAKPOINT_PX = 900;
 export interface ShellLayoutProps {
   readonly layoutStorage?: LayoutStoragePort;
   readonly restoreSidePaneOnLaunch?: boolean;
-  readonly detachedPaneIpc?: DetachedPaneIpcPort;
+  /** Opens windows for panes; absent outside the desktop app, where no detach action shows. */
+  readonly detachedWindows?: DetachedWindowPort;
 }
 
 export interface CreateShellLayoutArgs {
@@ -158,7 +160,6 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     },
   );
   const leftWidthPx = layout.leftWidthPx;
-  const [rightPanesCollapsed, setRightPanesCollapsed] = createSignal(false);
   const [envKind, setEnvKind] = createSignal<'local' | 'wsl'>('local');
 
   // Which summary the `compaction-summary` side pane shows: one cut at a turn, or the one being
@@ -190,7 +191,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   };
   const openCompactionSummary = (target: CompactionSummaryTarget) => {
     setCompactionSummaryPick(target);
-    setRightPanesCollapsed(false);
+    if (detached.reveal((tab) => tab.kind === 'compaction-summary')) return;
+    revealPrimaryPane();
     layout.openSplit('compaction-summary');
     // Opening onto a split that already has this pane as its root writes the same values, so the
     // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
@@ -201,7 +203,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     const shown =
       layout.splitOpen() &&
       layout.splitTab() === 'compaction-summary' &&
-      !rightPanesCollapsed() &&
+      visibleRightPanes().some((pane) => isPrimaryPane(pane.id)) &&
       primaryActiveTabId() === primaryRootTabId();
     return shown ? (compactionSummaryView()?.target ?? null) : null;
   };
@@ -287,12 +289,24 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     return panes.slice(0, MAX_RIGHT_PANES);
   });
 
-  const visibleRightPanes = createMemo<readonly RightPaneColumnState[]>(() =>
-    rightPanesCollapsed() ? [] : rightPanes(),
-  );
+  const folding = createPaneFolding(rightPanes);
+  const { setRightPanesCollapsed, foldedPaneIds, visibleRightPanes, unfoldPane } = folding;
+  const revealPrimaryPane = (): void => {
+    setRightPanesCollapsed(false);
+    unfoldPane(primaryPaneKey());
+  };
 
   /** Closes one Side chat right-pane tab (if still open), so Promote leaves no stray pane. */
+  const paneViews = createPaneViewKeeper();
+  /** Ends what a tab keeps outside its pane, once it is closed for good. */
+  function disposeTabState(tabId: string): void {
+    paneViews.drop(tabId);
+    sideChatLifecycle.disposeSideChatStore(tabId);
+  }
+
   function closeSideChatTab(tabId: string): void {
+    const away = detached.panes().find((pane) => pane.tabs.some((tab) => tab.id === tabId));
+    if (away) detached.endTab(away.id, tabId);
     for (const pane of rightPanes()) {
       if (pane.tabs.some((candidate) => candidate.id === tabId)) {
         handleCloseRightTab(pane.id, tabId);
@@ -570,7 +584,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   });
 
   const browserLabeledPanes = createMemo(() =>
-    visibleRightPanes().map((pane) => {
+    (visibleRightPanes().length > 0 ? rightPanes() : []).map((pane) => {
       const title = browserTabTitle(
         previewSessionForPane(pane.id).activeTab(),
         i18n.t('shell.view.browser'),
@@ -584,14 +598,15 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
 
   const toggleSidePanes = (): void => {
     if (rightPanes().length > 0) {
-      setRightPanesCollapsed((prev) => !prev);
+      folding.toggleAll();
     } else {
       setRightPanesCollapsed(false);
       layout.openSplit('new-tab');
     }
   };
   const openSplitPane = (panel: SplitPanelId): void => {
-    setRightPanesCollapsed(false);
+    if (panel !== 'new-tab' && detached.reveal((tab) => tab.kind === panel)) return;
+    revealPrimaryPane();
     layout.openSplit(panel);
   };
   const openFileInRightSplit = (relPath: string): void => {
@@ -600,7 +615,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
         spawnToast('error', i18n.t('git.explorer.previewFailed'));
         return;
       }
-      setRightPanesCollapsed(false);
+      if (detached.reveal((tab) => tab.kind === 'file-explorer')) return;
+      revealPrimaryPane();
       layout.openSplit('file-explorer');
       setPrimaryActiveTabId(primaryRootTabId());
     });
@@ -609,9 +625,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const toggleInspector = (): void => {
     const opening = !inspectorOpen();
     layout.setInspectorOpen(opening);
-    if (opening && visibleRightPanes().length > 0) {
-      setRightPanesCollapsed(true);
-    }
+    if (opening && visibleRightPanes().length > 0) setRightPanesCollapsed(true);
   };
 
   // Session setters flush synchronously, so they run in the apply phase, never in a tracked callback.
@@ -636,6 +650,10 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       if (open) {
         setPrimaryActiveTabId(primaryRootTabId());
       } else {
+        // These tabs are gone for good; a view that came back unseen from a separate window has no pane to end it.
+        const extras = untrack(() => [...primaryExtraTabs(), ...(extraRightPane()?.tabs ?? [])]);
+        paneViews.drop(untrack(primaryRootTabId));
+        for (const tab of extras) paneViews.drop(tab.id);
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
         setRightPanesCollapsed(false);
@@ -691,6 +709,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   const openDrawer = (panel: DrawerPanel): void => layout.openLeftPanel(panel);
 
   const handleSelectRightTab = (paneId: string, tabId: string): void => {
+    unfoldPane(paneId);
     if (isPrimaryPane(paneId)) {
       setPrimaryActiveTabId(tabId);
       return;
@@ -726,7 +745,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     // `handleCloseRightTab` has already handled the closing tab itself.
     if (options?.disposeStore !== false) {
       for (const tab of rightPanes().find((pane) => pane.id === paneId)?.tabs ?? []) {
-        sideChatLifecycle.disposeSideChatStore(tab.id);
+        disposeTabState(tab.id);
       }
     }
     // Keep the split direction while the closing column animates out (a lone column looks the same in
@@ -765,7 +784,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   ): void => {
     const closingPane = rightPanes().find((p) => p.id === paneId);
     const closingTab = closingPane?.tabs.find((t) => t.id === tabId);
-    if (closingTab?.kind === 'preview') {
+    if (closingTab?.kind === 'preview' && options?.disposeStore !== false) {
       const tid = chatSession.activeThreadId() ?? 'default';
       for (const target of devServerStore.activeTargets()) {
         if (target.kind === 'web' && target.detectedPort !== undefined) {
@@ -774,7 +793,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
       }
     }
     if (options?.disposeStore !== false) {
-      sideChatLifecycle.disposeSideChatStore(tabId);
+      disposeTabState(tabId);
     }
     if (isPrimaryPane(paneId)) {
       if (tabId === primaryRootTabId()) {
@@ -804,9 +823,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     setExtraRightPane((prev) => {
       if (!prev || prev.id !== paneId) return prev;
       const nextTabs = prev.tabs.filter((t) => t.id !== tabId);
-      if (nextTabs.length === 0) {
-        return null;
-      }
+      if (nextTabs.length === 0) return null;
       return {
         ...prev,
         tabs: nextTabs,
@@ -845,53 +862,20 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   };
 
   /** Spawns (or reuses) a tab of `kind` in `paneId` and returns that tab's id. Read it from here, not from `rightPanes()`: the memo has not recomputed yet. */
-  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): string | undefined =>
-    spawnRightTab(newTabDeps, paneId, kind);
+  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): string | undefined => {
+    unfoldPane(paneId);
+    return spawnRightTab(newTabDeps, paneId, kind);
+  };
 
   const handleReplaceNewTab = (
     paneId: string,
     tabId: string,
     kind: RightPaneKind,
     options?: ReplaceNewTabOptions,
-  ): void => replaceNewTab(newTabDeps, paneId, tabId, kind, options);
-
-  const handleSplitRightPane = (fromPaneId?: string): void => {
-    if (rightPanes().length >= MAX_RIGHT_PANES) return;
-    setRightPanesCollapsed(false);
-    // The first right column is always the persisted split, never a lone `extraRightPane` (which a later split or
-    // edge drop would overwrite).
-    if (!layout.splitOpen()) {
-      layout.openSplit('new-tab');
-      setPrimaryExtraTabs([]);
-      setPrimaryActiveTabId(primaryRootTabId());
-      setActivePaneId(primaryPaneKey());
-      return;
-    }
-    const sourceId = fromPaneId ?? primaryPaneKey();
-    const sourcePane = rightPanes().find((p) => p.id === sourceId);
-    if (sourcePane && sourcePane.tabs.length > 1) {
-      const activeTab =
-        sourcePane.tabs.find((t) => t.id === sourcePane.activeTabId) ?? sourcePane.tabs.at(-1);
-      if (activeTab) {
-        handleCloseRightTab(sourceId, activeTab.id, { disposeStore: false });
-        setExtraRightPane({
-          id: secondaryPaneKey(),
-          activeTabId: activeTab.id,
-          tabs: [activeTab],
-          flexGrow: 1,
-        });
-
-        return;
-      }
-    }
-    nextPaneTabSeq += 1;
-    const tabId = `split-tab-${nextPaneTabSeq}`;
-    setExtraRightPane({
-      id: secondaryPaneKey(),
-      activeTabId: tabId,
-      tabs: [{ id: tabId, kind: 'new-tab' }],
-      flexGrow: 1,
-    });
+  ): void => {
+    if (detached.owns(paneId)) {
+      detached.replaceNewTab(paneId, tabId, kind, options?.singleInstance === true);
+    } else replaceNewTab(newTabDeps, paneId, tabId, kind, options);
   };
 
   const splitRightFromPalette = (paneId: string): void => {
@@ -914,7 +898,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
   };
 
   const activeSubagentSideChatId = (): string | null => {
-    const isPaneVisible = visibleRightPanes().some((pane) => {
+    const isPaneVisible = [...visibleRightPanes(), ...detached.panes()].some((pane) => {
       const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];
       return active?.kind === 'subagent-chat';
     });
@@ -923,6 +907,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
 
   const openSubagentSideChat = (runId: string): void => {
     subagentSession.openSideChat(runId);
+    if (detached.reveal((tab) => tab.kind === 'subagent-chat')) return;
     setRightPanesCollapsed(false);
     const placement = resolveSubagentSideChatPlacement(rightPanes());
     if (placement.action === 'select') {
@@ -979,6 +964,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
    * With `existingTabId` still open, focuses that tab instead.
    */
   const openSideChatTab = (existingTabId?: string): string => {
+    if (existingTabId && detached.reveal((tab) => tab.id === existingTabId)) return existingTabId;
     setRightPanesCollapsed(false);
     const panes = rightPanes();
     if (existingTabId) {
@@ -1001,6 +987,12 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
 
   /** Focuses the Side chat tab whose thread is `threadId`, if one is open; returns its tab id. */
   const focusSideChatTabForThread = (threadId: string): string | null => {
+    const away = detached.reveal(
+      (tab) =>
+        tab.kind === 'side-chat' &&
+        sideChatLifecycle.getSideChatStore(tab.id).threadId() === threadId,
+    );
+    if (away) return away.id;
     for (const pane of rightPanes()) {
       for (const tab of pane.tabs) {
         if (
@@ -1033,6 +1025,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
           openSubagentSideChat(payload.runId);
           return;
         }
+        if (detached.reveal((tab) => tab.kind === 'subagent-chat')) return;
         setRightPanesCollapsed(false);
         const placement = resolveSubagentSideChatPlacement(rightPanes());
         if (placement.action === 'select') {
@@ -1136,7 +1129,7 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     options?: { readonly disposeStore?: boolean },
   ): void => {
     if (options?.disposeStore !== false) {
-      sideChatLifecycle.disposeSideChatStore(tabId);
+      disposeTabState(tabId);
     }
     const remaining = mainTabs().filter((t) => t.id !== tabId);
     if (remaining.length === 0) {
@@ -1180,14 +1173,15 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     activateTabId: string | null,
   ): void => {
     if (incoming.length === 0) return;
+    unfoldPane(targetPaneId);
     if (targetPaneId === 'main') {
       setMainTabs((prev) => [...prev, ...incoming]);
       setMainActiveTabId(activateTabId ?? incoming[0]?.id ?? mainActiveTabId());
       setActivePaneId('main');
       return;
     }
+    setRightPanesCollapsed(false);
     if (isPrimaryPane(targetPaneId)) {
-      setRightPanesCollapsed(false);
       setPrimaryExtraTabs((prev) => [...prev, ...incoming]);
       setPrimaryActiveTabId(activateTabId ?? incoming[0]?.id ?? primaryActiveTabId());
       setActivePaneId(targetPaneId);
@@ -1258,150 +1252,6 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     return found;
   };
 
-  const enrichTabMetaForDetach = (paneId: string, tab: PaneTabState): PaneTabState => {
-    if (tab.kind === 'chat' || tab.kind === 'side-chat') {
-      const threadId =
-        typeof tab.meta?.threadId === 'string'
-          ? tab.meta.threadId
-          : (chatSession.activeThreadId() ?? undefined);
-      return threadId ? { ...tab, meta: { ...tab.meta, threadId } } : tab;
-    }
-    if (tab.kind === 'terminal') {
-      const activeTerm = terminalSessions.active();
-      const ptyId =
-        typeof tab.meta?.ptyId === 'string' ? tab.meta.ptyId : (activeTerm?.id ?? undefined);
-      return ptyId ? { ...tab, meta: { ...tab.meta, ptyId } } : tab;
-    }
-    if (tab.kind === 'browser' || tab.kind === 'preview') {
-      const pSession = previewSessionForPane(paneId);
-      const activePreview = pSession.activeTab();
-      const url = typeof tab.meta?.url === 'string' ? tab.meta.url : activePreview?.url;
-      const title =
-        typeof tab.meta?.title === 'string' ? tab.meta.title : (activePreview?.title ?? tab.title);
-      return {
-        ...tab,
-        title: title ?? tab.title,
-        meta: { ...tab.meta, ...(url ? { url } : {}), ...(title ? { title } : {}) },
-      };
-    }
-    return tab;
-  };
-
-  // Detach is offered only with a detached-pane IPC port (`detachEnabled`). The window is spawned first; the
-  // tabs leave their pane only once it exists, so a failed or missing spawn never loses a tab.
-  const detachEnabled = (): boolean => Boolean(props.detachedPaneIpc);
-
-  const handleDetachTab = (paneId: string, tabId: string): void => {
-    const ipc = props.detachedPaneIpc;
-    const tab = findPaneTab(paneId, tabId);
-    if (!ipc || !tab) return;
-    const enriched = enrichTabMetaForDetach(paneId, tab);
-    ipc
-      .spawnDetachedWindow({
-        tabs: serializeTabsForDetach([enriched]),
-        activeTabId: enriched.id,
-        title: enriched.title,
-      })
-      .then(
-        () => {
-          removeTabFromSourcePane(paneId, tabId);
-        },
-        () => spawnToast('error', i18n.t('shell.split.detachFailed')),
-      );
-  };
-
-  const handleDetachPane = (paneId: string): void => {
-    const ipc = props.detachedPaneIpc;
-    if (!ipc) return;
-    let sourceTabs: readonly PaneTabState[] = [];
-    let sourceActiveId: string | null = null;
-    if (paneId === 'main') {
-      sourceTabs = mainTabs();
-      sourceActiveId = mainActiveTabId();
-    } else if (paneId === 'bottom') {
-      sourceTabs = bottomDrawer.tabs();
-      sourceActiveId = bottomDrawer.activeTabId();
-    } else {
-      const pane = rightPanes().find((p) => p.id === paneId);
-      if (!pane) return;
-      sourceTabs = pane.tabs;
-      sourceActiveId = pane.activeTabId;
-    }
-    if (sourceTabs.length === 0) return;
-    const enriched = sourceTabs.map((t) => enrichTabMetaForDetach(paneId, t));
-    ipc
-      .spawnDetachedWindow({
-        tabs: serializeTabsForDetach(enriched),
-        activeTabId: sourceActiveId ?? enriched[0]?.id ?? null,
-        title: enriched[0]?.title,
-      })
-      .then(
-        () => {
-          if (paneId === 'main') {
-            resetMainToFreshChatTab();
-          } else if (paneId === 'bottom') {
-            bottomDrawer.removeTabs(new Set(sourceTabs.map((t) => t.id)));
-            layout.setTerminalOpen(bottomDrawer.open());
-          } else {
-            closeRightPane(paneId);
-          }
-        },
-        () => spawnToast('error', i18n.t('shell.split.detachFailed')),
-      );
-  };
-
-  // Listen for Ack-Before-Close re-attach requests from detached OS windows.
-  createEffect(
-    () => props.detachedPaneIpc,
-    (ipc) => {
-      if (!ipc) return;
-      let disposed = false;
-      let unlisten: (() => void) | undefined;
-      // A window whose ack was lost stays open and may retry (possibly with tabs added since): take each of its
-      // tabs only once, so a retry adds just the new ones instead of duplicating the rest.
-      const appliedTabsByWindow = new Map<string, Set<string>>();
-      void ipc
-        .listenReattachRequest((req) => {
-          if (disposed) return;
-          const dockedIds = allVisibleDockedPanes().map((p) => p.id);
-          const targetPaneId = resolveReattachTargetPaneId(activePaneId(), dockedIds);
-          const applied = appliedTabsByWindow.get(req.windowLabel) ?? new Set<string>();
-          appliedTabsByWindow.set(req.windowLabel, applied);
-          let activateTabId: string | null = null;
-          const incomingTabs: PaneTabState[] = [];
-          for (const t of req.tabs as readonly DetachedTabPayload[]) {
-            if (applied.has(t.id)) continue;
-            applied.add(t.id);
-            // Main owns the only live chat session: a returning chat tab re-selects its thread there.
-            if (t.kind === 'chat') {
-              if (typeof t.meta?.threadId === 'string') selectThreadInMain(t.meta.threadId);
-              continue;
-            }
-            // Fresh ids: the window's ids can collide with tabs created here since it detached.
-            nextPaneTabSeq += 1;
-            const id = `reattached-tab-${nextPaneTabSeq}`;
-            if (t.id === req.activeTabId) activateTabId = id;
-            incomingTabs.push({ id, kind: t.kind, title: t.title, meta: t.meta, closable: true });
-          }
-          appendTabsToDockedPane(targetPaneId, incomingTabs, activateTabId);
-          void ipc.acknowledgeReattach({
-            requestId: req.requestId,
-            windowLabel: req.windowLabel,
-            ok: true,
-            targetPaneId,
-          });
-        })
-        .then((off) => {
-          if (disposed) off();
-          else unlisten = off;
-        });
-      return () => {
-        disposed = true;
-        unlisten?.();
-      };
-    },
-  );
-
   /** Opens `movedTab` in a new right column: the persisted split when none is open, else the extra column. */
   const placeTabInNewRightColumn = (movedTab: PaneTabState): void => {
     setRightPanesCollapsed(false);
@@ -1435,63 +1285,114 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     setActivePaneId(secondaryPaneKey());
   };
 
-  // Main's "Split right" moves Main's active tab into a new right column; Main's chat (and pane-bound kinds, whose
-  // state would not survive the move) stay, and a launcher column opens instead.
-  const handleSplitMainRight = (): void => {
-    if (rightPanes().length >= MAX_RIGHT_PANES) return;
-    const active = mainTabs().find((t) => t.id === mainActiveTabId());
-    if (!active || active.kind === 'chat' || PANE_BOUND_KINDS.has(active.kind)) {
-      handleSplitRightPane();
+  /** Puts tabs from a separate window back where they came from, else into the first right pane or a new one. */
+  const dockTabs = (
+    tabs: readonly PaneTabState[],
+    activeTabId: string,
+    sourcePaneId: string,
+  ): void => {
+    const [first, ...rest] = tabs;
+    if (!first) return;
+    const panes = rightPanes();
+    const home = panes.find((pane) => pane.id === sourcePaneId) ?? panes[0];
+    if (sourcePaneId === 'main' || home) {
+      appendTabsToDockedPane(
+        sourcePaneId === 'main' ? 'main' : (home?.id ?? ''),
+        tabs,
+        activeTabId,
+      );
       return;
     }
-    const removed = removeTabFromSourcePane('main', active.id, { disposeStore: false });
+    placeTabInNewRightColumn(first);
+    appendTabsToDockedPane(primaryPaneKey(), rest, activeTabId);
+    handleSelectRightTab(primaryPaneKey(), activeTabId);
+  };
+
+  const detached = createDetachedPanes({
+    port: props.detachedWindows,
+    views: paneViews,
+    nextTabId: newTabDeps.nextTabId,
+    dockedPane: (paneId) =>
+      paneId === 'main' ? mainPaneState() : rightPanes().find((pane) => pane.id === paneId),
+    removeDockedTab: (paneId, tabId) =>
+      void removeTabFromSourcePane(paneId, tabId, { disposeStore: false }),
+    dockTabs,
+    transferTabState: sideChatLifecycle.transferSideChatStore,
+    disposeTabState,
+    onRefused: () => spawnToast('error', i18n.t('shell.split.detachFailed')),
+  });
+  const applyDrop = (
+    payload: WorkspaceDragPayload,
+    target: Pick<WorkspaceDropTarget, 'paneId' | 'zone' | 'insertIndex'>,
+  ): void => {
+    const plan = planWorkspaceDrop({
+      payload,
+      target,
+      movedKind:
+        payload.type === 'tab' ? findPaneTab(payload.sourcePaneId, payload.tabId)?.kind : undefined,
+      rightPaneCount: rightPanes().length,
+      maxRightPanes: MAX_RIGHT_PANES,
+    });
+    if (plan.kind === 'select-thread') {
+      selectThreadInMain(plan.threadId);
+      return;
+    }
+    if (plan.kind === 'reject' || payload.type !== 'tab') return;
+    if (plan.kind === 'reorder') {
+      reorderTabInPane(plan.paneId, payload.tabId, plan.insertIndex);
+      return;
+    }
+
+    // The plan is valid, so the tab can leave its source now. It takes a fresh id: ids like 'primary-root' or
+    // 'terminal-main' carry meaning in their source pane and must not appear twice.
+    const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId, {
+      disposeStore: false,
+    });
     if (!removed) return;
     nextPaneTabSeq += 1;
     const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
-    sideChatLifecycle.transferSideChatStore(active.id, movedTab.id);
+    sideChatLifecycle.transferSideChatStore(payload.tabId, movedTab.id);
+
+    if (plan.destination === 'pane') {
+      appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
+      return;
+    }
+
+    // Checked after the removal: moving a right pane's last tab may have closed that pane.
     placeTabInNewRightColumn(movedTab);
   };
-
   const workspaceDrag = createWorkspaceDragController({
     dockedRightPaneCount: () => visibleRightPanes().length,
-    onDrop: (payload, target) => {
-      const plan = planWorkspaceDrop({
-        payload,
-        target,
-        movedKind:
-          payload.type === 'tab'
-            ? findPaneTab(payload.sourcePaneId, payload.tabId)?.kind
-            : undefined,
-        rightPaneCount: rightPanes().length,
-        maxRightPanes: MAX_RIGHT_PANES,
-      });
-      if (plan.kind === 'select-thread') {
-        selectThreadInMain(plan.threadId);
-        return;
-      }
-      if (plan.kind === 'reject' || payload.type !== 'tab') return;
-      if (plan.kind === 'reorder') {
-        reorderTabInPane(plan.paneId, payload.tabId, plan.insertIndex);
-        return;
-      }
-
-      // The plan is valid, so the tab can leave its source now. It takes a fresh id: ids like 'primary-root' or
-      // 'terminal-main' carry meaning in their source pane and must not appear twice.
-      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId, {
-        disposeStore: false,
-      });
-      if (!removed) return;
-      nextPaneTabSeq += 1;
-      const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
-      sideChatLifecycle.transferSideChatStore(payload.tabId, movedTab.id);
-
-      if (plan.destination === 'pane') {
-        appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
-        return;
-      }
-
-      // Checked after the removal: moving a right pane's last tab may have closed that pane.
-      placeTabInNewRightColumn(movedTab);
+    onDrop: applyDrop,
+  });
+  const { paneTabActions, browserTabMenu } = createPaneTabActions({
+    rightPanes,
+    narrowWindow,
+    mainTabs,
+    bottomTabs: bottomDrawer.tabs,
+    findPaneTab,
+    previewSessionForPane,
+    nextPaneId: secondaryPaneKey,
+    nextTabId: newTabDeps.nextTabId,
+    dropTab: (tabId, sourcePaneId, target) =>
+      applyDrop({ type: 'tab', tabId, sourcePaneId }, target),
+    appendTab: (paneId, tab) => appendTabsToDockedPane(paneId, [tab], tab.id),
+    placeTabInNewRightColumn,
+    replaceNewTab: handleReplaceNewTab,
+    selectRightTab: handleSelectRightTab,
+    closeRightTab: handleCloseRightTab,
+    closeMainTab: newTabDeps.closeMainTab,
+    closeBottomTab: (tabId) => {
+      bottomDrawer.closeTab(tabId);
+      layout.setTerminalOpen(bottomDrawer.open());
+    },
+    closeRightPane,
+    closeOrphanedBrowserTabs: cleanupPreviewIfNoPaneHasPreview,
+    setActivePaneId,
+    canDetachTab: detached.canDetachTab,
+    collapsePane: (paneId) => {
+      if (activePaneId() === paneId) setActivePaneId('main');
+      folding.foldPane(paneId);
     },
   });
 
@@ -1510,8 +1411,11 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     setResizing,
     narrowWindow,
     splitExpanded,
-    rightPanesCollapsed,
     setRightPanesCollapsed,
+    foldedPaneIds,
+    allRightPanesVisible: folding.allRightPanesVisible,
+    paneTabActions,
+    browserTabMenu,
     envKind,
     setEnvKind,
     compactionSummaryView,
@@ -1557,11 +1461,9 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     browserShortcuts,
     openDrawer,
     handleSelectRightTab,
-    closeRightPane,
     handleCloseRightTab,
     handleSpawnRightTab,
     handleReplaceNewTab,
-    handleSplitRightPane,
     splitRightFromPalette,
     activeSubagentSideChatId,
     openSubagentSideChat,
@@ -1571,10 +1473,8 @@ export function createShellLayout(args: CreateShellLayoutArgs) {
     handleSelectMainTab,
     handleCloseMainTab,
     handleSpawnMainTab,
-    detachEnabled,
-    handleDetachTab,
-    handleDetachPane,
-    handleSplitMainRight,
+    detached,
+    paneViews,
     showMainChat,
     selectThreadInMain,
     handleSidebarSessionClick,

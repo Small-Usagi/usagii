@@ -709,10 +709,9 @@ export function createStatefulChatIpc(options?: {
   };
 }
 
-/** Clears layout, project-removed, and composer persistence keys from `window.localStorage`. */
+/** Clears layout and composer persistence keys from `window.localStorage`. */
 export function resetChatWorkspaceStorage(): void {
   window.localStorage.removeItem('usagii.layout.v1');
-  window.localStorage.removeItem('usagii.projectRemoved');
   // Composer model/target persistence is now default-on; clear it so each test starts fresh.
   const composerKeys: string[] = [];
   for (let i = 0; i < window.localStorage.length; i += 1) {

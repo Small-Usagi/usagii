@@ -16,12 +16,19 @@ import {
 } from '@usagii/shared';
 import { isOpaqueRef } from '../attachments/source';
 import { literalTerm, pretokenize } from '../search/tokenize';
-import { LAST_REPLY_SQL } from '../threads/reply-preview';
+import { lastReplySql } from '../threads/reply-preview';
+import { createContextExclusionStore } from './context-exclusion-store';
 import { DbError } from './errors';
 import { isCanonicalCursor } from './event-journal';
 import { hasEventMetadataColumns } from './event-metadata';
 import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-followups-store';
 import { mapThreadListRow, type ThreadListRow } from './thread-list-mapper';
+import {
+  readTurnContextMessages,
+  type TurnContextMessages,
+  type TurnContextRange,
+} from './turn-context-messages';
+import { visibleTurnSql } from './visible-turns';
 
 const FILTER_META_KEY = 'thread_list_filter';
 const SPLIT_CMD_PREFIX = 'split_cmd:';
@@ -293,16 +300,7 @@ export interface ThreadOpsStore {
   getLatestTurnId(input: { principalId: string; threadId: string }): string | null;
   /** 1-based position of a turn in its thread; `null` for an unknown turn. */
   getTurnOrdinal(input: { principalId: string; threadId: string; turnId: string }): number | null;
-  getTurnContextMessages(input: {
-    principalId: string;
-    threadId: string;
-    beforeTurnId?: string;
-    afterTurnId?: string;
-    afterEventSeq?: number | null;
-  }): {
-    context: Array<{ role: 'user' | 'assistant'; content: string; pinned?: boolean }>;
-    uiAnswerDelta: string[];
-  };
+  getTurnContextMessages(input: TurnContextRange & { principalId: string }): TurnContextMessages;
   getTurnCommittedText(input: { principalId: string; threadId: string; turnId: string }): string;
   getOpenUiBlockSource(input: {
     principalId: string;
@@ -508,17 +506,18 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         pinned: 'tf.pinned_rank IS NOT NULL AND tf.archived_at IS NULL',
         all: '1 = 1',
       }[activeFilter];
+      const visible = visibleTurnSql(db, 'turn_id');
       const rows = db
         .query<ThreadListRow, [string, number, number]>(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
                   t.rowid AS created_seq, EXISTS (SELECT 1 FROM automation_origin WHERE thread_id = t.thread_id) AS automated,
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
-                  (SELECT status FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_status,
-                  (SELECT needs_review FROM turn WHERE thread_id = t.thread_id ORDER BY ordinal DESC LIMIT 1) AS last_turn_needs_review,
+                  (SELECT status FROM turn WHERE thread_id = t.thread_id AND ${visible} ORDER BY ordinal DESC LIMIT 1) AS last_turn_status,
+                  (SELECT needs_review FROM turn WHERE thread_id = t.thread_id AND ${visible} ORDER BY ordinal DESC LIMIT 1) AS last_turn_needs_review,
                   CASE WHEN EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open') THEN NULL
-                    ELSE (SELECT created_at FROM event_log WHERE thread_id = t.thread_id AND kind = 'turn.ended' ORDER BY thread_rev DESC LIMIT 1) END AS outcome_at,
+                    ELSE (SELECT created_at FROM event_log WHERE thread_id = t.thread_id AND kind = 'turn.ended' AND ${visible} ORDER BY thread_rev DESC LIMIT 1) END AS outcome_at,
                   (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count,
-                  ${LAST_REPLY_SQL} AS last_reply
+                  ${lastReplySql(visibleTurnSql(db, 'l.turn_id'))} AS last_reply
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
            WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND t.kind = 'session' AND ${filterClause}
@@ -775,6 +774,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         )
         .get(threadId);
 
+      const visible = visibleTurnSql(db, 'turn_id');
       const hasMeta = hasEventMetadataColumns(db);
       const selectCols = hasMeta
         ? 'CAST(seq AS TEXT) AS seq, event_id, turn_id, kind, preset_id, preset_version, created_at, payload_json, token_count, is_pinned, pin_kind'
@@ -785,7 +785,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
               .query<RawEventRow, [string, number]>(
                 `SELECT ${selectCols}
                  FROM event_log
-                 WHERE thread_id = ?1
+                 WHERE thread_id = ?1 AND ${visible}
                  ORDER BY event_log.seq ASC
                  LIMIT ?2`,
               )
@@ -794,7 +794,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
               .query<RawEventRow, [string, string, number]>(
                 `SELECT ${selectCols}
                  FROM event_log
-                 WHERE thread_id = ?1 AND event_log.seq > CAST(?2 AS INTEGER)
+                 WHERE thread_id = ?1 AND event_log.seq > CAST(?2 AS INTEGER) AND ${visible}
                  ORDER BY event_log.seq ASC
                  LIMIT ?3`,
               )
@@ -1084,7 +1084,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
                   (SELECT json_extract(payload_json, '$.prompt') FROM event_log e
                     WHERE e.thread_id = t.thread_id AND e.turn_id = t.turn_id
                       AND e.kind = 'turn.started' LIMIT 1) AS prompt
-             FROM turn t WHERE t.thread_id = ?1 ORDER BY t.ordinal DESC LIMIT 1`,
+             FROM turn t WHERE t.thread_id = ?1 AND ${visibleTurnSql(db, 't.turn_id')}
+            ORDER BY t.ordinal DESC LIMIT 1`,
         )
         .get(threadId);
       const plan = last
@@ -1293,7 +1294,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         .query<{ turn_id: string; ordinal: number; status: string }, [string, number]>(
           `SELECT turn_id, ordinal, status
            FROM turn
-           WHERE thread_id = ?1 AND ordinal <= ?2
+           WHERE thread_id = ?1 AND ordinal <= ?2 AND ${visibleTurnSql(db, 'turn_id')}
            ORDER BY ordinal ASC`,
         )
         .all(sourceThreadId, targetTurn.ordinal);
@@ -1593,133 +1594,20 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       return (
         db
           .query<{ turn_id: string }, [string]>(
-            'SELECT turn_id FROM turn WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1',
+            `SELECT turn_id FROM turn WHERE thread_id = ? AND ${visibleTurnSql(db, 'turn_id')}
+             ORDER BY ordinal DESC LIMIT 1`,
           )
           .get(threadId)?.turn_id ?? null
       );
     },
-    getTurnContextMessages({ principalId, threadId, beforeTurnId, afterTurnId, afterEventSeq }) {
+    getTurnContextMessages({ principalId, threadId, ...range }) {
       assertOwnedThread(principalId, threadId);
-      const turns = db
-        .query<{ turn_id: string }, [string]>(
-          'SELECT turn_id FROM turn WHERE thread_id = ?1 ORDER BY ordinal ASC',
-        )
-        .all(threadId);
-      const context: Array<{ role: 'user' | 'assistant'; content: string; pinned?: boolean }> = [];
-      const cutoff = turns.findIndex((turn) => turn.turn_id === afterTurnId);
-      const pins = new Set(
-        db
-          .query<{ target: string }, [string]>(
-            "SELECT target FROM context_pins WHERE thread_id = ? AND kind = 'message'",
-          )
-          .all(threadId)
-          .map((pin) => pin.target),
-      );
-      for (const [index, row] of turns.entries()) {
-        if (beforeTurnId && row.turn_id === beforeTurnId) break;
-        const retainUser = index > cutoff || pins.has(`turn:${row.turn_id}:user`);
-        const retainAssistant = index > cutoff || pins.has(`turn:${row.turn_id}:assistant`);
-        if (!retainUser && !retainAssistant) continue;
-        const startEv = db
-          .query<{ payload_json: string }, [string, string]>(
-            `SELECT payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind = 'turn.started' LIMIT 1`,
-          )
-          .get(threadId, row.turn_id);
-        if (retainUser && startEv) {
-          const parsed = JSON.parse(startEv.payload_json) as { prompt?: string };
-          if (parsed.prompt) {
-            context.push({
-              role: 'user',
-              content: parsed.prompt,
-              ...(pins.has(`turn:${row.turn_id}:user`) ? { pinned: true } : {}),
-            });
-          }
-        }
-        if (retainAssistant) {
-          const replyBuf = getTurnCommittedTextInternal(threadId, row.turn_id);
-          if (replyBuf.length > 0) {
-            context.push({
-              role: 'assistant',
-              content: replyBuf.toString('utf8'),
-              ...(pins.has(`turn:${row.turn_id}:assistant`) ? { pinned: true } : {}),
-            });
-          }
-        }
-      }
-
-      // A turn's start event is its input boundary. Answers written after that boundary
-      // belong to the next turn even when their block originated in compacted history.
-      const currentStart =
-        db
-          .query<{ seq: number }, [string, string | null]>(
-            "SELECT seq FROM event_log WHERE thread_id = ? AND turn_id = ? AND kind = 'turn.started'",
-          )
-          .get(threadId, beforeTurnId ?? null)?.seq ?? null;
-      const previousStart =
-        db
-          .query<{ seq: number | null }, [string, number | null, number | null]>(
-            "SELECT MAX(seq) AS seq FROM event_log WHERE thread_id = ? AND kind = 'turn.started' AND (? IS NULL OR seq < ?)",
-          )
-          .get(threadId, currentStart, currentStart)?.seq ?? 0;
-      // Older checkpoints lack an event watermark. Use the cutoff turn's terminal
-      // event as their fallback boundary, so later answers on that turn still survive.
-      const checkpointSeq =
-        afterEventSeq ??
-        db
-          .query<{ seq: number | null }, [string, string | null]>(
-            "SELECT MAX(seq) AS seq FROM event_log WHERE thread_id = ? AND turn_id = ? AND kind IN ('turn.started', 'turn.ended')",
-          )
-          .get(threadId, afterTurnId ?? null)?.seq ??
-        0;
-      const uiAnswerDelta: string[] = [];
-      const uiResults = db
-        .query<
-          { payload_json: string; is_delta: number },
-          [number, string, number, number | null, number | null]
-        >(
-          `SELECT payload_json, seq > ? AS is_delta FROM event_log
-         WHERE thread_id = ? AND kind = 'ui.action_result' AND seq > ?
-           AND (? IS NULL OR seq < ?)
-         ORDER BY seq ASC`,
-        )
-        .all(previousStart, threadId, checkpointSeq, currentStart, currentStart);
-      for (const uiRow of uiResults) {
-        try {
-          const parsed = JSON.parse(uiRow.payload_json) as {
-            status?: string;
-            blockId?: string;
-            deliveredToWaiter?: boolean;
-            submittedValue?: unknown;
-          };
-          if (
-            parsed.status !== 'ok' ||
-            parsed.deliveredToWaiter === true ||
-            parsed.submittedValue === undefined
-          ) {
-            continue;
-          }
-          let safeValue = parsed.submittedValue;
-          if (
-            typeof safeValue === 'object' &&
-            safeValue !== null &&
-            !Array.isArray(safeValue) &&
-            Object.hasOwn(safeValue, 'ephemeralValue')
-          ) {
-            const copy: Record<string, unknown> = {
-              ...(safeValue as Record<string, unknown>),
-              redacted: true,
-            };
-            delete copy.ephemeralValue;
-            safeValue = copy;
-          }
-          const content = `[UI response (${parsed.blockId ?? 'block'})]: ${JSON.stringify(safeValue)}`;
-          if (uiRow.is_delta) uiAnswerDelta.push(content);
-          else context.push({ role: 'user', content });
-        } catch {
-          // Ignore malformed historical ui.action_result JSON.
-        }
-      }
-      return { context, uiAnswerDelta };
+      return readTurnContextMessages(db, {
+        ...range,
+        threadId,
+        exclusions: createContextExclusionStore(db, now).listContextExclusions({ threadId }),
+        replyOf: (turnId) => getTurnCommittedTextInternal(threadId, turnId).toString('utf8'),
+      });
     },
 
     getTurnCommittedText({ principalId, threadId, turnId }) {
@@ -1732,7 +1620,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       if (!blockId.trim()) return null;
       const rows = db
         .query<{ turn_id: string | null; payload_json: string }, [string]>(
-          "SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1 AND kind = 'ui.spec_patch' ORDER BY seq ASC",
+          `SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1
+             AND kind = 'ui.spec_patch' AND ${visibleTurnSql(db, 'turn_id')} ORDER BY seq ASC`,
         )
         .all(threadId);
       let latestSource: string | null = null;
@@ -1767,7 +1656,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       assertOwnedThread(principalId, threadId);
       const turns = db
         .query<{ turn_id: string }, [string]>(
-          'SELECT turn_id FROM turn WHERE thread_id = ?1 ORDER BY ordinal ASC',
+          `SELECT turn_id FROM turn WHERE thread_id = ?1 AND ${visibleTurnSql(db, 'turn_id')}
+           ORDER BY ordinal ASC`,
         )
         .all(threadId);
       const beforeIdx = beforeTurnId ? turns.findIndex((t) => t.turn_id === beforeTurnId) : -1;
@@ -1814,7 +1704,8 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
       // Resolve the latest canonical source for targetBlockId across the thread.
       const allRows = db
         .query<{ turn_id: string | null; payload_json: string }, [string]>(
-          "SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1 AND kind = 'ui.spec_patch' ORDER BY seq ASC",
+          `SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1
+             AND kind = 'ui.spec_patch' AND ${visibleTurnSql(db, 'turn_id')} ORDER BY seq ASC`,
         )
         .all(threadId);
       let latestSource: string | null = null;

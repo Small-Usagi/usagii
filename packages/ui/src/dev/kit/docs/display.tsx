@@ -656,7 +656,7 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         "Use it to show a branch's recent commits with their refs and diff stats.",
-        'Use the inline variant inside chat blocks and the full one in the Git pane.',
+        'Use the inline variant inside chat blocks and the full one in panels. Long histories use CommitRow.',
       ],
       avoid: [
         'Feeding it hundreds of commits at once; page or trim the history first.',
@@ -682,13 +682,6 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         type: 'boolean',
         defaultValue: 'false',
         description: 'Omits author column and caps ref pills for narrow cards.',
-      },
-      {
-        name: 'oneLineRows',
-        type: 'boolean',
-        defaultValue: 'false',
-        description:
-          'Inline rows only: one line per commit (subject and age) on shorter rows, with no branch tag, short id or author. The hover card still lists them.',
       },
       {
         name: 'onSelectCommit',

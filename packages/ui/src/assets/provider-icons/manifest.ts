@@ -10,15 +10,8 @@
  */
 import type { IconManifestEntry } from './entry';
 import { GATEWAY_ICONS, GATEWAY_PRESET_ICONS } from './gateway-icons';
-import {
-  ACP_REGISTRY,
-  BLACKBOX_SITE,
-  FX_SITE,
-  JOUZU,
-  LOBE_ICONS,
-  ORCA,
-  PERCH_SITE,
-} from './upstreams';
+import { ACP_REGISTRY, BLACKBOX_SITE, FX_SITE, LOBE_ICONS, ORCA, PERCH_SITE } from './upstreams';
+import { VENDOR_HARNESS_ICONS } from './vendor-harness-icons';
 
 export type { IconManifestEntry } from './entry';
 export * from './upstreams';
@@ -718,16 +711,7 @@ export const ICON_MANIFEST: readonly IconManifestEntry[] = [
     owner: 'Stakpak',
     upstream: ACP_REGISTRY,
   },
-  {
-    id: 'jouzu',
-    kind: 'harness',
-    file: 'jouzu.svg',
-    label: 'Jouzu',
-    tint: '#22d3ee',
-    owner: 'Shisa AI',
-    upstream: JOUZU,
-    aliases: ['jz'],
-  },
+  ...VENDOR_HARNESS_ICONS,
 ];
 
 /** Every SVG file name the manifest references (monochrome and colour variants), deduplicated. */

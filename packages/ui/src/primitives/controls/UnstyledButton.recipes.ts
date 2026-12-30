@@ -35,6 +35,7 @@ export type UnstyledButtonVariant =
   | 'fold-toggle'
   | 'summary-row'
   | 'disclosure-row'
+  | 'history-row'
   | 'inline-link'
   | 'auto-sum-chip'
   | 'auto-tab';
@@ -54,6 +55,8 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'fold-toggle': 'ura-fold-toggle',
   // The text of a list row, in several lines; other controls sit beside it.
   'summary-row': 'ura-summary-row',
+  // History & Blame: a file, name then folder, that opens or is picked.
+  'history-row': 'ura-history-row-button',
   // An underlined action inside small text.
   'inline-link': 'ura-inline-link',
   // Automations builder: a recipe summary chip under the title.

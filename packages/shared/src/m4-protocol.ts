@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import {
+  GIT_SHOW_FILES_MAX,
+  gitBlamePayloadSchema,
+  gitBlameResultPayloadSchema,
+  gitLogPayloadSchema,
+  gitLogResultPayloadSchema,
+  gitShowPayloadSchema,
+} from './git-history-protocol';
 import { hasWorktreeRelativeShape } from './worktree-path';
 
 const WIRE_VERSION = 1;
@@ -99,34 +107,6 @@ export const gitDiffFileSchema = z.strictObject({
   hunks: z.array(gitDiffHunkSchema).max(512),
 });
 export type GitDiffFile = z.infer<typeof gitDiffFileSchema>;
-
-/**
- * @primitive gitCommitEntrySchema (`GitCommitEntry`)
- * @invariants Strict `git.log.result` entries accept omitted `parents` and
- * `refs`. Each array has at most 16 entries; parent OIDs are 4–64 characters
- * and ref labels are 1–128 UTF-8 bytes.
- * @consumers `GitService`, `WorkspaceService`, and the UI workspace session
- * that supplies Git Workspace and Inspector history.
- */
-export const gitCommitEntrySchema = z.strictObject({
-  oid: z.string().min(4).max(64),
-  shortOid: z.string().min(4).max(16),
-  author: utf8Bytes(0, 128),
-  dateIso: z.string().max(64),
-  subject: utf8Bytes(0, 512),
-  parents: z.array(z.string().min(4).max(64)).max(16).optional(),
-  refs: z.array(utf8Bytes(1, 128)).max(16).optional(),
-});
-export type GitCommitEntry = z.infer<typeof gitCommitEntrySchema>;
-
-export const gitBlameLineSchema = z.strictObject({
-  lineNumber: z.int().positive(),
-  oid: z.string().min(4).max(64),
-  author: utf8Bytes(0, 128),
-  summary: utf8Bytes(0, 512),
-  text: z.string().max(65_536),
-});
-export type GitBlameLine = z.infer<typeof gitBlameLineSchema>;
 
 const projectImport = m4Envelope(
   'project.import',
@@ -423,39 +403,22 @@ const gitMutationResult = m4Envelope(
   }),
 );
 
-const gitLog = m4Envelope(
-  'git.log',
-  z.strictObject({
-    repoPath: pathText,
-    limit: z.int().min(1).max(200).optional(),
-    filePath: relPathOpt,
-    distro: distroOpt,
-  }),
-);
-
-const gitLogResult = m4Envelope(
-  'git.log.result',
+const gitLog = m4Envelope('git.log', gitLogPayloadSchema);
+const gitLogResult = m4Envelope('git.log.result', gitLogResultPayloadSchema);
+const gitBlame = m4Envelope('git.blame', gitBlamePayloadSchema);
+const gitBlameResult = m4Envelope('git.blame.result', gitBlameResultPayloadSchema);
+const gitShow = m4Envelope('git.show', gitShowPayloadSchema);
+const gitShowResult = m4Envelope(
+  'git.show.result',
   z.strictObject({
     repoPath: utf8Bytes(1, 1024),
-    commits: z.array(gitCommitEntrySchema).max(200),
-  }),
-);
-
-const gitBlame = m4Envelope(
-  'git.blame',
-  z.strictObject({
-    repoPath: pathText,
-    filePath: relPath,
-    distro: distroOpt,
-  }),
-);
-
-const gitBlameResult = m4Envelope(
-  'git.blame.result',
-  z.strictObject({
-    repoPath: utf8Bytes(1, 1024),
-    filePath: utf8Bytes(1, 1024),
-    lines: z.array(gitBlameLineSchema).max(4096),
+    oid: z.string().min(4).max(64),
+    body: z.string().max(16_384),
+    files: z.array(gitDiffFileSchema).max(GIT_SHOW_FILES_MAX),
+    fileCount: z.int().nonnegative(),
+    addedCount: z.int().nonnegative(),
+    removedCount: z.int().nonnegative(),
+    truncated: z.boolean(),
   }),
 );
 
@@ -665,6 +628,8 @@ export const m4MessageSchema = z.discriminatedUnion('type', [
   gitLogResult,
   gitBlame,
   gitBlameResult,
+  gitShow,
+  gitShowResult,
   gitBranches,
   gitBranchesResult,
   gitBranchAction,
@@ -713,6 +678,8 @@ export const M4_MESSAGE_TYPES: readonly M4Message['type'][] = [
   'git.log.result',
   'git.blame',
   'git.blame.result',
+  'git.show',
+  'git.show.result',
   'git.branches',
   'git.branches.result',
   'git.branch.action',

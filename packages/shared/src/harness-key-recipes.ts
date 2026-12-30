@@ -11,7 +11,7 @@ const byStyle = (recipes: ByStyle) => ({
   byStyle: recipes,
 });
 
-/** Pi's names for the formats. Oh My Pi and DeepSeek Harness are built on the same library. */
+/** Pi's names for the formats. Oh My Pi, DeepSeek Harness and Step Code are built on the same library. */
 const piFormats = (recipe: (api: string, url: string) => EndpointRecipe) =>
   byStyle({
     openai: recipe('openai-completions', '{apiUrl}'),
@@ -60,6 +60,33 @@ const openCodeFork = (configVariable: string): CustomEndpointMapping => {
     anthropic: recipe('@ai-sdk/anthropic'),
   });
 };
+
+/** Settings and data of its own, so neither the user's Crush sign-ins nor their small model are used. */
+const crush = (type: string, url: string): EndpointRecipe => ({
+  env: {
+    [KEY]: '{apiKey}',
+    CRUSH_GLOBAL_CONFIG: '{folder}',
+    CRUSH_GLOBAL_DATA: '{folder}/data',
+  },
+  file: {
+    name: 'crush.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","type":"${type}","base_url":${url},"api_key":"$${KEY}","models":[{"id":{model},"name":{model},"context_window":128000,"default_max_tokens":8192}]}},"models":{"large":{"provider":"usagii","model":{model}},"small":{"provider":"usagii","model":{model}}}}`,
+  },
+  modelOption: { configId: 'model', value: 'usagii/{model}' },
+});
+
+/**
+ * Aider reads `.env` files over its own environment, a project's too. The last file wins, so ours hands it the key (by
+ * name only), and `--set-env` comes after all of them.
+ */
+const aider = (prefix: string, name: string, address: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}' },
+  args: [
+    ...['--env-file', '{file}', '--model', `${prefix}/{model}`],
+    ...['--set-env', `${name}_API_BASE=${address}`, '--set-env', `${name}_BASE_URL=${address}`],
+  ],
+  file: { name: 'aider.env', content: `${name}_API_KEY=\${${KEY}}\n` },
+});
 
 const cline = (provider: string): EndpointRecipe => ({
   env: {
@@ -163,15 +190,38 @@ const deepSeekHarness = (api: string, url: string): EndpointRecipe => ({
   modelOption: { configId: 'model', value: '["usagii","{model}"]' },
 });
 
+/** Its settings sit beside the agent folder, not in it. Over ACP its chats always stay under that folder. */
+const stepCode = (api: string, url: string): EndpointRecipe => ({
+  env: { [KEY]: '{apiKey}', STEP_CODING_AGENT_DIR: '{folder}/agent' },
+  file: {
+    name: 'models.json',
+    content: `{"providers":{"usagii":{"name":"Usagii","baseUrl":${url},"api":${quoted(api)},"apiKey":"$${KEY}","models":[{"id":{model}}]}}}`,
+  },
+  modelOption: { configId: 'model', value: '["usagii","{model}"]' },
+});
+
 const MUSE_ELSEWHERE: EndpointRecipe = {
   env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' },
   args: ['-c', 'endpoint_transport.base_url="{apiUrl}"', '-c', 'endpoint_transport.auth="bearer"'],
 };
 
+/** The vendor's own key, for a harness that picks the model itself. */
+const ownKey = (providerId: string, env: EndpointRecipe['env']): CustomEndpointMapping => ({
+  styles: [],
+  providers: { [providerId]: { env } },
+});
+
+/** A key of the CodeBuddy account, which WorkBuddy shares. Unlike another vendor's key it needs no address. */
+const codeBuddyAccount = (site: Record<string, string> = {}): EndpointRecipe => ({
+  env: { CODEBUDDY_API_KEY: '{apiKey}', ...site },
+  args: ['--model', '{model}'],
+});
+
 /**
  * @primitive HARNESS_KEY_RECIPES
  * @invariants How harnesses with a sign-in of their own are pointed at a provider's key. The key is an extra: without a
- * provider they start as before. Each recipe was run with the real program and a stand-in API.
+ * provider they start as before. Each recipe was run with the real program and a stand-in API, except the vendors' own
+ * keys for CodeBuddy, Junie, Command Code, Factory Droid, Amp, Qoder and Blackbox: those come from their documentation.
  * @consumers `BUILTIN_HARNESS_MANIFESTS`
  */
 export const HARNESS_KEY_RECIPES = {
@@ -261,19 +311,36 @@ export const HARNESS_KEY_RECIPES = {
         args: ['--model', '{model}'],
       },
     },
+    providers: {
+      workbuddy: codeBuddyAccount(),
+      'workbuddy-cn': codeBuddyAccount({ CODEBUDDY_INTERNET_ENVIRONMENT: 'internal' }),
+    },
   },
   'mistral-vibe': byStyle({
     openai: vibe('openai', '{apiUrl}'),
     'openai-responses': vibe('openai-responses', '{apiUrl}'),
     anthropic: vibe('anthropic', '{baseUrl}'),
   }),
+  aider: byStyle({
+    openai: aider('openai', 'OPENAI', '{apiUrl}'),
+    anthropic: aider('anthropic', 'ANTHROPIC', '{baseUrl}'),
+  }),
+  crush: byStyle({
+    openai: crush('completions', '{apiUrl}'),
+    'openai-responses': crush('responses', '{apiUrl}'),
+    // It adds `/v1` itself (1.2.1), unlike its documentation.
+    anthropic: crush('messages', '{baseUrl}'),
+  }),
   kilo: openCodeFork('KILO_CONFIG'),
   cline: byStyle({ openai: cline('openai-compatible'), anthropic: cline('anthropic') }),
-  junie: byStyle({
-    openai: junie('OpenAICompletion', '{chatUrl}'),
-    'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
-    anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
-  }),
+  junie: {
+    ...byStyle({
+      openai: junie('OpenAICompletion', '{chatUrl}'),
+      'openai-responses': junie('OpenAIResponses', '{responsesUrl}'),
+      anthropic: junie('Anthropic', '{messagesUrl}', `,"extraHeaders":{"x-api-key":"\${${KEY}}"}`),
+    }),
+    providers: { junie: { env: { JUNIE_API_KEY: '{apiKey}' } } },
+  },
   'deepseek-harness': {
     ...piFormats(deepSeekHarness),
     providers: {
@@ -283,9 +350,48 @@ export const HARNESS_KEY_RECIPES = {
       },
     },
   },
+  'step-code': piFormats(stepCode),
   'mimo-code': openCodeFork('MIMOCODE_CONFIG'),
   'muse-code': {
     ...byStyle({ 'openai-responses': MUSE_ELSEWHERE }),
     providers: { muse: { env: { META_API_KEY: '{apiKey}', MUSE_MODEL: '{model}' } } },
   },
+  // GitLab checks the token itself; Duo picks the model.
+  'gitlab-duo': ownKey('gitlab', {
+    GITLAB_TOKEN: '{apiKey}',
+    GITLAB_BASE_URL: '{baseUrl}',
+    GITLAB_URL: '{baseUrl}',
+  }),
+  // Command Code's API and its harness take the same key and the same model names.
+  'command-code': {
+    styles: [],
+    providers: {
+      commandcode: {
+        env: { COMMAND_CODE_API_KEY: '{apiKey}' },
+        modelOption: { configId: 'model', value: '{model}' },
+      },
+    },
+  },
+  'factory-droid': ownKey('factory', { FACTORY_API_KEY: '{apiKey}' }),
+  // The address is set too: a project's `.env` could name another one. The file wins over the user's own choice.
+  blackbox: {
+    styles: [],
+    providers: {
+      blackbox: {
+        env: {
+          BLACKBOX_API_KEY: '{apiKey}',
+          BLACKBOX_API_BASE_URL: '{baseUrl}',
+          BLACKBOX_CODE_SYSTEM_SETTINGS_PATH: '{file}',
+        },
+        args: ['--model', '{model}'],
+        file: {
+          name: 'settings.json',
+          content:
+            '{"security":{"auth":{"selectedType":"blackbox-api","selectedProvider":"blackbox"}}}',
+        },
+      },
+    },
+  },
+  amp: ownKey('amp', { AMP_API_KEY: '{apiKey}' }),
+  qoder: ownKey('qoder', { QODER_PERSONAL_ACCESS_TOKEN: '{apiKey}' }),
 } satisfies Record<string, CustomEndpointMapping>;

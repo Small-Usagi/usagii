@@ -714,7 +714,7 @@ export function createTurnStore(
       assertOwner(principalId, threadId);
       if (afterSeq !== null && !isCanonicalCursor(afterSeq)) throw invalid();
       if (!Number.isInteger(limit) || limit < 1 || limit > 128) throw invalid();
-      const rows = journal.readPage(threadId, afterSeq, limit) as unknown as CommentRow[];
+      const rows = journal.readPage(threadId, afterSeq, limit, true) as unknown as CommentRow[];
       return {
         rows,
         nextAfterSeq: rows.length === limit ? (rows[rows.length - 1]?.seq ?? null) : null,

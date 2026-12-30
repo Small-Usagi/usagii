@@ -21,10 +21,11 @@ import { EngineSecretStore } from './app/secrets';
 import { AppSettingsService } from './app/settings';
 import { SettingsTools } from './app/settings-tools';
 import { DiskBlobStore } from './blobs/disk-store';
+import { runAiderBridge } from './bridges/aider';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
-import { ComputerUseService } from './computer-use/service';
+import { createComputerUse } from './computer-use/create';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
@@ -77,14 +78,9 @@ async function main(): Promise<void> {
     console.log(ENGINE_VERSION);
     return;
   }
-  if (args.mcpSpawnBridge) {
-    await runMcpSpawnBridge();
-    return;
-  }
-  if (args.mcpRelay) {
-    await runMcpRelay();
-    return;
-  }
+  if (args.mcpSpawnBridge) return runMcpSpawnBridge();
+  if (args.mcpRelay) return runMcpRelay();
+  if (args.aiderAcp) return runAiderBridge({ command: args.aiderAcp });
 
   const pipeName = args.pipeName ?? readEnvWithLegacy('USAGII_PIPE_NAME');
   if (!pipeName) {
@@ -252,12 +248,7 @@ async function main(): Promise<void> {
     wslHarnesses.onChange = () => appRouter.emit('harnesses.wslChanged', {});
     const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
     const host = new HostBridge(appRouter);
-    const computerUse = new ComputerUseService({
-      settings: async (root) =>
-        appSettings.get('computer', root ? await projectOverrides.owner(root) : null),
-      host: (kind, args, options) => host.request(kind, args, options),
-      relay: mcpRelay,
-    });
+    const computer = createComputerUse({ appSettings, projectOverrides, host, worker, mcpRelay });
     const mcp = new McpService({
       worker,
       settings: appSettings,
@@ -324,8 +315,8 @@ async function main(): Promise<void> {
       acpBaseEnv: process.env,
       worker,
       blobStore,
-      // Unfinished legacy rewind roots outlive a restart, so admission still sees them.
       legacyRewindRootsPath: join(dirname(path), 'legacy-rewind-roots.json'),
+      snapshotFolder: join(dirname(path), 'snapshots'),
       endpointFolder: join(dirname(path), 'harness-settings'),
       principalId,
       profileId,
@@ -336,7 +327,7 @@ async function main(): Promise<void> {
       localCache,
       projectOverrides,
       mcp,
-      computerUse,
+      ...computer,
       settingsTools,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,

@@ -6,7 +6,7 @@
  * - Freezes `measure()` and `measureElement()` calls during active split-pane/drawer layout animations (`layoutMotionCount() > 0`) and flushes deferred measurements in a single rAF once `ura:layoutmotionend` fires.
  * - Cleans up scroll/resize observers and motion listeners on owner disposal via `createEffect` cleanup.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `Timeline.tsx`, `VirtualList.tsx`, future virtualized File Explorer and Git History lists
+ * @consumers `Timeline.tsx`, `VirtualList.tsx`, `FileExplorerPane`, `features/git-history`
  */
 import {
   elementScroll,

@@ -2,16 +2,18 @@ use super::{
     normalize_rect, AccessibilityPlatform, PixelContainer, PixelEdges, UiaActionKind, UiaActionRequest, UiaActionResult,
     UiaNode, UiaSnapshot, MAX_UIA_DEPTH, MAX_UIA_NODES,
 };
-use std::collections::HashMap;
+use super::worker::PatientWorker;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
-use windows::core::{BSTR, Interface};
+use std::sync::OnceLock;
+use std::time::Duration;
+use windows::core::{Interface, BSTR, HRESULT};
 use windows::Win32::Foundation::{HWND, RECT, RPC_E_CHANGED_MODE};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+    CUIAutomation, CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationExpandCollapsePattern, IUIAutomationLegacyIAccessiblePattern,
     IUIAutomationSelectionItemPattern, IUIAutomationTextPattern, IUIAutomationTogglePattern,
     IUIAutomationTreeWalker, IUIAutomationValuePattern, TreeScope_Descendants, UIA_ButtonControlTypeId,
@@ -32,24 +34,82 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const MAX_VALUE_CHARS: usize = 4_000;
 const MAX_NAME_CHARS: usize = 500;
 
-#[derive(Debug, Clone)]
-struct CachedNodeTarget {
+/// How many looks stay usable, over all windows and chats.
+const MAX_SNAPSHOTS: usize = 8;
+/// How long another program may take to answer.
+const LOOK_LIMIT: Duration = Duration::from_secs(20);
+const PASSWORDS_LIMIT: Duration = Duration::from_secs(5);
+const ACT_LIMIT: Duration = Duration::from_secs(10);
+const UIA_E_TIMEOUT: HRESULT = HRESULT(0x8013_1505_u32 as i32);
+/// For one question to one program, in milliseconds.
+const ONE_ANSWER_MS: u32 = 3_000;
+
+/// An element as it was when the agent looked. Lists reuse their elements for other rows, so what it says counts too.
+struct SeenElement {
+    element: IUIAutomationElement,
     automation_id: Option<String>,
     name: String,
-    control_type: String,
-    index_in_walk: usize,
+    control_type: &'static str,
 }
 
-#[derive(Debug, Default)]
-struct SnapshotCache {
+impl SeenElement {
+    fn is_same(&self) -> bool {
+        unsafe { self.element.CurrentControlType() }.is_ok_and(|id| control_type_info(id).0 == self.control_type)
+            && name_of(&self.element) == self.name
+            && automation_id_of(&self.element) == self.automation_id
+    }
+}
+
+struct Snapshot {
     generation: u64,
     window_hwnd: isize,
-    refs: HashMap<String, CachedNodeTarget>,
+    elements: Vec<SeenElement>,
+}
+
+/// What the worker's thread keeps.
+#[derive(Default)]
+struct Uia {
+    client: Option<IUIAutomation>,
+    snapshots: VecDeque<Snapshot>,
+}
+
+impl Uia {
+    fn client(&mut self) -> Result<IUIAutomation, String> {
+        if let Some(client) = &self.client {
+            return Ok(client.clone());
+        }
+        let client = create_uia()?;
+        self.client = Some(client.clone());
+        Ok(client)
+    }
+
+    /// The element the agent means, if it is still the same one.
+    fn find(&self, request: &UiaActionRequest) -> Result<IUIAutomationElement, String> {
+        let stale = |why: &str| format!("stale_ref: {why}");
+        let snapshot = self
+            .snapshots
+            .iter()
+            .find(|snapshot| snapshot.generation == request.generation)
+            .ok_or_else(|| stale("the window was not looked at, or too long ago"))?;
+        if request.window_hwnd.is_some_and(|hwnd| hwnd != snapshot.window_hwnd) {
+            return Err(stale("another window"));
+        }
+        let seen = request
+            .ref_id
+            .strip_prefix("uia-")
+            .and_then(|index| index.parse::<usize>().ok())
+            .and_then(|index| snapshot.elements.get(index))
+            .ok_or_else(|| stale("unknown id"))?;
+        if !seen.is_same() {
+            return Err(stale("the element changed"));
+        }
+        Ok(seen.element.clone())
+    }
 }
 
 pub struct WindowsUiaPlatform {
     next_generation: AtomicU64,
-    cache: Mutex<SnapshotCache>,
+    worker: PatientWorker<Uia>,
 }
 
 impl WindowsUiaPlatform {
@@ -57,9 +117,17 @@ impl WindowsUiaPlatform {
         static INSTANCE: OnceLock<WindowsUiaPlatform> = OnceLock::new();
         INSTANCE.get_or_init(|| Self {
             next_generation: AtomicU64::new(1),
-            cache: Mutex::new(SnapshotCache::default()),
+            worker: PatientWorker::new(Uia::default),
         })
     }
+}
+
+fn name_of(el: &IUIAutomationElement) -> String {
+    unsafe { el.CurrentName() }.map(|b| b.to_string()).unwrap_or_default()
+}
+
+fn automation_id_of(el: &IUIAutomationElement) -> Option<String> {
+    unsafe { el.CurrentAutomationId() }.ok().map(|b| b.to_string()).filter(|s| !s.is_empty())
 }
 
 fn ensure_com_initialized() -> Result<(), String> {
@@ -73,6 +141,17 @@ fn ensure_com_initialized() -> Result<(), String> {
 
 fn create_uia() -> Result<IUIAutomation, String> {
     ensure_com_initialized()?;
+    let newer: windows::core::Result<IUIAutomation2> =
+        unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) };
+    if let Ok(client) = newer {
+        unsafe {
+            let _ = client.SetConnectionTimeout(ONE_ANSWER_MS);
+            let _ = client.SetTransactionTimeout(ONE_ANSWER_MS);
+        }
+        if let Ok(client) = client.cast() {
+            return Ok(client);
+        }
+    }
     unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
         .map_err(|err| format!("uia_create_instance_failed: {err}"))
 }
@@ -188,8 +267,11 @@ fn read_value(el: &IUIAutomationElement, control_type: &str) -> Option<String> {
 
 /// Where a window's password fields are on the screen: left, top, right, bottom.
 pub fn password_rects(hwnd: isize) -> Result<Vec<(i32, i32, i32, i32)>, String> {
+    WindowsUiaPlatform::global().worker.run(PASSWORDS_LIMIT, move |state| find_passwords(&state.client()?, hwnd))
+}
+
+fn find_passwords(uia: &IUIAutomation, hwnd: isize) -> Result<Vec<(i32, i32, i32, i32)>, String> {
     let failed = |err: windows::core::Error| format!("uia_passwords_failed: {err}");
-    let uia = create_uia()?;
     unsafe {
         let root = uia.ElementFromHandle(HWND(hwnd as *mut core::ffi::c_void)).map_err(failed)?;
         let wanted = uia
@@ -227,33 +309,33 @@ fn press(el: &IUIAutomationElement) -> Result<(), String> {
     } else {
         return Err("uia_invoke_pattern_unavailable".to_string());
     };
-    done.map_err(|err| format!("uia_invoke_failed: {err}"))
+    done.map_err(|err| uia_err("uia_invoke_failed", err))
+}
+
+fn uia_err(label: &str, err: windows::core::Error) -> String {
+    if err.code() == UIA_E_TIMEOUT { "uia_timeout".to_string() } else { format!("{label}: {err}") }
 }
 
 struct WalkContext<'a> {
     walker: &'a IUIAutomationTreeWalker,
+    deadline: std::time::Instant,
     origin_x: f64,
     origin_y: f64,
     container_w: f64,
     container_h: f64,
     nodes: Vec<UiaNode>,
-    refs: HashMap<String, CachedNodeTarget>,
+    elements: Vec<SeenElement>,
     truncated: bool,
 }
 
 fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usize) {
-    if ctx.nodes.len() >= MAX_UIA_NODES || depth > MAX_UIA_DEPTH {
+    if ctx.nodes.len() >= MAX_UIA_NODES || depth > MAX_UIA_DEPTH || std::time::Instant::now() >= ctx.deadline {
         ctx.truncated = true;
         return;
     }
 
-    let name = unsafe { el.CurrentName() }
-        .map(|b| b.to_string())
-        .unwrap_or_default();
-    let automation_id = unsafe { el.CurrentAutomationId() }
-        .ok()
-        .map(|b| b.to_string())
-        .filter(|s| !s.is_empty());
+    let name = name_of(el);
+    let automation_id = automation_id_of(el);
     let ct_id = unsafe { el.CurrentControlType() }.unwrap_or(UIA_CONTROLTYPE_ID(0));
     let (control_type, interactive) = control_type_info(ct_id);
     // Unknown counts as a password.
@@ -266,17 +348,13 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
         bottom: 0,
     });
 
-    let index = ctx.nodes.len();
-    let ref_id = format!("uia-{index}");
-    ctx.refs.insert(
-        ref_id.clone(),
-        CachedNodeTarget {
-            automation_id: automation_id.clone(),
-            name: name.clone(),
-            control_type: control_type.to_string(),
-            index_in_walk: index,
-        },
-    );
+    let ref_id = format!("uia-{}", ctx.nodes.len());
+    ctx.elements.push(SeenElement {
+        element: el.clone(),
+        automation_id: automation_id.clone(),
+        name: name.clone(),
+        control_type,
+    });
     ctx.nodes.push(UiaNode {
         ref_id,
         name: shorten(name, MAX_NAME_CHARS),
@@ -309,7 +387,7 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
 
     let mut child = unsafe { ctx.walker.GetFirstChildElement(el) }.ok();
     while let Some(current) = child {
-        if ctx.nodes.len() >= MAX_UIA_NODES {
+        if ctx.nodes.len() >= MAX_UIA_NODES || std::time::Instant::now() >= ctx.deadline {
             ctx.truncated = true;
             break;
         }
@@ -318,163 +396,93 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
     }
 }
 
-fn find_nth_element(
-    walker: &IUIAutomationTreeWalker,
-    root: &IUIAutomationElement,
-    target: &CachedNodeTarget,
-) -> Option<IUIAutomationElement> {
-    let mut stack: Vec<(IUIAutomationElement, usize)> = vec![(root.clone(), 0)];
-    let mut index = 0usize;
-    while let Some((el, depth)) = stack.pop() {
-        if index >= MAX_UIA_NODES {
-            break;
-        }
-        let ct_id = unsafe { el.CurrentControlType() }.unwrap_or(UIA_CONTROLTYPE_ID(0));
-        let (control_type, _) = control_type_info(ct_id);
-        let name = unsafe { el.CurrentName() }
-            .map(|b| b.to_string())
-            .unwrap_or_default();
-        let automation_id = unsafe { el.CurrentAutomationId() }
-            .ok()
-            .map(|b| b.to_string())
-            .filter(|s| !s.is_empty());
+fn read_window(uia: &IUIAutomation, hwnd: HWND, generation: u64) -> Result<(UiaSnapshot, Snapshot), String> {
+    let root = unsafe { uia.ElementFromHandle(hwnd) }
+        .map_err(|err| format!("uia_element_from_handle_failed: {err}"))?;
+    let walker = unsafe { uia.ControlViewWalker() }
+        .map_err(|err| format!("uia_control_walker_failed: {err}"))?;
+    let mut win_rect = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut win_rect) }
+        .map_err(|err| format!("uia_window_rect_failed: {err}"))?;
+    let mut ctx = WalkContext {
+        walker: &walker,
+        deadline: std::time::Instant::now() + LOOK_LIMIT,
+        origin_x: win_rect.left as f64,
+        origin_y: win_rect.top as f64,
+        container_w: (win_rect.right - win_rect.left) as f64,
+        container_h: (win_rect.bottom - win_rect.top) as f64,
+        nodes: Vec::new(),
+        elements: Vec::new(),
+        truncated: false,
+    };
+    walk_element(&mut ctx, &root, 0);
+    let window_hwnd = hwnd.0 as isize;
+    let answer = UiaSnapshot {
+        generation,
+        window_title: name_of(&root),
+        window_id: format!("0x{window_hwnd:x}"),
+        truncated: ctx.truncated,
+        nodes: ctx.nodes,
+    };
+    Ok((answer, Snapshot { generation, window_hwnd, elements: ctx.elements }))
+}
 
-        let matches_identity = index == target.index_in_walk
-            && control_type == target.control_type
-            && name == target.name
-            && automation_id == target.automation_id;
-        if matches_identity {
-            return Some(el);
-        }
-        index += 1;
-
-        if depth < MAX_UIA_DEPTH {
-            let mut children = Vec::new();
-            let mut child = unsafe { walker.GetFirstChildElement(&el) }.ok();
-            while let Some(current) = child {
-                children.push((current.clone(), depth + 1));
-                child = unsafe { walker.GetNextSiblingElement(&current) }.ok();
-            }
-            for item in children.into_iter().rev() {
-                stack.push(item);
-            }
-        }
-    }
-    None
+fn set_value(el: &IUIAutomationElement, text: &str) -> Result<(), String> {
+    let value: IUIAutomationValuePattern =
+        pattern(el, UIA_ValuePatternId).ok_or("uia_value_pattern_unavailable")?;
+    unsafe { value.SetValue(&BSTR::from(text)) }.map_err(|err| uia_err("uia_set_value_failed", err))
 }
 
 impl AccessibilityPlatform for WindowsUiaPlatform {
     fn snapshot(&self, window_id: Option<&str>) -> Result<UiaSnapshot, String> {
-        let hwnd = resolve_target_hwnd(window_id)?;
-        let uia = create_uia()?;
-        let root = unsafe { uia.ElementFromHandle(hwnd) }
-            .map_err(|err| format!("uia_element_from_handle_failed: {err}"))?;
-        let walker = unsafe { uia.ControlViewWalker() }
-            .map_err(|err| format!("uia_control_walker_failed: {err}"))?;
-
-        let mut win_rect = RECT::default();
-        unsafe { GetWindowRect(hwnd, &mut win_rect) }
-            .map_err(|err| format!("uia_window_rect_failed: {err}"))?;
-        let (origin_x, origin_y, container_w, container_h) = (
-            win_rect.left as f64,
-            win_rect.top as f64,
-            (win_rect.right - win_rect.left) as f64,
-            (win_rect.bottom - win_rect.top) as f64,
-        );
-
-        let window_title = unsafe { root.CurrentName() }
-            .map(|b| b.to_string())
-            .unwrap_or_default();
-
-        let mut ctx = WalkContext {
-            walker: &walker,
-            origin_x,
-            origin_y,
-            container_w,
-            container_h,
-            nodes: Vec::new(),
-            refs: HashMap::new(),
-            truncated: false,
-        };
-        walk_element(&mut ctx, &root, 0);
-
+        let hwnd = resolve_target_hwnd(window_id)?.0 as isize;
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
-        let hwnd_val = hwnd.0 as isize;
-        if let Ok(mut guard) = self.cache.lock() {
-            guard.generation = generation;
-            guard.window_hwnd = hwnd_val;
-            guard.refs = ctx.refs;
-        }
-
-        Ok(UiaSnapshot {
-            generation,
-            window_title,
-            window_id: format!("0x{:x}", hwnd_val),
-            truncated: ctx.truncated,
-            nodes: ctx.nodes,
+        self.worker.run(LOOK_LIMIT, move |state| {
+            let hwnd = HWND(hwnd as *mut core::ffi::c_void);
+            let (answer, snapshot) = read_window(&state.client()?, hwnd, generation)?;
+            state.snapshots.push_back(snapshot);
+            if state.snapshots.len() > MAX_SNAPSHOTS {
+                state.snapshots.pop_front();
+            }
+            Ok(answer)
         })
     }
 
     fn invoke(&self, request: &UiaActionRequest) -> Result<UiaActionResult, String> {
-        let (hwnd_val, target) = {
-            let guard = self
-                .cache
-                .lock()
-                .map_err(|_| "uia_cache_lock_poisoned".to_string())?;
-            if guard.generation == 0 || request.generation != guard.generation {
-                return Err(format!(
-                    "stale_ref: generation {} does not match active {}",
-                    request.generation, guard.generation
-                ));
-            }
-            if let Some(expected_hwnd) = request.window_hwnd {
-                if guard.window_hwnd != expected_hwnd {
-                    return Err(format!(
-                        "stale_ref: window 0x{:x} does not match active 0x{:x}",
-                        expected_hwnd, guard.window_hwnd
-                    ));
+        let request = request.clone();
+        self.worker.run(ACT_LIMIT, move |state| {
+            let el = state.find(&request)?;
+            match request.action {
+                UiaActionKind::Invoke => press(&el)?,
+                UiaActionKind::SetValue => set_value(&el, request.value.as_deref().unwrap_or_default())?,
+                UiaActionKind::Focus => {
+                    unsafe { el.SetFocus() }.map_err(|err| uia_err("uia_focus_failed", err))?;
                 }
             }
-            let target = guard
-                .refs
-                .get(&request.ref_id)
-                .cloned()
-                .ok_or_else(|| format!("stale_ref: unknown refId {}", request.ref_id))?;
-            (guard.window_hwnd, target)
-        };
-
-        let hwnd = HWND(hwnd_val as *mut core::ffi::c_void);
-        let uia = create_uia()?;
-        let root = unsafe { uia.ElementFromHandle(hwnd) }
-            .map_err(|err| format!("uia_element_from_handle_failed: {err}"))?;
-        let walker = unsafe { uia.ControlViewWalker() }
-            .map_err(|err| format!("uia_control_walker_failed: {err}"))?;
-
-        let el = find_nth_element(&walker, &root, &target)
-            .ok_or_else(|| format!("stale_ref: element {} is no longer present", request.ref_id))?;
-
-        match request.action {
-            UiaActionKind::Invoke => press(&el)?,
-            UiaActionKind::SetValue => {
-                let text = request.value.as_deref().unwrap_or_default();
-                let pat_unk = unsafe { el.GetCurrentPattern(UIA_ValuePatternId) }
-                    .map_err(|err| format!("uia_value_pattern_unavailable: {err}"))?;
-                let value_pat: IUIAutomationValuePattern = pat_unk
-                    .cast()
-                    .map_err(|err| format!("uia_value_cast_failed: {err}"))?;
-                unsafe { value_pat.SetValue(&BSTR::from(text)) }
-                    .map_err(|err| format!("uia_set_value_failed: {err}"))?;
-            }
-            UiaActionKind::Focus => {
-                unsafe { el.SetFocus() }.map_err(|err| format!("uia_focus_failed: {err}"))?;
-            }
-        }
-
-        Ok(UiaActionResult {
-            ok: true,
-            route: "accessibility".to_string(),
-            ref_id: Some(request.ref_id.clone()),
-            detail: Some(format!("{:?}", request.action)),
+            Ok(UiaActionResult {
+                ok: true,
+                route: "accessibility".to_string(),
+                detail: Some(format!("{:?}", request.action)),
+                ref_id: Some(request.ref_id),
+            })
         })
+    }
+
+    fn locate(&self, request: &UiaActionRequest) -> Result<PixelEdges, String> {
+        let request = request.clone();
+        self.worker.run(ACT_LIMIT, move |state| {
+            let rect = unsafe { state.find(&request)?.CurrentBoundingRectangle() }
+                .map_err(|err| format!("uia_rect_failed: {err}"))?;
+            Ok(PixelEdges {
+                left: rect.left as f64,
+                top: rect.top as f64,
+                right: rect.right as f64,
+                bottom: rect.bottom as f64,
+            })
+        })
+    }
+
+    fn forget(&self) {
+        self.worker.later(|state| state.snapshots.clear());
     }
 }

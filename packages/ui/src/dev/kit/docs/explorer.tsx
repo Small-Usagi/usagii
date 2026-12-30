@@ -177,7 +177,7 @@ function createKitExplorerSession(options: {
       setPreview(previewOf(file));
       return true;
     },
-    loadBlame: async () => {},
+    history: { openBlame: async () => {} },
   };
   return session as unknown as WorkspaceSession;
 }

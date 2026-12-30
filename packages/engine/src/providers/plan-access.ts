@@ -50,7 +50,8 @@ function field(value: unknown, key: string): unknown {
 /**
  * `opencode auth list --format json`. OpenCode uses the first connection of an integration, so an
  * API key listed ahead of the account means turns would not run on the plan. Only `id`, `type`,
- * `method` and `status` are read; the connection label can name the account and is ignored.
+ * `method` and `status` are read; the connection label can name the account and is ignored. A cloud
+ * provider has no plan, so any saved connection will do.
  */
 export function parseOpenCodeSignIn(
   result: CliCommandResult,
@@ -64,7 +65,7 @@ export function parseOpenCodeSignIn(
   if (!Array.isArray(connections)) return 'unknown';
   const active: unknown = connections[0];
   return field(active, 'type') === 'credential' &&
-    field(active, 'method') === 'oauth' &&
+    (signIn.anyConnection === true || field(active, 'method') === 'oauth') &&
     field(active, 'status') === undefined
     ? 'signed_in'
     : 'signed_out';
@@ -161,6 +162,7 @@ export class PlanAccessService {
   private readonly models = new Map<string, Cached<readonly PlanModel[]>>();
   private readonly inFlight = new Map<string, Promise<PlanSignInState>>();
   private readonly signingInUntil = new Map<string, number>();
+  private readonly commands = new Map<string, Promise<CliCommandResult | null>>();
 
   constructor(options: PlanAccessOptions) {
     this.registry = options.registry;
@@ -171,10 +173,19 @@ export class PlanAccessService {
       ((candidate, harnessId) =>
         resolveWindowsCliShim(candidate, { harnessId, baseEnv, userHome: homedir() })?.binaryPath ??
         null);
-    this.runCli =
+    const runCli: NonNullable<PlanAccessOptions['runCli']> =
       options.runCli ??
       ((binaryPath, args, harnessId) =>
         runCliCommand(binaryPath, args, harnessEnv(baseEnv, harnessId), CLI_TIMEOUT_MS));
+    // One OpenCode answer covers every provider it holds, and each start of it takes seconds.
+    this.runCli = (binaryPath, args, harnessId) => {
+      const key = JSON.stringify([harnessId, binaryPath, ...args]);
+      const running = this.commands.get(key);
+      if (running) return running;
+      const run = runCli(binaryPath, args, harnessId).finally(() => this.commands.delete(key));
+      this.commands.set(key, run);
+      return run;
+    };
   }
 
   /** Launch gate: true only for an allowlisted pair whose harness confirms the plan sign-in. */
@@ -336,8 +347,8 @@ export class PlanAccessService {
   }
 
   /**
-   * The own CLI's state follows the harness probe. Only a harness that requires the vendor login
-   * proves the plan by being available; the others report nothing about it.
+   * The own CLI's state follows the harness probe: signed in when its status command said so. OpenCode's
+   * command only says that it holds a sign-in for some provider, so it proves no plan.
    */
   private ownSignIn(harnessId: string): PlanSignInState {
     const manifest = this.registry.getManifest(harnessId);
@@ -345,9 +356,9 @@ export class PlanAccessService {
     if (manifest.certification.blocker === 'auth_required') {
       return this.registry.isEndpointOnly(harnessId) ? 'unknown' : 'signed_out';
     }
-    return manifest.requiresVendorLogin === true && manifest.certification.state === 'available'
-      ? 'signed_in'
-      : 'unknown';
+    if (manifest.certification.state !== 'available') return 'unknown';
+    const confirmed = harnessId !== 'opencode' && this.registry.isSignedIn(harnessId);
+    return manifest.requiresVendorLogin === true || confirmed ? 'signed_in' : 'unknown';
   }
 }
 

@@ -3,6 +3,66 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## 0.1.0 - 2026-12-29
+
+### New
+
+- **Separate windows.** Move a tab or a whole pane into its own window, with its running shells, drafts and scroll
+  position. Close the window to bring it back. Browser tabs stay in the main window for now.
+- **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
+  folder. Where Usagii can take a Git snapshot, that includes changes made by commands. Elsewhere it covers the files
+  the agent edited with its own tools.
+- **Context Inspector.** See Every Item in the context card lists what fills the chat's context. Prune single items and
+  bring them back.
+- **Chat lookup for agents.** After a summary or a switch of agents, an agent can search earlier parts of its own chat.
+  Block Lookup in the Context Inspector keeps a pruned item out of it.
+- **See when an agent controls your computer.** A small pill names the app it is using and has a Stop button. You can
+  also stop it from the tray, and change the shortcut in Keybindings.
+- **Devices in the browser's bar.** Pick phones, tablets and desktops in the bar and star your favourites. Drag the edges
+  of the page to try other sizes.
+- **Crush.** Install and chat with Charm's coding agent. It uses the providers set up in Crush, or a key you added in
+  Usagii.
+- **Step Code.** Chat with StepFun's coding agent, with its own sign-in or a key you added in Usagii. Set up in
+  Settings runs StepFun's installer, whose Windows version is a beta.
+- **Blackbox CLI.** Install and chat with Blackbox AI's coding agent, with its own setup or a key you added in Usagii.
+- **Aider.** Set up and chat with Aider on a key you added in Usagii, in chats with full access.
+- **Set up Hermes from Usagii.** Set up in Settings runs Hermes's own installer and opens its setup.
+- **Nineteen more providers.** Add a key for Fireworks AI, Vercel AI Gateway, Vercel Token Pass, Perplexity, Zhipu AI,
+  Charm Hyper, NanoGPT, OrcaRouter, FastRouter, ZDR Router, InferX, Herogpu, SubQ, Wafer, Tencent's TokenHub, Token
+  Plan and Coding Plan, or Xiaomi's Token Plan in China or Singapore.
+- **More clouds and model hosts.** Add a key for NVIDIA, Hugging Face, DeepInfra, DigitalOcean, Modal, Ollama Cloud,
+  Baidu Qianfan, Runware, Neuralwatt, LongCat, CoralBricks, MartLLM, Jatevo, Agnes AI or AgentRouter.
+- **Alibaba and StepFun by country.** Alibaba Qwen also works with keys from China, the US and Hong Kong, and its Coding
+  Plan, StepFun and StepFun's Step Plan each have an international and a China entry.
+- **RouterPlus, OpenDesign, Synthetic, Numes and Kilo Pass.** Add a key for any of them. A Kilo Pass works through Kilo Gateway.
+- **Keys from the makers of coding agents.** Add a key for ClinePass, Command Code, OpenCode Zen, Xiaomi MiMo or Nous
+  Portal and use it in other agents too. WorkBuddy keys work in CodeBuddy, and Factory, Amp, Qoder and Junie keys in
+  their own agent.
+- **Kiro, Devin, Augment Code and Perch AI.** They are in the provider list too, with a Sign in button that opens their own
+  sign-in.
+- **Azure, Databricks, Cloudflare AI Gateway, Amazon Bedrock and Google Vertex AI.** Use them in OpenCode. It connects to
+  them and asks for your account details in the terminal.
+
+### Better
+
+- **New History & Blame.** Open a commit in place to read its message, files and diffs. Blame groups lines by who last
+  changed them, and a slider takes you through the file's older versions. Long histories load as you scroll.
+- **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
+- **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
+  In both, a branch shows as a small icon; point at it for the name.
+- **Tab menu.** Right-click a tab to move it to the other pane or close all tabs. The active tab stands out more, and a
+  button folds the pane.
+- **Slash commands you can switch off.** Turn single commands off in Settings.
+- **Tidier Changes page.** Stash and pop are in the menu next to the branch name.
+
+### Fixed
+
+- **Computer Use stays in its window.** Clicks and typing go only to the window you allowed, and nothing more happens
+  after you stop it.
+- **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
+  agent's own sign-in.
+- **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
+
 ## 0.1.0-beta.3 - 2026-12-27
 
 ### New

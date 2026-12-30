@@ -1,11 +1,30 @@
-/* Prompt navigator preview: what was asked, the reply's start, which prompt and when. */
+/* Prompt navigator preview: which prompt and when, what was asked, and the reply or error start. */
 .ura-prompt-nav-card {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-2_5);
-  inline-size: 304px;
+  gap: var(--ura-space-2);
+  inline-size: 320px;
   max-inline-size: 100%;
+  white-space: normal;
   font-family: var(--ura-font-ui);
+}
+
+.ura-prompt-nav-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-prompt-nav-card-index {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-prompt-nav-card-time {
+  flex-shrink: 0;
 }
 
 .ura-prompt-nav-card-prompt {
@@ -21,8 +40,29 @@
   overflow-wrap: anywhere;
 }
 
+.ura-prompt-nav-card-reply-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
+  min-inline-size: 0;
+}
+
+.ura-prompt-nav-card-reply-wrap[data-error="true"] {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-r-control);
+  border: 1px solid var(--ura-safety-error-border);
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-prompt-nav-card-error-icon {
+  margin-block-start: 2px;
+  color: var(--ura-safety-error-fg);
+}
+
 .ura-prompt-nav-card-reply {
   margin: 0;
+  min-inline-size: 0;
   color: var(--ura-fg-secondary);
   font-size: var(--ura-type-caption);
   line-height: 1.5;
@@ -38,16 +78,10 @@
   font-style: italic;
 }
 
-.ura-prompt-nav-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
-  font-variant-numeric: tabular-nums;
+.ura-prompt-nav-card-reply[data-error="true"] {
+  color: var(--ura-safety-error-fg);
 }
 
-.ura-prompt-nav-card-time {
-  flex-shrink: 0;
+.ura-prompt-nav-btn[data-error="true"]::before {
+  background: var(--ura-safety-error-fg);
 }

@@ -3,7 +3,11 @@
  * button installs, signs in or opens the guide.
  */
 import type { JSX } from '@solidjs/web';
-import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessSummary } from '@usagii/shared';
+import {
+  ACP_CERTIFIABLE_HARNESS_IDS,
+  BUILTIN_HARNESS_MANIFESTS,
+  type HarnessSummary,
+} from '@usagii/shared';
 import { createMemo, createSignal, Match, Show, Switch as Switcher, untrack } from 'solid-js';
 import { SignInNote } from '../../features/profiles/SignInNote';
 import { HarnessLogo } from '../../lib/HarnessLogo';
@@ -18,8 +22,9 @@ import { Button, usePrimitiveTranslate } from '../../primitives';
 import { ActionCardGrid, ExpandingSearch, SegmentedControl } from '../../primitives/controls';
 import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
-import { SETUP_GUIDES } from './HarnessSetupGuide';
+import { REPORTS_SIGN_IN, SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
+import { formatWebsiteHost } from './harnesses/HarnessDetailPage';
 import { createCards } from './shared/cards';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 
@@ -33,8 +38,6 @@ export function countText(
 }
 
 export const ON_WINDOWS = '';
-/** Harnesses whose own check tells whether they are signed in. */
-const REPORTS_SIGN_IN = new Set(['claude-code', 'codex', 'opencode', 'kiro-cli']);
 
 export function distrosOf(harnesses: readonly HarnessSummary[]): string[] {
   return [
@@ -49,6 +52,7 @@ export function BrowseHarnesses(props: {
   /** The distro to show first. */
   readonly startAt: string;
   readonly onGuide: (row: HarnessRow, distro: string) => void;
+  readonly onOpenDetail?: (row: HarnessRow, distro: string) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -95,7 +99,10 @@ export function BrowseHarnesses(props: {
         if (!props.installs.loaded()) return '';
         if (WSL_GUIDES.has(id)) return t('harnessesPage.guide.row');
         if (id in SETUP_GUIDES) {
-          return t('harnessesPage.setup.row', { size: `${SETUP_GUIDES[id]} MB` });
+          const size = SETUP_GUIDES[id];
+          return size
+            ? t('harnessesPage.setup.row', { size: `${size} MB` })
+            : t('harnessesPage.setup.rowPlain');
         }
         if (row()?.wslOnly) return t('harnessesPage.install.needsWsl');
         return t(
@@ -107,9 +114,8 @@ export function BrowseHarnesses(props: {
       return {
         id,
         label: name,
-        openLabel: t('harnessesPage.websiteAria', { name }),
-        get href() {
-          return row()?.website;
+        get description() {
+          return formatWebsiteHost(row()?.website);
         },
         get error() {
           return Boolean(install()?.error) && !install()?.job;
@@ -215,6 +221,9 @@ export function BrowseHarnesses(props: {
           rows={props.rows}
           harnesses={props.inWsl}
           onGuide={(row) => props.onGuide(row, distro())}
+          onOpenDetail={
+            props.onOpenDetail ? (row) => props.onOpenDetail?.(row, distro()) : undefined
+          }
           onRunCommand={props.onRunCommand}
         />
       </Show>
@@ -225,6 +234,14 @@ export function BrowseHarnesses(props: {
             density="tall"
             animated
             items={cards()}
+            onOpen={
+              props.onOpenDetail
+                ? (id) => {
+                    const row = byId().get(id);
+                    if (row) props.onOpenDetail?.(row, ON_WINDOWS);
+                  }
+                : undefined
+            }
             empty={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
           />
         </div>
@@ -233,6 +250,13 @@ export function BrowseHarnesses(props: {
   );
 }
 
+/** Harnesses that work only on Windows itself. */
+const NEVER_IN_WSL: ReadonlySet<string> = new Set(
+  BUILTIN_HARNESS_MANIFESTS.filter((m) => m.executableCandidates.wsl.length === 0).map(
+    (m) => m.harnessId,
+  ),
+);
+
 /** Harnesses inside one distro. The vendor's own command runs in a terminal there, where the user sees all of it. */
 function WslCards(props: {
   readonly distro: string;
@@ -240,6 +264,7 @@ function WslCards(props: {
   readonly rows: readonly HarnessRow[];
   readonly harnesses: readonly HarnessSummary[];
   readonly onGuide: (row: HarnessRow) => void;
+  readonly onOpenDetail?: (row: HarnessRow) => void;
   readonly onRunCommand?: (command: string, distro?: string) => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -250,7 +275,7 @@ function WslCards(props: {
       .map((row) => {
         const harness = props.harnesses.find((entry) => entry.harnessId === row.id);
         const there = harness?.wsl?.find((entry) => entry.distro === props.distro);
-        const usable = ACP_CERTIFIABLE_HARNESS_IDS.has(row.id);
+        const usable = ACP_CERTIFIABLE_HARNESS_IDS.has(row.id) && !NEVER_IN_WSL.has(row.id);
         const signedOut = there?.blocker === 'auth_required';
         const works = there?.availability === 'available' || signedOut;
         const commands = getWslHarnessCommands(row.id);
@@ -302,9 +327,8 @@ function WslCards(props: {
       return {
         id,
         label: name,
-        openLabel: t('harnessesPage.websiteAria', { name }),
-        get href() {
-          return item()?.row.website;
+        get description() {
+          return formatWebsiteHost(item()?.row.website);
         },
         get error() {
           const now = item();
@@ -354,6 +378,14 @@ function WslCards(props: {
         density="tall"
         animated
         items={cards()}
+        onOpen={
+          props.onOpenDetail
+            ? (id) => {
+                const found = byId().get(id);
+                if (found) props.onOpenDetail?.(found.row);
+              }
+            : undefined
+        }
         empty={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
       />
     </div>

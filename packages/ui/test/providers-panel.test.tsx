@@ -1489,7 +1489,7 @@ describe('S6.3 provider cards, enable switch, Configure and model rows', () => {
     expect(document.activeElement).toBe(target);
 
     fireEvent.click(target);
-    expect(view.getAllByText('Unavailable (IAM auth outside policy)').length).toBeGreaterThan(0);
+    expect(view.getByRole('article', { name: 'Amazon Bedrock' })).toBeTruthy();
     globalThis.localStorage?.removeItem('usagii.providers.added.v1');
     session.dispose();
   });

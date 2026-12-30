@@ -10,7 +10,6 @@ import {
   type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
-  type AutomationBridgeToolName,
   type AutoVerifyResultPayload,
   acceptsProvider,
   BROWSER_BRIDGE_TOOL_NAMES,
@@ -35,7 +34,6 @@ import {
   inferSubagentRoleKind,
   isDualAuthProvider,
   isPlanPartnerModel,
-  isRelativeWorktreePath,
   isSubagentInheritHarnessId,
   isSubagentProfileEnabled,
   type JsonPatchOp,
@@ -51,7 +49,6 @@ import {
   planPartner,
   providerBindingsOf,
   type QueuedFollowUpItem,
-  REWIND_FILE_LIST_CAP,
   type ReasoningEffort,
   type RewindScope,
   type SendQueueMode,
@@ -74,10 +71,10 @@ import {
 import {
   AcpAdapter,
   type AcpAdapterOptions,
-  type AcpApprovedPermissionCall,
   type AcpElicitationRequest,
   type AcpElicitationResponse,
 } from '../acp/adapter';
+import { requestApprovalWithSignals } from '../acp/approval-signals';
 import {
   type ApprovalMode,
   ApprovalPolicyEngine,
@@ -93,12 +90,7 @@ import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
 import { toolTitle } from '../acp/normalize';
 import { HarnessRegistry, type LaunchResolution } from '../acp/registry';
-import {
-  AcpAuthRequiredError,
-  AcpConnectionClosedError,
-  AcpRpcError,
-  AcpUnavailableError,
-} from '../acp/transport/errors';
+import { AcpAuthRequiredError, AcpRpcError, AcpUnavailableError } from '../acp/transport/errors';
 import { buildWorktreeSpawnSpec } from '../acp/transport/process-tree';
 import type { WritePreparation } from '../acp/worktree-broker';
 import type { WslHarnesses } from '../acp/wsl-harnesses';
@@ -110,6 +102,7 @@ import type { SettingsTools } from '../app/settings-tools';
 import type { AutomationAgentPort } from '../automations/agent-service';
 import type { DiskBlobStore } from '../blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../cache/local-cache';
+import { sweepSnapshotTempDirs } from '../checkpoints/hardened-git';
 import {
   type PreEditFileSnapshot,
   type RewindTurnResult,
@@ -128,10 +121,13 @@ import { AstWorkingSetLedger } from '../context/ast-ledger';
 import {
   BackgroundCompactor,
   type CompactionHarnessChoice,
+  type CompactionMeasurement,
   type CompactionOutcome,
-  capCompactionSummary,
 } from '../context/background-compactor';
 import { ClipboardErrorDetector } from '../context/clipboard-error-detector';
+import { capCompactionSummary } from '../context/compaction-text';
+import { ContextItems } from '../context/context-items';
+import { applyExclusions, type ContextExclusion } from '../context/exclusions';
 import {
   classifyTransition,
   HandoffCompiler,
@@ -139,8 +135,10 @@ import {
 } from '../context/handoff-compiler';
 import { buildHarnessKey, HarnessPool, type WarmHarnessSession } from '../context/harness-pool';
 import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-gate';
+import { cachePricesFor } from '../context/prune-economics';
 import type { ContextChatDelegate } from '../context/service';
 import { buildSessionRecap, WorktreeStatusReader } from '../context/session-recap';
+import { ThreadRecall } from '../context/thread-recall';
 import { inferProviderFamily, TokenCounter } from '../context/tokenizer';
 import { hostReadableRoot } from '../context/worktree-files';
 import type { StoredHandoffPacket, WorktreeBinding } from '../db/acp-store';
@@ -159,6 +157,7 @@ import {
 } from '../db/hotkey-settings-store';
 import { m0030TurnCheckpoints } from '../db/migrations/0030-turn-checkpoints';
 import { m0031CheckpointRewindProgress } from '../db/migrations/0031-checkpoint-rewind-progress';
+import { m0048RewindAndContextExclusions } from '../db/migrations/0048-rewind-and-context-exclusions';
 import {
   type AsyncProjectSettingsStore,
   createMemoryProjectSettingsStore,
@@ -191,8 +190,6 @@ import {
 import {
   CheckpointManager,
   type CheckpointManagerEvent,
-  type CheckpointRewindResult,
-  isMutatingCommand,
   rewindResetPaths,
   type SymbolRewindResult,
 } from '../git/checkpoint-manager';
@@ -216,6 +213,7 @@ import {
   type SideChatBridgeReply,
   type SideChatBridgeToolName,
 } from '../orchestrator/mcp-spawn-bridge';
+import { isRecallBridgeTool } from '../orchestrator/recall-tool-schemas';
 import {
   importRepoAgents,
   RepoAgentImportError,
@@ -223,6 +221,11 @@ import {
 } from '../orchestrator/repo-agents';
 import { formatSideChatQuoteBlock } from '../orchestrator/sidechat-tool-schemas';
 import { approveSubagentSpawn, bridgeToolAsksItself } from '../orchestrator/spawn-approval';
+import {
+  applySubagentEndpoint,
+  resolveSubagentCandidate,
+  withPlanModelOption,
+} from '../orchestrator/subagent-endpoint';
 import {
   buildTurnMcpServersWithSubagentBridge,
   isTurnBridgeAvailable,
@@ -238,6 +241,11 @@ import {
   stripGenUiBlocksFromSubagentOutput,
   subagentModelCandidates,
 } from '../orchestrator/subagent-orchestrator';
+import type {
+  TextBridgeToolName,
+  TextToolReply,
+  TextToolRequest,
+} from '../orchestrator/text-tool-bridge';
 import {
   isFileWriteTool,
   isParentOnlyBrowserTool,
@@ -279,14 +287,11 @@ import {
   type SearchArtifactResult,
 } from '../tools/artifact-spiller';
 import { SessionReadHashTracker } from '../tools/read-hashes';
-import {
-  RECALL_THREAD_HISTORY_TOOL_NAME,
-  RecallHistoryRegistry,
-  type RecallThreadHistoryResult,
-} from '../tools/recall-history';
+import { RECALL_THREAD_HISTORY_TOOL_NAME, RecallHistoryRegistry } from '../tools/recall-history';
 import { SubagentClaimPathError, SubagentFileClaimConflictError } from '../workers/file-claims';
 import { workerLeaseClientIfSupported } from '../workers/lease-client';
 import { classifyPath, toWslUnc } from '../wsl/paths';
+import { type AgentSessionSlot, AgentSessions } from './agent-sessions';
 import {
   appendContextHandoffEvent,
   type ContextHandoffArgs,
@@ -302,6 +307,14 @@ import {
 } from './lifecycle';
 import { createMemoryHotkeySettingsStore, createMemoryUsageRailStore } from './memory-stores';
 import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
+import { type CheckpointHooks, createCheckpointHooks } from './rewind/checkpoint-hooks';
+import {
+  type RestoredPrompt,
+  refusedRewind,
+  rewindReply,
+  rewindUndoReply,
+  type ThreadRewindResult,
+} from './rewind/rewind-reply';
 import { ThinkTagSplitter } from './think-splitter';
 import { enrichLiveThreadList } from './thread-status';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
@@ -430,6 +443,8 @@ function toolOutputFields(
   return { output };
 }
 const DEFAULT_FLUSH_INTERVAL_MS = 2_000;
+/** Most of a conversation a restarted agent session is given back (48 KB of text). */
+const RESEED_MAX_TOKENS = 12_000;
 /** How long a side thread must sit untouched before the start-up sweep deletes it (24 hours). */
 const SIDE_THREAD_SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
 const GRANT_PLACEHOLDER_THREAD_ID = '00000000-0000-4000-8000-000000000000';
@@ -496,6 +511,11 @@ export interface DurableChatOptions {
    * that root's own `.usagii/checkpoints/rewinds`). Omitted: the list is kept in memory only.
    */
   readonly legacyRewindRootsPath?: string;
+  /**
+   * App-data folder for the temporary Git indexes of snapshots and the per-file copies. Without it
+   * the indexes go to the system's temp folder and the copies to `.usagii/checkpoints`.
+   */
+  readonly snapshotFolder?: string;
   readonly resolveContextRules?: (input: {
     readonly worktreeRoot?: string;
     readonly harnessId: string | null;
@@ -657,16 +677,6 @@ function mayRunUnasked(launch: LaunchResolution, mode: ApprovalMode): boolean {
  */
 /** A harness starts up first and reads a lot, so a summary gets more time than an API call. */
 const HARNESS_SUMMARY_TIMEOUT_MS = 180_000;
-
-function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
-  return {
-    ...launch,
-    manifest: {
-      ...launch.manifest,
-      sessionConfig: { ...launch.manifest.sessionConfig, model: 'model' },
-    },
-  };
-}
 
 /**
  * @primitive subagentProfileRunsHookCommands
@@ -1041,6 +1051,8 @@ interface SubagentParentContext {
   /** Parent turn id (UUID); a dispatch uses a fresh synthetic UUID. */
   readonly turnId: string;
   readonly parentHarnessId: string;
+  readonly parentModelId?: string | null;
+  readonly parentProviderId?: string | null;
   readonly permission: PermissionLevel | null;
   readonly presetId: PresetId;
   readonly worktreeRoot: string;
@@ -1315,6 +1327,7 @@ export type DurableInboundMessage = Extract<
       | 'approval.list'
       | 'approval.respond'
       | 'turn.rewind'
+      | 'turn.rewind.undo'
       | 'turn.rewind.symbol'
       | 'queue.list'
       | 'queue.cancel'
@@ -1346,6 +1359,7 @@ export type DurableInboundMessage = Extract<
       | 'sidechat.bridge.call'
       | 'browser.bridge.call'
       | 'automations.bridge.call'
+      | 'context.recall.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1383,6 +1397,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'approval.respond',
   'ui_interaction_submit',
   'turn.rewind',
+  'turn.rewind.undo',
   'turn.rewind.symbol',
   'queue.list',
   'queue.cancel',
@@ -1413,6 +1428,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'sidechat.bridge.call',
   'browser.bridge.call',
   'automations.bridge.call',
+  'context.recall.call',
   'mock_preview.server.get',
 ]);
 
@@ -1423,57 +1439,9 @@ function evictOldest(map: Map<string, unknown>, max: number): void {
   if (oldest !== undefined) map.delete(oldest);
 }
 
-/**
- * Production M2 durable chat engine orchestrator backed by SqliteWorkerClient,
- * DiskBlobStore, FTS5 search, 16ms DisplayController + 2s incremental commits,
- * and a memory-only per-provider key store (endpoint launches + background compactor).
- */
-export function classifyTurnError(err: unknown): { errorCode: string; errorMessage: string } {
-  const msg = err instanceof Error ? err.message : '';
-  if (
-    err instanceof AcpAuthRequiredError ||
-    /\b(api[_ -]?key|invalid[_ -]?key|expired[_ -]?(api[_ -]?key|token|credential)|unauthorized|authentication[_ -]?(failed|required)|(?:http|status)\s*(?:401|403))\b/i.test(
-      msg,
-    )
-  ) {
-    return {
-      errorCode: 'auth_expired',
-      errorMessage:
-        'API key expired or invalid. Update your credentials in Settings → Providers or re-authenticate this harness.',
-    };
-  }
-  // A plan's own limit, such as "You've hit your 5-hour limit · resets 6am".
-  if (/\b(?:hit|reached|exceeded) your\b.{0,40}\blimit\b|\busage limit\b/i.test(msg)) {
-    const resets = /\bresets\s+([\w:,()/ ]{1,60})/i.exec(msg)?.[1]?.trim();
-    return {
-      errorCode: 'rate_limited',
-      errorMessage: `You reached your plan's usage limit.${resets ? ` It resets ${resets}.` : ''} You can go on with another harness or model.`,
-    };
-  }
-  if (/\b(rate[_ -]?limit|429)\b/i.test(msg)) {
-    return {
-      errorCode: 'rate_limited',
-      errorMessage: 'Provider rate limit reached. Wait a moment or switch to another model.',
-    };
-  }
-  if (/\b(timeout|timed out)\b/i.test(msg)) {
-    return {
-      errorCode: 'timeout',
-      errorMessage: 'The request timed out before the model finished responding.',
-    };
-  }
-  if (err instanceof AcpConnectionClosedError) {
-    return {
-      errorCode: 'connection_closed',
-      errorMessage: 'The harness process exited unexpectedly before completing the turn.',
-    };
-  }
-  return {
-    errorCode: 'adapter_failed',
-    errorMessage:
-      'The model request failed before completing. Check your provider credentials or try again.',
-  };
-}
+import { classifyTurnError } from './classify-turn-error';
+
+export { classifyTurnError };
 
 /** The error in one short line for the engine log, which redacts keys and tokens. */
 function describeTurnError(err: unknown): string {
@@ -1681,13 +1649,13 @@ export class DurableChatService implements ContextChatDelegate {
     delete: (itemId) => this.threadOpQuiet('deleteQueuedFollowup', { itemId }),
     clear: (threadId) => this.threadOpQuiet('clearQueuedFollowups', { threadId }),
   });
-  /** Legacy per-file `.usagii/checkpoints` store: rewind fallback for pre-v30 turns and failed captures. */
-  private readonly checkpointStore = new TurnCheckpointStore();
+  /** Per-file copies: rewind fallback for turns before snapshots, and for failed captures. */
+  private readonly checkpointStore: TurnCheckpointStore;
   private readonly checkpointManager: CheckpointManager;
   private extensionHost = new ExtensionHost();
-  private readonly acpSessionIds = new Map<string, string>();
-  /** Per-harness last known real ACP session id keyed by `threadId + '\u0000' + buildHarnessKey(...)` (D2). */
-  private readonly lastAcpSessionByHarness = new Map<string, string>();
+  private readonly agentSessions = new AgentSessions();
+  /** Pruning single items from what the agent is sent (`context.items.*`). */
+  readonly contextItems: ContextItems;
   private readonly keyStore: ProviderKeyStore;
   private readonly localCache: LocalCache;
   private readonly tokenCounter: TokenCounter;
@@ -1695,6 +1663,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  private readonly threadRecall: ThreadRecall;
   readonly backgroundCommands = new BackgroundCommands();
   private readonly artifactRegistry: EphemeralArtifactRegistry;
   private readonly readHashTracker: SessionReadHashTracker;
@@ -1740,6 +1709,8 @@ export class DurableChatService implements ContextChatDelegate {
       readonly threadId: string;
       readonly turnId: string;
       readonly parentHarnessId: string;
+      readonly parentModelId?: string | null;
+      readonly parentProviderId?: string | null;
       readonly permission: PermissionLevel | null;
       readonly presetId: PresetId;
       readonly worktreeRoot: string;
@@ -1752,7 +1723,7 @@ export class DurableChatService implements ContextChatDelegate {
       readonly blockedRoles: readonly string[];
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
-      readonly automationTools?: readonly AutomationBridgeToolName[];
+      readonly textTools: readonly TextBridgeToolName[];
       readonly browser?: {
         readonly tools: ReadonlySet<BrowserBridgeToolName>;
         readonly signal: AbortSignal;
@@ -1833,13 +1804,21 @@ export class DurableChatService implements ContextChatDelegate {
     });
     this.harnessPool = options.harnessPool ?? new HarnessPool({ maxWarm: 2 });
     this.handoffGitExec = options.handoffGitExec;
+    const { snapshotFolder } = options;
+    this.checkpointStore = new TurnCheckpointStore(
+      snapshotFolder ? { storageRoot: join(snapshotFolder, 'files') } : {},
+    );
+    const snapshotTemp = snapshotFolder ? join(snapshotFolder, 'temp') : undefined;
+    if (snapshotTemp) sweepSnapshotTempDirs(snapshotTemp);
     this.checkpointManager =
       options.checkpointManager ??
       new CheckpointManager({
         store: this.defaultCheckpointStore(),
         onEvent: (event) => this.journalCheckpointEvent(event),
+        ...(snapshotTemp ? { tempRoot: snapshotTemp } : {}),
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
+    this.threadRecall = new ThreadRecall(this.worker, this.recallHistoryRegistry);
     this.artifactRegistry = new EphemeralArtifactRegistry();
     this.readHashTracker = options.readHashTracker ?? new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
@@ -1888,6 +1867,7 @@ export class DurableChatService implements ContextChatDelegate {
         this.readHashTracker.invalidateThread(tid, 'harness_switch');
       },
     });
+    this.contextItems = this.createContextItems();
     this.projectOverrides = options.projectOverrides;
     this.agentById =
       options.agent ?? ((id: string): Promise<Agent> => Promise.resolve(builtinAgent(id)));
@@ -1904,7 +1884,12 @@ export class DurableChatService implements ContextChatDelegate {
       handoffCompiler: this.handoffCompiler,
       readThreadRows: (tid) => this.readAllThreadRows(tid),
       readChecklist: (tid, rows) => this.loadLatestChecklist(tid, rows),
+      activateStagedExclusions: (tid) => this.contextItems.activateStaged(tid),
       onCompactionCut: (tid) => {
+        this.agentSessions.endCurrent(tid);
+        this.agentSessions.markOutOfDate(tid);
+        this.harnessPool.clearThread(tid);
+        void this.worker.acpOp('discardPendingHandoffs', { threadId: tid }).catch(() => undefined);
         this.recallHistoryRegistry.markCompacted(tid);
         this.artifactRegistry.clearThread(tid);
         this.readHashTracker.invalidateThread(tid, 'compacted');
@@ -2003,36 +1988,6 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
-  private harnessSessionRecordKey(
-    threadId: string,
-    identity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>,
-  ): string {
-    return `${threadId}\u0000${buildHarnessKey(identity)}`;
-  }
-
-  private getLastAcpSession(
-    threadId: string,
-    identity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>,
-  ): string | undefined {
-    return this.lastAcpSessionByHarness.get(this.harnessSessionRecordKey(threadId, identity));
-  }
-
-  private recordLastAcpSession(
-    threadId: string,
-    identity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>,
-    sessionId: string,
-  ): void {
-    const key = this.harnessSessionRecordKey(threadId, identity);
-    if (this.lastAcpSessionByHarness.size >= 128 && !this.lastAcpSessionByHarness.has(key)) {
-      const oldestKey = this.lastAcpSessionByHarness.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.lastAcpSessionByHarness.delete(oldestKey);
-      }
-    }
-    this.lastAcpSessionByHarness.delete(key);
-    this.lastAcpSessionByHarness.set(key, sessionId);
-  }
-
   /**
    * Resolves a resumable warm entry for `target` only when `target.route === 'acp'`, the pooled
    * session id is non-synthetic (not `warm-*`), and it matches the real recorded ACP session id
@@ -2045,17 +2000,8 @@ export class DurableChatService implements ContextChatDelegate {
     if (target.route !== 'acp') return null;
     const entry = this.harnessPool.getWarmSession(threadId, buildHarnessKey(target));
     if (!entry) return null;
-    if (!this.isResumableWarmSession(threadId, target, entry.sessionId)) return null;
+    if (!this.agentSessions.isResumable(threadId, target, entry.sessionId)) return null;
     return entry;
-  }
-
-  private isResumableWarmSession(
-    threadId: string,
-    identity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'>,
-    warmSessionId: string | undefined,
-  ): boolean {
-    if (!warmSessionId || warmSessionId.startsWith('warm-')) return false;
-    return this.getLastAcpSession(threadId, identity) === warmSessionId;
   }
 
   /**
@@ -2075,6 +2021,7 @@ export class DurableChatService implements ContextChatDelegate {
       console.error('[durable-chat] side thread sweep failed', error);
     }
     await this.restoreQueuedFollowups();
+    void this.checkpointManager.cleanUpDeletedThreads();
     return recovered;
   }
 
@@ -2913,6 +2860,7 @@ export class DurableChatService implements ContextChatDelegate {
     db.run('PRAGMA foreign_keys = ON');
     m0030TurnCheckpoints.up(db);
     m0031CheckpointRewindProgress.up(db);
+    m0048RewindAndContextExclusions.up(db);
     return asAsyncCheckpointStore(createCheckpointStore(db));
   }
 
@@ -2933,207 +2881,44 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
-  /**
-   * Snapshot hooks for one ACP turn: the turn's single shadow checkpoint is taken at the first
-   * brokered write, mutating terminal command, or native edit/execute permission request. A
-   * capture failure never blocks the mutation.
-   *
-   * Every capture before a brokered write or native permission is provisional (`release: false`)
-   * until the mutation commits; the checkpoint is marked released (`markReleased`) only then.
-   *
-   * - Brokered writes: `onBeforeWrite` captures the file with `capturePreEditDetailed` (legacy
-   *   per-file fallback when no checkpoint exists or the file itself was not captured) and returns
-   *   a `WritePreparation`: `commit` (the broker attempted the write) marks the checkpoint
-   *   released; `cancel` (a stop won before the write) discards it via `discardIfUnreleased`.
-   * - Mutating brokered terminals: `ensureCheckpoint({ release: true })`.
-   * - Native permissions (edit/delete/move/mutating execute): `onBeforeApprovedPermission`
-   *   finishes all async preparation — `ensureCheckpoint` without release plus a non-releasing
-   *   first-touch capture of every file the request names (`call.paths`), for Git and `blobs`
-   *   checkpoints alike. `onApprovedPermissionReleased` is synchronous: it marks the checkpoint
-   *   released and captures uncaptured named files into the legacy store (which cannot be
-   *   discarded, so only then). `onApprovedPermissionCancelled` drops only that request's
-   *   preparation.
-   * - A cancel discards (`discardIfUnreleased`) only once no other provisional write or native
-   *   request of the turn is pending; the manager itself keeps a checkpoint any mutation was
-   *   released against, so a later mutation never reuses a stale or missing baseline.
-   */
-  private buildCheckpointHooks(input: {
-    readonly threadId: string;
-    readonly turnId: string;
-    readonly worktreeRoot: string;
-    readonly distro?: string;
-  }): {
-    readonly onBeforeWrite: (safePath: string) => Promise<WritePreparation>;
-    readonly onBeforeTerminal: (commandLine: string) => Promise<WritePreparation | undefined>;
-    readonly onBeforeApprovedPermission: (call: AcpApprovedPermissionCall) => Promise<void>;
-    readonly onApprovedPermissionReleased: (call: AcpApprovedPermissionCall) => void;
-    readonly onApprovedPermissionCancelled: (call: AcpApprovedPermissionCall) => Promise<void>;
-  } {
-    const base = {
-      threadId: input.threadId,
-      turnId: input.turnId,
-      worktreeRoot: input.worktreeRoot,
-      ...(input.distro ? { distro: input.distro } : {}),
-    };
-    /** Provisional captures: `true` when the shadow checkpoint holds the file's pre-edit state. */
-    const captureProvisional = async (filePath: string): Promise<boolean> => {
-      const res = await this.checkpointManager
-        .capturePreEditDetailed({ ...base, filePath, release: false })
-        .catch(() => ({ record: null, captured: false }));
-      return res.record !== null && res.captured;
-    };
-    /**
-     * The legacy entry's manifest key (its capture-time `relativePath`) and whether this call created
-     * it; `null` when the capture failed.
-     */
-    const captureLegacy = (filePath: string): { key: string; created: boolean } | null => {
-      try {
-        const res = this.checkpointStore.capturePreEditDetailed({ ...base, filePath });
-        return { key: res.snapshot.relativePath, created: res.created };
-      } catch {
-        // Best effort: the write proceeds; rewind will report the file as not captured.
-        return null;
-      }
-    };
-    /**
-     * Legacy entries captured for brokered writes not yet committed, per path: the entry is
-     * published for good once any write holding it commits, and removed when the last holder is
-     * cancelled without a commit (the broker never wrote, so a rewind must not restore it). Keyed by
-     * the capture-time manifest key, so a path replaced by a link meanwhile cannot redirect the
-     * discard to another file's entry. A released native edit of the same file commits the entry.
-     */
-    const legacyProvisional = new Map<string, { holders: number; committed: boolean }>();
-    const releaseLegacy = (key: string, committed: boolean): void => {
-      const entry = legacyProvisional.get(key);
-      if (!entry) return;
-      entry.holders -= 1;
-      if (committed) entry.committed = true;
-      if (entry.holders > 0) return;
-      legacyProvisional.delete(key);
-      if (entry.committed) return;
-      try {
-        this.checkpointStore.discardPreEdit({ ...base, relativePath: key });
-      } catch {
-        // Best effort: a leftover entry only means rewind may restore pre-edit bytes.
-      }
-    };
-    /** Provisional writes / native requests prepared but neither committed nor cancelled. */
-    let pending = 0;
-    const settle = (): void => {
-      pending = Math.max(0, pending - 1);
-    };
-    const commit = (): void => {
-      settle();
-      this.checkpointManager.markReleased(input.threadId, input.turnId);
-    };
-    const cancel = async (): Promise<void> => {
-      settle();
-      // Another write/request may still be about to mutate against this baseline.
-      if (pending > 0) return;
-      await this.checkpointManager.discardIfUnreleased(input.threadId, input.turnId);
-    };
-    /** Per native call object (primary) and callId fallback (for tests constructing fresh objects). */
-    const nativePreparedByObj = new WeakMap<AcpApprovedPermissionCall, string[]>();
-    const nativePreparedById = new Map<string, string[][]>();
-    const takePrepared = (call: AcpApprovedPermissionCall): string[] | null => {
-      const byObj = nativePreparedByObj.get(call);
-      if (byObj !== undefined) {
-        nativePreparedByObj.delete(call);
-        if (call.callId) {
-          const queue = nativePreparedById.get(call.callId);
-          if (queue) {
-            const idx = queue.indexOf(byObj);
-            if (idx >= 0) queue.splice(idx, 1);
-            if (queue.length === 0) nativePreparedById.delete(call.callId);
-          }
-        }
-        return byObj;
-      }
-      if (!call.callId) return null;
-      const queue = nativePreparedById.get(call.callId);
-      const head = queue?.shift() ?? null;
-      if (queue && queue.length === 0) nativePreparedById.delete(call.callId);
-      return head;
-    };
-    const isNativeMutation = (call: AcpApprovedPermissionCall): boolean =>
-      DurableChatService.isMutatingToolCall({
-        name: call.name,
-        arguments: { title: call.title, kind: call.kind },
-      });
-    return {
-      onBeforeWrite: async (safePath) => {
-        pending += 1;
-        // The legacy fallback runs before the write: it must hold the pre-edit bytes. It stays
-        // provisional until the broker commits this write.
-        let legacyKey: string | null = null;
-        if (!(await captureProvisional(safePath))) {
-          const legacy = captureLegacy(safePath);
-          const entry = legacy ? legacyProvisional.get(legacy.key) : undefined;
-          if (legacy && entry) {
-            entry.holders += 1;
-            legacyKey = legacy.key;
-          } else if (legacy?.created) {
-            legacyProvisional.set(legacy.key, { holders: 1, committed: false });
-            legacyKey = legacy.key;
-          }
-        }
-        return {
-          commit: () => {
-            if (legacyKey !== null) releaseLegacy(legacyKey, true);
-            commit();
-          },
-          cancel: async () => {
-            if (legacyKey !== null) releaseLegacy(legacyKey, false);
-            await cancel();
-          },
-        };
-      },
-      onBeforeTerminal: async (commandLine) => {
-        if (!isMutatingCommand(commandLine)) return undefined;
-        pending += 1;
-        await this.checkpointManager.ensureCheckpoint(base);
-        return { commit, cancel };
-      },
-      onBeforeApprovedPermission: async (call) => {
-        if (!isNativeMutation(call)) return;
-        pending += 1;
-        const uncaptured: string[] = [];
-        nativePreparedByObj.set(call, uncaptured);
-        if (call.callId) {
-          const queue = nativePreparedById.get(call.callId) ?? [];
-          queue.push(uncaptured);
-          nativePreparedById.set(call.callId, queue);
-        }
-        const record = await this.checkpointManager.ensureCheckpoint(base);
-        for (const filePath of call.paths ?? []) {
-          if (!record || !(await captureProvisional(filePath))) uncaptured.push(filePath);
-        }
-      },
-      onApprovedPermissionReleased: (call) => {
-        if (!isNativeMutation(call)) return;
-        const uncaptured = takePrepared(call);
-        if (uncaptured === null) {
-          this.checkpointManager.markReleased(input.threadId, input.turnId);
-          return;
-        }
-        commit();
-        for (const filePath of uncaptured) {
-          const legacy = captureLegacy(filePath);
-          // The native edit has been applied: a provisional entry a brokered write still holds for
-          // this file is now needed by it too, so a later broker cancel must not discard it.
-          const entry = legacy ? legacyProvisional.get(legacy.key) : undefined;
-          if (entry) entry.committed = true;
-        }
-      },
-      onApprovedPermissionCancelled: async (call) => {
-        if (!isNativeMutation(call)) return;
-        if (takePrepared(call) === null) return;
-        await cancel();
-      },
-    };
+  private buildCheckpointHooks(
+    input: Parameters<typeof createCheckpointHooks>[1],
+  ): CheckpointHooks {
+    return createCheckpointHooks(
+      { manager: this.checkpointManager, files: this.checkpointStore },
+      input,
+    );
   }
 
-  /** True when a native (non-brokered) tool call is about to edit files or run a mutating command. */
+  /**
+   * Snapshots the folder a turn is about to run in, before its agent starts, and ends the time in
+   * which a rewind there could be undone. Held under the turn's admission, so no rewind overlaps.
+   * A failed snapshot never stops the turn: per-file copies of its writes remain.
+   */
+  private async snapshotBeforeTurn(input: {
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly worktreeRoot: string | undefined;
+    readonly rootKey: string | undefined;
+    readonly distro: string | undefined;
+  }): Promise<void> {
+    const { threadId, turnId, worktreeRoot, rootKey, distro } = input;
+    if (!worktreeRoot) return;
+    await this.checkpointManager
+      .endUndoWindow(
+        threadId,
+        (root) => rootKey === undefined || worktreeKeysOverlap(canonicalWorktreeKey(root), rootKey),
+      )
+      .catch(() => undefined);
+    await this.checkpointManager.ensureCheckpoint({
+      threadId,
+      turnId,
+      worktreeRoot,
+      ...(distro ? { distro } : {}),
+      release: true,
+    });
+  }
+
   /**
    * Stable `thread.send` command id for a queued follow-up: a UUID v4-shaped digest of the queued
    * item's id, so every dispatch of the same item (also after a restart) is one idempotent command.
@@ -3145,24 +2930,6 @@ export class DurableChatService implements ContextChatDelegate {
       `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-` +
       `${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
     );
-  }
-
-  private static isMutatingToolCall(call: {
-    readonly name: string;
-    readonly arguments: Record<string, unknown>;
-  }): boolean {
-    const kind = typeof call.arguments.kind === 'string' ? call.arguments.kind : '';
-    // Brokered writes/commands are snapshotted by the broker hooks themselves.
-    if (kind === 'fs.write' || kind === 'terminal.exec') return false;
-    if (kind === 'edit' || kind === 'delete' || kind === 'move') return true;
-    if (kind === 'execute') {
-      const title = typeof call.arguments.title === 'string' ? call.arguments.title : '';
-      // Unwrap backticks only when the entire title is one quoted command; a mixed title such as
-      // "Run `cat a.txt` then `rm -f b.txt`" is classified as a whole (fail closed).
-      const wholeQuoted = title.trim().match(/^`([^`]+)`$/)?.[1];
-      return isMutatingCommand(wholeQuoted ?? title);
-    }
-    return isFileWriteTool(call.name);
   }
 
   /**
@@ -3882,16 +3649,7 @@ export class DurableChatService implements ContextChatDelegate {
     }
     // Restore only once the root is durably registered, so a crash mid-rewind stays discoverable.
     if (!this.trackLegacyRewindRoot(root)) {
-      return {
-        rewound: false,
-        restoredFiles: [],
-        removedFiles: [],
-        skippedFiles: [],
-        skippedReasons: { _: 'rewind_registration_failed' },
-        attemptReason: 'rewind_registration_failed',
-        scope,
-        turnsIncluded: 0,
-      };
+      return refusedRewind('rewind_registration_failed', scope);
     }
     try {
       return this.checkpointStore.rewindFromTurn({
@@ -3955,8 +3713,10 @@ export class DurableChatService implements ContextChatDelegate {
     readonly threadId: string;
     readonly turnId: string;
     readonly scope?: RewindScope;
-  }): Promise<RewindTurnResult & { readonly scope: RewindScope; readonly turnsIncluded: number }> {
+  }): Promise<ThreadRewindResult> {
     const scope: RewindScope = input.scope ?? 'code';
+    // Files and conversation go together: hiding turns whose edits stay would mislead the agent.
+    if (scope === 'conversation') return refusedRewind('scope_not_supported', scope);
     this.beginRewind(input.threadId);
     let reserved: string[] = [];
     try {
@@ -3974,28 +3734,10 @@ export class DurableChatService implements ContextChatDelegate {
       if (allShadow === null) {
         // Refused before either store writes: a legacy-only restore would otherwise run while
         // later shadow checkpoints of the range stay unrestored.
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'checkpoint_read_failed' },
-          attemptReason: 'checkpoint_read_failed',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('checkpoint_read_failed', scope);
       }
       if (!bindingLookup.ok) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'checkout_unknown' },
-          attemptReason: 'checkout_unknown',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('checkout_unknown', scope);
       }
       const binding = bindingLookup.binding;
       const legacyRoot = binding?.rootPath ?? this.defaultWorktreeRoot;
@@ -4027,7 +3769,7 @@ export class DurableChatService implements ContextChatDelegate {
       // Set when a Git probe failed, so whether the bound root shares the shadow checkout is not
       // known: the rewind is refused before any write rather than guessing either way.
       let checkoutUnknown = false;
-      if (!shadowStart && targetLegacy && legacyRoot && scope !== 'conversation') {
+      if (!shadowStart && targetLegacy && legacyRoot) {
         for (const c of allShadow) {
           if (c.rewoundAt !== null || c.createdAt < targetLegacy.createdAt) continue;
           const relation = await this.checkoutRelation(
@@ -4058,31 +3800,13 @@ export class DurableChatService implements ContextChatDelegate {
       if (relation === 'unknown') checkoutUnknown = true;
       const legacyInCheckout = relation === 'same';
       if (checkoutUnknown) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'checkout_unknown' },
-          attemptReason: 'checkout_unknown',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('checkout_unknown', scope);
       }
       // A directly targeted shadow checkpoint from a previous checkout (after the thread was
       // rebound to a different checkout, or with no bound root) must not silently rewrite the old
       // checkout without naming it in confirmation: refuse before writing.
       if (shadowStart !== null && !legacyInCheckout) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'worktree_mismatch' },
-          attemptReason: 'worktree_mismatch',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('worktree_mismatch', scope);
       }
       reserved = await this.reserveRewindRoots(input.threadId, [
         shadowStart?.worktreeRoot,
@@ -4097,39 +3821,31 @@ export class DurableChatService implements ContextChatDelegate {
           () => ({ ok: false as const, binding: null }),
         );
       if (!heldLookup.ok) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'checkout_unknown' },
-          attemptReason: 'checkout_unknown',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('checkout_unknown', scope);
       }
       const heldRoot = heldLookup.binding?.rootPath ?? this.defaultWorktreeRoot;
       const rootChanged =
         (heldRoot ? canonicalWorktreeKey(heldRoot) : undefined) !== legacyRootKey ||
         !legacyRootStillPinned();
       if (rootChanged) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'worktree_mismatch' },
-          attemptReason: 'worktree_mismatch',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('worktree_mismatch', scope);
+      }
+
+      const hiddenTurnIds =
+        scope === 'both'
+          ? await this.checkpointManager.listTurnsFrom(input.threadId, input.turnId)
+          : [];
+      if (scope === 'both' && hiddenTurnIds.length === 0) {
+        return refusedRewind('turn_not_found', scope);
       }
 
       if (!shadowStart) {
-        return this.rewindFromTurn({
+        return await this.rewindLegacyOnly({
           threadId: input.threadId,
           turnId: input.turnId,
-          scope: input.scope,
+          scope,
+          hiddenTurnIds,
+          manifests: legacyManifests,
           ...(legacyRoot ? { worktreeRoot: legacyRoot } : {}),
         });
       }
@@ -4140,16 +3856,7 @@ export class DurableChatService implements ContextChatDelegate {
         targetShadow.blobCount === 0 &&
         !(targetLegacy && Object.keys(targetLegacy.files).length > 0)
       ) {
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: 'no_checkpoint' },
-          attemptReason: 'no_checkpoint',
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind('no_checkpoint', scope);
       }
 
       let plan: Awaited<ReturnType<DurableChatService['planLegacyFallback']>>;
@@ -4168,16 +3875,7 @@ export class DurableChatService implements ContextChatDelegate {
         // A checkpoint read failed while planning (or the bound root's filesystem identity changed
         // under it): refuse before either store writes.
         const reason = legacyRootStillPinned() ? 'checkpoint_read_failed' : 'worktree_mismatch';
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          skippedFiles: [],
-          skippedReasons: { _: reason },
-          attemptReason: reason,
-          scope,
-          turnsIncluded: 0,
-        };
+        return refusedRewind(reason, scope);
       }
 
       // A legacy restore was interrupted and the file no longer matches its snapshot: the user may
@@ -4185,17 +3883,12 @@ export class DurableChatService implements ContextChatDelegate {
       // runs fresh (with the usual confirmation).
       if (plan.unverifiedPending.length > 0) {
         const reset = await this.checkpointManager.resetRewindAttempt(shadowStart.checkpointId);
-        return {
-          rewound: false,
-          restoredFiles: [],
-          removedFiles: [],
-          // Every path the cleared attempt restored (or may have) loses its retry protection.
-          skippedFiles: reset ? rewindResetPaths(plan.priorShadowPaths, plan.priorLegacyPaths) : [],
-          skippedReasons: { _: reset ? 'rewind_attempt_reset' : 'rewind_attempt_reset_failed' },
-          attemptReason: reset ? 'rewind_attempt_reset' : 'rewind_attempt_reset_failed',
-          scope,
-          turnsIncluded: 0,
-        };
+        // Every path the cleared attempt restored (or may have) loses its retry protection.
+        return reset
+          ? refusedRewind('rewind_attempt_reset', scope, {
+              skippedFiles: rewindResetPaths(plan.priorShadowPaths, plan.priorLegacyPaths),
+            })
+          : refusedRewind('rewind_attempt_reset_failed', scope);
       }
 
       // The attempt is bound to the requested target: a stuck attempt (another target, a new
@@ -4204,7 +3897,11 @@ export class DurableChatService implements ContextChatDelegate {
       const shadowResult = await this.checkpointManager.rewindToTurn(
         input.threadId,
         shadowStart.turnId,
-        { deferCompletion: true, targetTurnId: input.turnId },
+        {
+          deferCompletion: true,
+          targetTurnId: input.turnId,
+          undoExtraPaths: plan.toApply.flatMap((s) => plan.toShadowRel(s.relativePath) ?? []),
+        },
       );
       // `refusal`, never the `_` key: a file named `_` skipped by the shadow restore (e.g.
       // `now_a_directory`) is a file-specific skip and the legacy snapshots must still be restored.
@@ -4316,23 +4013,41 @@ export class DurableChatService implements ContextChatDelegate {
       }
       let rewound = shadowResult.rewound && legacyResult.rewound;
       let attemptReason: string | undefined;
+      let undoId: string | undefined;
       // Durable completion marks the checkpoints rewound and drops all progress at once. If it
       // fails, the rewind is reported incomplete with its progress kept: a retry restores nothing
       // again and only finishes the transition.
-      if (
-        rewound &&
-        !(await this.completeShadowRewind(input.threadId, shadowStart, shadowResult, {
-          restoredCount: restoredFiles.length,
-          removedCount: removedFiles.length,
-        }))
-      ) {
-        rewound = false;
-        skippedReasons._ = 'completion_failed';
-        attemptReason = 'completion_failed';
+      if (rewound) {
+        const done = await this.checkpointManager
+          .completeRewind(
+            input.threadId,
+            shadowStart.turnId,
+            shadowResult.downstreamCheckpointIds ?? [],
+            {
+              restoredCount: restoredFiles.length,
+              removedCount: removedFiles.length,
+              scope,
+              hiddenTurnIds,
+              ...(shadowResult.undoCheckpointId
+                ? { undoCheckpointId: shadowResult.undoCheckpointId }
+                : {}),
+            },
+          )
+          .catch(() => null);
+        if (done) {
+          undoId = done.undoId;
+          if (scope === 'both') await this.restartAgentSession(input.threadId);
+        } else {
+          rewound = false;
+          skippedReasons._ = 'completion_failed';
+          attemptReason = 'completion_failed';
+        }
       }
       return {
         rewound,
         ...(attemptReason ? { attemptReason } : {}),
+        ...(undoId ? { undoId } : {}),
+        ...(shadowResult.preservedFiles ? { keptFiles: shadowResult.preservedFiles } : {}),
         restoredFiles,
         removedFiles,
         // Built from the per-store file lists, not `skippedReasons` keys: `_` there may be the
@@ -4352,22 +4067,170 @@ export class DurableChatService implements ContextChatDelegate {
     }
   }
 
+  /** A rewind whose range holds only per-file copies of the older store. */
+  private async rewindLegacyOnly(input: {
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly scope: 'code' | 'both';
+    readonly hiddenTurnIds: readonly string[];
+    readonly manifests: readonly TurnCheckpointManifest[];
+    readonly worktreeRoot?: string;
+  }): Promise<ThreadRewindResult> {
+    const { threadId, turnId, scope, worktreeRoot } = input;
+    const from = input.manifests.findIndex((m) => m.turnId === turnId);
+    let undoCheckpointId: string | null = null;
+    if (worktreeRoot && from >= 0) {
+      const paths = input.manifests.slice(from).flatMap((m) => Object.keys(m.files));
+      undoCheckpointId = await this.checkpointManager
+        .captureUndoForLegacy({ threadId, targetTurnId: turnId, worktreeRoot, paths })
+        .catch(() => null);
+      if (!undoCheckpointId) return refusedRewind('undo_snapshot_failed', scope);
+    }
+    const result = this.rewindFromTurn({
+      threadId,
+      turnId,
+      scope: 'code',
+      ...(worktreeRoot ? { worktreeRoot } : {}),
+    });
+    if (!undoCheckpointId) return { ...result, scope };
+    if (!result.rewound) {
+      if (result.restoredFiles.length + result.removedFiles.length === 0) {
+        await this.checkpointManager.discardUndo(undoCheckpointId).catch(() => undefined);
+      }
+      return { ...result, scope };
+    }
+    const done = await this.checkpointManager
+      .completeRewind(threadId, turnId, [], {
+        restoredCount: result.restoredFiles.length,
+        removedCount: result.removedFiles.length,
+        undoCheckpointId,
+        scope,
+        hiddenTurnIds: input.hiddenTurnIds,
+      })
+      .catch(() => null);
+    if (!done) return { ...result, scope, rewound: false, attemptReason: 'completion_failed' };
+    if (scope === 'both') await this.restartAgentSession(threadId);
+    return { ...result, scope, ...(done.undoId ? { undoId: done.undoId } : {}) };
+  }
+
   /**
-   * Marks a deferred shadow rewind complete. Never throws; `false` when the durable completion
-   * failed (checkpoints not marked rewound, progress kept for a retry).
+   * Takes the newest rewind of a thread back, under the same reservation as a rewind. Refused
+   * (`worktree_mismatch`) when the thread was moved to another checkout since.
    */
-  private async completeShadowRewind(
+  async undoThreadRewind(
     threadId: string,
-    shadowStart: CheckpointRecord,
-    result: CheckpointRewindResult,
-    counts: { readonly restoredCount: number; readonly removedCount: number },
-  ): Promise<boolean> {
-    return this.checkpointManager
-      .completeRewind(threadId, shadowStart.turnId, result.downstreamCheckpointIds ?? [], counts)
-      .then(
-        () => true,
-        () => false,
-      );
+  ): Promise<{ readonly targetTurnId: string | null; readonly result: ThreadRewindResult }> {
+    this.beginRewind(threadId);
+    let reserved: string[] = [];
+    try {
+      await this.assertRewindThreadLive(threadId);
+      const rewind = await this.checkpointManager.getUndoableRewind(threadId);
+      if (!rewind) return { targetTurnId: null, result: refusedRewind('nothing_to_undo', 'code') };
+      const { scope, targetTurnId } = rewind;
+      const refuse = (reason: string) => ({ targetTurnId, result: refusedRewind(reason, scope) });
+      const boundRoot = async (): Promise<string | undefined> =>
+        (await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId }))
+          ?.rootPath ?? this.defaultWorktreeRoot;
+      const root = await boundRoot();
+      const relation = root ? await this.checkoutRelation(rewind.worktreeRoot, root) : 'different';
+      if (relation === 'unknown') return refuse('checkout_unknown');
+      if (relation !== 'same') return refuse('worktree_mismatch');
+      reserved = await this.reserveRewindRoots(threadId, [rewind.worktreeRoot, root]);
+      if ((await boundRoot()) !== root) return refuse('worktree_mismatch');
+      const undone = await this.checkpointManager.undoRewind(threadId);
+      if (undone.rewound && scope === 'both') await this.restartAgentSession(threadId);
+      return {
+        targetTurnId,
+        result: {
+          rewound: undone.rewound,
+          restoredFiles: undone.restoredFiles,
+          removedFiles: undone.removedFiles,
+          skippedFiles: undone.skippedFiles,
+          skippedReasons: undone.skippedReasons,
+          ...(undone.refusal ? { attemptReason: undone.refusal } : {}),
+          ...(undone.preservedFiles ? { keptFiles: undone.preservedFiles } : {}),
+          scope,
+          turnsIncluded: 0,
+        },
+      };
+    } finally {
+      this.endRewind(threadId, reserved);
+    }
+  }
+
+  /**
+   * The conversation is no longer what the agent remembers: its sessions are forgotten and a replay
+   * prepared from the old conversation is dropped, so the next turn starts from what is shown.
+   */
+  private async restartAgentSession(threadId: string): Promise<void> {
+    this.agentSessions.restart(threadId);
+    await this.worker.acpOp('discardPendingHandoffs', { threadId }).catch(() => undefined);
+    this.readHashTracker.invalidateThread(threadId, 'rewind');
+  }
+
+  private async lastTurnEndpoint(threadId: string): Promise<RouteEndpointIdentity | null> {
+    const ids = { principalId: this.principalId, threadId };
+    const turnId = await this.worker.threadOp<string | null>('getLatestTurnId', ids);
+    if (!turnId) return null;
+    return this.worker.threadOp<RouteEndpointIdentity>('getTurnPromptMeta', { ...ids, turnId });
+  }
+
+  /** Items waiting to be pruned go when a turn starts whose provider reads everything again anyway. */
+  private async activateStagedIfCold(
+    threadId: string,
+    target: RouteEndpointIdentity,
+  ): Promise<void> {
+    if (!(await this.contextItems.hasStaged(threadId))) return;
+    const source = await this.lastTurnEndpoint(threadId);
+    const switched = source === null || classifyTransition(source, target) === 'cross_provider';
+    if (switched || !(await this.contextItems.isCacheWarm(threadId))) {
+      await this.contextItems.activateStaged(threadId);
+    }
+  }
+
+  private createContextItems(): ContextItems {
+    return new ContextItems({
+      worker: this.worker,
+      sessions: this.agentSessions,
+      readHashes: this.readHashTracker,
+      countTokens: (text) => this.tokenCounter.countTokens(text),
+      readRows: (threadId) => this.readStoredThreadRows(threadId),
+      readImages: async (threadId, turnId) =>
+        (await this.readTurnParts(threadId, turnId)).flatMap((part, ordinal) =>
+          part.kind === 'image' ? [{ ordinal, label: part.label ?? 'image' }] : [],
+        ),
+      cacheState: async (threadId, rows) => {
+        const endpoint = await this.lastTurnEndpoint(threadId);
+        if (!endpoint) return { warm: false, prices: cachePricesFor({}) };
+        // No agent says whether the provider still has its cache: within the provider's lifetime
+        // after the last turn it is taken to be warm.
+        const { ttlMs } = this.handoffCompiler.resolveCachePolicy(endpoint);
+        const last = rows.at(-1)?.createdAt ?? 0;
+        const warm = this.agentSessions.isLive(threadId) && Date.now() - last <= ttlMs;
+        return { warm: warm && ttlMs > 0, prices: cachePricesFor(endpoint) };
+      },
+      worktreeRoot: async (threadId) =>
+        (await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId }))
+          ?.rootPath ?? this.defaultWorktreeRoot,
+      restartSession: (threadId) => this.restartAgentSession(threadId),
+      reseedTokens: RESEED_MAX_TOKENS,
+    });
+  }
+
+  /** The message `turnId` started with and its attachments, for the composer. */
+  private async promptOfTurn(threadId: string, turnId: string): Promise<RestoredPrompt | null> {
+    const [meta, parts] = await Promise.all([
+      this.worker.threadOp<ReturnType<ThreadOpsStore['getTurnPromptMeta']>>('getTurnPromptMeta', {
+        principalId: this.principalId,
+        threadId,
+        turnId,
+      }),
+      this.readTurnParts(threadId, turnId),
+    ]);
+    return {
+      prompt: meta.prompt,
+      parts: toPartDescriptors(parts).filter((p) => p.kind !== 'text'),
+    };
   }
 
   /**
@@ -5526,6 +5389,13 @@ export class DurableChatService implements ContextChatDelegate {
           }
           const autoVerifyAttempt = this.selfHealAttempts.get(msg.id)?.attempt ?? 1;
           this.selfHealAttempts.delete(msg.id);
+          await this.snapshotBeforeTurn({
+            threadId,
+            turnId: started.turnId,
+            worktreeRoot: admittedRoot,
+            rootKey: admittedRootKey,
+            distro: prepared.distro,
+          });
           const launchResolved = admittedRoot
             ? await resolveCanonicalWorktreeKeyDetailed(admittedRoot)
             : undefined;
@@ -5539,6 +5409,8 @@ export class DurableChatService implements ContextChatDelegate {
             if (route === 'acp' && harnessId && !prepared.endpoint) {
               await this.assertOfficialLaunchAllowed(harnessId, controls, prepared.distro);
             }
+            // The app may have begun to stop every turn while the snapshot was taken.
+            if (this.abortingAllCount > 0) throw new DurableChatError('thread_busy');
             this.launchTurnExecution({
               threadId,
               turnId: started.turnId,
@@ -5708,6 +5580,13 @@ export class DurableChatService implements ContextChatDelegate {
             prompt: meta.prompt,
             parts: toPartDescriptors(await this.readTurnParts(threadId, turnId)),
           });
+          await this.snapshotBeforeTurn({
+            threadId,
+            turnId: started.turnId,
+            worktreeRoot: retryRoot,
+            rootKey: retryRootKey,
+            distro: prepared.distro,
+          });
           const launchResolved = retryRoot
             ? await resolveCanonicalWorktreeKeyDetailed(retryRoot)
             : undefined;
@@ -5723,6 +5602,8 @@ export class DurableChatService implements ContextChatDelegate {
                 prepared.distro,
               );
             }
+            // The app may have begun to stop every turn while the snapshot was taken.
+            if (this.abortingAllCount > 0) throw new DurableChatError('thread_busy');
             this.launchTurnExecution({
               threadId,
               turnId: started.turnId,
@@ -5967,6 +5848,8 @@ export class DurableChatService implements ContextChatDelegate {
           });
           this.artifactRegistry.clearThread(threadId);
           this.readHashTracker.invalidateThread(threadId, 'closed');
+          this.agentSessions.forget(threadId);
+          void this.checkpointManager.deleteThreadSnapshots(threadId);
           void this.browserAgent?.closeSession(threadId);
           this.computerUse?.forget(threadId);
         } finally {
@@ -6272,12 +6155,21 @@ export class DurableChatService implements ContextChatDelegate {
             afterSeq: null,
             limit: 1,
           });
+          const before = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+            threadId,
+          });
           saved = await this.worker.acpOp<WorktreeBinding>('setThreadWorktree', {
             threadId,
             rootPath,
             envKind: spec.kind,
             distro: spec.distro ?? null,
           });
+          // A session belongs to one folder: in another one the next message starts a new session.
+          if (saved.rootPath !== (before?.rootPath ?? this.defaultWorktreeRoot)) {
+            this.agentSessions.markOutOfDate(threadId);
+            this.agentSessions.endCurrent(threadId);
+            this.harnessPool.clearThread(threadId);
+          }
         } finally {
           this.rebindingThreads.delete(threadId);
         }
@@ -6370,6 +6262,7 @@ export class DurableChatService implements ContextChatDelegate {
             await active.done.catch(() => undefined);
           }
 
+          await this.contextItems.activateStaged(threadId);
           const allRows = await this.readAllThreadRows(threadId);
           const resolvedSource = this.resolveLastSourceIdentity(allRows, {
             route: sourceRoute,
@@ -6442,7 +6335,7 @@ export class DurableChatService implements ContextChatDelegate {
                   binding?.distro ?? undefined,
                 )
               : undefined;
-          const sourceSessionId = this.getLastAcpSession(threadId, resolvedSource);
+          const sourceSessionId = this.agentSessions.last(threadId, resolvedSource);
           const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
           const compiled = await this.handoffCompiler.compile({
             packetId,
@@ -6748,68 +6641,29 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'turn.rewind': {
-        const { threadId, turnId } = msg.payload;
-        // Conversation truncation is not implemented, so every requested scope restores code.
-        // Forwarding `'conversation'` would make the store skip the files yet report
-        // `rewound: true` — a success claim for an action that never happened.
-        const result = await this.rewindThreadFromTurn({ threadId, turnId, scope: 'code' });
-        // Files are already rewritten at this point, so the reply must always encode: the store
-        // returns worktree-relative paths, anything else is dropped (never rewritten into a
-        // misleading relative path), and each list is capped while true counts travel alongside.
-        const restored = result.restoredFiles.filter(isRelativeWorktreePath);
-        const removed = result.removedFiles.filter(isRelativeWorktreePath);
-        const skipped = (result.skippedFiles ?? []).filter(isRelativeWorktreePath);
-        const skippedTotal = (result.skippedFiles ?? []).length;
-        // Set when any list is capped or had a non-relative path dropped.
-        const truncated =
-          Math.min(restored.length, REWIND_FILE_LIST_CAP) < result.restoredFiles.length ||
-          Math.min(removed.length, REWIND_FILE_LIST_CAP) < result.removedFiles.length ||
-          Math.min(skipped.length, REWIND_FILE_LIST_CAP) < skippedTotal;
-        // The attempt-level reason, never the `_` key of `skippedReasons`: a file named `_` (e.g.
-        // skipped as `now_a_directory` by a partial attempt) is a per-file skip, not a refusal.
-        const refusal = result.attemptReason;
-        const refusedBeforeWrite =
-          !result.rewound &&
-          refusal !== undefined &&
-          result.restoredFiles.length === 0 &&
-          result.removedFiles.length === 0;
-        const outcome =
-          refusal === 'rewind_attempt_reset'
-            ? ('reset' as const)
-            : refusal === 'rewind_attempt_reset_failed'
-              ? ('reset_failed' as const)
-              : result.rewound
-                ? ('completed' as const)
-                : refusedBeforeWrite
-                  ? ('refused' as const)
-                  : ('partial' as const);
-        const refusalReason =
-          outcome === 'refused' && refusal && /^[a-z][a-z0-9_]{0,63}$/.test(refusal)
-            ? refusal
-            : undefined;
-        return {
-          v: PROTOCOL_VERSION,
-          id: msg.id,
-          type: 'turn.rewind.result',
-          payload: {
-            threadId,
-            turnId,
-            rewound: result.rewound,
-            outcome,
-            ...(refusalReason ? { refusalReason } : {}),
-            restoredFiles: restored.slice(0, REWIND_FILE_LIST_CAP),
-            removedFiles: removed.slice(0, REWIND_FILE_LIST_CAP),
-            skippedFiles: skipped.slice(0, REWIND_FILE_LIST_CAP),
-            restoredCount: result.restoredFiles.length,
-            removedCount: result.removedFiles.length,
-            skippedCount: skippedTotal,
-            truncated,
-            // Only code files are restored (conversation truncation is not implemented), so the
-            // reply reports what actually happened rather than echoing the requested scope.
-            scope: 'code',
-            turnsIncluded: result.turnsIncluded,
-          },
-        };
+        const { threadId, turnId, scope, restorePromptToComposer } = msg.payload;
+        const wantsPrompt = scope === 'both' && restorePromptToComposer !== false;
+        // Read before the rewind hides the turn; without it the rewind still goes ahead.
+        const prompt = wantsPrompt
+          ? await this.promptOfTurn(threadId, turnId).catch(() => null)
+          : null;
+        const result = await this.rewindThreadFromTurn({
+          threadId,
+          turnId,
+          scope: scope ?? 'code',
+        });
+        return rewindReply(
+          msg.id,
+          { threadId, turnId },
+          result,
+          result.rewound && prompt ? prompt : undefined,
+        );
+      }
+
+      case 'turn.rewind.undo': {
+        const { threadId } = msg.payload;
+        const { targetTurnId, result } = await this.undoThreadRewind(threadId);
+        return rewindUndoReply(msg.id, threadId, targetTurnId, result);
       }
 
       case 'turn.rewind.symbol': {
@@ -6849,6 +6703,9 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'checkpoint.list': {
+        const undo = await this.checkpointManager
+          .getUndoableRewind(msg.payload.threadId)
+          .catch(() => null);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
@@ -6856,6 +6713,9 @@ export class DurableChatService implements ContextChatDelegate {
           payload: {
             threadId: msg.payload.threadId,
             turnIds: await this.listCheckpointTurnIds(msg.payload.threadId),
+            ...(undo
+              ? { undo: { undoId: undo.id, turnId: undo.targetTurnId, scope: undo.scope } }
+              : {}),
           },
         };
       }
@@ -6972,8 +6832,13 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'automations.bridge.call': {
-        const payload = await this.handleAutomationBridgeCall(msg.payload);
+        const payload = await this.handleTextToolCall(msg.payload);
         return { v: PROTOCOL_VERSION, id: msg.id, type: 'automations.bridge.result', payload };
+      }
+
+      case 'context.recall.call': {
+        const payload = await this.handleTextToolCall(msg.payload);
+        return { v: PROTOCOL_VERSION, id: msg.id, type: 'context.recall.result', payload };
       }
 
       case 'subagent.dispatch': {
@@ -7352,23 +7217,24 @@ export class DurableChatService implements ContextChatDelegate {
     );
   }
 
-  private async handleAutomationBridgeCall(input: {
-    readonly token: string;
-    readonly tool: AutomationBridgeToolName;
-    readonly arguments: Record<string, unknown>;
-  }): Promise<{ ok: boolean; text: string }> {
+  private async handleTextToolCall(
+    input: TextToolRequest & { readonly token: string },
+  ): Promise<TextToolReply> {
+    const { tool } = input;
     const session = this.subagentBridgeSessions.get(input.token);
-    if (!this.automations || !session?.automationTools?.includes(input.tool)) {
-      return { ok: false, text: `${input.tool} is not available for this turn.` };
-    }
-    const { threadId, turnId } = session;
-    const hooked = await this.applyToolCallHooks(threadId, {
+    const unavailable = { ok: false, text: `${tool} is not available for this turn.` };
+    if (!session?.textTools.includes(tool)) return unavailable;
+    const hooked = await this.applyToolCallHooks(session.threadId, {
       callId: `mcp-${randomUUID()}`,
-      name: input.tool,
-      arguments: input.arguments,
+      name: tool,
+      arguments: { ...input.arguments },
     });
     if (hooked.blocked) return { ok: false, text: hooked.reason.slice(0, 1200) };
-    return this.automations.callTool({ threadId, turnId }, input.tool, hooked.arguments);
+    if (!this.subagentBridgeSessions.has(input.token)) return unavailable;
+    if (isRecallBridgeTool(tool)) {
+      return this.threadRecall.call(session.threadId, hooked.arguments, tool);
+    }
+    return this.automations?.callTool(session, tool, hooked.arguments) ?? unavailable;
   }
 
   /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */
@@ -8200,7 +8066,7 @@ export class DurableChatService implements ContextChatDelegate {
     }
 
     await this.ensureRegistryHydrated();
-    // Child adapters launch on the harness's own CLI login (no API endpoint), so a disabled vendor
+    // A child without a provider of its own runs on the harness's CLI login, so a disabled vendor
     // subscription blocks its harness here too. An unreadable provider list blocks every
     // subscription harness (fail closed); other harnesses are unaffected.
     let disabledSubscriptions: ReadonlySet<string> | 'unreadable';
@@ -8209,36 +8075,20 @@ export class DurableChatService implements ContextChatDelegate {
     } catch {
       disabledSubscriptions = 'unreadable';
     }
-    // Primary model, then `fallbackModels` in order; only launchable harnesses are kept.
-    // `'inherit'` (or a legacy `'direct-api'` profile) runs on the parent chat's harness.
-    const resolveCandidate = async (ref: ReturnType<typeof subagentModelCandidates>[number]) => {
-      const inherits = isSubagentInheritHarnessId(ref.harnessId);
-      const harnessId = inherits ? bridge.parentHarnessId : ref.harnessId;
-      // A plan model on a partner harness passes the same gate as a chat turn.
-      if (!inherits && planPartner(ref.providerId, harnessId)) {
-        try {
-          await this.resolvePlanPartner(harnessId, ref.providerId, ref.modelId, bridge.distro);
-          const launch = withPlanModelOption(
-            await this.resolveLaunch(harnessId, undefined, bridge.distro),
-          );
-          return [{ ...ref, inherits, harnessId, launch }];
-        } catch {
-          return [];
-        }
-      }
-      const subProviderId = subscriptionProviderForHarness(harnessId);
-      const blocked =
-        disabledSubscriptions === 'unreadable'
-          ? subProviderId !== null && !isDualAuthProvider(subProviderId)
-          : DurableChatService.isSubscriptionHarnessDisabled(harnessId, disabledSubscriptions);
-      if (blocked) return [];
-      try {
-        const launch = await this.resolveLaunch(harnessId, undefined, bridge.distro);
-        return [{ ...ref, inherits, harnessId, launch }];
-      } catch {
-        return [];
-      }
+    const candidateDeps = {
+      parentHarnessId: bridge.parentHarnessId,
+      parentProviderId: bridge.parentProviderId,
+      parentModelId: bridge.parentModelId,
+      distro: bridge.distro,
+      disabledSubscriptions,
+      isDualAuthProvider,
+      isSubscriptionHarnessDisabled: DurableChatService.isSubscriptionHarnessDisabled,
+      resolvePlanPartner: this.resolvePlanPartner.bind(this),
+      resolveEndpoint: this.resolveEndpoint.bind(this),
+      resolveLaunch: this.resolveLaunch.bind(this),
     };
+    const resolveCandidate = (ref: ReturnType<typeof subagentModelCandidates>[number]) =>
+      resolveSubagentCandidate(candidateDeps, ref);
     const childMode = isWriteRole
       ? approvalModeForPermission(bridge.permission, this.approvalMode)
       : 'deny';
@@ -8530,8 +8380,9 @@ export class DurableChatService implements ContextChatDelegate {
           const makeChildAdapter = (candidate: (typeof candidates)[number]): AdapterContract => {
             const effort = candidate.reasoningEffort ?? profile.reasoningEffort;
             const childControls: TurnControls = {
-              modelId:
-                candidate.inherits || candidate.modelId === SUBAGENT_HARNESS_DEFAULT_MODEL_ID
+              modelId: candidate.inherits
+                ? (bridge.parentModelId ?? null)
+                : candidate.modelId === SUBAGENT_HARNESS_DEFAULT_MODEL_ID
                   ? null
                   : candidate.primary
                     ? ctx.route.modelId
@@ -8539,7 +8390,13 @@ export class DurableChatService implements ContextChatDelegate {
               effort: effort === 'default' ? null : effort,
               permission: readOnlyChild ? 'read_only' : bridge.permission,
             };
-            const launch = withTurnArgs(candidate.launch, childControls);
+            const { launch, endpointEnv } = applySubagentEndpoint(
+              withTurnArgs(candidate.launch, childControls),
+              candidate.endpoint,
+              candidate.endpoint ? this.keyStore.get(candidate.endpoint.providerId) : null,
+              childControls,
+              this.endpointFolder,
+            );
             const childMeta = claudeToolRules(
               candidate.launch.manifest.harnessId,
               profile.toolPolicies,
@@ -8554,6 +8411,7 @@ export class DurableChatService implements ContextChatDelegate {
                   approvals: childApprovals,
                   distro: bridge.distro,
                   mcpServers: [],
+                  ...(endpointEnv ? { endpointEnv } : {}),
                 })
               : new AcpAdapter({
                   launch,
@@ -8566,6 +8424,8 @@ export class DurableChatService implements ContextChatDelegate {
                   distro: bridge.distro,
                   mcpServers: [],
                   denyNativeQuestions: true,
+                  ...(endpointEnv ? { endpointEnv } : {}),
+                  ...(this.processRunner ? { processRunner: this.processRunner } : {}),
                   ...(childMeta ? { sessionMeta: childMeta } : {}),
                 });
           };
@@ -9223,7 +9083,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
-    readonly automationTools?: readonly AutomationBridgeToolName[];
+    readonly textTools?: readonly TextBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9312,6 +9172,12 @@ export class DurableChatService implements ContextChatDelegate {
 
     let pendingHandoff: StoredHandoffPacket | null = null;
     if (route === 'acp') {
+      await this.activateStagedIfCold(threadId, {
+        route,
+        harnessId,
+        providerId,
+        modelId: input.modelId ?? null,
+      });
       const pending = await this.worker.acpOp<StoredHandoffPacket | null>(
         'getLatestPendingHandoff',
         { threadId },
@@ -9344,13 +9210,15 @@ export class DurableChatService implements ContextChatDelegate {
             providerId,
             modelId: input.modelId,
           };
-          if (classifyTransition(source, target) === 'cross_provider') {
+          const switched = classifyTransition(source, target) === 'cross_provider';
+          // A rewound or pruned conversation reaches the same agent only in a new session.
+          if (switched || this.agentSessions.needsReplay(threadId)) {
             const [rows, pins, settings] = await Promise.all([
               this.readAllThreadRows(threadId),
               this.worker.contextOp<ContextPin[]>('listContextPins', { threadId }),
               this.contextSettingsIn(worktreeRoot),
             ]);
-            const sourceSessionId = this.getLastAcpSession(threadId, source);
+            const sourceSessionId = this.agentSessions.last(threadId, source);
             const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
             const compiled = await this.handoffCompiler.compile({
               packetId: `pkt-${randomUUID()}`,
@@ -9359,8 +9227,9 @@ export class DurableChatService implements ContextChatDelegate {
               pins,
               source,
               target,
-              mode: settings.switchReplayMode,
-              budgetTokens: settings.switchBudgetTokens,
+              ...(switched
+                ? { mode: settings.switchReplayMode, budgetTokens: settings.switchBudgetTokens }
+                : { mode: 'full', budgetTokens: RESEED_MAX_TOKENS, forceColdCrossProfile: true }),
               checklistItems: await this.loadLatestChecklist(threadId, rows),
               worktreeRoot: worktreeRoot ?? this.defaultWorktreeRoot,
               distro,
@@ -9387,6 +9256,7 @@ export class DurableChatService implements ContextChatDelegate {
                 'saveHandoffPacket',
                 compiled.packet,
               );
+              this.agentSessions.replayed(threadId);
               if (compiled.tokens) {
                 await this.appendContextHandoff(
                   latestTurnId,
@@ -9408,6 +9278,9 @@ export class DurableChatService implements ContextChatDelegate {
               }
             }
           }
+        } else {
+          // Rewound to before the first message: there is nothing to replay.
+          this.agentSessions.replayed(threadId);
         }
       }
     }
@@ -9437,18 +9310,38 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
-    const automationTools = subagentGate
-      ? await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])
-      : undefined;
+    const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
+    const projectSettings =
+      route === 'acp'
+        ? await this.contextSettingsIn(projectRoot).catch(() => DEFAULT_CONTEXT_SETTINGS)
+        : DEFAULT_CONTEXT_SETTINGS;
+    const includeArtifactSearch =
+      projectSettings.autoSpillToolOutputs ||
+      this.artifactRegistry.isRegistered(threadId) ||
+      (await this.worker
+        .contextOp<number>('countEphemeralArtifacts', { threadId })
+        .catch(() => 0)) > 0;
+    const textTools: readonly TextBridgeToolName[] = subagentGate
+      ? [
+          ...((await this.automations?.tools({ threadId, turnId: '' }).catch(() => [])) ?? []),
+          ...(await this.threadRecall.tools(
+            threadId,
+            async () => {
+              if (pendingHandoff ?? contextCheckpoint) return true;
+              const at = { principalId: this.principalId, threadId };
+              if (this.agentSessions.isLive(threadId)) return false;
+              return (await this.worker.threadOp<string | null>('getLatestTurnId', at)) !== null;
+            },
+            includeArtifactSearch,
+          )),
+        ]
+      : [];
     const allowedGate =
       subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
-    const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
     const project: ProjectLaunch | undefined =
       route === 'acp'
         ? {
-            settings: await this.contextSettingsIn(projectRoot).catch(
-              () => DEFAULT_CONTEXT_SETTINGS,
-            ),
+            settings: projectSettings,
             env: await this.projectEnv(projectRoot),
             // Servers never keep a chat from starting.
             mcp: toolsReachable
@@ -9473,7 +9366,7 @@ export class DurableChatService implements ContextChatDelegate {
       contextCheckpoint,
       ...(project ? { project } : {}),
       agent,
-      ...(allowedGate ? { subagentGate: allowedGate, browserTools, automationTools } : {}),
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools, textTools } : {}),
     };
   }
 
@@ -9540,6 +9433,12 @@ export class DurableChatService implements ContextChatDelegate {
       isCustom: m.harnessId.startsWith('custom:'),
       supportsModel: m.cliArgs?.model !== undefined || m.sessionConfig?.model !== undefined,
       supportsEffort: m.cliArgs?.effort !== undefined || m.sessionConfig?.effort !== undefined,
+      mcpTools: harnessSupportsMcpTools(m),
+      nativeApprovals: m.capabilities.nativeApprovals,
+      supportsImages: m.capabilities.images,
+      ...(m.capabilities.mcpToolTimeoutMs !== undefined
+        ? { mcpToolTimeoutMs: m.capabilities.mcpToolTimeoutMs }
+        : {}),
       customEndpointStyles: [...endpointReach(m.customEndpoint).styles],
       customEndpointProviders: [...endpointReach(m.customEndpoint).providers],
       ...(m.models ? { models: [...m.models] } : {}),
@@ -9547,7 +9446,18 @@ export class DurableChatService implements ContextChatDelegate {
     }));
   }
 
+  /** The shown conversation as the agent may see it: pruned items are stubs. */
   private async readAllThreadRows(
+    threadId: string,
+  ): Promise<Array<HandoffSourceRow & { readonly turnId: string | null }>> {
+    const [rows, exclusions] = await Promise.all([
+      this.readStoredThreadRows(threadId),
+      this.worker.contextOp<ContextExclusion[]>('listContextExclusions', { threadId }),
+    ]);
+    return applyExclusions(rows, exclusions);
+  }
+
+  private async readStoredThreadRows(
     threadId: string,
   ): Promise<Array<HandoffSourceRow & { readonly turnId: string | null }>> {
     const out: Array<HandoffSourceRow & { readonly turnId: string | null }> = [];
@@ -9565,6 +9475,8 @@ export class DurableChatService implements ContextChatDelegate {
         if (r.kind && r.payloadJson && r.presetId) {
           out.push({
             seq: r.seq,
+            eventId: r.eventId,
+            createdAt: r.createdAt,
             turnId: r.turnId,
             kind: r.kind,
             presetId: r.presetId,
@@ -9706,39 +9618,33 @@ export class DurableChatService implements ContextChatDelegate {
   ): Promise<boolean> {
     if (signal.aborted) return false;
     const requestId = `apr-mcp-${randomUUID()}`;
-    const cancel = () => approvals.cancelRequest(requestId, 'stop');
-    signal.addEventListener('abort', cancel, { once: true });
     let shown: Promise<void> | undefined;
-    try {
-      const { decision, reason } = await approvals.requestApproval(
-        {
-          requestId,
-          threadId: turn.threadId,
-          turnId: turn.turnId,
-          sessionId: 'mcp',
-          toolCallId: requestId,
-          toolKey: call.toolKey,
-          title: toolTitle(call.title),
-          toolKind: 'other',
-          permissionCall: { toolName: call.toolKey, argument: null },
-          ...(call.force ? { forceAsk: true } : {}),
-          ...(call.reads ? { reads: true } : {}),
-          ...(call.change ? { change: call.change } : {}),
-        },
-        {
-          onRequested: (record) => {
-            shown = this.recordApprovalRequested(turn, record);
-          },
-        },
-      );
-      if (shown) {
-        await shown;
-        await this.recordApprovalResolved(turn, { requestId, decision, reason });
-      }
-      return decision !== 'reject_once';
-    } finally {
-      signal.removeEventListener('abort', cancel);
+    const { decision, reason } = await requestApprovalWithSignals(
+      approvals,
+      {
+        requestId,
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+        sessionId: 'mcp',
+        toolCallId: requestId,
+        toolKey: call.toolKey,
+        title: toolTitle(call.title),
+        toolKind: 'other',
+        permissionCall: { toolName: call.toolKey, argument: null },
+        ...(call.force ? { forceAsk: true } : {}),
+        ...(call.reads ? { reads: true } : {}),
+        ...(call.change ? { change: call.change } : {}),
+      },
+      { cancel: signal, yes: call.yes },
+      (record) => {
+        shown = this.recordApprovalRequested(turn, record);
+      },
+    );
+    if (shown) {
+      await shown;
+      await this.recordApprovalResolved(turn, { requestId, decision, reason });
     }
+    return decision !== 'reject_once';
   }
 
   private launchTurnExecution(input: {
@@ -9762,7 +9668,7 @@ export class DurableChatService implements ContextChatDelegate {
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
-    readonly automationTools?: readonly AutomationBridgeToolName[];
+    readonly textTools?: readonly TextBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
     readonly agent: Agent;
@@ -9800,7 +9706,7 @@ export class DurableChatService implements ContextChatDelegate {
     }
     let approvals: ApprovalPolicyEngine | undefined;
     let adapter: AdapterContract;
-    let acpSessionKey: string | null = null;
+    let sessionSlot: AgentSessionSlot | null = null;
     /** Turn number shown in attachment receipts; loaded only for prompts with attachments. */
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
@@ -9889,7 +9795,7 @@ export class DurableChatService implements ContextChatDelegate {
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
-        automationTools: input.automationTools ?? [],
+        textTools: input.textTools ?? [],
         browserTools: (input.browserTools ?? []).filter(
           (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
@@ -9914,6 +9820,8 @@ export class DurableChatService implements ContextChatDelegate {
           threadId: input.threadId,
           turnId: input.turnId,
           parentHarnessId: input.launch.manifest.harnessId,
+          parentModelId: controls?.modelId ?? null,
+          parentProviderId: endpoint?.providerId ?? null,
           permission: controls?.permission ?? null,
           presetId: input.presetId,
           worktreeRoot: root,
@@ -9926,7 +9834,7 @@ export class DurableChatService implements ContextChatDelegate {
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
           ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
-          automationTools: input.automationTools ?? [],
+          textTools: input.textTools ?? [],
           ...(browserTools.length > 0
             ? { browser: { tools: new Set(browserTools), signal: turnAbort.signal } }
             : {}),
@@ -10069,13 +9977,13 @@ export class DurableChatService implements ContextChatDelegate {
         });
         return { prompt: deduped.prompt, onDelivered: deduped.commit };
       };
-      acpSessionKey = JSON.stringify([
-        input.threadId,
-        input.launch.manifest.harnessId,
+      sessionSlot = {
+        threadId: input.threadId,
+        harnessId: input.launch.manifest.harnessId,
         root,
-        controls?.providerId ?? null,
-        input.contextCheckpoint?.id ?? null,
-      ]);
+        providerId: controls?.providerId ?? null,
+        checkpointId: input.contextCheckpoint?.id ?? null,
+      };
       const launchIdentity: Pick<RouteEndpointIdentity, 'route' | 'harnessId' | 'providerId'> = {
         route: 'acp',
         harnessId: input.launch.manifest.harnessId,
@@ -10086,12 +9994,16 @@ export class DurableChatService implements ContextChatDelegate {
         : null;
       const isWarmDeltaResume =
         hydratedPending?.strategy === 'warm-session-delta' &&
-        this.isResumableWarmSession(input.threadId, launchIdentity, hydratedPending.warmSessionId);
+        this.agentSessions.isResumable(
+          input.threadId,
+          launchIdentity,
+          hydratedPending.warmSessionId,
+        );
       const resumeSessionId = isWarmDeltaResume
         ? hydratedPending.warmSessionId
         : input.pendingHandoff
           ? undefined
-          : this.acpSessionIds.get(acpSessionKey);
+          : this.agentSessions.resumable(sessionSlot);
       const pendingPacket = input.pendingHandoff;
       const onResumeFallback: AcpAdapterOptions['onResumeFallback'] =
         isWarmDeltaResume && pendingPacket
@@ -10183,16 +10095,22 @@ export class DurableChatService implements ContextChatDelegate {
             preparePrompt,
             onTerminalStarted: (term) => this.backgroundCommands.track(input.threadId, term),
             collapsePassingChecks: () => contextSettings.collapsePassingChecks,
-            spillToolOutput: async (spillInput) => {
-              const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
-                'spillToolOutput',
-                { ...spillInput, enabled: contextSettings.autoSpillToolOutputs },
-              );
-              if (res.spilled) {
-                this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
-              }
-              return res;
-            },
+            ...(input.textTools?.includes('search_artifact')
+              ? {
+                  spillToolOutput: async (spillInput) => {
+                    const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
+                      'spillToolOutput',
+                      {
+                        ...spillInput,
+                        turnId: input.turnId,
+                        enabled: contextSettings.autoSpillToolOutputs,
+                      },
+                    );
+                    if (res.spilled) this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
+                    return res;
+                  },
+                }
+              : {}),
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
             asksItself,
@@ -10355,7 +10273,7 @@ export class DurableChatService implements ContextChatDelegate {
       let usageReported = false;
       let hadAcpFailure = false;
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
-      let contextMeasurement: { contextTokens: number; contextWindow?: number } | undefined;
+      let contextMeasurement: CompactionMeasurement | undefined;
       const contextUsage = createContextUsageRecorder(
         this.worker,
         this.principalId,
@@ -10494,6 +10412,10 @@ export class DurableChatService implements ContextChatDelegate {
               input.launch?.manifest.models?.find((model) => model.modelId === resolvedModelId)
                 ?.contextWindow,
           ),
+          route: input.route,
+          harnessId: input.harnessId,
+          providerId: controls?.providerId ?? input.endpoint?.providerId ?? null,
+          modelId: resolvedModelId ?? null,
         };
         contextUsage.measure({
           counter: this.tokenCounter,
@@ -10757,28 +10679,7 @@ export class DurableChatService implements ContextChatDelegate {
                     }
                     const effectiveArgs = hooked.rewritten ? hooked.arguments : parsedArgs;
                     if (toolName === RECALL_THREAD_HISTORY_TOOL_NAME) {
-                      const query =
-                        typeof effectiveArgs.query === 'string' ? effectiveArgs.query : undefined;
-                      const eventId =
-                        typeof effectiveArgs.eventId === 'number' &&
-                        Number.isSafeInteger(effectiveArgs.eventId)
-                          ? effectiveArgs.eventId
-                          : undefined;
-                      const recalled = await this.worker.contextOp<RecallThreadHistoryResult>(
-                        'recallThreadHistory',
-                        {
-                          threadId: input.threadId,
-                          ...(query !== undefined ? { query } : {}),
-                          ...(eventId !== undefined ? { eventId } : {}),
-                        },
-                      );
-                      return {
-                        ok: recalled.ok,
-                        content: recalled.content,
-                        tokens: recalled.tokens,
-                        truncated: recalled.truncated,
-                        hitCount: recalled.hits.length,
-                      };
+                      return this.threadRecall.call(input.threadId, effectiveArgs);
                     }
                     if (toolName === SEARCH_ARTIFACT_TOOL_NAME) {
                       const artifactId =
@@ -11098,10 +10999,13 @@ export class DurableChatService implements ContextChatDelegate {
         mockToolCalls.clear();
         completedMockToolCalls.clear();
         const duckSessionId = (adapter as { sessionId?: unknown }).sessionId;
+        // A session that never got its prompt is empty: resuming it would drop the chat's context.
         const recordedSessionId =
-          typeof duckSessionId === 'string' && duckSessionId.length > 0 ? duckSessionId : undefined;
+          typeof duckSessionId === 'string' && duckSessionId && adapter.promptSent !== false
+            ? duckSessionId
+            : undefined;
         if (input.route === 'acp' && !hadAcpFailure && recordedSessionId) {
-          this.recordLastAcpSession(
+          this.agentSessions.rememberHarness(
             input.threadId,
             {
               route: 'acp',
@@ -11110,18 +11014,9 @@ export class DurableChatService implements ContextChatDelegate {
             },
             recordedSessionId,
           );
+          if (sessionSlot) this.agentSessions.remember(sessionSlot, recordedSessionId);
         }
         if (adapter instanceof AcpAdapter) {
-          if (!hadAcpFailure && adapter.sessionId && acpSessionKey) {
-            if (this.acpSessionIds.size >= 128 && !this.acpSessionIds.has(acpSessionKey)) {
-              const oldestKey = this.acpSessionIds.keys().next().value;
-              if (oldestKey !== undefined) {
-                this.acpSessionIds.delete(oldestKey);
-              }
-            }
-            this.acpSessionIds.delete(acpSessionKey);
-            this.acpSessionIds.set(acpSessionKey, adapter.sessionId);
-          }
           // Not awaited (turn end stays fast), but rewinds of an overlapping root wait for it via
           // the `settle` hold taken below, so they never race broker terminals still shutting down.
           // A terminal that survived termination may still write to the root: the teardown then
@@ -11260,12 +11155,18 @@ export class DurableChatService implements ContextChatDelegate {
           }).catch(() => undefined);
         }
 
-        // Consume the pending handoff packet only after the post-switch turn starts/finishes cleanly;
-        // a failed launch leaves the packet pending so the next launch can resume (R12).
-        if (input.pendingHandoff && !hadAcpFailure && endStatus === 'completed') {
+        // Consume the pending handoff packet once the post-switch turn completes or its prompt
+        // reached a session without ACP failure; a failed launch, or a stop before the prompt was
+        // sent, leaves it pending to retry (R12).
+        if (
+          input.pendingHandoff &&
+          !hadAcpFailure &&
+          (endStatus === 'completed' || recordedSessionId !== undefined)
+        ) {
           await this.worker
             .acpOp('markHandoffConsumed', {
               packetId: input.pendingHandoff.packetId,
+              threadId: input.threadId,
               turnId: input.turnId,
             })
             .catch(() => undefined);

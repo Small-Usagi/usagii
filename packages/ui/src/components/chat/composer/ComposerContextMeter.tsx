@@ -3,6 +3,7 @@ import { createSignal, createUniqueId } from 'solid-js';
 import type { ChatSession } from '../../../lib/chat-session';
 import { latestContextUsage } from '../../../lib/context-rows';
 import type { ContextSession } from '../../../lib/context-session';
+import type { OrderedDraftState } from '../../../lib/ordered-draft';
 import { usePrimitiveTranslate } from '../../../primitives/shared';
 import { ComposerContextRing } from './ComposerContextRing';
 import {
@@ -30,8 +31,10 @@ function parseContextWindowLabel(label: string | undefined): number | undefined 
 export interface ComposerContextMeterProps {
   readonly session: ChatSession;
   readonly contextSession?: ContextSession;
-  /** Characters typed in the draft so far, counted into Messages. */
-  readonly draftChars: () => number;
+  /** The message being typed, counted into Messages. */
+  readonly draft?: Pick<OrderedDraftState, 'parts'>;
+  /** Opens the Context Inspector; offered only when the engine can prune single items. */
+  readonly onOpenInspector?: (() => void) | undefined;
   /** The selected model's catalog window label (e.g. "1M"), used until a turn reports one. */
   readonly modelContextWindow?: () => string | undefined;
 }
@@ -59,7 +62,12 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
     DEFAULT_CONTEXT_WINDOW;
   const counts = (): ContextXRayCounts => {
     const recorded = usage();
-    const draft = roughTokens(props.draftChars());
+    const draft = roughTokens(
+      (props.draft?.parts ?? []).reduce(
+        (n, part) => n + (part.kind === 'text' ? part.text.length : 0),
+        0,
+      ),
+    );
     if (recorded) {
       return { ...recorded, messages: recorded.messages + draft };
     }
@@ -93,6 +101,11 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
     const threadId = props.session.activeThreadId();
     if (threadId) void props.contextSession?.compactThread(threadId);
   };
+  const canOpenInspector = () => props.onOpenInspector && props.contextSession?.items;
+  const openInspector = (): void => {
+    setOpen(false);
+    props.onOpenInspector?.();
+  };
   return (
     <>
       <ComposerContextRing
@@ -114,6 +127,7 @@ export function ComposerContextMeter(props: ComposerContextMeterProps): JSX.Elem
         replayMode={replayMode()}
         onReplayModeChange={setReplayMode}
         {...(props.contextSession ? { onCompact: compact } : {})}
+        onOpenInspector={canOpenInspector() ? openInspector : undefined}
         canCompact={props.session.activeThreadId() !== null}
         compacting={Boolean(props.contextSession?.compacting())}
         estimated={usage()?.estimated ?? true}

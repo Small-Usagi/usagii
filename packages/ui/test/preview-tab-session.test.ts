@@ -875,6 +875,43 @@ describe('split browser panes sharing one native tab host', () => {
     }
   });
 
+  test('a page moves to the sibling pane alive: never closed or reopened, and placed by its new pane', async () => {
+    const s = await makeSiblings([
+      makeSnapshot('preview-0', FIRST_URL),
+      makeSnapshot('preview-1', SECOND_URL),
+    ]);
+    try {
+      s.fake.boundsCalls.length = 0;
+      expect(await s.primary.handOffTab('preview-0', (tab) => s.secondary.adoptTab(tab))).toBe(
+        true,
+      );
+      await s.settle();
+      expect(s.primary.tabs().map((tab) => tab.tabId)).toEqual(['preview-1']);
+      expect(s.primary.activeTabId()).toBe('preview-1');
+      expect(s.secondary.tabs().map((tab) => [tab.tabId, tab.url])).toEqual([
+        ['preview-0', FIRST_URL],
+      ]);
+      expect(s.secondary.activeTabId()).toBe('preview-0');
+      expect(s.fake.boundsCalls).toContainEqual(['preview-0', s.secondaryBounds]);
+      expect((await s.fake.port.listTabs()).tabs.map((tab) => tab.tabId).sort()).toEqual([
+        'preview-0',
+        'preview-1',
+      ]);
+
+      // Later events reach only the new owner.
+      s.fake.emit({
+        kind: 'title_changed',
+        tabId: 'preview-0',
+        navigationGeneration: 0,
+        title: 'Moved',
+      });
+      expect(s.secondary.activeTab()?.title).toBe('Moved');
+      expect(await s.primary.handOffTab('preview-0', () => {})).toBe(false);
+    } finally {
+      s.dispose();
+    }
+  });
+
   test('a natively opened tab with no sibling open in flight still joins the primary pane only', async () => {
     const s = await makeSiblings([makeSnapshot('preview-0', FIRST_URL)]);
     try {

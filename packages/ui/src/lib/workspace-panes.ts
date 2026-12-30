@@ -7,6 +7,7 @@ import {
 import type { PaneColumnState, PaneTabState } from '../primitives/split-pane/PaneContainer';
 import type { BottomPaneKind } from '../registries/bottomPaneRegistry';
 import type { PaneKind } from '../registries/paneRegistry';
+import { isDetachedPaneId } from './detached-pane';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
 export interface BottomDrawerControllerOptions {
@@ -248,6 +249,12 @@ export const MAIN_PANE_UNSUPPORTED_KINDS: ReadonlySet<PaneKind> = new Set<PaneKi
   'browser',
 ]);
 
+/** Whether a pane can show `kind`: Main has no browser session, and a separate window no native browser view. */
+export function paneAcceptsKind(paneId: string, kind: PaneKind): boolean {
+  const docked = paneId !== 'main' && !isDetachedPaneId(paneId);
+  return docked || !MAIN_PANE_UNSUPPORTED_KINDS.has(kind);
+}
+
 /** Decision for one finished workspace drag, made before any tab leaves its source pane. */
 export type WorkspaceDropPlan =
   | { readonly kind: 'reject' }
@@ -384,19 +391,4 @@ export function collectSecondaryOpenSessionIds(input: {
     if (threadId) secondary.add(threadId);
   }
   return secondary;
-}
-
-/**
- * Resolves which existing docked pane receives re-attached tabs from a detached window.
- * Strict invariant: always returns an existing docked pane (`activePaneId` if live, else `'main'`),
- * never spawning a 4th docked pane.
- */
-export function resolveReattachTargetPaneId(
-  activePaneId: string | null | undefined,
-  dockedPaneIds: readonly string[],
-): string {
-  if (activePaneId && dockedPaneIds.includes(activePaneId)) {
-    return activePaneId;
-  }
-  return dockedPaneIds.includes('main') ? 'main' : (dockedPaneIds[0] ?? 'main');
 }

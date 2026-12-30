@@ -9,7 +9,7 @@ import type {
   McpServer,
   McpTool,
 } from '@usagii/shared';
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import type { CatalogKey } from '../../../i18n/types';
 import { AppCallError, useAppRpc } from '../../../lib/app-rpc';
 import { useAppSetting } from '../../../lib/app-settings';
@@ -57,11 +57,11 @@ export interface McpServers {
   readonly edit: (id: string, patch: Omit<AppMethodArgs<'mcp.edit'>, 'id'>) => void;
   /** Opens the service's page in the user's browser. */
   readonly signIn: (id: string, account?: string) => void;
-  readonly openLink: (url: string) => void;
+  readonly openLink: (url: string) => unknown;
 }
 
 /** The servers as the engine has them, kept up to date. Call it in a component body. */
-export function useMcpServers(openLink: (url: string) => void): McpServers {
+export function useMcpServers(openLink: (url: string) => unknown): McpServers {
   const t = usePrimitiveTranslate();
   const rpc = useAppRpc();
   const setting = useAppSetting('mcp');
@@ -92,12 +92,27 @@ export function useMcpServers(openLink: (url: string) => void): McpServers {
     for (const stop of stops) stop();
   });
 
+  const openExternal = (url: string): void => {
+    void Promise.resolve(openLink(url)).then(
+      (opened) => {
+        if (alive && opened === false) setError(callErrorText(t, 'sign_in_failed'));
+      },
+      () => {
+        if (alive) setError(callErrorText(t, 'sign_in_failed'));
+      },
+    );
+  };
+
   const run: McpServers['run'] = async (method, params) => {
     setError(undefined);
     try {
       return await rpc.call(method, params);
     } catch (cause) {
-      if (alive) setError(callErrorText(t, codeOf(cause)));
+      if (alive) {
+        const base = callErrorText(t, codeOf(cause));
+        const detail = cause instanceof AppCallError && cause.detail ? cause.detail.trim() : '';
+        setError(detail && !base.includes(detail) ? `${base} (${detail})` : base);
+      }
       return null;
     }
   };
@@ -107,7 +122,7 @@ export function useMcpServers(openLink: (url: string) => void): McpServers {
     loadFailed,
     reload,
     error,
-    openLink,
+    openLink: openExternal,
     run,
     isOn: (id) => setting.value().enabled[id] ?? true,
     setOn: (id, on) => void setting.save({ enabled: { ...setting.value().enabled, [id]: on } }),
@@ -122,7 +137,7 @@ export function useMcpServers(openLink: (url: string) => void): McpServers {
     },
     signIn: (id, account) => {
       void run('mcp.signIn', { id, ...(account ? { account } : {}) }).then((started) => {
-        if (started?.url) openLink(started.url);
+        if (started?.url) openExternal(started.url);
       });
     },
   };
@@ -240,13 +255,20 @@ export function OnSwitch(props: { readonly api: McpServers; readonly server: Mcp
 
 /** What went wrong, above a list or a page. */
 export function CallError(props: { readonly api: McpServers }) {
+  const [host, setHost] = createSignal<HTMLDivElement>();
+  createEffect(
+    () => ({ el: host(), msg: props.api.error() }),
+    ({ el, msg }) => {
+      if (el && msg) el.scrollIntoView?.({ block: 'nearest' });
+    },
+  );
   return (
-    <>
+    <div ref={setHost}>
       <Show when={props.api.error()}>{(message) => <InlineAlert message={message()} />}</Show>
       <Show when={props.api.loadFailed()}>
         <SettingsError onRetry={() => props.api.reload()} />
       </Show>
-    </>
+    </div>
   );
 }
 

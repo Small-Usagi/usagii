@@ -87,7 +87,7 @@ import { InlineAlert } from '../../primitives/controls';
 import { Button } from '../../primitives/controls/Button';
 import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
-import { Ellipsis } from '../../primitives/icon';
+import { EllipsisCircle } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 import { appHotkeys } from '../../registries/appHotkeys';
@@ -151,6 +151,8 @@ export interface ComposerProps {
     draft?: OrderedDraftState,
   ) => Promise<boolean | undefined> | boolean | undefined;
   readonly onRewindTurn?: (turnId: string) => Promise<void> | void;
+  /** Opens the list of everything in the context. */
+  readonly onOpenContextInspector?: (() => void) | undefined;
   /** Turns with captured pre-edit files (from `checkpoint.list`); unset = unknown, allow any. */
   readonly checkpointTurnIds?: ReadonlySet<string>;
   /** `/` command registry (default: the shared `slashCommandRegistry` singleton). */
@@ -838,7 +840,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
   /**
    * `/rewind` targets the latest settled (completed or stopped) turn, never an open one. It clears
-   * its command text (attachments stay).
+   * its command text (attachments stay) first, so the dialog doesn't take the command for a draft.
    */
   const runRewindCommand = (): boolean => {
     if (!props.onRewindTurn) return false;
@@ -861,8 +863,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       clearCommandText();
       return true;
     }
-    void props.onRewindTurn(target.turnId);
     clearCommandText();
+    void props.onRewindTurn(target.turnId);
     return true;
   };
   const sendDraft = async () => {
@@ -1645,12 +1647,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               session={props.session}
               modelContextWindow={() => currentModel()?.contextWindow}
               {...(props.contextSession ? { contextSession: props.contextSession } : {})}
-              draftChars={() =>
-                draft().parts.reduce(
-                  (n, part) => n + (part.kind === 'text' ? part.text.length : 0),
-                  0,
-                )
-              }
+              draft={draft()}
+              onOpenInspector={props.onOpenContextInspector}
             />
             <div class="ura-chat-composer-mode">
               <IconPillMenu<string>
@@ -1667,7 +1665,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             <div class="ura-chat-composer-overflow">
               <IconPillMenu
                 groups={overflowGroups}
-                icon={<Ellipsis aria-hidden="true" />}
+                icon={<EllipsisCircle aria-hidden="true" />}
                 label={`${permissionMenu.sectionLabel} · ${presetMenu.sectionLabel}`}
                 placement="up"
                 align="start"

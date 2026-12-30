@@ -6,11 +6,17 @@ import type {
   SubagentRunState,
   TimeFormat,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { ApprovalDock } from '../components/chat/ApprovalDock';
 import { ChatErrorAlert } from '../components/chat/ChatErrorAlert';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { createInlineApprovals, InlineApprovalsContext } from '../components/chat/inline-approvals';
+import { RewindUndoBanner } from '../components/chat/rewind/RewindUndoBanner';
+import {
+  createRewindActions,
+  type RewindChoice,
+  type RewindUndo,
+} from '../components/chat/rewind/rewind-actions';
 import { SessionHeading, type SessionHeadingProps } from '../components/chat/SessionHeading';
 import { Timeline } from '../components/chat/Timeline';
 import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
@@ -51,6 +57,7 @@ export interface ChatWorkspaceProps {
   /** "Where you left off" facts for the open session. */
   readonly recap?: SessionRecapStore;
   readonly onOpenGit?: () => void;
+  readonly onOpenHistory?: () => void;
   readonly onDeleteThread?: (threadId: string, projectId: string | null, title: string) => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
@@ -80,6 +87,7 @@ export interface ChatWorkspaceProps {
   /** `threadId` is the thread captured when the rewind was requested (before the confirm). */
   readonly onRewindTurn?: (
     turnId: string,
+    choice: RewindChoice,
     threadId?: string,
   ) =>
     | Promise<PayloadOf<'turn.rewind.result'> | null | undefined>
@@ -87,11 +95,18 @@ export interface ChatWorkspaceProps {
     | null
     | undefined;
   /**
-   * Destructive-action confirm (AppShell routes it through `<ModalHost />`). Every rewind entry
-   * point awaits it; without it, rewind is not offered at all.
+   * Asks what to rewind (AppShell routes it through `<ModalHost />`); `null` means the person left
+   * it. Every rewind entry point awaits it; without it, rewind is not offered at all.
    */
-  readonly confirmRewind?: (turnId: string) => Promise<boolean>;
+  readonly confirmRewind?: (turnId: string) => Promise<RewindChoice | null>;
   readonly checkpointTurnIds?: ReadonlySet<string>;
+  /** The newest rewind while the engine can still take it back. */
+  readonly rewindUndo?: RewindUndo | null;
+  readonly onUndoRewind?: (
+    threadId: string,
+  ) => Promise<PayloadOf<'turn.rewind.undo.result'> | null>;
+  /** Opens the list of everything in the context. */
+  readonly onOpenContextInspector?: () => void;
   readonly activeTurnSendMode?: SendQueueMode;
   readonly queuedFollowUps?: readonly QueuedFollowUpItem[];
   readonly onSendMidStream?: (
@@ -229,57 +244,14 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
     });
   };
 
-  const executeRewind = async (turnId: string): Promise<void> => {
-    if (!props.onRewindTurn || !props.confirmRewind) return;
-    // Pin the thread now: the confirm is async and the user may switch threads while it is open.
-    const threadId = props.session.activeThread()?.threadId;
-    if (!(await props.confirmRewind(turnId))) return;
-    const result = await props.onRewindTurn(turnId, threadId);
-    if (!result) return;
-    if (result.outcome === 'reset') {
-      spawnToast('warning', t('chat.rewind.attemptReset'));
-      return;
-    }
-    if (result.outcome === 'reset_failed') {
-      spawnToast('error', t('chat.rewind.attemptResetFailed'));
-      return;
-    }
-    // Counts are the true totals; the file lists may be capped (`truncated`).
-    const restored = result.restoredCount;
-    const removed = result.removedCount;
-    const skipped = result.skippedCount;
-    // A refusal (e.g. an uncaptured directory conflicting with a checkpoint file) also has all
-    // counts at zero: report it as the failure it is, with the reason, never as "nothing captured".
-    if (result.outcome === 'refused' && result.refusalReason !== 'no_checkpoint') {
-      spawnToast('error', t('chat.rewind.refused', { reason: result.refusalReason ?? 'unknown' }));
-      return;
-    }
-    if (restored === 0 && removed === 0 && skipped === 0) {
-      // "Nothing captured" only for a completed rewind or a turn with no checkpoint. Any other
-      // zero-count result that did not rewind (missing/unknown outcome, a partial with no paths)
-      // is still a failure and must not read as success.
-      if (result.rewound || result.refusalReason === 'no_checkpoint') {
-        spawnToast('info', t('chat.rewind.nothingCaptured'));
-      } else {
-        spawnToast(
-          'error',
-          t('chat.rewind.refused', { reason: result.refusalReason ?? 'unknown' }),
-        );
-      }
-      return;
-    }
-    spawnToast(
-      result.rewound ? 'success' : 'warning',
-      t('chat.rewind.summary', {
-        turns: String(result.turnsIncluded),
-        restored: String(restored),
-        removed: String(removed),
-        skipped: String(skipped),
-      }),
-    );
-  };
-
-  const canRewind = (): boolean => Boolean(props.onRewindTurn && props.confirmRewind);
+  const rewind = createRewindActions({
+    t,
+    session: untrack(() => props.session),
+    confirmRewind: () => props.confirmRewind,
+    onRewindTurn: () => props.onRewindTurn,
+    undo: () => props.rewindUndo,
+    onUndoRewind: () => props.onUndoRewind,
+  });
 
   const [quotedGenUiRefs, setQuotedGenUiRefs] = createSignal<readonly GenUiQuotedReference[]>([]);
 
@@ -387,7 +359,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             inlineAssistantActions={props.inlineAssistantActions}
             timeFormat={props.timeFormat}
             checkpointTurnIds={props.checkpointTurnIds}
-            onRewindTurn={canRewind() ? executeRewind : undefined}
+            onRewindTurn={rewind.canRewind() ? rewind.rewind : undefined}
             pendingSteers={pendingSteers()}
             onEditSteer={handleEditBuffered}
             onCancelSteer={deleteQueued}
@@ -424,11 +396,12 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
               onCancel: deleteQueued,
             }}
             contextSession={props.contextSession}
+            onOpenContextInspector={props.onOpenContextInspector}
             workspaceSession={props.workspaceSession}
             pickFile={props.pickFile}
             activeTurnSendMode={props.activeTurnSendMode}
             onSendMidStream={handleSendMidStream}
-            onRewindTurn={canRewind() ? executeRewind : undefined}
+            onRewindTurn={rewind.canRewind() ? rewind.rewind : undefined}
             checkpointTurnIds={props.checkpointTurnIds}
             clipboardError={props.clipboardError}
             quotedReferences={activeQuotedGenUiRefs()}
@@ -442,6 +415,16 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
             docked={
               <>
                 <ApprovalDock session={props.session} />
+                <Show when={rewind.banner()}>
+                  {(done) => (
+                    <RewindUndoBanner
+                      text={done().text}
+                      note={done().note}
+                      undoing={rewind.undoing()}
+                      onUndo={() => void rewind.undoRewind()}
+                    />
+                  )}
+                </Show>
                 <ChatErrorAlert
                   code={props.session.errorCode()}
                   onDismiss={() => props.session.dismissError()}
@@ -465,6 +448,7 @@ function ChatWorkspaceView(props: ChatWorkspaceProps): JSX.Element {
         workspaceSession={props.workspaceSession}
         open={props.inspectorOpen}
         onOpenGit={props.onOpenGit}
+        onOpenHistory={props.onOpenHistory}
         draftNote={props.draftNote}
         subagentRuns={props.subagentRuns}
         subagentProfiles={props.subagentProfiles}

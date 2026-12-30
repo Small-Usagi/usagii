@@ -20,6 +20,17 @@ export const harnessesPageText = {
     'harnessesPage.browse': 'Browse',
     'harnessesPage.setUp': 'Set up',
     'harnessesPage.setup.row': 'Has its own installer. About {size}.',
+    'harnessesPage.setup.rowPlain': 'Has its own installer.',
+    'harnessesPage.setup.install.only': "Runs the vendor's installer in a terminal.",
+    'harnessesPage.setup.key': 'Add a key',
+    'harnessesPage.setup.key.info':
+      '{name} has no account of its own. Add a key in Model providers, then pick its model.',
+    'harnessesPage.setup.install.plain':
+      "Runs the vendor's installer in a terminal, then opens its setup.",
+    'harnessesPage.setup.install.beta':
+      "Runs the vendor's installer in a terminal, then opens the sign-in. Its Windows version is a beta.",
+    'harnessesPage.setup.signIn.orKey':
+      'Opens a terminal, then your browser. You can also use a key from Model providers instead.',
     'harnessesPage.setup.title': 'Set up {name}',
     'harnessesPage.setup.description': 'It has its own installer and keeps itself up to date.',
     'harnessesPage.setup.install.info':
@@ -95,6 +106,12 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': 'Command',
     'harnessesPage.facts.version': 'Version',
     'harnessesPage.facts.website': 'Website',
+    'harnessesPage.can.approvals': 'Approvals',
+    'harnessesPage.can.fullAccess': 'Full access only',
+    'harnessesPage.can.readOnly': 'Read-only',
+    'harnessesPage.can.modelPicker': 'Model picker',
+    'harnessesPage.can.effort': 'Effort',
+    'harnessesPage.can.wslOnly': 'WSL only',
     'harnessesPage.websiteAria': '{name} website',
     'harnessesPage.recheckAria': 'Check {name} again',
     'harnessesPage.recheckTip': 'Check again',
@@ -160,6 +177,17 @@ export const harnessesPageText = {
     'harnessesPage.browse': '参照',
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '専用のインストーラーがあります。約 {size}。',
+    'harnessesPage.setup.rowPlain': '専用のインストーラーがあります。',
+    'harnessesPage.setup.install.only': 'ターミナルで公式インストーラーを実行します。',
+    'harnessesPage.setup.key': 'キーを追加',
+    'harnessesPage.setup.key.info':
+      '{name} には専用のアカウントがありません。「モデルプロバイダー」でキーを追加し、そのモデルを選んでください。',
+    'harnessesPage.setup.install.plain':
+      'ターミナルで公式インストーラーを実行したあと、初期設定を開きます。',
+    'harnessesPage.setup.install.beta':
+      'ターミナルで公式インストーラーを実行したあと、サインインを開きます。Windows 版はベータ版です。',
+    'harnessesPage.setup.signIn.orKey':
+      'ターミナルを開き、続けてブラウザーを開きます。代わりに「モデルプロバイダー」のキーも使えます。',
     'harnessesPage.setup.title': '{name} を設定',
     'harnessesPage.setup.description': '専用のインストーラーを使い、更新も自動で行われます。',
     'harnessesPage.setup.install.info':
@@ -237,6 +265,12 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': 'コマンド',
     'harnessesPage.facts.version': 'バージョン',
     'harnessesPage.facts.website': 'ウェブサイト',
+    'harnessesPage.can.approvals': '承認',
+    'harnessesPage.can.fullAccess': 'フルアクセスのみ',
+    'harnessesPage.can.readOnly': '読み取り専用',
+    'harnessesPage.can.modelPicker': 'モデル選択',
+    'harnessesPage.can.effort': '推論強度',
+    'harnessesPage.can.wslOnly': 'WSL のみ',
     'harnessesPage.websiteAria': '{name} のウェブサイト',
     'harnessesPage.recheckAria': '{name} をもう一度確認',
     'harnessesPage.recheckTip': 'もう一度確認',
@@ -305,6 +339,16 @@ export const harnessesPageText = {
     'harnessesPage.browse': '浏览',
     'harnessesPage.setUp': '设置',
     'harnessesPage.setup.row': '有自己的安装程序。约 {size}。',
+    'harnessesPage.setup.rowPlain': '有自己的安装程序。',
+    'harnessesPage.setup.install.only': '在终端中运行官方安装程序。',
+    'harnessesPage.setup.key': '添加密钥',
+    'harnessesPage.setup.key.info':
+      '{name} 没有自己的账户。请在“模型提供商”中添加密钥，然后选择其模型。',
+    'harnessesPage.setup.install.plain': '在终端中运行官方安装程序，然后打开其设置。',
+    'harnessesPage.setup.install.beta':
+      '在终端中运行官方安装程序，然后打开登录。其 Windows 版本为测试版。',
+    'harnessesPage.setup.signIn.orKey':
+      '先打开终端，再打开浏览器。也可以改用“模型提供商”中的密钥。',
     'harnessesPage.setup.title': '设置 {name}',
     'harnessesPage.setup.description': '它有自己的安装程序，并会自动更新。',
     'harnessesPage.setup.install.info':
@@ -377,6 +421,12 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': '命令',
     'harnessesPage.facts.version': '版本',
     'harnessesPage.facts.website': '网站',
+    'harnessesPage.can.approvals': '批准',
+    'harnessesPage.can.fullAccess': '仅完全访问',
+    'harnessesPage.can.readOnly': '只读',
+    'harnessesPage.can.modelPicker': '模型选择',
+    'harnessesPage.can.effort': '推理强度',
+    'harnessesPage.can.wslOnly': '仅 WSL',
     'harnessesPage.websiteAria': '{name} 网站',
     'harnessesPage.recheckAria': '再次检查 {name}',
     'harnessesPage.recheckTip': '再次检查',
@@ -438,6 +488,16 @@ export const harnessesPageText = {
     'harnessesPage.browse': '瀏覽',
     'harnessesPage.setUp': '設定',
     'harnessesPage.setup.row': '有自己的安裝程式。約 {size}。',
+    'harnessesPage.setup.rowPlain': '有自己的安裝程式。',
+    'harnessesPage.setup.install.only': '在終端機中執行官方安裝程式。',
+    'harnessesPage.setup.key': '新增金鑰',
+    'harnessesPage.setup.key.info':
+      '{name} 沒有自己的帳號。請在「模型供應商」中新增金鑰，然後選擇其模型。',
+    'harnessesPage.setup.install.plain': '在終端機中執行官方安裝程式，然後開啟其設定。',
+    'harnessesPage.setup.install.beta':
+      '在終端機中執行官方安裝程式，然後開啟登入。其 Windows 版本為測試版。',
+    'harnessesPage.setup.signIn.orKey':
+      '先開啟終端機，再開啟瀏覽器。也可以改用「模型供應商」中的金鑰。',
     'harnessesPage.setup.title': '設定 {name}',
     'harnessesPage.setup.description': '它有自己的安裝程式，並會自動更新。',
     'harnessesPage.setup.install.info':
@@ -510,6 +570,12 @@ export const harnessesPageText = {
     'harnessesPage.facts.command': '命令',
     'harnessesPage.facts.version': '版本',
     'harnessesPage.facts.website': '網站',
+    'harnessesPage.can.approvals': '核准',
+    'harnessesPage.can.fullAccess': '僅完整存取',
+    'harnessesPage.can.readOnly': '唯讀',
+    'harnessesPage.can.modelPicker': '模型選擇',
+    'harnessesPage.can.effort': '推理強度',
+    'harnessesPage.can.wslOnly': '僅 WSL',
     'harnessesPage.websiteAria': '{name} 網站',
     'harnessesPage.recheckAria': '再次檢查 {name}',
     'harnessesPage.recheckTip': '再次檢查',

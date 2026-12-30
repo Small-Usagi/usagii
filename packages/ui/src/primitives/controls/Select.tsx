@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
+import { ownerWindowOf } from '../../lib/own-window';
 import { Plus, Search } from '../icon';
 import {
   notifyPopoverGeometryChanged,
@@ -360,14 +361,13 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         }
         closeListbox(false);
       };
-      const handleWindowBlur = (): void => {
-        closeListbox(false);
-      };
-      document.addEventListener('pointerdown', handlePointerDown);
-      window.addEventListener('blur', handleWindowBlur);
+      const handleWindowBlur = (): void => closeListbox(false);
+      const view = ownerWindowOf(rootEl);
+      view.document.addEventListener('pointerdown', handlePointerDown);
+      view.addEventListener('blur', handleWindowBlur);
       return () => {
-        document.removeEventListener('pointerdown', handlePointerDown);
-        window.removeEventListener('blur', handleWindowBlur);
+        view.document.removeEventListener('pointerdown', handlePointerDown);
+        view.removeEventListener('blur', handleWindowBlur);
       };
     },
   );

@@ -1,13 +1,6 @@
 /**
  * Shell session, IPC, theme, notification, and lifecycle wiring controller.
- *
- * Composes all engine/IPC-backed sessions (`chatSession`, `workspaceSession`, `appearanceSession`,
- * `providerSession`, `devServerStore`, `inlineShell`, `sessionRecap`, `clipboardError`,
- * `profileSession`, `subagentSession`, `terminalSessions`, `previewTabSession`, etc.) and
- * centralizes their boot loading and `onCleanup` disposal in one place.
- *
- * @consumers `AppShell.tsx`, `createShellLayout.ts`, `registerShellPanes.tsx`,
- * `registerShellSettings.tsx`, `registerShellModals.tsx`
+ * @consumers `AppShell.tsx`, `createShellLayout.ts`, `registerShellPanes.tsx`, `registerShellSettings.tsx`, `registerShellModals.tsx`
  */
 import {
   agentMenu,
@@ -104,6 +97,7 @@ import {
   createUsageRailSettings,
   type UsageRailSettingsIpcPort,
 } from '../../lib/usage-rail-settings';
+import { bindCommandSwitchFilter } from '../../lib/usagii-commands';
 import { syncNativeWindowBackground } from '../../lib/window-background';
 import { createWorkspaceSession } from '../../lib/workspace-session';
 import { plansLeftOff } from '../../pages/settings/providers/provider-data';
@@ -122,6 +116,7 @@ import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import { startThemeController } from '../../theme/apply-theme';
 import type { MediaQueryPort, ResolvedAppearance } from '../../theme/media-queries';
 import { readStoredMap } from '../chat/ThreadSidebar';
+import { createRewindFlow } from './createRewindFlow';
 import { preloadHeavyPaneModules } from './lazyShellViews';
 
 /** `/spawn:` approval polling cadence, and how long to poll before the run is first seen. */
@@ -167,22 +162,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   const agentSettings = appSettings.setting('agents');
   const appearanceSession = createAppearanceSession(props.ipc);
   const ahpClient = props.ahpPort ? createAhpClient(props.ahpPort) : undefined;
-  const authoritativeThreadBindings = new Map<
-    string,
-    { readonly rootPath: string; readonly distro: string | undefined }
-  >();
-  const rawChatIpc = resolveChatIpc(props);
-  const chatIpc = {
-    ...rawChatIpc,
-    async setThreadWorktree(threadId: string, rootPath: string) {
-      const result = await rawChatIpc.setThreadWorktree(threadId, rootPath);
-      authoritativeThreadBindings.set(result.threadId, {
-        rootPath: result.rootPath,
-        distro: result.distro ?? undefined,
-      });
-      return result;
-    },
-  };
+  const chatIpc = resolveChatIpc(props);
   const distroOf = (rootPath: string | null): string | null =>
     workspaceSession.projects().find((item) => item.rootPath === rootPath)?.distro ?? null;
   const projectRootOf = (projectId: string | null): string | null =>
@@ -544,24 +524,26 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
       ? (props.ipc as unknown as SubagentDispatchIpc)
       : undefined;
   if (subagentDispatchIpc) {
-    const dispatchIpc = subagentDispatchIpc;
     bindSpawnSlashCommands({
       registry: slashCommandRegistry,
       settings: subagentSettings.settings,
       hydrated: subagentSettings.hydrated,
       activeThreadId: chatSession.activeThreadId,
       dispatch: (threadId, profileId, task) =>
-        dispatchIpc.dispatchSubagent(threadId, profileId, task),
+        subagentDispatchIpc.dispatchSubagent(threadId, profileId, task),
       harnessLabel: (harnessId) =>
         providerSession.harnesses().find((h) => h.manifest.harnessId === harnessId)?.manifest
           .displayName ?? harnessId,
       t: (key, params) => i18n.t(key, params),
-      notify: (tone, message) => {
-        spawnToast(tone, message);
-      },
+      notify: (tone, message) => spawnToast(tone, message),
       onStarted: (threadId, runId) => watchDispatchApprovals(threadId, runId),
     });
   }
+  onCleanup(
+    bindCommandSwitchFilter(slashCommandRegistry, () =>
+      appSettings.setting('commands').value(chatProject.root()),
+    ),
+  );
   /** The open chat for composer lookups; a new one goes by the project picked for it. */
   const chatPlace = (): ChatPlace => {
     const threadId = chatSession.activeThreadId();
@@ -857,153 +839,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     });
   }
 
-  const [pendingRewind, setPendingRewind] = createSignal<{
-    readonly turnId?: string;
-    readonly filePath?: string;
-    readonly resolve: (confirmed: boolean) => void;
-  } | null>(null);
-  const settleRewindConfirm = (confirmed: boolean): void => {
-    const req = pendingRewind();
-    setPendingRewind(null);
-    req?.resolve(confirmed);
-  };
-  const confirmRevertFile = (filePath: string) =>
-    new Promise<boolean>((resolve) => {
-      if (pendingRewind()) settleRewindConfirm(false);
-      setPendingRewind({ filePath, resolve });
-    });
-  const PROJECT_REMOVED_KEY = 'usagii.projectRemoved';
-  let projectRemovedInMemory = false;
-  const removedFlagStore = (): Storage | undefined =>
-    typeof window === 'undefined' ? undefined : window.localStorage;
-  const projectRemovedFlag = (): boolean => {
-    if (projectRemovedInMemory) return true;
-    try {
-      const store = removedFlagStore();
-      return !store || store.getItem(PROJECT_REMOVED_KEY) === '1';
-    } catch {
-      return true;
-    }
-  };
-  const markProjectRemoved = (): boolean => {
-    projectRemovedInMemory = true;
-    try {
-      const store = removedFlagStore();
-      if (!store) return false;
-      store.setItem(PROJECT_REMOVED_KEY, '1');
-      return true;
-    } catch {
-      // Storage failed; the in-memory flag keeps this session conservative.
-      return false;
-    }
-  };
-  /**
-   * Resolves the checkout root and distro that rewinding `threadId` will target, or `null` when
-   * the UI cannot prove which checkout the engine has bound to `threadId`. Never reads sidebar
-   * `localStorage` metadata (`usagii.threadProjects` / `usagii.threadWorktrees`), which can drift
-   * from `thread.worktree.set`.
-   */
-  const resolveRewindTargetCheckout = (
-    threadId: string | null,
-  ): { readonly rootPath: string; readonly distro: string | undefined } | null => {
-    if (!threadId) return null;
-    const confirmed = authoritativeThreadBindings.get(threadId);
-    if (confirmed) return confirmed;
-    // Without an engine-confirmed `thread.worktree.result` for this thread, only a single-project,
-    // single-checkout workspace proves the active root is the rewind target; otherwise keep the
-    // confirmation modal so a mismatch can never skip confirmation. A missing (unloaded or failed)
-    // git status cannot prove the checkout is the only one, so it also keeps the modal.
-    const projects = workspaceSession.projects();
-    if (projects.length !== 1) return null;
-    // Once a project has been removed, an older session can still be bound to its checkout while
-    // one other project remains, so one project no longer proves the target. This flag only ever
-    // adds the confirmation, so a stale value is safe.
-    if (projectRemovedFlag()) return null;
-    const status = workspaceSession.gitStatus();
-    if (!status || status.worktrees.length > 1) return null;
-    const activeRoot = workspaceSession.activeWorktreePath();
-    if (!activeRoot || activeRoot !== projects[0]?.rootPath) return null;
-    return { rootPath: activeRoot, distro: projects[0]?.distro ?? undefined };
-  };
-  /**
-   * True only when a fresh `git status` read of the rewind target worktree confirms it is clean.
-   * The cached `gitStatus()` / `diffFiles()` may be stale, and a missing, ambiguous, or failed
-   * read is unknown, so all of those count as "not clean" and the confirm modal is shown.
-   */
-  const isWorktreeConfirmedClean = async (): Promise<boolean> => {
-    const threadId = chatSession.activeThreadId();
-    const target = resolveRewindTargetCheckout(threadId);
-    if (!target) return false;
-    try {
-      const status = await workspaceIpc.getGitStatus(target.rootPath, target.distro);
-      if (chatSession.activeThreadId() !== threadId) return false;
-      const rechecked = resolveRewindTargetCheckout(threadId);
-      if (!rechecked || rechecked.rootPath !== target.rootPath) return false;
-      return status.entries.length === 0;
-    } catch {
-      return false;
-    }
-  };
-  // Rewind request generation. Bumped by every new request and every thread change, so a request
-  // whose worktree read was overtaken (a newer request, or switching away, even if back again)
-  // resolves as cancelled instead of auto-approving or installing a stale confirm.
-  let rewindGeneration = 0;
-  const confirmRewind = async (turnId: string): Promise<boolean> => {
-    const generation = ++rewindGeneration;
-    // A newer request supersedes an unanswered confirm (which resolves as cancelled).
-    if (pendingRewind()) settleRewindConfirm(false);
-    // Only skip the <ModalHost /> prompt when the worktree is confirmed clean (Issue #4).
-    const clean = await isWorktreeConfirmedClean();
-    if (generation !== rewindGeneration) return false;
-    if (clean) return true;
-    return new Promise<boolean>((resolve) => {
-      setPendingRewind({ turnId, resolve });
-    });
-  };
-  // The confirm belongs to the thread it was opened from: switching threads cancels it, along
-  // with any request still waiting on its worktree read.
-  let initializedRewindThread = false;
-  createEffect(
-    () => chatSession.activeThreadId(),
-    () => {
-      if (!initializedRewindThread) {
-        initializedRewindThread = true;
-        return;
-      }
-      rewindGeneration += 1;
-      if (pendingRewind()) settleRewindConfirm(false);
-    },
-  );
-  // Turns with captured pre-edit files: the Timeline offers Rewind only on these. `undefined`
-  // (engine without `checkpoint.list`, or a failed read) falls back to offering it on every
-  // settled turn. Refreshed when the thread changes or a turn settles (captures happen in turns).
-  const [checkpointTurnIds, setCheckpointTurnIds] = createSignal<ReadonlySet<string> | undefined>(
-    undefined,
-  );
-  let checkpointRequest = 0;
-  createEffect(
-    () =>
-      [
-        chatSession.activeThreadId(),
-        chatSession.activeThread()?.turns.filter((turn) => turn.status !== 'open').length ?? 0,
-      ] as const,
-    ([threadId]) => {
-      const request = ++checkpointRequest;
-      if (!threadId || !chatIpc.listCheckpoints) {
-        setCheckpointTurnIds(undefined);
-        return;
-      }
-      void chatIpc.listCheckpoints(threadId).then(
-        (res) => {
-          // Drop replies that a newer request (thread switch, new turn) superseded.
-          if (request === checkpointRequest) setCheckpointTurnIds(new Set(res.turnIds));
-        },
-        () => {
-          if (request === checkpointRequest) setCheckpointTurnIds(undefined);
-        },
-      );
-    },
-  );
+  const rewindFlow = createRewindFlow({ chatSession, chatIpc });
 
   // The open session's live title: a blank draft reads "New session"; otherwise the sidebar
   // rename, else the thread list's title (it follows the engine's auto-title after the first
@@ -1094,7 +930,6 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
   const handleDeleteThread = (threadId: string, projectId: string | null, title: string): void =>
     threadDelete.request(threadId, projectId, title);
   const handleRemoveProject = async (projectId: string): Promise<void> => {
-    markProjectRemoved();
     if (!(await workspaceSession.removeProject?.(projectId))) {
       spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
       return;
@@ -1420,11 +1255,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     harnessInstalls,
     engineLink,
     engineReconnecting,
-    pendingRewind,
-    confirmRevertFile,
-    settleRewindConfirm,
-    confirmRewind,
-    checkpointTurnIds,
+    ...rewindFlow,
     activeSessionTitle,
     creatingProjectThread,
     handleCreateProjectThread,

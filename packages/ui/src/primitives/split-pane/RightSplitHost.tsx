@@ -6,12 +6,13 @@ import { type MotionHandle, motionAnimate } from '../motion/animate';
 import { flexPresence, LAYOUT_ENTERING_ATTR, LAYOUT_GROWER_ATTR } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 import {
-  AUXILIARY_PANE_POLICY,
   type PaneColumnState,
   PaneContainer,
+  type PaneTabActions,
   type RightPaneColumnState,
   type RightPaneTabState,
 } from './PaneContainer';
+import { AUXILIARY_PANE_POLICY } from './pane-slot-policy';
 import { Splitter } from './Splitter';
 
 /**
@@ -36,6 +37,9 @@ export interface PrimarySplitDividerConfig {
 export interface RightSplitHostProps {
   readonly panes: readonly PaneColumnState[];
   readonly registry: PaneRegistry;
+  /** Panes folded away while another stays open; they keep their slot and mounted views. */
+  readonly foldedPaneIds?: ReadonlySet<string>;
+  readonly tabActions?: PaneTabActions;
   readonly activePaneId?: string | null;
   readonly contentInert?: boolean;
   readonly overlay?: boolean;
@@ -53,10 +57,7 @@ export interface RightSplitHostProps {
   readonly primarySplitter?: PrimarySplitDividerConfig;
   readonly resizeLabel?: string;
   readonly addLabel?: string;
-  readonly splitRightLabel?: string;
   readonly closeTabLabel?: string;
-  readonly moreLabel?: string;
-  readonly closePaneLabel?: string;
   readonly detachTabLabel?: string;
   readonly detachPaneLabel?: string;
   readonly resolveSpawnEntries?: (
@@ -78,9 +79,7 @@ export interface RightSplitHostProps {
   ) => JSX.Element;
   readonly onSelectTab: (paneId: string, tabId: string) => void;
   readonly onCloseTab: (paneId: string, tabId: string) => void;
-  readonly onClosePane?: (paneId: string) => void;
   readonly onSpawnTab: (paneId: string, kind: PaneKind) => void;
-  readonly onSplitRight?: (fromPaneId: string) => void;
   readonly onDetachTab?: (paneId: string, tabId: string) => void;
   readonly onDetachPane?: (paneId: string) => void;
   readonly onFocusPane?: (paneId: string) => void;
@@ -122,7 +121,8 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  * - Competing host `flexGrow` share-change springs are tracked and cancelled whenever closing, entering,
  *   expanding, switching to overlay, resizing, or disposing; `interruptEnter` stops an in-flight enter slide
  *   if `expanded` takes over.
- * - Disables `Split Right` on `<PaneTabBar />` once `MAX_RIGHT_PANES` columns are open.
+ * - `foldedPaneIds` columns shrink away beside an open sibling but keep their slot, DOM and mounted views; a host
+ *   whose panes are all folded or gone counts as closed.
  * - Framing has one source, `framing()` derived from `paneClass`: absent = `'none'` (unframed columns, gutter
  *   splitters); present = `'cards'`, a framed split (`data-split-header` on every pane's `<PaneTabBar />`) as separate
  *   per-column cards with `8px` `<Splitter gutter />` gaps (primary divider and between columns), or with `fused` =
@@ -133,16 +133,18 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  * @consumers `<WorkspaceShell />`, `AppShell.tsx`, `RightPaneRegistry` views (`Browser`, `Git`, `Parallel`, `Terminal`, `Side Chat`, `File Explorer`, `Context Inspector`)
  */
 export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
-  const visiblePanes = createMemo(() => {
-    const active = props.panes.filter((pane) => pane.tabs.length > 0).slice(0, MAX_RIGHT_PANES);
-    return props.overlay ? active.slice(0, 1) : active;
+  const isFolded = (paneId: string): boolean => props.foldedPaneIds?.has(paneId) ?? false;
+  const slotPanes = createMemo(() => {
+    const filled = props.panes.filter((pane) => pane.tabs.length > 0).slice(0, MAX_RIGHT_PANES);
+    return props.overlay ? filled.filter((pane) => !isFolded(pane.id)).slice(0, 1) : filled;
   });
+  const visiblePanes = createMemo(() => slotPanes().filter((pane) => !isFolded(pane.id)));
   // Retain the last non-empty panes while collapsed so keep-alive PaneContainers stay mounted (hidden).
   const [retainedPanes, setRetainedPanes] = createSignal<readonly PaneColumnState[]>([]);
   createEffect(
-    () => visiblePanes(),
+    () => (visiblePanes().length > 0 ? slotPanes() : undefined),
     (panes) => {
-      if (panes.length > 0) setRetainedPanes(panes);
+      if (panes) setRetainedPanes(panes);
     },
   );
   // Retain the last open expanded flag while closing so `<Splitter>`, `pl-2`, and the expand icon stay
@@ -155,7 +157,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     },
   );
   const displayPanes = (): readonly PaneColumnState[] =>
-    visiblePanes().length > 0 ? visiblePanes() : retainedPanes();
+    visiblePanes().length > 0 ? slotPanes() : retainedPanes();
   // Stable string keys: `<For>` over ids keeps slot identity even when pane objects are recreated (e.g. resize).
   const visiblePaneIds = createMemo(() => displayPanes().map((pane) => pane.id));
   const isOpen = (): boolean => visiblePanes().length > 0;
@@ -173,8 +175,6 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     props.onDragStateChange?.(next);
   };
 
-  const canSplitRight = (): boolean => !props.overlay && visiblePanes().length < MAX_RIGHT_PANES;
-
   const splitFlexAtPointer = (clientX: number, fallback: number): number => {
     const rect = groupRef?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return fallback;
@@ -182,12 +182,12 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     return Math.min(1.7, Math.max(0.3, (1 - pos) * 2));
   };
 
-  const normalizedFlexGrow = (index: number): number => {
+  const normalizedFlexGrow = (paneId: string): number => {
     const panes = visiblePanes();
     if (panes.length <= 1) return 1;
     const weights = panes.map((col) => Math.max(0.2, col.flexGrow ?? 1));
     const total = weights.reduce((acc, w) => acc + w, 0);
-    const weight = weights[index] ?? 1;
+    const weight = weights[panes.findIndex((pane) => pane.id === paneId)] ?? 1;
     return total > 0 ? (weight / total) * panes.length : 1;
   };
 
@@ -390,7 +390,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
               const seamEdge = () => (fused() && index() > 0 ? 'left' : undefined);
               return (
                 <>
-                  <Show when={!props.overlay && index() > 0}>
+                  <Show when={!props.overlay && index() > 0 && visiblePanes().length > 1}>
                     <Splitter
                       gutter={!fused()}
                       seam={fused()}
@@ -412,11 +412,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     registry={props.registry}
                     policy={{
                       ...AUXILIARY_PANE_POLICY,
-                      canSplit: canSplitRight(),
                       canDetach: Boolean(props.onDetachTab || props.onDetachPane),
                     }}
-                    canSplitRight={canSplitRight()}
-                    flexGrow={normalizedFlexGrow(index())}
+                    tabActions={props.tabActions}
+                    folded={isFolded(pane().id)}
+                    flexGrow={normalizedFlexGrow(pane().id)}
                     focused={props.activePaneId === pane().id}
                     contentInert={props.contentInert}
                     hidden={restCollapsed()}
@@ -429,10 +429,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     paneClass={props.paneClass}
                     hideSingleTabKind={isPrimary() ? props.hideSingleTabKind : undefined}
                     addLabel={props.addLabel}
-                    splitRightLabel={props.splitRightLabel}
                     closeTabLabel={props.closeTabLabel}
-                    moreLabel={props.moreLabel}
-                    closePaneLabel={props.closePaneLabel}
                     detachTabLabel={props.detachTabLabel}
                     detachPaneLabel={props.detachPaneLabel}
                     resolveSpawnEntries={props.resolveSpawnEntries}
@@ -450,9 +447,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     }
                     onSelectTab={props.onSelectTab}
                     onCloseTab={props.onCloseTab}
-                    onClosePane={props.onClosePane}
                     onSpawnTab={props.onSpawnTab}
-                    onSplitRight={props.onSplitRight}
                     onDetachTab={props.onDetachTab}
                     onDetachPane={props.onDetachPane}
                     onFocusPane={props.onFocusPane}

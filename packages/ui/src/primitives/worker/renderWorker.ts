@@ -21,6 +21,11 @@ import {
   type SyntaxTokenLine,
 } from '../../lib/syntax-theme';
 
+// `@pierre/diffs` refuses to load grammars and themes when it finds itself in a worker, because its
+// own workers get them from the main thread. This worker loads them itself, so say it is not one of
+// those; without this every highlight request failed here and all code fell back to plain text.
+(globalThis as { __DIFFS_WORKER__?: boolean }).__DIFFS_WORKER__ = false;
+
 export type RenderWorkerTask =
   | {
       readonly id: number;

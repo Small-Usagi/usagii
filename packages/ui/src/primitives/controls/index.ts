@@ -76,6 +76,7 @@ export {
 } from './DetentSlider';
 export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
+export { ExpandingChoiceBar } from './ExpandingChoiceBar';
 export { ExpandingSearch, type ExpandingSearchProps } from './ExpandingSearch';
 export { FilePickButton, type FilePickButtonProps } from './FilePickButton';
 export { FloatingScrollbar } from './FloatingScrollbar';

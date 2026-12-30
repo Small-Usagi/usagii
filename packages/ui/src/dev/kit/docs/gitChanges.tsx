@@ -312,7 +312,14 @@ function createKitGitIpc(options: { readonly clean?: boolean } = {}): WorkspaceS
       return { repoPath: input.repoPath, commits: [...log] };
     },
     async getGitBlame(input) {
-      return { repoPath: input.repoPath, filePath: input.filePath, lines: [] };
+      return {
+        repoPath: input.repoPath,
+        filePath: input.filePath,
+        commits: [],
+        spans: [],
+        lines: [],
+        truncated: false,
+      };
     },
   };
 }
@@ -347,12 +354,10 @@ function ChangesPaneDemo(props: {
       {frame(
         <div class="flex-1 min-w-0 flex flex-col">
           <GitWorkspace
-            section="changes"
             session={session}
             confirmRevertFile={async () => true}
             onAskDiffReference={(ref) => setNote(`Adds ${ref} to the composer`)}
             onOpenFilePreview={(relPath) => setNote(`Opens ${relPath} in the preview pane`)}
-            onOpenHistory={() => setNote('Opens the History tab')}
           />
         </div>,
         props.height,
@@ -371,7 +376,7 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
     section: 'workspace',
     status: 'canonical',
     summary:
-      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and a two-row header: the branch and sync menus on the left with More options and Commit on the right, then Unstaged / Staged with the line totals and icon-only view tools (stage all, split view, wrap lines, refresh). Every action is an icon button with a label for screen readers and a tooltip; only Commit, Open shell, Refresh after a stale index and the load-more rows keep words beside their icon. With nothing to review it shows a No changes to review state. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
+      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and a two-row header: the branch menu and the sync menu (push, pull, fetch, stash) on the left, Commit on the right with a project switcher beside it when there are several projects, then Unstaged / Staged with the line totals and icon-only view tools (stage all, split view, wrap lines, refresh). Every action is an icon button with a label for screen readers and a tooltip; only Commit, Refresh after a stale index and the load-more rows keep words beside their icon. With nothing to review it shows a No changes to review state. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
     importStatement: "import { GitWorkspace } from '../pages/GitWorkspace';",
     sourcePath: 'packages/ui/src/pages/GitWorkspace.tsx',
     props: [
@@ -380,12 +385,6 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
         type: 'WorkspaceSession',
         description:
           'Supplies git status, the diff of each file (loaded when it opens), hunk staging, commits, branches and sync.',
-      },
-      {
-        name: 'section',
-        type: "'changes' | 'history'",
-        defaultValue: "'changes'",
-        description: 'Changes is this pane; history shows the commit graph of the same worktree.',
       },
       {
         name: 'confirmRevertFile',
@@ -399,9 +398,9 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
         description: 'Ask to fix and line comments hand a diff reference to the composer.',
       },
       {
-        name: 'onOpenFilePreview / onOpenHistory / onOpenChanges',
-        type: 'handlers',
-        description: 'Open the file preview pane, the History tab, or this pane from History.',
+        name: 'onOpenFilePreview',
+        type: '(relPath: string) => void',
+        description: 'Opens the file preview pane.',
       },
     ],
     guidelines: {

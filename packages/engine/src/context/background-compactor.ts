@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   type ChecklistItem,
   COMPACTION_LIVE_SUMMARY_MAX_CHARS,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type CompactionModelSetting,
   type ContextPin,
   type ContextSettings,
@@ -27,6 +26,16 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import {
+  buildPrunedToolStub,
+  extractTurnId,
+  formatPinnedVerbatimSection,
+  formatUnpinnedTranscript,
+  groupTurnIds,
+  splitTranscript,
+  stripTrailingPinnedSection,
+  turnsBeganAt,
+} from './compaction-text';
 import type { HandoffCompiler } from './handoff-compiler';
 import { SemanticSnapshotBuilder } from './snapshot-builder';
 import type { TokenCounter } from './tokenizer';
@@ -42,9 +51,6 @@ const AUTO_PREFERRED_MODELS = [
 
 export const DEFAULT_STAGE2_THRESHOLD_TOKENS = 45_000;
 export const DEFAULT_KEEP_RECENT_TURNS = 4;
-
-const PRUNABLE_TOOL_PREFIX_RE =
-  /\b(?:fs_read|rg_search|terminal_exec|read_file|grep|search|shell|bash|terminal)\b/i;
 
 /** Shortest gap between two live summary pushes while a utility model writes the summary. */
 export const LIVE_SUMMARY_INTERVAL_MS = 250;
@@ -83,20 +89,6 @@ const HARNESS_PART_CHARS = 200_000;
 /** `provider:model`, or the harness when it uses its own default model. */
 const pickedLabel = (choice: Extract<CompactionModelSetting, object>): string =>
   `${choice.harnessId ?? choice.providerId}:${choice.modelId === 'default' ? (choice.harnessId ?? choice.providerId) : choice.modelId}`;
-
-/** Splits at line ends where it can, so every part is at most `max` characters. */
-export function splitTranscript(text: string, max: number): string[] {
-  const parts: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    const line = rest.lastIndexOf('\n', max);
-    const at = line > max / 2 ? line + 1 : max;
-    parts.push(rest.slice(0, at));
-    rest = rest.slice(at);
-  }
-  if (rest.trim().length > 0 || parts.length === 0) parts.push(rest);
-  return parts;
-}
 
 /** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
 export interface CompactionDetails {
@@ -144,6 +136,8 @@ export interface BackgroundCompactorOptions {
     threadId: string,
     rows: readonly HandoffSourceRow[],
   ) => Promise<readonly TaskProgressRunSnapshot[]>;
+  /** Makes items staged for pruning active; returns how many. Called right before a compaction. */
+  readonly activateStagedExclusions?: (threadId: string) => Promise<number>;
   readonly onCompactionCut?: (threadId: string) => void;
   readonly onCompacted?: (
     threadId: string,
@@ -170,46 +164,6 @@ export interface BackgroundCompactorOptions {
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
-}
-
-/** Cuts a compaction summary to the wire cap on a whole line where it can. */
-export function capCompactionSummary(text: string): { text: string; truncated: boolean } {
-  if (text.length <= COMPACTION_SUMMARY_MAX_CHARS) return { text, truncated: false };
-  const head = text.slice(0, COMPACTION_SUMMARY_MAX_CHARS);
-  const lastBreak = head.lastIndexOf('\n');
-  const cut = lastBreak > COMPACTION_SUMMARY_MAX_CHARS * 0.8 ? head.slice(0, lastBreak) : head;
-  // Never end on a lone high surrogate.
-  const safe = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-  return { text: safe, truncated: true };
-}
-
-function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
-  const ordered = [...rows].sort((a, b) => {
-    const ai = BigInt(a.seq);
-    const bi = BigInt(b.seq);
-    return ai < bi ? -1 : ai > bi ? 1 : 0;
-  });
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const r of ordered) {
-    if (r.turnId && !seen.has(r.turnId)) {
-      seen.add(r.turnId);
-      ids.push(r.turnId);
-    }
-  }
-  return ids;
-}
-
-function extractTurnId(itemId: string): string | null {
-  const match = /^turn:([^:]+):/.exec(itemId);
-  return match?.[1] ?? null;
-}
-
-function buildPrunedToolStub(item: HandoffReplayItem): string {
-  const arrowIdx = item.text.indexOf(' -> ');
-  const header = (arrowIdx >= 0 ? item.text.slice(0, arrowIdx) : item.text).trim().slice(0, 160);
-  const tag = PRUNABLE_TOOL_PREFIX_RE.exec(header)?.[0]?.toLowerCase() ?? 'tool';
-  return `[pruned ${tag} event_id=${item.seq}: ${header} — recall via recall_thread_history(eventId=${item.seq})]`;
 }
 
 /**
@@ -424,10 +378,16 @@ export class BackgroundCompactor {
         { threadId },
       ),
     ]);
-    const contextTokens =
-      measurement?.contextTokens ??
-      this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
-    if (contextTokens < threshold) {
+    const uncompactedTokens = this.options.handoffCompiler.computeUncompactedTokens(rows, latest);
+    const contextTokens = measurement?.contextTokens ?? uncompactedTokens;
+    // Prevent every-turn compaction loops when static prefix + recent turns exceed threshold
+    // while uncompacted history itself is tiny, unless the context window ceiling is reached.
+    const minUncompacted = Math.min(threshold, 4_000);
+    const atCeiling = measurement?.contextWindow !== undefined && contextTokens >= ceiling;
+    if (
+      contextTokens < threshold ||
+      (latest !== null && !atCeiling && uncompactedTokens < minUncompacted)
+    ) {
       return {
         compacted: false,
         stage: 'none',
@@ -479,7 +439,7 @@ export class BackgroundCompactor {
   private async runCompaction(
     threadId: string,
     settings: ContextSettings,
-    rows: readonly HandoffSourceRow[],
+    readRows: readonly HandoffSourceRow[],
     latest: CompactionCheckpointRecord | null,
     useUtilityModel: boolean,
     forceUtilityIfConfigured = false,
@@ -501,6 +461,7 @@ export class BackgroundCompactor {
     let announced = false;
     let settled: 'done' | 'failed' = 'failed';
     try {
+      let rows = readRows;
       const turnIds = groupTurnIds(rows);
       const keepRecent = DEFAULT_KEEP_RECENT_TURNS;
       if (turnIds.length <= keepRecent) {
@@ -527,6 +488,10 @@ export class BackgroundCompactor {
 
       announced = true;
       this.notifyState(threadId, 'running', manual);
+      // The summary starts a new cache anyway, and must not hold what waits to be pruned.
+      if (await this.options.activateStagedExclusions?.(threadId)) {
+        rows = await this.options.readThreadRows(threadId);
+      }
 
       const checkpointIdx = latest?.upToTurnId ? turnIds.indexOf(latest.upToTurnId) : -1;
       const targetTurnIds = new Set(turnIds.slice(checkpointIdx + 1, turnIds.length - keepRecent));
@@ -566,6 +531,7 @@ export class BackgroundCompactor {
         this.options.readTaskProgressRuns?.(threadId, rows),
       ]);
 
+      const priorSummary = latest ? stripTrailingPinnedSection(latest.summaryMd) : '';
       const snap = await this.snapshotBuilder.build({
         threadId,
         turnId: cutoffTurnId,
@@ -576,19 +542,28 @@ export class BackgroundCompactor {
         taskProgressRuns,
         worktreeRoot,
         astLedger: this.options.astLedger,
-        latestCheckpoint: latest,
+        latestCheckpoint: latest ? { ...latest, summaryMd: priorSummary } : null,
         localCache: this.options.localCache,
         tokenCounter: this.options.tokenCounter,
         targetFamily: 'openai',
         maxTokens: 1_500,
       });
 
-      const pinnedVerbatimSection =
-        stage1.preservedPinnedItems.length > 0
-          ? `### Pinned Plan & Decisions (Verbatim)\n${stage1.preservedPinnedItems
-              .map((item) => `- [${item.pinKind ?? 'plan'} event_id=${item.seq}] ${item.text}`)
-              .join('\n')}`
-          : '';
+      // Re-scan every compacted turn (not just `targetRows`) so still-pinned decisions from earlier
+      // checkpoints carry forward verbatim while newly unpinned ones drop out.
+      const priorIds = new Set(turnIds.slice(0, Math.max(0, checkpointIdx + 1)));
+      const pinned =
+        priorIds.size > 0
+          ? pruneHistoryDeterministic({
+              rows: rows.filter(
+                (r) => r.turnId && (priorIds.has(r.turnId) || targetTurnIds.has(r.turnId)),
+              ),
+              pins,
+              tokenCounter: this.options.tokenCounter,
+              keepRecentTurns: 0,
+            }).preservedPinnedItems
+          : stage1.preservedPinnedItems;
+      const pinnedVerbatimSection = formatPinnedVerbatimSection(pinned);
 
       let summaryMd: string | null = null;
       let modelUsed: string | null = null;
@@ -612,20 +587,11 @@ export class BackgroundCompactor {
       if (writer) {
         try {
           // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
-          const unpinnedStage1Lines = stage1.items
-            .filter(
-              (item) =>
-                item.isPinned !== true &&
-                item.kind !== 'plan' &&
-                item.kind !== 'checklist' &&
-                !pins.some((p) => p.target === item.itemId),
-            )
-            .map((item) => item.text)
-            .join('\n');
+          const unpinnedStage1Lines = formatUnpinnedTranscript(stage1.items, pins);
           if (unpinnedStage1Lines.trim().length > 0) {
             // Every part continues the summary of the ones before it, so nothing in the range is left out.
             const onPartial = this.liveSummaryNotifier(threadId, manual);
-            let llmSummary = latest?.summaryMd ?? '';
+            let llmSummary = priorSummary;
             for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
               const prompt = [
                 llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
@@ -658,6 +624,19 @@ export class BackgroundCompactor {
       }
 
       const summaryTokens = this.options.tokenCounter.countTokens(summaryMd);
+      const replaced = latest
+        ? latest.tokenCount + sourceTokens
+        : Math.max(sourceTokens, threadContextTokens ?? 0);
+      if (!manual && summaryTokens >= replaced) {
+        return {
+          compacted: false,
+          stage: 'none',
+          checkpointId: null,
+          summaryTokens,
+          sourceTokens,
+          reason: 'below_threshold',
+        };
+      }
       const checkpointId = `chk-${randomUUID()}`;
       await this.options.worker.contextOp('saveCompactionCheckpoint', {
         id: checkpointId,
@@ -672,8 +651,10 @@ export class BackgroundCompactor {
       });
 
       try {
+        const keptSince = turnsBeganAt(rows, turnIds.slice(-keepRecent));
         await this.options.worker.contextOp('cleanupEphemeralArtifactsOnCompaction', {
           threadId,
+          ...(keptSince !== undefined ? { beforeCreatedAt: keptSince } : {}),
         });
       } catch {
         // Best-effort cleanup so worker test doubles without artifact ops still pass compaction.

@@ -12,6 +12,7 @@ import {
   MAX_TOOL_SUMMARY_BYTES,
   normalizeSessionUpdate,
   sanitizeToolText,
+  stopReasonOf,
   toolTitle,
 } from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
@@ -31,6 +32,7 @@ import {
   type WorktreeBrokerOptions,
   type WritePreparation,
 } from '../../acp/worktree-broker';
+import { launchProgram } from '../../bridges/launch';
 import type { AcpMcpServerEntry } from '../../context/mcp-gate';
 import { formatAcpMcpServer } from '../../mcp/config-file';
 import { forwardToWsl } from '../../process/cli-env';
@@ -502,6 +504,7 @@ export class AcpAdapter implements AdapterContract {
   /** Whether the harness takes image blocks in a prompt (`promptCapabilities.image`). */
   private imagesSupported = false;
   private stopRequested = false;
+  promptSent = false;
   private settled = false;
   private signInBlocked = false;
   private readonly observedEffects: string[] = [];
@@ -720,6 +723,7 @@ export class AcpAdapter implements AdapterContract {
   start(turnInput: TurnInput, policy: TurnPolicy): AsyncIterable<AdapterEvent> {
     this.activeTurnId = turnInput.turnId;
     this.stopRequested = false;
+    this.promptSent = false;
     this.settled = false;
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
     this.announcedTools.clear();
@@ -744,13 +748,6 @@ export class AcpAdapter implements AdapterContract {
         }
 
         const promptParts: string[] = [];
-        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
-        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
-        if (this.resumeFallbackPrefix) {
-          promptParts.push(this.resumeFallbackPrefix);
-          this.resumeFallbackPrefix = null;
-          this.handoffInjectedForSession = true;
-        }
         const canSkipPromptInstructions =
           this.systemPromptInjectedOnSession &&
           (this.options.systemPrompt === undefined ||
@@ -762,6 +759,13 @@ export class AcpAdapter implements AdapterContract {
           !this.sessionLoaded
         ) {
           promptParts.push(policy.instructions);
+        }
+        // A failed warm resume replaces the warm-delta `handoffPrefix` with the lean fallback replay.
+        const replacedByResumeFallback = this.resumeFallbackPrefix !== null;
+        if (this.resumeFallbackPrefix) {
+          promptParts.push(this.resumeFallbackPrefix);
+          this.resumeFallbackPrefix = null;
+          this.handoffInjectedForSession = true;
         }
         if (policy.handoffPrefix && !this.handoffInjectedForSession) {
           if (!replacedByResumeFallback) promptParts.push(policy.handoffPrefix);
@@ -822,6 +826,7 @@ export class AcpAdapter implements AdapterContract {
           this.options.requestTimeoutMs !== undefined
             ? { timeoutMs: null, idleTimeoutMs: this.options.requestTimeoutMs }
             : { timeoutMs: 15 * 60_000, idleTimeoutMs: 120_000 };
+        this.promptSent = true;
         let promptResult = await this.peer.request<unknown>(
           'session/prompt',
           {
@@ -841,10 +846,7 @@ export class AcpAdapter implements AdapterContract {
         const refusal = refusalError(promptResult);
         if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
-        let stopReason =
-          typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
-            ? String((promptResult as { stopReason: unknown }).stopReason)
-            : 'end_turn';
+        let stopReason = stopReasonOf(promptResult);
 
         if (
           !this.stopRequested &&
@@ -891,12 +893,7 @@ export class AcpAdapter implements AdapterContract {
                   }
                 : recoveryUsage;
           }
-          stopReason =
-            typeof promptResult === 'object' &&
-            promptResult !== null &&
-            'stopReason' in promptResult
-              ? String((promptResult as { stopReason: unknown }).stopReason)
-              : 'end_turn';
+          stopReason = stopReasonOf(promptResult);
         }
 
         const outcome =
@@ -1163,10 +1160,11 @@ export class AcpAdapter implements AdapterContract {
     Object.assign(env, approvalEnv);
 
     let proc: ChildProcess;
+    const [command, args] = launchProgram(this.options.launch);
     const spec = buildWorktreeSpawnSpec({
       worktreeRoot: this.options.worktreeRoot,
-      command: this.options.launch.binaryPath,
-      args: this.options.launch.args,
+      command,
+      args,
       distro: this.options.distro,
     });
     requireSeparateAccount(spec.kind === 'wsl', this.options.launch.wsl !== undefined);
@@ -1184,8 +1182,8 @@ export class AcpAdapter implements AdapterContract {
     if (this.options.processRunner) {
       const managed = this.options.processRunner.spawnManaged({
         worktreeRoot: this.options.worktreeRoot,
-        command: this.options.launch.binaryPath,
-        args: this.options.launch.args,
+        command,
+        args,
         env,
         distro: this.options.distro,
         label: `acp:${this.options.launch.manifest.harnessId}`,

@@ -1,16 +1,18 @@
 /**
  * The start of a session's last reply, as one short line for the sessions list.
  *
- * `LAST_REPLY_SQL` is a correlated subquery for `thread.list`: the text of the first 40 `text.range`
+ * `lastReplySql` is a correlated subquery for `thread.list`: the text of the first 40 `text.range`
  * rows (streamed pieces, in order) of the newest turn that has reply text (`t` is the listed
- * thread). `replyPreview` turns that into plain words: Markdown marks and code blocks are dropped,
+ * thread) and passes `visible`, a condition on `l.turn_id`. `replyPreview` turns that into plain words: Markdown marks and code blocks are dropped,
  * white space is folded, and the result is cut to `REPLY_PREVIEW_CHARS` characters.
  */
 
 /** Longest preview, in characters (the row cuts it further to fit). */
 export const REPLY_PREVIEW_CHARS = 140;
 
-export const LAST_REPLY_SQL = `(SELECT group_concat(json_extract(r.payload_json, '$.text'), '')
+export const lastReplySql = (
+  visible: string,
+): string => `(SELECT group_concat(json_extract(r.payload_json, '$.text'), '')
    FROM (
      SELECT e.payload_json
      FROM event_log e
@@ -19,7 +21,7 @@ export const LAST_REPLY_SQL = `(SELECT group_concat(json_extract(r.payload_json,
        AND e.turn_id = (
          SELECT l.turn_id
          FROM event_log l
-         WHERE l.thread_id = t.thread_id AND l.kind = 'text.range'
+         WHERE l.thread_id = t.thread_id AND l.kind = 'text.range' AND ${visible}
          ORDER BY l.seq DESC LIMIT 1)
      ORDER BY e.seq ASC
      LIMIT 40

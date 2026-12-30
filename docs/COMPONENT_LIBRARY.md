@@ -115,7 +115,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `AppLogo` | `primitives/shell/AppLogo.tsx` | `label`, `class?` | usagii lockup SVG filled from `--ura-accent-solid` / `--ura-fg-primary`, so it follows the theme. |
 | `AppWordmark` | `primitives/shell/AppLogo.tsx` | `label`, `class?` | The word from the logo without the emblem; the page sets its width. |
 | `MoonProgress` | `primitives/shell/MoonProgress.tsx` | `value` (0 to 1), `label`, `progress?`, `class?` | The logo's rabbit before a moon that waxes with `value`; with `progress` it is a progress bar. |
-| `WindowControls` | `primitives/shell/WindowControls.tsx` | `labels`, minimize/maximize/close handlers | Native-style titlebar window buttons. |
+| `WindowControls` | `primitives/shell/WindowControls.tsx` | `labels`, `windowLabel?` | Native-style titlebar window buttons. `windowLabel` controls a separate pane window instead of the main one. |
+| `DetachedWindowHost` | `primitives/detached-window/DetachedWindowHost.tsx` | `window`, `title`, `onReady`, `onLost`, `onStartDrag`, `onToggleMaximize` | Draws its children into another OS window with this page's styles and events. |
 | `ActivityRail` | `primitives/rail/ActivityRail.tsx` | `items: ActivityRailActionItem[]`, active state | `56px` vertical icon rail driving `SecondaryDrawerHost`. |
 | `ActivityRailItem` | `primitives/rail/ActivityRailItem.tsx` | `entry: ActivityRailItemEntry` | Single rail slot (internal to rail; not in top barrel). |
 | `SecondaryDrawerHost` | `primitives/rail/SecondaryDrawerHost.tsx` | `DEFAULT=264px`, `MIN=220px`, `MAX=420px`, `drawerRegistry` | Push-sliding left drawer beside `ActivityRail`; horizontal drag-resize. |
@@ -133,7 +134,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Primitive | Import / Path | Key Props & Variants | Notes |
 |---|---|---|---|
-| `PaneTabBar` | `primitives/tabs/PaneTabBar.tsx` | `tabs: PaneTabItem[]`, `spawnEntries: PaneSpawnEntry[]`, `+` bloom menu | Shared by `RightSplitHost` and `BottomDrawerHost`. Flush corner-pinned hybrid, `36px` height, `10×10` outward scoops, auto-disables `Split Right ◫` at 2 right panes. |
+| `PaneTabBar` | `primitives/tabs/PaneTabBar.tsx` | `tabs: PaneTabItem[]`, `spawnEntries: PaneSpawnEntry[]`, `+` bloom menu | Shared by `RightSplitHost` and `BottomDrawerHost`. Flush corner-pinned hybrid, `36px` height, `10×10` outward scoops, active tab continuous with the page below on a recessed strip, `PaneTabMenu` on right-click, collapse button. |
 | `IndexTabsHost` | `primitives/tabs/IndexTabsHost.tsx` | `tabs: IndexTab[]`, `groups: IndexTabGroup[]`, `search: IndexSearchConfig`, `useIndexSubpage`, `useIndexHeaderSearch`, `useLeaveGuard` | Settings Hub & multi-section modal navigator with live search and subpage stack. |
 | `VerticalTabList` | `primitives/tabs/VerticalTabList.tsx` *(re-exported from `primitives`)* | `items: VerticalTabItem[]`, `variant?: 'list' \| 'index'`, `activeLine?` | Vertical grouped tab rail with soft-spring sliding accent line. |
 | `Tabs` | `primitives/tabs/Tabs.tsx` | `ariaLabel`, `tabs: TabItem<T>[]`, `value`, `size?: 'regular' \| 'compact'` (`'regular'`; legacy `variant="compact"` supported), `onChange` | Unified hairline-underlined tab switcher in two sizes (`36px` / `28px`) with `VerticalTabList`-matched hover/active tint and soft-spring horizontal accent line. |
@@ -207,6 +208,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `NumberStepper` | `primitives/controls/NumberStepper.tsx` | `ariaLabel`, `value`, `min`, `max`, `step? (1)`, `unit?`, `size? (md)`, `defaultValue?`, `onChange` | Increment/decrement stepper with optional reset-to-default button. |
 | `DatePicker` | `primitives/controls/DatePicker.tsx` | Date value, `min`, `displayValue`, `size? (md)`, `onChange` | Calendar popover date selector; `lg` is a headline with day arrows. |
 | `TimeField` | `primitives/controls/TimeField.tsx` | `value` (`HH:mm`), `ariaLabel`, `hourLabel`, `minuteLabel`, `size? (md)`, `stepMinutes? (30)`, `onChange` | Hour and minute with arrow buttons that step the time. |
+| `ExpandingChoiceBar` | `primitives/controls/ExpandingChoiceBar.tsx` | `lead`, `groups` (`id`, `label`, `icon`, `options`), `value`, `pinned`, `maxInline`, `onChange`, `onPinnedChange`, `children` | One choice from a long, grouped list in a toolbar, where a popover would cover a native view. |
 | `ToggleGrid` | `primitives/controls/ToggleGrid.tsx` | `options` (`value`, `label`, `ariaLabel?`), `selected`, `columns`, `tone`, `onToggle` | Several choices from short labels, such as weekdays. |
 | `ColorPicker` | `primitives/controls/ColorPicker.tsx` | Hex/color value, swatches, `onChange` | Theme/color picker control. |
 | `TagChipInput` | `primitives/controls/TagChipInput.tsx` | `tags`, `placeholder?`, `maxTags?`, `error?`, `onChange` | Multi-tag pill chip editor. |
@@ -240,6 +242,8 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `Badge` | `primitives/display/Badge.tsx` | `tone?` (7 tones incl. `accent`), `size?: 'xs'\|'sm'`, `variant?: 'subtle'\|'solid'`, `shape?: 'pill'\|'square'`, `showIcon?`, `interactive?` | Borderless tonal/solid badge. `warning` tone always renders the warning icon and prefixes localized `"Warning:"` (R6 accessibility rule). |
 | `EmptyState` | `primitives/display/EmptyState.tsx` | `icon?`, `title?`, `description` (req), `action?`, `compact?` | Centered empty placeholder with `40×40px` icon well. |
 | `ThemeSwatchPreview` | `primitives/display/ThemeSwatchPreview.tsx` | `palette: SwatchPalette` | Mini multi-color swatch preview for theme pickers. |
+| `ResizableStage` | `primitives/split-pane/ResizableStage.tsx` | `size`, `resizable`, `frame`, `onResize`, `onReset` | Content at a chosen size with draggable right, bottom and corner handles (browser device emulation). |
+| `FadeTruncate` | `primitives/controls/FadeTruncate.tsx` | Text string | Tab labels: fades out at the end when the text does not fit. |
 | `MiddleTruncate` | `primitives/controls/MiddleTruncate.tsx` | Text string | Preserves start & end of long file paths / IDs. |
 | `List` / `VirtualList` | `primitives/display/List.tsx`, `primitives/virtual/VirtualList.tsx` | `ListProps`, `ListItemRenderState`, `createVirtualizer` (`primitives/virtual/`) | Keyboard-navigable list + virtualized list. |
 | `ReorderList` | `primitives/reorder/ReorderList.tsx` | `ReorderListProps`, `ReorderItemRenderContext` | Drag-to-reorder list with FLIP animation. |
@@ -327,8 +331,8 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 ### 10.4 Other Domain Feature Blocks
 
 - **Diff:** `features/diff/DiffHunkActions.tsx` (worktree review lives in `pages/GitWorkspace.tsx`)
-- **Git changes toolbar:** two rows in `pages/GitWorkspace.tsx`. Top: branch switcher and sync menu, then More options (stash, project and worktree, History, Terminal) and Commit. Second: the Unstaged / Staged switch with line totals, then icon-only view tools (stage or unstage all, Split view and Wrap lines toggles with `aria-pressed`, Refresh). Actions are `IconButton`s; a `PillButton` with a leading icon is used only where the words carry the meaning (Refresh on the stale-index warning, Open shell, load-more rows). File status shows as a tinted `.ura-git-status-chip`.
-- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
+- **Git changes toolbar:** two rows in `pages/GitWorkspace.tsx`. Top: branch switcher and sync menu (push, pull, fetch, stash), then a project switcher (only with several projects) and Commit. Second: the Unstaged / Staged switch with line totals, then icon-only view tools (stage or unstage all, Split view and Wrap lines toggles with `aria-pressed`, Refresh). Actions are `IconButton`s; a `PillButton` with a leading icon is used only where the words carry the meaning (Refresh on the stale-index warning, load-more rows). File status shows as a tinted `.ura-git-status-chip`.
+- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: `CommitRow`s with coloured lanes, each opening History on that commit; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`, `ExplorerHeaderActions` (the Explorer drawer header's Collapse folders and Open in file manager buttons, beside its title; in `mode="sidebar"` the pane's search row holds only the search)
 - **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationChipPopover`, `MentionChipPopover`
 

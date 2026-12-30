@@ -8,12 +8,34 @@ import {
 import { settingsChangeSchema } from './app/settings-change';
 import { HandoffRecordSchema } from './context';
 import { switchReplayModeSchema, transitionKindSchema } from './context-protocol';
+import {
+  cursor,
+  digestHex,
+  durableEnvelope,
+  IDENT_RE,
+  itemId,
+  MAX_BLOB_BYTES,
+  nonWhitespace,
+  nullableTurnId,
+  REFINE_MSG,
+  safeNonnegative,
+  threadId,
+  turnId,
+  utf8Bytes,
+  WIRE_VERSION,
+} from './durable-primitives';
 import { ProtocolError } from './errors';
 import { threadStatusFields } from './thread-status';
 
+export * from './message-parts';
+export {
+  CHECKPOINT_TURN_LIST_CAP,
+  isRelativeWorktreePath,
+  REWIND_FILE_LIST_CAP,
+} from './rewind-protocol';
 export * from './thread-status';
 
-import { queuedFollowUpItemSchema, rewindScopeSchema } from './extensions';
+import { queuedFollowUpItemSchema } from './extensions';
 import {
   MockPreviewServerReadyWirePayloadSchema,
   OpenMockPreviewWirePayloadSchema,
@@ -23,6 +45,7 @@ import {
   UiSpecPatchWirePayloadSchema,
 } from './generative-ui';
 import { hotkeySettingsSchema } from './hotkeys';
+import { blobMediaTypeSchema, messagePartDescriptorSchema } from './message-parts';
 import {
   agentIdSchema,
   approvalModeSchema,
@@ -41,6 +64,17 @@ import {
   SessionRecapSchema,
   ThreadTitleSourceSchema,
 } from './polish';
+import {
+  checkpointList,
+  checkpointListResult,
+  relativeWorktreePath,
+  turnRewind,
+  turnRewindResult,
+  turnRewindSymbol,
+  turnRewindSymbolResult,
+  turnRewindUndo,
+  turnRewindUndoResult,
+} from './rewind-protocol';
 import { USER_TURN_PROMPT_MAX_BYTES } from './shell';
 import {
   repoAgentImportCandidateSchema,
@@ -50,10 +84,6 @@ import {
   subagentRunStateSchema,
 } from './subagents';
 import { usageRailSettingsSchema } from './usage';
-import { hasWorktreeRelativeShape } from './worktree-path';
-
-/** Mirrors PROTOCOL_VERSION from protocol.ts; kept local to avoid an import cycle. */
-const WIRE_VERSION = 1;
 
 /**
  * Additive durable v1 wire contract (S2.10). All objects are strict; no
@@ -61,42 +91,15 @@ const WIRE_VERSION = 1;
  * Cursors are canonical decimal strings in the signed SQLite int64 range.
  */
 
-const REFINE_MSG = { message: 'invalid durable v1 value' } as const;
-
-const MAX_I64 = 9_223_372_036_854_775_807n;
-const CURSOR_RE = /^(?:0|[1-9][0-9]{0,18})$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const IDENT_RE = /^[A-Za-z0-9._:+-]{1,64}$/;
-
 const fixedMalformed = (): ProtocolError =>
   new ProtocolError('malformed', 'malformed durable v1 frame');
 
-function utf8Bytes(min: number, max: number) {
-  return z.string().refine((s) => {
-    const n = new TextEncoder().encode(s).length;
-    return n >= min && n <= max;
-  }, REFINE_MSG);
-}
-
-const nonWhitespace = (s: string): boolean => s.trim().length > 0;
-
-const cursor = z
-  .string()
-  .regex(CURSOR_RE)
-  .refine((s) => BigInt(s) <= MAX_I64, REFINE_MSG);
 const nullableCursor = cursor.nullable();
-const threadId = z.string().regex(UUID_RE);
-const nullableTurnId = z.string().regex(UUID_RE).nullable();
-const turnId = z.string().regex(UUID_RE);
-const itemId = z.string().regex(IDENT_RE);
-const safeNonnegative = z.int().nonnegative();
 const checked = z.boolean();
 const presetId = agentIdSchema;
 const route = z.enum(['fake', 'openrouter', 'acp']);
 const harnessIdOpt = z.string().regex(IDENT_RE).nullable().optional();
 const providerIdOpt = z.string().regex(IDENT_RE).optional();
-const digestHex = z.string().regex(/^[0-9a-f]{64}$/);
-const MAX_BLOB_BYTES = 16 * 1024 * 1024;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function isBoundedBase64Image(raw: string): boolean {
@@ -109,9 +112,6 @@ function isBoundedBase64Image(raw: string): boolean {
 }
 
 const contentBase64 = z.string().refine(isBoundedBase64Image, REFINE_MSG);
-
-export const blobMediaTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-export type BlobMediaType = z.infer<typeof blobMediaTypeSchema>;
 
 /**
  * @primitive `toolOutputRefSchema`
@@ -130,39 +130,6 @@ export type ToolOutputRef = z.infer<typeof toolOutputRefSchema>;
 
 export const threadFilterSchema = z.enum(['active', 'archived', 'pinned', 'all']);
 export type ThreadFilter = z.infer<typeof threadFilterSchema>;
-
-export const messagePartDescriptorSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('text'),
-    text: utf8Bytes(1, USER_TURN_PROMPT_MAX_BYTES),
-  }),
-  z.strictObject({
-    kind: z.literal('image'),
-    digest: digestHex,
-    mediaType: blobMediaTypeSchema,
-    width: z.int().min(1).max(16_384),
-    height: z.int().min(1).max(16_384),
-    label: utf8Bytes(1, 256),
-  }),
-  z.strictObject({
-    kind: z.literal('forge_ref'),
-    refId: itemId,
-    label: utf8Bytes(1, 256),
-    resourceKind: z.enum(['issue', 'pr']),
-    caret: safeNonnegative,
-  }),
-]);
-export type MessagePartDescriptor = z.infer<typeof messagePartDescriptorSchema>;
-
-/** Envelope shared by every durable frame. Strictness rejects smuggled fields. */
-function durableEnvelope<T extends string, P extends z.ZodType>(type: T, payload: P) {
-  return z.strictObject({
-    v: z.literal(WIRE_VERSION),
-    id: z.string().min(1).max(64),
-    type: z.literal(type),
-    payload,
-  });
-}
 
 /**
  * `kind: 'side'` makes an ephemeral side-chat thread: kept out of the sessions list and search,
@@ -570,13 +537,13 @@ export const harnessSummarySchema = z.strictObject({
   verifiedVersion: z.string().min(1).max(64).nullable(),
   enforceableReadOnly: z.boolean(),
   isCustom: z.boolean(),
-  /** True when the harness manifest declares a model CLI flag (Q2). */
   supportsModel: z.boolean(),
-  /** True when the harness manifest declares an effort CLI flag (Q2). */
   supportsEffort: z.boolean(),
-  /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
+  mcpTools: z.boolean().optional(),
+  nativeApprovals: z.boolean().optional(),
+  supportsImages: z.boolean().optional(),
+  mcpToolTimeoutMs: z.number().int().positive().optional(),
   customEndpointStyles: z.array(providerApiStyleSchema).max(4).default([]),
-  /** Single providers it can also use, by id (`endpointReach`). */
   customEndpointProviders: z.array(itemId).max(32).optional(),
   models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
   /** The same harness inside each WSL distro that was checked; the fields above are about Windows. */
@@ -710,126 +677,13 @@ const approvalResolved = durableEnvelope(
 );
 
 /**
- * @primitive REWIND_FILE_LIST_CAP (shared durable v1 bound)
- * @invariants Max entries per file list in `turn.rewind.result`; the schema and the engine's reply
- * builder both use this constant, so a producer that caps to it always encodes.
- * @consumers `turnRewindResult` schema, `DurableChatService` (`turn.rewind` handler)
- */
-export const REWIND_FILE_LIST_CAP = 512;
-
-/**
- * @primitive isRelativeWorktreePath (shared durable v1 predicate)
- * @invariants Exactly the `relativeWorktreePath` wire rules (1–1024 UTF-8 bytes, non-blank, no
- * NUL, no leading `/` or `\`, no drive prefix, no `..` segment); lets producers drop invalid paths before
- * encoding instead of failing a reply after a side effect already happened.
- * @consumers `DurableChatService` (`turn.rewind` handler), `packages/shared/test/protocol.test.ts`
- */
-export function isRelativeWorktreePath(p: string): boolean {
-  return relativeWorktreePath.safeParse(p).success;
-}
-
-/** Worktree-relative path only; rejects NUL, leading `/` / `\`, drive prefixes (`C:`), and `..` segments. */
-const relativeWorktreePath = utf8Bytes(1, 1024).refine(hasWorktreeRelativeShape, REFINE_MSG);
-
-/**
- * @primitive Rewind & mid-stream queue durable frames (`turn.rewind`, `turn.rewind.result`,
- * `queue.list`, `queue.cancel`, `queue.promote`, `queue.items`, push `queue.updated`)
- * @invariants Strict objects; ids are UUIDs except queue `itemId` (1–128 bytes, non-blank); file
- * lists are worktree-relative only and capped at `REWIND_FILE_LIST_CAP` with true totals in the
- * `*Count` fields; `scope` in the result reports what was restored (`'code'` today);
- * `queue.items.changed` is set on cancel/promote replies (false when nothing changed).
+ * @primitive Mid-stream queue durable frames (`queue.list`, `queue.cancel`, `queue.promote`, `queue.items`, push
+ * `queue.updated`)
+ * @invariants Strict objects; `itemId` is 1–128 bytes, non-blank; `queue.items.changed` is set on cancel/promote
+ * replies (false when nothing changed).
  * @consumers `DurableChatService`, `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`,
  * `engine-ipc.ts`, `chat-session.ts`, `packages/shared/test/protocol.test.ts`
  */
-const turnRewind = durableEnvelope(
-  'turn.rewind',
-  z.strictObject({
-    threadId,
-    turnId,
-    scope: rewindScopeSchema.optional(),
-  }),
-);
-
-const turnRewindResult = durableEnvelope(
-  'turn.rewind.result',
-  z.strictObject({
-    threadId,
-    turnId,
-    rewound: z.boolean(),
-    /**
-     * Optional outcome: `completed` (everything restored), `partial` (some paths restored, others
-     * skipped; retry resumes), `refused` (refused before any write, see `refusalReason`), `reset`
-     * (an interrupted attempt was cleared without writing; files may be partly restored, so run a
-     * fresh rewind) or `reset_failed` (clearing that attempt failed; nothing changed).
-     */
-    outcome: z.enum(['completed', 'partial', 'refused', 'reset', 'reset_failed']).optional(),
-    /** Engine reason code when the rewind was refused before any write (`outcome: 'refused'`). */
-    refusalReason: z
-      .string()
-      .regex(/^[a-z][a-z0-9_]{0,63}$/)
-      .optional(),
-    restoredFiles: z.array(relativeWorktreePath).max(REWIND_FILE_LIST_CAP),
-    removedFiles: z.array(relativeWorktreePath).max(REWIND_FILE_LIST_CAP),
-    skippedFiles: z.array(relativeWorktreePath).max(REWIND_FILE_LIST_CAP),
-    /**
-     * True totals. The lists above are capped at `REWIND_FILE_LIST_CAP` entries each so a large
-     * rewind (files already rewritten on disk) still encodes; `truncated` flags a capped list.
-     */
-    restoredCount: safeNonnegative,
-    removedCount: safeNonnegative,
-    skippedCount: safeNonnegative,
-    truncated: z.boolean(),
-    scope: rewindScopeSchema,
-    turnsIncluded: safeNonnegative,
-  }),
-);
-
-const symbolRewindFailureSchema = z.enum([
-  'no_checkpoint',
-  'invalid_path',
-  'file_missing',
-  'file_changed',
-  'unsupported_span',
-  'symbol_not_in_checkpoint',
-  'symbol_not_found',
-  'symbol_ambiguous',
-  'worktree_mismatch',
-]);
-
-const turnRewindSymbol = durableEnvelope(
-  'turn.rewind.symbol',
-  z.strictObject({
-    threadId,
-    turnId,
-    filePath: relativeWorktreePath,
-    symbolName: utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG),
-    kind: utf8Bytes(1, 64).refine(nonWhitespace, REFINE_MSG).optional(),
-    /**
-     * Absolute worktree the caller's diff was read from (1–4096 chars). It must identify the
-     * checkpoint's root or a directory inside it, else the engine replies
-     * `reason: 'worktree_mismatch'` before any write. Validation uses the root stored with the
-     * checkpoint, not the thread's current binding, so the current root of a thread rebound since
-     * the checkpoint was taken may get `worktree_mismatch`.
-     */
-    worktreePath: z.string().min(1).max(4096).refine(nonWhitespace, REFINE_MSG).optional(),
-  }),
-);
-
-const turnRewindSymbolResult = durableEnvelope(
-  'turn.rewind.symbol.result',
-  z.strictObject({
-    threadId,
-    turnId,
-    filePath: relativeWorktreePath,
-    symbolName: utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG),
-    reverted: z.boolean(),
-    startLine: safeNonnegative.optional(),
-    endLine: safeNonnegative.optional(),
-    unchanged: z.boolean().optional(),
-    reason: symbolRewindFailureSchema.optional(),
-  }),
-);
-
 const queueList = durableEnvelope('queue.list', z.strictObject({ threadId }));
 
 const queueCancel = durableEnvelope(
@@ -887,27 +741,6 @@ const contextCompactionState = durableEnvelope(
     state: z.enum(['running', 'done', 'failed']),
     manual: z.boolean(),
     summaryMd: z.string().max(COMPACTION_LIVE_SUMMARY_MAX_CHARS).optional(),
-  }),
-);
-
-/** Max turn ids in `checkpoint.list.result` (newest kept when a thread has more). */
-export const CHECKPOINT_TURN_LIST_CAP = 512;
-
-/**
- * @primitive `checkpoint.list` -> `checkpoint.list.result` (durable v1 frames)
- * @invariants Lists the turn ids of `threadId` that have at least one captured pre-edit file
- * (so a rewind would restore something); UUIDs only, capped at `CHECKPOINT_TURN_LIST_CAP`, no
- * paths or file contents. Empty when the thread has no bound worktree.
- * @consumers `DurableChatService`, `src-tauri/src/protocol.rs`, `engine-ipc.ts`, `chat-session.ts`
- * (`checkpointTurnIds` → `<Timeline />` Rewind gate), `packages/shared/test/protocol.test.ts`
- */
-const checkpointList = durableEnvelope('checkpoint.list', z.strictObject({ threadId }));
-
-const checkpointListResult = durableEnvelope(
-  'checkpoint.list.result',
-  z.strictObject({
-    threadId,
-    turnIds: z.array(turnId).max(CHECKPOINT_TURN_LIST_CAP),
   }),
 );
 
@@ -1406,6 +1239,8 @@ export const DURABLE_MESSAGE_TYPES = [
   'mock_preview.server.ready',
   'turn.rewind',
   'turn.rewind.result',
+  'turn.rewind.undo',
+  'turn.rewind.undo.result',
   'turn.rewind.symbol',
   'turn.rewind.symbol.result',
   'queue.list',
@@ -1549,6 +1384,8 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   uiActionResult,
   turnRewind,
   turnRewindResult,
+  turnRewindUndo,
+  turnRewindUndoResult,
   turnRewindSymbol,
   turnRewindSymbolResult,
   queueList,

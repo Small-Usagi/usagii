@@ -667,13 +667,10 @@ impl TabWindowManager {
             .app
             .get_webview(label)
             .ok_or_else(|| "unknown_target".to_string())?;
-        webview.show().map_err(|_| "operation_failed".to_string())?;
+        crate::preview_stack::show(&webview).map_err(|_| "operation_failed".to_string())?;
         #[cfg(windows)]
-        {
-            notify_webview_visible(&webview);
-            if let Some((bounds, radii)) = record {
-                apply_preview_corner_clip(&self.app, &webview, bounds, radii);
-            }
+        if let Some((bounds, radii)) = record {
+            apply_preview_corner_clip(&self.app, &webview, bounds, radii);
         }
         Ok(())
     }
@@ -762,24 +759,6 @@ impl TabWindowManager {
             Ok(())
         }
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn notify_webview_visible(webview: &tauri::Webview) {
-    use std::ffi::c_void;
-
-    #[link(name = "user32")]
-    extern "system" {
-        fn InvalidateRect(hwnd: *mut c_void, rect: *const c_void, erase: i32) -> i32;
-    }
-
-    let _ = webview.with_webview(|platform| unsafe {
-        let _ = platform.controller().NotifyParentWindowPositionChanged();
-        let mut hwnd = std::mem::zeroed();
-        if platform.controller().ParentWindow(&mut hwnd).is_ok() && !hwnd.0.is_null() {
-            InvalidateRect(hwnd.0, std::ptr::null(), 0);
-        }
-    });
 }
 
 #[cfg(windows)]

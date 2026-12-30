@@ -7,6 +7,7 @@ import type {
 } from '@usagii/shared';
 import { type BrowserOverlayIpc, createBrowserOverlayIpc } from './browser-overlay';
 import { type PushFrameBus, subscribeReplaySafe } from './push-bus';
+import { createRewindIpc, type RewindIpc } from './rewind';
 import {
   AppearanceIpcError,
   ENGINE_STATUS_EVENT,
@@ -15,7 +16,7 @@ import {
   type PayloadOf,
 } from './transport';
 
-export interface ChatSessionIpc extends BrowserOverlayIpc {
+export interface ChatSessionIpc extends BrowserOverlayIpc, RewindIpc {
   /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
   createThread(
     title: string,
@@ -131,12 +132,6 @@ export interface ChatSessionIpc extends BrowserOverlayIpc {
     listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
   ): () => void;
   getMockPreviewServer?(): Promise<PayloadOf<'mock_preview.server.ready'>>;
-  rewindTurn?(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>>;
-  rewindSymbol?(
-    input: PayloadOf<'turn.rewind.symbol'>,
-  ): Promise<PayloadOf<'turn.rewind.symbol.result'>>;
-  /** Turn ids with captured pre-edit files (the only turns a rewind can restore). */
-  listCheckpoints?(threadId: string): Promise<PayloadOf<'checkpoint.list.result'>>;
   listQueue?(threadId: string): Promise<PayloadOf<'queue.items'>>;
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
@@ -457,19 +452,7 @@ export function createChatIpc(transport: EngineTransport, pushBus: PushFrameBus)
       return request('mock_preview.server.get', {}, 'mock_preview.server.ready');
     },
 
-    rewindTurn(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>> {
-      return request('turn.rewind', input, 'turn.rewind.result');
-    },
-
-    rewindSymbol(
-      input: PayloadOf<'turn.rewind.symbol'>,
-    ): Promise<PayloadOf<'turn.rewind.symbol.result'>> {
-      return request('turn.rewind.symbol', input, 'turn.rewind.symbol.result');
-    },
-
-    listCheckpoints(threadId: string): Promise<PayloadOf<'checkpoint.list.result'>> {
-      return request('checkpoint.list', { threadId }, 'checkpoint.list.result');
-    },
+    ...createRewindIpc(transport),
 
     listQueue(threadId: string): Promise<PayloadOf<'queue.items'>> {
       return request('queue.list', { threadId }, 'queue.items');

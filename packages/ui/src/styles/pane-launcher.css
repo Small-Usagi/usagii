@@ -2,6 +2,51 @@
 /* PANE LAUNCHER (NEW TAB), TAB STRIP SCROLL FADE & MIDDLE TRUNCATE      */
 /* ===================================================================== */
 
+/* The active tab takes the fill of the page below it, so tab and page read as one surface. */
+:is([data-pane-role], .ura-pane-tab-bar, .ura-browser-tab-strip) {
+  --ura-tab-strip-bg: color-mix(in srgb, var(--ura-bg-canvas) 92%, var(--ura-fg-primary));
+  --ura-tab-active-bg: var(--ura-bg-canvas);
+}
+
+:is([data-mode="dark"], [data-mode="hc"])
+  :is([data-pane-role], .ura-pane-tab-bar, .ura-browser-tab-strip) {
+  --ura-tab-strip-bg: color-mix(in srgb, var(--ura-bg-canvas) 35%, black);
+}
+
+/* Views whose top is the darker surface. */
+:is([data-pane-role="bottom"], [data-split-tab="terminal"], [data-split-tab="git-history"]),
+:is([data-pane-role="bottom"], [data-split-tab="terminal"], [data-split-tab="git-history"])
+  .ura-pane-tab-bar {
+  --ura-tab-active-bg: var(--ura-bg-surface);
+}
+
+/* Browser has a toolbar under its tabs: both are raised together. */
+.ura-browser-tab-strip,
+[data-split-tab="preview"],
+[data-split-tab="preview"] :is(.ura-pane-tab-bar, .ura-browser-tab-strip) {
+  --ura-tab-active-bg: color-mix(in srgb, var(--ura-bg-canvas) 90%, var(--ura-fg-primary));
+}
+
+[data-mode="light"]
+  :is(
+    .ura-browser-tab-strip,
+    [data-split-tab="preview"],
+    [data-split-tab="preview"] .ura-pane-tab-bar
+  ) {
+  --ura-tab-active-bg: var(--ura-bg-elevated);
+}
+.ura-fade-truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ura-fade-truncate[data-clipped="true"] {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+}
+
 .ura-middle-truncate {
   position: relative;
   display: grid;

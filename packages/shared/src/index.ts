@@ -1,5 +1,4 @@
 export {
-  ACP_CERTIFIABLE_HARNESS_IDS,
   type ApprovalDecision,
   approvalDecisionSchema,
   BUILTIN_HARNESS_MANIFESTS,
@@ -124,15 +123,7 @@ export {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from './app/commands';
-export {
-  COMPUTER_APP_POLICIES,
-  COMPUTER_SETTINGS_DEFAULTS,
-  type ComputerAppPolicy,
-  type ComputerAppRule,
-  type ComputerSettings,
-  computerAppRuleSchema,
-  computerSettingsSchema,
-} from './app/computer';
+export * from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export {
   SAVED_DRAFTS_MAX,
@@ -300,7 +291,9 @@ export * from './browser-annotation';
 export * from './browser-control';
 export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
+export * from './certifiable-harnesses';
 export * from './composer';
+export * from './computer-abort-keys';
 export {
   type UiaActionKind,
   type UiaActionResult,
@@ -385,6 +378,7 @@ export {
   type WorktreeInfo,
   worktreeInfoSchema,
 } from './git';
+export * from './git-history-protocol';
 export {
   DEFAULT_HOTKEY_SETTINGS,
   HOTKEY_SETTINGS_MAX_OVERRIDES,
@@ -415,15 +409,11 @@ export {
   externalAppCategorySchema,
   externalAppEntrySchema,
   externalAppIdSchema,
-  type GitBlameLine,
-  type GitCommitEntry,
   type GitDiffFile,
   type GitDiffHunk,
   type GitDiffLine,
   type GitStatusEntry,
   type GitWorktreeInfo,
-  gitBlameLineSchema,
-  gitCommitEntrySchema,
   gitDiffFileSchema,
   gitDiffHunkSchema,
   gitDiffLineSchema,
@@ -770,27 +760,7 @@ export {
   USAGII_CANONICAL_TOOL_IDS,
   type UsagiiCanonicalToolId,
 } from './subagents';
-export {
-  allowedHarnessesForSubscription,
-  isPlanPartnerModel,
-  ownHarnessForSubscription,
-  type PlanAccess,
-  type PlanHarnessAccess,
-  type PlanHarnessEntry,
-  type PlanModel,
-  type PlanPartnerSignIn,
-  type PlanSignInState,
-  planAccessSchema,
-  planHarnessAccessSchema,
-  planHarnessEntries,
-  planLockReason,
-  planModelSchema,
-  planPartner,
-  planSignInStateSchema,
-  SUBSCRIPTION_ALLOWED_HARNESSES,
-  SUBSCRIPTION_HARNESS_ENTRIES,
-  subscriptionProviderForHarness,
-} from './subscription-access';
+export * from './subscription-access';
 export {
   BUILTIN_THEME_IDS,
   BUILTIN_THEMES,

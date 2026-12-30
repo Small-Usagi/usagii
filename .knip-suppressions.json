@@ -771,7 +771,6 @@
         "createHotkeyScopesState": {},
         "detectPlatform": {},
         "findHotkeyConflicts": {},
-        "formatForAria": {},
         "isCustomHotkey": {},
         "resolveAppHotkey": {},
         "useDefaultHotkeysOptions": {},
@@ -787,7 +786,6 @@
         "CreateHotkeyCommonOptions": {},
         "CreateHotkeyDefinition": {},
         "CreateHotkeyOptions": {},
-        "Hotkey": {},
         "HotkeyChord": {},
         "HotkeyMeta": {},
         "HotkeyScopeProps": {},
@@ -805,7 +803,6 @@
       "exports": {
         "Maximize": {},
         "Minimize": {},
-        "Rows2": {},
         "Target": {}
       }
     },
@@ -1059,10 +1056,8 @@
         "SplitterProps": {},
         "WorkspaceDragController": {},
         "WorkspaceDragOverlayProps": {},
-        "WorkspaceDragPayload": {},
         "WorkspaceDragState": {},
         "WorkspaceDropRect": {},
-        "WorkspaceDropTarget": {},
         "WorkspaceDropZone": {}
       }
     },
@@ -1187,7 +1182,6 @@
         "ModalSize": {},
         "PaneComponentProps": {},
         "PaneRegistration": {},
-        "PaneRegistry": {},
         "RightPaneComponentProps": {},
         "RightPaneRegistration": {},
         "SettingsRegistry": {},

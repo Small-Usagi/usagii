@@ -501,10 +501,7 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
         </div>
 
         <ProjectTimeline
-          session={props.session}
           workspaceSession={props.workspaceSession}
-          baseBranch={activeProject()?.defaultBranch ?? 'main'}
-          onBranch={isWorktreeBranch()}
           onOpenGit={props.onOpenGit}
           onOpenHistory={props.onOpenHistory}
           view={treeView()}

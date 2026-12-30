@@ -1,5 +1,8 @@
 import type { Database } from 'bun:sqlite';
+import { type ContextExclusion, promptParts, prunePrompt, pruneStub } from '../context/exclusions';
 import { TokenCounter } from '../context/tokenizer';
+import { blockedPromptParts, recallAllowedSql } from '../db/context-exclusion-store';
+import { visibleTurnSql } from '../db/visible-turns';
 import type { SemanticUiTool } from '../genui/catalog-compiler';
 
 export const RECALL_THREAD_HISTORY_TOOL_NAME = 'recall_thread_history' as const;
@@ -7,31 +10,30 @@ export const RECALL_THREAD_HISTORY_MAX_TOKENS = 800;
 
 /**
  * Frozen tool schema for `recall_thread_history`.
- * Omitted from fresh threads (0 schema tokens) and dynamically registered only after
- * `BackgroundCompactor` executes its first cut or `HandoffCompiler` performs a cross-harness switch.
+ * Left out of fresh threads (0 schema tokens); `ThreadRecall` says from when a chat's agent gets it.
  */
-export const RECALL_THREAD_HISTORY_TOOL_SCHEMA: SemanticUiTool = Object.freeze({
+export const RECALL_THREAD_HISTORY_TOOL_SCHEMA = Object.freeze({
   type: 'function' as const,
   function: Object.freeze({
     name: RECALL_THREAD_HISTORY_TOOL_NAME,
     description:
-      'Recall pruned or earlier thread history from SQLite by full-text query or exact eventId (<=800 tokens).',
+      'Looks up earlier parts of this chat that are no longer in your context, by words or by the event_id a stub names (<=800 tokens).',
     parameters: Object.freeze({
       type: 'object' as const,
       properties: Object.freeze({
         query: Object.freeze({
           type: 'string',
-          description: 'Full-text search query over earlier thread events.',
+          description: 'Words to look for.',
         }),
         eventId: Object.freeze({
           type: 'integer',
-          description: 'Exact SQLite event sequence ID referenced by a pruned pointer stub.',
+          description: 'The event_id from a stub.',
         }),
       }),
       additionalProperties: false,
     }),
   }),
-});
+}) satisfies SemanticUiTool;
 
 export interface RecallThreadHistoryInput {
   readonly db: Database;
@@ -61,6 +63,7 @@ export interface RecallThreadHistoryResult {
 
 interface RawRecallRow {
   seq: number;
+  event_id: string;
   turn_id: string | null;
   kind: string;
   payload_json: string;
@@ -106,15 +109,39 @@ function summarizeEventPayload(kind: string, payloadJson: string): string {
     const parsed = JSON.parse(payloadJson) as Record<string, unknown>;
     if (typeof parsed.prompt === 'string') return parsed.prompt;
     if (typeof parsed.text === 'string') return parsed.text;
+    const output =
+      typeof parsed.output === 'string' && parsed.output.trim().length > 0
+        ? `\n${parsed.output.slice(0, 4_000)}`
+        : '';
     if (typeof parsed.summary === 'string') {
       const title = typeof parsed.title === 'string' ? `${parsed.title}: ` : '';
-      return `${title}${parsed.summary}`;
+      return `${title}${parsed.summary}${output}`;
     }
-    if (typeof parsed.title === 'string') return parsed.title;
+    if (typeof parsed.title === 'string') return `${parsed.title}${output}`;
+    if (output) return `${kind}${output}`;
     return `${kind} ${payloadJson}`;
   } catch {
     return payloadJson;
   }
+}
+
+/**
+ * A message without its blocked parts. Fails closed: when a blocked attachment is not where it
+ * should be in the text, none of the message is shown.
+ */
+function withoutBlocked(
+  prompt: string,
+  seq: number,
+  blocked: readonly Pick<ContextExclusion, 'partKey' | 'tokenSavedEst'>[],
+): string {
+  const found = new Set(promptParts(prompt).map((part) => part.key));
+  // Pictures (`image:`) are never in the text.
+  const lost = blocked.some((b) => b.partKey.startsWith('ref:') && !found.has(b.partKey));
+  if (!lost) return prunePrompt(prompt, String(seq), blocked);
+  return pruneStub(
+    blocked.reduce((sum, b) => sum + b.tokenSavedEst, 0),
+    seq,
+  );
 }
 
 function truncateToMaxTokens(text: string, maxTokens: number, counter: TokenCounter): string {
@@ -139,6 +166,8 @@ function truncateToMaxTokens(text: string, maxTokens: number, counter: TokenCoun
  * - Queries `bun:sqlite` `event_log` / `event_log_fts` scoped strictly to `threadId` in `<1 ms`.
  * - Caps returned payload strictly at `<= 800` `gpt-tokenizer` tokens (never blows out the active window).
  * - Supports full Unicode (including non-Latin scripts) in FTS5 and escapes `%`/`_`/`\` in LIKE fallback.
+ * - Leaves out turns a rewind took back and items the user pruned with `block_recall`; a blocked part
+ *   of a message is replaced by its stub, or the whole message when that part can't be found in it.
  * - Read-only query against the append-only journal; never mutates rows or leaks cross-thread events.
  * @consumers `RecallHistoryRegistry`, `DurableChatService`, `context-handoff.test.ts`
  */
@@ -150,13 +179,14 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
     Math.max(32, Math.floor(input.maxTokens ?? RECALL_THREAD_HISTORY_MAX_TOKENS)),
   );
 
+  const allowed = `${visibleTurnSql(input.db, 'e.turn_id')} AND ${recallAllowedSql(input.db, 'e')}`;
   let rows: RawRecallRow[] = [];
   if (input.eventId !== undefined && Number.isSafeInteger(input.eventId) && input.eventId > 0) {
     const row = input.db
       .query<RawRecallRow, [string, number]>(
-        `SELECT seq, turn_id, kind, payload_json, created_at
-         FROM event_log
-         WHERE thread_id = ?1 AND seq = ?2
+        `SELECT e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at
+         FROM event_log e
+         WHERE e.thread_id = ?1 AND e.seq = ?2 AND ${allowed}
          LIMIT 1`,
       )
       .get(input.threadId, input.eventId);
@@ -169,10 +199,10 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
         try {
           rows = input.db
             .query<RawRecallRow, [string, string]>(
-              `SELECT e.seq, e.turn_id, e.kind, e.payload_json, e.created_at
+              `SELECT e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at
                FROM event_log_fts f
                JOIN event_log e ON e.seq = f.rowid
-               WHERE event_log_fts MATCH ?1 AND e.thread_id = ?2
+               WHERE event_log_fts MATCH ?1 AND e.thread_id = ?2 AND ${allowed}
                ORDER BY bm25(event_log_fts), e.seq DESC
                LIMIT 12`,
             )
@@ -186,10 +216,10 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
       const likeTerm = `%${escaped}%`;
       rows = input.db
         .query<RawRecallRow, [string, string]>(
-          `SELECT seq, turn_id, kind, payload_json, created_at
-           FROM event_log
-           WHERE thread_id = ?1 AND payload_json LIKE ?2 ESCAPE '\\'
-           ORDER BY seq DESC
+          `SELECT e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at
+           FROM event_log e
+           WHERE e.thread_id = ?1 AND e.payload_json LIKE ?2 ESCAPE '\\' AND ${allowed}
+           ORDER BY e.seq DESC
            LIMIT 12`,
         )
         .all(input.threadId, likeTerm);
@@ -197,22 +227,25 @@ export function recallThreadHistory(input: RecallThreadHistoryInput): RecallThre
   } else {
     rows = input.db
       .query<RawRecallRow, [string]>(
-        `SELECT seq, turn_id, kind, payload_json, created_at
-         FROM event_log
-         WHERE thread_id = ?1
-         ORDER BY seq DESC
+        `SELECT e.seq, e.event_id, e.turn_id, e.kind, e.payload_json, e.created_at
+         FROM event_log e
+         WHERE e.thread_id = ?1 AND ${allowed}
+         ORDER BY e.seq DESC
          LIMIT 8`,
       )
       .all(input.threadId);
   }
 
+  const blockedParts = blockedPromptParts(input.db, input.threadId);
   const hits: RecallHistoryHit[] = [];
   const lines: string[] = [];
   let usedTokens = 0;
   let truncated = false;
 
   for (const row of rows) {
-    const rawExcerpt = summarizeEventPayload(row.kind, row.payload_json);
+    const parts = blockedParts.get(row.event_id);
+    const summary = summarizeEventPayload(row.kind, row.payload_json);
+    const rawExcerpt = parts ? withoutBlocked(summary, row.seq, parts) : summary;
     const prefix = `[event_id=${row.seq} kind=${row.kind}${row.turn_id ? ` turn=${row.turn_id}` : ''}] `;
     const fullLine = `${prefix}${rawExcerpt}`;
     const lineTokens = counter.countTokens(fullLine);
