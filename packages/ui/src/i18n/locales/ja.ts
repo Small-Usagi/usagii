@@ -1867,6 +1867,14 @@ export const JA_CATALOG = {
     '1 件は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
   'context.inspector.waiting.many':
     '{count} 件は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.waiting.oneTokens':
+    '1 件（{tokens} トークン）は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.waiting.manyTokens':
+    '{count} 件（{tokens} トークン）は、次の新規開始、圧縮、またはエージェントの切り替えで外れます。',
+  'context.inspector.staleStaged.one':
+    'さらに 1 件（{tokens} トークン）が、この新規開始で外れます。',
+  'context.inspector.staleStaged.many':
+    'さらに {count} 件（{tokens} トークン）が、この新規開始で外れます。',
   'context.inspector.undoItem': '{item} の削除を元に戻す',
   'context.inspector.lookupAllowed': 'エージェントはまだ検索できます',
   'context.inspector.order': '並び順',

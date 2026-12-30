@@ -1838,6 +1838,14 @@ export const EN_CATALOG = {
     '1 item leaves with the next fresh start, compaction or agent switch.',
   'context.inspector.waiting.many':
     '{count} items leave with the next fresh start, compaction or agent switch.',
+  'context.inspector.waiting.oneTokens':
+    '1 item ({tokens} tokens) leaves with the next fresh start, compaction or agent switch.',
+  'context.inspector.waiting.manyTokens':
+    '{count} items ({tokens} tokens) leave with the next fresh start, compaction or agent switch.',
+  'context.inspector.staleStaged.one':
+    '1 more item ({tokens} tokens) leaves with this fresh start.',
+  'context.inspector.staleStaged.many':
+    '{count} more items ({tokens} tokens) leave with this fresh start.',
   'context.inspector.undoItem': 'Undo removing {item}',
   'context.inspector.lookupAllowed': 'The agent can still look it up',
   'context.inspector.order': 'Order',

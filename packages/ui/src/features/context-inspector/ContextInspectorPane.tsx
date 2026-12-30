@@ -99,18 +99,31 @@ export function ContextInspectorPane(props: {
     }),
   );
   const stale = () => store.list()?.appliedMode === 'pending_reseed';
+  const stagedTokens = () => store.list()?.stagedTokens ?? 0;
   const waiting = createMemo(
     () =>
       items().filter(({ exclusion }) => exclusion?.state === 'staged' && exclusion.tokensSaved > 0)
         .length,
   );
+  const stagedLabel = (one: boolean): string => {
+    const tokens = stagedTokens();
+    if (tokens > 0) {
+      return one
+        ? t('context.inspector.waiting.oneTokens', { tokens: formatXRayTokens(tokens) })
+        : t('context.inspector.waiting.manyTokens', {
+            count: waiting(),
+            tokens: formatXRayTokens(tokens),
+          });
+    }
+    return one
+      ? t('context.inspector.waiting.one')
+      : t('context.inspector.waiting.many', { count: waiting() });
+  };
   const note = (): string | null => {
     if (stale()) return null;
     if (store.applied()) return t('context.inspector.applied');
     if (waiting() === 0) return null;
-    return waiting() === 1
-      ? t('context.inspector.waiting.one')
-      : t('context.inspector.waiting.many', { count: waiting() });
+    return stagedLabel(waiting() === 1);
   };
 
   return (
@@ -204,11 +217,25 @@ export function ContextInspectorPane(props: {
         />
         <Show when={stale()}>
           <div class="ura-prune-foot" role="status">
-            <span class="ura-prune-note">
-              {t('context.inspector.stale', {
-                tokens: formatXRayTokens(store.list()?.reseedTokens ?? 0),
-              })}
-            </span>
+            <div class="ura-prune-foot-copy">
+              <span class="ura-prune-note">
+                {t('context.inspector.stale', {
+                  tokens: formatXRayTokens(store.list()?.reseedTokens ?? 0),
+                })}
+              </span>
+              <Show when={waiting() > 0 && stagedTokens() > 0}>
+                <span class="ura-prune-foot-staged">
+                  {waiting() === 1
+                    ? t('context.inspector.staleStaged.one', {
+                        tokens: formatXRayTokens(stagedTokens()),
+                      })
+                    : t('context.inspector.staleStaged.many', {
+                        count: waiting(),
+                        tokens: formatXRayTokens(stagedTokens()),
+                      })}
+                </span>
+              </Show>
+            </div>
             <Button
               size="md"
               variant="primary"

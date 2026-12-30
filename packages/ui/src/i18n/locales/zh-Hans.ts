@@ -1784,6 +1784,13 @@ export const ZH_HANS_CATALOG = {
   'context.inspector.applied': '已应用。你的下一条消息会开始新会话。',
   'context.inspector.waiting.one': '1 项会在下次重新开始、压缩或切换代理时移除。',
   'context.inspector.waiting.many': '{count} 项会在下次重新开始、压缩或切换代理时移除。',
+  'context.inspector.waiting.oneTokens':
+    '1 项（{tokens} 个 token）会在下次重新开始、压缩或切换代理时移除。',
+  'context.inspector.waiting.manyTokens':
+    '{count} 项（{tokens} 个 token）会在下次重新开始、压缩或切换代理时移除。',
+  'context.inspector.staleStaged.one': '另有 1 项（{tokens} 个 token）会在本次重新开始时移除。',
+  'context.inspector.staleStaged.many':
+    '另有 {count} 项（{tokens} 个 token）会在本次重新开始时移除。',
   'context.inspector.undoItem': '撤销移除 {item}',
   'context.inspector.lookupAllowed': '代理仍可查找',
   'context.inspector.order': '排序',
