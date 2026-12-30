@@ -547,14 +547,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
               </div>
             }
           >
-            <div
-              data-virtualized-timeline="true"
-              style={buildVirtualTrackStyle(
-                virtualizer.getTotalSize(),
-                virtualizer.getVirtualItems()[0]?.start ?? 0,
-                VIRTUAL_ROW_GAP,
-              )}
-            >
+            <div data-virtualized-timeline="true" style={buildVirtualTrackStyle(virtualizer)}>
               <For each={virtualizer.getVirtualItems()}>
                 {(virtualRow) => {
                   const turn = () => turnsById().get(String(virtualRow.key));
