@@ -109,6 +109,12 @@ describe('context items', () => {
   test('a preview reads a stored output, and does not cut a character in half', () => {
     const calls = [{ command: 'cat a.log' }, { outputRef: { digest: 'd1', byteLength: 9_000 } }];
     expect(toolText(calls)).toEqual({ text: 'cat a.log', outputDigest: 'd1' });
+    // The newest output wins, wherever it is kept.
+    expect(toolText([{ output: 'old' }, ...calls])).toEqual({
+      text: 'cat a.log',
+      outputDigest: 'd1',
+    });
+    expect(toolText([...calls, { output: 'new' }])).toEqual({ text: 'cat a.log\n\nnew' });
     expect(previewOf(`${'a'.repeat(599)}\u{1F600}tail`)).toEqual({
       text: 'a'.repeat(599),
       length: 605,

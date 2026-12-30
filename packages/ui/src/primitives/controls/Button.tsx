@@ -60,6 +60,8 @@ export interface ButtonProps {
   readonly shine?: boolean;
   readonly type?: 'button' | 'submit' | 'reset';
   readonly disabled?: boolean;
+  /** Ignores presses for a moment but keeps focus, which `disabled` would drop. */
+  readonly unavailable?: boolean;
   readonly loading?: boolean;
   readonly loadingLabel?: string;
   readonly error?: string;
@@ -127,6 +129,7 @@ function opticalPaddingClass(
  *   4. `.ura-icon-glyph` (`<svg>`) that keeps its size on hover.
  * - Presses as a whole: `.ura-btn-visual` and `.ura-btn-content` shrink together to `0.95`, whatever the button holds.
  * - Enforces mutually exclusive `data-press-mode="surface" | "glyph" | "none"` (`none` when `:disabled`, `aria-disabled="true"`, or `data-loading="true"`).
+ * - `unavailable` sets only `aria-disabled` and ignores presses, so a focused button keeps its focus while it waits.
  * - `loading` puts a spinner in the leading slot beside the label; with `iconOnly` it replaces the icon, so the button keeps its size.
  * - Pill-shaped action trigger (`rounded-pill` default, `rounded-control` when `radius="row"`) with `xs` (24px / 12px icon), `sm` (28px / 14px icon), `md` (32px / 16px icon, strict mod-4/mod-8), and `lg` (38px / 18px icon) scale.
  * - Logical RTL-safe optical padding (`ps-2.5 pe-3.5` / `ps-3 pe-4` leading icon, `ps-3.5 pe-2.5` / `ps-4 pe-3` trailing icon, `px-2.5` / `px-3` dual icon, `px-3.5` / `px-4` text-only, `p-0` icon-only) with `gap-1.5` and `leading-none`, merged via `cn()`.
@@ -138,7 +141,7 @@ export function Button(props: ButtonProps): JSX.Element {
   const variant = (): ButtonVariant => props.variant ?? 'secondary';
   const resolvedSize = (): ButtonSize => props.size ?? (props.compact ? 'sm' : 'md');
   const radius = (): ButtonRadius => props.radius ?? 'pill';
-  const isBlocked = (): boolean => Boolean(props.disabled || props.loading);
+  const isBlocked = (): boolean => Boolean(props.disabled || props.unavailable || props.loading);
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
   const hasLeading = (): boolean => Boolean(props.leadingIcon || props.loading);
   const hasTrailing = (): boolean => Boolean(props.trailingIcon);
@@ -225,7 +228,7 @@ export function Button(props: ButtonProps): JSX.Element {
         data-loading={props.loading ? 'true' : undefined}
         data-ripple={props.ripple !== false && !isBlocked() ? 'true' : undefined}
         disabled={Boolean(props.disabled)}
-        aria-disabled={props.disabled ? 'true' : undefined}
+        aria-disabled={props.disabled || props.unavailable ? 'true' : undefined}
         aria-busy={props.loading ? 'true' : undefined}
         aria-invalid={hasError() ? 'true' : undefined}
         aria-label={props.ariaLabel}

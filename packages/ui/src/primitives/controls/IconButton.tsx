@@ -16,6 +16,8 @@ export interface IconButtonProps {
   readonly radius?: IconButtonRadius;
   readonly active?: boolean;
   readonly disabled?: boolean;
+  /** Ignores presses for a moment but keeps focus, which `disabled` would drop. */
+  readonly unavailable?: boolean;
   readonly loading?: boolean;
   readonly title?: string;
   readonly dataTooltip?: string;
@@ -56,6 +58,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       ariaExpanded={props.ariaExpanded}
       ariaControls={props.ariaControls}
       disabled={props.disabled}
+      unavailable={props.unavailable}
       loading={props.loading}
       onClick={props.onClick}
       onMouseDown={props.onMouseDown}

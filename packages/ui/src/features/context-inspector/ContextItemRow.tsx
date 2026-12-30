@@ -57,7 +57,8 @@ export interface ContextItemRowProps {
  * @invariants One item of the context: how it starts, what it is, how much of the context it takes and `[×]`, which
  * turns into Undo in the same place, so focus and pointer stay on it. A pinned item and the chat's
  * first message ask first, in the row. An item a compaction replaced has no control. A removed item
- * says whether the agent can still look it up, and lets the user change that.
+ * says whether the agent can still look it up, and lets the user change that, also while it waits to leave.
+ * The control ignores presses while a change is on its way, but keeps focus.
  * The row is one line that fades out where it is cut. It shows its type unless the heading does, and
  * a prompt under its own words is just called Prompt.
  * The row opens to the start of its text and the way to its message; the whole text is never shown.
@@ -79,6 +80,21 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
     else if (props.item.pinned || props.item.rootGoal) props.onAsk(true);
     else props.onPrune();
   };
+  const Lookup = (): JSX.Element => (
+    <>
+      <span>
+        {t(blocked() ? 'context.inspector.lookupBlocked' : 'context.inspector.lookupAllowed')}
+      </span>
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={props.working}
+        onClick={() => props.onPrune({ recallPolicy: blocked() ? 'allow_recall' : 'block_recall' })}
+      >
+        {t(blocked() ? 'context.inspector.allowLookup' : 'context.inspector.blockLookup')}
+      </Button>
+    </>
+  );
   return (
     <div
       class="ura-prune-item"
@@ -132,6 +148,7 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
                   aria-hidden="true"
                 />
               }
+              unavailable={props.working}
               onClick={press}
             />
           </span>
@@ -186,19 +203,7 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
                 })}
               </span>
             </Show>
-            <span>
-              {t(blocked() ? 'context.inspector.lookupBlocked' : 'context.inspector.lookupAllowed')}
-            </span>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={props.working}
-              onClick={() =>
-                props.onPrune({ recallPolicy: blocked() ? 'allow_recall' : 'block_recall' })
-              }
-            >
-              {t(blocked() ? 'context.inspector.allowLookup' : 'context.inspector.blockLookup')}
-            </Button>
+            <Lookup />
           </div>
         </Match>
         <Match when={!props.withMessage && state() === 'staged'}>
@@ -216,6 +221,7 @@ export function ContextItemRow(props: ContextItemRowProps): JSX.Element {
             >
               {t('context.inspector.pruneNow')}
             </Button>
+            <Lookup />
           </div>
         </Match>
         <Match when={props.asking && !state()}>

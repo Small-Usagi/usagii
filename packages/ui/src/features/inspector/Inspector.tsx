@@ -37,24 +37,26 @@ export function Inspector(props: InspectorProps): JSX.Element {
   const narrow = useInspectorNarrow();
   /** The window's width when the panel last had its say; `undefined` until the chat is on screen. */
   let wasNarrow: boolean | undefined;
+  let wasCovered = false;
+  const covered = () => props.rightPane?.open === true && !props.rightPane.moving;
   const presence = sizePresence({
     axis: 'width',
     edge: 'end',
     skip: (phase) =>
       props.rightPane?.open === true ||
-      (phase === 'enter' && (wasNarrow !== false || props.rightPane?.moving === true)),
+      (phase === 'enter' &&
+        (wasNarrow !== false || wasCovered || props.rightPane?.moving === true)),
   });
   // After the presence's own effect, so a panel that mounts now still sees the state before it.
   createEffect(
-    () => [narrow(), props.open] as const,
-    ([isNarrow]) => {
+    () => [narrow(), covered(), props.open] as const,
+    ([isNarrow, isCovered]) => {
       queueMicrotask(() => {
         wasNarrow = isNarrow;
+        wasCovered = isCovered;
       });
     },
   );
-
-  const covered = () => props.rightPane?.open === true && !props.rightPane.moving;
 
   return (
     <Show when={props.open && !narrow() && !covered()}>

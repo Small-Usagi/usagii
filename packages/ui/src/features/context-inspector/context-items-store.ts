@@ -18,12 +18,12 @@ export const itemKey = (item: Pick<ContextItem, 'eventId' | 'partKey'>): string 
  * @invariants
  * - The list is always the engine's: every change is sent first and the list read again after it.
  * - Changes go out one after another in the order they were made, and several in a row share one
- *   read at the end. A second change to an item still on its way is dropped; other items are free.
+ *   read at the end, of the open chat if any of them was in it. A second change to an item still on its way is dropped; other items are free.
  * - Only the newest read of the open chat is shown; replies for a chat the person left are dropped.
  * - Nothing is read while `hidden`, nor again for a conversation that did not change.
  * - `bust` is what the engine said a staged item avoids reading again. It isn't part of the list, so
  *   it is known only for items staged since the pane opened.
- * - `applied` stays until the next change or message.
+ * - `applied` stays until the next change or message, and only shows in the chat it happened in.
  * @consumers `ContextInspectorPane`
  */
 export function createContextItemsStore(deps: {
@@ -88,13 +88,17 @@ export function createContextItemsStore(deps: {
     },
   );
 
+  const isOpen = (threadId: string): boolean => untrack(deps.threadId) === threadId;
   let queue: Promise<void> = Promise.resolve();
+  /** The chats changed since the queue was last empty. */
+  const changed = new Set<string>();
   type Change = (ipc: ContextItemsIpc, threadId: string) => Promise<void>;
   const change = (run: Change, key?: string): Promise<void> => {
     const ipc = untrack(deps.ipc);
     const threadId = untrack(list)?.threadId;
     if (!ipc || !threadId) return Promise.resolve();
     queued += 1;
+    changed.add(threadId);
     if (key !== undefined) setWorking((known) => new Set(known).add(key));
     queue = queue.then(async () => {
       try {
@@ -105,7 +109,9 @@ export function createContextItemsStore(deps: {
       }
       queued -= 1;
       if (queued > 0) return;
-      if (untrack(deps.threadId) === threadId) await read(threadId);
+      const stale = [...changed].find(isOpen);
+      changed.clear();
+      if (stale !== undefined) await read(stale);
       if (queued === 0) setWorking(new Set<string>());
     });
     return queue;
@@ -142,7 +148,7 @@ export function createContextItemsStore(deps: {
           deps.onRefused(result.refusalReason ?? 'unknown');
           return;
         }
-        setApplied(false);
+        if (isOpen(threadId)) setApplied(false);
         const bust = result.impact?.cacheBustSuffixTokens;
         if (result.state === 'staged' && bust !== undefined) {
           setBusts((known) => new Map(known).set(itemKey(item), bust));
@@ -153,14 +159,14 @@ export function createContextItemsStore(deps: {
         const { eventId, partKey } = item;
         const result = await ipc.restoreItem({ threadId, eventId, partKey });
         if (result.outcome === 'refused') deps.onRefused(result.refusalReason ?? 'unknown');
-        else setApplied(false);
+        else if (isOpen(threadId)) setApplied(false);
       }),
     reseed: async (): Promise<void> => {
       if (untrack(reseeding)) return;
       setReseeding(true);
       await change(async (ipc, threadId) => {
         const result = await ipc.reseed(threadId);
-        if (result.reseeded) setApplied(true);
+        if (result.reseeded && isOpen(threadId)) setApplied(true);
       });
       setReseeding(false);
     },

@@ -32,10 +32,11 @@ export const toolField = (payloads: readonly Payload[], name: string): string =>
 /** A tool call as a person reads it: the command, then what came back. A long output is only named. */
 export function toolText(payloads: readonly Payload[]): { text: string; outputDigest?: string } {
   const command = toolField(payloads, 'command');
-  const digest = payloads
-    .map((p) => storedOutput(p)?.digest)
-    .findLast((d) => typeof d === 'string');
-  const output = toolField(payloads, 'output');
+  const hasText = (p: Payload) => typeof p.output === 'string' && p.output !== '';
+  // The newest event with output, whether it holds the text itself or names where it is stored.
+  const last = payloads.findLast((p) => hasText(p) || typeof storedOutput(p)?.digest === 'string');
+  const output = last && hasText(last) ? String(last.output) : '';
+  const digest = last && storedOutput(last)?.digest;
   const text = [command, output || (digest ? '' : toolField(payloads, 'summary'))]
     .filter(Boolean)
     .join('\n\n');

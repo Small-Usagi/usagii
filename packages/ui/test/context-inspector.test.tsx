@@ -217,9 +217,12 @@ describe('ContextInspectorPane', () => {
     );
     expect(view.container.textContent).toContain('1 item leaves with the next');
     expect(view.queryByRole('button', { name: 'Apply' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Hide It' }));
+    await waitFor(() => within(row('Old file')).getByText('Hidden from the agent'));
+    expect(calls[1]?.[1]).toMatchObject({ applyNow: false, recallPolicy: 'block_recall' });
     fireEvent.click(view.getByRole('button', { name: 'Remove Now' }));
     await waitFor(() => view.getByText('Saves 980'));
-    expect(calls[1]?.[1]).toMatchObject({ applyNow: true });
+    expect(calls[2]?.[1]).toMatchObject({ applyNow: true, recallPolicy: 'block_recall' });
   });
 
   test('pinned items and the first message ask before they go', async () => {
@@ -327,6 +330,19 @@ describe('ContextInspectorPane', () => {
     expect(rows.length).toBeLessThan(60);
     // A heading and a row for each, then what is always sent.
     expect(rows[0]?.getAttribute('aria-setsize')).toBe('10003');
+  });
+
+  test('the control waits for its change without losing focus', async () => {
+    const { view, row } = open([item('One')]);
+    await waitFor(() => row('One'));
+    const control = view.getByRole('button', { name: 'Remove One' }) as HTMLButtonElement;
+    control.focus();
+    fireEvent.click(control);
+    expect(control.getAttribute('aria-disabled')).toBe('true');
+    expect(control.disabled).toBe(false);
+    await waitFor(() => view.getByRole('button', { name: 'Undo removing One' }));
+    await waitFor(() => expect(control.getAttribute('aria-disabled')).toBeNull());
+    expect(document.activeElement).toBe(control);
   });
 
   test('removals in a row are all sent, one after another, and read back once', async () => {

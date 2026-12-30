@@ -2840,6 +2840,9 @@ describe('host keep-alive & spring motion regression suite', () => {
       [true, false, 0],
       [false, true, 1],
       [false, false, 1],
+      // Closing the last tab can take the pane away at once.
+      [true, false, 0],
+      [false, false, 1],
     ] as const) {
       expect(await slides(() => setPane({ open: isOpen, moving }))).toEqual([]);
       expect(panels()).toBe(shown);
