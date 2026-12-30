@@ -148,6 +148,10 @@ import { type AcpMcpServerEntry, gateMcpServersForTurn } from '../context/mcp-ga
 import { cachePricesFor } from '../context/prune-economics';
 import type { ContextChatDelegate } from '../context/service';
 import { buildSessionRecap, WorktreeStatusReader } from '../context/session-recap';
+import {
+  resolveStaticInstructionSections,
+  resolveSwitchSourceAgent,
+} from '../context/switch-helpers';
 import { ThreadRecall } from '../context/thread-recall';
 import { inferProviderFamily, TokenCounter } from '../context/tokenizer';
 import { hostReadableRoot } from '../context/worktree-files';
@@ -4120,6 +4124,7 @@ export class DurableChatService implements ContextChatDelegate {
     threadId: string,
     target: RouteEndpointIdentity,
   ): Promise<void> {
+    await this.contextItems.finishPendingInvalidation(threadId);
     if (!(await this.contextItems.hasStaged(threadId))) return;
     const source = await this.lastTurnEndpoint(threadId);
     const switched = source === null || classifyTransition(source, target) === 'cross_provider';
@@ -6264,18 +6269,14 @@ export class DurableChatService implements ContextChatDelegate {
             switchRoot,
             switchDistro,
           );
-          const latestSourceTurnId = [...allRows]
-            .reverse()
-            .find((row) => row.kind === 'turn.started' && typeof row.turnId === 'string')?.turnId;
-          const latestSourceMeta = latestSourceTurnId
-            ? await this.worker
-                .threadOp<ReturnType<ThreadOpsStore['getTurnPromptMeta']>>('getTurnPromptMeta', {
-                  principalId: this.principalId,
-                  threadId,
-                  turnId: latestSourceTurnId,
-                })
-                .catch(() => null)
-            : null;
+          const sourceAgent = await resolveSwitchSourceAgent({
+            worker: this.worker,
+            principalId: this.principalId,
+            threadId,
+            allRows,
+            activePresetId: active?.presetId,
+            agentById: this.agentById,
+          });
 
           const transitionKind = classifyTransition(sourceWithRoot, target);
           const mcpGate = gateMcpServersForTurn({
@@ -6284,26 +6285,24 @@ export class DurableChatService implements ContextChatDelegate {
           });
 
           const packetId = `pkt-${randomUUID()}`;
-          const switchPresetId = latestSourceMeta?.presetId ?? active?.presetId ?? 'builder';
           const staticPrefix =
             transitionKind === 'cross_provider'
               ? await this.compileTargetPrefix(
                   target,
                   binding?.rootPath,
-                  switchPresetId,
-                  latestSourceMeta?.activeSkillPaths,
+                  sourceAgent.presetId,
+                  sourceAgent.activeSkillPaths,
                   undefined,
                   undefined,
                   binding?.distro ?? undefined,
                 )
               : undefined;
-          const switchKey = computeAgentInstructionsKey(await this.agentById(switchPresetId));
           const sourceSessionId = this.agentSessions.last(threadId, sourceWithRoot);
           const warmTargetSession = this.resolveWarmTargetSession(
             threadId,
             target,
             false,
-            switchKey,
+            sourceAgent.instructionsKey,
           );
           const compiled = await this.handoffCompiler.compile({
             packetId,
@@ -7980,11 +7979,13 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
 
-    const staticInstructions = await this.compileSubagentStaticInstructions(
-      bridge.worktreeRoot,
-      bridge.parentHarnessId,
-      bridge.activeSkillPaths,
-    );
+    const staticInstructions = await resolveStaticInstructionSections({
+      worktreeRoot: bridge.worktreeRoot,
+      harnessId: bridge.parentHarnessId,
+      activeSkillPaths: bridge.activeSkillPaths,
+      resolveContextRules: this.resolveContextRules,
+      readBoundedText: boundedWorkspaceText,
+    });
     const route = resolveSubagentRoute(profile, staticInstructions);
     const isWriteRole = route.sandboxPolicy !== 'read-only';
 
@@ -8651,29 +8652,6 @@ export class DurableChatService implements ContextChatDelegate {
     }
   }
 
-  private async compileSubagentStaticInstructions(
-    worktreeRoot: string,
-    harnessId: string,
-    activeSkillPaths?: readonly string[],
-  ): Promise<string> {
-    const sections: string[] = [];
-    if (this.resolveContextRules) {
-      const resolved = await this.resolveContextRules({ worktreeRoot, harnessId }).catch(() => ({
-        rules: [] as readonly string[],
-        activeSkills: [] as readonly string[],
-      }));
-      sections.push(...resolved.rules, ...resolved.activeSkills);
-    } else {
-      const agents = await boundedWorkspaceText(worktreeRoot, 'AGENTS.md', 16_384);
-      if (agents) sections.push(agents);
-      for (const rel of activeSkillPaths ?? []) {
-        const skill = await boundedWorkspaceText(worktreeRoot, rel, 16_384);
-        if (skill) sections.push(skill);
-      }
-    }
-    return sections.join('\n\n');
-  }
-
   async preflightSwitch(input: {
     readonly threadId: string;
     readonly targetRoute: 'fake' | 'openrouter' | 'acp';
@@ -8716,6 +8694,14 @@ export class DurableChatService implements ContextChatDelegate {
       worktreePath,
       distro,
     );
+    const { instructionsKey } = await resolveSwitchSourceAgent({
+      worker: this.worker,
+      principalId: this.principalId,
+      threadId: input.threadId,
+      allRows,
+      activePresetId: this.activeTurns.get(input.threadId)?.presetId,
+      agentById: this.agentById,
+    });
     return this.handoffCompiler.preflight({
       threadId: input.threadId,
       rows: allRows,
@@ -8728,7 +8714,12 @@ export class DurableChatService implements ContextChatDelegate {
       worktreeRoot: worktreePath,
       distro: binding?.distro ?? undefined,
       latestCheckpoint,
-      warmTargetSession: this.resolveWarmTargetSession(input.threadId, target, true),
+      warmTargetSession: this.resolveWarmTargetSession(
+        input.threadId,
+        target,
+        true,
+        instructionsKey,
+      ),
       compactionThresholdTokens: settings.compactionThresholdTokens,
     });
   }

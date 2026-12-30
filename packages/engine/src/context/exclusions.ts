@@ -214,3 +214,9 @@ export function estimateOutputTokens(
   const ref = payload.outputRef as { byteLength?: unknown } | undefined;
   return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
 }
+
+/** Collapses whitespace and truncates a context item label to `maxChars`. */
+export function formatOneLine(text: string, maxChars = 160): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > maxChars ? `${line.slice(0, maxChars - 1).trimEnd()}…` : line;
+}

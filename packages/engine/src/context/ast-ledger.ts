@@ -14,6 +14,7 @@ import { ToolManager } from '../tools/tool-manager';
 import {
   extractCandidatePaths,
   extractToolPayloadPaths,
+  findBestHunkSymbol,
   formatSingleFileOutline,
   locateTouchedPath,
   resolveInsideWorktree,
@@ -904,6 +905,18 @@ export class AstWorkingSetLedger {
     readonly worktreeRoot?: string;
     readonly content?: string;
   }): Promise<readonly SymbolRange[]> {
+    return this.touchFile(input, this.threadGeneration.get(input.threadId) ?? 0);
+  }
+
+  private async touchFile(
+    input: {
+      readonly threadId: string;
+      readonly filePath: string;
+      readonly worktreeRoot?: string;
+      readonly content?: string;
+    },
+    generation: number,
+  ): Promise<readonly SymbolRange[]> {
     let absPath = input.filePath;
     let displayPath = input.filePath.replaceAll('\\', '/');
     if (input.worktreeRoot) {
@@ -914,7 +927,6 @@ export class AstWorkingSetLedger {
     }
 
     const scope = this.scope(input.threadId, input.worktreeRoot);
-    const generation = this.threadGeneration.get(input.threadId) ?? 0;
     let symbols: SymbolRange[] = [];
     try {
       let text = input.content;
@@ -971,6 +983,7 @@ export class AstWorkingSetLedger {
     readonly payload?: Record<string, unknown>;
   }): Promise<void> {
     if (!input.worktreeRoot) return;
+    const generation = this.threadGeneration.get(input.threadId) ?? 0;
     const candidates = [
       ...(input.paths ?? []),
       ...(input.payload ? extractToolPayloadPaths(input.payload) : []),
@@ -978,11 +991,13 @@ export class AstWorkingSetLedger {
       ...extractCandidatePaths(input.summary ?? ''),
     ];
     for (const candidate of [...new Set(candidates)].slice(0, 16)) {
-      await this.recordFileTouch({
-        threadId: input.threadId,
-        filePath: await locateTouchedPath(input.worktreeRoot, candidate),
-        worktreeRoot: input.worktreeRoot,
-      });
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      const filePath = await locateTouchedPath(input.worktreeRoot, candidate);
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      await this.touchFile(
+        { threadId: input.threadId, filePath, worktreeRoot: input.worktreeRoot },
+        generation,
+      );
     }
   }
 
@@ -992,17 +1007,13 @@ export class AstWorkingSetLedger {
     readonly worktreeRoot?: string;
   }): Promise<void> {
     if (!input.worktreeRoot) return;
+    const generation = this.threadGeneration.get(input.threadId) ?? 0;
+    const scope = this.scope(input.threadId, input.worktreeRoot);
     const seen = new Set<string>();
+    const kinds = new Set(['tool.call', 'tool.update', 'tool_call', 'tool_result', 'file_diff']);
     for (const row of input.rows.slice(-256)) {
-      if (
-        row.kind !== 'tool.call' &&
-        row.kind !== 'tool.update' &&
-        row.kind !== 'tool_call' &&
-        row.kind !== 'tool_result' &&
-        row.kind !== 'file_diff'
-      ) {
-        continue;
-      }
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      if (!kinds.has(row.kind)) continue;
       let payload: Record<string, unknown> = {};
       try {
         payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
@@ -1010,20 +1021,15 @@ export class AstWorkingSetLedger {
         continue;
       }
       for (const path of extractToolPayloadPaths(payload)) {
+        if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
         if (seen.has(path)) continue;
         seen.add(path);
         if (seen.size > 24) return;
-        if (
-          this.threadFiles
-            .get(this.scope(input.threadId, input.worktreeRoot))
-            ?.has(path.replaceAll('\\', '/'))
-        )
-          continue;
-        await this.recordFileTouch({
-          threadId: input.threadId,
-          filePath: path,
-          worktreeRoot: input.worktreeRoot,
-        });
+        if (this.threadFiles.get(scope)?.has(path.replaceAll('\\', '/'))) continue;
+        await this.touchFile(
+          { threadId: input.threadId, filePath: path, worktreeRoot: input.worktreeRoot },
+          generation,
+        );
       }
     }
   }
@@ -1034,16 +1040,7 @@ export class AstWorkingSetLedger {
     startLine: number,
     root?: string,
   ): string | null {
-    const symbols = this.getSymbols(threadId, filePath, root);
-    let best: SymbolRange | null = null;
-    for (const sym of symbols) {
-      if (startLine >= sym.startLine && startLine <= sym.endLine) {
-        if (!best || sym.endLine - sym.startLine < best.endLine - best.startLine) {
-          best = sym;
-        }
-      }
-    }
-    return best ? `${best.name} [L${best.startLine}-${best.endLine}]` : null;
+    return findBestHunkSymbol(this.getSymbols(threadId, filePath, root), startLine);
   }
 
   formatWorkingSet(threadId: string, maxTokens = 300, root?: string): string {

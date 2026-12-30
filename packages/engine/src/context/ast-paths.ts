@@ -141,3 +141,22 @@ export function formatSingleFileOutline(
   const more = symbols.length > 8 ? ` (+${symbols.length - 8})` : '';
   return `- ${displayPath}: ${preview}${more}`;
 }
+
+/** Finds the narrowest symbol spanning `startLine` and formats its label. */
+export function findBestHunkSymbol(
+  symbols: readonly {
+    readonly name: string;
+    readonly startLine: number;
+    readonly endLine: number;
+  }[],
+  startLine: number,
+): string | null {
+  let best: { readonly name: string; readonly startLine: number; readonly endLine: number } | null =
+    null;
+  for (const sym of symbols) {
+    if (startLine >= sym.startLine && startLine <= sym.endLine) {
+      if (!best || sym.endLine - sym.startLine < best.endLine - best.startLine) best = sym;
+    }
+  }
+  return best ? `${best.name} [L${best.startLine}-${best.endLine}]` : null;
+}

@@ -19,6 +19,7 @@ import {
   type ContextExclusion,
   estimateImageTokens as imageTokens,
   itemKeyOf,
+  formatOneLine as oneLine,
   estimateOutputTokens as outputTokens,
   parsePayload,
   promptParts,
@@ -29,7 +30,6 @@ import { type CachePrices, evaluatePruneCacheImpact } from './prune-economics';
 
 /** Later turns a pruned item is assumed to be read again in; nothing knows how long a chat gets. */
 export const EXPECTED_REMAINING_TURNS = 10;
-const LABEL_CHARS = 160;
 
 type Row = HandoffSourceRow;
 
@@ -74,11 +74,6 @@ export interface ContextItemsOptions {
   /** Runs whenever one or more exclusions become active (e.g. to clear cached AST working sets). */
   readonly onExclusionActivated?: (threadId: string) => void;
 }
-
-const oneLine = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > LABEL_CHARS ? `${line.slice(0, LABEL_CHARS - 1).trimEnd()}…` : line;
-};
 
 /** Everything of the conversation a person can prune, oldest first. */
 export function buildContextItems(input: {
@@ -439,11 +434,7 @@ export class ContextItems {
       { threadId },
     );
     if (activated.length === 0) {
-      if (this.pendingInvalidation.has(threadId)) {
-        this.markActivationCommitted(threadId);
-        await this.conversationChanged(threadId);
-        this.pendingInvalidation.delete(threadId);
-      }
+      await this.finishPendingInvalidation(threadId);
       return 0;
     }
     this.markActivationCommitted(threadId);
@@ -459,6 +450,14 @@ export class ContextItems {
       this.options.onRecallablePrune?.(threadId);
     }
     return activated.length;
+  }
+
+  /** Finishes an activation whose invalidation did not run because a later step failed. */
+  async finishPendingInvalidation(threadId: string): Promise<void> {
+    if (!this.pendingInvalidation.has(threadId)) return;
+    this.markActivationCommitted(threadId);
+    await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
   }
 
   /** Starts a new agent session with the next message, with everything pruned left out. */

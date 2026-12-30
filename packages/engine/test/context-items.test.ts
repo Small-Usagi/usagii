@@ -549,7 +549,9 @@ describe('context items', () => {
     await expect(ci.activateStaged(threadId)).rejects.toThrow('load failed');
     expect(invalidated).toBe(3);
     failLoad = false;
-    await ci.activateStaged(threadId);
+    await ci.finishPendingInvalidation(threadId);
+    expect(invalidated).toBe(4);
+    await ci.finishPendingInvalidation(threadId);
     expect(invalidated).toBe(4);
   });
 });
