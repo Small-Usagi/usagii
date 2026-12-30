@@ -19,6 +19,8 @@ const DOCS: Readonly<Record<string, string>> = {
   math: 'Sum:\n\n$$\na\n\nb\n\nc\n\n$$\n\nprose\n\nmore `$$` prose\n\n$$x$$ and\n\nlast\n\nend\n',
   openTitles:
     'See [x] and [y].\n\n[x]: /url "title\n# A\n# B\n\nend"\n\nafter\n\n[y]: /b (never closed\n\nmore\n\ntext\n\ntail\n',
+  indentAfterDefinition: 'first\n\n[x]: /u\n    indented\n\nsecond\n\nthird\n\nfourth\n',
+  htmlFence: '<div>\n```\n\nfirst\n\nsecond\n\n<data remains visible\n\nthird\n\nfourth\n',
   unicode: 'こんにちは。\n\n- 一\n- 二\n\n🙂 emoji\n\n終わり\n',
 };
 
@@ -35,6 +37,19 @@ describe('createBlockSplitter', () => {
       });
     }
   }
+
+  test('reads many titles in one pass', () => {
+    const lines = (n: number) => `\`\`\`md\n${'[x]: /url (\n'.repeat(n)})\n\`\`\`\n\nend\n\nend`;
+    const time = (n: number): number => {
+      const text = lines(n);
+      const start = performance.now();
+      createBlockSplitter()(text, true);
+      return performance.now() - start;
+    };
+    time(500);
+    // 16,000 lines took over 7 s when each title was read to its end.
+    expect(time(16_000)).toBeLessThan(1_500);
+  });
 
   test('starts over when the text is replaced instead of continued', () => {
     const split = createBlockSplitter();

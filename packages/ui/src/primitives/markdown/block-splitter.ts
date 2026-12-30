@@ -1,5 +1,5 @@
 import { marked, type Tokens } from 'marked';
-import remend from 'remend';
+import remend, { isWithinCodeBlock } from 'remend';
 
 const SAFE_LANG_RE = /^[a-zA-Z0-9_+#.-]{1,32}$/;
 
@@ -120,12 +120,27 @@ const DEFINITION_TITLE_RE =
   /(?:^|\n)[ \t>]*\[(?:[^[\]\\]|\\.)+\]:\s*(?:<[^\n>]*>|[^<\s]\S*)\s+(["'(])/g;
 
 /** Where a link definition begins whose title has not ended yet: it takes in all blocks up to its end. */
-function openDefinitionStart(text: string): number {
+function openDefinitionStart(tokens: readonly BlockToken[], text: string): number {
   if (!text.includes(']:')) return text.length;
+  // The next end of a title for each kind of quote, so many titles are still read in one pass.
+  const ends = new Map<string, number>();
+  let index = 0;
+  let tokenEnd = tokens[0]?.raw.length ?? text.length;
   for (const match of text.matchAll(DEFINITION_TITLE_RE)) {
-    const close = match[1] === '(' ? ')' : match[1];
-    let at = match.index + match[0].length;
-    while (at < text.length && text[at] !== close) at += text[at] === '\\' ? 2 : 1;
+    // A match can begin with the line break before it.
+    while (match.index + 1 >= tokenEnd && index < tokens.length) {
+      index += 1;
+      tokenEnd += tokens[index]?.raw.length ?? text.length;
+    }
+    if (tokens[index]?.type === 'code') continue;
+    const close = match[1] === '(' ? ')' : (match[1] ?? '');
+    const start = match.index + match[0].length;
+    let at = ends.get(close) ?? 0;
+    if (at < start) {
+      at = start;
+      while (at < text.length && text[at] !== close) at += text[at] === '\\' ? 2 : 1;
+      ends.set(close, at);
+    }
     if (at >= text.length) return match.index;
   }
   return text.length;
@@ -147,17 +162,25 @@ const NO_REPAIRS = {
 const leavesMathOpen = (raw: string): boolean =>
   raw.includes('$$') && remend(raw, { ...NO_REPAIRS, katex: true }) !== raw;
 
+/** Whether `remend` would take what follows for code; `marked` may not, for example inside HTML. */
+const leavesFenceOpen = (raw: string): boolean => {
+  if (!raw.includes('```') && !raw.includes('~~~')) return false;
+  const text = `${raw}\n\n`;
+  return isWithinCodeBlock(text, text.length);
+};
+
 /** How many of the `done` tokens stay as they are whatever follows; `text` starts with them. */
 function finalCount(done: readonly BlockToken[], text: string): number {
-  const definitionStart = openDefinitionStart(text);
+  const definitionStart = openDefinitionStart(done, text);
   let count = 0;
   let end = 0;
   let mathOpen = false;
   for (const [index, token] of done.entries()) {
     end += token.raw.length;
-    if (end > definitionStart) break;
+    if (end > definitionStart || leavesFenceOpen(token.raw)) break;
     if (leavesMathOpen(token.raw)) mathOpen = !mathOpen;
-    if (!mathOpen) count = index + 1;
+    // Indented text right after a link definition is prose, but read on its own it would be code.
+    if (!mathOpen && token.type !== 'def') count = index + 1;
   }
   return count;
 }
@@ -167,8 +190,8 @@ function finalCount(done: readonly BlockToken[], text: string): number {
  * @invariants
  * - Gives the blocks of `splitMarkdownBlocks` for a reply that grows at its end, but reads only the text
  *   after the blocks that can no longer change, so a tick costs the same in a long reply as in a short one.
- * - A block is final once two more have begun after it, unless it is inside `$$` or a link definition that has
- *   not ended. Link definitions carry over in both directions.
+ * - A block is final once two more have begun after it, unless it is inside `$$`, a link definition or, for
+ *   `remend`, a code fence that has not ended. Link definitions carry over in both directions.
  * - Text that did not grow from the last one, or that is complete, is read in full.
  * @consumers `<MarkdownStream />`
  */

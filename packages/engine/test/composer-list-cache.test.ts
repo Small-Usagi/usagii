@@ -41,6 +41,20 @@ describe.each([
     expect(reads).toBe(1);
   });
 
+  test('a read that throws at once is tried again', async () => {
+    let reads = 0;
+    const source = create({
+      root: '.',
+      listFiles: () => {
+        reads += 1;
+        if (reads === 1) throw new Error('busy');
+        return Promise.resolve(['src/a.ts']);
+      },
+    });
+    await expect(Promise.resolve(source.search(''))).rejects.toThrow('busy');
+    expect(await source.search('')).toHaveLength(1);
+  });
+
   test('a failed read is not kept', async () => {
     let reads = 0;
     const source = create({

@@ -17,6 +17,10 @@ beforeEach(() => {
     value: {
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => stored.set(key, value),
+      key: (index: number) => [...stored.keys()][index] ?? null,
+      get length() {
+        return stored.size;
+      },
     },
   });
 });
@@ -95,13 +99,22 @@ describe('the language a window starts in', () => {
   });
 
   test('an app that was updated keeps the English in its settings', () => {
-    stored.set('usagii.theme.mode.v1', 'dark');
+    stored.set('usagii.session.outcomesSince.v1', '1');
     const engine = { locale: 'en' as SupportedLocale };
     const app = start('ja-JP', engine);
     app.load();
     expect(app.i18n.locale()).toBe('en');
     expect(engine.locale).toBe('en');
     expect(start('ja-JP', engine).first).toBe('en');
+  });
+
+  test('a new profile follows Windows, although the app itself ran before', () => {
+    stored.set('usagii.theme.mode.v1', 'dark');
+    stored.set('usagii.storageProfile', 'work');
+    stored.set('usagii.storageOf:default', '{}');
+    const app = start('ja-JP', { locale: 'en' });
+    app.load();
+    expect(app.i18n.locale()).toBe('ja');
   });
 
   test('settings that changed elsewhere win over what the window remembers', () => {
