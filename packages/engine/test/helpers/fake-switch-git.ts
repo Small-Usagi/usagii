@@ -23,7 +23,11 @@ export function fakeSwitchGit(
     if (replies.delayMs) await Bun.sleep(replies.delayMs);
     const has = (arg: string): boolean => argv.includes(arg);
     if (has('--show-toplevel')) return ok('C:/repo\nC:/repo/.git\n');
-    if (has('--git-path')) return ok(`${options?.env?.GIT_INDEX_FILE ?? ''}\n`);
+    if (has('--git-path')) {
+      const env: Readonly<Record<string, string>> = options?.env ?? {};
+      const hooks = Object.keys(env).find((name) => env[name] === 'core.hooksPath') ?? '';
+      return ok(`${env.GIT_INDEX_FILE ?? ''}\n${env[hooks.replace('KEY', 'VALUE')] ?? ''}\n`);
+    }
     if (has('--abbrev-ref')) return ok('main\n');
     if (has('rev-parse')) {
       return ok(`${argv.at(-1)?.endsWith('^{tree}') ? HEAD_TREE : (replies.head ?? '')}\n`);

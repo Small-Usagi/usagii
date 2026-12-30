@@ -68,21 +68,23 @@ export function HarnessDetailPage(props: {
     const mcp = s?.mcpTools ?? (m ? harnessSupportsMcpTools(m) : true);
     if (mcp) chips.push('MCP');
     const approvals = s?.nativeApprovals ?? m?.capabilities.nativeApprovals ?? true;
-    chips.push(approvals ? 'Approvals' : 'Full access only');
-    if (s?.enforceableReadOnly ?? m?.capabilities.enforceableReadOnly) chips.push('Read-only');
+    chips.push(approvals ? t('harnessesPage.can.approvals') : t('harnessesPage.can.fullAccess'));
+    if (s?.enforceableReadOnly ?? m?.capabilities.enforceableReadOnly) {
+      chips.push(t('harnessesPage.can.readOnly'));
+    }
     if (
       s?.supportsModel ??
       (m?.cliArgs?.model !== undefined || m?.sessionConfig?.model !== undefined)
     ) {
-      chips.push('Model picker');
+      chips.push(t('harnessesPage.can.modelPicker'));
     }
     if (
       s?.supportsEffort ??
       (m?.cliArgs?.effort !== undefined || m?.sessionConfig?.effort !== undefined)
     ) {
-      chips.push('Effort');
+      chips.push(t('harnessesPage.can.effort'));
     }
-    if (props.row.wslOnly) chips.push('WSL only');
+    if (props.row.wslOnly) chips.push(t('harnessesPage.can.wslOnly'));
     return chips;
   };
 

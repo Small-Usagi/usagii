@@ -745,6 +745,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout',
                 name: 'Scout',
                 harnessId: 'claude-code',
+                providerId: 'anthropic',
                 modelId: 'sonnet',
                 fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
               },
@@ -851,6 +852,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout-fail',
                 name: 'Scout Fail',
                 harnessId: 'claude-code',
+                providerId: 'anthropic',
+                modelId: 'sonnet',
                 fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
               },
             ],
@@ -907,6 +910,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         id: 'scout-off',
         name: 'Scout Off',
         harnessId: 'claude-code',
+        providerId: 'anthropic',
+        modelId: 'sonnet',
         fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
       };
       const saveScout = (enabled: boolean) =>

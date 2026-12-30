@@ -91,6 +91,27 @@ describe('snapshots of a hostile repository', () => {
     expect(cp?.kind).toBe('blobs');
     expect(readFileSync(join(repo, '.git', 'index')).equals(before)).toBe(true);
   });
+
+  test('an old Git that ignores the overrides never leaves a pointer in a file', async () => {
+    const repo = repoWith({ '.gitattributes': '*.psd filter=big\n' });
+    git(repo, 'config', 'filter.big.clean', "sh -c 'cat >/dev/null; echo pointer'");
+    git(repo, 'config', 'filter.big.smudge', 'cat');
+    writeFileSync(join(repo, 'art.psd'), 'real bytes\n');
+    const oldGit: GitExecFn = (argv, options = {}) => {
+      const env = Object.entries(options.env ?? {}).filter(
+        ([name]) => !/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(name),
+      );
+      return isolatedNativeGitExec(argv, { ...options, env: Object.fromEntries(env) });
+    };
+    const { manager } = checkpoints({ execGit: oldGit });
+    const base = { threadId: THREAD, turnId: T1, worktreeRoot: repo };
+    const cp = await manager.ensureCheckpoint(base);
+    expect(cp?.kind).toBe('blobs');
+    await manager.capturePreEdit({ ...base, filePath: join(repo, 'art.psd') });
+    writeFileSync(join(repo, 'art.psd'), 'agent\n');
+    expect((await manager.rewindToTurn(THREAD, T1)).rewound).toBe(true);
+    expect(text(repo, 'art.psd')).toBe('real bytes\n');
+  });
 });
 
 describe('links and Git folders', () => {

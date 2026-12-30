@@ -7,6 +7,19 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 
 ### New
 
+- **Separate windows.** Move a tab or a whole pane into its own window, with its running shells, drafts and scroll
+  position. Close the window to bring it back. Browser tabs stay in the main window for now.
+- **Rewind you can undo.** Take back only the files or the conversation too, and undo it until the next message in that
+  folder. Where Usagii can take a Git snapshot, that includes changes made by commands. Elsewhere it covers the files
+  the agent edited with its own tools.
+- **Context Inspector.** See Every Item in the context card lists what fills the chat's context. Prune single items and
+  bring them back.
+- **Chat lookup for agents.** After a summary or a switch of agents, an agent can search earlier parts of its own chat.
+  Block Lookup in the Context Inspector keeps a pruned item out of it.
+- **See when an agent controls your computer.** A small pill names the app it is using and has a Stop button. You can
+  also stop it from the tray, and change the shortcut in Keybindings.
+- **Devices in the browser's bar.** Pick phones, tablets and desktops in the bar and star your favourites. Drag the edges
+  of the page to try other sizes.
 - **Crush.** Install and chat with Charm's coding agent. It uses the providers set up in Crush, or a key you added in
   Usagii.
 - **Step Code.** Chat with StepFun's coding agent, with its own sign-in or a key you added in Usagii. Set up in
@@ -37,9 +50,17 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Local providers in More.** Ollama and LM Studio also show on the More page of Add provider, with a Local filter.
 - **Tidier Git card.** The Inspector's commit list matches History & Blame, and a click opens that commit there.
   In both, a branch shows as a small icon; point at it for the name.
+- **Tab menu.** Right-click a tab to move it to the other pane or close all tabs. The active tab stands out more, and a
+  button folds the pane.
+- **Slash commands you can switch off.** Turn single commands off in Settings.
+- **Tidier Changes page.** Stash and pop are in the menu next to the branch name.
 
 ### Fixed
 
+- **Computer Use stays in its window.** Clicks and typing go only to the window you allowed, and nothing more happens
+  after you stop it.
+- **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
+  agent's own sign-in.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 
 ## 0.1.0-beta.3 - 2026-12-27
