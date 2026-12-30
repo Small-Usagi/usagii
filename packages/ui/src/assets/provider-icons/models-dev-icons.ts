@@ -11,10 +11,10 @@ const MODELS_DEV_DEC_30: IconUpstream = {
 };
 const PLAIN = '#e6e6e6';
 
+type SharedMark = readonly [tint: string, upstream: IconUpstream, owner: string, file: string];
+
 /** Another address or plan of a vendor whose mark is there already. */
-export const SAME_VENDOR: Readonly<
-  Record<string, readonly [string, IconUpstream, string, string]>
-> = {
+export const SAME_VENDOR: Readonly<Record<string, SharedMark>> = {
   'alibaba-token-plan': ['#615ced', LOBE_ICONS, 'Alibaba Qwen', 'qwen.svg'],
   'alibaba-token-plan-cn': ['#615ced', LOBE_ICONS, 'Alibaba Qwen', 'qwen.svg'],
   'amd-tokenlab': [PLAIN, MODELS_DEV_DEC_30, 'AMD', 'amd.svg'],

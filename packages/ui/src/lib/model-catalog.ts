@@ -78,15 +78,17 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
         ));
     const builtIn = subscriptionDisabled
       ? []
-      : (harness?.models ?? []).map((model): CatalogModel => ({
-          ...model,
-          favorite: favorite(model.modelId),
-          // The model's own levels decide when they are known: some have no effort setting.
-          reasoningEffort:
-            harness?.supportsEffort && model.reasoningLevels?.length !== 0
-              ? 'supported'
-              : 'unsupported',
-        }));
+      : (harness?.models ?? []).map(
+          (model): CatalogModel => ({
+            ...model,
+            favorite: favorite(model.modelId),
+            // The model's own levels decide when they are known: some have no effort setting.
+            reasoningEffort:
+              harness?.supportsEffort && model.reasoningLevels?.length !== 0
+                ? 'supported'
+                : 'unsupported',
+          }),
+        );
     const plans = planModels(options.planAccess, providers, harnessId ?? '', favorite);
     const signInVendors = new Set(builtIn.map((model) => model.provider));
     const signInPlans = plans.map((model) => model.providerId);
@@ -147,13 +149,15 @@ function planModels(
       harness.chosen &&
       harness.signIn === 'signed_in' &&
       harness.locked === null
-        ? harness.models.map((model): CatalogModel => ({
-            ...model,
-            provider: provider.displayName,
-            providerId: plan.providerId,
-            favorite: favorite(model.modelId),
-            reasoningEffort: 'unsupported',
-          }))
+        ? harness.models.map(
+            (model): CatalogModel => ({
+              ...model,
+              provider: provider.displayName,
+              providerId: plan.providerId,
+              favorite: favorite(model.modelId),
+              reasoningEffort: 'unsupported',
+            }),
+          )
         : [],
     );
   });
@@ -324,13 +328,15 @@ export function harnessTabs(
   harnesses: readonly Pick<HarnessSummary, 'harnessId' | 'displayName' | 'availability'>[],
 ): HarnessTab[] {
   return [
-    ...harnesses.map((harness): HarnessTab => ({
-      id: harness.harnessId,
-      name: harness.displayName,
-      route: 'acp',
-      harnessId: harness.harnessId,
-      available: harness.availability === 'available',
-    })),
+    ...harnesses.map(
+      (harness): HarnessTab => ({
+        id: harness.harnessId,
+        name: harness.displayName,
+        route: 'acp',
+        harnessId: harness.harnessId,
+        available: harness.availability === 'available',
+      }),
+    ),
   ];
 }
 
