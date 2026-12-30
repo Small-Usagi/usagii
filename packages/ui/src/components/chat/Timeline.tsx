@@ -92,7 +92,7 @@ import { createPrependAnchor } from './timeline/prepend-anchor';
 import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
-import { buildVirtualRowStyle, buildVirtualTrackStyle } from './timeline/virtual-styles';
+import { buildVirtualTrackStyle, VIRTUAL_ROW_STYLE } from './timeline/virtual-styles';
 import {
   observeTimelineElementRect,
   VIRTUAL_ESTIMATED_TURN_HEIGHT,
@@ -549,7 +549,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
           >
             <div
               data-virtualized-timeline="true"
-              style={buildVirtualTrackStyle(virtualizer.getTotalSize())}
+              style={buildVirtualTrackStyle(
+                virtualizer.getTotalSize(),
+                virtualizer.getVirtualItems()[0]?.start ?? 0,
+                VIRTUAL_ROW_GAP,
+              )}
             >
               <For each={virtualizer.getVirtualItems()}>
                 {(virtualRow) => {
@@ -645,7 +649,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                         return (
                           <div
                             data-index={virtualRow.index}
-                            style={buildVirtualRowStyle(virtualRow.start)}
+                            style={VIRTUAL_ROW_STYLE}
                             ref={(el) => {
                               rowEl = el;
                               queueMicrotask(() => {

@@ -53,6 +53,11 @@ describe('opening a chat', () => {
     expect(built).toContain('b-60');
     expect(built).not.toContain('b-1');
     expect(new Set(built).size).toBe(built.length);
+    // Rows stack in flow, so a wrong height guess cannot put one over another.
+    for (const row of container.querySelectorAll<HTMLElement>('[data-index]')) {
+      expect(row.style.position).toBe('relative');
+      expect(row.style.transform).toBe('');
+    }
   });
 
   test('measures a new row while a pane slides, and an old one only afterwards', () => {
