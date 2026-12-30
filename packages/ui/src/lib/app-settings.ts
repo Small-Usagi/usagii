@@ -1,6 +1,7 @@
 import {
   type AppSettingKey,
   type AppSettingValue,
+  projectScope,
   resolveAppSetting,
   type StoredAppSetting,
 } from '@usagii/shared';
@@ -53,9 +54,10 @@ function applyPatch(
   project?: string | null,
 ): StoredAppSetting {
   if (!project) return { ...stored, value: { ...stored.value, ...patch } };
+  const scope = projectScope(project, stored);
   return {
     ...stored,
-    projects: { ...stored.projects, [project]: { ...stored.projects[project], ...patch } },
+    projects: { ...stored.projects, [scope]: { ...stored.projects[scope], ...patch } },
   };
 }
 
@@ -119,7 +121,7 @@ export function createAppSettings(rpc: AppRpc): AppSettings {
       failed: () => !ready() && error() !== null,
       api: {
         value: (project) => resolveAppSetting(key, stored(), project),
-        own: (project) => (stored().projects[project] ?? {}) as never,
+        own: (project) => (stored().projects[projectScope(project, stored())] ?? {}) as never,
         ready,
         error,
         save(patch, project) {

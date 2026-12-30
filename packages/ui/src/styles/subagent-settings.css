@@ -491,7 +491,7 @@
 .ura-subagent-swatch-row {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   justify-items: center;
 }

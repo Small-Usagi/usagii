@@ -40,7 +40,7 @@ function makeSession(initialThreads: readonly ThreadListItem[], initialActive: s
   return { session, setThreads, setActive };
 }
 
-describe('Session list status indicators & attention popover', () => {
+describe('Session list status marks & hover card', () => {
   beforeEach(() => {
     window.localStorage?.clear();
     window.localStorage?.setItem('usagii.session.outcomesSince.v1', '0');
@@ -51,7 +51,7 @@ describe('Session list status indicators & attention popover', () => {
     window.localStorage?.clear();
   });
 
-  test('renders attention, running, complete, and error indicators on the right side', () => {
+  test('renders attention, running, complete, and error marks', () => {
     const i18n = createI18n('en');
     const items: ThreadListItem[] = [
       {
@@ -160,7 +160,7 @@ describe('Session list status indicators & attention popover', () => {
     expect(screen.queryByRole('img', { name: 'Error' })).toBeNull();
   });
 
-  test('hovering a session requiring attention shows a GlassPopover preview of what is required', () => {
+  test('the hover card of a session that waits shows what it waits for', async () => {
     const i18n = createI18n('en');
     const items: ThreadListItem[] = [
       {
@@ -191,23 +191,20 @@ describe('Session list status indicators & attention popover', () => {
     expect(row).toBeTruthy();
     fireEvent.pointerEnter(row as HTMLLIElement);
     flush();
+    // Crossing the list opens nothing; resting does.
+    expect(screen.queryByRole('tooltip')).toBeNull();
 
-    const tooltip = screen.getByRole('tooltip');
+    const tooltip = await screen.findByRole('tooltip');
     expect(tooltip.textContent).toContain('Permission needed');
     expect(tooltip.textContent).toContain('+1 more');
     expect(tooltip.textContent).toContain('Run shell command');
     expect(tooltip.textContent).toContain('bash: bun test');
-    expect(tooltip.textContent).toContain('Click session to respond');
 
-    // Answered elsewhere while the pointer still rests on the row.
+    // Answered elsewhere while the pointer still rests on the row: the card says so.
     setThreads(items.map((item) => ({ ...item, attention: undefined, reviewStatus: 'running' })));
     flush();
-    expect(document.querySelector('li[data-sb-id="t-attn"] [aria-describedby]')).toBeNull();
-
-    // The hover ended with the answer: a later question must not open the preview by itself.
-    setThreads(items);
-    flush();
-    expect(document.querySelector('li[data-sb-id="t-attn"] [aria-describedby]')).toBeNull();
+    expect(tooltip.textContent).toContain('Running');
+    expect(tooltip.textContent).not.toContain('Run shell command');
   });
 
   test('outcomes from before the first run stay quiet, newer ones show', () => {

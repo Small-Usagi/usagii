@@ -1,6 +1,7 @@
 import type { ThreadListItem } from '@usagii/shared';
 
-export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
+export const SORT_MODES = ['newest', 'oldest', 'created', 'az', 'za'] as const;
+export type ThreadSortMode = (typeof SORT_MODES)[number];
 
 /** A sorted copy of `list` for the sessions pane's Sort by choice. */
 export function sortThreadList(

@@ -82,6 +82,57 @@
   color: var(--ura-safety-error-fg);
 }
 
+.ura-prompt-nav-ticks {
+  display: flex;
+  flex-direction: column;
+  padding-block: 2px;
+}
+
+/* One tick per prompt. The ones around the pointer stretch toward it; the bright long one is on screen. */
+.ura-prompt-nav-btn {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  block-size: 7px;
+  flex-shrink: 0;
+  padding: 0;
+  padding-inline-start: 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ura-prompt-nav-btn::before {
+  content: "";
+  inline-size: 7px;
+  block-size: 2px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-strong);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    inline-size var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-prompt-nav-btn:is(:hover + * + *, :has(+ * + :hover))::before {
+  inline-size: 9px;
+}
+
+.ura-prompt-nav-btn:is(:hover + *, :has(+ :hover))::before {
+  inline-size: 11px;
+}
+
+.ura-prompt-nav-btn:is(:hover, :focus-visible, [aria-current])::before {
+  inline-size: 14px;
+  background: var(--ura-fg-primary);
+}
+
 .ura-prompt-nav-btn[data-error="true"]::before {
   background: var(--ura-safety-error-fg);
+}
+
+@media (forced-colors: active) {
+  .ura-prompt-nav-btn::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }

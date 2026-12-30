@@ -48,6 +48,16 @@ function storeDoneMap(next: Readonly<Record<string, string>>): void {
   setDoneMap(next);
 }
 
+/** Marks several sessions as done, or as not done, in one step. */
+export function setThreadsDone(threadIds: readonly string[], done: boolean): void {
+  const next = { ...untrack(doneMap) };
+  for (const threadId of threadIds) {
+    if (done) next[threadId] = '1';
+    else delete next[threadId];
+  }
+  storeDoneMap(next);
+}
+
 /** Toggles whether `threadId` is marked as done, syncing every view and persisting to storage. */
 export function toggleThreadDone(threadId: string): boolean {
   const current = untrack(doneMap);

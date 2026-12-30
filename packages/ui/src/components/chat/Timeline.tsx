@@ -59,11 +59,7 @@ import {
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
 import { LiveStatusPill } from '../../primitives/motion';
-import {
-  canAnimate,
-  createLayoutMotionGate,
-  isInstantMotion,
-} from '../../primitives/motion/animate';
+import { canAnimate, createLayoutMotionGate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -92,6 +88,7 @@ import { MockPreviewReceipts } from './timeline/MockPreviewReceipts';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
 import { turnModelName } from './timeline/turn-model-name';
+import { createTurnNavigation } from './timeline/turn-navigation';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
 import { buildVirtualRowStyle, buildVirtualTrackStyle } from './timeline/virtual-styles';
 
@@ -321,6 +318,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
     },
   });
 
+  const turnNav = createTurnNavigation(virtualizer, () => scrollEl);
   let cancelSmoothScroll: (() => void) | undefined;
   const rowResizeObserver =
     typeof ResizeObserver === 'function'
@@ -411,6 +409,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   const handleScroll = (): void => {
     if (!scrollEl) return;
+    turnNav.update();
     const distanceFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
     wasAtTail = distanceFromBottom <= 24;
     if (wasAtTail && showJumpToNew()) {
@@ -1291,12 +1290,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
         <PromptNavigator
           turns={rendered.turns}
           is12HourTime={is12HourTime()}
-          onJumpToIndex={(index) =>
-            virtualizer.scrollToIndex(index, {
-              align: 'start',
-              behavior: isInstantMotion() ? 'auto' : 'smooth',
-            })
-          }
+          currentIndex={turnNav.current()}
+          onJumpToIndex={turnNav.jumpTo}
         />
       </Show>
 

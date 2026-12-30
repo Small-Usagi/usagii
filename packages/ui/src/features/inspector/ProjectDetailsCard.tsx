@@ -1,19 +1,16 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
+import { createEffect, createSignal, Show, untrack } from 'solid-js';
+import { ProjectMark } from '../../components/chat/ProjectMark';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { IconButton } from '../../primitives/controls/IconButton';
-import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { SectionCard } from '../../primitives/display';
 import {
   Archive,
   ArchiveArrowUp,
   ArrowDown,
   ArrowUp,
-  Check,
   EyeOff,
-  Folder,
-  GitBranch,
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
@@ -30,10 +27,10 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay/ContextMenu';
-import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { toast } from '../../primitives/overlay/GlassToastHost';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createGitTreeView, type GitTreeView } from './git-tree-view';
+import { ProjectBranch } from './ProjectBranch';
 import { ProjectTimeline } from './ProjectTimeline';
 
 export interface ProjectDetailsCardProps {
@@ -46,13 +43,12 @@ export interface ProjectDetailsCardProps {
 type GitMenuSync = 'push' | 'pull' | 'fetch' | 'stash_push' | 'stash_pop';
 
 /**
- * Top Inspector card: the project with a Git actions menu, a status strip (branch picker over the worktrees
- * and where the branch stands against its upstream), and a timeline whose top row is the uncommitted changes,
- * which opens the changes pane, followed by the latest commits.
+ * Top Inspector card: the project under its own icon and color with the branch it is on (`ProjectBranch`), a Git
+ * actions menu, and a timeline whose top row is the uncommitted changes, which opens the changes pane, followed by
+ * the latest commits.
  */
 export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [branchMenuOpen, setBranchMenuOpen] = createSignal(false);
   const [gitMenuOpen, setGitMenuOpen] = createSignal(false);
   const [treeMenuOpen, setTreeMenuOpen] = createSignal(false);
   const [treeView, setTreeView] = createGitTreeView();
@@ -61,13 +57,11 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     setTreeView(view);
     setTreeMenuOpen(false);
   };
-  let branchAnchorRef: HTMLDivElement | undefined;
   let gitMenuAnchorRef: HTMLDivElement | undefined;
 
   createEffect(
     () => props.session.activeThreadId(),
     () => {
-      setBranchMenuOpen(false);
       setGitMenuOpen(false);
     },
   );
@@ -88,8 +82,6 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     const root = activeProject()?.rootPath;
     return Boolean(wt && root && wt !== root);
   };
-
-  const worktrees = () => props.workspaceSession?.gitStatus()?.worktrees ?? [];
 
   const activeBranch = (): string =>
     props.workspaceSession?.gitStatus()?.branch ||
@@ -118,37 +110,6 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     const defaultBranch = activeProject()?.defaultBranch;
     const current = props.workspaceSession?.gitStatus()?.branch;
     return Boolean(current && defaultBranch && current !== defaultBranch);
-  };
-
-  /**
-   * Where the branch stands against its upstream, as arrow counts only; null while git hasn't
-   * reported it or when there is nothing to show (up to date). A branch with no upstream shows a
-   * bare up arrow, with its title saying it isn't pushed.
-   */
-  const syncState = (): {
-    readonly ahead: number | null;
-    readonly behind: number;
-    readonly title: string;
-  } | null => {
-    const aheadBehind = props.workspaceSession?.gitStatus()?.aheadBehind;
-    if (!aheadBehind) return null;
-    if (aheadBehind.upstream === null) {
-      return {
-        ahead: aheadBehind.ahead > 0 ? aheadBehind.ahead : null,
-        behind: 0,
-        title: t('chat.inspector.notPushed'),
-      };
-    }
-    if (aheadBehind.ahead === 0 && aheadBehind.behind === 0) return null;
-    return {
-      ahead: aheadBehind.ahead > 0 ? aheadBehind.ahead : null,
-      behind: aheadBehind.behind,
-      title: t('chat.inspector.syncLabel', {
-        ahead: String(aheadBehind.ahead),
-        behind: String(aheadBehind.behind),
-        upstream: aheadBehind.upstream,
-      }),
-    };
   };
 
   /** Changes come from the full status (staged and unstaged), since the diff list holds only the selected scope. */
@@ -247,12 +208,8 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
       ariaLabel={t('chat.inspector.projectHeading')}
       header={
         <header class="ura-ctx-project-header">
-          <div class="ura-ctx-project-identity min-w-0 flex-1">
-            <span class="ura-ctx-folder-badge" aria-hidden="true">
-              <Folder class="ura-ctx-folder-icon stroke-icon" />
-            </span>
-            <span class="ura-ctx-project-name truncate">{projectTitle()}</span>
-          </div>
+          <ProjectMark root={activeProject()?.rootPath} class="w-5 h-5" />
+          <span class="ura-ctx-project-name ura-fade-end">{projectTitle()}</span>
           <div class="ura-ctx-project-actions relative" ref={gitMenuAnchorRef}>
             <span class="relative inline-flex" ref={treeMenuAnchorRef}>
               <IconButton
@@ -399,107 +356,17 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               </Show>
             </ContextMenu>
           </div>
+          <ProjectBranch
+            session={props.session}
+            workspaceSession={props.workspaceSession}
+            branch={activeBranch()}
+            worktreePath={showWorktreeBadge() ? activeWorktreePath() : null}
+            onOpenGit={props.onOpenGit}
+          />
         </header>
       }
     >
       <div class="ura-git-card-body">
-        <div class="ura-git-strip">
-          <div class="relative min-w-0" ref={branchAnchorRef}>
-            <UnstyledButton
-              variant="inline-picker-trigger"
-              aria-label={`${t('chat.inspector.branchLabel')}: ${activeBranch()}`}
-              title={
-                showWorktreeBadge() ? `${activeBranch()} — ${activeWorktreePath()}` : undefined
-              }
-              aria-expanded={branchMenuOpen() ? 'true' : 'false'}
-              onClick={() => setBranchMenuOpen((prev) => !prev)}
-            >
-              <GitBranch class="ura-git-strip-icon stroke-icon shrink-0" aria-hidden="true" />
-              <span class="font-code truncate">{activeBranch()}</span>
-              <span class="ura-ctx-caret" aria-hidden="true">
-                ▾
-              </span>
-            </UnstyledButton>
-
-            <GlassPopover
-              open={branchMenuOpen()}
-              onClose={() => setBranchMenuOpen(false)}
-              role="menu"
-              ariaLabel={t('chat.inspector.branchLabel')}
-              placement="down"
-              align="end"
-              originBloom
-              anchorEl={() => branchAnchorRef}
-            >
-              <div class="ura-ctx-branch-popover">
-                <For each={worktrees()}>
-                  {(wt) => {
-                    const isCurrent = () => {
-                      const currentWt = activeWorktreePath();
-                      if (currentWt) return wt.path === currentWt;
-                      return wt.branch === activeBranch();
-                    };
-                    return (
-                      <UnstyledButton
-                        variant="popover-option"
-                        role="menuitem"
-                        onClick={() => {
-                          setBranchMenuOpen(false);
-                          void props.workspaceSession?.selectWorktree(wt.path);
-                        }}
-                      >
-                        <span class="font-code truncate">{wt.branch || wt.path}</span>
-                        <Show when={isCurrent()}>
-                          <Check
-                            class="ura-ctx-branch-check stroke-icon shrink-0"
-                            aria-hidden="true"
-                          />
-                        </Show>
-                      </UnstyledButton>
-                    );
-                  }}
-                </For>
-                <Show when={worktrees().length > 0}>
-                  <div class="ura-divider-b" />
-                </Show>
-                <UnstyledButton
-                  variant="popover-link"
-                  role="menuitem"
-                  onClick={() => {
-                    setBranchMenuOpen(false);
-                    props.onOpenGit?.();
-                  }}
-                >
-                  <span>{t('chat.inspector.openGitWorkspace')}</span>
-                </UnstyledButton>
-              </div>
-            </GlassPopover>
-          </div>
-          <Show when={syncState()}>
-            {(sync) => (
-              <span
-                class="ura-git-sync font-ui tabular-nums"
-                role="img"
-                aria-label={sync().title}
-                title={sync().title}
-              >
-                <Show when={sync().ahead !== null || sync().behind === 0}>
-                  <span class="ura-git-sync-count" data-dir="ahead">
-                    <ArrowUp class="w-3 h-3" />
-                    <Show when={sync().ahead}>{(ahead) => <span>{ahead()}</span>}</Show>
-                  </span>
-                </Show>
-                <Show when={sync().behind > 0}>
-                  <span class="ura-git-sync-count" data-dir="behind">
-                    <ArrowDown class="w-3 h-3" />
-                    <span>{sync().behind}</span>
-                  </span>
-                </Show>
-              </span>
-            )}
-          </Show>
-        </div>
-
         <ProjectTimeline
           workspaceSession={props.workspaceSession}
           onOpenGit={props.onOpenGit}

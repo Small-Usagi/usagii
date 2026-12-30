@@ -7,6 +7,7 @@ import {
   switchReplayModeSchema,
 } from '../context-protocol';
 import { agentIdSchema, permissionLevelSchema, sendQueueModeSchema } from '../model-controls';
+import { subagentColorSchema } from '../subagents';
 import {
   type AppEventMap,
   type AppMethodMap,
@@ -19,6 +20,29 @@ import { harnessModelChoiceSchema } from './model-choice';
 
 const projectRoot = z.string().min(1).max(1024);
 const switches = z.record(z.string().min(1).max(128), z.boolean());
+
+/** Icons a project can have. */
+export const PROJECT_ICONS = [
+  'folder',
+  'code',
+  'terminal',
+  'globe',
+  'phone',
+  'package',
+  'bot',
+  'game',
+  'flask',
+  'book',
+  'palette',
+  'music',
+  'camera',
+  'rocket',
+  'briefcase',
+  'home',
+  'leaf',
+  'star',
+] as const;
+export type ProjectIcon = (typeof PROJECT_ICONS)[number];
 
 /** Most environment variables one project may have. */
 export const PROJECT_ENV_MAX = 128;
@@ -71,6 +95,10 @@ export const projectOverridesSchema = z.strictObject({
   subagents: z.boolean().nullable().default(null),
   subagentLimit: z.int().min(1).max(4).nullable().default(null),
   roles: switches.default({}),
+  /** The color of its icon. The app gives a new project a random one. */
+  color: subagentColorSchema.nullable().default(null),
+  /** Its icon; `null` is a folder. */
+  icon: z.enum(PROJECT_ICONS).nullable().default(null),
 });
 export type ProjectOverrides = z.output<typeof projectOverridesSchema>;
 export const PROJECT_OVERRIDES_DEFAULTS: ProjectOverrides = projectOverridesSchema.parse({});

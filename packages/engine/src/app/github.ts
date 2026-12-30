@@ -36,7 +36,7 @@ export interface AttachGithubDeps {
 /**
  * @primitive attachGithub
  * @invariants
- * - `find` and `read` answer at once and report by event, because the shell relays one call at a time.
+ * - `find`, `branchPrs` and `read` answer at once and report by event, because the shell relays one call at a time.
  * - Nothing on GitHub is changed: there are only reads.
  * - Secrets in an item's text are masked before it leaves the engine.
  * - One sign-in runs at a time; a new one or `stopSignIn` ends the one before, without a report.
@@ -89,6 +89,28 @@ export function attachGithub(deps: AttachGithubDeps): { dispose(): void } {
     void find(chat, query)
       .catch(() => ({ outcome: 'unreachable' as const, repo: null, items: [] }))
       .then((result) => router.emit('github.found', { id, ...result }));
+    return {};
+  });
+
+  const branchPrs = async (
+    chat: ChatPlace,
+    branch: string,
+  ): Promise<Omit<AppEventData<'github.branchPrs'>, 'id'>> => {
+    const clone = await deps.cloneOf(chat);
+    const repo = clone ? repoFromRemotes(clone.remotes) : null;
+    if (!clone || !repo) return { outcome: 'no_repo', items: [] };
+    try {
+      return { outcome: 'ok', items: await items.forBranch(repo, branch, clone.remotes) };
+    } catch (error) {
+      const outcome = error instanceof GithubError ? error.outcome : 'unreachable';
+      return { outcome: outcome === 'not_found' ? 'no_repo' : outcome, items: [] };
+    }
+  };
+
+  router.handle('github.branchPrs', ({ id, chat, branch }) => {
+    void branchPrs(chat, branch)
+      .catch(() => ({ outcome: 'unreachable' as const, items: [] }))
+      .then((result) => router.emit('github.branchPrs', { id, ...result }));
     return {};
   });
 

@@ -1,0 +1,23 @@
+/** The ids of the Settings pages. */
+export type SettingsTab =
+  | 'profiles'
+  | 'notifications'
+  | 'computer'
+  | 'agents'
+  | 'integrations'
+  | 'mcp'
+  | 'skills'
+  | 'commands'
+  | 'plugins'
+  | 'general'
+  | 'appearance'
+  | 'keybindings'
+  | 'browser'
+  | 'project'
+  | 'providers'
+  | 'harnesses'
+  | 'context'
+  | 'subagents'
+  | 'usage'
+  | 'recovery'
+  | 'about';

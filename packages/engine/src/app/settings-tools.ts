@@ -82,7 +82,7 @@ const AREAS: Readonly<Record<AgentSettingsArea, AreaDef>> = {
   },
   project: {
     about:
-      "What this chat's project does differently from the app: agent, model, permission, sending, context, subagents. null follows the app.",
+      "What this chat's project does differently from the app: agent, model, permission, sending, context, subagents. null follows the app. icon and color are its look in the session list.",
     access: ['permission', 'subagents', 'roles'],
     entries: ['agents', 'roles'],
   },

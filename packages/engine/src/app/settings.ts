@@ -3,6 +3,7 @@ import {
   type AppSettingKey,
   type AppSettingValue,
   appSettingDef,
+  projectScope,
   resolveAppSetting,
   type StoredAppSetting,
 } from '@usagii/shared';
@@ -14,8 +15,6 @@ export interface AppStoreWorker {
 }
 
 type Listener = (project: string | null) => void;
-
-const EMPTY: StoredAppSetting = { value: {}, projects: {} };
 
 function fields(raw: unknown): Record<string, unknown> {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
@@ -191,14 +190,4 @@ export class AppSettingsService {
     this.queue = run.catch(() => undefined);
     return run;
   }
-}
-
-/** The stored spelling of a project root, so `C:\Repo` and `c:/repo/` are one project. */
-export function projectScope(root: string, stored: StoredAppSetting = EMPTY): string {
-  const norm = (path: string) => {
-    const flat = path.replaceAll('/', '\\').replace(/\\+$/, '');
-    return /^[a-z]:|^\\\\/i.test(path) ? flat.toLowerCase() : path.replace(/\/+$/, '');
-  };
-  const wanted = norm(root);
-  return Object.keys(stored.projects).find((known) => norm(known) === wanted) ?? root;
 }

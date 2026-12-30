@@ -3,6 +3,27 @@
 What changed for people who use Usagii. The app shows these notes in Settings, and they become the text of the GitHub
 release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-notes).
 
+## Unreleased
+
+### Better
+
+- **Calmer session list.** Long lists show 6 sessions and a Show more button; change the number in Session settings.
+  Projects, folders and groups are easy to tell apart, and the status sits under the time. Search now slides open and
+  closed, and the list fades at the top as you scroll.
+- **Point at a session to learn more.** A card shows its full name, last reply, branch and pull requests, or what it is
+  waiting for.
+- **New session in a folder.** Point at a folder and press +. The session stays in that folder.
+- **Icons and colors for projects.** Every project starts with its own random color. Choose another color or icon in the
+  project's settings.
+- **Cleaner Project card.** The card beside the chat shows the project's own icon and color, with the branch right under
+  its name.
+- **See where you are in a chat.** The dots at the left edge are now slim lines. The long bright one is the message on
+  screen.
+- **General.** Sessions without a project now sit under General instead of Chat.
+- **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
+- **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
+  mark or archive all its sessions at once.
+
 ## 0.1.0 - 2026-12-29
 
 ### New
