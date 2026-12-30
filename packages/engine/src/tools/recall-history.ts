@@ -168,10 +168,17 @@ function withoutBlocked(
   const found = new Set(promptParts(prompt).map((part) => part.key));
   // Pictures (`image:`) are never in the text.
   const lost = blocked.some((b) => b.partKey.startsWith('ref:') && !found.has(b.partKey));
-  if (!lost) return prunePrompt(prompt, String(seq), blocked);
+  if (!lost) {
+    return prunePrompt(
+      prompt,
+      String(seq),
+      blocked.map((b) => ({ ...b, recallPolicy: 'block_recall' as const })),
+    );
+  }
   return pruneStub(
     blocked.reduce((sum, b) => sum + b.tokenSavedEst, 0),
     seq,
+    'block_recall',
   );
 }
 
@@ -377,7 +384,7 @@ export class RecallHistoryRegistry {
 
   /**
    * Returns `baseTools` unchanged on fresh threads; appends `RECALL_THREAD_HISTORY_TOOL_SCHEMA`
-   * (deterministically sorted by function name) once activated for `threadId`.
+   * at a fixed suffix position once activated for `threadId` so existing tool indices stay stable.
    */
   getToolSchemasForThread(
     threadId: string,
@@ -389,10 +396,6 @@ export class RecallHistoryRegistry {
     if (baseTools.some((t) => t.function.name === RECALL_THREAD_HISTORY_TOOL_NAME)) {
       return baseTools;
     }
-    return Object.freeze(
-      [...baseTools, RECALL_THREAD_HISTORY_TOOL_SCHEMA].sort((a, b) =>
-        a.function.name < b.function.name ? -1 : a.function.name === b.function.name ? 0 : 1,
-      ),
-    );
+    return Object.freeze([...baseTools, RECALL_THREAD_HISTORY_TOOL_SCHEMA]);
   }
 }

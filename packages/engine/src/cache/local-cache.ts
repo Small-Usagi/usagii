@@ -125,16 +125,6 @@ export class LocalCache {
   }): Promise<{ readonly value: T; readonly hit: boolean }> {
     const cached = await this.get<T>(input.key);
     if (cached !== undefined) {
-      const hitSavings = input.estimateTokensSaved
-        ? Math.max(0, Math.floor(input.estimateTokensSaved(cached)))
-        : 0;
-      if (hitSavings > 0) {
-        await this.backend.cacheGet({
-          cacheKey: input.key,
-          now: this.now(),
-          hitTokensSaved: hitSavings,
-        });
-      }
       return { value: cached, hit: true };
     }
     const computed = await input.compute();

@@ -190,10 +190,7 @@ describe('AcpAdapter v1 baseline & security invariants', () => {
     }
 
     expect(initProtoVersion).toBe(ACP_PROTOCOL_VERSION);
-    expect(sessionSystemPrompt).toEqual({
-      mode: 'append',
-      content: [{ type: 'text', text: 'Follow strict worktree boundaries.' }],
-    });
+    expect(sessionSystemPrompt).toBeUndefined();
     expect(seenMethods).toContain('session/resume');
     expect((traversalReply as { error?: { code?: number } }).error?.code).toBe(-32001);
     expect((elicitationReply as { result?: { action?: string } }).result?.action).toBe('accept');
@@ -463,5 +460,54 @@ describe('AcpAdapter v1 baseline & security invariants', () => {
     expect(newSessionParams?.systemPrompt).toBeUndefined();
     expect(promptText).toContain('Be concise.');
     await adapter.dispose();
+  });
+
+  test('gates HTTP MCP entries on agentCapabilities.mcpCapabilities.http while preserving stdio', async () => {
+    const run = async (httpAdvertised: boolean) => {
+      const worktreeRoot = makeWorktree();
+      let sentMcpServers: unknown;
+      const { spawnImpl } = createFakeSpawn({
+        onRpc: (msg, reply) => {
+          if (msg.method === 'initialize') {
+            reply({
+              protocolVersion: 1,
+              agentCapabilities: httpAdvertised ? { mcpCapabilities: { http: true } } : {},
+            });
+            return;
+          }
+          if (msg.method === 'session/new') {
+            sentMcpServers = msg.params?.mcpServers;
+            reply({ sessionId: 'sess-mcp' });
+            return;
+          }
+          if (msg.method === 'session/prompt') {
+            reply({ stopReason: 'end_turn' });
+          }
+        },
+      });
+      const adapter = new AcpAdapter({
+        launch: makeLaunch('gemini-cli'),
+        dialect: dialectForHarness('gemini-cli'),
+        worktreeRoot,
+        threadId: `thread-mcp-${String(httpAdvertised)}`,
+        approvals: new ApprovalPolicyEngine({ defaultMode: 'ask' }),
+        spawnImpl,
+        mcpServers: [
+          { name: 'Stdio FS', command: 'npx fs', args: [] },
+          { type: 'http', name: 'HTTP Docs', url: 'https://mcp.example.com/rpc' },
+        ],
+      });
+      for await (const _ev of adapter.start({ turnId: 't1', prompt: 'Hi' }, { mode: 'build' })) {
+        // drain
+      }
+      await adapter.dispose();
+      return sentMcpServers;
+    };
+
+    const withoutHttp = (await run(false)) as { name: string }[];
+    expect(withoutHttp.map((s) => s.name)).toEqual(['Stdio FS']);
+
+    const withHttp = (await run(true)) as { name: string }[];
+    expect(withHttp.map((s) => s.name)).toEqual(['Stdio FS', 'HTTP Docs']);
   });
 });

@@ -40,6 +40,7 @@ import { groupTurnIds } from './compaction-text';
 import {
   extractWarmDeltaSummary,
   filterUnduplicatedPins,
+  formatDeltaDiff,
   pruneStaleToolSummary,
   renderReplayItems,
   verbatimReplayItem,
@@ -429,8 +430,7 @@ export class HandoffCompiler {
       prefixHash: input.prefixHash,
       lastWarmedAt: ts,
       policy,
-      cacheWarm:
-        policy.ttlMs > 0 && (prev ? (samePrefix && prev.cacheWarm && withinTtl) || true : true),
+      cacheWarm: policy.ttlMs > 0 && (prev ? samePrefix && withinTtl : true),
       lastCacheReadTokens: prev?.lastCacheReadTokens ?? 0,
       lastCacheWriteTokens: prev?.lastCacheWriteTokens ?? 0,
       turnsTracked: (prev?.turnsTracked ?? 0) + 1,
@@ -787,6 +787,7 @@ export class HandoffCompiler {
             });
 
       let diffBody = rawDiff;
+      let diffTruncated = false;
       const renderDelta = (diff: string): string => {
         const parts: string[] = [];
         if (diff) {
@@ -803,13 +804,17 @@ export class HandoffCompiler {
       };
 
       while (
-        this.options.tokenCounter.countTokens(renderDelta(diffBody), targetFamily) > leanBudget &&
+        this.options.tokenCounter.countTokens(
+          renderDelta(formatDeltaDiff(diffBody, diffTruncated)),
+          targetFamily,
+        ) > leanBudget &&
         diffBody
       ) {
+        diffTruncated = true;
         diffBody = diffBody.slice(0, Math.floor(diffBody.length / 2)).replace(/\n[^\n]*$/, '');
       }
 
-      const renderedReplay = renderDelta(diffBody);
+      const renderedReplay = renderDelta(formatDeltaDiff(diffBody, diffTruncated));
       const estimatedTokens = this.options.tokenCounter.countTokens(renderedReplay, targetFamily);
       const tokensSaved = Math.max(0, rawHistoryTokens - estimatedTokens);
       const preservedPrefixHash = warmTarget.prefixHash ?? prefixHash;

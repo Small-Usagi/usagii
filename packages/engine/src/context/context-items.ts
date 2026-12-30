@@ -17,16 +17,19 @@ import type { SessionReadHashTracker } from '../tools/read-hashes';
 import type { AgentSessions } from '../turns/agent-sessions';
 import {
   type ContextExclusion,
+  estimateImageTokens as imageTokens,
   itemKeyOf,
+  formatOneLine as oneLine,
+  estimateOutputTokens as outputTokens,
   parsePayload,
   promptParts,
   pruneStub,
+  resolveExcludedAbsolutePaths,
 } from './exclusions';
 import { type CachePrices, evaluatePruneCacheImpact } from './prune-economics';
 
 /** Later turns a pruned item is assumed to be read again in; nothing knows how long a chat gets. */
 export const EXPECTED_REMAINING_TURNS = 10;
-const LABEL_CHARS = 160;
 
 type Row = HandoffSourceRow;
 
@@ -68,22 +71,9 @@ export interface ContextItemsOptions {
   readonly reseedTokens: number;
   /** Marks thread recall history available when a pruned item becomes active with allow_recall. */
   readonly onRecallablePrune?: (threadId: string) => void;
+  /** Runs whenever one or more exclusions become active (e.g. to clear cached AST working sets). */
+  readonly onExclusionActivated?: (threadId: string) => void;
 }
-
-const oneLine = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > LABEL_CHARS ? `${line.slice(0, LABEL_CHARS - 1).trimEnd()}…` : line;
-};
-
-/** A picture's cost, by the usual tile rule; vendors differ, so this is an estimate too. */
-const imageTokens = (image: AttachedImage): number =>
-  Math.min(1_600, Math.ceil(((image.width ?? 1_000) * (image.height ?? 1_000)) / 750));
-
-const outputTokens = (payload: Record<string, unknown>, count: (t: string) => number): number => {
-  if (typeof payload.output === 'string') return count(payload.output);
-  const ref = payload.outputRef as { byteLength?: unknown } | undefined;
-  return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
-};
 
 /** Everything of the conversation a person can prune, oldest first. */
 export function buildContextItems(input: {
@@ -231,6 +221,8 @@ export function buildContextItems(input: {
  *   `context.reseed`), `packages/engine/test/context-items.test.ts`
  */
 export class ContextItems {
+  private readonly pendingInvalidation = new Set<string>();
+
   constructor(private readonly options: ContextItemsOptions) {}
 
   private async load(threadId: string) {
@@ -328,7 +320,9 @@ export class ContextItems {
     if (item.pinned && !input.forceUnpin && !item.ownExclusion) return refuse('pinned');
     if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
-    const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
+    const stubTokens = this.options.countTokens(
+      pruneStub(item.tokens, item.seq, input.recallPolicy),
+    );
     // A message's attachments go with it when the whole message is pruned. Count already-active
     // attachments out of cache economics (incremental), but keep them in `tokenSavedEst` because
     // `buildContextItems` suppresses child estimates once the parent prompt is active.
@@ -364,7 +358,11 @@ export class ContextItems {
       tokenSavedEst: Math.max(0, wholeTokens - stubTokens),
       ...(input.reason ? { reason: input.reason } : {}),
     });
-    if (state === 'active' && item.ownExclusion?.state !== 'active') {
+    if (
+      state === 'active' &&
+      (item.ownExclusion?.state !== 'active' || this.pendingInvalidation.has(threadId))
+    ) {
+      this.markActivationCommitted(threadId);
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
     }
     if (state === 'active' && input.recallPolicy === 'allow_recall') {
@@ -435,7 +433,11 @@ export class ContextItems {
       'activateStagedExclusions',
       { threadId },
     );
-    if (activated.length === 0) return 0;
+    if (activated.length === 0) {
+      await this.finishPendingInvalidation(threadId);
+      return 0;
+    }
+    this.markActivationCommitted(threadId);
     const { items } = await this.load(threadId);
     await this.becameActive(
       threadId,
@@ -450,11 +452,24 @@ export class ContextItems {
     return activated.length;
   }
 
+  /** Finishes an activation whose invalidation did not run because a later step failed. */
+  async finishPendingInvalidation(threadId: string): Promise<void> {
+    if (!this.pendingInvalidation.has(threadId)) return;
+    this.markActivationCommitted(threadId);
+    await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
+  }
+
   /** Starts a new agent session with the next message, with everything pruned left out. */
   async reseed(threadId: string): Promise<ContextReseedResult> {
     const activated = await this.activateStaged(threadId);
     await this.options.restartSession(threadId);
     return { threadId, reseeded: true, activated };
+  }
+
+  private markActivationCommitted(threadId: string): void {
+    this.pendingInvalidation.add(threadId);
+    this.options.onExclusionActivated?.(threadId);
   }
 
   private async becameActive(
@@ -463,14 +478,14 @@ export class ContextItems {
   ): Promise<void> {
     const root = await this.options.worktreeRoot(threadId);
     for (const { item, eventId } of changes) {
-      const absolute = (item?.paths ?? []).map((path) =>
-        root && !/^(?:[\\/]|[A-Za-z]:)/.test(path)
-          ? `${root.replace(/[\\/]+$/, '')}/${path}`
-          : path,
+      this.options.readHashes.onContextItemPruned(
+        threadId,
+        eventId,
+        resolveExcludedAbsolutePaths(item?.paths ?? [], root),
       );
-      this.options.readHashes.onContextItemPruned(threadId, eventId, absolute);
     }
     await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
   }
 
   private async conversationChanged(threadId: string): Promise<void> {

@@ -468,36 +468,40 @@ export class BackgroundCompactor {
         (forceUtilityIfConfigured ||
           (stage1.unpinnedPrunedTokens > 0 && postStage1Tokens >= stage2Threshold));
 
-      const writer = shouldRunStage2 ? await this.resolveWriter(settings) : null;
-      if (writer) {
-        try {
-          // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
-          const unpinnedStage1Lines = formatUnpinnedTranscript(stage1.items, pins);
-          if (unpinnedStage1Lines.trim().length > 0) {
-            // Every part continues the summary of the ones before it, so nothing in the range is left out.
-            const onPartial = this.liveSummaryNotifier(threadId, manual);
-            let llmSummary = priorSummary;
-            for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
-              const prompt = [
-                llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
-                `Turns to compact:\n${part}`,
-              ]
-                .filter(Boolean)
-                .join('\n\n');
-              llmSummary = await writer.write(prompt, onPartial);
-              if (!llmSummary.trim()) throw new Error('empty_summary');
+      const writers = shouldRunStage2 ? await this.resolveWriters(settings) : [];
+      if (writers.length > 0) {
+        // Strictly filter WHERE is_pinned = 0 for Stage 2 LLM summarization; pinned items stay verbatim.
+        const unpinnedStage1Lines = formatUnpinnedTranscript(stage1.items, pins);
+        if (unpinnedStage1Lines.trim().length > 0) {
+          const onPartial = this.liveSummaryNotifier(threadId, manual);
+          for (const writer of writers) {
+            try {
+              // Every part continues the summary of the ones before it, so nothing in the range is left out.
+              let llmSummary = priorSummary;
+              for (const part of splitTranscript(unpinnedStage1Lines, writer.partChars)) {
+                const prompt = [
+                  llmSummary ? `Previous checkpoint:\n${llmSummary}` : '',
+                  `Turns to compact:\n${part}`,
+                ]
+                  .filter(Boolean)
+                  .join('\n\n');
+                llmSummary = await writer.write(prompt, onPartial);
+                if (!llmSummary.trim()) throw new Error('empty_summary');
+              }
+              summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
+              modelUsed = writer.label;
+              failedModel = null;
+              stage = 'stage2';
+              break;
+            } catch (err) {
+              console.warn(
+                `[background-compactor] Stage 2 summary failed (${writer.label}), ${writer === writers.at(-1) ? 'falling back to Stage 1' : 'trying next candidate'}:`,
+                err instanceof Error ? err.message : String(err),
+              );
+              summaryMd = null;
+              failedModel = writer.label;
             }
-            summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
-            modelUsed = writer.label;
-            stage = 'stage2';
           }
-        } catch (err) {
-          console.warn(
-            '[background-compactor] Stage 2 summary failed, falling back to Stage 1:',
-            err instanceof Error ? err.message : String(err),
-          );
-          summaryMd = null;
-          failedModel = writer.label;
         }
       } else if (shouldRunStage2 && typeof settings.compactionModel === 'object') {
         failedModel = pickedLabel(settings.compactionModel);
@@ -650,61 +654,72 @@ export class BackgroundCompactor {
    * Never touches subscription vendor CLI binaries or credentials: only a harness the user picked does
    * (`resolveWriter`), so `auto` can't spend a plan.
    */
-  private async resolveUtilityTarget(settings: ContextSettings): Promise<{
-    readonly providerId: string;
-    readonly endpoint: string;
-    readonly modelId: string;
-    readonly apiKey: string;
-    readonly keyOptional: boolean;
-    readonly verbatimModel: boolean;
-  } | null> {
-    if (settings.compactionModel === 'off') return null;
+  private async resolveUtilityTargets(settings: ContextSettings): Promise<
+    readonly {
+      readonly providerId: string;
+      readonly endpoint: string;
+      readonly modelId: string;
+      readonly apiKey: string;
+      readonly keyOptional: boolean;
+      readonly verbatimModel: boolean;
+    }[]
+  > {
+    if (settings.compactionModel === 'off') return [];
     const providers = await this.options.worker.providerOp<ProviderRecord[]>('listProviders');
 
     if (typeof settings.compactionModel === 'object') {
       const { providerId, modelId } = settings.compactionModel;
       const provider = providers.find((p) => p.providerId === providerId && p.enabled);
-      if (!provider) return null;
-      if (provider.apiStyle !== 'openai') return null;
+      if (!provider) return [];
+      if (provider.apiStyle !== 'openai') return [];
       const keyOptional = isLocalEndpoint(provider.baseUrl);
       const apiKey = this.options.keyStore.get(providerId) ?? '';
-      if (!apiKey && !keyOptional) return null;
-      return {
-        providerId,
-        endpoint: chatCompletionsUrl(provider.baseUrl),
-        modelId,
-        apiKey,
-        keyOptional,
-        verbatimModel: provider.kind === 'custom',
-      };
+      if (!apiKey && !keyOptional) return [];
+      return [
+        {
+          providerId,
+          endpoint: chatCompletionsUrl(provider.baseUrl),
+          modelId,
+          apiKey,
+          keyOptional,
+          verbatimModel: provider.kind === 'custom',
+        },
+      ];
     }
 
-    // 'auto': prefer local loopback Ollama/OpenAI-compatible first, then OpenRouter/custom with key.
+    // 'auto': prefer local loopback Ollama/OpenAI-compatible chat models first, then OpenRouter/custom with key.
+    const nonChatRe =
+      /(?:^|[-_/:])(embed|embedding|embeddings|rerank|reranker|whisper|tts|audio|dall-e|imagen|flux|moderation|bge|nomic-embed)(?:$|[-_/:.0-9])/i;
     const localProvider = providers.find(
       (p) => p.enabled && p.apiStyle === 'openai' && isLocalEndpoint(p.baseUrl),
     );
-    if (localProvider && localProvider.models.length > 0) {
-      return {
-        providerId: localProvider.providerId,
-        endpoint: chatCompletionsUrl(localProvider.baseUrl),
-        modelId: localProvider.models[0]?.modelId ?? 'llama3.2',
-        apiKey: this.options.keyStore.get(localProvider.providerId) ?? '',
-        keyOptional: true,
-        verbatimModel: localProvider.kind === 'custom',
-      };
+    const localChatModel = localProvider?.models.find(
+      (m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId),
+    );
+    if (localProvider && localChatModel) {
+      return [
+        {
+          providerId: localProvider.providerId,
+          endpoint: chatCompletionsUrl(localProvider.baseUrl),
+          modelId: localChatModel.modelId,
+          apiKey: this.options.keyStore.get(localProvider.providerId) ?? '',
+          keyOptional: true,
+          verbatimModel: localProvider.kind === 'custom',
+        },
+      ];
     }
 
     const openRouterEnabled = providers.some((p) => p.providerId === 'openrouter' && p.enabled);
     const openRouterKey = openRouterEnabled ? this.options.keyStore.get('openrouter') : undefined;
     if (openRouterKey) {
-      return {
+      return AUTO_PREFERRED_MODELS.map((modelId) => ({
         providerId: 'openrouter',
         endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-        modelId: AUTO_PREFERRED_MODELS[0],
+        modelId,
         apiKey: openRouterKey,
         keyOptional: false,
         verbatimModel: false,
-      };
+      }));
     }
 
     const customWithKey = providers.find(
@@ -712,48 +727,56 @@ export class BackgroundCompactor {
         p.enabled &&
         p.kind === 'custom' &&
         p.apiStyle === 'openai' &&
-        p.models.length > 0 &&
+        p.models.some((m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId)) &&
         this.options.keyStore.has(p.providerId),
     );
-    if (customWithKey) {
-      return {
-        providerId: customWithKey.providerId,
-        endpoint: chatCompletionsUrl(customWithKey.baseUrl),
-        modelId: customWithKey.models[0]?.modelId ?? '',
-        apiKey: this.options.keyStore.get(customWithKey.providerId) ?? '',
-        keyOptional: false,
-        verbatimModel: true,
-      };
+    const customChatModel = customWithKey?.models.find(
+      (m) => m.modelId.trim().length > 0 && !nonChatRe.test(m.modelId),
+    );
+    if (customWithKey && customChatModel) {
+      return [
+        {
+          providerId: customWithKey.providerId,
+          endpoint: chatCompletionsUrl(customWithKey.baseUrl),
+          modelId: customChatModel.modelId,
+          apiKey: this.options.keyStore.get(customWithKey.providerId) ?? '',
+          keyOptional: false,
+          verbatimModel: true,
+        },
+      ];
     }
 
-    return null;
+    return [];
   }
 
-  /** Who writes the summary: the picked harness, or an API model. */
-  private async resolveWriter(settings: ContextSettings): Promise<{
-    readonly label: string;
-    readonly partChars: number;
-    readonly write: (prompt: string, onPartial: (text: string) => void) => Promise<string>;
-  } | null> {
+  /** Candidate writers for the summary: the picked harness, or one or more API models. */
+  private async resolveWriters(settings: ContextSettings): Promise<
+    readonly {
+      readonly label: string;
+      readonly partChars: number;
+      readonly write: (prompt: string, onPartial: (text: string) => void) => Promise<string>;
+    }[]
+  > {
     const picked = settings.compactionModel;
     if (typeof picked === 'object' && picked.harnessId) {
       const run = this.options.writeWithHarness;
-      if (!run) return null;
+      if (!run) return [];
       const choice = { ...picked, harnessId: picked.harnessId };
-      return {
-        label: pickedLabel(picked),
-        partChars: HARNESS_PART_CHARS,
-        write: (prompt, onPartial) =>
-          run(choice, { instructions: COMPACTION_PROMPT, prompt }, onPartial),
-      };
+      return [
+        {
+          label: pickedLabel(picked),
+          partChars: HARNESS_PART_CHARS,
+          write: (prompt, onPartial) =>
+            run(choice, { instructions: COMPACTION_PROMPT, prompt }, onPartial),
+        },
+      ];
     }
-    const target = await this.resolveUtilityTarget(settings);
-    if (!target) return null;
-    return {
+    const targets = await this.resolveUtilityTargets(settings);
+    return targets.map((target) => ({
       label: `${target.providerId}:${target.modelId}`,
       partChars: API_PART_CHARS,
       write: (prompt, onPartial) => this.callUtilityModel(target, prompt, onPartial),
-    };
+    }));
   }
 
   private async callUtilityModel(

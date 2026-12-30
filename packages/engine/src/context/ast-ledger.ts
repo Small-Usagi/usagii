@@ -1,5 +1,5 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { extname, resolve } from 'node:path';
 import goWasmPath from 'tree-sitter-wasms/out/tree-sitter-go.wasm' with { type: 'file' };
 import jsWasmPath from 'tree-sitter-wasms/out/tree-sitter-javascript.wasm' with { type: 'file' };
 import pyWasmPath from 'tree-sitter-wasms/out/tree-sitter-python.wasm' with { type: 'file' };
@@ -11,6 +11,14 @@ import runtimeWasmPath from 'web-tree-sitter/web-tree-sitter.wasm' with { type: 
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { LocalCache } from '../cache/local-cache';
 import { ToolManager } from '../tools/tool-manager';
+import {
+  extractCandidatePaths,
+  extractToolPayloadPaths,
+  findBestHunkSymbol,
+  formatSingleFileOutline,
+  locateTouchedPath,
+  resolveInsideWorktree,
+} from './ast-paths';
 import type { TokenCounter } from './tokenizer';
 
 export interface SymbolRange {
@@ -822,119 +830,6 @@ export async function extractFileOutline(
   }
 }
 
-const FILE_EXT_PATH_RE =
-  /(?:[A-Za-z]:\\|\/)?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|rs|py|go|json|md|sql|css)\b/g;
-
-function extractCandidatePaths(text: string): string[] {
-  const found = new Set<string>();
-  for (const m of text.matchAll(FILE_EXT_PATH_RE)) {
-    const raw = m[0]?.trim();
-    if (raw) found.add(raw);
-  }
-  return [...found];
-}
-
-/** Bare file name, glob metacharacters included (`[id].tsx`); anything with a separator is not. */
-const BARE_FILE_NAME_RE = /^[\w.\-*?[\]{}!]+$/;
-
-/** Escapes glob metacharacters, and the backslash itself, so `rg --glob` matches the literal name, not a pattern. */
-function escapeGlobLiteral(name: string): string {
-  return name.replace(/[\\*?[\]{}!]/g, '\\$&');
-}
-
-async function locateTouchedPath(root: string, path: string): Promise<string> {
-  if (!BARE_FILE_NAME_RE.test(path) || (await Bun.file(resolve(root, path)).exists())) return path;
-
-  try {
-    let remaining = 20_000;
-    const matches: string[] = [];
-    const walk = async (dir: string, depth: number): Promise<void> => {
-      if (matches.length > 1 || remaining-- <= 0 || depth > 16) return;
-      const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
-      if (!entries) return;
-      for (const entry of entries) {
-        if (matches.length > 1 || remaining-- <= 0) return;
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-          if (entry.name === '.git' || entry.name === 'node_modules') continue;
-          await walk(resolve(dir, entry.name), depth + 1);
-        } else if (entry.isFile() && entry.name === path) {
-          matches.push(relative(root, resolve(dir, entry.name)).replaceAll('\\', '/'));
-        }
-      }
-    };
-    await walk(resolve(root), 0);
-    if (matches.length === 1) return matches[0] ?? path;
-    if (matches.length > 1) return path;
-  } catch {
-    // Fall through to the existing ripgrep lookup.
-  }
-
-  const rg = ToolManager.resolveRipgrep();
-  if (!rg) return path;
-  try {
-    const process = Bun.spawn(
-      [rg, '--no-config', '--files', '--sort', 'path', '--glob', escapeGlobLiteral(path)],
-      {
-        cwd: root,
-        stdout: 'pipe',
-        stderr: 'ignore',
-        signal: AbortSignal.timeout(350),
-      },
-    );
-    const result = (await new Response(process.stdout).text()).trim().split(/\r?\n/);
-    return (await process.exited) === 0 && result.length === 1 && result[0] ? result[0] : path;
-  } catch {
-    return path;
-  }
-}
-
-function resolveInsideWorktree(
-  worktreeRoot: string,
-  rawPath: string,
-): { abs: string; rel: string } | null {
-  const resolvedRoot = resolve(worktreeRoot);
-  const abs = isAbsolute(rawPath) ? resolve(rawPath) : resolve(resolvedRoot, rawPath);
-  const rel = relative(resolvedRoot, abs);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
-    return null;
-  }
-  return { abs, rel: rel.replaceAll('\\', '/') };
-}
-
-function extractToolPayloadPaths(payload: Record<string, unknown>): string[] {
-  const out: string[] = [];
-  for (const key of ['path', 'filePath', 'file_path', 'targetPath']) {
-    const val = payload[key];
-    if (typeof val === 'string' && val.trim()) out.push(val.trim());
-  }
-  for (const arrKey of ['paths', 'files', 'matchedFiles']) {
-    const arr = payload[arrKey];
-    if (Array.isArray(arr)) {
-      for (const entry of arr) {
-        if (typeof entry === 'string' && entry.trim()) out.push(entry.trim());
-      }
-    }
-  }
-  if (Array.isArray(payload.matches)) {
-    for (const entry of payload.matches) {
-      if (typeof entry === 'object' && entry !== null) {
-        const rec = entry as Record<string, unknown>;
-        const p = rec.path ?? rec.filePath ?? rec.file;
-        if (typeof p === 'string' && p.trim()) out.push(p.trim());
-      }
-    }
-  }
-  const textFields = [
-    typeof payload.toolName === 'string' ? payload.toolName : '',
-    typeof payload.title === 'string' ? payload.title : '',
-    typeof payload.summary === 'string' ? payload.summary : '',
-    typeof payload.patch === 'string' ? payload.patch : '',
-  ].join(' ');
-  out.push(...extractCandidatePaths(textFields));
-  return [...new Set(out)];
-}
-
 export interface AstWorkingSetLedgerOptions {
   readonly cache?: LocalCache;
   readonly tokenCounter: TokenCounter;
@@ -950,6 +845,7 @@ export class AstWorkingSetLedger {
   private readonly tokenCounter: TokenCounter;
   private readonly threadFiles = new Map<string, Map<string, SymbolRange[]>>();
   private readonly latestScope = new Map<string, string>();
+  private readonly threadGeneration = new Map<string, number>();
 
   constructor(options: AstWorkingSetLedgerOptions) {
     this.cache = options.cache;
@@ -960,6 +856,16 @@ export class AstWorkingSetLedger {
     return root
       ? JSON.stringify([threadId, resolve(root)])
       : (this.latestScope.get(threadId) ?? threadId);
+  }
+
+  /** Drops all in-memory working-set symbols tracked for `threadId` (e.g. on rewind or exclusion activation). */
+  clearThread(threadId: string): void {
+    this.threadGeneration.set(threadId, (this.threadGeneration.get(threadId) ?? 0) + 1);
+    this.latestScope.delete(threadId);
+    this.threadFiles.delete(threadId);
+    const prefix = `[${JSON.stringify(threadId)},`;
+    for (const key of this.threadFiles.keys())
+      if (key.startsWith(prefix)) this.threadFiles.delete(key);
   }
 
   getFileCount(threadId: string, root?: string): number {
@@ -999,6 +905,18 @@ export class AstWorkingSetLedger {
     readonly worktreeRoot?: string;
     readonly content?: string;
   }): Promise<readonly SymbolRange[]> {
+    return this.touchFile(input, this.threadGeneration.get(input.threadId) ?? 0);
+  }
+
+  private async touchFile(
+    input: {
+      readonly threadId: string;
+      readonly filePath: string;
+      readonly worktreeRoot?: string;
+      readonly content?: string;
+    },
+    generation: number,
+  ): Promise<readonly SymbolRange[]> {
     let absPath = input.filePath;
     let displayPath = input.filePath.replaceAll('\\', '/');
     if (input.worktreeRoot) {
@@ -1009,7 +927,6 @@ export class AstWorkingSetLedger {
     }
 
     const scope = this.scope(input.threadId, input.worktreeRoot);
-    this.latestScope.set(input.threadId, scope);
     let symbols: SymbolRange[] = [];
     try {
       let text = input.content;
@@ -1026,25 +943,23 @@ export class AstWorkingSetLedger {
         const st = await stat(absPath);
         if (!st.isFile() || st.size > 512 * 1024) return [];
         cacheKey = `ast:${absPath}:${Math.floor(st.mtimeMs)}:${st.size}`;
-        if (this.cache) {
-          const hit = await this.cache.get<SymbolRange[]>(cacheKey);
-          if (hit) {
-            this.setThreadSymbols(scope, displayPath, hit);
-            return hit;
-          }
-        }
+        const hit = await this.loadCached(input.threadId, scope, displayPath, cacheKey, generation);
+        if (hit) return hit;
         text = await readFile(absPath, 'utf8');
       } else {
         const digest = new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 16);
         cacheKey = `ast:${displayPath}:mem:${digest}:${text.length}`;
+        const hit = await this.loadCached(input.threadId, scope, displayPath, cacheKey, generation);
+        if (hit) return hit;
       }
 
       symbols = await extractFileOutline(absPath, text);
       if (this.cache && cacheKey) {
-        const fullTokens = this.tokenCounter.countTokens(text);
-        const outlineText = this.formatSingleFile(displayPath, symbols);
-        const outlineTokens = this.tokenCounter.countTokens(outlineText);
-        const saved = Math.max(0, fullTokens - outlineTokens);
+        const outline = formatSingleFileOutline(displayPath, symbols);
+        const saved = Math.max(
+          0,
+          this.tokenCounter.countTokens(text) - this.tokenCounter.countTokens(outline),
+        );
         await this.cache.set(cacheKey, 'ast_outline', symbols, {
           ttlMs: 24 * 60 * 60 * 1000,
           tokensSaved: saved,
@@ -1054,7 +969,7 @@ export class AstWorkingSetLedger {
       return [];
     }
 
-    this.setThreadSymbols(scope, displayPath, symbols);
+    this.setThreadSymbols(input.threadId, scope, displayPath, symbols, generation);
     return symbols;
   }
 
@@ -1068,6 +983,7 @@ export class AstWorkingSetLedger {
     readonly payload?: Record<string, unknown>;
   }): Promise<void> {
     if (!input.worktreeRoot) return;
+    const generation = this.threadGeneration.get(input.threadId) ?? 0;
     const candidates = [
       ...(input.paths ?? []),
       ...(input.payload ? extractToolPayloadPaths(input.payload) : []),
@@ -1075,11 +991,13 @@ export class AstWorkingSetLedger {
       ...extractCandidatePaths(input.summary ?? ''),
     ];
     for (const candidate of [...new Set(candidates)].slice(0, 16)) {
-      await this.recordFileTouch({
-        threadId: input.threadId,
-        filePath: await locateTouchedPath(input.worktreeRoot, candidate),
-        worktreeRoot: input.worktreeRoot,
-      });
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      const filePath = await locateTouchedPath(input.worktreeRoot, candidate);
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      await this.touchFile(
+        { threadId: input.threadId, filePath, worktreeRoot: input.worktreeRoot },
+        generation,
+      );
     }
   }
 
@@ -1089,17 +1007,13 @@ export class AstWorkingSetLedger {
     readonly worktreeRoot?: string;
   }): Promise<void> {
     if (!input.worktreeRoot) return;
+    const generation = this.threadGeneration.get(input.threadId) ?? 0;
+    const scope = this.scope(input.threadId, input.worktreeRoot);
     const seen = new Set<string>();
+    const kinds = new Set(['tool.call', 'tool.update', 'tool_call', 'tool_result', 'file_diff']);
     for (const row of input.rows.slice(-256)) {
-      if (
-        row.kind !== 'tool.call' &&
-        row.kind !== 'tool.update' &&
-        row.kind !== 'tool_call' &&
-        row.kind !== 'tool_result' &&
-        row.kind !== 'file_diff'
-      ) {
-        continue;
-      }
+      if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
+      if (!kinds.has(row.kind)) continue;
       let payload: Record<string, unknown> = {};
       try {
         payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
@@ -1107,20 +1021,15 @@ export class AstWorkingSetLedger {
         continue;
       }
       for (const path of extractToolPayloadPaths(payload)) {
+        if ((this.threadGeneration.get(input.threadId) ?? 0) !== generation) return;
         if (seen.has(path)) continue;
         seen.add(path);
         if (seen.size > 24) return;
-        if (
-          this.threadFiles
-            .get(this.scope(input.threadId, input.worktreeRoot))
-            ?.has(path.replaceAll('\\', '/'))
-        )
-          continue;
-        await this.recordFileTouch({
-          threadId: input.threadId,
-          filePath: path,
-          worktreeRoot: input.worktreeRoot,
-        });
+        if (this.threadFiles.get(scope)?.has(path.replaceAll('\\', '/'))) continue;
+        await this.touchFile(
+          { threadId: input.threadId, filePath: path, worktreeRoot: input.worktreeRoot },
+          generation,
+        );
       }
     }
   }
@@ -1131,16 +1040,7 @@ export class AstWorkingSetLedger {
     startLine: number,
     root?: string,
   ): string | null {
-    const symbols = this.getSymbols(threadId, filePath, root);
-    let best: SymbolRange | null = null;
-    for (const sym of symbols) {
-      if (startLine >= sym.startLine && startLine <= sym.endLine) {
-        if (!best || sym.endLine - sym.startLine < best.endLine - best.startLine) {
-          best = sym;
-        }
-      }
-    }
-    return best ? `${best.name} [L${best.startLine}-${best.endLine}]` : null;
+    return findBestHunkSymbol(this.getSymbols(threadId, filePath, root), startLine);
   }
 
   formatWorkingSet(threadId: string, maxTokens = 300, root?: string): string {
@@ -1151,7 +1051,7 @@ export class AstWorkingSetLedger {
     for (const [path, symbols] of [...files.entries()].sort(([a], [b]) =>
       a < b ? -1 : a === b ? 0 : 1,
     )) {
-      const line = this.formatSingleFile(path, symbols);
+      const line = formatSingleFileOutline(path, symbols);
       const cost = this.tokenCounter.countTokens(line) + 1;
       if (usedTokens + cost > maxTokens) continue;
       lines.push(line);
@@ -1160,27 +1060,32 @@ export class AstWorkingSetLedger {
     return lines.join('\n');
   }
 
-  private setThreadSymbols(threadId: string, displayPath: string, symbols: SymbolRange[]): void {
-    let map = this.threadFiles.get(threadId);
-    if (!map) {
-      map = new Map();
-      this.threadFiles.set(threadId, map);
-    }
-    map.delete(displayPath);
-    map.set(displayPath, symbols);
-    if (map.size > 128) {
-      const oldest = map.keys().next().value;
-      if (oldest !== undefined) map.delete(oldest);
-    }
+  private async loadCached(
+    threadId: string,
+    scope: string,
+    displayPath: string,
+    cacheKey: string,
+    generation: number,
+  ): Promise<SymbolRange[] | null> {
+    const hit = this.cache ? await this.cache.get<SymbolRange[]>(cacheKey) : null;
+    if (hit) this.setThreadSymbols(threadId, scope, displayPath, hit, generation);
+    return hit ?? null;
   }
 
-  private formatSingleFile(displayPath: string, symbols: readonly SymbolRange[]): string {
-    if (symbols.length === 0) return `- ${displayPath}`;
-    const preview = symbols
-      .slice(0, 8)
-      .map((s) => `${s.signature || s.name} [L${s.startLine}-${s.endLine}]`)
-      .join(', ');
-    const more = symbols.length > 8 ? ` (+${symbols.length - 8})` : '';
-    return `- ${displayPath}: ${preview}${more}`;
+  private setThreadSymbols(
+    threadId: string,
+    scope: string,
+    displayPath: string,
+    symbols: SymbolRange[],
+    generation: number,
+  ): void {
+    if ((this.threadGeneration.get(threadId) ?? 0) !== generation) return;
+    this.latestScope.set(threadId, scope);
+    const map = this.threadFiles.get(scope) ?? new Map<string, SymbolRange[]>();
+    this.threadFiles.set(scope, map);
+    map.delete(displayPath);
+    map.set(displayPath, symbols);
+    const oldest = map.size > 128 ? map.keys().next().value : undefined;
+    if (oldest !== undefined) map.delete(oldest);
   }
 }

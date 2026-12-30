@@ -5,10 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type McpServerRecord, SemanticSnapshotSchema } from '@usagii/shared';
 import type { HandoffSourceRow } from '../src/acp/handoff';
+import {
+  buildOpenSessionExtras,
+  shouldSpillTerminalOutput,
+  supportsMcpHttp,
+} from '../src/adapters/acp/client-requests';
 import { createDirectStoreCacheBackend, LocalCache } from '../src/cache/local-cache';
 import { AstWorkingSetLedger } from '../src/context/ast-ledger';
+import { BackgroundCompactor } from '../src/context/background-compactor';
 import { HandoffCompiler, WARM_DELTA_SUMMARY_MAX_TOKENS } from '../src/context/handoff-compiler';
 import { buildHarnessKey, HarnessPool } from '../src/context/harness-pool';
+import { gateMcpServersForTurn } from '../src/context/mcp-gate';
 import { SemanticSnapshotBuilder, SNAPSHOT_TOKEN_LIMIT } from '../src/context/semantic-snapshot';
 import { TokenCounter } from '../src/context/tokenizer';
 import { createContextStore } from '../src/db/context-store';
@@ -746,5 +753,250 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       gitExec: fakeSwitchGit({ head: SHA_A }),
     });
     expect(preflightFull.budgetTokens).toBe(8_000);
+  });
+
+  test('Wave 3: warm-delta truncation notice, HTTP MCP mapping, ACP resume extras, and exit-only spill', async () => {
+    const tokenCounter = new TokenCounter();
+    const astLedger = new AstWorkingSetLedger({ tokenCounter });
+    const compiler = new HandoffCompiler({ tokenCounter, astLedger });
+    const CLAUDE = {
+      route: 'acp' as const,
+      harnessId: 'claude-code',
+      providerId: 'anthropic',
+      modelId: 'claude-sonnet-4-5',
+    };
+    const CODEX = {
+      route: 'acp' as const,
+      harnessId: 'codex',
+      providerId: 'openai',
+      modelId: 'gpt-5',
+    };
+    const hugeDiff = Array.from(
+      { length: 400 },
+      (_, i) => `+export const line_${i} = 'value_${i}';`,
+    ).join('\n');
+    const warm = await compiler.compile({
+      packetId: 'pkt-trunc',
+      threadId: 't-trunc',
+      rows: [
+        {
+          seq: '1',
+          eventId: 'e1',
+          kind: 'turn.started',
+          turnId: 'u1',
+          presetId: 'builder',
+          payloadJson: JSON.stringify({ prompt: 'Do work' }),
+          createdAt: 1,
+        },
+        {
+          seq: '2',
+          eventId: 'e2',
+          kind: 'text.range',
+          turnId: 'u1',
+          presetId: 'builder',
+          payloadJson: JSON.stringify({ text: 'Done.' }),
+          createdAt: 2,
+        },
+      ],
+      source: CODEX,
+      target: CLAUDE,
+      mode: 'lean',
+      budgetTokens: 250,
+      worktreeRoot: RT_REPO,
+      warmTargetSession: {
+        threadId: 't-trunc',
+        harnessKey: buildHarnessKey(CLAUDE),
+        sessionId: 'sess-a',
+        preSwitchSha: 'a'.repeat(40),
+        prefixHash: 'h',
+        lastActiveAt: 1,
+        switchedAwayAt: 1,
+      },
+      deltaDiffText: hugeDiff,
+    });
+    expect(warm.strategy).toBe('warm-session-delta');
+    expect(warm.packet?.renderedReplay).toContain('[diff truncated to fit handoff budget]');
+
+    const httpMcp: McpServerRecord = {
+      ...makeMcpServer('http-docs', 'Docs HTTP'),
+      transport: 'streamable_http',
+      commandOrUrl: 'https://mcp.example.com/rpc',
+    };
+    const gated = gateMcpServersForTurn({
+      servers: [makeMcpServer('stdio-fs', 'FS'), httpMcp],
+      transitionKind: 'same_model',
+    });
+    expect(gated.acpMcpServers).toEqual([
+      { name: 'FS', command: 'npx stdio-fs', args: [] },
+      { type: 'http', name: 'Docs HTTP', url: 'https://mcp.example.com/rpc' },
+    ]);
+
+    const extras = buildOpenSessionExtras(
+      { systemPrompt: { mode: 'append', text: 'sys' } },
+      { trace: '1' },
+    );
+    expect(extras.sessionExtras).toEqual({
+      systemPrompt: { mode: 'append', text: 'sys' },
+      _meta: { trace: '1' },
+    });
+    expect(extras.resumeExtras).toEqual({ _meta: { trace: '1' } });
+
+    expect(shouldSpillTerminalOutput(true, { exitStatus: null, output: 'partial' })).toBe(false);
+    expect(shouldSpillTerminalOutput(true, { exitStatus: { exitCode: 0 }, output: 'done' })).toBe(
+      true,
+    );
+    expect(shouldSpillTerminalOutput(true, { exitStatus: { exitCode: 1 }, output: '' })).toBe(
+      false,
+    );
+    expect(supportsMcpHttp({ agentCapabilities: {} })).toBe(false);
+    expect(supportsMcpHttp({ agentCapabilities: { mcpCapabilities: { http: true } } })).toBe(true);
+    expect(supportsMcpHttp({ agentCapabilities: { mcpCapabilities: { http: false } } })).toBe(
+      false,
+    );
+  });
+
+  test('BackgroundCompactor auto mode skips non-chat local models and falls back across AUTO_PREFERRED_MODELS', async () => {
+    const db = new Database(':memory:', { strict: true });
+    try {
+      runMigrations(db, MIGRATIONS);
+      const store = createContextStore(db, () => 1_000);
+      const tokenCounter = new TokenCounter();
+      const astLedger = new AstWorkingSetLedger({ tokenCounter });
+      const localCache = new LocalCache({ backend: createDirectStoreCacheBackend(store) });
+      const handoffCompiler = new HandoffCompiler({ tokenCounter, astLedger });
+      const requestedModels: string[] = [];
+      const fakeKeyStore = new Map([['openrouter', 'sk-or-test']]);
+      const rows: HandoffSourceRow[] = Array.from({ length: 20 }, (_, idx) => ({
+        seq: String(idx + 1),
+        eventId: `e-${idx + 1}`,
+        turnId: `00000000-0000-4000-8000-0000000001${String(Math.floor(idx / 2) + 1).padStart(2, '0')}`,
+        presetId: 'builder',
+        kind: idx % 2 === 0 ? 'turn.started' : 'text.range',
+        payloadJson: JSON.stringify(
+          idx % 2 === 0
+            ? { prompt: `Turn ${Math.floor(idx / 2) + 1}: ` + 'details '.repeat(40) }
+            : { text: `Reply ${Math.floor(idx / 2) + 1}: ` + 'summary '.repeat(40) },
+        ),
+        createdAt: 1_000 + idx,
+      }));
+      const worker = {
+        contextOp: async (op: string) => {
+          if (op === 'getContextSettings') {
+            return {
+              backgroundCompactionEnabled: true,
+              autoSpillToolOutputs: true,
+              collapsePassingChecks: true,
+              compactionModel: 'auto',
+              compactionThresholdTokens: 1,
+              switchReplayMode: 'lean',
+              switchBudgetTokens: 1_999,
+            };
+          }
+          if (op === 'getLatestCompactionCheckpoint') return null;
+          if (op === 'listContextPins') return [];
+          if (op === 'saveCompactionCheckpoint') return undefined;
+          if (op === 'cleanupEphemeralArtifactsOnCompaction')
+            return { purgedThread: 0, purgedExpired: 0 };
+          return undefined;
+        },
+        acpOp: async () => null,
+        providerOp: async () => [
+          {
+            providerId: 'ollama',
+            enabled: true,
+            kind: 'custom',
+            apiStyle: 'openai',
+            baseUrl: 'http://127.0.0.1:11434/v1',
+            models: [{ modelId: 'nomic-embed-text:latest' }],
+          },
+          {
+            providerId: 'openrouter',
+            enabled: true,
+            kind: 'builtin',
+            apiStyle: 'openai',
+            baseUrl: 'https://openrouter.ai/api/v1',
+            models: [],
+          },
+        ],
+      };
+      const compactor = new BackgroundCompactor({
+        worker: worker as never,
+        localCache,
+        tokenCounter,
+        astLedger,
+        handoffCompiler,
+        getWorktreeRoot: async () => undefined,
+        keyStore: fakeKeyStore as never,
+        readThreadRows: async () => rows,
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as { model: string };
+          requestedModels.push(body.model);
+          if (requestedModels.length === 1) {
+            return {
+              ok: false,
+              status: 503,
+              headers: {} as Record<string, string>,
+              body: null,
+            };
+          }
+          const sse =
+            'data: {"choices":[{"delta":{"content":"Fallback checkpoint summary."}}]}\n\n' +
+            'data: {"choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}\n\n' +
+            'data: [DONE]\n\n';
+          return {
+            ok: true,
+            status: 200,
+            headers: { 'content-type': 'text/event-stream' } as Record<string, string>,
+            body: new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(sse));
+                controller.close();
+              },
+            }),
+          };
+        },
+      });
+      const outcome = await compactor.compactNow('00000000-0000-4000-8000-000000000200');
+      expect(outcome.compacted).toBe(true);
+      expect(outcome.stage).toBe('stage2');
+      expect(requestedModels).toEqual(['anthropic/claude-haiku-4.5', 'google/gemini-2.5-flash']);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('canReusePendingHandoff validates warm-session-delta against its own warmDeltaValid flag', async () => {
+    const { canReusePendingHandoff } = await import('../src/context/handoff-helpers');
+    const pending = { targetRoute: 'acp', targetHarnessId: 'opencode' };
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'warm-session-delta', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: false,
+      }),
+    ).toBe(false);
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'warm-session-delta', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: true,
+      }),
+    ).toBe(true);
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'lean-snapshot-replay', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: false,
+      }),
+    ).toBe(true);
   });
 });

@@ -16,8 +16,15 @@ export interface ContextExclusion {
   readonly createdAt: number;
 }
 
-/** The line that stands in for a pruned item; `seq` is the number `recall_thread_history` takes. */
-export function pruneStub(tokens: number, seq: string | number): string {
+/** The line that stands in for a pruned item; `seq` is the number `recall_thread_history` takes (omitted when recall is blocked). */
+export function pruneStub(
+  tokens: number,
+  seq: string | number,
+  recallPolicy?: ContextRecallPolicy,
+): string {
+  if (recallPolicy === 'block_recall') {
+    return `[Pruned by user — ~${tokens} tokens omitted]`;
+  }
   return `[Pruned by user — ~${tokens} tokens omitted | event_id=${seq}]`;
 }
 
@@ -97,23 +104,28 @@ export function promptParts(prompt: string): readonly {
 export function prunePrompt(
   prompt: string,
   seq: string,
-  excluded: readonly Pick<ContextExclusion, 'partKey' | 'tokenSavedEst'>[],
+  excluded: readonly (Pick<ContextExclusion, 'partKey' | 'tokenSavedEst'> & {
+    readonly recallPolicy?: ContextRecallPolicy;
+  })[],
 ): string {
   const whole = excluded.find((e) => e.partKey === '');
-  if (whole) return pruneStub(whole.tokenSavedEst, seq);
-  const byKey = new Map(excluded.map((e) => [e.partKey, e.tokenSavedEst]));
+  if (whole) return pruneStub(whole.tokenSavedEst, seq, whole.recallPolicy);
+  const byKey = new Map(
+    excluded.map((e) => [e.partKey, { tokens: e.tokenSavedEst, recallPolicy: e.recallPolicy }]),
+  );
   let out = '';
   let cursor = 0;
   for (const part of promptParts(prompt)) {
-    const tokens = byKey.get(part.key);
-    if (tokens === undefined) continue;
+    const entry = byKey.get(part.key);
+    if (entry === undefined) continue;
     byKey.delete(part.key);
-    out += prompt.slice(cursor, part.start) + pruneStub(tokens, seq);
+    out += prompt.slice(cursor, part.start) + pruneStub(entry.tokens, seq, entry.recallPolicy);
     cursor = part.start + part.content.length;
   }
   out += prompt.slice(cursor);
   // Pictures are not part of the text, so what is left stands for them.
-  for (const tokens of byKey.values()) out += `\n${pruneStub(tokens, seq)}`;
+  for (const entry of byKey.values())
+    out += `\n${pruneStub(entry.tokens, seq, entry.recallPolicy)}`;
   return out;
 }
 
@@ -155,7 +167,7 @@ export function applyExclusions<T extends HandoffSourceRow>(
       const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
       return withPayload(row, { ...payload, prompt: prunePrompt(prompt, seq, by) });
     }
-    const stub = pruneStub(by[0]?.tokenSavedEst ?? 0, seq);
+    const stub = pruneStub(by[0]?.tokenSavedEst ?? 0, seq, by[0]?.recallPolicy);
     if (row.kind === 'plan.update') {
       return withPayload(row, { ...payload, entries: [{ content: stub, status: 'pending' }] });
     }
@@ -173,4 +185,38 @@ export function applyExclusions<T extends HandoffSourceRow>(
 function withPayload<T extends HandoffSourceRow>(row: T, payload: Record<string, unknown>): T {
   const { tokenCount: _count, ...rest } = row;
   return { ...rest, payloadJson: JSON.stringify(payload), isPinned: false, pinKind: null } as T;
+}
+
+/** Resolves item paths relative to `root` without altering already-absolute paths. */
+export function resolveExcludedAbsolutePaths(
+  paths: readonly string[],
+  root: string | undefined,
+): string[] {
+  return paths.map((path) =>
+    root && !/^(?:[\\/]|[A-Za-z]:)/.test(path) ? `${root.replace(/[\\/]+$/, '')}/${path}` : path,
+  );
+}
+
+/** Estimates image token cost using the tile heuristic (capped at 1,600). */
+export function estimateImageTokens(image: {
+  readonly width?: number;
+  readonly height?: number;
+}): number {
+  return Math.min(1_600, Math.ceil(((image.width ?? 1_000) * (image.height ?? 1_000)) / 750));
+}
+
+/** Estimates tool output token cost from inline text or byte-length metadata. */
+export function estimateOutputTokens(
+  payload: Record<string, unknown>,
+  count: (t: string) => number,
+): number {
+  if (typeof payload.output === 'string') return count(payload.output);
+  const ref = payload.outputRef as { byteLength?: unknown } | undefined;
+  return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
+}
+
+/** Collapses whitespace and truncates a context item label to `maxChars`. */
+export function formatOneLine(text: string, maxChars = 160): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > maxChars ? `${line.slice(0, maxChars - 1).trimEnd()}…` : line;
 }
