@@ -23,14 +23,20 @@ export interface PruneCacheImpactInput {
  *   reading the item, less what writing the text after it to the cache again costs once. In tokens
  *   at the plain input price; positive means pruning now pays off.
  * - With a cold cache everything is read again anyway, so nothing is lost: the second term is zero
- *   and the recommendation is always `prune_now`.
+ *   and the recommendation is `prune_now` whenever pruning saves tokens (`itemTokens > stubTokens`),
+ *   or `stage_for_cold` if replacing the item with its stub would not shrink it.
  * @consumers `ContextItems`, `packages/engine/test/prune-economics.test.ts`
  */
 export function evaluatePruneCacheImpact(input: PruneCacheImpactInput): PruneCacheImpact {
   const turns = Math.max(0, input.expectedRemainingTurns);
-  const saved = turns * input.cacheReadMultiplier * (input.itemTokens - input.stubTokens);
+  const deltaPerTurn = input.itemTokens - input.stubTokens;
+  const saved = turns * input.cacheReadMultiplier * deltaPerTurn;
   if (!input.cacheWarm) {
-    return { recommendation: 'prune_now', netDeltaTokens: saved, cacheBustSuffixTokens: 0 };
+    return {
+      recommendation: deltaPerTurn > 0 ? 'prune_now' : 'stage_for_cold',
+      netDeltaTokens: saved,
+      cacheBustSuffixTokens: 0,
+    };
   }
   const bust = input.suffixTokens + input.stubTokens;
   const lost = (input.cacheWriteMultiplier - input.cacheReadMultiplier) * bust;

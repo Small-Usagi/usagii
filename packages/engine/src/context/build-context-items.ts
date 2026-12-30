@@ -2,8 +2,16 @@ import { type ContextItem, decodeComposerRefArg, parseUserTurnEnvelope } from '@
 import type { HandoffSourceRow as Row } from '../acp/handoff';
 import { FILE_REF_PREFIX } from '../composer/attachment-read-dedupe';
 import { resolveRowPin } from '../db/event-metadata';
-import { imageTokens, oneLine, outputTokens, toolField, toolText } from './context-item-text';
-import { type ContextExclusion, itemKeyOf, parsePayload, promptParts } from './exclusions';
+import { toolField, toolText } from './context-item-text';
+import {
+  type ContextExclusion,
+  estimateImageTokens,
+  estimateOutputTokens,
+  formatOneLine,
+  itemKeyOf,
+  parsePayload,
+  promptParts,
+} from './exclusions';
 
 export interface AttachedImage {
   readonly ordinal: number;
@@ -90,7 +98,7 @@ export function buildContextItems(input: {
         partKey,
         turnId,
         kind,
-        label: oneLine(item.label),
+        label: formatOneLine(item.label),
         tokens: item.tokens,
         pinned:
           !by?.unpinned &&
@@ -143,7 +151,7 @@ export function buildContextItems(input: {
         const partKey = `image:${image.ordinal}`;
         add(
           'attachment',
-          { partKey, label: image.label, tokens: imageTokens(image), text: '' },
+          { partKey, label: image.label, tokens: estimateImageTokens(image), text: '' },
           'user',
         );
       }
@@ -160,7 +168,7 @@ export function buildContextItems(input: {
       const all = members.map((m) => m.payload);
       const field = (name: string): string => toolField(all, name);
       const shown = [field('title'), field('command'), field('summary')].filter(Boolean).join('\n');
-      const output = Math.max(0, ...all.map((p) => outputTokens(p, countTokens)));
+      const output = Math.max(0, ...all.map((p) => estimateOutputTokens(p, countTokens)));
       const paths = [...new Set(all.flatMap((p) => (Array.isArray(p.paths) ? p.paths : [])))];
       const tokens = countTokens(shown) + output;
       const id = String(members[0]?.payload.toolCallId ?? '');

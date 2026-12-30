@@ -64,7 +64,7 @@ export function readTurnContextMessages(
       .all(threadId, turnId);
     for (const { seq, event_id } of pieces) {
       const by = pruned.find((e) => e.eventId === event_id);
-      if (by) return pruneStub(by.tokenSavedEst, seq);
+      if (by) return pruneStub(by.tokenSavedEst, seq, by.recallPolicy);
     }
     return null;
   };
@@ -136,7 +136,7 @@ export function readTurnContextMessages(
               if (emittedExcludedCalls.has(cid)) return '';
               emittedExcludedCalls.add(cid);
             }
-            return pruneStub(ex.tokenSavedEst, ev.seq);
+            return pruneStub(ex.tokenSavedEst, ev.seq, ex.recallPolicy);
           }
           if (!parsed.summary) return '';
           const note = `${parsed.title ? `${parsed.title}: ` : ''}${parsed.summary}`;

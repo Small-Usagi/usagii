@@ -540,7 +540,7 @@ export class EphemeralArtifactRegistry {
 
   /**
    * Returns `baseTools` unchanged when no artifacts exist for `threadId`; appends
-   * `SEARCH_ARTIFACT_TOOL_SCHEMA` (deterministically sorted by function name) once activated.
+   * `SEARCH_ARTIFACT_TOOL_SCHEMA` at a fixed suffix position once activated so tool indices stay stable.
    */
   getToolSchemasForThread(
     threadId: string,
@@ -552,10 +552,6 @@ export class EphemeralArtifactRegistry {
     if (baseTools.some((t) => t.function.name === SEARCH_ARTIFACT_TOOL_NAME)) {
       return baseTools;
     }
-    return Object.freeze(
-      [...baseTools, SEARCH_ARTIFACT_TOOL_SCHEMA].sort((a, b) =>
-        a.function.name < b.function.name ? -1 : a.function.name === b.function.name ? 0 : 1,
-      ),
-    );
+    return Object.freeze([...baseTools, SEARCH_ARTIFACT_TOOL_SCHEMA]);
   }
 }

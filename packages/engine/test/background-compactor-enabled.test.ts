@@ -47,11 +47,13 @@ function compactorWith(providers: readonly ProviderRecord[], keyStore: ProviderK
   });
 }
 
-function resolveAuto(compactor: BackgroundCompactor): Promise<UtilityTarget> {
+function resolveAuto(compactor: BackgroundCompactor): Promise<readonly UtilityTarget[]> {
   const settings = { compactionModel: 'auto' } as unknown as ContextSettings;
   return (
-    compactor as unknown as { resolveUtilityTarget(s: ContextSettings): Promise<UtilityTarget> }
-  ).resolveUtilityTarget(settings);
+    compactor as unknown as {
+      resolveUtilityTargets(s: ContextSettings): Promise<readonly UtilityTarget[]>;
+    }
+  ).resolveUtilityTargets(settings);
 }
 
 describe('background compactor auto fallback honours the stored enabled flag', () => {
@@ -59,27 +61,45 @@ describe('background compactor auto fallback honours the stored enabled flag', (
     const keyStore = new ProviderKeyStore();
     keyStore.set('openrouter', new TextEncoder().encode('sk-disabled'));
     const compactor = compactorWith([openRouterRecord(false)], keyStore);
-    expect(await resolveAuto(compactor)).toBeNull();
+    expect(await resolveAuto(compactor)).toEqual([]);
   });
 
-  test('an enabled built-in OpenRouter with a stored key is still the fallback', async () => {
+  test('an enabled built-in OpenRouter with a stored key returns ordered fallback candidates', async () => {
     const keyStore = new ProviderKeyStore();
     keyStore.set('openrouter', new TextEncoder().encode('sk-enabled'));
     const compactor = compactorWith([openRouterRecord(true)], keyStore);
-    expect(await resolveAuto(compactor)).toEqual({
-      providerId: 'openrouter',
-      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      modelId: 'anthropic/claude-haiku-4.5',
-      apiKey: 'sk-enabled',
-      keyOptional: false,
-      verbatimModel: false,
-    } as unknown as UtilityTarget);
+    expect(await resolveAuto(compactor)).toEqual([
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'anthropic/claude-haiku-4.5',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'google/gemini-2.5-flash',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+      {
+        providerId: 'openrouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        modelId: 'openai/gpt-4.1-mini',
+        apiKey: 'sk-enabled',
+        keyOptional: false,
+        verbatimModel: false,
+      },
+    ] as unknown as readonly UtilityTarget[]);
   });
 
   test('without a stored OpenRouter key there is no fallback, enabled or not', async () => {
     const keyStore = new ProviderKeyStore();
-    expect(await resolveAuto(compactorWith([openRouterRecord(true)], keyStore))).toBeNull();
-    expect(await resolveAuto(compactorWith([openRouterRecord(false)], keyStore))).toBeNull();
+    expect(await resolveAuto(compactorWith([openRouterRecord(true)], keyStore))).toEqual([]);
+    expect(await resolveAuto(compactorWith([openRouterRecord(false)], keyStore))).toEqual([]);
   });
 });
 
