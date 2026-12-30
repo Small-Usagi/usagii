@@ -696,10 +696,10 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 // `antigravity` is not certified in this registry; `claude-code` throws on start.
                 harnessId: 'agy',
                 fallbackModels: [
-                  { harnessId: 'claude-code', providerId: 'anthropic', modelId: 'sonnet' },
+                  { harnessId: 'claude-code', providerId: 'default', modelId: 'sonnet' },
                   {
                     harnessId: 'codex',
-                    providerId: 'openai',
+                    providerId: 'default',
                     modelId: 'gpt-5',
                     reasoningEffort: 'high',
                   },
@@ -745,9 +745,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout',
                 name: 'Scout',
                 harnessId: 'claude-code',
-                providerId: 'anthropic',
+                providerId: 'default',
                 modelId: 'sonnet',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -795,7 +795,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 harnessId: 'opencode',
                 providerId: 'chatgpt-subscription',
                 modelId: 'openai/gpt-6-sol',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -852,9 +852,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
                 id: 'scout-fail',
                 name: 'Scout Fail',
                 harnessId: 'claude-code',
-                providerId: 'anthropic',
+                providerId: 'default',
                 modelId: 'sonnet',
-                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+                fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
               },
             ],
           },
@@ -910,9 +910,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         id: 'scout-off',
         name: 'Scout Off',
         harnessId: 'claude-code',
-        providerId: 'anthropic',
+        providerId: 'default',
         modelId: 'sonnet',
-        fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+        fallbackModels: [{ harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' }],
       };
       const saveScout = (enabled: boolean) =>
         chat.handleCommand(
@@ -951,7 +951,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
         fallbackModels: [
           { harnessId: 'inherit', providerId: 'anthropic', modelId: 'model-b' },
           { harnessId: 'direct-api', providerId: 'openai', modelId: 'model-c' },
-          { harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' },
+          { harnessId: 'codex', providerId: 'default', modelId: 'gpt-5' },
         ],
       });
       expect(candidates.map((c) => `${c.harnessId}:${c.modelId}`)).toEqual([

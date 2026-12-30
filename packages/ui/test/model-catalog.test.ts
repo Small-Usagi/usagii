@@ -409,6 +409,50 @@ describe('composer model catalog', () => {
     });
   });
 
+  describe('the own sign-in and the API of one vendor', () => {
+    const seeds = ['google', 'openrouter', 'gemini-subscription'];
+    const [google, openrouter, plan] = seeds.map((id) => {
+      const seed = BUILTIN_PROVIDERS.find((p) => p.providerId === id);
+      if (!seed) throw new Error(`Missing seed: ${id}`);
+      return seed;
+    }) as [ProviderRecord, ProviderRecord, ProviderRecord];
+    const bound = (provider: ProviderRecord, harnessId: string): ProviderRecord => ({
+      ...provider,
+      models: [{ modelId: 'gemini-pro', displayName: 'Gemini Pro' }],
+      hasKey: true,
+      enabled: true,
+      useWith: harnessId,
+      useWiths: [harnessId],
+    });
+    const names = (harness: HarnessSummary, providers: readonly ProviderRecord[]) =>
+      modelCatalog({
+        route: 'acp',
+        harnessId: harness.harnessId,
+        harnesses: [harness],
+        providers,
+      }).map((m) => [m.providerId, m.provider, m.displayName, m.fullName]);
+
+    test('only the API rows say "(API)", and only beside the sign-in', () => {
+      expect(names(gemini, [bound(google, 'gemini-cli'), bound(openrouter, 'gemini-cli')])).toEqual(
+        [
+          [undefined, 'Google', 'Gemini Pro', undefined],
+          ['google', 'Google (API)', 'Gemini Pro', 'Gemini Pro (API)'],
+          ['openrouter', openrouter.displayName, 'Gemini Pro', undefined],
+        ],
+      );
+      expect(names({ ...gemini, models: [] }, [bound(google, 'gemini-cli')])).toEqual([
+        ['google', 'Google', 'Gemini Pro', undefined],
+      ]);
+    });
+
+    test('a harness that lists no models of its own is known by its plan', () => {
+      const antigravity = { ...gemini, harnessId: 'antigravity', models: [] };
+      const api = bound(google, 'antigravity');
+      expect(names(antigravity, [api, plan])[0]?.[1]).toBe('Google (API)');
+      expect(names(antigravity, [api, { ...plan, enabled: false }])[0]?.[1]).toBe('Google');
+    });
+  });
+
   describe('missingKey (composer note, D6)', () => {
     const acme = (patch: Partial<ProviderRecord> = {}): ProviderRecord => ({
       ...(BUILTIN_PROVIDERS[0] as ProviderRecord),

@@ -2,14 +2,11 @@ import {
   isSubagentInheritHarnessId,
   type ProviderRecord,
   planPartner,
-  repoAgentSourceKindSchema,
   SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
   subscriptionProviderForHarness,
-  unifiedApiPeerId,
 } from '@usagii/shared';
 import type { LaunchResolution } from '../acp/registry';
 import { applyEndpoint, buildEndpointLaunch } from '../providers/endpoint';
-import { SOURCE_HARNESS, SOURCE_PROVIDER } from './repo-agents';
 import type { subagentModelCandidates } from './subagent-orchestrator';
 
 export function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
@@ -52,18 +49,11 @@ export interface SubagentCandidateDeps {
 }
 
 /**
- * True when a role's provider is only a name for the harness's own login, not a provider the user
- * picked: the harness itself, its own plan or that plan's vendor, or what a repo agent import wrote
- * (OpenCode files put the vendor in front of the model).
+ * True when a role's provider is the harness's own login: the harness itself (older settings saved
+ * that) or its own plan. A vendor such as `anthropic` is the API provider, never the login.
  */
-function namesOwnLogin(harnessId: string, providerId: string, modelId: string): boolean {
-  const plan = subscriptionProviderForHarness(harnessId);
-  if (providerId === harnessId) return true;
-  if (plan && (providerId === plan || providerId === unifiedApiPeerId(plan))) return true;
-  if (harnessId === SOURCE_HARNESS.opencode && modelId.startsWith(`${providerId}/`)) return true;
-  return repoAgentSourceKindSchema.options.some(
-    (kind) => SOURCE_HARNESS[kind] === harnessId && SOURCE_PROVIDER[kind] === providerId,
-  );
+function isOwnLogin(harnessId: string, providerId: string): boolean {
+  return providerId === harnessId || providerId === subscriptionProviderForHarness(harnessId);
 }
 
 /** False when the harness can't be pointed at `endpoint`, e.g. it needs a model and there is none. */
@@ -85,8 +75,9 @@ function canUseEndpoint(
  * - A provider that is off, removed, not given to the harness or not usable by it (no model to send)
  *   drops the candidate. It never runs on the harness's own login instead: that would use, and bill,
  *   another account.
- * - A provider that only names that own login ({@link namesOwnLogin}) runs on it, unless its plan
- *   is off.
+ * - `default`, the harness itself and its own plan are that login ({@link isOwnLogin}); it runs
+ *   unless its plan is off. The vendor's API provider (`anthropic` on Claude Code) is a separate
+ *   choice.
  * @consumers `DurableChatService.runSubagentForParent`,
  *   `packages/engine/test/subagent-endpoint.test.ts`
  */
@@ -114,7 +105,7 @@ export async function resolveSubagentCandidate(
       : ref.providerId;
   const endpoint = await deps.resolveEndpoint('acp', harnessId, providerId).catch(() => undefined);
   if (!endpoint) {
-    if (providerId && (inherits || !namesOwnLogin(harnessId, providerId, ref.modelId))) return [];
+    if (providerId && (inherits || !isOwnLogin(harnessId, providerId))) return [];
     const subProviderId = subscriptionProviderForHarness(harnessId);
     const blocked =
       deps.disabledSubscriptions === 'unreadable'

@@ -61,6 +61,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   after you stop it.
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
   agent's own sign-in.
+- **Sign-in and API key are told apart.** When an agent offers a provider both ways, the model picker marks the API key
+  one with "(API)".
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
 
 ## 0.1.0-beta.3 - 2026-12-27

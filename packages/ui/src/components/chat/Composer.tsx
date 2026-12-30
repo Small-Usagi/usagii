@@ -1703,7 +1703,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                     }
                   : undefined
               }
-              modelName={currentModel()?.displayName}
+              modelName={currentModel()?.fullName ?? currentModel()?.displayName}
               effortLevels={currentModel()?.reasoningLevels}
               effort={effortIndexOf(props.session.effort())}
               onEffortChange={(index) => props.session.setEffort(effortIdAt(index))}

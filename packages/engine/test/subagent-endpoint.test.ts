@@ -60,7 +60,11 @@ describe('resolveSubagentCandidate', () => {
       { harnessId: 'claude-code', providerId: 'custom:work' },
       { harnessId: 'claude-code', providerId: 'openrouter' },
       { harnessId: 'codex', providerId: 'openrouter', modelId: 'openrouter/auto' },
-      { harnessId: 'opencode', providerId: 'anthropic', modelId: 'claude-sonnet-4-5' },
+      { harnessId: 'opencode', providerId: 'anthropic', modelId: 'anthropic/claude-sonnet-4-5' },
+      // The vendor's API is not the vendor's plan the harness is signed in with.
+      { harnessId: 'claude-code', providerId: 'anthropic' },
+      { harnessId: 'codex', providerId: 'openai' },
+      { harnessId: 'antigravity', providerId: 'google' },
     ]) {
       expect(await resolve(model)).toEqual([]);
     }
@@ -82,17 +86,11 @@ describe('resolveSubagentCandidate', () => {
     expect(await resolve(inherit)).toEqual(['own login']);
   });
 
-  test('a provider that only names the own login runs on it', async () => {
+  test('the harness itself and its own plan are the own login', async () => {
     for (const model of [
       { harnessId: 'claude-code', providerId: 'default' },
       { harnessId: 'claude-code', providerId: 'claude-code' },
-      { harnessId: 'claude-code', providerId: 'anthropic' },
       { harnessId: 'claude-code', providerId: 'claude-subscription' },
-      { harnessId: 'codex', providerId: 'openai' },
-      { harnessId: 'antigravity', providerId: 'google' },
-      { harnessId: 'gemini-cli', providerId: 'google' },
-      { harnessId: 'cursor-agent', providerId: 'cursor' },
-      { harnessId: 'opencode', providerId: 'anthropic', modelId: 'anthropic/claude-sonnet-4-5' },
     ]) {
       expect(await resolve(model)).toEqual(['own login']);
     }
