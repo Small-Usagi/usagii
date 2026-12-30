@@ -126,6 +126,35 @@ describe('background compactor live state', () => {
     expect(states).toEqual([]);
   });
 
+  test('Compact pressed while the check after a reply runs is not refused', async () => {
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const worker = {
+      contextOp: async (method: string) => {
+        if (method !== 'getContextSettings') return null;
+        reads += 1;
+        if (reads === 1) await slow.promise;
+        return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+      },
+    } as unknown as SqliteWorkerClient;
+    const compactor = new BackgroundCompactor({
+      worker,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+    });
+    const check = compactor.maybeCompact('thread-1', { contextTokens: 10, contextWindow: 100_000 });
+    const manual = compactor.compactNow('thread-1');
+    slow.resolve();
+    expect((await check).reason).toBe('below_threshold');
+    // It got its turn: an empty chat has too few turns, instead of "already compacting".
+    expect((await manual).reason).toBe('too_few_turns');
+  });
+
   test('the summary being written is pushed as running, throttled, trimmed and capped', () => {
     const pushes: { state: string; summaryMd?: string }[] = [];
     let clock = 1_000;

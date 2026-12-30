@@ -22,6 +22,7 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { chatCompletionsUrl, isLocalEndpoint } from '../providers/endpoint';
 import type { ProviderKeyStore } from '../providers/key-store';
 import type { AstWorkingSetLedger } from './ast-ledger';
+import { CompactionLock } from './compaction-lock';
 import {
   DEFAULT_KEEP_RECENT_TURNS,
   formatPinnedVerbatimSection,
@@ -187,7 +188,7 @@ export interface BackgroundCompactorOptions {
  * @consumers `DurableChatService`, `ContextService`, `HandoffCompiler`, `context-handoff.test.ts`
  */
 export class BackgroundCompactor {
-  private readonly inFlight = new Set<string>();
+  private readonly lock = new CompactionLock(ALREADY_COMPACTING);
   private readonly snapshotBuilder = new SemanticSnapshotBuilder();
 
   constructor(private readonly options: BackgroundCompactorOptions) {}
@@ -197,24 +198,11 @@ export class BackgroundCompactor {
     return (await this.options.projectSettings?.(app, threadId)) ?? app;
   }
 
-  private async withLock(
-    threadId: string,
-    fn: () => Promise<CompactionOutcome>,
-  ): Promise<CompactionOutcome> {
-    if (this.inFlight.has(threadId)) return ALREADY_COMPACTING;
-    this.inFlight.add(threadId);
-    try {
-      return await fn();
-    } finally {
-      this.inFlight.delete(threadId);
-    }
-  }
-
   async maybeCompact(
     threadId: string,
     measurement?: CompactionMeasurement,
   ): Promise<CompactionOutcome> {
-    return this.withLock(threadId, async () => {
+    return this.lock.check(threadId, async (starting) => {
       const settings = await this.settingsFor(threadId);
       if (settings.backgroundCompactionEnabled === false) {
         return {
@@ -296,6 +284,7 @@ export class BackgroundCompactor {
         };
       }
 
+      starting();
       return this.runCompaction(
         threadId,
         settings,
@@ -310,7 +299,7 @@ export class BackgroundCompactor {
   }
 
   async compactNow(threadId: string): Promise<CompactionOutcome> {
-    return this.withLock(threadId, async () => {
+    return this.lock.run(threadId, async () => {
       const settings = await this.settingsFor(threadId);
       const rows = await this.options.readThreadRows(threadId);
       const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
