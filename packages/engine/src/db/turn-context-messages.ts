@@ -12,6 +12,7 @@ export interface TurnContextRange {
 export interface TurnContextMessages {
   context: Array<{ role: 'user' | 'assistant'; content: string; pinned?: boolean }>;
   uiAnswerDelta: string[];
+  preCutoffCount?: number;
 }
 
 /**
@@ -43,6 +44,7 @@ export function readTurnContextMessages(
     )
     .all(threadId);
   const context: Array<{ role: 'user' | 'assistant'; content: string; pinned?: boolean }> = [];
+  let preCutoffCount = 0;
   const cutoff = turns.findIndex((turn) => turn.turn_id === afterTurnId);
   const pins = new Set(
     db
@@ -164,6 +166,7 @@ export function readTurnContextMessages(
         });
       }
     }
+    if (index <= cutoff) preCutoffCount = context.length;
   }
 
   // A turn's start event is its input boundary. Answers written after that boundary
@@ -239,5 +242,9 @@ export function readTurnContextMessages(
       // Ignore malformed historical ui.action_result JSON.
     }
   }
-  return { context, uiAnswerDelta };
+  return {
+    context,
+    uiAnswerDelta,
+    ...(preCutoffCount > 0 ? { preCutoffCount } : {}),
+  };
 }

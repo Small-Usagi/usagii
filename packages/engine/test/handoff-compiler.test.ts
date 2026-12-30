@@ -643,7 +643,31 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
     expect(multiSummary).toContain('tests pass');
     expect(multiSummary).not.toContain('hmm');
 
-    // filterUnduplicatedPins drops only pins already verbatim inside snapshot text.
+    const budgetedSummary = extractWarmDeltaSummary(
+      [
+        {
+          itemId: 'turn:t1:user',
+          seq: '1',
+          kind: 'turn',
+          role: 'user',
+          text: `long request ${'context '.repeat(450)}`,
+        },
+        {
+          itemId: 'turn:t1:assistant',
+          seq: '2',
+          kind: 'turn',
+          role: 'assistant',
+          text: 'FINAL_DECISION_KEEP_SQLITE',
+        },
+      ],
+      { maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS, tokenCounter },
+    );
+    expect(budgetedSummary).toContain('FINAL_DECISION_KEEP_SQLITE');
+    expect(tokenCounter.countTokens(budgetedSummary)).toBeLessThanOrEqual(
+      WARM_DELTA_SUMMARY_MAX_TOKENS,
+    );
+
+    // filterUnduplicatedPins suppresses only complete matching blocks, never substrings.
     const kept = filterUnduplicatedPins(
       [
         {
@@ -662,17 +686,26 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
           tokenCount: 2,
           createdAt: 2,
         },
+        {
+          id: 'p3',
+          threadId: 't',
+          kind: 'message',
+          target: 'turn:3:user',
+          tokenCount: 2,
+          createdAt: 3,
+        },
       ],
       [
-        { itemId: 'turn:1:user', seq: '1', kind: 'turn', role: 'user', text: 'alpha goal' },
-        { itemId: 'turn:2:user', seq: '2', kind: 'turn', role: 'user', text: 'beta constraint' },
+        { itemId: 'turn:1:user', seq: '1', kind: 'turn', role: 'user', text: 'Do not use Redis' },
+        { itemId: 'turn:2:user', seq: '2', kind: 'turn', role: 'user', text: 'use Redis' },
+        { itemId: 'turn:3:user', seq: '3', kind: 'turn', role: 'user', text: 'beta constraint' },
       ],
-      '### Pinned Goal\n  alpha goal',
+      '### Pinned Goal\nDo not use Redis',
     );
-    expect(kept.map((p) => p.id)).toEqual(['p2']);
+    expect(kept.map((p) => p.id)).toEqual(['p2', 'p3']);
 
-    // Caller-supplied budgetTokens unlocks >2k lean recent turns while snapshot remains capped.
-    const preflight = await compiler.preflight({
+    // Lean preflight stays capped at SNAPSHOT_TOKEN_LIMIT while full mode honors budgetTokens.
+    const preflightLean = await compiler.preflight({
       threadId: 't-budget',
       rows: makeRows(),
       source: CLAUDE,
@@ -682,6 +715,18 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       worktreeRoot: RT_REPO,
       gitExec: fakeSwitchGit({ head: SHA_A }),
     });
-    expect(preflight.budgetTokens).toBe(8_000);
+    expect(preflightLean.budgetTokens).toBe(SNAPSHOT_TOKEN_LIMIT);
+
+    const preflightFull = await compiler.preflight({
+      threadId: 't-budget',
+      rows: makeRows(),
+      source: CLAUDE,
+      target: CODEX,
+      mode: 'full',
+      budgetTokens: 8_000,
+      worktreeRoot: RT_REPO,
+      gitExec: fakeSwitchGit({ head: SHA_A }),
+    });
+    expect(preflightFull.budgetTokens).toBe(8_000);
   });
 });

@@ -1730,7 +1730,11 @@ export class DurableChatService implements ContextChatDelegate {
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
     this.threadRecall = new ThreadRecall(this.worker, this.recallHistoryRegistry, {
-      shellArtifacts: createShellArtifactSearchPort(() => this.inlineShellPrompts),
+      shellArtifacts: createShellArtifactSearchPort(
+        () => this.inlineShellPrompts,
+        (threadId, turnId) =>
+          this.worker.contextOp<boolean>('isTurnRecallBlocked', { threadId, turnId }),
+      ),
       readTextBlob: (digest) => this.blobStore.getText(digest).contentText ?? null,
     });
     this.artifactRegistry = new EphemeralArtifactRegistry();
@@ -10250,7 +10254,7 @@ export class DurableChatService implements ContextChatDelegate {
         const pins = await this.worker.contextOp<ContextPin[]>('listContextPins', {
           threadId: input.threadId,
         });
-        const { context, uiAnswerDelta } = await this.worker.threadOp<
+        const { context, uiAnswerDelta, preCutoffCount } = await this.worker.threadOp<
           ReturnType<ThreadOpsStore['getTurnContextMessages']>
         >('getTurnContextMessages', {
           principalId: this.principalId,
@@ -10270,7 +10274,7 @@ export class DurableChatService implements ContextChatDelegate {
           }
         } else {
           const dedupedContext = checkpoint
-            ? deduplicatePinnedContextMessages(context, checkpoint.summaryMd)
+            ? deduplicatePinnedContextMessages(context, checkpoint.summaryMd, preCutoffCount ?? 0)
             : context;
           if (checkpoint) {
             context.length = 0;

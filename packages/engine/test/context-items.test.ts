@@ -383,13 +383,15 @@ describe('context items', () => {
     expect(latest).toContain('build it');
 
     const msgs = [
-      { role: 'user', content: 'build it', pinned: true },
-      { role: 'user', content: 'keep me', pinned: true },
-      { role: 'assistant', content: 'build it', pinned: false },
+      { role: 'user', content: 'Do not use Redis', pinned: true },
+      { role: 'user', content: 'use Redis', pinned: true },
+      { role: 'user', content: 'use Postgres instead', pinned: false },
+      { role: 'user', content: 'Do not use Redis', pinned: true },
     ];
-    expect(deduplicatePinnedContextMessages(msgs, '### Pinned Goal\n  build it')).toEqual([
-      { role: 'user', content: 'keep me', pinned: true },
-      { role: 'assistant', content: 'build it', pinned: false },
+    expect(deduplicatePinnedContextMessages(msgs, '### Pinned Goal\nDo not use Redis', 2)).toEqual([
+      { role: 'user', content: 'use Redis', pinned: true },
+      { role: 'user', content: 'use Postgres instead', pinned: false },
+      { role: 'user', content: 'Do not use Redis', pinned: true },
     ]);
   });
 

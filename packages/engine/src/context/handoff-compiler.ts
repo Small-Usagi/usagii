@@ -528,11 +528,7 @@ export class HandoffCompiler {
     });
     const configuredBudget = input.budgetTokens ?? DEFAULT_LEAN_BUDGET_TOKENS;
     const budgetTokens =
-      result.mode === 'lean'
-        ? input.budgetTokens !== undefined
-          ? input.budgetTokens
-          : SNAPSHOT_TOKEN_LIMIT
-        : configuredBudget;
+      result.mode === 'lean' ? Math.min(configuredBudget, SNAPSHOT_TOKEN_LIMIT) : configuredBudget;
     const uncompactedTokens = this.computeUncompactedTokens(
       input.rows,
       input.latestCheckpoint ?? null,
@@ -745,7 +741,7 @@ export class HandoffCompiler {
         Boolean(input.target.profileId) &&
         input.source.profileId !== input.target.profileId);
 
-    const leanBudget = input.budgetTokens !== undefined ? input.budgetTokens : SNAPSHOT_TOKEN_LIMIT;
+    const leanBudget = Math.min(budgetTokens, SNAPSHOT_TOKEN_LIMIT);
 
     // Round-trip switch (`A -> B -> A`): if target `A` is still warm in `HarnessPool`, inject
     // only `git diff <pre_switch_sha>..HEAD` + `B`'s <=300-token summary so `A`'s prompt cache stays intact.
@@ -776,13 +772,19 @@ export class HandoffCompiler {
       const preSwitchSha = warmTarget.preSwitchSha;
       const rawDiff = warmRawDiff;
 
-      const rawSummary = input.sourceSummary ?? extractWarmDeltaSummary(rawItems);
-      const boundedSummary = truncateToTokenLimit(
-        rawSummary,
-        WARM_DELTA_SUMMARY_MAX_TOKENS,
-        this.options.tokenCounter,
-        targetFamily,
-      );
+      const boundedSummary =
+        input.sourceSummary !== undefined
+          ? truncateToTokenLimit(
+              input.sourceSummary,
+              WARM_DELTA_SUMMARY_MAX_TOKENS,
+              this.options.tokenCounter,
+              targetFamily,
+            )
+          : extractWarmDeltaSummary(rawItems, {
+              maxTokens: WARM_DELTA_SUMMARY_MAX_TOKENS,
+              tokenCounter: this.options.tokenCounter,
+              targetFamily,
+            });
 
       let diffBody = rawDiff;
       const renderDelta = (diff: string): string => {

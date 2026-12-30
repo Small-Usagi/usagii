@@ -10,8 +10,11 @@ import {
 export interface InlineShellPromptSource {
   getPendingPromptRuns(threadId: string): readonly InlineShellRun[];
   markRunsAttached(threadId: string, runIds: readonly string[], turnId: string): void;
+  getRun?(runId: string): { readonly attachedToTurnId: string | null } | null;
   getArtifactStore?(): {
-    get(artifactId: string): { readonly threadId: string; readonly content: string } | null;
+    get(
+      artifactId: string,
+    ): { readonly threadId: string; readonly runId: string; readonly content: string } | null;
     searchArtifact(
       artifactId: string,
       query: string,

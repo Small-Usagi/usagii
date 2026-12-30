@@ -39,17 +39,29 @@ export function toolOutputFields(
 
 /**
  * Adapts the optional `InlineShellPromptSource` artifact store to `ShellArtifactSearchPort`,
- * enforcing strict per-thread ownership and bounding matched output to `maxTokens`.
+ * enforcing strict per-thread ownership, `block_recall`/rewind checks on attached turns, and
+ * bounding matched output to `maxTokens`.
  */
 export function createShellArtifactSearchPort(
   getSource: () => InlineShellPromptSource | undefined,
+  isTurnRecallBlocked?: (threadId: string, turnId: string | null) => Promise<boolean>,
 ): ShellArtifactSearchPort {
   return {
-    search({ threadId, artifactId, query, maxTokens }) {
-      const store = getSource()?.getArtifactStore?.();
+    async search({ threadId, artifactId, query, maxTokens }) {
+      const source = getSource();
+      const store = source?.getArtifactStore?.();
       if (!store) return null;
       const artifact = store.get(artifactId);
       if (!artifact || artifact.threadId !== threadId) return null;
+      if (isTurnRecallBlocked) {
+        const run = source?.getRun?.(artifact.runId);
+        // Unattached pending runs (`run && run.attachedToTurnId === null`) belong to no turn yet.
+        // Attached runs check their turn; if run metadata is unavailable, fail closed (`null`).
+        const turnToCheck = run ? run.attachedToTurnId : null;
+        if (turnToCheck !== null || !run) {
+          if (await isTurnRecallBlocked(threadId, turnToCheck)) return null;
+        }
+      }
       const hits = store.searchArtifact(artifactId, query, 20);
       if (hits.length === 0) return { ok: true, content: 'No matching lines found.' };
       const maxChars = Math.max(200, (maxTokens ?? 800) * 4);

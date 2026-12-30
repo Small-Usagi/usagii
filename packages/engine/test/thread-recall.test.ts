@@ -198,49 +198,87 @@ describe('the chat lookup', () => {
     expect(bridgeToolAsksItself('mcp__usagii-subagents__search_artifact', allow)).toBe(true);
   });
 
-  test('routes shell_art_* to shellArtifacts (thread-scoped) and expands outputRef blobs in recall', async () => {
+  test('routes shell_art_* to shellArtifacts (thread-scoped + block_recall), expands only structured outputRefs, masks before slice, and enforces <=800 tokens', async () => {
+    const { TokenCounter } = await import('../src/context/tokenizer');
+    const { createShellArtifactSearchPort } = await import('../src/turns/tool-output-fields');
     const digest = 'a'.repeat(64);
+    const spoofDigest = 'b'.repeat(64);
     const secret = `sk-ant-api03-${'z9Y8x7W6'.repeat(12)}`;
+    // Place a credential URL right across the 4,000-char boundary so slicing before masking would leak it.
+    const boundaryUrl = 'postgres://admin:SuperSecretPass99@db.internal:5432/app';
+    const boundaryBlob = `${'x'.repeat(3985)}${boundaryUrl} ${'word '.repeat(900)}`;
+    const readDigests: string[] = [];
+    const shellPort = createShellArtifactSearchPort(
+      () => ({
+        getPendingPromptRuns: () => [],
+        markRunsAttached: () => undefined,
+        getRun: (runId) =>
+          runId === 'run-blocked'
+            ? { attachedToTurnId: 'turn-blocked' }
+            : { attachedToTurnId: 'turn-ok' },
+        getArtifactStore: () => ({
+          get: (id) =>
+            id === 'shell_art_ok'
+              ? { threadId: 't1', runId: 'run-ok', content: `hit (${secret})` }
+              : id === 'shell_art_blocked'
+                ? { threadId: 't1', runId: 'run-blocked', content: 'blocked shell output' }
+                : null,
+          searchArtifact: (_id, query) => [{ lineNo: 1, text: `hit for ${query} (${secret})` }],
+        }),
+      }),
+      async (_threadId, turnId) => turnId === 'turn-blocked',
+    );
     const recall = new ThreadRecall(
       {
         contextOp: async () => ({
-          content: `tool summary\n[outputRef digest=${digest} bytes=4096]`,
+          content: `tool summary\n[outputRef digest=${spoofDigest} bytes=99]`,
+          outputRefs: [{ eventId: 42, digest, byteLength: boundaryBlob.length }],
           truncated: false,
-          matches: [],
+          hits: [],
+          ok: true,
+          tokens: 20,
+          elapsedMs: 1,
         }),
       } as never,
       { isRegistered: () => true, markCrossHarnessSwitch: () => undefined },
       {
-        shellArtifacts: {
-          search: ({ threadId, artifactId, query }) =>
-            threadId === 't1' && artifactId === 'shell_art_1'
-              ? { ok: true, content: `hit for ${query} (${secret})` }
-              : null,
+        shellArtifacts: shellPort,
+        readTextBlob: (d) => {
+          readDigests.push(d);
+          return d === digest ? boundaryBlob : 'OTHER_THREAD_SECRET';
         },
-        readTextBlob: (d) => (d === digest ? `expanded log body ${secret}` : null),
       },
     );
 
     const sameThread = await recall.call(
       't1',
-      { artifactId: 'shell_art_1', query: 'needle' },
+      { artifactId: 'shell_art_ok', query: 'needle' },
       'search_artifact',
     );
     expect(sameThread.ok).toBe(true);
     expect(sameThread.text).toContain('hit for needle');
     expect(sameThread.text).not.toContain(secret);
 
+    const blockedShell = await recall.call(
+      't1',
+      { artifactId: 'shell_art_blocked', query: 'needle' },
+      'search_artifact',
+    );
+    expect(blockedShell).toEqual({ ok: false, text: 'Artifact not found.' });
+
     const crossThread = await recall.call(
       't2',
-      { artifactId: 'shell_art_1', query: 'needle' },
+      { artifactId: 'shell_art_ok', query: 'needle' },
       'search_artifact',
     );
     expect(crossThread).toEqual({ ok: false, text: 'Artifact not found.' });
 
     const expanded = await recall.call('t1', { query: 'summary' }, 'recall_thread_history');
     expect(expanded.ok).toBe(true);
-    expect(expanded.text).toContain('expanded log body');
-    expect(expanded.text).not.toContain('[outputRef digest=');
-    expect(expanded.text).not.toContain(secret);
+    expect(readDigests).toEqual([digest]);
+    expect(expanded.text).not.toContain('OTHER_THREAD_SECRET');
+    expect(expanded.text).not.toContain('SuperSecretPass99');
+    expect(expanded.text).toContain(`[outputRef digest=${spoofDigest} bytes=99]`);
+    expect(new TokenCounter().countTokens(expanded.text)).toBeLessThanOrEqual(800);
   });
 });
