@@ -23,6 +23,7 @@ import {
   pruneStub,
 } from './exclusions';
 import { type CachePrices, evaluatePruneCacheImpact } from './prune-economics';
+import { memoizeTokenCounts } from './token-memo';
 
 /** Later turns a pruned item is assumed to be read again in; nothing knows how long a chat gets. */
 export const EXPECTED_REMAINING_TURNS = 10;
@@ -120,17 +121,24 @@ export function buildContextItems(input: {
     groups.set(key, group);
   }
 
+  const exclusionsOf = new Map<string, ContextExclusion[]>();
+  for (const exclusion of input.exclusions) {
+    const known = exclusionsOf.get(exclusion.eventId);
+    if (known) known.push(exclusion);
+    else exclusionsOf.set(exclusion.eventId, [exclusion]);
+  }
+
   const items: ItemDetail[] = [];
   for (const { first, turnId, rows: members } of groups.values()) {
     const events = members.flatMap((m) => m.row.eventId ?? []);
+    const excluded = events.flatMap((id) => exclusionsOf.get(id) ?? []);
     const add = (
       kind: ContextItem['kind'],
       item: { label: string; tokens: number; partKey?: string; paths?: readonly string[] },
       pinId: string,
     ): void => {
       const partKey = item.partKey ?? '';
-      const byPart = (key: string) =>
-        input.exclusions.find((e) => events.includes(e.eventId) && e.partKey === key);
+      const byPart = (key: string) => excluded.find((e) => e.partKey === key);
       const own = byPart(partKey);
       const parent = partKey !== '' ? byPart('') : undefined;
       // Pruning a whole message prunes its attachments too; the message counts their tokens.
@@ -231,7 +239,11 @@ export function buildContextItems(input: {
  *   `context.reseed`), `packages/engine/test/context-items.test.ts`
  */
 export class ContextItems {
-  constructor(private readonly options: ContextItemsOptions) {}
+  private readonly countTokens: (text: string) => number;
+
+  constructor(private readonly options: ContextItemsOptions) {
+    this.countTokens = memoizeTokenCounts(options.countTokens);
+  }
 
   private async load(threadId: string) {
     const { worker } = this.options;
@@ -243,18 +255,19 @@ export class ContextItems {
         threadId,
       }),
     ]);
-    const images = new Map<string, readonly AttachedImage[]>();
-    for (const row of rows) {
-      if (row.kind !== 'turn.started' || !row.turnId) continue;
-      images.set(row.turnId, await this.options.readImages(threadId, row.turnId));
-    }
+    const turnIds = rows.flatMap((r) => (r.kind === 'turn.started' && r.turnId) || []);
+    const images = new Map(
+      await Promise.all(
+        turnIds.map(async (id) => [id, await this.options.readImages(threadId, id)] as const),
+      ),
+    );
     const items = buildContextItems({
       rows,
       images,
       exclusions,
       pinnedItemIds: new Set(pins.filter((p) => p.kind === 'message').map((p) => p.target)),
       compactedUpTo: checkpoint?.upToTurnId ?? null,
-      countTokens: this.options.countTokens,
+      countTokens: this.countTokens,
     });
     return { rows, exclusions, items };
   }
@@ -328,7 +341,7 @@ export class ContextItems {
     if (item.pinned && !input.forceUnpin && !item.ownExclusion) return refuse('pinned');
     if (item.rootGoal && !input.confirmRootGoal && !item.ownExclusion) return refuse('root_goal');
 
-    const stubTokens = this.options.countTokens(pruneStub(item.tokens, item.seq));
+    const stubTokens = this.countTokens(pruneStub(item.tokens, item.seq));
     // A message's attachments go with it when the whole message is pruned. Count already-active
     // attachments out of cache economics (incremental), but keep them in `tokenSavedEst` because
     // `buildContextItems` suppresses child estimates once the parent prompt is active.

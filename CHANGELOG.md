@@ -23,7 +23,11 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Steady renaming.** Renaming a session, folder or group no longer makes the row jump.
 - **Smaller chat heading.** The heading takes less room, and the chat fades out under it as you scroll. Click the title to
   rename the session.
-- **Context Items.** This is the new name of the Context Inspector. Open it with View Items at the top of the context card.
+- **Context Items, redesigned.** This is the new name of the Context Inspector. The largest items are on top, a small bar
+  shows how much space each one takes, and × removes it. Chats with thousands of items open and scroll smoothly. Open it
+  with View Items at the top of the context card.
+- **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
+- **Calmer icon buttons.** Icons no longer grow when you point at them.
 - **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.
 - **More in the menus.** Open a session in a split pane. Edit a project, open its folder in Explorer, copy its path, or
   mark or archive all its sessions at once.

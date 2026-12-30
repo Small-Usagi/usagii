@@ -63,7 +63,6 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
           aria-label={t('chat.threads.chatGroup')}
           aria-expanded={props.open ? 'true' : 'false'}
           aria-controls={bodyId}
-          data-icon-size="14"
           onClick={() => props.onToggle()}
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
@@ -91,7 +90,6 @@ export function WorkspaceSection(props: WorkspaceSectionProps): JSX.Element {
                 type="button"
                 aria-label={newLabel()}
                 title={newLabel()}
-                data-icon-size="14"
                 onClick={() => props.onCreate()}
                 class="ura-sidebar-group-action ura-icon-pressable"
               >

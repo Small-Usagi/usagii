@@ -513,13 +513,11 @@ export function registerShellPanes(args: RegisterShellPanesArgs) {
       label: i18n.t('context.inspector.title'),
       icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
-      component: () => (
+      component: (paneProps) => (
         <ContextInspectorPane
-          chat={{
-            threadId: chatSession.activeThreadId,
-            turns: () => chatSession.activeThread()?.turns ?? [],
-          }}
+          chat={chatSession}
           contextSession={contextSession}
+          hidden={paneProps.hidden?.()}
         />
       ),
     },

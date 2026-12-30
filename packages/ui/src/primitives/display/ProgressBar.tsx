@@ -82,7 +82,7 @@ export interface StackedProgressBarProps {
  *   hairline gap between them; the track's own colour shows for whatever is left.
  * - Segment widths and colours are CSS custom properties set inside the primitive, so callers pass
  *   no inline styles. Widths animate with the track's fill motion; reduced motion turns it off.
- * @consumers `ContextXRayPanel`
+ * @consumers `ContextXRayPanel`, `ContextInspectorPane`
  */
 export function StackedProgressBar(props: StackedProgressBarProps): JSX.Element {
   const clamp = (value: number): number =>
@@ -107,15 +107,15 @@ export function StackedProgressBar(props: StackedProgressBarProps): JSX.Element 
       data-progress-bar="stacked"
       class={cn('ura-progress-track ura-progress-stack', props.class)}
     >
-      <For each={props.segments}>
+      <For each={props.segments} keyed={(segment) => segment.id}>
         {(segment, index) => (
           <div
             class="ura-progress-segment"
-            data-segment={segment.id}
+            data-segment={segment().id}
             data-empty={(widths()[index()] ?? 0) === 0 ? 'true' : undefined}
             style={{
               '--ura-progress-pct': `${widths()[index()] ?? 0}%`,
-              '--ura-progress-color': segment.color,
+              '--ura-progress-color': segment().color,
             }}
           />
         )}

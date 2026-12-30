@@ -18,6 +18,7 @@ import {
   motionAnimate,
   resetViewportFreezeForTest,
   setHostWindowMinimized,
+  sizePresence,
   subscribeViewportFreeze,
   subscribeViewportRestore,
   trackLayoutMotion,
@@ -2762,6 +2763,46 @@ describe('host keep-alive & spring motion regression suite', () => {
     expect(animations.filter((a) => a.el === drawer && a.name === 'width')).toEqual([]);
     expect(drawer?.style.visibility).toBe('hidden');
     expect(canvas?.style.getPropertyValue('--ura-sidebar-reveal')).toBe('0px');
+  });
+
+  test('a mounted sizePresence slides both ways, and skipEnter shows it at full size at once', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await nextFrame();
+    await nextFrame();
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ width: 320, height: 600, top: 0, left: 0, right: 320, bottom: 600 }) as DOMRect;
+    let skip = false;
+    const [open, setOpen] = createSolidSignal(false);
+    const Panel = () => {
+      const presence = sizePresence({ axis: 'width', edge: 'end', skipEnter: () => skip });
+      return (
+        <Show when={open()}>
+          <div ref={presence} data-testid="panel" />
+        </Show>
+      );
+    };
+    render(() => (
+      <div>
+        <Panel />
+      </div>
+    ));
+    const toggle = async (next: boolean) => {
+      animations = [];
+      setOpen(next);
+      flushSolid();
+      await flushMicrotasks();
+      const widths = animations.filter((a) => a.name === 'width').map((a) => a.frames);
+      await finishAllAnimations();
+      await flushMicrotasks();
+      return widths;
+    };
+    expect(await toggle(true)).toEqual([['0px', '320px']]);
+    expect(await toggle(false)).toEqual([['320px', '0px']]);
+    skip = true;
+    expect(await toggle(true)).toEqual([]);
+    expect(await toggle(false)).toEqual([['320px', '0px']]);
   });
 
   test('SecondaryDrawerHost, BottomDrawerHost, and PaneAside anchor to explicit edges even with 0x0 rects', async () => {

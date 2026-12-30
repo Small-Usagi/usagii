@@ -1,94 +1,89 @@
 import type { JSX } from '@solidjs/web';
-import type { ContextItem } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { formatXRayTokens } from '../../components/chat/composer/ContextXRay';
+import { formatXRayTokens, XRAY_CATEGORIES } from '../../components/chat/composer/ContextXRay';
 import type { HydratedTurn } from '../../lib/chat-session';
 import { latestContextUsage } from '../../lib/context-rows';
 import type { ContextSession } from '../../lib/context-session';
-import { Button, EmptyState, ProgressBar } from '../../primitives';
-import { RotateCcw } from '../../primitives/icon';
+import { Button, EmptyState, SegmentedControl, StackedProgressBar } from '../../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
-import { ContextItemRow } from './ContextItemRow';
-import { createContextItemsStore, itemKey } from './context-items-store';
+import { ContextItemList } from './ContextItemList';
+import { createContextItemsStore } from './context-items-store';
+import { buildListRows, type ContextOrder, itemTotals } from './context-list';
 
 /**
  * @feature ContextInspectorPane
  * @invariants
- * - Lists the open chat's context by message, with `[×]` and Undo on each item. Pruning changes only
- *   what the agent is sent, never the chat itself.
- * - The total is what the next message sends: the last turn's system prompt and tools plus the items
- *   that are left. The window and its bar show once a turn has reported the window's size.
- * - While a running agent still remembers something pruned, the footer says so and offers to start its
- *   session again. That is never done without the button, and not while a turn runs.
+ * - Lists the open chat's context, largest item first or by message, with `[×]` and Undo on each.
+ *   Removing changes only what the agent is sent, never the chat itself.
+ * - The total and its bar are what the next message sends: the last turn's system prompt and tools
+ *   plus the items that are left. The window and its bar show once a turn has reported its size.
+ * - While a running agent still remembers something removed, the footer says so and offers to start
+ *   its session again. That is never done without the button, and not while a turn runs.
+ * - A hidden pane reads nothing; it catches up when it is shown.
  * @consumers the shell's `context-inspector` pane, the component kit
  */
 export function ContextInspectorPane(props: {
   readonly chat: {
-    readonly threadId: () => string | null;
-    readonly turns: () => readonly Pick<HydratedTurn, 'turnId' | 'status' | 'contextUsage'>[];
+    readonly activeThreadId: () => string | null;
+    readonly activeThread: () => {
+      readonly turns: readonly Pick<HydratedTurn, 'turnId' | 'status' | 'contextUsage'>[];
+    } | null;
   };
   readonly contextSession: Pick<ContextSession, 'items' | 'lastCompaction'>;
+  readonly hidden?: boolean;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [asking, setAsking] = createSignal<string | null>(null);
-  const turns = () => props.chat.turns();
-  const running = () => turns().some((turn) => turn.status === 'open');
+  const [order, setOrder] = createSignal<ContextOrder>('size');
+  const turns = () => props.chat.activeThread()?.turns ?? [];
+  const running = createMemo(() => turns().some((turn) => turn.status === 'open'));
   const store = createContextItemsStore({
     ipc: () => props.contextSession.items,
-    threadId: () => props.chat.threadId(),
-    revision: () =>
-      [
-        turns()
-          .map((turn) => `${turn.turnId}:${turn.status}`)
-          .join(),
-        props.contextSession.lastCompaction(),
-      ] as const,
+    threadId: () => props.chat.activeThreadId(),
+    hidden: () => props.hidden === true,
+    revision: () => turns().map((turn) => `${turn.turnId}:${turn.status}`),
+    compaction: () => props.contextSession.lastCompaction(),
     onRefused: (reason) => spawnToast('error', t('context.inspector.refused', { reason })),
   });
 
   const items = () => store.list()?.items ?? [];
-  const groups = createMemo(() => {
-    const byTurn = new Map<string, ContextItem[]>();
-    for (const item of items()) {
-      const group = byTurn.get(item.turnId ?? '');
-      if (group) group.push(item);
-      else byTurn.set(item.turnId ?? '', [item]);
-    }
-    return [...byTurn].map(([turnId, list]) => ({ turnId, list }));
-  });
-  /** Where the message is in the whole chat, so a cut-off list still counts right. */
-  const heading = (turnId: string, index: number): string => {
-    const at = turns().findIndex((turn) => turn.turnId === turnId);
-    const number = (at < 0 ? index : at) + 1;
-    return number === 1
-      ? t('context.inspector.firstMessage')
-      : t('context.inspector.message', { number });
-  };
-  const withMessage = (item: ContextItem, list: readonly ContextItem[]): boolean =>
-    item.partKey !== '' &&
-    item.exclusion !== null &&
-    list.some((other) => other.partKey === '' && other.exclusion?.id === item.exclusion?.id);
-
-  const usage = () => latestContextUsage(turns());
+  const usage = createMemo(() => latestContextUsage(turns()));
   /** The model's window, 0 until a turn has reported it. */
   const limit = () => usage()?.contextWindow ?? 0;
+  const system = () => usage()?.system ?? 0;
+  const tools = () => usage()?.tools ?? 0;
   const pruned = () => store.list()?.prunedTokens ?? 0;
-  const used = () => {
-    const fixed = (usage()?.system ?? 0) + (usage()?.tools ?? 0);
-    return fixed + Math.max(0, (store.list()?.totalTokens ?? 0) - pruned());
-  };
-  const staged = () =>
-    items().filter((item) => item.exclusion?.state === 'staged' && item.exclusion.tokensSaved > 0)
-      .length;
+  const counts = createMemo(() => ({
+    system: system(),
+    tools: tools(),
+    ...itemTotals(items(), (store.list()?.totalTokens ?? 0) - pruned()),
+  }));
+  const used = () => XRAY_CATEGORIES.reduce((sum, { id }) => sum + counts()[id], 0);
+  // A streaming reply changes the turns many times a second; the rows follow only what moves them.
+  const turnIds = createMemo(() => turns().map((turn) => turn.turnId), {
+    equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+  });
+  const rows = createMemo(() =>
+    buildListRows({
+      items: items(),
+      order: order(),
+      messageNumber: new Map(turnIds().map((id, index) => [id, index + 1])),
+      system: counts().system,
+      tools: counts().tools,
+    }),
+  );
   const stale = () => store.list()?.appliedMode === 'pending_reseed';
+  const waiting = createMemo(
+    () =>
+      items().filter(({ exclusion }) => exclusion?.state === 'staged' && exclusion.tokensSaved > 0)
+        .length,
+  );
   const note = (): string | null => {
     if (stale()) return null;
     if (store.applied()) return t('context.inspector.applied');
-    const waiting = staged();
-    if (waiting === 0) return null;
-    return waiting === 1
+    if (waiting() === 0) return null;
+    return waiting() === 1
       ? t('context.inspector.waiting.one')
-      : t('context.inspector.waiting.many', { count: waiting });
+      : t('context.inspector.waiting.many', { count: waiting() });
   };
 
   return (
@@ -99,7 +94,7 @@ export function ContextInspectorPane(props: {
           <Show
             when={store.failed()}
             fallback={
-              <Show when={store.list() || !props.chat.threadId()}>
+              <Show when={store.list() || !props.chat.activeThreadId()}>
                 <EmptyState description={t('context.inspector.empty')} />
               </Show>
             }
@@ -126,46 +121,53 @@ export function ContextInspectorPane(props: {
               </span>
             </span>
             <Show when={pruned() > 0}>
-              <span class="ura-prune-note">
+              <span class="ura-prune-saves">
                 {t('context.inspector.pruned', { tokens: formatXRayTokens(pruned()) })}
               </span>
             </Show>
           </div>
           <Show when={limit() > 0}>
-            <ProgressBar
+            <StackedProgressBar
               ariaLabel={t('context.inspector.used')}
-              value={Math.min(100, (used() / limit()) * 100)}
+              segments={XRAY_CATEGORIES.map(({ id, color }) => ({
+                id,
+                color,
+                value: (counts()[id] / limit()) * 100,
+              }))}
             />
           </Show>
+          <ul class="ura-prune-legend">
+            <For each={XRAY_CATEGORIES}>
+              {({ id, labelKey }) => (
+                <Show when={counts()[id] > 0}>
+                  <li data-part={id}>
+                    {t(labelKey)}
+                    <span class="ura-prune-tokens">{formatXRayTokens(counts()[id])}</span>
+                  </li>
+                </Show>
+              )}
+            </For>
+          </ul>
+          <SegmentedControl<ContextOrder>
+            compact
+            ariaLabel={t('context.inspector.order')}
+            value={order()}
+            options={[
+              { value: 'size', label: t('context.inspector.order.size') },
+              { value: 'message', label: t('context.inspector.order.message') },
+            ]}
+            onChange={setOrder}
+          />
         </div>
-        <div class="ura-prune-scroll scrollbar-ura">
-          <Show when={store.list()?.truncated}>
-            <p class="ura-prune-older">{t('context.inspector.older')}</p>
-          </Show>
-          <For each={groups()} keyed={(group) => group.turnId}>
-            {(group, index) => (
-              <section>
-                <h3 class="ura-prune-turn">{heading(group().turnId, index())}</h3>
-                <ul class="ura-prune-list">
-                  <For each={group().list} keyed={itemKey}>
-                    {(item) => (
-                      <ContextItemRow
-                        item={item()}
-                        withMessage={withMessage(item(), group().list)}
-                        bust={store.bust(item())}
-                        asking={asking() === itemKey(item())}
-                        disabled={store.busy()}
-                        onAsk={(on) => setAsking(on ? itemKey(item()) : null)}
-                        onPrune={(options) => void store.prune(item(), options)}
-                        onRestore={() => void store.restore(item())}
-                      />
-                    )}
-                  </For>
-                </ul>
-              </section>
-            )}
-          </For>
-        </div>
+        <ContextItemList
+          rows={rows()}
+          order={order()}
+          truncated={store.list()?.truncated === true}
+          bust={store.bust}
+          working={store.working}
+          onPrune={(row, options) => void store.prune(row.item, options)}
+          onRestore={(row) => void store.restore(row.item)}
+        />
         <Show when={stale()}>
           <div class="ura-prune-foot" role="status">
             <span class="ura-prune-note">
@@ -174,11 +176,11 @@ export function ContextInspectorPane(props: {
               })}
             </span>
             <Button
-              size="sm"
+              size="md"
               variant="primary"
+              class="shrink-0"
               disabled={running()}
-              loading={store.busy()}
-              leadingIcon={<RotateCcw class="stroke-icon w-4 h-4" aria-hidden="true" />}
+              loading={store.reseeding()}
               onClick={() => void store.reseed()}
             >
               {t('context.inspector.reseed')}

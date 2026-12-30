@@ -7,6 +7,7 @@
 import {
   CopyXIcon,
   LayoutListIcon,
+  LicenseIcon,
   PanelLeftDashedIcon,
   PanelRightCloseIcon,
   PanelRightDashedIcon,
@@ -16,6 +17,8 @@ import { makeIcon } from './make-icon';
 
 export const CopyX = makeIcon(CopyXIcon);
 export const LayoutList = makeIcon(LayoutListIcon);
+/** The Session Overview beside the chat. */
+export const License = makeIcon(LicenseIcon);
 export const PanelLeftDashed = makeIcon(PanelLeftDashedIcon);
 export const PanelRightClose = makeIcon(PanelRightCloseIcon);
 export const PanelRightDashed = makeIcon(PanelRightDashedIcon);

@@ -69,7 +69,6 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
           aria-label={t('chat.threads.folderSessions', { folder: props.name })}
           aria-expanded={props.open ? 'true' : 'false'}
           aria-controls={bodyId}
-          data-icon-size="14"
           onClick={() => props.onToggleOpen()}
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
@@ -110,7 +109,6 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
               aria-label={t('chat.threads.folderMore', { folder: props.name })}
               aria-haspopup="menu"
               aria-expanded={props.menuOpen ? 'true' : 'false'}
-              data-icon-size="14"
               data-sb-nodrag
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -125,7 +123,6 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
                 type="button"
                 aria-label={t('chat.threads.newInProject', { project: props.name })}
                 title={t('chat.threads.newInProject', { project: props.name })}
-                data-icon-size="14"
                 data-sb-nodrag
                 onClick={() => props.onCreateThread?.()}
                 class="ura-sidebar-group-action ura-icon-pressable"

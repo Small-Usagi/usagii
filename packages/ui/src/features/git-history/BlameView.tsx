@@ -11,9 +11,9 @@ import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { createVirtualizer } from '../../primitives/virtual/createVirtualizer';
+import { listViewport } from '../../primitives/virtual/list-viewport';
 import { CopySha } from './CommitDetail';
 import { authorTone, formatFullDate, isUncommitted } from './format';
-import { listViewport } from './list-viewport';
 
 export type GitFileBefore = NonNullable<GitBlameCommit['previous']>;
 

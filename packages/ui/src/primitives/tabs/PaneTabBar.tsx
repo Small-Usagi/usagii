@@ -219,7 +219,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                             }}
                             onContextMenu={openMenu}
                             data-press-mode="glyph"
-                            data-icon-size="12"
                             class="ura-tab-close ura-icon-btn ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                           >
                             <X class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />
@@ -245,7 +244,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               type="button"
               data-pane-add-trigger="true"
               data-press-mode="glyph"
-              data-icon-size="16"
               aria-label={props.addLabel ?? 'New tab'}
               aria-haspopup={props.spawnEntries.length > 1 ? 'menu' : undefined}
               aria-expanded={
@@ -317,7 +315,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
             type="button"
             data-detach-pane-trigger="true"
             data-press-mode="glyph"
-            data-icon-size="16"
             aria-label={props.detachPaneLabel ?? t('shell.split.detachPane')}
             title={props.detachPaneLabel ?? t('shell.split.detachPane')}
             onClick={() => props.onDetachPane?.()}
@@ -332,7 +329,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
             type="button"
             data-collapse-pane-trigger="true"
             data-press-mode="glyph"
-            data-icon-size="16"
             aria-label={t('shell.split.collapsePane')}
             title={t('shell.split.collapsePane')}
             onClick={() => props.onCollapsePane?.()}

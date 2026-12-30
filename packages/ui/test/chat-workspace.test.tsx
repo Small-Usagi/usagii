@@ -870,7 +870,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
 
     // 1. Vertical Inspector cards: Project, then Subagents (no Task list card).
-    const inspector = view.getByLabelText('Inspector');
+    const inspector = view.getByLabelText('Session Overview');
     expect(inspector.className).toContain('h-fit');
     expect(inspector.className).toContain('max-h-full');
     expect(within(inspector).queryByText('Attachments')).toBeNull();
@@ -1363,19 +1363,19 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       // Narrow: no floating Sheet and no docked aside; a titlebar button opens a popover instead.
       expect(document.getElementById('chat-inspector-sheet')).toBeNull();
-      expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
-      const inspectorBtn = view.getByRole('button', { name: 'Inspector' });
+      expect(view.queryByRole('complementary', { name: 'Session Overview' })).toBeNull();
+      const inspectorBtn = view.getByRole('button', { name: 'Session Overview' });
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('false');
       fireEvent.click(inspectorBtn);
       await flush();
-      const popover = view.getByRole('dialog', { name: 'Inspector' });
+      const popover = view.getByRole('dialog', { name: 'Session Overview' });
       expect(popover.textContent).not.toContain('Task list');
       expect(popover.textContent).toContain('Subagents');
       expect(within(popover).queryByRole('button', { name: /close/i })).toBeNull();
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('true');
       fireEvent.keyDown(document, { key: 'Escape' });
       await flush();
-      expect(view.queryByRole('dialog', { name: 'Inspector' })).toBeNull();
+      expect(view.queryByRole('dialog', { name: 'Session Overview' })).toBeNull();
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('false');
 
       // Switch to wide desktop media query: the button goes away and the docked aside returns.
@@ -1384,8 +1384,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         fn({ matches: false, media: '(max-width: 1023px)' } as MediaQueryListEvent);
       }
       await flush();
-      expect(view.queryByRole('button', { name: 'Inspector' })).toBeNull();
-      expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
+      expect(view.queryByRole('button', { name: 'Session Overview' })).toBeNull();
+      expect(view.getByRole('complementary', { name: 'Session Overview' })).toBeTruthy();
       fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       await flush();
       fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
@@ -1561,7 +1561,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
     // The plan step shows in the Timeline; the Inspector has no Task list card.
     expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
-    const activeInspector = view.getByLabelText('Inspector');
+    const activeInspector = view.getByLabelText('Session Overview');
     expect(within(activeInspector).queryByRole('region', { name: 'Task list' })).toBeNull();
     expect(within(activeInspector).queryByText('Apply patch')).toBeNull();
     expect(view.queryAllByText(/^Unsupported update:/)).toHaveLength(0);

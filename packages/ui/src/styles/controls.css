@@ -235,56 +235,6 @@
   backface-visibility: hidden;
 }
 
-/* Icon-only buttons also grow their icon on hover. */
-[data-press-mode="glyph"] {
-  --ura-glyph-hover-scale: 1.0625;
-}
-
-[data-press-mode="glyph"][data-icon-size="12"] {
-  --ura-glyph-hover-scale: 1.0833;
-}
-
-[data-press-mode="glyph"][data-icon-size="14"] {
-  --ura-glyph-hover-scale: 1.0714;
-}
-
-[data-press-mode="glyph"][data-icon-size="16"] {
-  --ura-glyph-hover-scale: 1.0625;
-}
-
-[data-press-mode="glyph"][data-icon-size="18"] {
-  --ura-glyph-hover-scale: 1.0556;
-}
-
-[data-press-mode="glyph"][data-icon-size="20"] {
-  --ura-glyph-hover-scale: 1.05;
-}
-
-[data-press-mode="glyph"][data-icon-size="24"] {
-  --ura-glyph-hover-scale: 1.0417;
-}
-
-[data-press-mode="glyph"] .ura-icon-glyph {
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
-      [data-loading="true"]
-    ):hover
-    .ura-icon-glyph {
-    transform: translate3d(0, 0, 0) scale(var(--ura-glyph-hover-scale));
-  }
-}
-
-[data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
-    [data-loading="true"]
-  ):active
-  .ura-icon-glyph {
-  transform: translate3d(0, 0, 0) scale(1);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
 .ura-btn-icon-only {
   display: inline-grid;
   place-items: center;

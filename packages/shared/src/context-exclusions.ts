@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Most items `context.items.list.result` carries (the newest are kept). */
-export const CONTEXT_ITEM_LIST_CAP = 1_000;
+export const CONTEXT_ITEM_LIST_CAP = 5_000;
 
 const threadId = z.uuid();
 const count = z.int().nonnegative();

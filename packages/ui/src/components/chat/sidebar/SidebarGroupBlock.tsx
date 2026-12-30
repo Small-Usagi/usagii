@@ -70,7 +70,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           aria-label={t('chat.threads.groupProjects', { group: props.name })}
           aria-expanded={props.open ? 'true' : 'false'}
           aria-controls={bodyId}
-          data-icon-size="14"
           onClick={() => props.onToggleOpen()}
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
@@ -111,7 +110,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               aria-label={t('chat.threads.groupMore', { group: props.name })}
               aria-haspopup="menu"
               aria-expanded={props.menuOpen ? 'true' : 'false'}
-              data-icon-size="14"
               data-sb-nodrag
               onClick={(ev) => {
                 ev.stopPropagation();

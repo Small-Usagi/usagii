@@ -19,7 +19,7 @@ const item = (turn: number, part: Part): ContextItem => ({
   exclusion: null,
   ...part,
 });
-const ITEMS: readonly ContextItem[] = [
+export const ITEMS: readonly ContextItem[] = [
   item(1, { kind: 'prompt', label: 'Fix the sign-in redirect loop', tokens: 120, rootGoal: true }),
   item(1, { kind: 'attachment', label: 'src/auth/session.ts', tokens: 3_900, partKey: 'ref:0' }),
   item(1, {
@@ -49,8 +49,8 @@ const usage = {
 };
 
 /** An engine for one chat: big items go at once, small ones wait for a cold start. */
-function demoEngine(): ContextItemsIpc {
-  let items = ITEMS;
+export function demoEngine(start: readonly ContextItem[] = ITEMS): ContextItemsIpc {
+  let items = start;
   let stale = false;
   const put = (eventId: string, exclusion: ContextItem['exclusion']): void => {
     const before = items.find((i) => i.eventId === eventId)?.exclusion;
@@ -117,7 +117,7 @@ function ContextInspectorDemo() {
   return (
     <div class="ura-prune-card max-w-md overflow-hidden rounded-panel border border-border-subtle">
       <ContextInspectorPane
-        chat={{ threadId: () => THREAD, turns }}
+        chat={{ activeThreadId: () => THREAD, activeThread: () => ({ turns: turns() }) }}
         contextSession={{ items: engine, lastCompaction: () => null }}
       />
     </div>
@@ -132,12 +132,12 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The side pane behind View Items in the context card. It lists what the agent is sent, message by message, with the tokens of each item, and takes single items out with [×]. Undo brings one back. Block Lookup keeps the agent from searching the chat for a pruned item. The chat itself doesn't change.",
+      "The side pane behind View Items in the context card. It lists what the agent is sent, largest item first or by message, with the tokens of each item and a bar for its size. [×] takes an item out and turns into Undo in the same place. Hide It keeps the agent from searching the chat for a removed item. The chat itself doesn't change. Only the rows in view exist, so a chat with thousands of items scrolls like a short one.",
     guidelines: {
       doUse: [
-        'Show the state the engine reports: pruned, staged for a cold start, or still remembered by a running agent.',
+        'Show the state the engine reports: removed, leaving later, or still remembered by a running agent.',
         'Ask in the row before a pinned item or the first message goes.',
-        'Say what Apply & Re-seed Session costs before it is pressed: the agent keeps only a short replay of the chat.',
+        'Say what Apply costs before it is pressed: the agent keeps only a short replay of the chat.',
       ],
       avoid: [
         'Starting a new agent session without the button.',
@@ -149,13 +149,18 @@ export const contextInspectorDocs: readonly ComponentDocEntry[] = [
     props: [
       {
         name: 'chat',
-        type: '{ threadId, turns }',
+        type: '{ activeThreadId, activeThread }',
         description: 'The open chat: its id and its turns, read for state and the last usage.',
       },
       {
         name: 'contextSession',
         type: "Pick<ContextSession, 'items' | 'lastCompaction'>",
-        description: 'The engine calls to list, prune, undo and re-seed.',
+        description: 'The engine calls to list, remove, undo and apply.',
+      },
+      {
+        name: 'hidden',
+        type: 'boolean',
+        description: 'The pane is behind another tab: it reads nothing until it is shown.',
       },
     ],
     playground: () => <ContextInspectorDemo />,

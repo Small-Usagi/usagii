@@ -297,7 +297,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
               type="button"
               aria-label={t('chat.threads.unarchive')}
               title={t('chat.threads.unarchive')}
-              data-icon-size="14"
               data-sb-nodrag
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -314,7 +313,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             aria-label={t('chat.threads.more')}
             aria-haspopup="menu"
             aria-expanded={props.menuOpen ? 'true' : 'false'}
-            data-icon-size="14"
             onClick={(ev) => {
               ev.stopPropagation();
               props.onToggleMenu();
