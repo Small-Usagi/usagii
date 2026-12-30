@@ -13,7 +13,8 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
 import { AppShell } from './AppShell';
-import { resolveLocale } from './i18n/catalog';
+import { loadCatalog } from './i18n/catalog';
+import { startLocale } from './i18n/saved-locale';
 import { createAppCloseBridge } from './lib/app-close';
 import { createAppRpc } from './lib/app-rpc';
 import { createDesktopSettingsPort } from './lib/desktop-settings';
@@ -117,6 +118,8 @@ async function openStoredProfile(): Promise<void> {
 
 async function bootstrap(): Promise<() => void> {
   await openStoredProfile();
+  const locale = startLocale();
+  await loadCatalog(locale);
   clearBootShell();
   return render(
     () =>
@@ -167,7 +170,7 @@ async function bootstrap(): Promise<() => void> {
           pickDirectory={createDirectoryPicker()}
           mediaPort={window}
           themeRoot={document.documentElement}
-          locale={resolveLocale(navigator.language)}
+          locale={locale}
         />
       ),
     root,

@@ -2,8 +2,8 @@ import { type DiffsThemeNames, File as PierreFile, type SupportedLanguages } fro
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { ensurePierreThemeRegistered } from '../../lib/pierre-theme';
 import {
-  ensurePierreThemeRegistered,
   getActiveSyntaxTheme,
   inferSyntaxLanguageFromPath,
   MAX_SYNTAX_LINE_LENGTH,

@@ -62,58 +62,118 @@ function withReferencedDefinitions(
   return `${prefix}\n\n${raw}`;
 }
 
+type Definitions = ReadonlyMap<string, LinkDefinition>;
+
+const lex = (source: string) => marked.lexer(source, { gfm: true, breaks: false });
+type BlockToken = ReturnType<typeof lex>[number];
+const isBlock = (token: BlockToken): boolean => token.type !== 'space' && token.type !== 'def';
+
+function toBlock(
+  token: BlockToken,
+  definitions: Definitions,
+  settled: boolean,
+): MarkdownStreamBlock {
+  if (token.type === 'code') {
+    const codeToken = token as Tokens.Code;
+    const cleanLang = (codeToken.lang ?? '').trim().split(/\s+/)[0] ?? '';
+    const safeLang = SAFE_LANG_RE.test(cleanLang) ? cleanLang : '';
+    const lower = safeLang.toLowerCase();
+    const kind: MarkdownBlockKind =
+      lower === 'mermaid' ? 'mermaid' : lower === 'spec' ? 'spec' : 'code';
+    return { kind, raw: codeToken.raw, lang: safeLang, codeText: codeToken.text, settled };
+  }
+  return {
+    kind: 'prose',
+    raw: withReferencedDefinitions(token.raw, definitions),
+    lang: '',
+    codeText: '',
+    settled,
+  };
+}
+
 /**
  * Splits a Markdown document into top-level blocks so completed earlier blocks stay
- * memoized while only the active trailing block re-renders on 16ms streaming ticks.
+ * memoized while only the active trailing block re-renders on streaming ticks.
  */
 export function splitMarkdownBlocks(
   rawSource: string,
   isStreaming: boolean,
 ): readonly MarkdownStreamBlock[] {
   if (rawSource.length === 0) return [];
-  const healed = healStreamingMarkdown(rawSource, isStreaming);
-  const tokens = marked.lexer(healed, { gfm: true, breaks: false });
-
+  const tokens = lex(healStreamingMarkdown(rawSource, isStreaming));
   // Every block is rendered in isolation, so a `[text][1]` reference cannot see a `[1]: …`
   // definition elsewhere in the reply. `tokens.links` is marked's document-wide, first-wins
   // map (nested definitions included); prepend only the definitions a block references so
   // a newly streamed definition does not invalidate settled blocks that never use it.
   const definitions = new Map<string, LinkDefinition>(Object.entries(tokens.links ?? {}));
-  const nonSpaceTokens = tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
-  const lastIdx = nonSpaceTokens.length - 1;
-  const blocks: MarkdownStreamBlock[] = [];
+  const blocks = tokens.filter(isBlock);
+  return blocks.map((token, i) =>
+    toBlock(token, definitions, !isStreaming || i < blocks.length - 1),
+  );
+}
 
-  for (let i = 0; i < nonSpaceTokens.length; i++) {
-    const token = nonSpaceTokens[i];
-    if (!token) continue;
-    const settled = !isStreaming || i < lastIdx;
+/** Blocks at the end of a growing document that later text can still change. */
+const OPEN_BLOCKS = 2;
 
-    if (token.type === 'code') {
-      const codeToken = token as Tokens.Code;
-      const cleanLang = (codeToken.lang ?? '').trim().split(/\s+/)[0] ?? '';
-      const safeLang = SAFE_LANG_RE.test(cleanLang) ? cleanLang : '';
-      const lower = safeLang.toLowerCase();
-      const kind: MarkdownBlockKind =
-        lower === 'mermaid' ? 'mermaid' : lower === 'spec' ? 'spec' : 'code';
+/**
+ * @primitive createBlockSplitter
+ * @invariants
+ * - Gives the blocks of `splitMarkdownBlocks` for a reply that grows at its end, but reads only the text
+ *   after the blocks that can no longer change, so a tick costs the same in a long reply as in a short one.
+ * - A block is final once two more have begun after it. Link definitions carry over in both directions.
+ * - Text that did not grow from the last one, or that is complete, is read in full.
+ * @consumers `<MarkdownStream />`
+ */
+export function createBlockSplitter(): typeof splitMarkdownBlocks {
+  let prefix = '';
+  let finalTokens: BlockToken[] = [];
+  let finalLinks: Record<string, LinkDefinition> = {};
+  let finalBlocks: MarkdownStreamBlock[] = [];
+  let finalBlocksKey = '';
 
-      blocks.push({
-        kind,
-        raw: codeToken.raw,
-        lang: safeLang,
-        codeText: codeToken.text,
-        settled,
-      });
-      continue;
+  const reset = (): void => {
+    prefix = '';
+    finalTokens = [];
+    finalLinks = {};
+    finalBlocks = [];
+    finalBlocksKey = '';
+  };
+
+  return (rawSource, isStreaming) => {
+    // marked rewrites carriage returns, so its tokens would not line up with the source.
+    if (!isStreaming || rawSource.length === 0 || rawSource.includes('\r')) {
+      reset();
+      return splitMarkdownBlocks(rawSource, isStreaming);
     }
+    if (!rawSource.startsWith(prefix)) reset();
+    const rest = rawSource.slice(prefix.length);
+    const tokens = lex(healStreamingMarkdown(rest, true));
+    const definitions: Definitions = new Map(
+      Object.entries({ ...(tokens.links ?? {}), ...finalLinks }),
+    );
+    const key = definitions.size === 0 ? '' : JSON.stringify([...definitions]);
+    if (key !== finalBlocksKey) {
+      finalBlocks = finalTokens.map((token) => toBlock(token, definitions, true));
+      finalBlocksKey = key;
+    }
+    const open = tokens.filter(isBlock);
+    const blocks = [
+      ...finalBlocks,
+      ...open.map((token, i) => toBlock(token, definitions, i < open.length - 1)),
+    ];
 
-    blocks.push({
-      kind: 'prose',
-      raw: withReferencedDefinitions(token.raw, definitions),
-      lang: '',
-      codeText: '',
-      settled,
-    });
-  }
-
-  return blocks;
+    const firstOpen = open.at(-OPEN_BLOCKS);
+    const done = firstOpen ? tokens.slice(0, tokens.indexOf(firstOpen)) : [];
+    const doneText = done.map((token) => token.raw).join('');
+    if (doneText.length > 0 && rest.startsWith(doneText)) {
+      prefix += doneText;
+      const doneBlocks = done.filter(isBlock);
+      finalTokens = [...finalTokens, ...doneBlocks];
+      finalBlocks = blocks.slice(0, finalTokens.length);
+      if ((tokens.links && Object.keys(tokens.links).length > 0) || doneText.includes(']:')) {
+        finalLinks = { ...(lex(doneText).links ?? {}), ...finalLinks };
+      }
+    }
+    return blocks;
+  };
 }

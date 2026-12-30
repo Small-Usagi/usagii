@@ -8,6 +8,7 @@ import {
 import { DbError } from './errors';
 import { isCanonicalCursor, SqliteEventJournal } from './event-journal';
 import { detectAutoPin, estimateEventTokens, hasEventMetadataColumns } from './event-metadata';
+import { threadsWithOpenTurns } from './open-turn-threads';
 import { projectTextRangeByteEnd, textRangeByteEnd } from './turn-byte-end';
 
 /**
@@ -1003,13 +1004,8 @@ export function createTurnStore(
     },
 
     async recoverOpenTurns(principalId) {
-      const threads = db
-        .query<{ thread_id: string }, [string]>(
-          'SELECT DISTINCT thread_id FROM event_log WHERE actor_id = ?1',
-        )
-        .all(principalId);
       let closed = 0;
-      for (const { thread_id } of threads) {
+      for (const thread_id of threadsWithOpenTurns(db, principalId)) {
         for (const open of openTurns(thread_id)) {
           const commandId = `${INTERNAL_PREFIX}recover:${open}`;
           if (storedReceipt(principalId, commandId)) continue;

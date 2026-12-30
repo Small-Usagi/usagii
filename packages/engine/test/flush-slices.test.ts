@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'bun:test';
+import { createFlushQueue, createSliceWriter, uncommittedSlices } from '../src/turns/flush-slices';
+
+const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, 'utf8'));
+const sizeOf = (chunks: readonly Uint8Array[]) => chunks.reduce((sum, c) => sum + c.length, 0);
+
+/** The slices a flush makes when it joins the whole turn first. */
+function slicesOfWhole(chunks: readonly Uint8Array[], committed: number) {
+  const full = Buffer.concat(chunks);
+  const out: { startByte: number; endByte: number; text: string }[] = [];
+  let start = committed;
+  while (start < full.length) {
+    let end = Math.min(full.length, start + 65_536);
+    while (end > start && end < full.length && ((full[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+    if (end <= start) end = full.length;
+    out.push({ startByte: start, endByte: end, text: full.subarray(start, end).toString('utf8') });
+    start = end;
+  }
+  return out;
+}
+
+describe('uncommittedSlices', () => {
+  test('matches slicing the whole turn, from every chunk end and with multi-byte text', () => {
+    const texts = [
+      'a',
+      'é€',
+      '😀'.repeat(20_000),
+      'x'.repeat(65_535),
+      '€',
+      'ü'.repeat(40_000),
+      'z',
+    ];
+    const chunks = texts.map(bytesOf);
+    let committed = 0;
+    for (const chunk of [new Uint8Array(0), ...chunks]) {
+      committed += chunk.length;
+      const slices = [...uncommittedSlices(chunks, sizeOf(chunks), committed)];
+      expect(slices).toEqual(slicesOfWhole(chunks, committed));
+      expect(slices.map((s) => s.text).join('')).not.toContain('\uFFFD');
+    }
+  });
+
+  test('handles a character split over two chunks and a committed end inside a chunk', () => {
+    const all = bytesOf('ab€cd😀ef');
+    const chunks = [all.slice(0, 3), all.slice(3, 9), all.slice(9)];
+    expect([...uncommittedSlices(chunks, all.length, 2)]).toEqual([
+      { startByte: 2, endByte: all.length, text: '€cd😀ef' },
+    ]);
+  });
+
+  test('never cuts a character at the 64 KiB limit', () => {
+    const chunks = [bytesOf('x'.repeat(65_534)), bytesOf('😀'), bytesOf('end')];
+    expect(
+      [...uncommittedSlices(chunks, sizeOf(chunks), 0)].map((s) => [s.startByte, s.endByte]),
+    ).toEqual([
+      [0, 65_534],
+      [65_534, 65_541],
+    ]);
+  });
+
+  test('yields nothing when everything is stored', () => {
+    expect([...uncommittedSlices([], 0, 0)]).toEqual([]);
+    expect([...uncommittedSlices([bytesOf('done')], 4, 4)]).toEqual([]);
+  });
+
+  test('after a failed write the next flush starts at the first unstored byte', async () => {
+    const chunks = [bytesOf('é'.repeat(50_000)), bytesOf('€'.repeat(30_000))];
+    const stored: string[] = [];
+    let committed = 0;
+    let writes = 0;
+    const flush = async () => {
+      for (const slice of uncommittedSlices(chunks, sizeOf(chunks), committed)) {
+        writes += 1;
+        if (writes === 2) throw new Error('write failed');
+        // Text that arrives while a slice is written belongs to a later flush.
+        if (writes === 1) chunks.push(bytesOf('😀 late'));
+        await Promise.resolve();
+        expect(slice.startByte).toBe(committed);
+        stored.push(slice.text);
+        committed = slice.endByte;
+      }
+    };
+    await expect(flush()).rejects.toThrow('write failed');
+    expect(committed).toBe(65_536);
+    await flush();
+    expect(stored.join('')).toBe(`${'é'.repeat(50_000)}${'€'.repeat(30_000)}😀 late`);
+    expect(committed).toBe(sizeOf(chunks));
+  });
+});
+
+describe('createSliceWriter', () => {
+  test('repeats the unsure slice as it was, although more text has arrived', async () => {
+    const calls: [number, number, string][] = [];
+    let fail = true;
+    const write = createSliceWriter(async ({ startByte, text }, number) => {
+      calls.push([number, startByte, text]);
+      if (fail) throw new Error('answer lost');
+    });
+    const chunks = [bytesOf('one ')];
+    await expect(write(chunks, sizeOf(chunks))).rejects.toThrow('answer lost');
+    chunks.push(bytesOf('two'));
+    fail = false;
+    await write(chunks, sizeOf(chunks));
+    expect(calls).toEqual([
+      [1, 0, 'one '],
+      [1, 0, 'one '],
+      [2, 4, 'two'],
+    ]);
+  });
+});
+
+describe('createFlushQueue', () => {
+  test('goes on after a failed flush, and gives up on the last one only after several tries', async () => {
+    let runs = 0;
+    let failures = 1;
+    const queue = createFlushQueue(async () => {
+      runs += 1;
+      if (failures > 0) {
+        failures -= 1;
+        throw new Error('no');
+      }
+    });
+    await expect(queue.flush()).rejects.toThrow('no');
+    await queue.flush();
+    failures = 2;
+    await queue.flushLast();
+    expect(runs).toBe(5);
+    failures = 3;
+    await expect(queue.flushLast()).rejects.toThrow('no');
+  });
+});

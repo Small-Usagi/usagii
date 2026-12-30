@@ -10,6 +10,7 @@ import type { TitlesAndRecap } from './titles-and-recap';
 
 /** Sessions per request; the most the engine hands out at once. */
 const THREAD_PAGE_SIZE = 128;
+const SEARCH_PAUSE_MS = 120;
 
 /** Keeps the objects of unchanged rows, so the sidebar does not draw them again. */
 const mergeThreadItems = (
@@ -273,16 +274,22 @@ export function createThreadList(deps: {
     }
   };
 
+  let searchesAsked = 0;
   const search = async (query: string): Promise<void> => {
+    searchesAsked += 1;
+    const asked = searchesAsked;
     setSearchQuery(query);
     if (!query.trim()) {
       setSearchHits([]);
       return;
     }
+    // Typing asks once it pauses, not for every letter.
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_PAUSE_MS));
+    if (life.disposed || asked !== searchesAsked) return;
     try {
       setErrorCode(null);
       const hits = await ipc.searchThreads(query, 20);
-      if (!life.disposed) {
+      if (!life.disposed && asked === searchesAsked) {
         setSearchHits(hits);
       }
     } catch (err) {

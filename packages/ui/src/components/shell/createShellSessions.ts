@@ -22,6 +22,7 @@ import { createTerminalSessions } from '../../features/terminal/terminalSessions
 import { registerJitInstallBlock } from '../../features/tools/JitInstallCard';
 import { resolveRailUsageMeters } from '../../features/usage/railMeters';
 import { createI18n } from '../../i18n/catalog';
+import { createLocaleSync } from '../../i18n/saved-locale';
 import type { SupportedLocale } from '../../i18n/types';
 import { connectAccountUsage } from '../../lib/account-usage';
 import { type AhpClientPort, createAhpClient } from '../../lib/ahp-client';
@@ -1107,19 +1108,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
     }
     controller.update(state);
   });
-  let initializedLocale = false;
-  createEffect(
-    () => appearanceSession.state().settings.locale,
-    (nextLocale, prevLocale) => {
-      if (!initializedLocale) {
-        initializedLocale = true;
-        return;
-      }
-      if (prevLocale !== undefined && nextLocale !== prevLocale) {
-        i18n.setLocale(nextLocale);
-      }
-    },
-  );
+  const localeSync = createLocaleSync(i18n, appearanceSession);
   let initializedHandoff = false;
   createEffect(chatSession.lastHandoff, (handoff) => {
     if (!initializedHandoff) {
@@ -1150,9 +1139,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
           }
           return;
         }
-        if (props.locale === undefined) {
-          i18n.setLocale(appearanceSession.state().settings.locale);
-        }
+        localeSync.loaded();
         void importSession.loadHomes();
         void chatSession.load();
         void threadTitleSettings?.load();

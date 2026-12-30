@@ -18,7 +18,7 @@ import type { InlineBlockRegistry } from '../../registries/inlineBlockRegistry';
 import { CodeTokenLines } from '../code/useShikiTokens';
 import { InlineBlockHost } from '../inline-block/InlineBlockHost';
 import { isInstantMotion } from '../motion/animate';
-import { type MarkdownStreamBlock, splitMarkdownBlocks } from './block-splitter';
+import { createBlockSplitter, type MarkdownStreamBlock } from './block-splitter';
 
 export type CodeHighlightFn = (
   code: string,
@@ -436,7 +436,8 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
 export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
   const isStreaming = createMemo(() => Boolean(props.isStreaming));
   const highlightCode = createMemo<CodeHighlightFn | undefined>(() => props.highlightCode);
-  const blocks = createMemo(() => splitMarkdownBlocks(props.content, isStreaming()));
+  const splitBlocks = createBlockSplitter();
+  const blocks = createMemo(() => splitBlocks(props.content, isStreaming()));
   const turnId = createMemo(() => props.turnId);
   const inlineBlockRegistry = createMemo(() => props.inlineBlockRegistry);
   const specBlockKind = createMemo(() => props.specBlockKind);

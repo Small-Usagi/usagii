@@ -59,7 +59,7 @@ export function createSending(deps: {
     deps.drafts;
   const { turnSelection, movePicks } = deps.composer;
   const { beginTurn } = deps.streaming;
-  const { fetchAllThreadRows, hydrateThread } = deps.hydration;
+  const { peekAllThreadRows, hydrateThread } = deps.hydration;
   const { refreshThreads } = deps.threads;
   const { listQueue } = deps.queue;
   const { switchThreadHarness } = deps.actions;
@@ -84,12 +84,7 @@ export function createSending(deps: {
       seen.add(threadId);
       try {
         // Read to the end: rows come oldest first, and the newest turns are the ones kept.
-        const { title, rows } = await fetchAllThreadRows(
-          threadId,
-          ATTACHED_SESSION_MAX_PAGES,
-          // Reading another session to attach it must never start that session's queued turn.
-          true,
-        );
+        const { title, rows } = await peekAllThreadRows(threadId, ATTACHED_SESSION_MAX_PAGES);
         const transcript = parseRowsIntoTurns(rows, new Map(), threadId)
           .map((turn) =>
             [

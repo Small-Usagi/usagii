@@ -7,7 +7,7 @@ import { isModKey } from '../lib/platform';
 import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { SegmentedControl, Select } from '../primitives';
-import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code/useShikiTokens';
 import { IconButton } from '../primitives/controls/IconButton';
 import { PillButton } from '../primitives/controls/PillButton';
 import { SmartScrollArea } from '../primitives/controls/SmartScrollArea';

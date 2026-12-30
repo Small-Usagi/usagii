@@ -731,7 +731,7 @@
     },
     {
       "name": "durable-thread-open-limit-out-of-bounds",
-      "raw": "{\"v\":1,\"id\":\"ccccccc8-cccc-4ccc-8ccc-ccccccccccc8\",\"type\":\"thread.open\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"afterSeq\":null,\"limit\":17}}",
+      "raw": "{\"v\":1,\"id\":\"ccccccc8-cccc-4ccc-8ccc-ccccccccccc8\",\"type\":\"thread.open\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"afterSeq\":null,\"limit\":257}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     },

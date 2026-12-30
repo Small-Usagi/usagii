@@ -24,10 +24,10 @@ export function createPassages(deps: {
   readonly threads: ThreadList;
 }) {
   const { ipc } = deps;
-  const { activeThreadId, captureError } = deps.state;
+  const { activeThread, activeThreadId, captureError } = deps.state;
   const { updateCurrentDraft } = deps.drafts;
   const { turnSelection } = deps.composer;
-  const { hydrateThread } = deps.hydration;
+  const { hydrateThread, whenWhole } = deps.hydration;
   const { createAndOpenThread, refreshThreads } = deps.threads;
   const [notes, setNotes] = createSyncedSignal<readonly SavedNote[]>([]);
   const [highlightedAnchor, setHighlightedAnchor] = createSyncedSignal<PassageAnchor | null>(null);
@@ -66,7 +66,12 @@ export function createPassages(deps: {
   };
 
   const jumpToTurn = (turnId: string): void => {
-    setTurnJump({ turnId });
+    if (activeThread()?.turns.some((turn) => turn.turnId === turnId)) {
+      setTurnJump({ turnId });
+      return;
+    }
+    // The turn may be on a page of the thread that is still being read.
+    void whenWhole().then(() => setTurnJump({ turnId }));
   };
 
   const openSideChat = (anchor: PassageAnchor): void => {

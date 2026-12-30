@@ -493,7 +493,6 @@
       },
       "types": {
         "InspectorContentProps": {},
-        "InspectorProps": {},
         "InspectorTitlebarButtonProps": {},
         "ProjectChangesAccordionProps": {},
         "ProjectDetailsCardProps": {},
