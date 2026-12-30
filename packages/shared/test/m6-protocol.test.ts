@@ -8,6 +8,7 @@ import {
   HARNESS_ONLY_PROVIDER_IDS,
   harnessManifestSchema,
   MAX_LIST_MODELS,
+  type Message,
   MODELS_DEV_PROVIDERS,
   makeModelRouteId,
   matchesProviderSearch,
@@ -167,10 +168,10 @@ describe('M6 provider registry & harness roster protocol v1', () => {
     const template = BUILTIN_PROVIDER_MODELS[0];
     if (!template) throw new Error('no shipped model');
     const added = Array.from({ length: MAX_LIST_MODELS }, (_, index) => `model-${index}`);
-    const message = {
+    const message: Message = {
       v: PROTOCOL_VERSION,
       id: 'request-1',
-      type: 'provider.models.fetch.result' as const,
+      type: 'provider.models.fetch.result',
       payload: {
         diff: {
           providerId: 'openrouter',
