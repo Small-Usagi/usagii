@@ -1,13 +1,9 @@
 import { GITHUB_BRANCH_PR_MAX, type GithubBranchPr } from '@usagii/shared';
 
-/** Pages of 20 pull requests looked through for one branch, so a name many forks use ends too. */
-const BRANCH_PAGES = 5;
-/** No page is asked for after this: with one more request (30 s at most) the answer is still within the 70 s the window waits. */
-const BRANCH_SCAN_MS = 30_000;
-const BRANCH_QUERY = `query($owner: String!, $name: String!, $branch: String!, $after: String) { repository(owner: $owner, name: $name) {
+/** Asks for the most GitHub gives at once: many forks can use the same branch name, and one request is quick. */
+const BRANCH_QUERY = `query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) {
   defaultBranchRef { name }
-  pullRequests(first: 20, after: $after, headRefName: $branch, orderBy: { field: UPDATED_AT, direction: DESC }) {
-    pageInfo { hasNextPage endCursor }
+  pullRequests(first: 100, headRefName: $branch, orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { number title state isDraft headRepositoryOwner { login } }
   }
 } }`;
@@ -22,10 +18,7 @@ interface BranchNode {
 interface BranchAnswer {
   readonly repository: {
     readonly defaultBranchRef: { readonly name: string } | null;
-    readonly pullRequests: {
-      readonly nodes?: readonly (BranchNode | null)[] | null;
-      readonly pageInfo?: { readonly hasNextPage: boolean; readonly endCursor: string | null };
-    };
+    readonly pullRequests: { readonly nodes?: readonly (BranchNode | null)[] | null };
   } | null;
 }
 
@@ -47,28 +40,15 @@ export async function findBranchPrs(
 ): Promise<GithubBranchPr[] | null> {
   if (SHARED_BRANCHES.has(branch.toLowerCase())) return [];
   const [owner = '', name = ''] = repo.split('/');
+  const { repository } = await ask(BRANCH_QUERY, { owner, name, branch });
+  if (!repository) return null;
+  if (repository.defaultBranchRef?.name === branch) return [];
   // Someone else's fork can use the same branch name.
   const owners = ownersOf(remotes);
-  const own: BranchNode[] = [];
-  let after: string | null | undefined;
-  const started = Date.now();
-  for (let page = 0; page < BRANCH_PAGES; page += 1) {
-    const { repository } = await ask(BRANCH_QUERY, {
-      owner,
-      name,
-      branch,
-      ...(after ? { after } : {}),
-    });
-    if (!repository) return null;
-    if (repository.defaultBranchRef?.name === branch) return [];
-    const { pullRequests } = repository;
-    for (const node of pullRequests.nodes ?? []) {
-      if (node && owners.has(node.headRepositoryOwner?.login.toLowerCase() ?? '')) own.push(node);
-    }
-    after = pullRequests.pageInfo?.hasNextPage ? pullRequests.pageInfo.endCursor : null;
-    if (!after || own.length >= GITHUB_BRANCH_PR_MAX) break;
-    if (Date.now() - started >= BRANCH_SCAN_MS) break;
-  }
+  const own = (repository.pullRequests.nodes ?? []).filter(
+    (node): node is BranchNode =>
+      node !== null && owners.has(node.headRepositoryOwner?.login.toLowerCase() ?? ''),
+  );
   return own.slice(0, GITHUB_BRANCH_PR_MAX).map((node) => {
     const state = node.state.toLowerCase();
     return {

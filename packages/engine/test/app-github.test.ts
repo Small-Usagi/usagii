@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { AppEventData, AppEventTopic, ChatPlace, Message } from '@usagii/shared';
 import { attachGithub, type ChatClone } from '../src/app/github';
 import { parseGithubTarget, repoFromRemotes } from '../src/app/github-items';
@@ -248,43 +248,13 @@ describe('github.branchPrs', () => {
     expect(calls[0]).toContain('branch=feat/start');
   });
 
-  test('looks past a page full of forks with the same branch name', async () => {
-    const forks = Array.from({ length: 20 }, (_, i) => pull(100 - i, 'OPEN', 'stranger'));
-    const paged = (nodes: unknown[], endCursor: string | null) =>
-      ok({
-        data: {
-          repository: {
-            defaultBranchRef: { name: 'main' },
-            pullRequests: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } },
-          },
-        },
-      });
-    const { router, next, calls } = setup((args) =>
-      args.includes('after=page2') ? paged([pull(4, 'OPEN', 'acme')], null) : paged(forks, 'page2'),
-    );
+  test('finds its own behind many forks with the same branch name, in one request', async () => {
+    const forks = Array.from({ length: 99 }, (_, i) => pull(200 - i, 'OPEN', 'stranger'));
+    const { router, next, calls } = setup(() => answer([...forks, pull(4, 'OPEN', 'acme')]));
     await router.call('github.branchPrs', { id: 'b', chat: {}, branch: 'feat/start' });
     expect((await next('github.branchPrs')).items.map((item) => item.number)).toEqual([4]);
-    expect(calls).toHaveLength(2);
-
-    const endless = setup(() => paged(forks, 'more'));
-    await endless.router.call('github.branchPrs', { id: 'c', chat: {}, branch: 'feat/start' });
-    expect((await endless.next('github.branchPrs')).items).toEqual([]);
-    expect(endless.calls).toHaveLength(5);
-
-    // Slow answers: what was found so far comes back while the window still waits.
-    let now = Date.now();
-    const slow = setup(() => {
-      now += 15_000;
-      setSystemTime(now);
-      return paged([pull(9, 'OPEN', 'acme')], 'more');
-    });
-    try {
-      await slow.router.call('github.branchPrs', { id: 'd', chat: {}, branch: 'feat/start' });
-      expect((await slow.next('github.branchPrs')).items).toHaveLength(2);
-      expect(slow.calls).toHaveLength(2);
-    } finally {
-      setSystemTime();
-    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.join(' ')).toContain('pullRequests(first: 100,');
   });
 
   test('a branch everyone shares has none, and signed out says so', async () => {
