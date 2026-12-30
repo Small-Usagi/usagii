@@ -59,7 +59,7 @@ import {
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
 import { LiveStatusPill } from '../../primitives/motion';
-import { canAnimate, createLayoutMotionGate } from '../../primitives/motion/animate';
+import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -93,6 +93,14 @@ import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
 import { buildVirtualRowStyle, buildVirtualTrackStyle } from './timeline/virtual-styles';
+import {
+  observeTimelineElementRect,
+  VIRTUAL_ESTIMATED_TURN_HEIGHT,
+  VIRTUAL_OVERSCAN,
+  VIRTUAL_ROW_GAP,
+  VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
+  VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
+} from './timeline/virtual-viewport';
 
 export interface TimelineProps {
   readonly session: ChatSession;
@@ -126,39 +134,6 @@ export interface TimelineProps {
   readonly onOpenTerminal?: () => void;
   /** Shown after the last turn and scrolls with it; brings its own space above. */
   readonly tail?: JSX.Element;
-}
-
-const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
-const VIRTUAL_VIEWPORT_FALLBACK_HEIGHT = 900;
-const VIRTUAL_ESTIMATED_TURN_HEIGHT = 220;
-const VIRTUAL_OVERSCAN = 6;
-const VIRTUAL_ROW_GAP = 24;
-
-/**
- * Virtualizer scroll-element rect observer that skips forced layout reads during drawer/split slides
- * and flushes once in a single rAF after `ura:layoutmotionend`.
- */
-export function observeTimelineElementRect(
-  element: HTMLElement,
-  cb: (rect: { width: number; height: number }) => void,
-): () => void {
-  const report = (): void => {
-    const width = element.clientWidth;
-    const height = element.clientHeight;
-    cb({
-      width: width > 0 ? width : VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-      height: height > 0 ? height : VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-    });
-  };
-  report();
-  if (typeof ResizeObserver !== 'function') return () => {};
-  const gate = createLayoutMotionGate(report);
-  const observer = new ResizeObserver(() => gate.request());
-  observer.observe(element);
-  return () => {
-    observer.disconnect();
-    gate.dispose();
-  };
 }
 
 export function Timeline(props: TimelineProps): JSX.Element {
@@ -285,6 +260,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
     null,
     { key: 'turnId' },
   );
+  // Rows find their turn by id: a row of the chat that just closed must not draw the new one's turn.
+  const turnsById = createMemo(() => new Map(rendered.turns.map((turn) => [turn.turnId, turn])));
   const toolTurnIds = createMemo(
     () =>
       new Set(
@@ -299,6 +276,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
     get count() {
       return rendered.turns.length;
+    },
+    get startAtEndKey() {
+      const opened = rendered.turns.length > 0 && shouldFollowStreaming();
+      return opened ? (props.session.activeThread()?.threadId ?? null) : null;
     },
     getScrollElement: () => scrollEl ?? null,
     estimateSize: () => VIRTUAL_ESTIMATED_TURN_HEIGHT,
@@ -572,7 +553,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
             >
               <For each={virtualizer.getVirtualItems()}>
                 {(virtualRow) => {
-                  const turn = () => rendered.turns[virtualRow.index];
+                  const turn = () => turnsById().get(String(virtualRow.key));
                   return (
                     <Show when={turn()} keyed>
                       {(currentTurn) => {

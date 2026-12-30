@@ -9,6 +9,10 @@ import {
 } from '../src/components/chat/inline-approvals';
 import { Timeline } from '../src/components/chat/Timeline';
 import { PromptNavigator } from '../src/components/chat/timeline/PromptNavigator';
+import {
+  VIRTUAL_ESTIMATED_TURN_HEIGHT,
+  VIRTUAL_ROW_GAP,
+} from '../src/components/chat/timeline/virtual-viewport';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent } from '../src/features/inspector';
@@ -29,6 +33,9 @@ import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
 import { makeFakeChatSession, makeHydratedTurn as makeTurn } from './helpers/chat-session';
+
+/** Height of a turn nothing has measured, with the gap under it. */
+const ROW_HEIGHT = VIRTUAL_ESTIMATED_TURN_HEIGHT + VIRTUAL_ROW_GAP;
 
 describe('UI Primitive & Registry Alignment', () => {
   afterEach(() => {
@@ -72,6 +79,15 @@ describe('UI Primitive & Registry Alignment', () => {
         <Timeline session={session} collapseLongUserMessages={collapse()} />
       </PrimitiveI18nProvider>
     ));
+    // One turn down, the screen and the rows around it hold all five turns.
+    const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
+    if (!feed) throw new Error('Missing chat feed');
+    Object.defineProperties(feed, {
+      scrollHeight: { value: 5 * ROW_HEIGHT, configurable: true },
+      clientHeight: { value: 900, configurable: true },
+    });
+    feed.scrollTop = ROW_HEIGHT;
+    fireEvent.scroll(feed);
     const bubble = (turn: number): HTMLElement => {
       const el = view.container.querySelector(
         `[data-turn-id="turn-${turn}"] .ura-chat-user-bubble`,
@@ -268,10 +284,10 @@ describe('UI Primitive & Registry Alignment', () => {
     const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
     if (!feed) throw new Error('Missing chat feed viewport');
     Object.defineProperties(feed, {
-      scrollHeight: { value: 60 * 244, configurable: true },
+      scrollHeight: { value: 60 * ROW_HEIGHT, configurable: true },
       clientHeight: { value: 900, configurable: true },
     });
-    feed.scrollTop = 49 * 244;
+    feed.scrollTop = 49 * ROW_HEIGHT;
     fireEvent.scroll(feed);
 
     expect(view.container.querySelector('article[data-turn-id="turn-49"]')).not.toBeNull();
@@ -292,17 +308,17 @@ describe('UI Primitive & Registry Alignment', () => {
     const feed = view.container.querySelector<HTMLElement>('.ura-chat-feed');
     if (!feed) throw new Error('Missing chat feed');
     Object.defineProperties(feed, {
-      scrollHeight: { value: 60 * 244, configurable: true },
+      scrollHeight: { value: 60 * ROW_HEIGHT, configurable: true },
       clientHeight: { value: 900, configurable: true },
     });
     const current = () =>
       [...view.container.querySelectorAll('.ura-prompt-nav-btn[aria-current]')].map((tick) =>
         tick.getAttribute('aria-label'),
       );
-    feed.scrollTop = 30 * 244;
+    feed.scrollTop = 30 * ROW_HEIGHT;
     fireEvent.scroll(feed);
     expect(current()).toEqual(['Jump to prompt 31']);
-    feed.scrollTop = 60 * 244 - 900;
+    feed.scrollTop = 60 * ROW_HEIGHT - 900;
     fireEvent.scroll(feed);
     expect(current()).toEqual(['Jump to prompt 60']);
   });

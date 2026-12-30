@@ -1,0 +1,92 @@
+import './setup-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, render } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
+import { Timeline } from '../src/components/chat/Timeline';
+import { createI18n } from '../src/i18n/catalog';
+import type { HydratedTurn } from '../src/lib/chat-session';
+import { createSyncedSignal } from '../src/lib/sync-signal';
+import { trackLayoutMotion } from '../src/primitives/motion';
+import { PrimitiveI18nProvider } from '../src/primitives/shared';
+import { createVirtualizer } from '../src/primitives/virtual';
+import { makeFakeChatSession, makeHydratedTurn } from './helpers/chat-session';
+
+afterEach(cleanup);
+
+const chat = (name: string, count: number): HydratedTurn[] =>
+  Array.from({ length: count }, (_, i) => makeHydratedTurn(i + 1, { turnId: `${name}-${i + 1}` }));
+
+/** Ids of every turn that was added to the page while `run` ran, also those removed again. */
+async function turnsBuilt(root: Element, run: () => void): Promise<string[]> {
+  const built: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes)
+        if (node instanceof Element)
+          for (const el of [node, ...node.querySelectorAll('[data-turn-id]')]) {
+            const id = el.getAttribute('data-turn-id');
+            if (id) built.push(id);
+          }
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  run();
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  observer.disconnect();
+  return built;
+}
+
+describe('opening a chat', () => {
+  test('builds only its newest turns, each once', async () => {
+    const [thread, setThread] = createSyncedSignal({ threadId: 'a', turns: chat('a', 2) });
+    const session = makeFakeChatSession({
+      overrides: { activeThread: thread, activeThreadId: () => thread().threadId },
+    });
+    const { container } = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <Timeline session={session} />
+      </PrimitiveI18nProvider>
+    ));
+    const built = await turnsBuilt(container, () =>
+      setThread({ threadId: 'b', turns: chat('b', 60) }),
+    );
+    expect(built).toContain('b-60');
+    expect(built).not.toContain('b-1');
+    expect(new Set(built).size).toBe(built.length);
+  });
+
+  test('measures a new row while a pane slides, and an old one only afterwards', () => {
+    let height = 300;
+    const row = document.createElement('div');
+    row.setAttribute('data-index', '0');
+    const scroller = document.createElement('div');
+    scroller.append(row);
+    document.body.append(scroller);
+    let list: ReturnType<typeof createVirtualizer<HTMLElement, HTMLElement>> | undefined;
+    render(() => {
+      list = createVirtualizer<HTMLElement, HTMLElement>({
+        count: 1,
+        getScrollElement: () => scroller,
+        estimateSize: () => 100,
+        initialRect: { width: 800, height: 600 },
+        observeElementRect: (_, cb) => cb({ width: 800, height: 600 }),
+        measureElement: () => height,
+      });
+      return null;
+    });
+    flush();
+    const settle = trackLayoutMotion();
+    try {
+      list?.measureElement(row);
+      flush();
+      expect(list?.getTotalSize()).toBe(300);
+      height = 500;
+      list?.measureElement(row);
+      flush();
+      expect(list?.getTotalSize()).toBe(300);
+    } finally {
+      settle();
+      scroller.remove();
+    }
+  });
+});
