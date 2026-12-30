@@ -39,7 +39,7 @@ export function registerProvidersFeature(ctx: AppFeatureContext): AppFeatureHand
   return {
     dispose: () => {
       refresher.dispose();
-      installer.dispose();
+      return installer.dispose();
     },
   };
 }
