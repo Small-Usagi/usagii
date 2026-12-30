@@ -298,8 +298,10 @@ export class BackgroundCompactor {
     });
   }
 
-  async compactNow(threadId: string): Promise<CompactionOutcome> {
+  /** `isBusy` is asked after the wait for a running check: a reply can start meanwhile. */
+  async compactNow(threadId: string, isBusy?: () => boolean): Promise<CompactionOutcome> {
     return this.lock.run(threadId, async () => {
+      if (isBusy?.()) return ALREADY_COMPACTING;
       const settings = await this.settingsFor(threadId);
       const rows = await this.options.readThreadRows(threadId);
       const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(

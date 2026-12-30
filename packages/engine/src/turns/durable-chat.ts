@@ -8725,17 +8725,10 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   async runManualCompaction(threadId: string): Promise<CompactionOutcome> {
-    if (this.activeTurns.has(threadId) || this.rewindingThreads.has(threadId)) {
-      return {
-        compacted: false,
-        stage: 'none',
-        checkpointId: null,
-        summaryTokens: 0,
-        sourceTokens: 0,
-        reason: 'already_compacting',
-      };
-    }
-    return this.compactor.compactNow(threadId);
+    return this.compactor.compactNow(
+      threadId,
+      () => this.activeTurns.has(threadId) || this.rewindingThreads.has(threadId),
+    );
   }
 
   private async compileTurnPrefix(input: {

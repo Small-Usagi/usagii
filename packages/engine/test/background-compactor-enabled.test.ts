@@ -162,6 +162,36 @@ describe('background compactor live state', () => {
     },
   );
 
+  test('Compact is refused when a reply started while it waited', async () => {
+    const slow = Promise.withResolvers<void>();
+    let reads = 0;
+    const compactor = new BackgroundCompactor({
+      worker: {
+        contextOp: async () => {
+          reads += 1;
+          await slow.promise;
+          return { compactionModel: 'off', compactionThresholdTokens: 45_000 };
+        },
+      } as unknown as SqliteWorkerClient,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+    });
+    let replying = false;
+    const check = compactor.maybeCompact('thread-1', { contextTokens: 10, contextWindow: 100_000 });
+    const manual = compactor.compactNow('thread-1', () => replying);
+    replying = true;
+    slow.resolve();
+    expect((await check).reason).toBe('below_threshold');
+    expect((await manual).reason).toBe('already_compacting');
+    // It stopped before it read anything.
+    expect(reads).toBe(1);
+  });
+
   test('the summary being written is pushed as running, throttled, trimmed and capped', () => {
     const pushes: { state: string; summaryMd?: string }[] = [];
     let clock = 1_000;
