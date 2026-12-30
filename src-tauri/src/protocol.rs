@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 352] = [
+pub const MESSAGE_TYPES: [&str; 354] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -208,6 +208,8 @@ pub const MESSAGE_TYPES: [&str; 352] = [
     "context.compact.result",
     "context.items.list",
     "context.items.list.result",
+    "context.item.preview",
+    "context.item.preview.result",
     "context.item.exclude",
     "context.item.restore",
     "context.exclusion.result",
@@ -575,7 +577,7 @@ mod tests {
     }
     #[test]
     fn webview_cannot_send_engine_only_requests() {
-        assert_eq!(MESSAGE_TYPES.len(), 352);
+        assert_eq!(MESSAGE_TYPES.len(), 354);
         for kind in [
             "subagent.spawn",
             "genui.bridge.call",

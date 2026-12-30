@@ -52,7 +52,11 @@ export function GeneralPanel(props: {
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const fields = createAppearanceFields(props.session);
-  const { settings, ready, errorFor, save } = fields;
+  const { settings, ready, save } = fields;
+  const saveTitles = async (titles: ThreadTitleSettingsStore, enabled: boolean): Promise<void> => {
+    await titles.setAutoGenerate(enabled);
+    if (titles.saveFailed()) fields.reportFailedSave(() => void saveTitles(titles, enabled));
+  };
   return (
     <>
       <AppearanceLoadError session={props.session} />
@@ -87,7 +91,6 @@ export function GeneralPanel(props: {
                   { value: 'ja', label: t('appearance.language.ja') },
                 ]}
                 disabled={!ready()}
-                error={errorFor('locale')}
                 onChange={(locale) => save('locale', locale)}
               />
             </PropertyRow>
@@ -105,7 +108,6 @@ export function GeneralPanel(props: {
                   { value: '12h', label: t('appearance.timeFormat.12h') },
                 ]}
                 disabled={!ready()}
-                error={errorFor('timeFormat')}
                 onChange={(timeFormat) => save('timeFormat', timeFormat)}
               />
             </PropertyRow>
@@ -128,7 +130,6 @@ export function GeneralPanel(props: {
                   { value: 'queue', label: t('chat.composer.queueMode.queue') },
                 ]}
                 disabled={!ready()}
-                error={errorFor('activeTurnSendMode')}
                 onChange={(mode) => save('activeTurnSendMode', mode)}
               />
             </PropertyRow>
@@ -171,7 +172,6 @@ export function GeneralPanel(props: {
                   { value: 'full', label: t('appearance.chatWidth.full') },
                 ]}
                 disabled={!ready()}
-                error={errorFor('chatWidth')}
                 onChange={(width) => save('chatWidth', width)}
               />
             </PropertyRow>
@@ -191,7 +191,6 @@ export function GeneralPanel(props: {
                 defaultValue={DEFAULT_APPEARANCE_SETTINGS.chatFontSize}
                 resetLabel={`${t('appearance.resetDefault')}: ${t('appearance.chatFontSize.label')}`}
                 disabled={!ready()}
-                error={errorFor('chatFontSize')}
                 onChange={(value) => save('chatFontSize', value)}
               />
             </PropertyRow>
@@ -212,7 +211,6 @@ export function GeneralPanel(props: {
                   { value: 'verbose', label: t('appearance.chatDetail.verbose') },
                 ]}
                 disabled={!ready()}
-                error={errorFor('chatDetail')}
                 onChange={(chatDetail) => save('chatDetail', chatDetail)}
               />
             </PropertyRow>
@@ -278,8 +276,7 @@ export function GeneralPanel(props: {
                     ariaLabel={t('appearance.autoThreadTitles.label')}
                     checked={titles.autoGenerate()}
                     disabled={!titles.ready()}
-                    error={titles.saveFailed() ? t('appearance.error.operationFailed') : undefined}
-                    onChange={(enabled) => void titles.setAutoGenerate(enabled)}
+                    onChange={(enabled) => void saveTitles(titles, enabled)}
                   />
                 </PropertyRow>
               )}

@@ -211,7 +211,8 @@ export const JA_CATALOG = {
     '選択したテーマは利用できなくなりました。テーマを再スキャンしてください。',
   'appearance.error.invalidSourcePath': '選択したテーマファイルの場所はサポートされていません。',
   'appearance.error.invalidSettings': '外観の設定が正しくありません。',
-  'appearance.error.operationFailed': '外観の操作に失敗しました。もう一度お試しください。',
+  'appearance.error.operationFailed': 'うまくいきませんでした。もう一度お試しください。',
+  'appearance.saveFailed': '設定を保存できなかったため、何も変更されていません。',
 
   'appearance.titleAccent': '設定',
   'appearance.slotsHeading': 'テーマ',

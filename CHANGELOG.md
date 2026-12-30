@@ -29,6 +29,7 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   context card.
 - **Easier on the eyes.** The main text in Usagi Dark is a little less bright. For thinner text, choose Light under Font
   weight in Appearance.
+- **Clearer save errors.** When a setting cannot be saved, a short message says so and lets you retry.
 - **Session Overview.** This is the new name of the panel beside the chat. It has a new icon and slides open and closed.
 - **Calmer icon buttons.** Icons no longer grow when you point at them.
 - **Folders just open and close.** Double-clicking a folder or group no longer renames it. Rename it from its menu.

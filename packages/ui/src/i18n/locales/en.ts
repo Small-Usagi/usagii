@@ -205,7 +205,8 @@ export const EN_CATALOG = {
   'appearance.error.discoveryNotFound': 'The selected theme is no longer available. Rescan themes.',
   'appearance.error.invalidSourcePath': 'The selected theme file is not a supported location.',
   'appearance.error.invalidSettings': 'Appearance settings are not valid.',
-  'appearance.error.operationFailed': 'The appearance operation failed. Try again.',
+  'appearance.error.operationFailed': "That didn't work. Try again.",
+  'appearance.saveFailed': "Couldn't save that setting, so nothing changed.",
 
   'appearance.titleAccent': 'settings',
   'appearance.slotsHeading': 'Themes',

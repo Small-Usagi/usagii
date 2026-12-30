@@ -23,6 +23,7 @@ import {
   type ThreadTitleSettingsStore,
 } from '../src/lib/thread-title-settings';
 import { GeneralPanel } from '../src/pages/GeneralPanel';
+import { GlassToastHost } from '../src/primitives/overlay';
 import { PrimitiveI18nProvider } from '../src/primitives/shared';
 import { IndexTabsHost } from '../src/primitives/tabs';
 import {
@@ -1130,18 +1131,22 @@ describe('GeneralPanel', () => {
     }
   });
 
-  test('a failed save is reported on the setting that failed', async () => {
+  test('a failed save is a toast, leaves the setting as it was, and can be tried again', async () => {
+    const toasts = render(() => <GlassToastHost />);
     const view = await mount({ page: 'general' });
+    const control = () =>
+      view.getByRole('switch', { name: tr('en', 'appearance.stickyUserHeader.label') });
+    const before = control().getAttribute('aria-checked');
     view.ipc.failNext('updateSettings', 'engine_unavailable');
-    fireEvent.click(
-      view.getByRole('switch', { name: tr('en', 'appearance.stickyUserHeader.label') }),
-    );
+    fireEvent.click(control());
     await settle();
+    toasts.getByText(tr('en', 'appearance.saveFailed'));
+    expect(control().getAttribute('aria-checked')).toBe(before);
     const row = view.container.querySelector('[data-setting-id="general.stickyUserHeader"]');
-    expect(row?.querySelector('[role="alert"]')?.textContent).toContain(
-      tr('en', 'appearance.error.operationFailed'),
-    );
-    expect(view.queryAllByRole('alert')).toHaveLength(1);
+    expect(row?.querySelector('[role="alert"]')).toBeNull();
+    fireEvent.click(toasts.getByRole('button', { name: tr('en', 'appearance.retry') }));
+    await settle();
+    expect(control().getAttribute('aria-checked')).not.toBe(before);
   });
 });
 

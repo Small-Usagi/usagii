@@ -201,7 +201,8 @@ export const ZH_HANS_CATALOG = {
   'appearance.error.discoveryNotFound': '所选主题已不可用，请重新扫描主题。',
   'appearance.error.invalidSourcePath': '所选主题文件的位置不受支持。',
   'appearance.error.invalidSettings': '外观设置无效。',
-  'appearance.error.operationFailed': '外观操作失败，请重试。',
+  'appearance.error.operationFailed': '操作没有成功，请重试。',
+  'appearance.saveFailed': '无法保存该设置，未做任何更改。',
 
   'appearance.titleAccent': '设置',
   'appearance.slotsHeading': '主题',

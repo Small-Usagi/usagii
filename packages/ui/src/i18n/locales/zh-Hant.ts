@@ -201,7 +201,8 @@ export const ZH_HANT_CATALOG = {
   'appearance.error.discoveryNotFound': '所選佈景主題已無法使用，請重新掃描佈景主題。',
   'appearance.error.invalidSourcePath': '所選佈景主題檔案的位置不受支援。',
   'appearance.error.invalidSettings': '外觀設定無效。',
-  'appearance.error.operationFailed': '外觀操作失敗，請再試一次。',
+  'appearance.error.operationFailed': '操作沒有成功，請再試一次。',
+  'appearance.saveFailed': '無法儲存該設定，未做任何變更。',
 
   'appearance.titleAccent': '設定',
   'appearance.slotsHeading': '佈景主題',
