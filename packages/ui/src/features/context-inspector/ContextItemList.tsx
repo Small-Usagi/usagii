@@ -86,98 +86,99 @@ export function ContextItemList(props: ContextItemListProps): JSX.Element {
   return (
     <SmartScrollArea
       class="flex-1 min-h-0"
-      viewportClass="ura-prune-scroll"
       viewportRef={setScrollEl}
       watch={() => virtualizer.getTotalSize()}
     >
-      <Show when={props.truncated}>
-        <p class="ura-prune-older">{t('context.inspector.older')}</p>
-      </Show>
-      <div
-        class="ura-prune-track"
-        style={{ '--ura-track-size': `${virtualizer.getTotalSize()}px` }}
-      >
-        <ul class="ura-prune-list" style={{ '--ura-track-start': `${slice()[0]?.start ?? 0}px` }}>
-          <For each={slice()} keyed={(entry) => entry.key}>
-            {(entry) => {
-              const row = createMemo(() => props.rows[entry().index]);
-              const itemRow = () => {
-                const current = row();
-                return current?.kind === 'item' ? current : undefined;
-              };
-              const headingRow = () => {
-                const current = row();
-                return current?.kind === 'heading' ? current : undefined;
-              };
-              const fixedRow = () => {
-                const current = row();
-                return current?.kind === 'fixed' ? current : undefined;
-              };
-              return (
-                <li
-                  data-index={entry().index}
-                  aria-setsize={props.rows.length}
-                  aria-posinset={entry().index + 1}
-                  ref={(el) => {
-                    queueMicrotask(() => {
-                      if (el.isConnected) virtualizer.measureElement(el);
-                    });
-                  }}
-                >
-                  <Switch>
-                    <Match when={itemRow()}>
-                      {(current) => (
-                        <ContextItemRow
-                          item={current().item}
-                          withMessage={current().withMessage}
-                          largest={largest()}
-                          bust={props.bust(current().id)}
-                          asking={asking() === current().id}
-                          working={props.working(current().id)}
-                          onAsk={(on) => setAsking(on ? current().id : null)}
-                          onPrune={(options) => props.onPrune(current(), options)}
-                          onRestore={() => props.onRestore(current())}
-                        />
-                      )}
-                    </Match>
-                    <Match when={headingRow()}>
-                      {(current) => (
-                        <h3 class="ura-prune-turn">
-                          <span>{heading(current())}</span>
-                          <Show when={current().tokens !== undefined}>
-                            <span class="ura-prune-tokens">
-                              {formatXRayTokens(current().tokens ?? 0)}
-                            </span>
-                          </Show>
-                        </h3>
-                      )}
-                    </Match>
-                    <Match when={fixedRow()}>
-                      {(current) => (
-                        <div class="ura-prune-item" data-part={current().id}>
-                          <div class="ura-prune-line">
-                            <Lock class="stroke-icon w-4 h-4 ura-prune-icon" aria-hidden="true" />
-                            <span class="ura-prune-label">
-                              {t(`chat.composer.xray.${current().id}`)}
-                            </span>
-                            <span
-                              class="ura-prune-size"
-                              aria-hidden="true"
-                              style={{ '--ura-prune-share': current().tokens / largest() }}
-                            />
-                            <span class="ura-prune-tokens">
-                              {formatXRayTokens(current().tokens)}
-                            </span>
+      <div class="ura-prune-scroll">
+        <Show when={props.truncated}>
+          <p class="ura-prune-older">{t('context.inspector.older')}</p>
+        </Show>
+        <div
+          class="ura-prune-track"
+          style={{ '--ura-track-size': `${virtualizer.getTotalSize()}px` }}
+        >
+          <ul class="ura-prune-list" style={{ '--ura-track-start': `${slice()[0]?.start ?? 0}px` }}>
+            <For each={slice()} keyed={(entry) => entry.key}>
+              {(entry) => {
+                const row = createMemo(() => props.rows[entry().index]);
+                const itemRow = () => {
+                  const current = row();
+                  return current?.kind === 'item' ? current : undefined;
+                };
+                const headingRow = () => {
+                  const current = row();
+                  return current?.kind === 'heading' ? current : undefined;
+                };
+                const fixedRow = () => {
+                  const current = row();
+                  return current?.kind === 'fixed' ? current : undefined;
+                };
+                return (
+                  <li
+                    data-index={entry().index}
+                    aria-setsize={props.rows.length}
+                    aria-posinset={entry().index + 1}
+                    ref={(el) => {
+                      queueMicrotask(() => {
+                        if (el.isConnected) virtualizer.measureElement(el);
+                      });
+                    }}
+                  >
+                    <Switch>
+                      <Match when={itemRow()}>
+                        {(current) => (
+                          <ContextItemRow
+                            item={current().item}
+                            withMessage={current().withMessage}
+                            largest={largest()}
+                            bust={props.bust(current().id)}
+                            asking={asking() === current().id}
+                            working={props.working(current().id)}
+                            onAsk={(on) => setAsking(on ? current().id : null)}
+                            onPrune={(options) => props.onPrune(current(), options)}
+                            onRestore={() => props.onRestore(current())}
+                          />
+                        )}
+                      </Match>
+                      <Match when={headingRow()}>
+                        {(current) => (
+                          <h3 class="ura-prune-turn">
+                            <span>{heading(current())}</span>
+                            <Show when={current().tokens !== undefined}>
+                              <span class="ura-prune-tokens">
+                                {formatXRayTokens(current().tokens ?? 0)}
+                              </span>
+                            </Show>
+                          </h3>
+                        )}
+                      </Match>
+                      <Match when={fixedRow()}>
+                        {(current) => (
+                          <div class="ura-prune-item" data-part={current().id}>
+                            <div class="ura-prune-line">
+                              <Lock class="stroke-icon w-4 h-4 ura-prune-icon" aria-hidden="true" />
+                              <span class="ura-prune-label">
+                                {t(`chat.composer.xray.${current().id}`)}
+                              </span>
+                              <span
+                                class="ura-prune-size"
+                                aria-hidden="true"
+                                style={{ '--ura-prune-share': current().tokens / largest() }}
+                              />
+                              <span class="ura-prune-tokens">
+                                {formatXRayTokens(current().tokens)}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                    </Match>
-                  </Switch>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
+                        )}
+                      </Match>
+                    </Switch>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </div>
       </div>
     </SmartScrollArea>
   );

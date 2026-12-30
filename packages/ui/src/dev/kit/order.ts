@@ -50,7 +50,7 @@ export const KIT_PAGE_ORDER: readonly string[] = [
   'side-chat-composer',
   'side-chat-model-capsule',
   'subagent-side-chat-pane',
-  // Workspace Panes: left sidebar, then the right panes, then the Inspector's cards.
+  // Workspace Panes: left sidebar, then the right panes, then the Session Overview's cards.
   'thread-sidebar',
   'file-explorer-pane',
   'git-changes-pane',
