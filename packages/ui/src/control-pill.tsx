@@ -2,7 +2,8 @@ import { render } from '@solidjs/web';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import 'allo-font/allo.css';
 import '@fontsource/jetbrains-mono/400.css';
-import { createI18n, loadCatalog, resolveLocale } from './i18n/catalog';
+import { createI18n, loadCatalog } from './i18n/catalog';
+import { startLocale } from './i18n/saved-locale';
 import { createControlPillPort } from './lib/control-pill';
 import { ControlPillWindow } from './pages/ControlPillWindow';
 import { installSpringTokens } from './primitives/motion/springs';
@@ -35,7 +36,7 @@ const root = document.getElementById('root');
 if (root === null) {
   throw new Error('missing #root element');
 }
-const locale = resolveLocale(navigator.language);
+const locale = startLocale();
 const port = createControlPillPort(
   (cmd, args) => invoke(cmd, args),
   (onMessage) => {

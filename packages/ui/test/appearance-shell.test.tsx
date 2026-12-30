@@ -1279,7 +1279,7 @@ describe('entrypoint', () => {
     expect(source).toContain('createEngineIpc(');
     expect(source).toContain('createTauriPreviewIpc(');
     expect(source).toContain('createFilePicker(');
-    expect(source).toContain('resolveLocale(navigator.language)');
+    expect(source).toContain('startLocale()');
     expect(source).not.toContain('startThemeController(');
 
     expect(source).toContain("import './styles/index.css'");
