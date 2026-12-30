@@ -57,6 +57,15 @@ mod tests {
                     std::process::id()
                 ),
                 kind => {
+                    if kind == Some("git.log") {
+                        // A frame the engine cannot read is refused under another id.
+                        let refusal = r#"{"v":1,"id":"other","type":"error","payload":{"code":"invalid_frame","message":"no"}}"#;
+                        let _ = reader
+                            .get_mut()
+                            .write_all(format!("{refusal}\n").as_bytes())
+                            .await;
+                        continue;
+                    }
                     if kind == Some("git.status") {
                         tokio::time::sleep(Duration::from_secs(30)).await;
                     }
@@ -122,6 +131,18 @@ mod tests {
         .expect("reply");
         assert!(quick.contains(r#""id":"quick""#));
         assert!(!status.is_finished());
+
+        let refused = tokio::time::timeout(
+            Duration::from_secs(5),
+            send(
+                &supervisor,
+                r#"{"v":1,"id":"bad","type":"git.log","payload":{}}"#,
+            ),
+        )
+        .await
+        .expect("must not wait for an answer that never comes")
+        .expect("reply");
+        assert!(refused.contains(r#""type":"error""#));
         status.abort();
     }
 

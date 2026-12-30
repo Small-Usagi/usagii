@@ -94,6 +94,16 @@ describe('the language a window starts in', () => {
     expect(next.i18n.locale()).toBe('en');
   });
 
+  test('an app that was updated keeps the English in its settings', () => {
+    stored.set('usagii.theme.mode.v1', 'dark');
+    const engine = { locale: 'en' as SupportedLocale };
+    const app = start('ja-JP', engine);
+    app.load();
+    expect(app.i18n.locale()).toBe('en');
+    expect(engine.locale).toBe('en');
+    expect(start('ja-JP', engine).first).toBe('en');
+  });
+
   test('settings that changed elsewhere win over what the window remembers', () => {
     stored.set('usagii.locale.v1', 'ja');
     const app = start('en-US', { locale: 'en' });

@@ -115,12 +115,60 @@ export function splitMarkdownBlocks(
 /** Blocks at the end of a growing document that later text can still change. */
 const OPEN_BLOCKS = 2;
 
+/** A link definition up to the first character of its title. */
+const DEFINITION_TITLE_RE =
+  /(?:^|\n)[ \t>]*\[(?:[^[\]\\]|\\.)+\]:\s*(?:<[^\n>]*>|[^<\s]\S*)\s+(["'(])/g;
+
+/** Where a link definition begins whose title has not ended yet: it takes in all blocks up to its end. */
+function openDefinitionStart(text: string): number {
+  if (!text.includes(']:')) return text.length;
+  for (const match of text.matchAll(DEFINITION_TITLE_RE)) {
+    const close = match[1] === '(' ? ')' : match[1];
+    let at = match.index + match[0].length;
+    while (at < text.length && text[at] !== close) at += text[at] === '\\' ? 2 : 1;
+    if (at >= text.length) return match.index;
+  }
+  return text.length;
+}
+
+const NO_REPAIRS = {
+  bold: false,
+  boldItalic: false,
+  comparisonOperators: false,
+  htmlTags: false,
+  images: false,
+  inlineCode: false,
+  italic: false,
+  links: false,
+  setextHeadings: false,
+  singleTilde: false,
+  strikethrough: false,
+};
+const leavesMathOpen = (raw: string): boolean =>
+  raw.includes('$$') && remend(raw, { ...NO_REPAIRS, katex: true }) !== raw;
+
+/** How many of the `done` tokens stay as they are whatever follows; `text` starts with them. */
+function finalCount(done: readonly BlockToken[], text: string): number {
+  const definitionStart = openDefinitionStart(text);
+  let count = 0;
+  let end = 0;
+  let mathOpen = false;
+  for (const [index, token] of done.entries()) {
+    end += token.raw.length;
+    if (end > definitionStart) break;
+    if (leavesMathOpen(token.raw)) mathOpen = !mathOpen;
+    if (!mathOpen) count = index + 1;
+  }
+  return count;
+}
+
 /**
  * @primitive createBlockSplitter
  * @invariants
  * - Gives the blocks of `splitMarkdownBlocks` for a reply that grows at its end, but reads only the text
  *   after the blocks that can no longer change, so a tick costs the same in a long reply as in a short one.
- * - A block is final once two more have begun after it. Link definitions carry over in both directions.
+ * - A block is final once two more have begun after it, unless it is inside `$$` or a link definition that has
+ *   not ended. Link definitions carry over in both directions.
  * - Text that did not grow from the last one, or that is complete, is read in full.
  * @consumers `<MarkdownStream />`
  */
@@ -163,7 +211,8 @@ export function createBlockSplitter(): typeof splitMarkdownBlocks {
     ];
 
     const firstOpen = open.at(-OPEN_BLOCKS);
-    const done = firstOpen ? tokens.slice(0, tokens.indexOf(firstOpen)) : [];
+    const before = firstOpen ? tokens.slice(0, tokens.indexOf(firstOpen)) : [];
+    const done = before.slice(0, finalCount(before, rest));
     const doneText = done.map((token) => token.raw).join('');
     if (doneText.length > 0 && rest.startsWith(doneText)) {
       prefix += doneText;

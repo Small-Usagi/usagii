@@ -65,7 +65,9 @@ export function createSliceWriter(
     unsure = undefined;
     storedByteEnd = slice.endByte;
   };
-  return async (chunks, totalBytes) => {
+  return async (live, totalBytes) => {
+    // More text can arrive while the unsure slice is written; `totalBytes` does not count it.
+    const chunks = unsure ? live.slice() : live;
     if (unsure) await write(unsure);
     for (const slice of uncommittedSlices(chunks, totalBytes, storedByteEnd)) {
       number += 1;

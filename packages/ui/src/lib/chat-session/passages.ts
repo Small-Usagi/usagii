@@ -65,13 +65,19 @@ export function createPassages(deps: {
     setHighlightedAnchor(note.anchor);
   };
 
+  let jumpRequest = 0;
   const jumpToTurn = (turnId: string): void => {
+    jumpRequest += 1;
     if (activeThread()?.turns.some((turn) => turn.turnId === turnId)) {
       setTurnJump({ turnId });
       return;
     }
     // The turn may be on a page of the thread that is still being read.
-    void whenWhole().then(() => setTurnJump({ turnId }));
+    const request = jumpRequest;
+    const threadId = activeThreadId();
+    void whenWhole().then(() => {
+      if (request === jumpRequest && activeThreadId() === threadId) setTurnJump({ turnId });
+    });
   };
 
   const openSideChat = (anchor: PassageAnchor): void => {

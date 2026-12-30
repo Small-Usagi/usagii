@@ -6,6 +6,11 @@ import type { SupportedLocale } from './types';
 
 /** The language the settings had last, so a window can start in it before the engine answers. */
 const LOCALE_KEY = 'usagii.locale.v1';
+/** Written on every start, also by versions that did not remember the language. */
+const RAN_BEFORE_KEY = 'usagii.theme.mode.v1';
+
+/** Whether the app ran here before it remembered languages. Its English may then be someone's choice. */
+let upgraded = false;
 
 /** `null` when none was saved yet, `undefined` when that can't be known. */
 function savedLocale(): SupportedLocale | null | undefined {
@@ -26,8 +31,11 @@ function saveLocale(locale: SupportedLocale): void {
 }
 
 /** The language to start in: the saved one, or the one Windows uses. */
-export const startLocale = (): SupportedLocale =>
-  savedLocale() ?? resolveLocale(navigator.language);
+export function startLocale(): SupportedLocale {
+  const saved = savedLocale();
+  upgraded = saved === null && localStorage.getItem(RAN_BEFORE_KEY) !== null;
+  return saved ?? resolveLocale(navigator.language);
+}
 
 /**
  * @primitive createLocaleSync
@@ -35,6 +43,7 @@ export const startLocale = (): SupportedLocale =>
  * - The interface follows the language in the settings, and the window remembers it for its next start.
  * - English is also what the settings hold before anyone chose. With nothing remembered yet, the language
  *   on screen is kept and written to the settings, so they show what is used and a later choice counts.
+ *   An app that was updated keeps the English in its settings: someone may have chosen it.
  * - Call `loaded` once the settings have been read.
  * @consumers `createShellSessions`
  */
@@ -56,7 +65,7 @@ export function createLocaleSync(
     loaded() {
       const { locale } = appearance.state().settings;
       const shown = i18n.locale();
-      if (locale === 'en' && shown !== 'en' && savedLocale() === null) {
+      if (locale === 'en' && shown !== 'en' && savedLocale() === null && !upgraded) {
         void appearance.setSettings({ locale: shown });
       } else if (savedLocale() !== undefined) {
         follow(locale);

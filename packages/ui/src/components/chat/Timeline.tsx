@@ -63,7 +63,6 @@ import { canAnimate } from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
 import { usePrimitiveTranslate } from '../../primitives/shared';
-import { createVirtualizer } from '../../primitives/virtual';
 import {
   type InlineBlockRegistry,
   inlineBlockRegistry,
@@ -91,16 +90,9 @@ import { PromptNavigator } from './timeline/PromptNavigator';
 import { createPrependAnchor } from './timeline/prepend-anchor';
 import { turnModelName } from './timeline/turn-model-name';
 import { createTurnNavigation } from './timeline/turn-navigation';
+import { createTurnVirtualizer } from './timeline/turn-virtualizer';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
 import { buildVirtualTrackStyle, VIRTUAL_ROW_STYLE } from './timeline/virtual-styles';
-import {
-  observeTimelineElementRect,
-  VIRTUAL_ESTIMATED_TURN_HEIGHT,
-  VIRTUAL_OVERSCAN,
-  VIRTUAL_ROW_GAP,
-  VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-  VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-} from './timeline/virtual-viewport';
 
 export interface TimelineProps {
   readonly session: ChatSession;
@@ -273,32 +265,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const [throughput, setThroughput] = createSignal<number>();
   let sample: { turnId: string; length: number; at: number } | undefined;
 
-  const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
-    get count() {
-      return rendered.turns.length;
-    },
-    get startAtEndKey() {
-      const opened = rendered.turns.length > 0 && shouldFollowStreaming();
-      return opened ? (props.session.activeThread()?.threadId ?? null) : null;
-    },
-    getScrollElement: () => scrollEl ?? null,
-    estimateSize: () => VIRTUAL_ESTIMATED_TURN_HEIGHT,
-    gap: VIRTUAL_ROW_GAP,
-    overscan: VIRTUAL_OVERSCAN,
-    initialRect: {
-      width: VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-      height: VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-    },
-    getItemKey: (index) => rendered.turns[index]?.turnId ?? index,
-    measureElement: (element) => {
-      const measured = element.getBoundingClientRect().height;
-      return measured > 0 ? measured : VIRTUAL_ESTIMATED_TURN_HEIGHT;
-    },
-    observeElementRect: (instance, cb) => {
-      const element = instance.scrollElement;
-      if (!element) return;
-      return observeTimelineElementRect(element, cb);
-    },
+  const virtualizer = createTurnVirtualizer({
+    turns: () => rendered.turns,
+    threadId: () => props.session.activeThread()?.threadId ?? null,
+    feed: () => scrollEl,
+    followsEnd: shouldFollowStreaming,
   });
 
   const turnNav = createTurnNavigation(virtualizer, () => scrollEl, props);

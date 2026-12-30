@@ -79,18 +79,23 @@ export function createThreadRowReader(ipc: ChatSessionIpc) {
     source.version += 1;
   };
 
-  /** Follows `nextAfterSeq` from `first` to the end of the thread. */
-  const appendFrom = async (source: ThreadRows, first: Snapshot, peek: boolean): Promise<void> => {
+  /** Follows `nextAfterSeq` from `first` to the end of the thread; `false` when it was rewound on the way. */
+  const appendFrom = async (
+    source: ThreadRows,
+    first: Snapshot,
+    peek: boolean,
+  ): Promise<boolean> => {
     let snap = first;
     for (;;) {
+      if (snap.rewindRev !== source.rewindRev) return false;
       append(source, snap.rows);
       await addParts(source, snap);
       const after = snap.nextAfterSeq;
-      if (!after) return;
+      if (!after) return true;
       snap = await ipc.openThread(source.threadId, after, THREAD_OPEN_MAX_LIMIT, peek, {
         withParts: true,
       });
-      if (snap.nextAfterSeq === after) return;
+      if (snap.nextAfterSeq === after) return true;
     }
   };
 
@@ -131,8 +136,7 @@ export function createThreadRowReader(ipc: ChatSessionIpc) {
         rewindRev: snap.rewindRev,
         version: 0,
       };
-      await appendFrom(source, snap, options.peek);
-      let intact = true;
+      let intact = await appendFrom(source, snap, options.peek);
       while (intact && source.olderThan !== null && (options.whole || !standsAlone(source))) {
         intact = await readOlder(source);
       }
@@ -159,7 +163,7 @@ export function createThreadRowReader(ipc: ChatSessionIpc) {
     source.title = snap.title;
     source.archived = Boolean(snap.archived);
     source.pinned = Boolean(snap.pinned);
-    await appendFrom(source, snap, peek);
+    if (!(await appendFrom(source, snap, peek))) return false;
     // A reference shows its title only while it is shared, and the newest message's parts are saved
     // just after its first row.
     const newest = startedTurns(source.rows).at(-1);

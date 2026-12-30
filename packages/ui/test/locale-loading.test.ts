@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createEffect, createRoot, flush } from 'solid-js';
 import { createCatalogStore, createI18n } from '../src/i18n/catalog';
 import { SUPPORTED_LOCALES } from '../src/i18n/types';
 import { keepLanguage } from '../vite-locale-split';
@@ -62,6 +63,32 @@ describe('loading languages', () => {
     i18n.setLocale('ja');
     await settle();
     expect(i18n.locale()).toBe('ja');
+  });
+
+  test('text that comes after the first paint replaces the English that stood in for it', async () => {
+    const ja = deferred<typeof CATALOGS.ja>();
+    const store = createCatalogStore({
+      ja: () => ja.promise,
+      'zh-Hans': async () => CATALOGS['zh-Hans'],
+      'zh-Hant': async () => CATALOGS['zh-Hant'],
+    });
+    const drawn: string[] = [];
+    const [i18n, dispose] = createRoot((end) => {
+      const made = createI18n('ja', store);
+      createEffect(
+        () => made.t('appearance.title'),
+        (text) => {
+          drawn.push(text);
+        },
+      );
+      return [made, end] as const;
+    });
+    flush();
+    i18n.setLocale('ja');
+    ja.resolve(CATALOGS.ja);
+    await settle();
+    expect(drawn).toEqual([CATALOGS.en['appearance.title'], CATALOGS.ja['appearance.title']]);
+    dispose();
   });
 });
 

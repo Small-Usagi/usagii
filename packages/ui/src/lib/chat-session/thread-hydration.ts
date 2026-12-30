@@ -11,6 +11,8 @@ import { createThreadRowReader, type ThreadRows } from './thread-rows';
 import { parseShellRunRows } from './turn-reducers';
 import { HOT_THREAD_MRU_MAX, type HydratedThread, type HydratedTurn } from './types';
 
+/** Waits before an older page that could not be read is asked for again. */
+const OLDER_PAGE_RETRY_MS = [500, 2_000] as const;
 const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
 
 /**
@@ -19,7 +21,8 @@ const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
  * - Loads a thread's rows and publishes it as the open one. Only the newest request publishes: one the user has
  *   left behind is dropped.
  * - A cold thread shows once its newest turns are read; the older ones follow in the background, and
- *   `whenWhole` waits for them. A thread that already shows turns never goes back to fewer because of that.
+ *   `whenWhole` waits for them. A page that fails is tried again a few times, then reported; the next read of
+ *   the thread or `whenWhole` goes on from there. A thread that already shows turns never goes back to fewer because of that.
  * - Keeps at most `HOT_THREAD_MRU_MAX` threads in memory with their rows; a warm one shows at once and
  *   then reads only what is new.
  * @consumers `createChatSession`, `threads.ts`, `sending.ts`, `turn-actions.ts`, `passages.ts`
@@ -44,6 +47,7 @@ export function createThreadHydration(deps: {
     hotThreads,
     deferredLiveOps,
     life,
+    captureError,
   } = deps.state;
   const { ensurePolling, pruneEvictedTurnState, stopPolling, syncWithHistory } = deps.streaming;
   const { rememberThread } = deps.composer;
@@ -146,9 +150,13 @@ export function createThreadHydration(deps: {
   let hydrationSelection = 0;
   let requestedThreadId: string | null = null;
 
-  /** Shows what has been read of a thread. */
-  const publish = (source: ThreadRows): void => {
-    const { threadId, title, archived, pinned } = source;
+  /** Shows what has been read of a thread. `header` has its title and marks when those are newer elsewhere. */
+  const publish = (
+    source: ThreadRows,
+    header: Pick<HydratedThread, 'title' | 'archived' | 'pinned'> = source,
+  ): void => {
+    const { threadId } = source;
+    const { title, archived, pinned } = header;
     const { turns, shellRuns } = parse(source);
     // Saves sent while this thread was closed go into the published turns themselves, so a block
     // that mounts during the publish seeds its controls from the saved values. A save for a turn that
@@ -195,18 +203,30 @@ export function createThreadHydration(deps: {
       sources.get(threadId) === source &&
       activeThreadId() === threadId &&
       requestedThreadId === threadId;
+    const readAll = async (): Promise<void> => {
+      while (source.olderThan !== null) {
+        if (!isShown()) return;
+        if (!(await reader.readOlder(source))) {
+          if (isShown()) await hydrateThread(threadId, true, true);
+          return;
+        }
+      }
+      // Older pages say nothing new about the title, which may have changed since they were asked for.
+      const shown = activeThread();
+      if (isShown()) publish(source, shown?.threadId === threadId ? shown : source);
+    };
     const run = async (): Promise<void> => {
       try {
-        while (source.olderThan !== null) {
-          if (!isShown()) return;
-          if (!(await reader.readOlder(source))) {
-            if (isShown()) await hydrateThread(threadId, true, true);
-            return;
+        for (const ms of OLDER_PAGE_RETRY_MS) {
+          try {
+            return await readAll();
+          } catch {
+            await new Promise((resolve) => setTimeout(resolve, ms));
           }
         }
-        if (isShown()) publish(source);
-      } catch {
-        // The next read of this thread goes on from here.
+        await readAll();
+      } catch (err) {
+        if (isShown()) captureError(err);
       } finally {
         fills.delete(source);
       }
@@ -215,8 +235,14 @@ export function createThreadHydration(deps: {
   };
   /** Resolves once the open thread has all its turns, or its rest could not be read. */
   const whenWhole = async (): Promise<void> => {
-    const source = sources.get(activeThreadId() ?? '');
-    if (source) await fills.get(source);
+    for (let last: ThreadRows | undefined; ; ) {
+      const source = sources.get(activeThreadId() ?? '');
+      // A thread that was rewound meanwhile is read anew, into other rows.
+      if (!source || source === last) return;
+      readRest(source);
+      await fills.get(source);
+      last = source;
+    }
   };
   const hydrateThread = async (
     threadId: string,
