@@ -183,7 +183,7 @@ const keyOf = (item: Item): string =>
  */
 export function DevServersDrawer(): JSX.Element {
   const t = usePrimitiveTranslate();
-  const { store, offers, folders } = useDevServers();
+  const { store, offers, folders, readFolders } = useDevServers();
   const [openKey, setOpenKey] = createSignal<string | null>(null);
   const now = useClock(() => store.entries().some(({ target }) => target.status === 'running'));
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
@@ -198,7 +198,14 @@ export function DevServersDrawer(): JSX.Element {
   });
 
   const [looked, setLooked] = createSignal<'all' | 'some' | null>(null);
+  let opened = false;
   createEffect(folders, (paths) => {
+    const first = !opened;
+    opened = true;
+    if (paths === null) {
+      setLooked('some');
+      if (first) readFolders();
+    }
     if (!paths) return undefined;
     let current = true;
     void Promise.allSettled(paths.map((path) => store.refresh(path))).then((reads) => {

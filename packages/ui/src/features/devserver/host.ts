@@ -13,9 +13,11 @@ export interface DevServersHost {
   readonly sessionTitle: (threadId: string) => string | undefined;
   readonly openSession: (threadId: string) => void;
   readonly openDrawer: () => void;
-  /** The folders of all projects; `undefined` until they were read, which is after the shell shows. */
-  readonly folders: () => readonly string[] | undefined;
-  /** Puts the crash into the message box of the session that started the server, without sending it. */
+  /** The folders of all projects: `undefined` until they were read, which is after the shell shows; `null` when that failed. */
+  readonly folders: () => readonly string[] | null | undefined;
+  /** Reads them again. */
+  readonly readFolders: () => void;
+  /** Puts the crash into the message box of the session that started the server, or else the open one, without sending it. */
   readonly askToFix: (entry: DevServerEntry) => void;
   /** Says so when work on a server fails. */
   readonly report: (work: Promise<unknown>) => void;

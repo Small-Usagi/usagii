@@ -28,7 +28,7 @@
   "packages/engine/src/db/shared-sessions.ts": 644,
   "packages/engine/src/db/thread-ops-store.ts": 1716,
   "packages/engine/src/db/turn-store.ts": 1071,
-  "packages/engine/src/devserver/dev-server-manager.ts": 569,
+  "packages/engine/src/devserver/dev-server-manager.ts": 547,
   "packages/engine/src/devserver/project-detector.ts": 614,
   "packages/engine/src/extensions/extension-host.ts": 608,
   "packages/engine/src/genui/catalog-compiler.ts": 617,

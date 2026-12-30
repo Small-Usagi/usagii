@@ -18,7 +18,7 @@ export function endWithCommand(command: string, profile: TerminalProfileId): str
   if (profile === 'powershell' || profile === 'pwsh') {
     return `${line}; if (!$?) { exit 1 }; exit 0`;
   }
-  return `${line}; exit $?`;
+  return `${line}; exit ${profile === 'fish' ? '$status' : '$?'}`;
 }
 
 /** The line of a server's last output that says best why it ended, if any does. */
@@ -27,7 +27,8 @@ export function crashReason(output: string): string | undefined {
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter(
-      (line) => REASON_RE.test(line) && !line.includes('exit 1') && !line.includes('exit $?'),
+      (line) =>
+        REASON_RE.test(line) && !line.includes('exit 1') && !/exit \$(\?|status)/.test(line),
     );
   const line = lines.findLast((entry) => !ECHO_RE.test(entry)) ?? lines.at(-1);
   return line?.slice(0, MAX_REASON);

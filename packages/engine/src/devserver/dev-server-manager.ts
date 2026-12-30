@@ -5,6 +5,7 @@ import {
   PROTOCOL_VERSION,
 } from '@usagii/shared';
 import type { PtyExitEvent, PtyOutputEvent, PtyTerminalManager } from '../pty/manager';
+import { extractLoopbackUrls } from './loopback-urls';
 import { probeLoopbackReady } from './port-probe';
 import { ProjectDetector } from './project-detector';
 import { crashReason, endWithCommand } from './shell-command';
@@ -22,12 +23,10 @@ import { crashReason, endWithCommand } from './shell-command';
  * - Launches managed targets inside dedicated `PtyTerminalManager` sessions and tears down the
  *   full process tree cleanly on `stop()` or PTY exit. The shell ends with the server, so a crash is
  *   reported as `error` with the line of output that explains it.
+ * - One shell per target: stops of the same target that overlap are one, and a launch waits for it.
  * - Coalesces `dev_server_detected` emissions on a `16ms` IPC batcher.
  * @consumers `EnginePipeServer`, `main.ts`, `dev-server.test.ts`, future `AutoVerifyRunner`
  */
-
-const LOOPBACK_URL_RE =
-  /\b(https?):\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})(?:\/[^\s"'<>)\]]*)?/gi;
 
 export const DEVSERVER_BATCH_MS = 16;
 
@@ -41,44 +40,6 @@ export const DEVSERVER_INBOUND_TYPES: ReadonlySet<string> = new Set([
   'devserver:launch',
   'devserver:stop',
 ]);
-
-export interface LoopbackMatch {
-  readonly port: number;
-  readonly url: string;
-}
-
-const ESC = String.fromCharCode(0x1b);
-const BEL = String.fromCharCode(0x07);
-const ANSI_ESCAPE_RE = new RegExp(
-  `${ESC}(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\))`,
-  'g',
-);
-
-/**
- * Strips ANSI escape sequences via `Bun.stripANSI()` (with regex fallback) and extracts unique
- * loopback URLs (`localhost`, `127.0.0.1`, `[::1]`) normalized to `127.0.0.1`.
- */
-export function extractLoopbackUrls(rawText: string): readonly LoopbackMatch[] {
-  const clean =
-    typeof Bun !== 'undefined' && typeof Bun.stripANSI === 'function'
-      ? Bun.stripANSI(rawText)
-      : rawText.replace(ANSI_ESCAPE_RE, '');
-  const seen = new Set<number>();
-  const matches: LoopbackMatch[] = [];
-
-  for (const match of clean.matchAll(LOOPBACK_URL_RE)) {
-    const scheme = (match[1] ?? 'http').toLowerCase();
-    const port = Number(match[2]);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
-    if (seen.has(port)) continue;
-    seen.add(port);
-    matches.push({
-      port,
-      url: `${scheme}://127.0.0.1:${port}`,
-    });
-  }
-  return matches;
-}
 
 interface TargetRuntimeState {
   status: DevTarget['status'];
@@ -121,6 +82,8 @@ export class DevServerManager {
   private readonly runtimeByKey = new Map<string, TargetRuntimeState>();
   /** Managed PTY lookup keyed by `ptyId`. */
   private readonly managedPtys = new Map<string, ManagedPtyRef>();
+  /** Stops that are still under way, by the same key. */
+  private readonly stops = new Map<string, Promise<DevTarget>>();
   /** Active readiness probes keyed by `${worktreePath}::${targetId}`. */
   private readonly activeProbes = new Map<string, { port: number; controller: AbortController }>();
   /** Pending 16ms-batched `dev_server_detected` worktrees. */
@@ -229,8 +192,12 @@ export class DevServerManager {
     threadId?: string,
     distro?: string,
   ): Promise<DevTarget> {
-    // Read first: nothing may wait between finding no running server and starting one.
+    // Wait first: nothing may wait between finding no running server and starting one.
     const projectEnv = await this.projectEnv?.(worktreePath);
+    const key = this.stateKey(worktreePath, targetId);
+    for (let stop = this.stops.get(key); stop; stop = this.stops.get(key)) {
+      await stop.catch(() => undefined);
+    }
     if (distro) {
       this.distroByWorktree.set(worktreePath, distro);
     }
@@ -241,7 +208,6 @@ export class DevServerManager {
       throw new Error(`devserver_target_not_found:${targetId}`);
     }
 
-    const key = this.stateKey(worktreePath, targetId);
     const existing = this.runtimeByKey.get(key);
     if (
       existing &&
@@ -283,7 +249,16 @@ export class DevServerManager {
   }
 
   /** Cleanly stops a managed target's PTY/process tree and resets its status to `idle`. */
-  async stop(worktreePath: string, targetId: string): Promise<DevTarget> {
+  stop(worktreePath: string, targetId: string): Promise<DevTarget> {
+    const key = this.stateKey(worktreePath, targetId);
+    const underWay = this.stops.get(key);
+    if (underWay) return underWay;
+    const work = this.stopNow(worktreePath, targetId).finally(() => this.stops.delete(key));
+    this.stops.set(key, work);
+    return work;
+  }
+
+  private async stopNow(worktreePath: string, targetId: string): Promise<DevTarget> {
     const effectiveDistro = this.distroByWorktree.get(worktreePath);
     const baseTarget = this.detector
       .detect(worktreePath, effectiveDistro)
@@ -368,7 +343,10 @@ export class DevServerManager {
           }
           if (!ready || controller.signal.aborted) return;
 
-          const rt = this.runtimeByKey.get(key) ?? { status: 'idle' as const };
+          // After a crash this is another start, maybe in another terminal: nothing of the old one stays.
+          const known = this.runtimeByKey.get(key);
+          const rt: TargetRuntimeState =
+            known && known.status !== 'error' ? known : { status: 'idle' };
           if (rt.stoppingByUser) return;
           rt.status = 'running';
           rt.detectedPort = match.port;
@@ -457,10 +435,10 @@ export class DevServerManager {
         ? (crashReason(output) ?? `Process exited with code ${event.exitCode}`)
         : undefined;
       // A crashed server keeps its chat and its terminal, so both can still be opened from its row.
-      const { threadId, ptyId } = rt ?? {};
+      const { threadId, ptyId, startedAt } = rt ?? {};
       this.runtimeByKey.set(key, {
         status: nextStatus,
-        ...(errorMessage ? { errorMessage, threadId, ptyId } : {}),
+        ...(errorMessage ? { errorMessage, threadId, ptyId, startedAt } : {}),
       });
       this.emitNow({
         v: 1,

@@ -90,6 +90,7 @@ function setup(
     openSession: (id) => calls.push(`open ${id}`),
     openDrawer: () => calls.push('drawer'),
     folders: () => folders,
+    readFolders: () => calls.push('read folders'),
     askToFix: ({ target }) => asked.push(target.errorMessage ?? ''),
     report: (work) => void work.catch(() => calls.push('failed')),
     stopAll: () => void store.stopAll(),
@@ -153,9 +154,13 @@ describe('dev server store', () => {
         options: { preserveFocus: true, port: 5173, threadId: 'chat-1' },
       },
     ]);
-    store.recordPreviewDismissed('chat-1', 5173);
     store.handleEvent({ ...READY, threadId: 'chat-1', target });
     expect(opened).toHaveLength(1);
+
+    const closed = setup();
+    closed.store.recordPreviewDismissed('chat-1', 5173);
+    closed.store.handleEvent({ ...READY, threadId: 'chat-1', target });
+    expect(closed.opened).toEqual([]);
   });
 
   test('servers of another chat, another project and desktop apps never open a preview', () => {
@@ -215,6 +220,17 @@ describe('dev server store', () => {
     await expect(store.restart('/repo', 'web')).rejects.toThrow('no terminal');
     expect(store.find('/repo', 'web')?.status).toBe('idle');
     expect(store.runs()[0]?.endedAt).toBeNumber();
+  });
+
+  test('a stopped server that will not start again still ended when it did', async () => {
+    const { store, failLaunches } = setup();
+    await store.launch('web');
+    await store.stop('web');
+    const ended = store.runs()[0]?.endedAt;
+    failLaunches();
+    await Bun.sleep(5);
+    await expect(store.restart('/repo', 'web')).rejects.toThrow('no terminal');
+    expect(store.runs()[0]?.endedAt).toBe(ended);
   });
 
   test('an older card starts the server for its own chat', async () => {
@@ -390,6 +406,26 @@ describe('drawer', () => {
     setFolders([]);
     await settle();
     expect(view.getByText('No dev servers found')).toBeTruthy();
+  });
+
+  test('a list of projects that could not be read is read again when the drawer opens', async () => {
+    const { host, calls, show } = setup();
+    Object.assign(host, { folders: () => null });
+    const view = show(() => <DevServersDrawer />);
+    await settle();
+    expect(view.getByText('Could not look for dev servers')).toBeTruthy();
+    expect(calls).toEqual(['read folders']);
+  });
+
+  test('a crash does not move a server up the list', async () => {
+    const { store, show, crash } = setup([]);
+    await store.launch('web');
+    await Bun.sleep(2);
+    await store.launch('web', '/other');
+    const view = show(() => <DevServersDrawer />);
+    crash('/other');
+    await settle();
+    expect(names(view.container).slice(0, 2)).toEqual(['repo, running', 'other, crashed']);
   });
 
   test('a failed look is not taken for having none', async () => {

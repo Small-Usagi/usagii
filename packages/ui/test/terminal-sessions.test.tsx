@@ -251,6 +251,42 @@ describe('terminal sessions', () => {
     });
   });
 
+  test('a server that crashes after a while keeps its tab; one that ends well does not', async () => {
+    const engine = fakeIpc();
+    const now = Date.now;
+    let exitCode: number | null = null;
+    await createRoot(async (dispose) => {
+      const s = createTerminalSessions({
+        ipc: {
+          ...engine.ipc,
+          async readTerminal(terminalId: string) {
+            const exited = exitCode !== null;
+            return { terminalId, startByte: 0, nextByte: 0, data: '', exited, exitCode };
+          },
+        },
+        available: () => true,
+        cwd: () => 'C:\\repo',
+        createScreen: async () => fakeScreen(),
+        storage: null,
+      });
+      try {
+        await s.attach('server-1', { select: false });
+        Date.now = () => now() + 60_000;
+        exitCode = 1;
+        await wait(200);
+        expect(s.sessions()[0]?.exited).toBe(true);
+        exitCode = 0;
+        await s.attach('server-2', { select: false });
+        await wait(30);
+        expect(s.sessions()).toHaveLength(1);
+      } finally {
+        Date.now = now;
+      }
+      s.dispose();
+      dispose();
+    });
+  });
+
   test('without an engine it explains; without a project it opens in the home folder', async () => {
     const engine = fakeIpc();
     const opened: unknown[] = [];

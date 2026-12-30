@@ -48,8 +48,6 @@ export function createThreadHydration(deps: {
     deferredLiveOps,
     life,
     captureError,
-    errorCode,
-    setErrorCode,
   } = deps.state;
   const { ensurePolling, pruneEvictedTurnState, stopPolling, syncWithHistory } = deps.streaming;
   const { rememberThread } = deps.composer;
@@ -62,8 +60,8 @@ export function createThreadHydration(deps: {
   // The rows behind the threads in `hotThreads`; one goes when its thread does.
   const sources = new Map<string, ThreadRows>();
   const fills = new WeakMap<ThreadRows, Promise<void>>();
-  /** The error each thread's older pages ended in, until they are read after all. */
-  const fillErrors = new WeakMap<ThreadRows, string | null>();
+  /** Takes back the error a thread's older pages ended in, once they are read after all. */
+  const fillErrors = new WeakMap<ThreadRows, () => void>();
   interface ParsedRows {
     readonly version: number;
     readonly turns: readonly HydratedTurn[];
@@ -215,8 +213,7 @@ export function createThreadHydration(deps: {
           return;
         }
       }
-      const failed = fillErrors.get(source);
-      if (failed && errorCode() === failed) setErrorCode(null);
+      fillErrors.get(source)?.();
       fillErrors.delete(source);
       // Older pages say nothing new about the title, which may have changed since they were asked for.
       const shown = activeThread();
@@ -233,10 +230,7 @@ export function createThreadHydration(deps: {
         }
         await readAll();
       } catch (err) {
-        if (isShown()) {
-          captureError(err);
-          fillErrors.set(source, errorCode());
-        }
+        if (isShown()) fillErrors.set(source, captureError(err));
       } finally {
         fills.delete(source);
       }

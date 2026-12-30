@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DevServerAgentEvent } from '@usagii/shared';
-import { DevServerManager, extractLoopbackUrls } from '../src/devserver/dev-server-manager';
+import { DevServerManager } from '../src/devserver/dev-server-manager';
+import { extractLoopbackUrls } from '../src/devserver/loopback-urls';
 import { probeLoopbackReady } from '../src/devserver/port-probe';
 import { hostReadableRoot, ProjectDetector } from '../src/devserver/project-detector';
 import { endWithCommand } from '../src/devserver/shell-command';
@@ -397,10 +398,54 @@ describe('DevServerManager', () => {
       threadId: 'thread-web',
       errorMessage: 'Error: Port 5173 is already in use',
     });
-    expect(devServer.list(dir)[0]?.startedAt).toBeUndefined();
+    // Keeps its place among the servers.
+    expect(devServer.list(dir)[0]?.startedAt).toBe(launched.startedAt);
 
     // Starting again clears the error.
     expect((await devServer.launch(dir, 'web', 'thread-web')).errorMessage).toBeUndefined();
+    await devServer.dispose();
+  });
+
+  const viteProject = (name: string): string => {
+    const dir = makeTempWorkspace(name);
+    writeJson(join(dir, 'package.json'), {
+      scripts: { dev: 'vite' },
+      devDependencies: { vite: '^6.0.0' },
+    });
+    return dir;
+  };
+
+  test('two restarts at once leave one server', async () => {
+    const dir = viteProject('web-restarts');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    await devServer.launch(dir, 'web');
+    const restart = async () => {
+      await devServer.stop(dir, 'web');
+      return devServer.launch(dir, 'web');
+    };
+    // The third starts while the server is being stopped.
+    const [a, b, c] = await Promise.all([restart(), restart(), devServer.launch(dir, 'web')]);
+    expect(sessions.filter((session) => !session.killed)).toHaveLength(1);
+    expect(new Set([a.ptyId, b.ptyId, c.ptyId, devServer.list(dir)[0]?.ptyId]).size).toBe(1);
+    await devServer.stop(dir, 'web');
+    expect(sessions.every((session) => session.killed)).toBe(true);
+    await devServer.dispose();
+  });
+
+  test('a server started by hand after a crash is the one that stop ends', async () => {
+    const dir = viteProject('web-by-hand');
+    const { manager: pty, sessions } = createFakePtyHarness();
+    const devServer = new DevServerManager({ pty, batchMs: 0, probeReady: async () => true });
+    await devServer.launch(dir, 'web', 'thread-web');
+    sessions[0]?.exit(1);
+    await Bun.sleep(10);
+    const own = pty.open({ worktreeRoot: dir, cols: 80, rows: 24 });
+    sessions[1]?.emitData('Local: http://localhost:5173/\n');
+    await Bun.sleep(10);
+    expect(devServer.list(dir)[0]).toMatchObject({ status: 'running', ptyId: own.terminalId });
+    await devServer.stop(dir, 'web');
+    expect(sessions[1]?.killed).toBe(true);
     await devServer.dispose();
   });
 
@@ -408,6 +453,7 @@ describe('DevServerManager', () => {
     expect(endWithCommand('bun dev', 'cmd')).toBe('bun dev && exit 0 || exit 1');
     expect(endWithCommand('bun dev', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');
     expect(endWithCommand('bun dev', 'wsl')).toBe('bun dev; exit $?');
+    expect(endWithCommand('bun dev', 'fish')).toBe('bun dev; exit $status');
     expect(endWithCommand('bun dev;', 'wsl')).toBe('bun dev; exit $?');
     expect(endWithCommand('bun dev # port 3000', 'wsl')).toBe('bun dev; exit $?');
     expect(endWithCommand('bun dev; # web', 'pwsh')).toBe('bun dev; if (!$?) { exit 1 }; exit 0');

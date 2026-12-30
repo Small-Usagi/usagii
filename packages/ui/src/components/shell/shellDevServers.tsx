@@ -21,9 +21,10 @@ const LazyDrawer = lazy(() => loadDrawer().then((m) => ({ default: m.DevServersD
 const LOOK_AFTER_MS = 3_000;
 
 export interface ShellDevServerStore extends DevServerStore {
-  /** Call it once the list of projects was read. */
-  readonly projectsRead: () => void;
-  readonly projectsKnown: () => boolean;
+  /** Reads the list of projects, which opens the one that was open last. */
+  readonly readProjects: () => Promise<void>;
+  /** The folders of all projects: `undefined` until they were read, `null` when that failed. */
+  readonly folders: () => readonly string[] | null | undefined;
 }
 
 /** The dev server store of the shell: the open checkout is read when it opens, other projects' soon after. */
@@ -37,7 +38,7 @@ export function createShellDevServerStore(deps: {
   readonly focusTerminal: (ptyId: string, label?: string) => void;
 }): ShellDevServerStore {
   const { workspaceSession } = deps;
-  const [projectsKnown, setProjectsKnown] = createSyncedSignal(false);
+  const [projectsRead, setProjectsRead] = createSyncedSignal(false);
   const activeProject = () =>
     workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId());
   const store = useDevServerStore({
@@ -86,7 +87,16 @@ export function createShellDevServerStore(deps: {
     }, LOOK_AFTER_MS);
     return () => clearTimeout(timer);
   });
-  return { ...store, projectsKnown, projectsRead: () => setProjectsKnown(true) };
+  return {
+    ...store,
+    readProjects: () => workspaceSession.load().finally(() => setProjectsRead(true)),
+    folders: () => {
+      if (!projectsRead()) return undefined;
+      const projects = workspaceSession.projects();
+      const failed = projects.length === 0 && workspaceSession.errorCode() !== null;
+      return failed ? null : projects.map((project) => project.rootPath);
+    },
+  };
 }
 
 const folderOf = (path: string): string => path.split(/[\\/]/).findLast(Boolean) ?? path;
@@ -151,16 +161,16 @@ export function registerShellDevServers(
       chatSession.threads().find((thread) => thread.threadId === threadId)?.title,
     openSession: shellLayout.openNotifiedChat,
     openDrawer: () => shellLayout.openDrawer('devservers'),
-    folders: () =>
-      store.projectsKnown()
-        ? workspaceSession.projects().map((project) => project.rootPath)
-        : undefined,
+    folders: store.folders,
+    readFolders: () => void store.readProjects(),
     askToFix: ({ target }) => {
       const text = i18n.t('devserver.fixPrompt', {
         command: target.command,
         reason: target.errorMessage ?? '',
       });
-      const threadId = target.threadId ?? chatSession.activeThreadId();
+      // The session that started it may be deleted by now.
+      const own = chatSession.threads().find((thread) => thread.threadId === target.threadId);
+      const threadId = own?.threadId ?? chatSession.activeThreadId();
       if (threadId && threadId !== chatSession.activeThreadId()) {
         shellLayout.openNotifiedChat(threadId);
       }

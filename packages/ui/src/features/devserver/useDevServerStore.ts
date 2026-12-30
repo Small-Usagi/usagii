@@ -159,11 +159,12 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
         updatePath(event.worktreePath, (list) =>
           list.map((item) => {
             if (item.id !== event.targetId) return item;
-            const { ptyId, threadId, startedAt: _, detectedPort: __, url: ___, ...rest } = item;
-            // A crashed server keeps its chat and terminal, where the reason can be read.
-            return event.status === 'error'
-              ? { ...rest, ptyId, threadId, status: 'error', errorMessage: event.errorMessage }
-              : { ...rest, status: 'idle', errorMessage: undefined };
+            const { ptyId, threadId, startedAt, detectedPort: _, url: __, ...rest } = item;
+            if (event.status !== 'error')
+              return { ...rest, status: 'idle', errorMessage: undefined };
+            // A crashed server keeps its place, its chat and its terminal, where the reason can be read.
+            const { errorMessage } = event;
+            return { ...rest, ptyId, threadId, startedAt, status: 'error', errorMessage };
           }),
         );
     }
@@ -294,6 +295,13 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
           ),
         ),
       );
+      if (last?.endedAt !== undefined) {
+        // It never ran again, so it still ended when it did.
+        const { id, endedAt } = last;
+        syncFlush(() =>
+          setRuns((prev) => prev.map((one) => (one.id === id ? { ...one, endedAt } : one))),
+        );
+      }
       throw error;
     }
   };

@@ -1104,7 +1104,7 @@ export function createShellSessions(props: ShellSessionsProps, callbacks: ShellS
         void importSession.loadHomes();
         void chatSession.load();
         void threadTitleSettings?.load();
-        void workspaceSession.load().finally(devServerStore.projectsRead);
+        void devServerStore.readProjects();
         void parallelSession.load();
         void providerSession.load();
         void contextSession.load();

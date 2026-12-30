@@ -408,7 +408,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       disposed: false,
       writes: Promise.resolve(),
       pendingInput: '',
-      openedAt: Date.now(),
+      openedAt: Number.POSITIVE_INFINITY, // However long it ran, a server that fails keeps its tab.
       lastSize: null,
     };
     runtimes.set(id, rt);
