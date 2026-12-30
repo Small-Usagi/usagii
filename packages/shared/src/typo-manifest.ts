@@ -5,8 +5,7 @@ import { HARNESS_KEY_RECIPES } from './harness-key-recipes';
 /**
  * @primitive TYPO_MANIFEST
  * @invariants
- * - Freepi's Typo speaks ACP itself (`typo acp`). Read in its source at `8495184`, whose ACP server is the one of
- *   0.1.55; the program was not run.
+ * - Freepi's Typo speaks ACP itself (`typo acp`). Checked with the real 0.1.55 on Linux against a stand-in API.
  * - `--permission-mode ask` and the option `mode` make it ask, whatever mode the user saved in it. `read-only` refuses
  *   edits and commands.
  * - Freepi's own models need a sign-in and a yes to Freepi's terms in Typo's terminal screen; `HARNESS_DATA_NOTES`
@@ -19,7 +18,7 @@ export const TYPO_MANIFEST: z.input<typeof harnessManifestSchema> = {
   displayName: 'Typo',
   vendorDocsUrl: 'https://freepi.ai/typo',
   productIdentity: 'Freepi Typo Official CLI (ACP stdio)',
-  // The release whose ACP server was read; npm had no newer one.
+  // The release that was tried; npm had no newer one.
   minimumVersion: '0.1.55',
   executableCandidates: {
     win32: ['typo.cmd', 'typo.exe', 'typo'],

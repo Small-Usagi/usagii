@@ -142,7 +142,7 @@ Crush also runs on what is set up in Crush itself: run `crush` and pick a provid
 
 Step Code is set up from its source and its documentation; the program has not been run with Usagii. It uses its own sign-in and models (`step login`), or a key from **Settings → Providers**. It refuses a chat that brings MCP servers, so its chats have no subagents, browser tools or MCP servers from Usagii; servers set up in Step Code itself still work. Its text arrives in whole blocks. StepFun calls its Windows version a beta and recommends WSL. Other programs are called `step` too; Usagii takes only one that answers over ACP.
 
-Typo is Freepi's coding agent, a port of Pi to Rust and still a beta. It is set up from its source; the program has not been run with Usagii. It uses what is set up in Typo itself (run `typo`, then `/login`), or a key from **Settings → Providers**, which runs in a folder of its own without the user's Typo sign-ins. In these chats:
+Typo is Freepi's coding agent, a port of Pi to Rust and still a beta. The real 0.1.55 was run on Linux with a stand-in API; Windows and a Freepi sign-in are untried. It uses what is set up in Typo itself (run `typo`, then `/login`), or a key from **Settings → Providers**, which runs in a folder of its own without the user's Typo sign-ins. In these chats:
 
 - It asks before edits and commands, and read-only mode refuses both.
 - An MCP tool call may take a minute at most, so Usagii doesn't offer the questions that wait for an answer as a tool.
