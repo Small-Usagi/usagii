@@ -17,10 +17,13 @@ import type { SessionReadHashTracker } from '../tools/read-hashes';
 import type { AgentSessions } from '../turns/agent-sessions';
 import {
   type ContextExclusion,
+  estimateImageTokens as imageTokens,
   itemKeyOf,
+  estimateOutputTokens as outputTokens,
   parsePayload,
   promptParts,
   pruneStub,
+  resolveExcludedAbsolutePaths,
 } from './exclusions';
 import { type CachePrices, evaluatePruneCacheImpact } from './prune-economics';
 
@@ -75,16 +78,6 @@ export interface ContextItemsOptions {
 const oneLine = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > LABEL_CHARS ? `${line.slice(0, LABEL_CHARS - 1).trimEnd()}…` : line;
-};
-
-/** A picture's cost, by the usual tile rule; vendors differ, so this is an estimate too. */
-const imageTokens = (image: AttachedImage): number =>
-  Math.min(1_600, Math.ceil(((image.width ?? 1_000) * (image.height ?? 1_000)) / 750));
-
-const outputTokens = (payload: Record<string, unknown>, count: (t: string) => number): number => {
-  if (typeof payload.output === 'string') return count(payload.output);
-  const ref = payload.outputRef as { byteLength?: unknown } | undefined;
-  return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
 };
 
 /** Everything of the conversation a person can prune, oldest first. */
@@ -233,6 +226,8 @@ export function buildContextItems(input: {
  *   `context.reseed`), `packages/engine/test/context-items.test.ts`
  */
 export class ContextItems {
+  private readonly pendingInvalidation = new Set<string>();
+
   constructor(private readonly options: ContextItemsOptions) {}
 
   private async load(threadId: string) {
@@ -368,7 +363,11 @@ export class ContextItems {
       tokenSavedEst: Math.max(0, wholeTokens - stubTokens),
       ...(input.reason ? { reason: input.reason } : {}),
     });
-    if (state === 'active' && item.ownExclusion?.state !== 'active') {
+    if (
+      state === 'active' &&
+      (item.ownExclusion?.state !== 'active' || this.pendingInvalidation.has(threadId))
+    ) {
+      this.markActivationCommitted(threadId);
       await this.becameActive(threadId, [{ item, eventId: item.eventId }]);
     }
     if (state === 'active' && input.recallPolicy === 'allow_recall') {
@@ -439,7 +438,15 @@ export class ContextItems {
       'activateStagedExclusions',
       { threadId },
     );
-    if (activated.length === 0) return 0;
+    if (activated.length === 0) {
+      if (this.pendingInvalidation.has(threadId)) {
+        this.markActivationCommitted(threadId);
+        await this.conversationChanged(threadId);
+        this.pendingInvalidation.delete(threadId);
+      }
+      return 0;
+    }
+    this.markActivationCommitted(threadId);
     const { items } = await this.load(threadId);
     await this.becameActive(
       threadId,
@@ -461,21 +468,25 @@ export class ContextItems {
     return { threadId, reseeded: true, activated };
   }
 
+  private markActivationCommitted(threadId: string): void {
+    this.pendingInvalidation.add(threadId);
+    this.options.onExclusionActivated?.(threadId);
+  }
+
   private async becameActive(
     threadId: string,
     changes: readonly { readonly item: ItemDetail | undefined; readonly eventId: string }[],
   ): Promise<void> {
     const root = await this.options.worktreeRoot(threadId);
     for (const { item, eventId } of changes) {
-      const absolute = (item?.paths ?? []).map((path) =>
-        root && !/^(?:[\\/]|[A-Za-z]:)/.test(path)
-          ? `${root.replace(/[\\/]+$/, '')}/${path}`
-          : path,
+      this.options.readHashes.onContextItemPruned(
+        threadId,
+        eventId,
+        resolveExcludedAbsolutePaths(item?.paths ?? [], root),
       );
-      this.options.readHashes.onContextItemPruned(threadId, eventId, absolute);
     }
-    this.options.onExclusionActivated?.(threadId);
     await this.conversationChanged(threadId);
+    this.pendingInvalidation.delete(threadId);
   }
 
   private async conversationChanged(threadId: string): Promise<void> {

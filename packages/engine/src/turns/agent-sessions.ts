@@ -8,13 +8,21 @@ type AgentIdentity = Pick<
 
 const MAX_SESSIONS = 128;
 
-function rememberLast(map: Map<string, string>, key: string, value: string): void {
+function rememberLast(map: Map<string, string>, key: string, value: string): readonly string[] {
+  const removed: string[] = [];
+  const previous = map.get(key);
+  if (previous !== undefined && previous !== value) removed.push(previous);
   map.delete(key);
   if (map.size >= MAX_SESSIONS) {
     const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
+    if (oldest !== undefined) {
+      const evicted = map.get(oldest);
+      if (evicted !== undefined) removed.push(evicted);
+      map.delete(oldest);
+    }
   }
   map.set(key, value);
+  return removed;
 }
 
 /** What a session is started for; another value of any field needs another session. */
@@ -46,6 +54,8 @@ const slotKey = (slot: AgentSessionSlot): string =>
  *   until the user asks for a new one, but no session is picked up again on a harness switch.
  * - Sessions remember their `instructionsKey`; a changed agent or instruction prefix starts a fresh
  *   session with replay rather than silently reusing a stale `systemPrompt`.
+ * - Instruction metadata is removed whenever a session loses its last reference across `bySlot`,
+ *   `byHarness`, and `current` (including overwrites, LRU evictions, `endCurrent`, and `forget`).
  * - `restart` forgets every session of the thread and asks the next turn to replay the conversation
  *   as it is shown; that request ends only with `replayed` (also when nothing is left to replay).
  * @consumers `DurableChatService`, `packages/engine/test/agent-sessions.test.ts`
@@ -65,17 +75,35 @@ export class AgentSessions {
     return `${threadId}\u0000${buildHarnessKey(identity)}`;
   }
 
+  private hasSessionReference(sessionId: string): boolean {
+    for (const id of this.bySlot.values()) if (id === sessionId) return true;
+    for (const id of this.byHarness.values()) if (id === sessionId) return true;
+    for (const id of this.current.values()) if (id === sessionId) return true;
+    return false;
+  }
+
+  private pruneUnreferencedInstructions(candidates: readonly string[]): void {
+    for (const id of candidates) {
+      if (this.bySessionInstructions.has(id) && !this.hasSessionReference(id)) {
+        this.bySessionInstructions.delete(id);
+      }
+    }
+  }
+
   /** The session to resume for `slot`, if there is one. */
   resumable(slot: AgentSessionSlot): string | undefined {
     return this.bySlot.get(slotKey(slot));
   }
 
   remember(slot: AgentSessionSlot, sessionId: string): void {
-    rememberLast(this.bySlot, slotKey(slot), sessionId);
-    rememberLast(this.current, slot.threadId, sessionId);
+    const removed = [
+      ...rememberLast(this.bySlot, slotKey(slot), sessionId),
+      ...rememberLast(this.current, slot.threadId, sessionId),
+    ];
     if (slot.instructionsKey !== undefined) {
       this.bySessionInstructions.set(sessionId, slot.instructionsKey);
     }
+    this.pruneUnreferencedInstructions(removed);
   }
 
   last(threadId: string, identity: AgentIdentity): string | undefined {
@@ -88,10 +116,11 @@ export class AgentSessions {
     sessionId: string,
     instructionsKey?: string | null,
   ): void {
-    rememberLast(this.byHarness, this.harnessKey(threadId, identity), sessionId);
+    const removed = rememberLast(this.byHarness, this.harnessKey(threadId, identity), sessionId);
     if (instructionsKey !== undefined) {
       this.bySessionInstructions.set(sessionId, instructionsKey);
     }
+    this.pruneUnreferencedInstructions(removed);
   }
 
   /** Records both the slot session and harness warm-session identity from one slot. */
@@ -154,7 +183,9 @@ export class AgentSessions {
 
   /** The next message starts a new session anyway (the conversation was summarized). */
   endCurrent(threadId: string): void {
+    const prev = this.current.get(threadId);
     this.current.delete(threadId);
+    if (prev !== undefined) this.pruneUnreferencedInstructions([prev]);
   }
 
   /** Forgets the thread's sessions; the next turn starts one from the conversation as shown. */
@@ -172,20 +203,24 @@ export class AgentSessions {
   }
 
   forget(threadId: string): void {
+    const removed: string[] = [];
     const prefix = `[${JSON.stringify(threadId)},`;
     for (const [key, id] of [...this.bySlot]) {
       if (!key.startsWith(prefix)) continue;
       this.bySlot.delete(key);
       this.outOfDate.delete(id);
-      this.bySessionInstructions.delete(id);
+      removed.push(id);
     }
     for (const [key, id] of [...this.byHarness]) {
       if (!key.startsWith(`${threadId}\u0000`)) continue;
       this.byHarness.delete(key);
       this.outOfDate.delete(id);
-      this.bySessionInstructions.delete(id);
+      removed.push(id);
     }
+    const prevCurrent = this.current.get(threadId);
+    if (prevCurrent !== undefined) removed.push(prevCurrent);
     this.current.delete(threadId);
     this.restarting.delete(threadId);
+    this.pruneUnreferencedInstructions(removed);
   }
 }

@@ -14,6 +14,7 @@ import { ToolManager } from '../tools/tool-manager';
 import {
   extractCandidatePaths,
   extractToolPayloadPaths,
+  formatSingleFileOutline,
   locateTouchedPath,
   resolveInsideWorktree,
 } from './ast-paths';
@@ -843,6 +844,7 @@ export class AstWorkingSetLedger {
   private readonly tokenCounter: TokenCounter;
   private readonly threadFiles = new Map<string, Map<string, SymbolRange[]>>();
   private readonly latestScope = new Map<string, string>();
+  private readonly threadGeneration = new Map<string, number>();
 
   constructor(options: AstWorkingSetLedgerOptions) {
     this.cache = options.cache;
@@ -857,12 +859,12 @@ export class AstWorkingSetLedger {
 
   /** Drops all in-memory working-set symbols tracked for `threadId` (e.g. on rewind or exclusion activation). */
   clearThread(threadId: string): void {
+    this.threadGeneration.set(threadId, (this.threadGeneration.get(threadId) ?? 0) + 1);
     this.latestScope.delete(threadId);
     this.threadFiles.delete(threadId);
     const prefix = `[${JSON.stringify(threadId)},`;
-    for (const key of this.threadFiles.keys()) {
+    for (const key of this.threadFiles.keys())
       if (key.startsWith(prefix)) this.threadFiles.delete(key);
-    }
   }
 
   getFileCount(threadId: string, root?: string): number {
@@ -912,7 +914,7 @@ export class AstWorkingSetLedger {
     }
 
     const scope = this.scope(input.threadId, input.worktreeRoot);
-    this.latestScope.set(input.threadId, scope);
+    const generation = this.threadGeneration.get(input.threadId) ?? 0;
     let symbols: SymbolRange[] = [];
     try {
       let text = input.content;
@@ -929,32 +931,23 @@ export class AstWorkingSetLedger {
         const st = await stat(absPath);
         if (!st.isFile() || st.size > 512 * 1024) return [];
         cacheKey = `ast:${absPath}:${Math.floor(st.mtimeMs)}:${st.size}`;
-        if (this.cache) {
-          const hit = await this.cache.get<SymbolRange[]>(cacheKey);
-          if (hit) {
-            this.setThreadSymbols(scope, displayPath, hit);
-            return hit;
-          }
-        }
+        const hit = await this.loadCached(input.threadId, scope, displayPath, cacheKey, generation);
+        if (hit) return hit;
         text = await readFile(absPath, 'utf8');
       } else {
         const digest = new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 16);
         cacheKey = `ast:${displayPath}:mem:${digest}:${text.length}`;
-        if (this.cache) {
-          const hit = await this.cache.get<SymbolRange[]>(cacheKey);
-          if (hit) {
-            this.setThreadSymbols(scope, displayPath, hit);
-            return hit;
-          }
-        }
+        const hit = await this.loadCached(input.threadId, scope, displayPath, cacheKey, generation);
+        if (hit) return hit;
       }
 
       symbols = await extractFileOutline(absPath, text);
       if (this.cache && cacheKey) {
-        const fullTokens = this.tokenCounter.countTokens(text);
-        const outlineText = this.formatSingleFile(displayPath, symbols);
-        const outlineTokens = this.tokenCounter.countTokens(outlineText);
-        const saved = Math.max(0, fullTokens - outlineTokens);
+        const outline = formatSingleFileOutline(displayPath, symbols);
+        const saved = Math.max(
+          0,
+          this.tokenCounter.countTokens(text) - this.tokenCounter.countTokens(outline),
+        );
         await this.cache.set(cacheKey, 'ast_outline', symbols, {
           ttlMs: 24 * 60 * 60 * 1000,
           tokensSaved: saved,
@@ -964,7 +957,7 @@ export class AstWorkingSetLedger {
       return [];
     }
 
-    this.setThreadSymbols(scope, displayPath, symbols);
+    this.setThreadSymbols(input.threadId, scope, displayPath, symbols, generation);
     return symbols;
   }
 
@@ -1061,7 +1054,7 @@ export class AstWorkingSetLedger {
     for (const [path, symbols] of [...files.entries()].sort(([a], [b]) =>
       a < b ? -1 : a === b ? 0 : 1,
     )) {
-      const line = this.formatSingleFile(path, symbols);
+      const line = formatSingleFileOutline(path, symbols);
       const cost = this.tokenCounter.countTokens(line) + 1;
       if (usedTokens + cost > maxTokens) continue;
       lines.push(line);
@@ -1070,27 +1063,32 @@ export class AstWorkingSetLedger {
     return lines.join('\n');
   }
 
-  private setThreadSymbols(threadId: string, displayPath: string, symbols: SymbolRange[]): void {
-    let map = this.threadFiles.get(threadId);
-    if (!map) {
-      map = new Map();
-      this.threadFiles.set(threadId, map);
-    }
-    map.delete(displayPath);
-    map.set(displayPath, symbols);
-    if (map.size > 128) {
-      const oldest = map.keys().next().value;
-      if (oldest !== undefined) map.delete(oldest);
-    }
+  private async loadCached(
+    threadId: string,
+    scope: string,
+    displayPath: string,
+    cacheKey: string,
+    generation: number,
+  ): Promise<SymbolRange[] | null> {
+    const hit = this.cache ? await this.cache.get<SymbolRange[]>(cacheKey) : null;
+    if (hit) this.setThreadSymbols(threadId, scope, displayPath, hit, generation);
+    return hit ?? null;
   }
 
-  private formatSingleFile(displayPath: string, symbols: readonly SymbolRange[]): string {
-    if (symbols.length === 0) return `- ${displayPath}`;
-    const preview = symbols
-      .slice(0, 8)
-      .map((s) => `${s.signature || s.name} [L${s.startLine}-${s.endLine}]`)
-      .join(', ');
-    const more = symbols.length > 8 ? ` (+${symbols.length - 8})` : '';
-    return `- ${displayPath}: ${preview}${more}`;
+  private setThreadSymbols(
+    threadId: string,
+    scope: string,
+    displayPath: string,
+    symbols: SymbolRange[],
+    generation: number,
+  ): void {
+    if ((this.threadGeneration.get(threadId) ?? 0) !== generation) return;
+    this.latestScope.set(threadId, scope);
+    const map = this.threadFiles.get(scope) ?? new Map<string, SymbolRange[]>();
+    this.threadFiles.set(scope, map);
+    map.delete(displayPath);
+    map.set(displayPath, symbols);
+    const oldest = map.size > 128 ? map.keys().next().value : undefined;
+    if (oldest !== undefined) map.delete(oldest);
   }
 }

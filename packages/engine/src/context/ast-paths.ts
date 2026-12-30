@@ -122,3 +122,22 @@ export function extractToolPayloadPaths(payload: Record<string, unknown>): strin
   out.push(...extractCandidatePaths(textFields));
   return [...new Set(out)];
 }
+
+/** Formats a single file's tracked symbol ranges for the working-set summary. */
+export function formatSingleFileOutline(
+  displayPath: string,
+  symbols: readonly {
+    readonly name: string;
+    readonly startLine: number;
+    readonly endLine: number;
+    readonly signature?: string;
+  }[],
+): string {
+  if (symbols.length === 0) return `- ${displayPath}`;
+  const preview = symbols
+    .slice(0, 8)
+    .map((s) => `${s.signature || s.name} [L${s.startLine}-${s.endLine}]`)
+    .join(', ');
+  const more = symbols.length > 8 ? ` (+${symbols.length - 8})` : '';
+  return `- ${displayPath}: ${preview}${more}`;
+}

@@ -964,4 +964,39 @@ describe('Warm-session delta: base, overflow, failure and concurrency', () => {
       db.close();
     }
   });
+
+  test('canReusePendingHandoff validates warm-session-delta against its own warmDeltaValid flag', async () => {
+    const { canReusePendingHandoff } = await import('../src/context/handoff-helpers');
+    const pending = { targetRoute: 'acp', targetHarnessId: 'opencode' };
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'warm-session-delta', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: false,
+      }),
+    ).toBe(false);
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'warm-session-delta', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: true,
+      }),
+    ).toBe(true);
+    expect(
+      canReusePendingHandoff({
+        pending,
+        hydrated: { strategy: 'lean-snapshot-replay', targetProviderId: null },
+        route: 'acp',
+        harnessId: 'opencode',
+        providerId: null,
+        warmDeltaValid: false,
+      }),
+    ).toBe(true);
+  });
 });

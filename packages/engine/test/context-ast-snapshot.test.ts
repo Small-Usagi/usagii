@@ -507,4 +507,40 @@ describe('AstWorkingSetLedger bare names with glob characters', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test('in-flight recordFileTouch cannot restore symbols after clearThread', async () => {
+    let releaseGet: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseGet = resolve;
+    });
+    const fakeCache = {
+      get: async () => {
+        await gate;
+        return null;
+      },
+      set: async () => {},
+    };
+    const ledger = new AstWorkingSetLedger({
+      tokenCounter: new TokenCounter(),
+      cache: fakeCache as never,
+    });
+    const staleTouch = ledger.recordFileTouch({
+      threadId: 't-gen',
+      filePath: 'src/stale.ts',
+      content: 'export function staleFn(): void {}\n',
+    });
+    ledger.clearThread('t-gen');
+    releaseGet?.();
+    await staleTouch;
+    expect(ledger.getFileCount('t-gen')).toBe(0);
+    expect(ledger.listEntries('t-gen')).toEqual([]);
+
+    await ledger.recordFileTouch({
+      threadId: 't-gen',
+      filePath: 'src/fresh.ts',
+      content: 'export function freshFn(): void {}\n',
+    });
+    expect(ledger.getFileCount('t-gen')).toBe(1);
+    expect(ledger.listEntries('t-gen').map((e) => e.symbolName)).toEqual(['freshFn']);
+  });
 });

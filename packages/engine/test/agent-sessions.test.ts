@@ -72,4 +72,34 @@ describe('AgentSessions', () => {
     expect(all.isResumable('t1', agent(), 's-1', 'k1')).toBe(true);
     expect(all.isResumable('t1', agent(), 's-1', 'k2')).toBe(false);
   });
+
+  test('prunes instruction metadata on eviction, overwrite, and forget while keeping live references', () => {
+    const all = new AgentSessions();
+    const internal = all as unknown as {
+      bySessionInstructions: Map<string, string | null>;
+    };
+    for (let i = 0; i < 300; i += 1) {
+      all.remember(
+        { ...slot('t-evict'), checkpointId: `cp-${i}`, instructionsKey: `k-${i}` },
+        `s-${i}`,
+      );
+    }
+    expect(internal.bySessionInstructions.size).toBe(128);
+    expect(internal.bySessionInstructions.has('s-0')).toBe(false);
+    expect(internal.bySessionInstructions.has('s-299')).toBe(true);
+    all.forget('t-evict');
+    expect(internal.bySessionInstructions.size).toBe(0);
+
+    // Shared reference across slot and harness survives eviction from one index.
+    const sharedSlot: AgentSessionSlot = { ...slot('t-shared'), instructionsKey: 'k-shared' };
+    all.remember(sharedSlot, 'shared-1');
+    all.rememberHarness('t-shared', agent(), 'shared-1', 'k-shared');
+    all.remember(sharedSlot, 'shared-2');
+    expect(internal.bySessionInstructions.get('shared-1')).toBe('k-shared');
+    expect(internal.bySessionInstructions.get('shared-2')).toBe('k-shared');
+    all.endCurrent('t-shared');
+    expect(internal.bySessionInstructions.has('shared-2')).toBe(true);
+    all.forget('t-shared');
+    expect(internal.bySessionInstructions.size).toBe(0);
+  });
 });

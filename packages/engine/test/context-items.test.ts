@@ -453,4 +453,103 @@ describe('context items', () => {
     expect(allow.tokensSaved ?? 0).toBeGreaterThan(0);
     expect(block.tokensSaved ?? 0).toBeGreaterThan(allow.tokensSaved ?? 0);
   });
+
+  test('invalidates ledger when activation commits even if worktreeRoot or staged load fails', async () => {
+    const { live, threadId, find } = await chat();
+    const { ContextItems } = await import('../src/context/context-items');
+    const { AgentSessions } = await import('../src/turns/agent-sessions');
+    let failRoot = true;
+    let failLoad = false;
+    let invalidated = 0;
+    const makeItems = () =>
+      new ContextItems({
+        worker: live.worker,
+        readRows: async (tid) => {
+          if (failLoad) throw new Error('load failed');
+          return live.db
+            .query<
+              {
+                seq: string;
+                event_id: string;
+                turn_id: string | null;
+                kind: string;
+                payload_json: string;
+              },
+              [string]
+            >(
+              'SELECT CAST(seq AS TEXT) AS seq, event_id, turn_id, kind, payload_json FROM event_log WHERE thread_id = ?1 ORDER BY seq',
+            )
+            .all(tid)
+            .map((r) => ({
+              seq: r.seq,
+              eventId: r.event_id,
+              turnId: r.turn_id,
+              presetId: 'builder',
+              kind: r.kind,
+              payloadJson: r.payload_json,
+            }));
+        },
+        readImages: async () => [],
+        worktreeRoot: async () => {
+          if (failRoot) throw new Error('root unavailable');
+          return undefined;
+        },
+        cacheState: async () => ({ warm: true, prices: { read: 0.1, write: 1.25 } }),
+        sessions: new AgentSessions(),
+        readHashes: { onContextItemPruned: () => {} } as never,
+        restartSession: async () => {},
+        onExclusionActivated: () => {
+          invalidated += 1;
+        },
+        countTokens: (t) => Math.ceil(t.length / 4),
+        reseedTokens: 1_000,
+      });
+    const ci = makeItems();
+    const tool = await find({ kind: 'tool' });
+    await expect(
+      ci.exclude({
+        threadId,
+        eventId: tool.eventId,
+        partKey: tool.partKey,
+        recallPolicy: 'allow_recall',
+        forceUnpin: false,
+        confirmRootGoal: false,
+        applyNow: true,
+      }),
+    ).rejects.toThrow('root unavailable');
+    expect(invalidated).toBe(1);
+
+    // Retry recovers the incomplete activation even though the exclusion is already active in DB.
+    failRoot = false;
+    const retried = await ci.exclude({
+      threadId,
+      eventId: tool.eventId,
+      partKey: tool.partKey,
+      recallPolicy: 'allow_recall',
+      forceUnpin: false,
+      confirmRootGoal: false,
+      applyNow: true,
+    });
+    expect(retried.state).toBe('active');
+    expect(invalidated).toBe(2);
+
+    // Staged activation invalidates immediately before a subsequent load failure and recovers on retry.
+    const reply = await find({ kind: 'reply' });
+    const store = createContextExclusionStore(live.db, () => 1);
+    store.putContextExclusion({
+      threadId,
+      eventId: reply.eventId,
+      partKey: reply.partKey,
+      state: 'staged',
+      recallPolicy: 'allow_recall',
+      unpinned: false,
+      tokenSavedEst: 5,
+    });
+    failLoad = true;
+    await expect(ci.activateStaged(threadId)).rejects.toThrow('load failed');
+    expect(invalidated).toBe(3);
+    failLoad = false;
+    await ci.activateStaged(threadId);
+    expect(invalidated).toBe(4);
+  });
 });

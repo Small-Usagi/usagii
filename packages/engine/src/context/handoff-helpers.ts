@@ -380,12 +380,12 @@ export function canReusePendingHandoff(input: {
   readonly route: string;
   readonly harnessId: string | null;
   readonly providerId: string | null;
-  readonly instructionsMismatch: boolean;
+  readonly warmDeltaValid: boolean;
 }): boolean {
   if (!input.pending) return false;
   if (input.pending.targetRoute !== input.route) return false;
   if (input.pending.targetHarnessId !== input.harnessId) return false;
-  if (input.hydrated?.strategy === 'warm-session-delta' && input.instructionsMismatch) return false;
+  if (input.hydrated?.strategy === 'warm-session-delta' && !input.warmDeltaValid) return false;
   const targetProvider = input.hydrated?.targetProviderId;
   return targetProvider === undefined || (targetProvider ?? null) === (input.providerId ?? null);
 }
@@ -412,5 +412,78 @@ export function buildCompiledHandoffRecord<TStrategy extends string>(input: {
     snapshotTokens: input.snapshotTokens,
     savedTokensEstimate: input.savedTokensEstimate,
     createdAt: input.now ?? Date.now(),
+  };
+}
+
+/** Builds the cold lean-replay options used when a warm-session resume cannot proceed. */
+export function buildWarmFallbackCompileInput<
+  TSource,
+  TTarget,
+  TRows,
+  TPins,
+  TChecklist,
+  TGit,
+  TCp,
+>(input: {
+  readonly packetId: string;
+  readonly threadId: string;
+  readonly rows: TRows;
+  readonly pins: TPins;
+  readonly checklistItems: TChecklist;
+  readonly source: TSource;
+  readonly target: TTarget;
+  readonly budgetTokens: number;
+  readonly worktreeRoot: string;
+  readonly distro: string | undefined;
+  readonly gitExec?: TGit;
+  readonly latestCheckpoint: TCp;
+}) {
+  return {
+    packetId: input.packetId,
+    threadId: input.threadId,
+    rows: input.rows,
+    pins: input.pins,
+    checklistItems: input.checklistItems,
+    source: input.source,
+    target: input.target,
+    mode: 'lean' as const,
+    forceColdCrossProfile: true,
+    skipPoolUpdate: true,
+    budgetTokens: input.budgetTokens,
+    worktreeRoot: input.worktreeRoot,
+    distro: input.distro,
+    ...(input.gitExec ? { gitExec: input.gitExec } : {}),
+    latestCheckpoint: input.latestCheckpoint,
+    warmTargetSession: null,
+    recordCacheSavings: false,
+  };
+}
+
+/** Builds the `harness.switched.payload` sent when a switch needs no replay packet. */
+export function buildDormantSwitchPayload<
+  TRoute extends string,
+  TMode extends string,
+  TTransition extends string,
+>(input: {
+  readonly threadId: string;
+  readonly targetRoute: TRoute;
+  readonly targetHarnessId: string | null;
+  readonly replayMode: TMode;
+  readonly transitionKind: TTransition;
+}) {
+  const zeroHash = '0'.repeat(64);
+  return {
+    threadId: input.threadId,
+    packetId: 'pkt-dormant',
+    digest: zeroHash,
+    prefixHash: zeroHash,
+    selectedCount: 0,
+    omittedCount: 0,
+    targetRoute: input.targetRoute,
+    targetHarnessId: input.targetHarnessId,
+    replayMode: input.replayMode,
+    transitionKind: input.transitionKind,
+    estimatedTokens: 0,
+    tokensSaved: 0,
   };
 }

@@ -186,3 +186,31 @@ function withPayload<T extends HandoffSourceRow>(row: T, payload: Record<string,
   const { tokenCount: _count, ...rest } = row;
   return { ...rest, payloadJson: JSON.stringify(payload), isPinned: false, pinKind: null } as T;
 }
+
+/** Resolves item paths relative to `root` without altering already-absolute paths. */
+export function resolveExcludedAbsolutePaths(
+  paths: readonly string[],
+  root: string | undefined,
+): string[] {
+  return paths.map((path) =>
+    root && !/^(?:[\\/]|[A-Za-z]:)/.test(path) ? `${root.replace(/[\\/]+$/, '')}/${path}` : path,
+  );
+}
+
+/** Estimates image token cost using the tile heuristic (capped at 1,600). */
+export function estimateImageTokens(image: {
+  readonly width?: number;
+  readonly height?: number;
+}): number {
+  return Math.min(1_600, Math.ceil(((image.width ?? 1_000) * (image.height ?? 1_000)) / 750));
+}
+
+/** Estimates tool output token cost from inline text or byte-length metadata. */
+export function estimateOutputTokens(
+  payload: Record<string, unknown>,
+  count: (t: string) => number,
+): number {
+  if (typeof payload.output === 'string') return count(payload.output);
+  const ref = payload.outputRef as { byteLength?: unknown } | undefined;
+  return typeof ref?.byteLength === 'number' ? Math.ceil(ref.byteLength / 4) : 0;
+}

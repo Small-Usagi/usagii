@@ -135,7 +135,9 @@ import {
 import {
   buildCachePrefixReuseHandoff,
   buildCompiledHandoffRecord,
+  buildDormantSwitchPayload,
   buildScopedSwitchEndpoint,
+  buildWarmFallbackCompileInput,
   canReusePendingHandoff,
   computeAgentInstructionsKey,
   computeStaticPrefixFingerprint,
@@ -6282,20 +6284,27 @@ export class DurableChatService implements ContextChatDelegate {
           });
 
           const packetId = `pkt-${randomUUID()}`;
+          const switchPresetId = latestSourceMeta?.presetId ?? active?.presetId ?? 'builder';
           const staticPrefix =
             transitionKind === 'cross_provider'
               ? await this.compileTargetPrefix(
                   target,
                   binding?.rootPath,
-                  latestSourceMeta?.presetId ?? active?.presetId ?? 'builder',
+                  switchPresetId,
                   latestSourceMeta?.activeSkillPaths,
                   undefined,
                   undefined,
                   binding?.distro ?? undefined,
                 )
               : undefined;
+          const switchKey = computeAgentInstructionsKey(await this.agentById(switchPresetId));
           const sourceSessionId = this.agentSessions.last(threadId, sourceWithRoot);
-          const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
+          const warmTargetSession = this.resolveWarmTargetSession(
+            threadId,
+            target,
+            false,
+            switchKey,
+          );
           const compiled = await this.handoffCompiler.compile({
             packetId,
             threadId,
@@ -6323,20 +6332,13 @@ export class DurableChatService implements ContextChatDelegate {
               v: PROTOCOL_VERSION,
               id: msg.id,
               type: 'harness.switched',
-              payload: {
+              payload: buildDormantSwitchPayload({
                 threadId,
-                packetId: 'pkt-dormant',
-                digest: '0'.repeat(64),
-                prefixHash: '0'.repeat(64),
-                selectedCount: 0,
-                omittedCount: 0,
                 targetRoute,
                 targetHarnessId: targetHarnessId ?? null,
                 replayMode: compiled.mode,
                 transitionKind: compiled.transitionKind,
-                estimatedTokens: 0,
-                tokensSaved: 0,
-              },
+              }),
             };
           }
 
@@ -6344,19 +6346,7 @@ export class DurableChatService implements ContextChatDelegate {
           if (compiled.snapshot) {
             await this.worker.contextOp('saveSemanticSnapshot', compiled.snapshot);
           }
-          await this.worker.acpOp<StoredHandoffPacket>('saveHandoffPacket', {
-            packetId: packet.packetId,
-            threadId: packet.threadId,
-            sourceRoute: packet.sourceRoute,
-            sourceHarnessId: packet.sourceHarnessId,
-            targetRoute: packet.targetRoute,
-            targetHarnessId: packet.targetHarnessId,
-            digest: packet.digest,
-            prefixHash: packet.prefixHash,
-            selectedCount: packet.selectedCount,
-            omittedCount: packet.omittedCount,
-            packetJson: packet.packetJson,
-          });
+          await this.worker.acpOp<StoredHandoffPacket>('saveHandoffPacket', packet);
 
           if (allRows.length > 0) {
             const lastTurnId =
@@ -9157,12 +9147,21 @@ export class DurableChatService implements ContextChatDelegate {
         'getLatestPendingHandoff',
         { threadId },
       );
+      const effectiveDistro = distro ?? null;
+      const target = buildScopedSwitchEndpoint(
+        { route, harnessId, providerId, modelId: input.modelId },
+        effectiveRoot,
+        effectiveDistro,
+      );
       const instructionsKey = computeAgentInstructionsKey(agent);
       const instructionsMismatch = this.agentSessions.hasInstructionsMismatch(
         threadId,
         instructionsKey,
       );
       const hydrated = pending ? hydrateStoredHandoffPacket(pending.packetJson) : null;
+      const warmDeltaValid =
+        hydrated?.strategy !== 'warm-session-delta' ||
+        this.agentSessions.isResumable(threadId, target, hydrated.warmSessionId, instructionsKey);
       if (
         canReusePendingHandoff({
           pending,
@@ -9170,7 +9169,7 @@ export class DurableChatService implements ContextChatDelegate {
           route,
           harnessId,
           providerId,
-          instructionsMismatch,
+          warmDeltaValid,
         })
       ) {
         pendingHandoff = pending;
@@ -9188,16 +9187,15 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             turnId: latestTurnId,
           });
-          const effectiveDistro = distro ?? null;
           const source = buildScopedSwitchEndpoint(rawSource, effectiveRoot, effectiveDistro);
-          const target = buildScopedSwitchEndpoint(
-            { route, harnessId, providerId, modelId: input.modelId },
-            effectiveRoot,
-            effectiveDistro,
-          );
           const switched = classifyTransition(source, target) === 'cross_provider';
           // A rewound, pruned, or re-instructed conversation reaches the agent only in a new session.
-          if (switched || this.agentSessions.needsReplay(threadId) || instructionsMismatch) {
+          if (
+            switched ||
+            this.agentSessions.needsReplay(threadId) ||
+            instructionsMismatch ||
+            !warmDeltaValid
+          ) {
             const [rows, pins, settings] = await Promise.all([
               this.readAllThreadRows(threadId),
               this.worker.contextOp<ContextPin[]>('listContextPins', { threadId }),
@@ -9694,6 +9692,8 @@ export class DurableChatService implements ContextChatDelegate {
     let approvals: ApprovalPolicyEngine | undefined;
     let adapter: AdapterContract;
     let sessionSlot: AgentSessionSlot | null = null;
+    let isWarmDeltaResume = false;
+    let compileWarmFallback: (() => Promise<string | null>) | undefined;
     /** Turn number shown in attachment receipts; loaded only for prompts with attachments. */
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
@@ -9985,7 +9985,7 @@ export class DurableChatService implements ContextChatDelegate {
       const hydratedPending = input.pendingHandoff
         ? hydrateStoredHandoffPacket(input.pendingHandoff.packetJson)
         : null;
-      const isWarmDeltaResume =
+      isWarmDeltaResume =
         hydratedPending?.strategy === 'warm-session-delta' &&
         this.agentSessions.isResumable(
           input.threadId,
@@ -9994,22 +9994,22 @@ export class DurableChatService implements ContextChatDelegate {
           instructionsKey,
         );
       const resumeSessionId = isWarmDeltaResume
-        ? hydratedPending.warmSessionId
+        ? hydratedPending?.warmSessionId
         : input.pendingHandoff
           ? undefined
           : this.agentSessions.resumable(sessionSlot);
       const pendingPacket = input.pendingHandoff;
-      const onResumeFallback: AcpAdapterOptions['onResumeFallback'] =
-        isWarmDeltaResume && pendingPacket
-          ? async () => {
-              const [rows, pins, settings] = await Promise.all([
-                this.readAllThreadRows(input.threadId),
-                this.worker.contextOp<ContextPin[]>('listContextPins', {
-                  threadId: input.threadId,
-                }),
-                this.contextSettingsIn(root),
-              ]);
-              const fallback = await this.handoffCompiler.compile({
+      compileWarmFallback = pendingPacket
+        ? async () => {
+            const [rows, pins, settings] = await Promise.all([
+              this.readAllThreadRows(input.threadId),
+              this.worker.contextOp<ContextPin[]>('listContextPins', {
+                threadId: input.threadId,
+              }),
+              this.contextSettingsIn(root),
+            ]);
+            const fallback = await this.handoffCompiler.compile(
+              buildWarmFallbackCompileInput({
                 packetId: `pkt-fallback-${randomUUID()}`,
                 threadId: input.threadId,
                 rows,
@@ -10022,24 +10022,20 @@ export class DurableChatService implements ContextChatDelegate {
                   worktreePath: root,
                   distro: input.distro ?? null,
                 },
-                target: {
-                  ...launchIdentity,
-                  modelId: controls?.modelId ?? null,
-                },
-                mode: 'lean',
-                forceColdCrossProfile: true,
-                skipPoolUpdate: true,
+                target: { ...launchIdentity, modelId: controls?.modelId ?? null },
                 budgetTokens: settings.switchBudgetTokens,
                 worktreeRoot: root,
                 distro: input.distro,
                 ...(this.handoffGitExec ? { gitExec: this.handoffGitExec } : {}),
                 latestCheckpoint: input.contextCheckpoint,
-                warmTargetSession: null,
-                recordCacheSavings: false,
-              });
-              return fallback.packet?.renderedReplay ?? null;
-            }
-          : undefined;
+              }),
+            );
+            return fallback.packet?.renderedReplay ?? null;
+          }
+        : undefined;
+      const onResumeFallback: AcpAdapterOptions['onResumeFallback'] = isWarmDeltaResume
+        ? compileWarmFallback
+        : undefined;
       const { settings: contextSettings, env: projectEnv } = input.project ?? {
         settings: DEFAULT_CONTEXT_SETTINGS,
         env: {},
@@ -10308,7 +10304,9 @@ export class DurableChatService implements ContextChatDelegate {
           // Only ACP turns launch (openrouter is rejected in `prepareTurnLaunch`), so a pending
           // packet always surfaces as the rendered replay prefix, never as replaced context.
           const hydrated = hydrateStoredHandoffPacket(input.pendingHandoff.packetJson);
-          if (hydrated.renderedReplay) {
+          if (hydrated.strategy === 'warm-session-delta' && !isWarmDeltaResume) {
+            handoffPrefix = (await compileWarmFallback?.()) ?? undefined;
+          } else if (hydrated.renderedReplay) {
             handoffPrefix = hydrated.renderedReplay;
           }
         } else {
