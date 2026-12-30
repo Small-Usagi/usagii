@@ -112,7 +112,7 @@ const withEnv = (
  * - A chat in a distro runs that distro's own copy, never the Windows one. The same check as on Windows decides
  *   whether it is usable: version, ACP answer and sign-in, in a `HarnessRegistry` of its own per distro.
  * - Outside the Default profile every harness there gets the profile's own sign-in (`wslAccounts`), set in the command
- *   itself, after everything a project or the user's shell sets.
+ *   itself, after everything a project or the user's shell sets. `launchProgram` leaves out what a picked key sets.
  * - Nothing is installed inside a distro. Only the folders for those sign-ins are made.
  * @consumers `DurableChatService` (launch, `harness.list`, plans), `ProviderRegistryService` (check again, plans),
  *   engine startup

@@ -24,7 +24,7 @@ import { ChevronRight } from '../../primitives/icon';
 import type { HarnessRow } from './HarnessesPage';
 import { REPORTS_SIGN_IN, SETUP_GUIDES } from './HarnessSetupGuide';
 import { WSL_GUIDES } from './HarnessWslGuide';
-import { formatWebsiteHost } from './harnesses/HarnessDetailPage';
+import { formatWebsiteHost } from './harnesses/HarnessFacts';
 import { createCards } from './shared/cards';
 import { InstallStatus, megabytes } from './shared/InstallStatus';
 

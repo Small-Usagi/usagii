@@ -392,7 +392,7 @@ describe('M6 discovery, telemetry, fallback, and 43-target roster service', () =
         runVersion: async (p) => (p.includes('opencode') ? 'opencode 2.3.2' : 'claude 2.1.0'),
         checkAuth: async () => 'authenticated',
       });
-      expect(probed).toHaveLength(46);
+      expect(probed).toHaveLength(47);
       expect(probed.find((o) => o.harnessId === 'opencode')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.state).toBe('available');
       expect(probed.find((o) => o.harnessId === 'claude-code')?.blocker).toBeNull();
@@ -468,7 +468,7 @@ describe('M6 discovery, telemetry, fallback, and 43-target roster service', () =
       expect(rosterMsg.type).toBe('provider.roster');
       if (rosterMsg.type === 'provider.roster') {
         expect(rosterMsg.payload.providers).toHaveLength(111);
-        expect(rosterMsg.payload.harnesses).toHaveLength(46);
+        expect(rosterMsg.payload.harnesses).toHaveLength(47);
         const orRoute = rosterMsg.payload.models.find(
           (m) => m.routeId === makeModelRouteId('direct-api', 'openrouter', 'gpt-4.1-mini'),
         );

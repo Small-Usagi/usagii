@@ -24,6 +24,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
   Usagii.
 - **Step Code.** Chat with StepFun's coding agent, with its own sign-in or a key you added in Usagii. Set up in
   Settings runs StepFun's installer, whose Windows version is a beta.
+- **Typo.** Install and chat with Freepi's coding agent, with its own sign-in or a key you added in Usagii. Its page says
+  what Freepi may do with chats that use Freepi's own models.
 - **Blackbox CLI.** Install and chat with Blackbox AI's coding agent, with its own setup or a key you added in Usagii.
 - **Aider.** Set up and chat with Aider on a key you added in Usagii, in chats with full access.
 - **Set up Hermes from Usagii.** Set up in Settings runs Hermes's own installer and opens its setup.
@@ -62,6 +64,8 @@ release. How to write them: [docs/RELEASING.md](./docs/RELEASING.md#release-note
 - **Subagents stay on the provider you picked.** If it is off or removed, they try their backup model instead of the
   agent's own sign-in.
 - **Syntax colours are back.** Code in diffs, chat and blame could show as plain text.
+- **Keys work in every profile.** Outside the Default profile, Gemini CLI, Pi, Hermes, Grok Build, Crush, DeepSeek
+  Harness and Step Code ignored the key you picked for a chat.
 
 ## 0.1.0-beta.3 - 2026-12-27
 

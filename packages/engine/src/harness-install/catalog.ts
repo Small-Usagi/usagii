@@ -150,6 +150,8 @@ export const HARNESS_SOURCES: Readonly<Record<string, HarnessSource>> = {
   jouzu: { packages: ['jouzu'], bin: 'jouzu', approxMb: 310 },
   // Its npm package fetches the program from Charm's GitHub release and checks it.
   crush: { packages: ['@charmland/crush'], bin: 'crush', approxMb: 140 },
+  // Its npm package fetches the program from Typo's GitHub release and checks it. The size is of the unpacked archive.
+  typo: { packages: ['free-typo-code'], bin: 'typo', approxMb: 55 },
   // Added up from npm's package sizes, not measured.
   blackbox: { packages: ['@blackbox_ai/blackbox-cli'], bin: 'blackbox', approxMb: 420 },
 };

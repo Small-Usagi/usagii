@@ -35,6 +35,7 @@ Additional MIT/Apache-2.0-licensed monochrome provider / harness / endpoint mark
 - `runware.svg`: Runware's own mark, reduced to one color, from its website (`https://runware.ai/about`, the mark in the page footer, 2026-12-28). Published without a license; see the trademark notice.
 - `synthetic.svg`: adapted from models.dev (`https://github.com/sst/models.dev`, `providers/<name>/logo.svg`, commit `ec593eac14bb46d0c364e95b0178398b7ec53fa8`, MIT License).
 - `tokenharbor.svg`: Token Harbor's own mark, reduced to one color, from its website (`https://tokenharbor.ai/`, home page mark, 2026-12-26). Published without a license; see the trademark notice.
+- `typo.svg`: adapted from Typo (`https://github.com/TheFreeIntelligenceCompany/typo`, `docs/brand/mark-a-slip.svg`, commit `84951843c10d5310e97f7dc3bd82ad748c48480e`, MIT License).
 - `zdr-router.svg`: HelloCloud's own mark, reduced to one color, from its website (`https://router.hello.ai/`, the H of the header logo, 2026-12-28). Published without a license; see the trademark notice.
 - `zerogpu.svg`: adapted from Herogpu (`https://github.com/zerogpu/docs`, `assets/favicon.svg`, commit `d64925a2b33346ccd003e3e061c83fcaeb5570f9`, MIT License).
 
@@ -140,6 +141,7 @@ Files were downloaded or adapted verbatim as monochrome `currentColor` SVGs. Eac
 | tencent-tokenhub.svg      | logo.svg                             | tencent-tokenhub, tencent-token-plan                                                                |
 | tencentcloud.svg          | icons/tencentcloud.svg               | tencent-coding-plan                                                                                 |
 | tokenharbor.svg           | home page mark                       | tokenharbor                                                                                         |
+| typo.svg                  | mark-a-slip.svg                      | typo                                                                                                |
 | unorouter.svg             | logo.svg                             | unorouter                                                                                           |
 | vercel.svg                | icons/vercel.svg                     | vercel, vercel-token-pass                                                                           |
 | vertexai.svg              | icons/vertexai.svg                   | vertex                                                                                              |
@@ -166,8 +168,8 @@ Modal, Neuralwatt, StepFun, Hugging Face, Runware, DeepInfra, MartLLM, Jatevo,
 Baidu, Cloudflare, Microsoft, Databricks, Amazon Web Services, Google Cloud, Pi,
 Nous Research, CommandCode, Cursor, Block, Aider, Factory, Augment Code,
 Blackbox AI, Perch AI, Kilo Code, Cline, Amp, Qoder, Cognition, JetBrains, Crow
-CLI, LangChain, VT Code, RouterPlus, OpenDesign, Synthetic, Numes, and Agent
-Router). The MIT and Apache-2.0 licenses cover the LobeHub / ACP registry /
-Jouzu / models.dev / Herogpu / Orca / OpenDesign icon files and do not grant any
-rights in these marks. They are shown only to identify the provider or coding
-CLI a user configures; no endorsement or affiliation is implied.
+CLI, LangChain, VT Code, Freepi, RouterPlus, OpenDesign, Synthetic, Numes, and
+Agent Router). The MIT and Apache-2.0 licenses cover the LobeHub / ACP registry
+/ Jouzu / models.dev / Herogpu / Orca / Typo / OpenDesign icon files and do not
+grant any rights in these marks. They are shown only to identify the provider or
+coding CLI a user configures; no endorsement or affiliation is implied.

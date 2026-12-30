@@ -30,8 +30,17 @@ export function acpProgram(harnessId: string, path: string, args: readonly strin
   ];
 }
 
-/** What a chat's launch starts. */
-export function launchProgram(launch: LaunchResolution): Program {
-  if (launch.wsl) return [launch.binaryPath, launch.args];
+/**
+ * What a chat's launch starts. Inside WSL the profile's variables are in the command (`WslHarnesses`), after everything
+ * else, so the ones a picked key sets itself (`keyNames`, in capitals) are left out of it.
+ */
+export function launchProgram(launch: LaunchResolution, keyNames: ReadonlySet<string>): Program {
+  if (launch.wsl) {
+    const program = launch.args.findIndex((arg) => !/^\w+=/.test(arg));
+    const kept = launch.args.filter(
+      (arg, index) => index >= program || !keyNames.has(arg.split('=', 1)[0]?.toUpperCase() ?? ''),
+    );
+    return [launch.binaryPath, kept];
+  }
   return acpProgram(launch.manifest.harnessId, launch.binaryPath, launch.args);
 }
